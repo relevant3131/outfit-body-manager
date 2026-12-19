@@ -2,7 +2,8 @@
 // nothing else.
 //
 // Opens with R3 + d-pad Left on a pad (hold R3, press Left) or F3 on the keyboard; both can be changed in Settings.
-//   My Outfits / My Body Types   named outfits and body types, shared with the desktop app (library.cpp)
+//   My Outfits / My Body Types / My Outfit + Body   named outfits, body types and both together, shared with
+//                                the desktop app (library.cpp)
 //   Wardrobe                     every clothing piece, hair and body item, Wearing Now, Body Layers, Character Looks,
 //                                saved outfit slots, Restore Story Outfit (the engine's wardrobe pages)
 //   Body Shape                   fat and muscle per body part, chest, hips, size, face, clothes fit and bounce
@@ -121,6 +122,9 @@ void buildMenus() {
         m.link("My Body Types", library::bodiesPage(), "Your named body shapes: save the one you have, apply any of them, "
                "rename, replace or delete.")
             .val([] { return util::fmt("%d", library::count(false)); });
+        m.link("My Outfit + Body", library::bothPage(), "An outfit and a body shape saved together and put on together: "
+               "save what you're wearing with your body, wear any of them, rename, replace or delete.")
+            .val([] { return util::fmt("%d", library::countBoth()); });
         m.link("Wardrobe", wardrobeM, "Every clothing piece, hairstyle, tattoo and accessory, owned or not. What you're "
                "wearing now, body layers, character looks, saved outfit slots and the story outfit.");
         if (shapeM >= 0)

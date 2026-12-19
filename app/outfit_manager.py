@@ -15,7 +15,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from omcore import (APP_NAME, BODIES, DISCORD_INVITE, VICEHOOK_URL, OUTFITS, CodeError, GameDir, Item, Library, decode, encode,
+from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, VICEHOOK_URL, OUTFITS, CodeError, GameDir, Item, Library, decode, encode,
                     migrate_old_library)
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -36,8 +36,9 @@ TEXT, TEXT2, MUTED = "#e8ebf2", "#b4bbcb", "#7d869b"
 ACCENT, ACCENT_HI = "#5b8cff", "#7aa2ff"
 SUCCESS, WARN, DANGER, DISCORD = "#3ecf8e", "#f5a524", "#ef5b5b", "#5865f2"
 FONT, MONO = "Segoe UI", "Consolas"
-KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Body Types"}
-THING = {OUTFITS: "outfit", BODIES: "body type"}
+KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Body Types", BOTH: "Outfit + Body"}
+THING = {OUTFITS: "outfit", BODIES: "body type", BOTH: "outfit + body"}
+MENU_PAGE = {OUTFITS: "My Outfits", BODIES: "My Body Types", BOTH: "My Outfit + Body"}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -262,6 +263,45 @@ def ask_text(parent, title, label, initial=""):
     e.select_range(0, "end")
     d.wait_window()
     return out.get("v") or None
+
+
+def ask_combine(parent, lib):
+    """An outfit and a body type picked from the library, saved together as one outfit + body. -> Item or None."""
+    outfits, bodies = lib.items(OUTFITS), lib.items(BODIES)
+    d = Dialog(parent, "Combine an outfit and a body type", 520)
+    box = tk.Frame(d, bg=BG)
+    box.pack(fill="both", expand=True, padx=24, pady=(20, 22))
+    tk.Label(box, text="Put an outfit and a body type together", bg=BG, fg=TEXT, font=(FONT, 12, "bold"), anchor="w").pack(fill="x")
+    tk.Label(box, text="In game, My Outfit + Body puts both on at once. The outfit decides whose it is (Jason or Lucia).",
+             bg=BG, fg=TEXT2, font=(FONT, 9), anchor="w", justify="left", wraplength=470).pack(fill="x", pady=(4, 14))
+    vals = {}
+    for label, items in (("Outfit", outfits), ("Body type", bodies)):
+        tk.Label(box, text=label.upper(), bg=BG, fg=MUTED, font=(FONT, 8, "bold"), anchor="w").pack(fill="x")
+        names = [f"{i.name}  ({i.who.capitalize()})" if i.who else i.name for i in items]
+        cb = ttk.Combobox(box, values=names, state="readonly", font=(FONT, 10))
+        if names:
+            cb.current(0)
+        cb.pack(fill="x", pady=(4, 12), ipady=4)
+        vals[label] = (cb, items)
+    name_e = HintEntry(box, "Name (empty: the outfit's name)")
+    name_e.pack(fill="x", ipady=7, pady=(2, 18))
+    out = {}
+
+    def ok(_=None):
+        (ocb, oitems), (bcb, bitems) = vals["Outfit"], vals["Body type"]
+        if ocb.current() < 0 or bcb.current() < 0:
+            return
+        o, b = oitems[ocb.current()], bitems[bcb.current()]
+        out["v"] = Item(kind=BOTH, name=name_e.value() or o.name, who=o.who, outfit=o.outfit, shape=dict(b.shape))
+        d.destroy()
+
+    row = tk.Frame(box, bg=BG)
+    row.pack(fill="x")
+    Btn(row, "Save", ok, "primary", padx=22).pack(side="right")
+    Btn(row, "Cancel", d.destroy, "ghost", bg=BG).pack(side="right", padx=(0, 8))
+    d.present()
+    d.wait_window()
+    return out.get("v")
 
 
 def pretty(key):
@@ -492,7 +532,7 @@ class App(tk.Tk):
         tabs = tk.Frame(lib, bg=SURFACE)
         tabs.pack(fill="x", pady=(0, 10))
         self.tab_btns = {}
-        for k in (OUTFITS, BODIES):
+        for k in (OUTFITS, BODIES, BOTH):
             b = tk.Label(tabs, bg=SURFACE, font=(FONT, 10, "bold"), padx=14, pady=7, cursor="hand2")
             b.pack(side="left", padx=(0, 6))
             b.bind("<Button-1>", lambda e, k=k: self.set_kind(k))
@@ -501,7 +541,7 @@ class App(tk.Tk):
         foot.pack(side="bottom", fill="x", pady=(10, 0))
         more = tk.Label(foot, text="", bg=SURFACE, fg=ACCENT_HI, font=(FONT, 9, "bold"), cursor="hand2", anchor="w")
         more.pack(side="left")
-        more.bind("<Button-1>", lambda e: self.import_slots())
+        more.bind("<Button-1>", lambda e: self.more_action())
         self.more_link = more
         holder = tk.Frame(lib, bg=SURFACE)
         holder.pack(fill="both", expand=True)
@@ -555,12 +595,12 @@ class App(tk.Tk):
         row.columnconfigure(1, weight=2, uniform="b")
         _, imp = card(row, "Import a code", row=0, column=0, sticky="nsew", padx=(0, 7))
         imp.columnconfigure(0, weight=1)
-        self.code_entry = HintEntry(imp, "Paste an OUTFIT1- or BODY1- code")
+        self.code_entry = HintEntry(imp, "Paste an OUTFIT1-, BODY1- or BOTH1- code")
         self.code_entry.grid(row=0, column=0, sticky="ew", ipady=7)
         self.code_entry.bind("<Return>", lambda e: self.import_code())
         Btn(imp, "Paste", self.paste, "secondary").grid(row=0, column=1, padx=(8, 0))
         Btn(imp, "Import", self.import_code, "primary", padx=24).grid(row=0, column=2, padx=(8, 0))
-        tk.Label(imp, text="Imports show up in the game's menu (My Outfits, My Body Types) right away, even while you play.", bg=SURFACE,
+        tk.Label(imp, text="Imports show up in the game's menu (My Outfits, My Body Types, My Outfit + Body) right away.", bg=SURFACE,
                  fg=MUTED, font=(FONT, 9), anchor="w").grid(row=1, column=0, columnspan=3, sticky="w", pady=(10, 0))
 
         comm = tk.Frame(row, bg=SURFACE, highlightthickness=1, highlightbackground=BORDER)
@@ -694,11 +734,13 @@ class App(tk.Tk):
         self._stamp = self.lib.stamp() if self.lib else None  # what this list shows (poll compares against it)
         self.tree.delete(*self.tree.get_children())
         items = self.lib.items(self.kind) if self.lib else []
-        counts = {k: (len(self.lib.items(k)) if self.lib else 0) for k in (OUTFITS, BODIES)}
+        counts = {k: (len(self.lib.items(k)) if self.lib else 0) for k in (OUTFITS, BODIES, BOTH)}
         for k, b in self.tab_btns.items():
             sel = k == self.kind
             b.configure(text=f"{KIND_TITLE[k]}  {counts[k]}", bg=SELECT if sel else SURFACE2, fg=TEXT if sel else MUTED)
-        self.more_link.configure(text="+ Add the outfits saved in the Wardrobe's slots (Wardrobe > Outfits)" if self.kind == OUTFITS and self.lib else "")
+        more = {OUTFITS: "+ Add the outfits saved in the Wardrobe's slots (Wardrobe > Outfits)",
+                BOTH: "+ Combine an outfit and a body type you have"}.get(self.kind, "")
+        self.more_link.configure(text=more if self.lib else "")
         self.items = {i.file: i for i in items}
         for i in items:
             self.tree.insert("", "end", iid=i.file, text="   " + i.name,
@@ -736,6 +778,11 @@ class App(tk.Tk):
             meta = [f"{who}'s outfit", f"{len(item.pieces())} pieces"]
             hint = ("In game: the menu \u25b8 My Outfits \u25b8 select it \u25b8 A / Enter to wear it. "
                     f"It's {who}'s, so play as {who} to wear it.")
+        elif item.kind == BOTH:
+            set_n = sum(len(item.shape.get(g, {})) for g in ("body", "face", "fit"))
+            meta = [f"{who}'s outfit + body", f"{len(item.pieces())} pieces", f"{set_n} sliders set"]
+            hint = ("In game: the menu \u25b8 My Outfit + Body \u25b8 select it \u25b8 A / Enter to put on the outfit and the body. "
+                    f"Play as {who} to wear it.")
         else:
             set_n = sum(len(item.shape.get(g, {})) for g in ("body", "face", "fit"))
             meta = ["Body type" + (f" made on {who}" if item.who else ""), f"{set_n} sliders set", f"size {item.shape.get('size', 100):.0f}%"]
@@ -746,10 +793,15 @@ class App(tk.Tk):
         self.hint.configure(text=hint)
         for w in (self.pieces, self.pieces_sb, self.bars):
             w.pack_forget()
-        if item.kind == OUTFITS:
+        if item.kind != BODIES:
             self.pieces.delete(*self.pieces.get_children())
             for n, t in enumerate(item.pieces(), 1):
                 self.pieces.insert("", "end", values=(n, *describe(t)))
+        if item.kind == BOTH:
+            self.bars.configure(height=190)
+            self.bars.pack(side="bottom", fill="x", pady=(10, 0))
+            self.after(10, self.draw_bars)
+        if item.kind != BODIES:
             self.pieces_sb.pack(side="right", fill="y")
             self.pieces.pack(side="left", fill="both", expand=True)
         else:
@@ -760,7 +812,7 @@ class App(tk.Tk):
         c = self.bars
         c.delete("all")
         item = self.cur
-        if not item or item.kind != BODIES:
+        if not item or item.kind == OUTFITS:
             return
         rows = [(f"{pretty(k)}", v, g) for g in ("body", "face", "fit") for k, v in sorted(item.shape.get(g, {}).items())]
         if not rows:
@@ -846,6 +898,31 @@ class App(tk.Tk):
             return self.say(f"Couldn't save it: {e}", "err")
         self.refresh(select_file=item.file)
         self.say(f"Imported \u201c{item.name}\u201d. It's in your game's menu straight away.", "ok")
+
+    def more_action(self):
+        if self.kind == BOTH:
+            self.combine()
+        else:
+            self.import_slots()
+
+    def combine(self):
+        if not self.need_lib():
+            return
+        if not self.lib.items(OUTFITS) or not self.lib.items(BODIES):
+            return self.say("Save at least one outfit and one body type first, then combine them here.", "warn")
+        item = ask_combine(self, self.lib)
+        if not item:
+            return
+        same = self.lib.find_same(item)
+        if same:
+            self.refresh(select_file=same.file)
+            return self.say(f"You already have this as \u201c{same.name}\u201d.", "warn")
+        try:
+            item = self.lib.add(item)
+        except (CodeError, OSError) as e:
+            return self.say(f"Couldn't save it: {e}", "err")
+        self.refresh(select_file=item.file)
+        self.say(f"Saved \u201c{item.name}\u201d. In game it's under My Outfit + Body.", "ok")
 
     def import_slots(self):
         if not self.need_lib():

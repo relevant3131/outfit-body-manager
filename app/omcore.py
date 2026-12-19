@@ -2,10 +2,10 @@
 omcore.py - Outfit & Body Manager: everything but the window.
 
   * Library   the outfits and body types, one JSON file each, in the folder the in-game menu uses
-              (<mods folder>\\OutfitBodyManager\\library\\{outfits,bodies}). The game and this app read and write the
-              same files, so both always show the same list.
-  * Codes     share codes: OUTFIT1-... and BODY1-... (version byte, zlib JSON, CRC32), checked strictly before anything
-              is saved. FLOCK2- codes from the old app still import.
+              (<mods folder>\\OutfitBodyManager\\library\\{outfits,bodies,both}). The game and this app read and write
+              the same files, so both always show the same list. "both" holds an outfit and a body shape saved together.
+  * Codes     share codes: OUTFIT1-..., BODY1-... and BOTH1-... (version byte, zlib JSON, CRC32), checked strictly
+              before anything is saved. FLOCK2- codes from the old app still import.
   * GameDir   finds the game's mods folder, checks the in-game menu and ViceHook are installed, and imports the
               outfits saved in the menu's Wardrobe > Outfits slots (outfits.ini).
 
@@ -27,10 +27,10 @@ APP_NAME = "Outfit & Body Manager"
 DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
 VICEHOOK_URL = "https://github.com/0x000NULL/vicehook/releases/latest"  # the in-game menu needs ViceHook
 
-OUTFITS, BODIES = "outfits", "bodies"
-KINDS = (OUTFITS, BODIES)
-TYPE_OF = {OUTFITS: "outfit", BODIES: "body"}
-PREFIX = {OUTFITS: "OUTFIT", BODIES: "BODY"}
+OUTFITS, BODIES, BOTH = "outfits", "bodies", "both"
+KINDS = (OUTFITS, BODIES, BOTH)
+TYPE_OF = {OUTFITS: "outfit", BODIES: "body", BOTH: "both"}
+PREFIX = {OUTFITS: "OUTFIT", BODIES: "BODY", BOTH: "BOTH"}
 WHO = ("jason", "lucia", "")
 MAX_NAME = 48
 MAX_OUTFIT = 64 * 1024
@@ -117,31 +117,34 @@ def clean_who(who):
 
 @dataclass
 class Item:
-    kind: str                 # OUTFITS or BODIES
+    kind: str                 # OUTFITS, BODIES or BOTH
     name: str
     who: str = ""             # "jason", "lucia", "" (a body type for anyone)
-    outfit: str = ""          # OUTFITS: the wardrobe's 1:1 list
-    shape: dict = field(default_factory=dict)  # BODIES: the Body Shape as JSON
+    outfit: str = ""          # OUTFITS, BOTH: the wardrobe's 1:1 list
+    shape: dict = field(default_factory=dict)  # BODIES, BOTH: the Body Shape as JSON
     created: int = 0
     file: str = ""            # its file in the library (never changes once made)
     saved_by: str = "app"
 
     def payload(self):
         d = {"name": self.name, "who": self.who}
-        if self.kind == OUTFITS:
+        if self.kind != BODIES:
             d["outfit"] = self.outfit
-        else:
+        if self.kind != OUTFITS:
             d["shape"] = self.shape
         return d
 
     def pieces(self):
-        return [t for t in self.outfit.split(",") if t] if self.kind == OUTFITS else []
+        return [t for t in self.outfit.split(",") if t] if self.kind != BODIES else []
 
     def signature(self):
         """What makes two items the same, whatever they're called."""
+        shape = json.dumps({k: v for k, v in self.shape.items() if k != "who"}, sort_keys=True)
         if self.kind == OUTFITS:
             return OUTFITS, self.who, tuple(sorted(self.pieces()))
-        return BODIES, json.dumps({k: v for k, v in self.shape.items() if k != "who"}, sort_keys=True)
+        if self.kind == BOTH:
+            return BOTH, self.who, tuple(sorted(self.pieces())), shape
+        return BODIES, shape
 
 
 def validate(item: Item) -> Item:
@@ -149,14 +152,13 @@ def validate(item: Item) -> Item:
         raise CodeError("unknown kind")
     item.name = clean_name(item.name)
     item.who = clean_who(item.who)
-    if item.kind == OUTFITS:
+    if item.kind != BODIES:
         item.outfit = clean_outfit(item.outfit)
         if not item.who:
             raise CodeError("an outfit is Jason's or Lucia's")
-        item.shape = {}
     else:
-        item.shape = clean_shape(item.shape)
         item.outfit = ""
+    item.shape = clean_shape(item.shape) if item.kind != OUTFITS else {}
     if isinstance(item.created, bool) or not isinstance(item.created, int) or not 0 <= item.created <= 4_102_444_800:
         raise CodeError("bad date")
     return item
@@ -174,7 +176,7 @@ def write_atomic(path: Path, text: str):
 
 
 class Library:
-    """The shared library: <root>\\outfits\\*.json and <root>\\bodies\\*.json (the add-on's own format)."""
+    """The shared library: <root>\\outfits\\*.json, <root>\\bodies\\*.json and <root>\\both\\*.json (the menu's format)."""
 
     def __init__(self, root):
         self.root = Path(root)
@@ -206,7 +208,7 @@ class Library:
             raise CodeError(f"{file} isn't {TYPE_OF[kind]}")
         created = d.get("created", 0)
         item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "", outfit=d.get("outfit", "") or "",
-                    shape=d.get("shape", {}) if kind == BODIES else {}, created=created if isinstance(created, int) else 0,
+                    shape=d.get("shape", {}) if kind != OUTFITS else {}, created=created if isinstance(created, int) else 0,
                     file=file, saved_by=str(d.get("saved_by", ""))[:16])
         return validate(item)
 
@@ -253,9 +255,9 @@ class Library:
         if not item.created:
             item.created = int(time.time())
         d = {"type": TYPE_OF[item.kind], "format": 1, "name": item.name, "who": item.who}
-        if item.kind == OUTFITS:
+        if item.kind != BODIES:
             d["outfit"] = item.outfit
-        else:
+        if item.kind != OUTFITS:
             d["shape"] = item.shape
         d["created"] = item.created
         d["saved_by"] = item.saved_by or "app"
@@ -320,9 +322,9 @@ def decode(code: str) -> Item:
     code = "".join(code.split())  # chat apps wrap and pad long codes
     if len(code) > MAX_CODE:
         raise CodeError("that's too long to be a code")
-    m = re.match(r"^(OUTFIT|BODY|FLOCK)(\d{1,3})-([A-Za-z0-9_-]+)$", code)
+    m = re.match(r"^(OUTFIT|BODY|BOTH|FLOCK)(\d{1,3})-([A-Za-z0-9_-]+)$", code)
     if not m:
-        raise CodeError("that isn't an outfit or body type code (they start with OUTFIT1- or BODY1-)")
+        raise CodeError("that isn't an outfit or body type code (they start with OUTFIT1-, BODY1- or BOTH1-)")
     prefix, version, text = m.group(1), int(m.group(2)), m.group(3)
     if prefix == "FLOCK":
         if version != 2:
@@ -338,10 +340,10 @@ def decode(code: str) -> Item:
     d = _unpack(text, 1)
     if not isinstance(d, dict):
         raise CodeError("the code is damaged")
-    kind = OUTFITS if prefix == "OUTFIT" else BODIES
+    kind = {"OUTFIT": OUTFITS, "BODY": BODIES, "BOTH": BOTH}[prefix]
     item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "",
-                outfit=d.get("outfit", "") if kind == OUTFITS else "",
-                shape=d.get("shape", {}) if kind == BODIES else {})
+                outfit=d.get("outfit", "") if kind != BODIES else "",
+                shape=d.get("shape", {}) if kind != OUTFITS else {})
     return validate(item)
 
 
@@ -483,14 +485,22 @@ if __name__ == "__main__":
                          shape={"who": "lucia", "body": {"hip_width": -40, "chest_fat": 5}, "size": 105, "face": {},
                                 "fit": {}, "bounce": {"breast": 0}, "stand": True}))
         assert lib.add(Item(kind=BODIES, name="athletic", shape={})).name == "athletic (2)"  # names are unique, any case
+        # an outfit and a body together: who is required, both parts kept, its own folder
+        bo = lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit=o.outfit, shape=b.shape))
+        assert (Path(tmp) / "library" / "both" / "beach-look.json").is_file() and lib.items(BOTH)[0].shape["size"] == 105.0
+        try:
+            validate(Item(kind=BOTH, name="x", who="", outfit=o.outfit, shape=b.shape))
+            raise AssertionError("both without who")
+        except CodeError:
+            pass
         # codes round-trip, and a copy of a code is the same item
-        for it in (o, b):
+        for it in (o, b, bo):
             code = encode(it)
             back = decode(code)
             assert back.kind == it.kind and back.name == it.name and back.signature() == it.signature(), code
             assert decode(" \n".join(code[i:i + 30] for i in range(0, len(code), 30))).name == it.name  # wrapped in chat
             assert lib.find_same(back).file == it.file
-        assert encode(o).startswith("OUTFIT1-") and encode(b).startswith("BODY1-")
+        assert encode(o).startswith("OUTFIT1-") and encode(b).startswith("BODY1-") and encode(bo).startswith("BOTH1-")
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
         raw = json.dumps(old).encode()

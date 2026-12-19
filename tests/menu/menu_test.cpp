@@ -217,6 +217,12 @@ int main() {
     FILE* f = fopen((lib + "beach-day.json").c_str(), "wb");
     fputs("{\"type\":\"outfit\",\"format\":1,\"name\":\"Beach Day\",\"who\":\"lucia\",\"outfit\":\"12510F45,EB888E63\",\"created\":1766000000}\n", f);
     fclose(f);
+    const std::string both = g_root + "mods/OutfitBodyManager/library/both/";
+    if (system(("mkdir -p '" + both + "'").c_str())) return 2;
+    f = fopen((both + "beach-look.json").c_str(), "wb");
+    fputs("{\"type\":\"both\",\"format\":1,\"name\":\"Beach Look\",\"who\":\"lucia\",\"outfit\":\"12510F45\","
+          "\"shape\":{\"body\":{\"belly\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n", f);
+    fclose(f);
     simGetPadState() = reinterpret_cast<FARPROC>(&fakePadState);
 
     printf("== start\n");
@@ -226,6 +232,7 @@ int main() {
     library::init();
     obmTestBuildMenus();
     CHECK(library::count(true) == 1 && library::count(false) == 0, "one outfit, no body types");
+    CHECK(library::countBoth() == 1, "one outfit + body set");
 
     printf("== opening and closing\n");
     frames(2);
@@ -308,6 +315,26 @@ int main() {
           }), "saving with no character says why (nothing saved)");
     key(VK_BACK);
     CHECK(page().title == "Home", "Backspace goes back home");
+
+    printf("== My Outfit + Body\n");
+    CHECK(goTo("My Outfit + Body"), "My Outfit + Body is on the home page");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(page().title == "My Outfit + Body" && rowOf("Save My Outfit + Body") == 0 && rowOf("Beach Look") >= 0,
+          "My Outfit + Body lists Beach Look under the save rows");
+    goTo("Beach Look");
+    key(VK_RIGHT);
+    frames(2);
+    CHECK(page().title == "Beach Look" && rowOf("Put On") == 0 && rowOf("Replace With My Outfit + Body Now") >= 0,
+          "its page: Put On, Rename, Replace, Delete");
+    key(VK_BACK);
+    goTo("Save My Outfit + Body");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(library::countBoth() == 1 && std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) {
+              return s.find("Couldn't read what you're wearing") != std::string::npos;
+          }), "saving outfit + body with no character says why (nothing saved)");
+    key(VK_BACK);
 
     printf("== every page opens and draws\n");
     std::set<int> seen;
