@@ -22,7 +22,7 @@ foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg") { Cop
 foreach ($pkg in "victory-darner", "larp") {
   New-Item -ItemType Directory -Force -Path "$tool\kerosene\$pkg" | Out-Null
   $stub = "@echo off`r`nsetlocal EnableDelayedExpansion`r`nset `"M=$mods`"`r`n" +
-          "if /i `"%~1`"==`"/list`" (echo KEROSENE-INSTALL^|vicehook^|$pkg^|^|!M!^|0.14.0) else echo [stub $pkg installer] %*`r`nexit /b 0`r`n"
+          "if /i `"%~1`"==`"/list`" (echo KEROSENE-INSTALL^|larp^|larp^|^|!M!^|0.14.0) else echo [stub $pkg installer] %*`r`nexit /b 0`r`n"
   [IO.File]::WriteAllText("$tool\kerosene\$pkg\install.bat", $stub)
 }
 
@@ -52,7 +52,7 @@ Check "Start menu shortcut made" (Test-Path (Join-Path ([Environment]::GetFolder
 $out = Run "install.bat /fromsetup /nopause" "2"
 Check "install.bat /fromsetup finished without the shortcut and open questions" (($out -match "Done: installed") -and ($out -notmatch "shortcut on your Desktop") -and ($out -notmatch "Open Outfit"))
 
-Remove-Item "$mods\OutfitManager.asi"
+Remove-Item -LiteralPath "$mods\OutfitManager.asi"
 $out = Run "update.bat" ""
 if ($out -match "Couldn't reach GitHub") {
   Write-Host "  (GitHub's API refused the runner, so update.bat's repair step is run directly)"
@@ -60,6 +60,7 @@ if ($out -match "Couldn't reach GitHub") {
 } else {
   Check "update.bat saw it is up to date" ($out -match "up to date")
 }
+Check "update ran the larp installer for the recorded folder" ($out -match "stub larp installer\] `"")
 Check "update repaired the mods folder" (Test-Path "$mods\OutfitManager.asi")
 
 $out = Run "uninstall.bat" "Y"
