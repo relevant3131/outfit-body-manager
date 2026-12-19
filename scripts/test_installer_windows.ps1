@@ -37,6 +37,10 @@ function Run($script, $keys) {
   return $out
 }
 
+Write-Host "Tool folder:"; Get-ChildItem -LiteralPath $tool | ForEach-Object { Write-Host "  $($_.Name)" }
+Push-Location $tool; Write-Host "cmd sees cd as:"; & cmd.exe /d /c cd; & cmd.exe /d /c "dir /b"; Pop-Location
+[IO.File]::WriteAllText("$tool\probe.bat", "@echo off`r`necho dp0=[%~dp0]`r`ncd /d `"%~dp0`"`r`necho cd=[%CD%]`r`nif exist `"OutfitManager.asi`" (echo found) else echo NOT found`r`n")
+Push-Location $tool; & cmd.exe /d /c probe.bat; Pop-Location
 $out = Run "install.bat" "2NN"
 Check "install.bat finished" ($out -match "Done: installed into 1 mods folder")
 Check "OutfitManager.asi in the mods folder" ((Get-Content -Raw "$mods\OutfitManager.asi") -eq "ours-addon")

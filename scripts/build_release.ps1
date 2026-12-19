@@ -84,6 +84,7 @@ foreach ($z in @(@($Pin.ZIP_VD, $Pin.SHA_VD, "victory-darner"), @($Pin.ZIP_LARP,
   Expand-Archive -LiteralPath $file -DestinationPath "$Stage\kerosene\$($z[2])" -Force
 }
 Copy-Item "$Stage\kerosene\victory-darner\licenses\*" "$Stage\licenses\" -Force
+Copy-Item "$Stage\kerosene\larp\licenses\*" "$Stage\licenses\" -Force
 
 Step "Scripts, docs and licences"
 foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg")) { Copy-Item "installer\$f" $Stage }
