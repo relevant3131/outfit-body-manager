@@ -32,10 +32,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   own face and body back, with every Body Shape slider at its start.
 - **A heads-up before a body swap that may not fit your clothes**: when someone's body only comes with their whole
   outfit, the first select says the clothes you're wearing may not fit it, and the row reads "Select again to go
-  ahead". A face swap never touches your clothes, so it never asks. After a swap you're told how many pieces of your
-  clothes didn't fit the new body (Undo puts them back).
-- **A heads-up before an outfit that may not fit**: an outfit remembers whose face and body you had when you saved
-  it. Putting it on with another face or body (say, Lucia's outfit on Vicki's body) asks you to select it again first.
+  ahead". A face swap never touches your clothes, so it never asks. After a swap to another body you're told how many
+  pieces of your clothes didn't fit it (Undo puts them back); nothing is said when the body stayed the same.
+- **A heads-up before an outfit that may not fit**: an outfit remembers whose body you had when you saved it. Putting
+  it on with another body (say, Lucia's outfit on Vicki's body) asks you to select it again first; the same body never
+  asks, whatever face you have.
 - **Saves named after who you look like**: saved with Valentina's face or body, a new save is "Valentina Outfit 1",
   "Valentina Body 1" and so on (rename it whenever you like).
 - **Copy Someone's Outfit** (Wardrobe): walk up to anyone, or aim at them, and wear what they're wearing (clothes and

@@ -611,11 +611,37 @@ bool compose(int w, const State& s) {
         return util::notify("The %s didn't fully go on. Try again, or Undo.", missing.c_str()), false;
     }
     if (failed) util::log("swap: %d of %s's pieces didn't go back on", failed, whoName(w));
-    {  // clothes of yours that didn't stay on (or fit back on over a look): said, with the way back
-        int lost = 0;
-        for (const Worn& x : mine)
-            if (!isFace(x.cat) && !isBody(x.cat) && !hairish(x.cat) && !hasItem(on, x.item)) ++lost;
-        if (lost) util::notify("%d piece%s of your clothes didn't fit this body. Undo puts them back, or pick an outfit from My Outfits.", lost, lost == 1 ? "" : "s");
+    {  // Clothes of yours that didn't stay on. A piece can show a moment late, so it's looked for again (up to 1.5 s) and put
+       // on once more before anything is said; and it's only said when the body changed (that's when clothes may not fit:
+       // build 7 said it when an outfit + body went on the same body it was saved on).
+        auto lostNow = [&mine](const std::vector<Worn>& now) {
+            std::vector<Worn> out;
+            for (const Worn& x : mine)
+                if (metaped::listable(x.cat) && !metaped::hair(x.cat) && !hasItem(now, x.item)) out.push_back(x);
+            return out;
+        };
+        std::vector<Worn> lost = lostNow(on);
+        for (const double until = util::now() + 1.5; !lost.empty() && util::now() < until;) {
+            WAIT(100);
+            metaped::worn(me, &on, nullptr);
+            lost = lostNow(on);
+        }
+        if (!lost.empty()) {
+            wearBatch(me, lost);
+            WAIT(100);
+            metaped::worn(me, &on, nullptr);
+            lost = lostNow(on);
+        }
+        const Part& wb = L.now.part[BODY];
+        const bool bodyChanged = wb.model != body.model || wb.matched != body.matched;
+        if (!lost.empty()) {
+            std::string what;
+            for (const Worn& x : lost) what += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+            util::log("swap: %zu clothing pieces didn't stay on%s:%s", lost.size(), bodyChanged ? " (new body)" : " (same body: not said)", what.c_str());
+        }
+        if (!lost.empty() && bodyChanged)
+            util::notify("%zu piece%s of your clothes didn't fit %s. Undo puts them back.", lost.size(), lost.size() == 1 ? "" : "s",
+                         body.on() ? (body.name + "'s body").c_str() : "your own body");
     }
     if (!lookWanted && wearlook::lookOn(me) && oursWas) wearlook::setChanges(me, {}, {});
     L.now = s;

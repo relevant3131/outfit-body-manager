@@ -243,8 +243,8 @@ bool saveNew(int k, const std::string& wanted) {
     ui::refresh();
     return true;
 }
-// 1.1.0: an outfit saved on another face or body than the one you have now may not fit: the first select says so and the
-// second (within 20 s) puts it on.
+// 1.1.0: an outfit saved on another body than the one you have now may not fit: the first select says so and the second
+// (within 20 s) puts it on. The same body (a face swap or not) never asks.
 std::string g_armedFile;
 double g_armedUntil = 0;
 std::string asText(const std::string& face, const std::string& body) {
@@ -258,13 +258,14 @@ std::string asText(const std::string& face, const std::string& body) {
 bool fitsNow(const Entry& e) {
     std::string face, body;
     faces::swapIds(&face, &body);
-    if (face == e.faceOf && body == e.bodyOf) return true;
+    if (body == e.bodyOf) return true;  // only another body can make clothes not fit (a face never does)
     if (g_armedFile == e.file && util::now() < g_armedUntil) return g_armedFile.clear(), true;
     g_armedFile = e.file, g_armedUntil = util::now() + 20.0;
-    const std::string now = asText(face, body), then = asText(e.faceOf, e.bodyOf), who = whoName(e.who);
-    util::toast("Heads up: you have %s now, and \"%s\" was saved on %s%s, so it may not fit. Select it again to put it on anyway.",
-                now.empty() ? (who + "'s own face and body").c_str() : now.c_str(), e.name.c_str(), who.c_str(),
-                then.empty() ? " as themselves" : (" with " + then).c_str());
+    const std::string who = whoName(e.who);
+    const std::string bNow = faces::nameOfId(body), bThen = faces::nameOfId(e.bodyOf);
+    util::toast("Heads up: \"%s\" was saved on %s, and you have %s now, so it may not fit. Select it again to put it on anyway.",
+                e.name.c_str(), bThen.empty() ? (who + "'s own body").c_str() : (bThen + "'s body").c_str(),
+                bNow.empty() ? (who + "'s own body").c_str() : (bNow + "'s body").c_str());
     ui::refresh();
     return false;
 }
