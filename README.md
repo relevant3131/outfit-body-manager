@@ -19,9 +19,9 @@
 - **My Outfits**, **My Body Types** and **My Outfit + Body**: save what you're wearing, your body shape, or both
   together under a name, put any of them on whenever you want, rename, duplicate, pin to the top, replace with what
   you have on now, and delete.
-- **Face & Skin** (in the Wardrobe): give Jason or Lucia another character's face, skin tone or both, picked from
-  every person in the game (Valentina, Vicki, anyone). Only the head and face change; hair, body and clothes stay.
-  Undo, Back to My Own Face, and Change All to This Person for the whole look.
+- **Face Swap** (Wardrobe) and **Body Swap** (Body Shape): another character's face, or body, on Jason or Lucia,
+  picked from every person in the game (Valentina, Vicki, anyone). Only what you pick changes; hair and clothes stay.
+  Undo and Back to My Own. Body types and share codes keep the face and body you swapped.
 - **Wardrobe**: every clothing piece, hairstyle, tattoo and accessory in the game, owned or not; Wearing Now, Take Off
   Everything, Body Layers, Character Looks and Restore Story Outfit.
 - **Body Shape**: fat and muscle per body part, chest, hips, size, face, clothes fit and bounce.

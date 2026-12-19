@@ -1946,6 +1946,55 @@ void resetLook() {
 
 // The simulator: forget what was loaded (a new session).
 void testReset() { g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
-// Outfit & Body Manager (vendored change, 1.1.0): Face & Skin reads a model's head and skin pieces off a hidden ped.
+// Outfit & Body Manager (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
+// on quietly (no Match Body, no notices: the caller says what happened) and records its own changes over it.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out) { return hiddenPieces(model, look, out); }
+int wearQuiet(uint64_t model, int index, std::string* why) {
+    load();
+    failsafe::beforeChange("Face & Body Swap");
+    const Ped me = game::me();
+    const int w = who(me);
+    if (w < 0) { if (why) *why = "you aren't Jason or Lucia right now"; return 0; }
+    std::string lw;
+    const int n = looks::countOf(me, model, &lw);
+    if (n <= 0) { if (why) *why = n < 0 ? lw : "they have no look of their own in the game's outfit data"; return 0; }
+    if (!g_st[w].on) {  // what they wear now, for the way back (as start does)
+        std::vector<metaped::Worn> now, left;
+        if (piecesOn(me, &now) && (g_back[w].donor.empty() || leftOver(w, me, &left, true) == 0)) {
+            g_back[w].before = now;
+            g_back[w].restored = false;
+            g_back[w].chosen.clear();
+        }
+    }
+    const State before = g_st[w];
+    const Custom kept = g_custom[w];
+    g_st[w] = {model, std::max(0, std::min(index, n - 1)), true};
+    g_custom[w] = Custom{};
+    g_paused[w] = false;
+    g_winCount = 0;
+    if (!apply(w, me, true)) {
+        g_st[w] = before;
+        g_custom[w] = kept;
+        if (why) *why = "the game didn't put the look on";
+        return 0;
+    }
+    g_back[w].settled.clear();
+    g_back[w].lastFixed.clear();
+    g_back[w].sameAgain = 0;
+    g_back[w].cleanSig = 0;
+    save();
+    return 1;
+}
+void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off) {
+    load();
+    const int w = who(p);
+    if (w < 0 || !g_st[w].on) return;
+    g_custom[w] = Custom{add, off};
+    save();
+}
+uint64_t lookModel(const Ped& p) {
+    load();
+    const int w = who(p);
+    return w >= 0 && g_st[w].on ? g_st[w].model : 0;
+}
 }  // namespace wearlook

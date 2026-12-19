@@ -4,14 +4,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.1.0 - not released yet (test build)
 
-- **Face & Skin** (Wardrobe > Face & Skin): give Jason or Lucia another character's face, skin tone or both,
-  picked from every person in the game's list, by group or by name (Valentina, Vicki...). Only the head and face
-  change: hair, brows, body and clothes stay. A person whose head the game keeps no separate key for (many story
-  characters) works too: their whole look goes on, then your clothes, hair and skin go back over it, so only the
-  face is theirs. Match Skin to My Face gives the skin of the face you picked, so the neck
-  matches. Undo steps back (30 steps), Back to My Own Face and Back to My Own Skin put theirs back, and Change All to
-  This Person puts on the whole person (face, body, clothes) only when you pick it. The face and skin go back on when
-  the game builds the character again (a cutscene, a shop, a reload). Only adults of your character's sex are listed.
+- **Face Swap** (Wardrobe > Face Swap) and **Body Swap** (Body Shape > Body Swap): another character's face, or body,
+  on Jason or Lucia, picked from every person in the game's list, by group or by name (Valentina, Vicki...). Only what
+  you pick changes: a face swap keeps your body, hair and clothes; a body swap keeps your face, hair and clothes. Undo
+  and Back to My Own Face / Body. Where the game keeps no separate keys for a person's face or body (many story
+  characters), their look goes on and everything else of yours goes straight back over it in the same pass. A person
+  is read once and remembered, so picking them again is quick, and every piece loads at once. My Body Types, My
+  Outfit + Body and share codes keep the swapped face and body ("face_of" / "body_of"), and putting one on swaps them
+  too (body types saved before keep whatever face and body you have). Only adults of your character's sex are listed.
 - **Walk while the menu is open**: the d-pad moves through the menu and the left stick walks; before, walking also
   scrolled the menu.
 - **A slimmer menu, on the left**: narrower, thinner rows, shorter description and controls; it opens on the left

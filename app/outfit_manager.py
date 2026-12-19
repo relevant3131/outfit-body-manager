@@ -20,7 +20,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, OUTFITS, RELEASES_API, REPO, CodeError, GameDir, Item, Library,
-                    decode, encode, migrate_old_library, update_offer)
+                    decode, encode, migrate_old_library, person_name, update_offer)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
@@ -1298,6 +1298,9 @@ class App(tk.Tk):
         if item.kind != OUTFITS:
             chips.append((f"{set_n} sliders", TEXT2, CARD2))
             chips.append((f"size {item.shape.get('size', 100):.0f}%", TEXT2, CARD2))
+            for key, label in (("face_of", "Face"), ("body_of", "Body")):
+                if item.shape.get(key):
+                    chips.append((f"{label}: {person_name(item.shape[key])}", "#e3c6ff", "#2a1f45"))
         if item.created:
             when = time.strftime("%b %d, %Y", time.localtime(item.created))
             chips.append(("saved " + when + (" in game" if item.saved_by == "game" else ""), MUTED, CARD2))

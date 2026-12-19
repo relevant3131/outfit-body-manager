@@ -115,20 +115,30 @@ void buildMenus() {
     const int home = ui::create("Home", "home");
     library::buildPages();
     const int wardrobeM = wardrobe::buildMenu();  // also makes Body Shape and Restore Character
-    {  // 1.1.0: Face & Skin sits in the Wardrobe, under Hair & Body
+    {  // 1.1.0: Face Swap sits in the Wardrobe, under Hair & Body
         auto own = ui::get(wardrobeM).rebuild;
         ui::get(wardrobeM).rebuild = [own](ui::Menu& m) {
             if (own) own(m);
             size_t at = m.items.size();
             for (size_t i = 0; i < m.items.size(); ++i)
                 if (m.items[i].label == "Hair & Body") at = i + 1;
-            m.link("Face & Skin", faces::page(), "Give Jason or Lucia another character's face, skin tone or both, picked from "
-                   "everyone in the game. Their hair, body and clothes stay. Undo is there too.")
-                .val([] { return faces::summary(); });
+            m.link("Face Swap", faces::facePage(), "Another character's face on Jason or Lucia, picked from everyone in the game. "
+                   "Body, hair and clothes stay.")
+                .val([] { return faces::faceSummary(); });
             std::rotate(m.items.begin() + long(at), m.items.end() - 1, m.items.end());
         };
     }
     const int shapeM = findPage("body_shape");
+    if (shapeM >= 0) {  // 1.1.0: Body Swap at the top of Body Shape
+        auto own = ui::get(shapeM).rebuild;
+        ui::get(shapeM).rebuild = [own](ui::Menu& m) {
+            if (own) own(m);
+            m.link("Body Swap", faces::bodyPage(), "Another character's body on Jason or Lucia, picked from everyone in the game. "
+                   "Face, hair and clothes stay.")
+                .val([] { return faces::bodySummary(); });
+            std::rotate(m.items.begin(), m.items.end() - 1, m.items.end());
+        };
+    }
     const int failsafeM = failsafe::buildMenu();  // made once (the wardrobe made it): its id
     const int settingsM = buildSettings();
     ui::get(home).rebuild = [=](ui::Menu& m) {

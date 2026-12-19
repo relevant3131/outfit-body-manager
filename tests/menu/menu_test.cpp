@@ -370,13 +370,18 @@ int main() {
     goTo("Wardrobe");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Face & Skin") >= 0 && rowOf("Outfits") < 0 && rowOf("Body Shape") < 0, "the Wardrobe has Face & Skin, and no copies of Outfits or Body Shape");
-    goTo("Face & Skin");
+    CHECK(rowOf("Face Swap") >= 0 && rowOf("Outfits") < 0 && rowOf("Body Shape") < 0, "the Wardrobe has Face Swap, and no copies of Outfits or Body Shape");
+    goTo("Face Swap");
     key(VK_RETURN);
     frames(3);
-    CHECK(page().title == "Face & Skin" && rowOf("Play as Jason or Lucia") >= 0, "Face & Skin opens (no story character here: it says so)");
-    capture("4c-face-skin");
+    CHECK(page().title == "Face Swap" && rowOf("Play as Jason or Lucia") >= 0, "Face Swap opens (no story character here: it says so)");
+    capture("4c-face-swap");
     key(VK_BACK);
+    key(VK_BACK);
+    goTo("Body Shape");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(rowOf("Body Swap") == 0, "Body Shape starts with Body Swap");
     key(VK_BACK);
 
     printf("== every page opens and draws\n");

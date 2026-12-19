@@ -11,6 +11,7 @@
 // What is worn and the body shape are read and put on by the engine (wardrobe::serviceCurrent / serviceWear,
 // bodyshape::serviceGet / serviceSet) in engine/.
 #include "obm_engine.h"
+#include "faces.h"
 #include "library.h"
 #include "omui.h"
 
@@ -204,6 +205,7 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         util::notify("Couldn't read your body shape: %s", why.c_str());
         return false;
     }
+    faces::toShape(&shape);  // 1.1.0: the face and body you swapped are part of the body
     if (k == BODIES) {
         *who = shape.s("who");
         *data = json::write(shape, false);
@@ -244,6 +246,7 @@ void putOn(int k, const Entry& e) {
     json::Value shape;
     if (!json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
     if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
+    faces::fromShape(shape);  // 1.1.0: and the face and body it was saved with
     util::toast(k == BODIES ? "Body type \"%s\" applied" : "\"%s\": outfit and body put on", e.name.c_str());
 }
 void replaceWithCurrent(int k, const std::string& file) {

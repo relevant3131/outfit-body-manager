@@ -78,6 +78,10 @@ def clean_outfit(outfit):
     return ",".join(tokens)
 
 
+SWAP_KEYS = ("face_of", "body_of")
+MODEL_RE = re.compile(r"^[a-z0-9_]{0,64}$")
+
+
 def clean_shape(shape):
     if not isinstance(shape, dict):
         raise CodeError("the body shape isn't an object")
@@ -104,7 +108,29 @@ def clean_shape(shape):
     out["stand"] = stand
     if shape.get("who") in ("jason", "lucia"):
         out["who"] = shape["who"]
+    for k in SWAP_KEYS:  # 1.1.0: whose face / body (a model name; "" for the character's own)
+        if k in shape:
+            v = shape[k]
+            if not isinstance(v, str) or not MODEL_RE.match(v):
+                raise CodeError(f"body shape: bad {k}")
+            out[k] = v
     return out
+
+
+def person_name(model):
+    """ "cs_vicki" -> "Vicki", as the menu shows people."""
+    parts = [p for p in model.lower().split("_")]
+    i = 0
+    if parts and parts[0] in ("cs", "csc", "ig"):
+        i = 1
+    else:
+        while i < len(parts) and i < 4 and len(parts[i]) <= 2 and len(parts) - i > 1:
+            i += 1
+    end = len(parts)
+    while end > i + 1 and parts[end - 1].isdigit():
+        end -= 1
+    words = [p[:1].upper() + p[1:] for p in parts[i:end] if p]
+    return " ".join(words) or model
 
 
 def clean_who(who):
@@ -558,6 +584,14 @@ if __name__ == "__main__":
         lib.set_pinned(lib.items(OUTFITS)[0], False)
         assert [i.name for i in lib.items(OUTFITS)] == ["Beach Day", "Beach Day (2)"]
         lib.delete(lib.items(OUTFITS)[1])
+        sw = Item(kind=BODIES, name="Vicki Face", who="lucia", shape={"size": 100, "face_of": "cs_vicki", "body_of": ""})
+        assert decode(encode(sw)).shape["face_of"] == "cs_vicki" and decode(encode(sw)).shape["body_of"] == ""
+        assert person_name("cs_vicki") == "Vicki" and person_name("a_f_y_aa_nightlife_sexy_mixed_mid_00") == "Nightlife Sexy Mixed Mid"
+        try:
+            clean_shape({"face_of": "../x"})
+            raise AssertionError("bad face_of taken")
+        except CodeError:
+            pass
         assert encode(o).startswith("OUTFIT1-") and encode(b).startswith("BODY1-") and encode(bo).startswith("BOTH1-")
         # updates: another version with the portable zip is offered; the same one, drafts and zip-less ones aren't
         rel = {"tag_name": "v1.2.0", "html_url": "https://github.com/x/y/releases/tag/v1.2.0", "body": "## New\n- Faster menu",
