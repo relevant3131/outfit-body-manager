@@ -1,16 +1,33 @@
 name: Release
+# A release is made whenever VERSION changes on main: the workflow builds everything on Windows and publishes
+# v<VERSION> (GitHub makes the tag). Releasing = change VERSION, add a CHANGELOG entry, push.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [VERSION, .github/workflows/release.yml]
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
   windows:
     name: Build and publish (Windows)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Get-Content VERSION -TotalCount 1).Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+          gh release view "v$v" --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) { "exists=1" >> $env:GITHUB_OUTPUT; Write-Host "v$v is already released: building only" }
+          $global:LASTEXITCODE = 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -21,22 +38,20 @@ jobs:
           arch: x64
       - name: Build
         shell: pwsh
-        run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { $v = (Get-Content VERSION -TotalCount 1).Trim() }
-          ./scripts/build_release.ps1 -Version $v
+        run: ./scripts/build_release.ps1 -Version "${{ steps.v.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: OutfitBodyManager
+          name: OutfitBodyManager-${{ steps.v.outputs.version }}
           path: |
             dist/*.zip
             dist/*.exe
             dist/*.txt
       - name: Publish
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.v.outputs.exists != '1'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $v = "${{ steps.v.outputs.version }}"
           $files = (Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' }).FullName
-          gh release create "${{ github.ref_name }}" @files --title "Outfit & Body Manager ${{ github.ref_name }}" --notes-file docs/RELEASE_NOTES.md
+          gh release create "v$v" @files --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Outfit & Body Manager $v" --notes-file docs/RELEASE_NOTES.md

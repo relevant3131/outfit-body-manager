@@ -1,6 +1,6 @@
 # Changelog
 
-Versions follow MAJOR.MINOR.PATCH. `VERSION` holds the current one; tag a release `v<version>`.
+Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
 ## 1.0.0 - 2026-12-19
 

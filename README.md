@@ -60,7 +60,7 @@ strictly before anything is saved.
 
 ## Building
 
-- **Release** (Windows, what the [release workflow](.github/workflows/release.yml) runs on every `v*` tag):
+- **Release** (Windows, what the [release workflow](.github/workflows/release.yml) runs when `VERSION` changes on main):
   `scripts\build_release.ps1` from a Visual Studio 2022 x64 prompt, with Python 3.12, PyInstaller and Inno Setup 6.
 - **Tests** (Linux, what the [test workflow](.github/workflows/ci.yml) runs on every push): `python app/omcore.py` and
   `scripts/test_kerosene_sim.sh`, which builds Kerosene with the patch in its own simulator and runs the add-on in it.
