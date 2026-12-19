@@ -1,0 +1,11 @@
+{
+  "name": "obm-community-server",
+  "private": true,
+  "type": "module",
+  "description": "Outfit & Body Manager community library: a Cloudflare Worker with a D1 database",
+  "scripts": {
+    "test": "node --test --no-warnings test/*.test.mjs",
+    "serve-test": "node --no-warnings test/serve.mjs",
+    "deploy": "npx wrangler deploy"
+  }
+}

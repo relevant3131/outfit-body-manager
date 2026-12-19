@@ -26,6 +26,9 @@ DATA_DIR = "OutfitBodyManager"          # <mods>\\OutfitBodyManager: the in-game
 APP_NAME = "Outfit & Body Manager"
 DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
 VICEHOOK_URL = "https://github.com/0x000NULL/vicehook/releases/latest"  # the in-game menu needs ViceHook
+# The community library server (server/ in this repository, once it's deployed): its https address, no slash at the end.
+# Empty: the app's Community window says it isn't set up. config.json's "community_url" overrides it on one PC.
+COMMUNITY_URL = ""
 
 OUTFITS, BODIES, BOTH = "outfits", "bodies", "both"
 KINDS = (OUTFITS, BODIES, BOTH)

@@ -15,7 +15,9 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, VICEHOOK_URL, OUTFITS, CodeError, GameDir, Item, Library, decode, encode,
+import community_ui
+from community_ui import CommunityWindow, PublishDialog, Session
+from omcore import (APP_NAME, BODIES, BOTH, COMMUNITY_URL, DISCORD_INVITE, VICEHOOK_URL, OUTFITS, CodeError, GameDir, Item, Library, decode, encode,
                     migrate_old_library)
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -452,6 +454,10 @@ class App(tk.Tk):
                 self.game = GameDir(auto[0])
                 update_config(game_folder=str(auto[0]))
         self.lib = None
+        community_ui.theme = sys.modules[__name__]
+        self.session = Session(self.cfg.get("community_url") or COMMUNITY_URL, self.cfg.get("community_token", ""),
+                               lambda token: update_config(community_token=token))
+        self.community_win = None
         self.kind = OUTFITS
         self.cur = None           # the selected Item
         self._stamp = None
@@ -503,6 +509,7 @@ class App(tk.Tk):
         self.fix_btn = Btn(right, "", self.run_fix, "warn", padx=12, pady=5)
         self.fix_script = None
         tk.Frame(right, bg=HEADER, width=14).pack(side="left")
+        Btn(right, "Community", self.open_community, "discord").pack(side="left", padx=(0, 8))
         Btn(right, "Quick start", lambda: QuickStart(self), "primary").pack(side="left", padx=(0, 8))
         Btn(right, "About", self.show_about, "ghost", bg=HEADER).pack(side="left")
 
@@ -566,6 +573,7 @@ class App(tk.Tk):
         acts = tk.Frame(head, bg=SURFACE)  # packed first: a long name or line never pushes the buttons out
         acts.pack(side="right", anchor="n", padx=(12, 0))
         Btn(acts, "Share", self.share, "primary", padx=22).pack(side="left")
+        Btn(acts, "Publish", self.publish, "discord").pack(side="left", padx=(8, 0))
         Btn(acts, "Rename", self.rename, "secondary").pack(side="left", padx=(8, 0))
         Btn(acts, "Delete", self.delete, "danger").pack(side="left", padx=(8, 0))
         left = tk.Frame(head, bg=SURFACE)
@@ -846,6 +854,19 @@ class App(tk.Tk):
                 ShareDialog(self, self.cur)
             except CodeError as e:
                 self.say(f"Can't make a code: {e}", "err")
+
+    def publish(self):
+        if not self.cur:
+            return
+        if not self.session.configured:
+            return self.say("The community library isn't set up in this version of the app yet. Share a code instead.", "warn")
+        PublishDialog(self, self.session, self.cur)
+
+    def open_community(self):
+        if self.community_win is not None and self.community_win.winfo_exists():
+            self.community_win.lift()
+            return self.community_win.focus_set()
+        self.community_win = CommunityWindow(self, self.session)
 
     def rename(self):
         if not self.cur or not self.need_lib():

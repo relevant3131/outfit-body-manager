@@ -12,8 +12,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: python app/omcore.py
-      - run: python -m py_compile app/outfit_manager.py
+      - run: python -m py_compile app/outfit_manager.py app/community.py app/community_ui.py
+      - name: Community server (server/, against a test database and a fake Discord)
+        run: cd server && node --test --no-warnings test/*.test.mjs
+      - name: The app's community client against the server
+        run: python app/test_community.py
+      - name: The app's windows (on a virtual screen)
+        run: |
+          sudo apt-get install -y xvfb >/dev/null
+          xvfb-run -a python app/test_window.py
   menu:
     name: In-game menu on a stand-in game (Linux)
     runs-on: ubuntu-24.04

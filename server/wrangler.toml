@@ -1,0 +1,17 @@
+# Outfit & Body Manager community server (Cloudflare Workers + D1). server/README.md has every step.
+# Nothing secret goes in this file: the Discord client secret is set with `npx wrangler secret put DISCORD_CLIENT_SECRET`.
+name = "obm-community"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "obm-community"
+database_id = "PUT-THE-D1-DATABASE-ID-HERE"   # printed by: npx wrangler d1 create obm-community
+
+[vars]
+PUBLIC_URL = ""          # this server's address, no slash at the end, e.g. https://obm-community.<you>.workers.dev
+DISCORD_CLIENT_ID = ""   # your Discord application's Client ID (Developer Portal > OAuth2)
+DISCORD_GUILD_ID = ""    # your Discord server's ID: only its members can sign in
+DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
+ADMIN_IDS = ""           # Discord user IDs of the admins, separated by commas (they can remove any post and ban)
