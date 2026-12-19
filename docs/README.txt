@@ -84,7 +84,7 @@ mods\OutfitBodyManager\library (a reinstall finds them again).
 IF SOMETHING DOESN'T WORK
 -------------------------
 - Nothing opens: is ViceHook.dll in the same mods folder as OutfitBodyManager.asi? ViceHook.log there says which
-  plugins it loaded. OutfitBodyManager.asi needs ViceHook 0.20.0 or newer.
+  plugins it loaded. An old ViceHook? Run install.bat after its own installer, or update ViceHook.
 - F3 does nothing: your emulator or another mod uses F3. Pick another key in Settings > Controls (open the menu with
   R3 + d-pad Left).
 - Another mod's menu opens too: it uses the same key. Pick another key or pad combo in Settings > Controls.
