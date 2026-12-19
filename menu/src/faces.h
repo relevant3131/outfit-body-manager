@@ -14,4 +14,6 @@ std::string bodySummary();
 void toShape(json::Value* shape);
 void fromShape(const json::Value& shape);  // no such keys (a body type saved before 1.1.0): the face and body stay as they are
 void tick(double now);       // UI fiber, every frame: puts a face or body back when the game builds the character again
+bool* keepOnLoad();          // Settings: the last swaps come back after the game loads (default on)
+void saveSettings();
 }  // namespace faces

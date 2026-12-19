@@ -14,12 +14,17 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   too (body types saved before keep whatever face and body you have). Only adults of your character's sex are listed.
 - **Nearest Person** on both swap pages: the person you aim at, else the one nearest you (25 m), exactly as they are,
   so you can walk around the map and take a face or body from anyone you see.
-- **Any face with any body**: when a face and a body both only come with their whole look (Kat's face, Vicki's body),
-  the body is matched on your own body instead: their body controls (chest, hips, belly, legs, arms, back) and size
-  are read off them and Body Shape's sliders set as close as they go, with their skin tone. Your own sliders come back
-  with your own body (or their real body, once the face is yours again).
-- **Hair colour stays** on a face swap: your hair, its colour and strands are kept by key and put back after every
-  swap.
+- **A body swap takes their shape too**: their body controls (chest, hips, belly, legs, arms, back) are read off them
+  and set as Body Shape's values, so a body from Nearest Person or anyone else really changes. Their size and hip
+  height aren't taken (they bent the knees). Your own sliders come back with your own body.
+- **Any face with any body**: when a body only comes with someone's whole look and that can't be (a face from someone
+  else, or your own face can't go back over their look), it's matched on your own body: their shape and skin tone.
+- **A face swap brings their skin tone**, unless you also swapped the body (then the body's skin wins).
+- **Hair colour stays**: your hair, its colour and strands are kept by key, put back after every swap, and held for
+  20 seconds after it in case the game builds them again.
+- **Your swaps come back after loading**: Jason's and Lucia's last face and body go back on as soon as the game
+  loads (or you switch to them), and stay until you change them. Settings > Keep My Swaps on Load turns that off, so
+  they load as themselves.
 - **Quicker, and it says what it's doing**: a card with a spinner shows the swap and its step ("This takes a few
   seconds. It isn't stuck."); pieces go on the frame they're loaded; the person under the selection is read ahead
   while you look at the list, so picking them is quick.

@@ -2168,6 +2168,7 @@ int matchBody(const PedBody& d) {
     int moved = 0;
     for (int i = 0; i < NC; ++i) {
         const Control& c = kControls[i];
+        if (!strcmp(c.key, "hip_height")) continue;  // moves the legs' joints: bent knees on another skeleton (1.1.0 test 4)
         const auto m = d.controls.find(c.more);
         if (m == d.controls.end()) continue;  // they have no such control: yours stays
         float v = m->second - baseOf(c.more);
@@ -2181,16 +2182,11 @@ int matchBody(const PedBody& d) {
         if (pct != sh.body[i]) ++moved;
         sh.body[i] = pct;
     }
-    if (d.size > 0) {
-        const float own = sh.own > 0 ? sh.own : who == LUCIA ? 0.942f : 1.f;
-        const float pct = std::round(std::min(200.f, std::max(100.f, d.size / own * 100.f)));
-        if (pct != sh.size) ++moved;
-        sh.size = pct;
-    }
+    // Their size isn't taken: a body larger than the character's own stands on bent knees (1.1.0 test 4). Yours stays.
     g_bodyDirty = true;
     touch();
     ui::refresh();
-    util::log("bodyshape: %s's body matched to another's (%zu controls read, %d values changed, size %.0f%%)", whoName(who), d.controls.size(), moved, sh.size);
+    util::log("bodyshape: %s's body matched to another's (%zu controls read, %d values changed)", whoName(who), d.controls.size(), moved);
     return moved;
 }
 std::string bodyText() {

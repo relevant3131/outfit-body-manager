@@ -103,6 +103,8 @@ int buildSettings() {
         m.info("Files", "Outfits, body types and settings: mods\\OutfitBodyManager. The log: ViceHook.log in the mods folder.");
     };
     ui::get(page).rebuild = [=](ui::Menu& m) {
+        m.toggle("Keep My Swaps on Load", faces::keepOnLoad(), "On: the face and body you swapped come back on Jason and Lucia "
+                 "every time the game loads, until you change them. Off: they load as themselves.", [] { faces::saveSettings(); });
         m.link("Controls", controls, "The pad combo and the keyboard key that open the menu.")
             .val([] { return omui::openKeysText(); });
         m.link("Appearance", look, "Accent colour, side, size, blur and warnings.");

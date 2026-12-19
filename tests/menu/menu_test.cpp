@@ -10,6 +10,7 @@
 // Build and run: tests/menu/run.sh
 #include "obm_engine.h"
 #include "library.h"
+#include "faces.h"
 #include "omui.h"
 
 #include <cmath>
@@ -396,8 +397,8 @@ int main() {
     const std::string before = bodyshape::bodyText();
     bodyshape::PedBody them;
     them.size = 1.0f;
-    CHECK(bodyshape::matchBody(them) >= 1 && bodyshape::bodyText().find("size=106") != std::string::npos,
-          "a matched body takes the other person's size on Lucia's body (1.00 on her 0.942)");
+    CHECK(bodyshape::matchBody(them) >= 0 && bodyshape::bodyText().find("size=100") != std::string::npos,
+          "a swapped body's shape leaves Lucia's size as it is (a larger size bent the knees)");
     bodyshape::setBodyText(before);
     CHECK(bodyshape::bodyText() == before, "the sliders from before come back");
     bodyshape::simSet(false, 1);
@@ -428,6 +429,15 @@ int main() {
     printf("== settings\n");
     goTo("Settings");
     key(VK_RETURN);
+    CHECK(rowOf("Keep My Swaps on Load") == 0 && *faces::keepOnLoad(), "Settings has Keep My Swaps on Load, on by default");
+    goTo("Keep My Swaps on Load");
+    key(VK_RETURN);
+    frames(1);
+    CHECK(!*faces::keepOnLoad() && fileText(g_root + "mods/OutfitBodyManager/faces.ini").find("keep_on_load=0") != std::string::npos,
+          "turning it off loads the default characters (kept in faces.ini)");
+    key(VK_RETURN);
+    frames(1);
+    CHECK(*faces::keepOnLoad(), "and on again");
     goTo("Appearance");
     key(VK_RETURN);
     goTo("Accent Colour");

@@ -16,10 +16,11 @@
 // for the one before). Your own face and body are kept before the first change, for Back to My Own Face / Body; every
 // change can be undone (30 steps per character this session). Only adults of your character's sex are listed.
 //
-// A face and a body that both only come with their whole look, from two different people (Kat's face, Vicki's body):
-// the face goes on through Kat's look, and Vicki's body is matched on your own body instead: her body controls (chest,
-// hips, belly, legs, arms, back) and size are read off her and Body Shape's sliders set to come as close as they allow,
-// with her skin tone when it has a key. Your sliders from before come back with your own body or her real one.
+// Every body swap also takes the person's shape: their body controls (chest, hips, belly, legs, arms, back) are read off
+// them and set as Body Shape's values (not their size or hip height: those bent the knees). Your sliders from before
+// come back with your own body. A face swap brings their skin tone, unless a swapped body brings its own.
+// A body that only comes with their whole look, when that can't be (a face from someone else's whole look, or your own
+// face has no key to go back on over it): it's matched on your own body instead (their shape and skin tone).
 // Your hair, its colour and strands are kept by key and put back after every change. Nearest Person takes the face or
 // body of the person you aim at, else the nearest one (25 m), exactly as they are. While a change runs, a card says
 // what's going on (omui::working), so a few seconds' wait never looks like the game hung. The person under the menu's
@@ -111,8 +112,8 @@ struct Part {
     bool byLook = false;     // it came with their whole look (no keys for it)
     bool matched = false;    // a body matched on your own body (Body Shape's sliders) with their skin tone: pieces
     std::vector<Worn> skin;  // their keyed skin tone, if any (for a match)
-    std::string shape;       // their body controls and size (bodyText of a PedBody), for a match
-    std::string prev;        // matched: your Body Shape sliders from before
+    std::string shape;       // their body controls (bodyStr of a PedBody): every body swap takes them on as Body Shape values
+    std::string prev;        // a body swap: your Body Shape sliders from before (back with your own body)
     bool on() const { return model != 0; }
 };
 struct State { Part part[2]; };
@@ -123,6 +124,10 @@ struct Lead {
     std::vector<State> undo;
     bool paused = false;               // the game kept undoing it: not put back again until the next change
     std::map<uint32_t, Worn> hairKeys; // the keys of their hair, its colour and strands, by item (put back after a change)
+    std::vector<Worn> hairWant;        // their hair as it was before the last change (held for a while after it)
+    double hairUntil = 0, hairNext = 0;
+    int hairFixes = 0;
+    bool dropOnLoad = false;           // Keep My Swaps on Load is off: back to themselves once they're played
 };
 Lead g_lead[2];  // 0 Lucia, 1 Jason
 struct Donor {  // a person's keyed face and body pieces, and their body controls and size
@@ -133,6 +138,9 @@ struct Donor {  // a person's keyed face and body pieces, and their body control
 };
 std::map<uint64_t, Donor> g_donor;
 bool g_working = false;
+bool g_keepOnLoad = true;  // Settings: the last face and body swaps come back after the game loads
+Ped g_lastPed;
+double g_fastUntil = 0;
 double g_nextLook = 0, g_winStart = 0;
 int g_winCount = 0;
 int g_page[2] = {-1, -1}, g_pick = -1, g_list = -1;
@@ -229,6 +237,7 @@ void save() {
         for (const auto& h : L.hairKeys) hair.push_back(h.second);
         if (!hair.empty()) ini.set(p + "hair", piecesText(hair));
     }
+    if (!g_keepOnLoad) ini.set("keep_on_load", "0");
     for (const auto& d : g_donor) {
         if (d.second.read) ini.set(util::fmt("person.%016llX", (unsigned long long)d.first), d.second.pieces.empty() ? "-" : piecesText(d.second.pieces));
         if (d.second.bodyRead) ini.set(util::fmt("personbody.%016llX", (unsigned long long)d.first), bodyStr(d.second.body));
@@ -240,6 +249,7 @@ void save() {
 void load() {
     util::Ini ini;
     if (!ini.load(path())) return;
+    g_keepOnLoad = ini.get("keep_on_load") != "0";
     for (int w = 0; w < 2; ++w) {
         const std::string p = w == 1 ? "jason." : "lucia.";
         Lead& L = g_lead[w];
@@ -384,6 +394,41 @@ std::vector<Worn> hairOf(const Lead& L, const std::vector<Worn>& on) {
     }
     return out;
 }
+bool sameKey(const Worn& a, const Worn& b) { return a.key.lo == b.key.lo && a.key.hi == b.key.hi; }
+// Worker: their hair back as `want` had it: a hair piece, colour or strand the change brought comes off, one it took (or
+// put back in another colour) goes on again by its key. How many pieces it changed.
+int fixHair(const Ped& me, const std::vector<Worn>& want, const char* when) {
+    if (want.empty()) return 0;
+    std::vector<Worn> on;
+    if (!metaped::worn(me, &on, nullptr)) return 0;
+    std::vector<Worn> put;
+    std::vector<uint32_t> off;
+    for (const Worn& x : want) {
+        const auto it = std::find_if(on.begin(), on.end(), [&x](const Worn& y) { return y.item == x.item; });
+        if (it == on.end() || (keyed(x) && keyed(*it) && !sameKey(x, *it))) {
+            if (keyed(x)) put.push_back(x);
+            else util::log("swap: hair piece %08X (%s) is gone and has no key to put it back", x.item, metaped::name(x.cat).c_str());
+            if (it != on.end()) off.push_back(it->item);  // the same piece in another colour
+        }
+    }
+    for (const Worn& y : on)
+        if (hairish(y.cat) && !hasItem(want, y.item) && std::find(off.begin(), off.end(), y.item) == off.end()) off.push_back(y.item);
+    if (put.empty() && off.empty()) return 0;
+    for (uint32_t it : off) metaped::removeItem(me, it, nullptr);
+    for (const Worn& x : put) metaped::requestPiece(x.key, nullptr);
+    for (const double until = util::now() + 3.0; util::now() < until;) {
+        bool all = true;
+        for (const Worn& x : put) all = all && metaped::pieceLoaded(x.key) != 0;
+        if (all) break;
+        WAIT(0);
+    }
+    for (const Worn& x : put) metaped::wearPiece(me, x.key);
+    std::string what;
+    for (uint32_t it : off) what += util::fmt(" -%08X", it);
+    for (const Worn& x : put) what += util::fmt(" +%08X", x.item);
+    util::log("swap: hair put back as it was (%s):%s", when, what.c_str());
+    return int(put.size() + off.size());
+}
 // Worker: the character's own face parts and body layers, kept before the first change (and their hair's keys).
 void knowOwn(int w, const Ped& me) {
     Lead& L = g_lead[w];
@@ -437,6 +482,7 @@ bool compose(int w, const State& s) {
             const auto k = L.hairKeys.find(x.item);
             if (k != L.hairKeys.end()) x = k->second;
         }
+    const std::vector<Worn> hairWant = hairOf(L, mine);  // held as it is now, colour and all
     std::string why;
     if (lookWanted != lookNow) {
         if (oursWas && wearlook::takeOff(nullptr, false) < 0) return false;  // it said why
@@ -455,22 +501,30 @@ bool compose(int w, const State& s) {
     }
     // What should be on: each part as asked (a look's own stays as it came), and with a look everything else of theirs.
     step(lookWanted ? "Putting your own hair, clothes and the rest back" : "Swapping");
+    // The skin tone: a swapped body's, else a swapped face's (the face swap brings it), else your own.
+    auto hasSkin = [](const std::vector<Worn>& v) { return std::any_of(v.begin(), v.end(), [](const Worn& x) { return x.cat == kSkin; }); };
+    const bool bodySkin = body.on() && (body.byLook || hasSkin(body.pieces));
+    const bool faceSkin = !bodySkin && face.on() && (face.byLook || hasSkin(face.pieces));
     std::vector<Worn> want;
     bool keep[2] = {false, false};  // the look's own face parts / body layers stay
     for (int k = 0; k < 2; ++k) {
         const Part& p = s.part[k];
         if (p.on() && p.byLook) keep[k] = true;
         else if (p.on() && p.matched) {  // your own body, their skin tone (if it has a key), their shape by the sliders
-            const bool theirSkin = std::any_of(p.pieces.begin(), p.pieces.end(), [](const Worn& x) { return x.cat == kSkin; });
             for (const Worn& x : ownPart(L, k, mine))
-                if (!(theirSkin && x.cat == kSkin)) want.push_back(x);
+                if (x.cat != kSkin || !(hasSkin(p.pieces) || faceSkin)) want.push_back(x);
             want.insert(want.end(), p.pieces.begin(), p.pieces.end());
-        } else if (p.on()) want.insert(want.end(), p.pieces.begin(), p.pieces.end());
-        else if (lookWanted || L.now.part[k].on()) {  // their own back (over a look, or after a person's)
-            const std::vector<Worn> own = ownPart(L, k, mine);
-            want.insert(want.end(), own.begin(), own.end());
+        } else if (p.on()) {
+            for (const Worn& x : p.pieces)
+                if (!(k == FACE && x.cat == kSkin && bodySkin)) want.push_back(x);
+        } else if (lookWanted || L.now.part[k].on()) {  // their own back (over a look, or after a person's)
+            for (const Worn& x : ownPart(L, k, mine))
+                if (!(x.cat == kSkin && (faceSkin || bodySkin))) want.push_back(x);
         }
     }
+    if (!faceSkin && !bodySkin)  // your own skin tone (back after a face that brought theirs)
+        for (const Worn& x : ownPart(L, BODY, mine))
+            if (x.cat == kSkin && !hasItem(want, x.item)) want.push_back(x);
     if (lookWanted) {
         for (const Worn& x : mine)
             if (!isFace(x.cat) && !isBody(x.cat)) want.push_back(x);  // clothes, hair, accessories, nails, tattoos
@@ -500,18 +554,25 @@ bool compose(int w, const State& s) {
             if (hasItem(on, x.item)) add.push_back(x);
         wearlook::setChanges(me, add, off);
     }
-    // a matched body's shape: Body Shape's sliders; your own sliders back when the match ends
+    // a swapped body's shape (chest, hips, belly...): their body controls as Body Shape's values; your own sliders back
+    // with your own body
     const Part& wasBody = L.now.part[BODY];
-    if (body.matched) bodyshape::matchBody(bodyFrom(body.shape));
-    else if (wasBody.matched && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev);
+    if (body.on() && !body.shape.empty()) bodyshape::matchBody(bodyFrom(body.shape));
+    else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev);
+    // your hair as it was (colour and all), now and for a while after (the game can build it again in a moment)
+    fixHair(me, hairWant, "after the swap");
+    L.hairWant = hairWant;
+    L.hairUntil = util::now() + 20.0;
+    L.hairFixes = 0;
     WAIT(0);
     metaped::worn(me, &on, nullptr);
     std::string missing;
     for (int k = 0; k < 2; ++k)
         for (const Worn& x : want)
-            if (ofKind(k, x.cat) && !hasItem(on, x.item)) missing = thing(k);
-    for (const Worn& x : want)
-        if (hairish(x.cat) && !hasItem(on, x.item)) util::log("swap: %s's hair piece %08X (%s) didn't go back on", whoName(w), x.item, metaped::name(x.cat).c_str());
+            if (ofKind(k, x.cat) && !hasItem(on, x.item)) {
+                if (x.cat == kSkin) util::log("swap: the skin tone %08X didn't go on", x.item);
+                else missing = thing(k);
+            }
     if (!lookWanted) L.mine.clear();
     else L.mine = mine;
     if (!missing.empty()) {
@@ -564,14 +625,20 @@ void run(const char* label, const std::string& title, std::function<void(int w)>
 // A face and a body that both only come with their whole look, from two different people: the body is matched on the
 // character's own body instead (its shape by the sliders, its skin tone by key). Once that clash is gone (their face is
 // their own again, or from someone whose face goes on by key), a matched body is their real one again.
+// The same when a body only comes with their whole look and your own face has no key to go back on over it (the look's
+// face would stay: build 4 swapped the face, not the body).
 void resolveMix(int w, State& s) {
+    const Lead& L = g_lead[w];
     const Part& f = s.part[FACE];
     Part& b = s.part[BODY];
-    const Part& was = g_lead[w].now.part[BODY];
-    const bool clash = f.on() && b.on() && f.byLook && (b.byLook || b.matched) && f.model != b.model;
+    const Part& was = L.now.part[BODY];
+    const bool ownFaceKnown = !directPart(FACE, ownDonor(L.own[FACE])).empty();
+    const bool clash = b.on() && (b.byLook || b.matched) &&
+                       ((f.on() && f.byLook && f.model != b.model) || (!f.on() && !ownFaceKnown));
     if (clash && !b.matched) b.matched = true, b.byLook = false, b.pieces = b.skin;
     else if (!clash && b.matched) b.matched = false, b.byLook = true, b.pieces.clear();
-    if (b.matched) b.prev = was.matched ? was.prev : bodyshape::bodyText();
+    // every body swap takes their shape by Body Shape's values: your sliders from before are kept for the way back
+    if (b.on() && !b.shape.empty()) b.prev = was.on() && !was.prev.empty() ? was.prev : bodyshape::bodyText();
     else b.prev.clear();
 }
 // Worker: lead w to `s`, with an Undo step. true: done.
@@ -599,11 +666,10 @@ bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr
     p.model = model, p.id = m ? m->name : "", p.name = name;
     p.pieces = directPart(k, d);
     p.byLook = p.pieces.empty();
-    if (k == BODY) {
-        for (const Worn& x : d.pieces)
-            if (x.cat == kSkin && keyed(x)) p.skin.push_back(x);
-        if (d.bodyRead) p.shape = bodyStr(d.body);
-    }
+    for (const Worn& x : d.pieces)
+        if (x.cat == kSkin && keyed(x)) p.skin.push_back(x);
+    if (k == FACE && !p.pieces.empty()) p.pieces.insert(p.pieces.end(), p.skin.begin(), p.skin.end());  // their skin tone with their face
+    if (k == BODY && d.bodyRead && !d.body.controls.empty()) p.shape = bodyStr(d.body);
     const int g = metaped::bodyGender(game::me());
     for (const Worn& x : p.pieces)
         if (g >= 0 && x.key.gender >= 0 && x.key.gender != g)
@@ -619,10 +685,10 @@ void saidDone(int w, int k) {
     const Part& p = s.part[k];
     if (k == FACE) {
         util::toast("%s has %s's face. Body, hair and clothes stayed.", whoName(w), p.name.c_str());
-        if (s.part[BODY].matched) util::toast("%s's body only comes with their whole look, so it's matched on your own body: shape, size and skin.", s.part[BODY].name.c_str());
+        if (s.part[BODY].matched) util::toast("%s's body only comes with their whole look, so it's matched on your own body: shape and skin.", s.part[BODY].name.c_str());
     } else if (p.matched)
-        util::toast("%s has %s's body, matched as closely as it can be: shape, size%s. %s's face only comes with their whole look, so "
-                    "both can't be real at once.", whoName(w), p.name.c_str(), p.skin.empty() ? "" : " and skin", s.part[FACE].name.c_str());
+        util::toast("%s has %s's body, matched on your own as closely as it goes: their shape%s. Their real body only comes with "
+                    "their whole look, face and all.", whoName(w), p.name.c_str(), p.skin.empty() ? "" : " and skin tone");
     else util::toast("%s has %s's body. Face, hair and clothes stayed.", whoName(w), p.name.c_str());
 }
 void choose(int k, uint64_t model) {
@@ -813,8 +879,8 @@ void swapPage(ui::Menu& m, int k) {
     if (!L.undo.empty()) m.action("Undo", "Steps back one change.", [] { undo(); });
     if (L.paused) m.info("Paused", "The game kept putting it back the way it was. Pick it again to try once more.");
     if (k == BODY && p.matched)
-        m.info("Matched", util::fmt("%s's face only comes with their whole look, so %s's body is matched on your own: shape, size and skin. "
-                                    "Your own sliders come back with your own body.", L.now.part[FACE].name.c_str(), p.name.c_str()));
+        m.info("Matched", util::fmt("%s's real body only comes with their whole look, face and all, so it's matched on your own: their "
+                                    "shape and skin tone. Your own sliders come back with your own body.", p.name.c_str()));
     m.info("Saved with Body Types", "My Body Types and share codes keep the face and body you swapped.");
 }
 std::string summary(int k) {
@@ -825,6 +891,8 @@ std::string summary(int k) {
 
 void init() {
     load();
+    for (int w = 0; w < 2; ++w)  // Keep My Swaps on Load off: each lead goes back to themselves once played
+        g_lead[w].dropOnLoad = !g_keepOnLoad && (g_lead[w].now.part[FACE].on() || g_lead[w].now.part[BODY].on());
     for (int w = 0; w < 2; ++w)
         for (int k = 0; k < 2; ++k)
             if (g_lead[w].now.part[k].on()) util::log("swap: %s has %s's %s", whoName(w), g_lead[w].now.part[k].name.c_str(), thing(k));
@@ -863,7 +931,7 @@ void toShape(json::Value* shape) {
     for (int k = 0; k < 2; ++k)
         shape->set(k == FACE ? "face_of" : "body_of", json::Value::string(g_lead[w].now.part[k].on() ? g_lead[w].now.part[k].id : ""));
     const Part& b = g_lead[w].now.part[BODY];
-    if (b.matched && !b.prev.empty()) {  // a matched body is saved as whose it is, with your own sliders (matched again on load)
+    if (b.on() && !b.prev.empty()) {  // a swapped body is saved as whose it is, with your own sliders (their shape goes on again with it)
         json::Value body = json::Value::object();
         double size = 100;
         for (const std::string& kv : util::split(b.prev, ';')) {
@@ -898,7 +966,7 @@ void fromShape(const json::Value& shape) {
     bool same = true;
     for (int k = 0; k < 2; ++k) same = same && (!asked[k] || want.part[k].model == models[k]);
     Part& mb = g_lead[w].now.part[BODY];
-    if (mb.matched) {  // the body type's sliders just went on: they're the ones to come back to, and the match goes on again
+    if (mb.on() && !mb.shape.empty()) {  // the body type's sliders just went on: they're the ones to come back to; their shape again
         mb.prev = bodyshape::bodyText();
         if (same) bodyshape::matchBody(bodyFrom(mb.shape));
         save();
@@ -924,18 +992,76 @@ void fromShape(const json::Value& shape) {
 // 6 times a minute, then paused until the next change.
 void tick(double now) {
     prefetch(now);
+    // Another ped played (the game loaded, a switch to the other lead, a reload): looked at every half second for a
+    // while, so their swap is back on as quickly as the game allows.
+    const Ped meNow = game::me();
+    if (!(meNow == g_lastPed)) {
+        g_lastPed = meNow;
+        g_fastUntil = now + 30.0;
+        g_nextLook = std::min(g_nextLook, now + 0.5);
+        g_winCount = 0;
+    }
     if (now < g_nextLook) return;
-    g_nextLook = now + 4.0;
     const int w = game::lead();
+    const bool hairWatch = w >= 0 && now < g_lead[w].hairUntil;
+    g_nextLook = now + (now < g_fastUntil ? 0.5 : hairWatch ? 1.0 : 4.0);
     if (w < 0) return;
     Lead& L = g_lead[w];
-    if ((!L.now.part[FACE].on() && !L.now.part[BODY].on()) || L.paused || g_working || jobs::busy()) return;
+    if (L.paused || g_working || jobs::busy()) return;
     const Ped me = game::me();
     if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || game::leadOfModel(game::modelOf(me)) != w || wearlook::applying()) return;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
+    const bool swapped = L.now.part[FACE].on() || L.now.part[BODY].on();
+    auto post = [w](const char* label, const std::string& title, std::function<void()> fn) {
+        g_working = true;
+        omui::working(title, "");
+        if (!jobs::post(label, [w, title, fn] {
+                g_title = title;
+                if (game::lead() == w) fn();
+                g_title.clear();
+                omui::working("");
+                g_working = false;
+                ui::refresh();
+            }))
+            g_working = false, omui::working("");
+    };
+    if (L.dropOnLoad) {  // Keep My Swaps on Load is off: they load as themselves
+        L.dropOnLoad = false;
+        if (!swapped) return;
+        return post("Your own character", util::fmt("Loading %s as themselves", whoName(w)), [w] {
+            Lead& L = g_lead[w];
+            const Ped me = game::me();
+            if ((L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me)) wearlook::takeOff(nullptr, false);
+            if (L.now.part[BODY].on() && !L.now.part[BODY].prev.empty()) bodyshape::setBodyText(L.now.part[BODY].prev);
+            L.now = State{};
+            L.mine.clear();
+            L.undo.clear();
+            save();
+            util::log("swap: %s loaded as themselves (Keep My Swaps on Load is off)", whoName(w));
+        });
+    }
+    if (hairWatch && !L.hairWant.empty() && L.hairFixes < 4) {  // the game built their hair again after the swap
+        std::vector<Worn> on;
+        bool differs = false;
+        if (metaped::worn(me, &on, nullptr) && !on.empty()) {
+            for (const Worn& x : L.hairWant) {
+                const auto it = std::find_if(on.begin(), on.end(), [&x](const Worn& y) { return y.item == x.item; });
+                differs = differs || (keyed(x) && (it == on.end() || (keyed(*it) && !sameKey(x, *it))));
+            }
+            for (const Worn& y : on) differs = differs || (hairish(y.cat) && !hasItem(L.hairWant, y.item));
+        }
+        if (differs) {
+            ++L.hairFixes;
+            return post("Your hair back", util::fmt("Putting %s's hair back as it was", whoName(w)), [w] {
+                fixHair(game::me(), g_lead[w].hairWant, "the game changed it after the swap");
+            });
+        }
+    }
+    if (!swapped) return;
     const bool byLook = L.now.part[FACE].byLook || L.now.part[BODY].byLook;
-    if (byLook) {  // the look keeps itself on; taken off some other way (Restore Character...): they're themselves again
+    if (byLook) {  // the look keeps itself on (also after a load); taken off some other way (Restore Character...): themselves again
         if (!wearlook::lookOn(me)) {
+            if (L.now.part[BODY].on() && !L.now.part[BODY].prev.empty()) bodyshape::setBodyText(L.now.part[BODY].prev);
             for (int k = 0; k < 2; ++k) L.now.part[k] = Part{};
             L.mine.clear();
             save();
@@ -947,7 +1073,7 @@ void tick(double now) {
     if (!metaped::worn(me, &on, nullptr) || on.empty()) return;
     bool missing = false;
     for (int k = 0; k < 2; ++k)
-        for (const Worn& x : L.now.part[k].pieces) missing = missing || !hasItem(on, x.item);
+        for (const Worn& x : L.now.part[k].pieces) missing = missing || (x.cat != kSkin && !hasItem(on, x.item));
     if (!missing) return;
     if (now - g_winStart > 60.0) g_winStart = now, g_winCount = 0;
     if (++g_winCount > 6) {
@@ -955,15 +1081,10 @@ void tick(double now) {
         util::log("swap: the game put %s's own face or body back %d times in a minute: paused", whoName(w), g_winCount - 1);
         return util::notify("Face and Body Swap paused: the game keeps putting %s back. Pick it again to try once more.", whoName(w));
     }
-    g_working = true;
-    omui::working(util::fmt("Putting %s's swap back", whoName(w)), "The game had put the old one back");
-    if (!jobs::post("Putting the swap back", [w] {
-            g_title = util::fmt("Putting %s's swap back", whoName(w));
-            if (game::lead() == w) compose(w, g_lead[w].now);
-            g_title.clear();
-            omui::working("");
-            g_working = false;
-        }))
-        g_working = false, omui::working("");
+    util::log("swap: %s's face or body isn't on (the game loaded or built them again): putting it back", whoName(w));
+    post("Putting the swap back", util::fmt("Putting %s's face and body back on", whoName(w)), [w] { compose(w, g_lead[w].now); });
 }
+
+bool* keepOnLoad() { return &g_keepOnLoad; }
+void saveSettings() { save(); }
 }  // namespace faces

@@ -51,7 +51,7 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
   Body Shape ......... fat and muscle per body part, chest, hips, size, face, clothes fit, bounce; and Body Swap:
                        another character's body (their skin and build), with your own face, hair and clothes
   Restore Character .. Jason or Lucia back to the restore point taken this session
-  Settings ........... controls, accent colour, which side, size, blur, warnings
+  Settings ........... keep your face and body swaps after loading, controls, accent colour, side, size, blur, warnings
 
 An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. Body types go on whoever you play.
 
