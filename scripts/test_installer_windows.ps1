@@ -17,7 +17,11 @@ $env:APPDATA = "$fake\Roaming"
 foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg", "find_mods.ps1") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
 [IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu")
 [IO.File]::WriteAllText("$tool\OutfitBodyManager.exe", "not-really-an-exe")
-[IO.File]::WriteAllText("$tool\version.txt", "99.0.0")   # update.bat: "up to date", so it goes on to the repair
+# update.bat updates whenever the newest release's version differs from version.txt, so version.txt gets the newest
+# release's version: update.bat then says "up to date" and goes on to the repair (no release, or no answer: 0.0.0).
+$have = "0.0.0"
+try { $have = ((Invoke-RestMethod -Headers @{ "User-Agent" = "obm-ci" } "https://api.github.com/repos/relevant3131/outfit-body-manager/releases/latest").tag_name) -replace '^v','' } catch { }
+[IO.File]::WriteAllText("$tool\version.txt", $have)
 
 $fails = 0
 function Text($p) { if (Test-Path -LiteralPath $p) { [IO.File]::ReadAllText($p) } else { $null } }
@@ -61,8 +65,8 @@ Check "install.bat /fromsetup finished without the shortcut and open questions" 
 [IO.File]::WriteAllText("$mods\Kerosene.asi", "official")
 Remove-Item -LiteralPath "$mods\OutfitBodyManager.asi"
 $out = Run "update.bat" ""
-if ($out -match "Couldn't reach GitHub") {
-  Write-Host "  (GitHub's API refused the runner, so update.bat's repair step is run directly)"
+if ($out -match "Couldn't reach GitHub" -or $out -match "had no release in it") {
+  Write-Host "  (GitHub's API gave no release to the runner, so update.bat's repair step is run directly)"
   $out = Run "install.bat /update" ""
 } else {
   Check "update.bat saw it is up to date" ($out -match "up to date")
