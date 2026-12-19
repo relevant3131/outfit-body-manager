@@ -11,6 +11,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **ViceHook installed for you.** No ViceHook? install.bat (and Setup's "Install into my game now") offers to download
   the newest official ViceHook, checks it against its published SHA-256 and installs it with ViceHook's own installer,
   with no menu of its own. The app's "Install ViceHook" button runs it.
+- **My Outfit + Body**: a third kind of save, an outfit and a body shape together, put on at once. In game it has its
+  own page; the app has a third tab, can combine an outfit and a body type you have, and shares them as `BOTH1-` codes.
+- **Community library** in the app: browse what other players published (search, outfits / body types / outfit +
+  body, Jason or Lucia, newest or most added), add anything to your library in one click, and publish your own with a
+  short description. Signing in is with Discord, for members of the Discord server. Report what doesn't belong: three
+  reports take a post out of the list until an admin looks. Admins can restore, delete and ban. The server is in
+  `server/` (a Cloudflare Worker); it needs setting up before the app can use it (`server/README.md`).
 - Credits and licences are in NOTICE.md and the release's `licenses` folder.
 
 ## 1.0.0 - 2026-12-19

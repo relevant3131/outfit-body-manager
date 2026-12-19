@@ -43,6 +43,7 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
   My Outfits ......... save what you're wearing (an automatic name, or Save As... with a name you type), wear any of
                        them, and with Right: rename, replace with what you have on, delete (it asks first)
   My Body Types ...... the same for your body shape
+  My Outfit + Body ... the same for both together: what you're wearing and your body shape, put on at once
   Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Wearing Now, Take Off Everything, Body
                        Layers, Character Looks, the saved outfit slots, Restore Story Outfit
   Body Shape ......... fat and muscle per body part, chest, hips, size, face, clothes fit, bounce
@@ -57,8 +58,12 @@ ON PC
 The "Outfit and Body Manager" shortcut opens the app. It shows the same outfits and body types as the game, and
 updates within a second when you save something in game.
 
+  Community ... browse what other players published and press "Add to my library". To publish your own, select it
+                and press Publish (you sign in with Discord once; you need to be in our Discord server).
+                Report anything that doesn't belong.
   Share ....... select one, press Share, then Copy code. Paste it in Discord.
-  Import ...... paste a code (OUTFIT1-... or BODY1-...) and press Import. It's in the game's menu straight away.
+  Import ...... paste a code (OUTFIT1-, BODY1- or BOTH1-...) and press Import. It's in the game's menu straight away.
+  Combine ..... on the Outfit + Body tab, put an outfit and a body type you have together.
   Rename, Delete: here or in game, both see it.
   "+ Add the outfits saved in the Wardrobe's slots" brings in the Wardrobe > Outfits slots.
 

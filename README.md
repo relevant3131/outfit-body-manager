@@ -16,8 +16,8 @@
 
 **In game**, hold **R3** (press the right stick in) and press **d-pad Left**, or press **F3** on the keyboard:
 
-- **My Outfits** and **My Body Types**: save what you're wearing or your body shape under a name, wear or apply any of
-  them whenever you want, rename, replace with what you have on now, and delete.
+- **My Outfits**, **My Body Types** and **My Outfit + Body**: save what you're wearing, your body shape, or both
+  together under a name, put any of them on whenever you want, rename, replace with what you have on now, and delete.
 - **Wardrobe**: every clothing piece, hairstyle, tattoo and accessory in the game, owned or not; Wearing Now, Take Off
   Everything, Body Layers, Character Looks, saved outfit slots and Restore Story Outfit.
 - **Body Shape**: fat and muscle per body part, chest, hips, size, face, clothes fit and bounce.
@@ -28,16 +28,18 @@
 
 **On PC**, the desktop app shows the same library, live:
 
-- **Share** any outfit or body type as a code you paste into Discord.
+- **Community library**: browse what other players published, add anything to your library in one click, and
+  publish your own (sign in with Discord; members of the Discord server only). Report what doesn't belong.
+- **Share** any outfit, body type or outfit + body as a code you paste into Discord.
 - **Import** a code. It's in the game's menu straight away, even while you play.
+- **Combine** an outfit and a body type you have into one outfit + body.
 - See every piece of an outfit and every slider of a body type.
 - Bring in the outfits saved in the Wardrobe's own slots (Wardrobe > Outfits) with one click.
 
 ## Install
 
-You need **[ViceHook](https://github.com/0x000NULL/vicehook/releases/latest)**, the script hook that loads the menu into
-the game. No other menu is needed. Installing ViceHook: unzip its release and run its `install.bat`; when it asks which
-menu you want, pick "none".
+You need **[ViceHook](https://github.com/0x000NULL/vicehook)**, the script hook that loads the menu into the game.
+Don't have it? The installer offers to download the official release, check it and install it for you.
 
 1. Download **`OutfitBodyManager-<version>-Setup.exe`** (or the portable zip) from [Releases](https://github.com/relevant3131/outfit-body-manager/releases/latest).
 2. Close the game and run it. It finds your mods folder (the one with `ViceHook.dll`), puts the menu there, and moves
@@ -60,12 +62,13 @@ mods folder. Run install.bat again: it puts them back.
 | --- | --- | --- |
 | In-game menu | `OutfitBodyManager.asi` | A ViceHook plugin ([menu/](menu/README.md)): its own menu, with the wardrobe and body shape engine built in ([menu/engine/](menu/engine/README.md)) |
 | Desktop app | `OutfitBodyManager.exe` | Share codes, import, browse ([app/](app)) |
-| Installer | `install.bat`, `update.bat`, `uninstall.bat`, `Setup.exe` | Finds the mods folder with ViceHook in it and installs the menu ([installer/](installer)) |
+| Installer | `install.bat`, `update.bat`, `uninstall.bat`, `Setup.exe` | Finds the mods folder with ViceHook in it (or installs ViceHook) and installs the menu ([installer/](installer)) |
+| Community library | `server/` | A Cloudflare Worker with a D1 database: publish, browse, report, Discord sign-in ([server/README.md](server/README.md) has the setup) |
 
-The game and the app share one library: a JSON file per outfit or body type in
-`mods\OutfitBodyManager\library\`. Saving in game shows up in the app within a second, and the other way round.
+The game and the app share one library: a JSON file per outfit, body type or outfit + body in
+`mods\OutfitBodyManager\library\` (`outfits`, `bodies`, `both`). Saving in game shows up in the app within a second, and the other way round.
 
-Share codes are `OUTFIT1-…` and `BODY1-…`: a version byte, compressed JSON and a CRC32 checksum. Every code is checked
+Share codes are `OUTFIT1-…`, `BODY1-…` and `BOTH1-…`: a version byte, compressed JSON and a CRC32 checksum. Every code is checked
 strictly before anything is saved.
 
 ## Building
