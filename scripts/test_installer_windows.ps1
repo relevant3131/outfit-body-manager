@@ -13,12 +13,12 @@ New-Item -ItemType Directory -Force -Path $tool, $mods, "$fake\Local", "$fake\Ro
 $env:LOCALAPPDATA = "$fake\Local"
 $env:APPDATA = "$fake\Roaming"
 
-Copy-Item installer\install.bat, installer\update.bat, installer\uninstall.bat, installer\update.cfg $tool
-Set-Content -NoNewline "$tool\OutfitManager.asi" "ours-addon"
-Set-Content -NoNewline "$tool\Kerosene.asi" "ours-kerosene kerosene.bodyshape.set"
-Set-Content -NoNewline "$tool\OutfitBodyManager.exe" "not-really-an-exe"
-Set-Content -NoNewline "$tool\version.txt" "99.0.0"   # update.bat: "up to date", so it goes on to the repair
-Set-Content -NoNewline "$mods\Kerosene.asi" "official"
+foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
+[IO.File]::WriteAllText("$tool\OutfitManager.asi", "ours-addon")
+[IO.File]::WriteAllText("$tool\Kerosene.asi", "ours-kerosene kerosene.bodyshape.set")
+[IO.File]::WriteAllText("$tool\OutfitBodyManager.exe", "not-really-an-exe")
+[IO.File]::WriteAllText("$tool\version.txt", "99.0.0")   # update.bat: "up to date", so it goes on to the repair
+[IO.File]::WriteAllText("$mods\Kerosene.asi", "official")
 foreach ($pkg in "victory-darner", "larp") {
   New-Item -ItemType Directory -Force -Path "$tool\kerosene\$pkg" | Out-Null
   $stub = "@echo off`r`nsetlocal EnableDelayedExpansion`r`nset `"M=$mods`"`r`n" +
@@ -27,6 +27,7 @@ foreach ($pkg in "victory-darner", "larp") {
 }
 
 $fails = 0
+function Text($p) { if (Test-Path -LiteralPath $p) { [IO.File]::ReadAllText($p) } else { $null } }
 function Check($what, $ok) {
   if ($ok) { Write-Host "  ok    $what" } else { Write-Host "  FAIL  $what"; $script:fails++ }
 }
@@ -37,18 +38,14 @@ function Run($script, $keys) {
   return $out
 }
 
-Write-Host "Tool folder:"; Get-ChildItem -LiteralPath $tool | ForEach-Object { Write-Host "  $($_.Name)" }
-Push-Location $tool; Write-Host "cmd sees cd as:"; & cmd.exe /d /c cd; & cmd.exe /d /c "dir /b"; Pop-Location
-[IO.File]::WriteAllText("$tool\probe.bat", "@echo off`r`necho dp0=[%~dp0]`r`ncd /d `"%~dp0`"`r`necho cd=[%CD%]`r`nif exist `"OutfitManager.asi`" (echo found) else echo NOT found`r`n")
-Push-Location $tool; & cmd.exe /d /c probe.bat; Pop-Location
 $out = Run "install.bat" "2NN"
 Check "install.bat finished" ($out -match "Done: installed into 1 mods folder")
-Check "OutfitManager.asi in the mods folder" ((Get-Content -Raw "$mods\OutfitManager.asi") -eq "ours-addon")
-Check "Kerosene.asi replaced with ours" ((Get-Content -Raw "$mods\Kerosene.asi") -like "ours-kerosene*")
-Check "official Kerosene.asi kept" ((Get-Content -Raw "$mods\..\Kerosene-backup\Kerosene-official.asi") -eq "official")
-$installs = Get-Content "$fake\Local\OutfitBodyManager\installs.txt"
+Check "OutfitManager.asi in the mods folder" ((Text "$mods\OutfitManager.asi") -eq "ours-addon")
+Check "Kerosene.asi replaced with ours" ((Text "$mods\Kerosene.asi") -like "ours-kerosene*")
+Check "official Kerosene.asi kept" ((Text "$mods\..\Kerosene-backup\Kerosene-official.asi") -eq "official")
+$installs = @((Text "$fake\Local\OutfitBodyManager\installs.txt") -split "`r?`n")
 Check "installs.txt records the folder" ($installs -contains "larp|$mods|$mods")
-$cfg = Get-Content -Raw "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Json
+$cfg = try { Text "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Json } catch { $null }
 Check "app config points at the game" ($cfg.game_folder -eq $mods)
 Check "Start menu shortcut made" (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Outfit and Body Manager.lnk'))
 
@@ -67,7 +64,7 @@ Check "update repaired the mods folder" (Test-Path "$mods\OutfitManager.asi")
 
 $out = Run "uninstall.bat" "Y"
 Check "uninstall removed OutfitManager.asi" (-not (Test-Path "$mods\OutfitManager.asi"))
-Check "uninstall put the official Kerosene.asi back" ((Get-Content -Raw "$mods\Kerosene.asi") -eq "official")
+Check "uninstall put the official Kerosene.asi back" ((Text "$mods\Kerosene.asi") -eq "official")
 
 if ($fails) { Write-Host "$fails check(s) failed"; exit 1 }
 Write-Host "all installer checks passed"
