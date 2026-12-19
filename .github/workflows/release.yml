@@ -1,10 +1,12 @@
 name: Release
-# A release is made whenever VERSION changes on main: the workflow builds everything on Windows and publishes
-# v<VERSION> (GitHub makes the tag). Releasing = change VERSION, add a CHANGELOG entry, push.
+# Every change on main to what goes into a release is built on Windows. When VERSION names a version that isn't
+# released yet, the build is published as v<VERSION> (GitHub makes the tag); otherwise it's only built, as a check.
+# Releasing = change VERSION, add a CHANGELOG entry, push.
 on:
   push:
     branches: [main]
-    paths: [VERSION, .github/workflows/release.yml]
+    paths: [VERSION, addon/**, app/**, installer/**, kerosene/**, scripts/build_release.ps1, docs/**, assets/**,
+            .github/workflows/release.yml]
   workflow_dispatch:
 permissions:
   contents: write
