@@ -27,7 +27,7 @@ PLACEHOLDER_HINT = f"The folder your emulator runs from, with the mods folder in
 try:
     from version import VERSION
 except ImportError:
-    VERSION = "1.0.1"
+    VERSION = "1.0.0"
 DISCORD_PITCH = "Find shared outfits, body types and creations from the community in our Discord."
 
 BG, HEADER, SURFACE, SURFACE2, FIELD = "#0f1115", "#0a0c10", "#161a21", "#1d222b", "#10131a"
@@ -644,7 +644,7 @@ class App(tk.Tk):
                 self.say(f"Can't use that folder: {e}", "err")
             n10 = self.game.bring_in_old_library() if self.lib else 0
             if n10:
-                self.say(f"Brought {n10} outfit(s) and body type(s) over from version 1.0's library.", "ok")
+                self.say(f"Brought {n10} outfit(s) and body type(s) over from the old Kerosene add-on's library.", "ok")
             if self.lib and not self.cfg.get("migrated"):
                 n = migrate_old_library(old_app_dir() / "outfits", self.lib)
                 update_config(migrated=True)

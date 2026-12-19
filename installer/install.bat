@@ -5,7 +5,7 @@ rem
 rem  Double-click it with the game closed. It:
 rem   1. finds your emulator's mods folder: the one with ViceHook.dll in it. ViceHook is needed: it's the script hook
 rem      that loads the in-game menu into the game. If it isn't installed yet, this says where to get it and stops;
-rem   2. copies OutfitBodyManager.asi (the in-game menu) into every such mods folder. The 1.0 menu (OutfitManager.asi)
+rem   2. copies OutfitBodyManager.asi (the in-game menu) into every such mods folder. The old Kerosene add-on (OutfitManager.asi)
 rem      is moved out, and so is Kerosene if it's there (it asks first): Outfit & Body Manager doesn't use Kerosene, and
 rem      the two would change your character at the same time. Moved files go to an OutfitBodyManager-backup folder
 rem      next to the mods folder;
@@ -147,10 +147,10 @@ if %N%==0 (
   echo.
 )
 copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || goto ii_cant
-rem The 1.0 menu was a Kerosene add-on: it does nothing now, so it goes.
+rem The old menu (before the first release) was a Kerosene add-on: it does nothing now, so it goes.
 if exist "%M%\OutfitManager.asi" (
   if not exist "%BK%" mkdir "%BK%" >nul 2>&1
-  move /y "%M%\OutfitManager.asi" "%BK%\OutfitManager.asi" >nul 2>&1 && echo  The 1.0 menu ^(OutfitManager.asi^) moved to the backup folder.
+  move /y "%M%\OutfitManager.asi" "%BK%\OutfitManager.asi" >nul 2>&1 && echo  The old Kerosene add-on ^(OutfitManager.asi^) moved to the backup folder.
 )
 if exist "%M%\Kerosene.asi" call :kerosene_out
 echo  Installed into "%M%"

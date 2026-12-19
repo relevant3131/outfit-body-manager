@@ -41,7 +41,7 @@ menu you want, pick "none".
 
 1. Download **`OutfitBodyManager-<version>-Setup.exe`** (or the portable zip) from [Releases](https://github.com/relevant3131/outfit-body-manager/releases/latest).
 2. Close the game and run it. It finds your mods folder (the one with `ViceHook.dll`), puts the menu there, and moves
-   Kerosene and the 1.0 menu out to a backup folder if they're there (it asks about Kerosene first).
+   Kerosene and the old Kerosene add-on (OutfitManager.asi) out to a backup folder if they're there (it asks about Kerosene first).
 3. Start the game: R3 + d-pad Left, or F3.
 
 Portable zip instead? Extract it anywhere and double-click **`install.bat`**. Or copy `OutfitBodyManager.asi` into the
@@ -50,7 +50,7 @@ mods folder that has `ViceHook.dll` in it.
 **Updating:** run **`update.bat`** (Start menu: *Update Outfit & Body Manager*). It downloads the newest release, checks
 its SHA-256, and updates the tool and the in-game menu in every install. Your outfits and body types are kept.
 
-**From 1.0:** install 2.0 the same way. Your outfits and body types are brought over from 1.0's folder by themselves.
+**Used the old Kerosene add-on?** Install this the same way. Your outfits and body types are brought over from its folder by themselves.
 
 ## How it fits together
 

@@ -3,8 +3,10 @@ rem ============================================================================
 rem  Outfit & Body Manager - updater
 rem
 rem  Double-click it (the game closed). It updates EVERYTHING:
-rem   1. asks GitHub for the newest release of the tool (update.cfg says where), downloads it, and checks it against the
-rem      release's SHA-256 list before using it (nothing is installed that doesn't match);
+rem   1. asks GitHub for the newest release of the tool (update.cfg says where). If its version is not the one this folder
+rem      has (higher or lower: the releases were renumbered once, so a lower number can be the newer build), it
+rem      downloads it and checks it against the release's SHA-256 list before using it (nothing is installed that
+rem      doesn't match);
 rem   2. replaces this folder's files with the new ones (the app, OutfitBodyManager.asi, the scripts). Your outfits and
 rem      body types aren't here (they're in the game's mods folder), so they stay;
 rem   3. runs install.bat /update: the new OutfitBodyManager.asi into every mods folder installed into before (ViceHook
@@ -48,7 +50,7 @@ if errorlevel 1 (
   goto fail
 )
 set "REL_VER=" & set "ZIP_URL=" & set "ZIP_NAME=" & set "SUMS_URL=" & set "NEWER="
-for /f "usebackq tokens=1,* delims==" %%A in (`powershell -NoProfile -NonInteractive -Command "$r=Get-Content -Raw -LiteralPath (Join-Path $env:WORK 'release.json') | ConvertFrom-Json; $v=([string]$r.tag_name) -replace '^v',''; 'REL_VER='+$v; foreach ($a in @($r.assets)) { if ($a.name -like 'OutfitBodyManager-*-portable.zip') { 'ZIP_URL='+$a.browser_download_url; 'ZIP_NAME='+$a.name }; if ($a.name -like 'OutfitBodyManager-*-SHA256SUMS.txt') { 'SUMS_URL='+$a.browser_download_url } }; try { if ([version]($v -replace '-.*$','') -gt [version](($env:HAVE.Trim()) -replace '-.*$','')) { 'NEWER=1' } } catch { 'NEWER=1' }"`) do set "%%A=%%B"
+for /f "usebackq tokens=1,* delims==" %%A in (`powershell -NoProfile -NonInteractive -Command "$r=Get-Content -Raw -LiteralPath (Join-Path $env:WORK 'release.json') | ConvertFrom-Json; $v=([string]$r.tag_name) -replace '^v',''; 'REL_VER='+$v; foreach ($a in @($r.assets)) { if ($a.name -like 'OutfitBodyManager-*-portable.zip') { 'ZIP_URL='+$a.browser_download_url; 'ZIP_NAME='+$a.name }; if ($a.name -like 'OutfitBodyManager-*-SHA256SUMS.txt') { 'SUMS_URL='+$a.browser_download_url } }; try { if ([version]($v -replace '-.*$','') -ne [version](($env:HAVE.Trim()) -replace '-.*$','')) { 'NEWER=1' } } catch { 'NEWER=1' }"`) do set "%%A=%%B"
 if not defined REL_VER (echo  GitHub's answer had no release in it. Nothing was changed. & goto fail)
 if not defined NEWER (
   echo  You're up to date ^(%HAVE%^).

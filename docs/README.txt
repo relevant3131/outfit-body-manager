@@ -16,8 +16,8 @@ INSTALL (1 minute)
 ------------------
 1. Close the game.
 2. Double-click install.bat.
-   It finds your mods folder (the one with ViceHook.dll in it) and puts the menu there. If Kerosene or the 1.0 menu
-   (OutfitManager.asi) is there, it moves them to an OutfitBodyManager-backup folder next to the mods folder (it asks
+   It finds your mods folder (the one with ViceHook.dll in it) and puts the menu there. If Kerosene or the old Kerosene
+   add-on (OutfitManager.asi) is there, it moves them to an OutfitBodyManager-backup folder next to the mods folder (it asks
    about Kerosene first): this menu doesn't use them, and Kerosene would change your character at the same time.
    Then the app gets a shortcut (it asks about the Desktop one).
 3. Start the game: hold R3 (press the right stick in) and press d-pad Left, or press F3.
@@ -27,7 +27,7 @@ install.bat again.
 
 Rather do it yourself? Copy OutfitBodyManager.asi from this folder into your mods folder (the one with ViceHook.dll).
 
-Coming from 1.0? Your outfits and body types are brought over by themselves the first time the menu or the app starts.
+Used the old Kerosene add-on? Your outfits and body types are brought over by themselves the first time the menu or the app starts.
 
 
 IN GAME

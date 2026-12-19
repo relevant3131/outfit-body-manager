@@ -6,7 +6,7 @@ press **d-pad Left** (or press **F3**).
 - Its own in-game menu: no Kerosene needed. My Outfits, My Body Types, the whole Wardrobe, Body Shape and Restore
   Character, with Xbox and PlayStation controllers, keyboard and mouse.
 - The desktop app shares the same library: share and import codes for Discord.
-- Coming from 1.0: your outfits and body types come over by themselves; install.bat moves Kerosene out (it asks).
+- Used the old Kerosene add-on (OutfitManager.asi)? Your outfits and body types come over by themselves; install.bat moves Kerosene out (it asks).
 
 Shared outfits, body types and creations: https://discord.gg/kd5SGZCt8M
 
