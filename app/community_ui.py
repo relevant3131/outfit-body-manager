@@ -35,6 +35,11 @@ def in_background(widget, work, done, failed):
         box["done"] = True
 
     def check():
+        try:
+            if not widget.winfo_exists():
+                return  # the window was closed meanwhile: the answer isn't wanted
+        except tk.TclError:
+            return
         if not box.get("done"):
             return widget.after(50, check)
         if "err" in box:
