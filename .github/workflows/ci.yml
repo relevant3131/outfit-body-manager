@@ -25,3 +25,10 @@ jobs:
         with:
           name: simulator-logs
           path: ${{ runner.temp }}/sim/*.log
+  installer:
+    name: install.bat, update.bat and uninstall.bat on Windows (awkward folder names)
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test_installer_windows.ps1

@@ -356,15 +356,43 @@ class GameDir:
 
     @staticmethod
     def resolve(folder):
-        """Accepts the game folder, its mods folder or the Kerosene folder itself. -> the Kerosene folder or None."""
+        """Accepts the folder the emulator runs from (with the mods folder in it), the mods folder, or the Kerosene
+        folder itself. -> the Kerosene folder or None."""
         if not folder:
             return None
         p = Path(folder)
         for cand in (p, p / "Kerosene", p / "mods" / "Kerosene"):
-            if (cand / "settings.ini").is_file() or (cand / "outfits.ini").is_file() or (cand / "addons").is_dir():
-                if cand.name.lower() == "kerosene" or (cand / "outfits.ini").is_file():
+            try:
+                if cand.name.lower() == "kerosene" and cand.is_dir() and (cand.parent / "Kerosene.asi").is_file():
+                    return cand  # Kerosene's data folder beside Kerosene.asi (a fresh install has no settings yet)
+                if (cand / "outfits.ini").is_file() and (cand.name.lower() == "kerosene" or any(cand.glob("*.asi"))):
                     return cand
+            except OSError:
+                continue  # a folder Windows won't let us look into
         return None
+
+    @staticmethod
+    def recorded():
+        """Mods folders the installers wrote down: this tool's installs.txt (package|arg|mods), then Kerosene's
+        (layer|zip|arg|mods). -> [Path of the folder the emulator runs from], existing ones only, no repeats."""
+        base = os.environ.get("LOCALAPPDATA")
+        out, seen = [], set()
+        if not base:
+            return out
+        for f in (Path(base) / "OutfitBodyManager" / "installs.txt", Path(base) / "Kerosene" / "installs.txt"):
+            try:
+                lines = f.read_text("utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                mods = line.strip().split("|")[-1].strip()
+                if not mods:
+                    continue
+                k = GameDir.resolve(mods)
+                if k and str(k).lower() not in seen:
+                    seen.add(str(k).lower())
+                    out.append(k.parent.parent)
+        return out
 
     def found(self):
         return self.kerosene is not None
@@ -513,6 +541,15 @@ if __name__ == "__main__":
             "# Kerosene saved outfits\nlucia_original=12510F45,=D4FFD87F:768BC00A\nlucia_1=EB888E63\njason_story=7B8E374A\nbad_1=ZZ\n")
         for f in (game, game / "mods", game / "mods" / "Kerosene"):
             assert GameDir(f).kerosene == game / "mods" / "Kerosene", f
+        runner = Path(tmp) / "vodka" / "target" / "release"  # a fresh install: Kerosene.asi and its data, no settings
+        (runner / "mods" / "Kerosene").mkdir(parents=True)
+        (runner / "mods" / "Kerosene.asi").write_bytes(b"MZ")
+        (runner / "mods" / "Kerosene" / "peds.txt").write_text("x")
+        assert GameDir(runner).kerosene == runner / "mods" / "Kerosene" and GameDir(runner / "mods").found()
+        os.environ["LOCALAPPDATA"] = str(Path(tmp) / "local")
+        (Path(tmp) / "local" / "Kerosene").mkdir(parents=True)
+        (Path(tmp) / "local" / "Kerosene" / "installs.txt").write_text(f"vodka|larp|{runner}|{runner / 'mods'}\nx|y|z|C:\\nowhere\n")
+        assert GameDir.recorded() == [runner]
         assert GameDir(Path(tmp)).kerosene is None
         g = GameDir(game)
         assert [x[0] for x in g.kerosene_outfits()] == ["Lucia original outfit", "Lucia outfit 1"]

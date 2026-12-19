@@ -15,7 +15,7 @@ rem ============================================================================
 setlocal EnableExtensions DisableDelayedExpansion
 rem It replaces itself, so it runs from a copy in %TEMP%: a batch file changed while it runs goes wrong.
 if /i not "%~1"=="/from" (
-  copy /y "%~f0" "%TEMP%\obm-update.bat" >nul || (echo Couldn't copy the updater to %TEMP%. & pause & exit /b 1)
+  copy /y "%~f0" "%TEMP%\obm-update.bat" >nul || (echo Couldn't copy the updater to "%TEMP%". & pause & exit /b 1)
   call "%TEMP%\obm-update.bat" /from "%~dp0"
   exit /b
 )
@@ -26,14 +26,17 @@ echo  ==========================================================
 echo    Outfit ^& Body Manager - update
 echo  ==========================================================
 echo.
-if not exist "%DEST%update.cfg" (echo  update.cfg is missing from %DEST%. Extract the whole zip again. & goto fail)
+if exist "%DEST%update.cfg" goto have_cfg
+echo  update.cfg is missing from "%DEST%". Extract the whole zip again.
+goto fail
+:have_cfg
 for /f "usebackq tokens=1,* delims==" %%A in ("%DEST%update.cfg") do if /i "%%A"=="REPO" set "REPO=%%B"
 set "HAVE=0.0.0"
 if exist "%DEST%version.txt" set /p HAVE=<"%DEST%version.txt"
 set "CURL="
 for %%C in (curl.exe) do set "CURL=%%~$PATH:C"
 if not defined CURL if exist "%SystemRoot%\System32\curl.exe" set "CURL=%SystemRoot%\System32\curl.exe"
-if not defined CURL (echo  curl.exe isn't on this PC (Windows 10 1803 and newer have it). & goto fail)
+if not defined CURL (echo  curl.exe isn't on this PC ^(Windows 10 1803 and newer have it^). & goto fail)
 set "WORK=%TEMP%\obm-update"
 if exist "%WORK%" rmdir /s /q "%WORK%"
 mkdir "%WORK%"

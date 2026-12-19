@@ -17,7 +17,9 @@ AppPublisher=Flock
 AppPublisherURL=https://github.com/relevant3131/outfit-body-manager
 AppSupportURL=https://discord.gg/kd5SGZCt8M
 AppUpdatesURL=https://github.com/relevant3131/outfit-body-manager/releases
-DefaultDirName={localappdata}\Programs\Outfit & Body Manager
+; No "&" or spaces in the folder: Windows scripts (install.bat, Kerosene's installer) can't always cope with them.
+DefaultDirName={localappdata}\Programs\OutfitBodyManager
+UsePreviousAppDir=no
 DefaultGroupName=Outfit & Body Manager
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -32,6 +34,9 @@ WizardStyle=modern
 LicenseFile=..\LICENSE
 CloseApplications=yes
 
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -40,8 +45,11 @@ Name: "{group}\Outfit & Body Manager"; Filename: "{app}\OutfitBodyManager.exe"
 Name: "{group}\Update Outfit & Body Manager"; Filename: "{app}\update.bat"; WorkingDir: "{app}"
 Name: "{group}\Install into the game again"; Filename: "{app}\install.bat"; WorkingDir: "{app}"
 
+Name: "{autodesktop}\Outfit & Body Manager"; Filename: "{app}\OutfitBodyManager.exe"; Tasks: desktopicon
+
 [Run]
-Filename: "{cmd}"; Parameters: "/c ""{app}\install.bat"""; WorkingDir: "{app}"; Description: "Install into my game now (finds your emulator's mods folder)"; Flags: postinstall waituntilterminated
+Filename: "{cmd}"; Parameters: "/c ""{app}\install.bat"" /fromsetup"; WorkingDir: "{app}"; Description: "Install into my game now (finds your emulator's mods folder)"; Flags: postinstall waituntilterminated
+Filename: "{app}\OutfitBodyManager.exe"; Description: "Open Outfit & Body Manager"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/c ""{app}\uninstall.bat"""; WorkingDir: "{app}"; RunOnceId: "RemoveFromGame"; Flags: waituntilterminated

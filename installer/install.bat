@@ -12,8 +12,9 @@ rem      services the menu uses) into every mods folder Kerosene is installed in
 rem   3. points the desktop app at your game and puts its shortcut on the Desktop and in the Start menu.
 rem  No admin rights. Nothing is downloaded. Run it again any time to repair an install.
 rem
-rem  Options: install.bat /update  - what update.bat runs: the folders installed into before, no questions
-rem           install.bat /nopause - don't wait for a key at the end
+rem  Options: install.bat /update     - what update.bat runs: the folders installed into before, no questions
+rem           install.bat /fromsetup  - what Setup.exe runs: no shortcut and no app start (the wizard asks about both)
+rem           install.bat /nopause    - don't wait for a key at the end
 rem           anything else goes to Kerosene's installer (install.bat victory, install.bat "D:\Games\larp", ...)
 rem =================================================================================================================
 setlocal EnableExtensions DisableDelayedExpansion
@@ -23,10 +24,11 @@ set "HERE=%~dp0"
 set "STATE=%LOCALAPPDATA%\OutfitBodyManager"
 set "MODE="
 set "NOPAUSE="
+set "FROMSETUP="
 set "PASS="
 :args
 if "%~1"=="" goto args_done
-if /i "%~1"=="/update" (set "MODE=update") else if /i "%~1"=="/nopause" (set "NOPAUSE=1") else set PASS=%PASS% "%~1"
+if /i "%~1"=="/update" (set "MODE=update") else if /i "%~1"=="/nopause" (set "NOPAUSE=1") else if /i "%~1"=="/fromsetup" (set "FROMSETUP=1") else set PASS=%PASS% "%~1"
 shift
 goto args
 :args_done
@@ -79,11 +81,14 @@ if not exist "%STATE%\installs.txt" (
   goto fail
 )
 for /f "usebackq tokens=1,2* delims=|" %%A in ("%STATE%\installs.txt") do (
-  if exist "%%~C\Kerosene.asi" (
-    echo  %%~C
-    call "kerosene\%%~A\install.bat" "%%~B" /y /nopause
-  )
+  if exist "%%~C\Kerosene.asi" call :kerosene_update "%%~A" "%%~B" "%%~C"
 )
+
+goto ours
+:kerosene_update
+echo  "%~3"
+call "kerosene\%~1\install.bat" "%~2" /y /nopause
+exit /b 0
 
 :ours
 echo.
@@ -117,8 +122,14 @@ echo.
 echo  ---- Step 3 of 3: the desktop app -----------------------------------------------------------
 echo.
 powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:APPDATA 'OutfitBodyManager\config.json'; $c=[ordered]@{}; try { $o=Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; $o.psobject.Properties | ForEach-Object { $c[$_.Name]=$_.Value } } catch {}; $c['game_folder']=$env:FIRST_MODS; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($c | ConvertTo-Json))" >nul 2>&1
-powershell -NoProfile -NonInteractive -Command "$s=New-Object -ComObject WScript.Shell; foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { $l=$s.CreateShortcut((Join-Path $d 'Outfit and Body Manager.lnk')); $l.TargetPath=(Join-Path $env:HERE 'OutfitBodyManager.exe'); $l.WorkingDirectory=$env:HERE; $l.Description='Save, wear and share outfits and body types'; $l.Save() }" >nul 2>&1
-echo  "Outfit and Body Manager" is on your Desktop and in the Start menu.
+if defined FROMSETUP goto app_done
+if "%MODE%"=="update" goto app_done
+echo.
+choice /c YN /n /m "  Put an Outfit & Body Manager shortcut on your Desktop? [Y/N] "
+if errorlevel 2 (set "DESK=") else set "DESK=1"
+powershell -NoProfile -NonInteractive -Command "$s=New-Object -ComObject WScript.Shell; $where=@([Environment]::GetFolderPath('Programs')); if ($env:DESK) { $where += [Environment]::GetFolderPath('Desktop') }; foreach ($d in $where) { $l=$s.CreateShortcut((Join-Path $d 'Outfit and Body Manager.lnk')); $l.TargetPath=(Join-Path $env:HERE 'OutfitBodyManager.exe'); $l.WorkingDirectory=$env:HERE; $l.Description='Save, wear and share outfits and body types'; $l.Save() }" >nul 2>&1
+if defined DESK (echo  "Outfit and Body Manager" is on your Desktop and in the Start menu.) else echo  "Outfit and Body Manager" is in your Start menu.
+:app_done
 echo.
 echo  ==========================================================
 echo    Done: installed into %N% mods folder(s).
@@ -131,7 +142,12 @@ echo   Updates:  update.bat in this folder updates everything.
 echo.
 echo   Shared outfits, body types and creations: https://discord.gg/kd5SGZCt8M
 echo.
-if not "%MODE%"=="update" start "" "%HERE%OutfitBodyManager.exe"
+if defined FROMSETUP goto done_wait
+if "%MODE%"=="update" goto done_wait
+choice /c YN /n /m "  Open Outfit & Body Manager now? [Y/N] "
+if not errorlevel 2 start "" "%HERE%OutfitBodyManager.exe"
+endlocal & exit /b 0
+:done_wait
 if not defined NOPAUSE if not "%MODE%"=="update" pause
 endlocal & exit /b 0
 
@@ -140,19 +156,22 @@ rem ---- %1 Kerosene's package for the folder   %2 what to pass its installer   
 set "PK=%~1"
 set "ARG=%~2"
 set "M=%~3"
-if not exist "%M%\Kerosene.asi" (
-  echo  %M%: no Kerosene.asi there, skipped.
-  exit /b 0
-)
+if exist "%M%\Kerosene.asi" goto ii_have
+echo  "%M%": no Kerosene.asi there, skipped.
+exit /b 0
+:ii_have
 rem Kerosene's own build is kept once, so uninstall.bat can put it back.
 if not exist "%M%\..\Kerosene-backup" mkdir "%M%\..\Kerosene-backup" >nul 2>&1
 findstr /m /l /c:"kerosene.bodyshape.set" "%M%\Kerosene.asi" >nul 2>&1 || copy /y "%M%\Kerosene.asi" "%M%\..\Kerosene-backup\Kerosene-official.asi" >nul
-copy /y "%HERE%Kerosene.asi" "%M%\Kerosene.asi" >nul 2>&1 || (echo  Couldn't write into %M%. Is the game still running? & exit /b 0)
-copy /y "%HERE%OutfitManager.asi" "%M%\OutfitManager.asi" >nul 2>&1 || (echo  Couldn't write into %M%. Is the game still running? & exit /b 0)
-echo  Installed into %M%
+copy /y "%HERE%Kerosene.asi" "%M%\Kerosene.asi" >nul 2>&1 || goto ii_cant
+copy /y "%HERE%OutfitManager.asi" "%M%\OutfitManager.asi" >nul 2>&1 || goto ii_cant
+echo  Installed into "%M%"
 set /a N+=1
 if %N%==1 set "FIRST_MODS=%M%"
 powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:LOCALAPPDATA 'OutfitBodyManager\installs.txt'; $new=$env:PK+'|'+$env:ARG+'|'+$env:M; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|')[-1] -ne $env:M) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $new))" >nul 2>&1
+exit /b 0
+:ii_cant
+echo  Couldn't write into "%M%". Is the game still running?
 exit /b 0
 
 :fail

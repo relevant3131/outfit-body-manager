@@ -19,10 +19,10 @@ from omcore import (APP_NAME, BODIES, DISCORD_INVITE, OUTFITS, CodeError, GameDi
                     migrate_old_library)
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
+# Edit this to change the example shown in the emulator folder box and the quick start. It's only a hint.
 # ---------------------------------------------------------------------------------------------------------------------
-PLACEHOLDER_FOLDER = r"C:\Games\Grand Theft Auto VI"
-PLACEHOLDER_HINT = f"Your game folder would likely be here:  {PLACEHOLDER_FOLDER}"
+PLACEHOLDER_FOLDER = r"C:\Users\you\AppData\Local\AmericasLauncher\sources\vodka\target\release"
+PLACEHOLDER_HINT = f"The folder your emulator runs from, with the mods folder in it, e.g.  {PLACEHOLDER_FOLDER}"
 
 try:
     from version import VERSION
@@ -127,7 +127,7 @@ def _mix(a, b, t):
 
 class Btn(tk.Button):
     KINDS = {"primary": (ACCENT, "#ffffff"), "secondary": (SURFACE2, TEXT), "ghost": (SURFACE, TEXT2),
-             "danger": (SURFACE2, DANGER), "discord": (DISCORD, "#ffffff")}
+             "danger": (SURFACE2, DANGER), "discord": (DISCORD, "#ffffff"), "warn": (WARN, "#1a1405")}
 
     def __init__(self, parent, text, command, kind="secondary", bg=None, **kw):
         self.base, self.fg = self.KINDS[kind]
@@ -137,7 +137,7 @@ class Btn(tk.Button):
         self.on, self.cmd = True, command
         kw.setdefault("padx", 16)
         kw.setdefault("pady", 7)
-        bold = kind in ("primary", "discord")
+        bold = kind in ("primary", "discord", "warn")
         super().__init__(parent, text=text, command=self._run, bg=self.base, fg=self.fg, relief="flat", borderwidth=0,
                          font=(FONT, 10, "bold" if bold else "normal"), cursor="hand2", activebackground=self.hover,
                          activeforeground=self.fg, highlightthickness=0 if bold else 1, highlightbackground=BORDER,
@@ -197,6 +197,13 @@ def card(parent, title=None, **grid):
     inner = tk.Frame(outer, bg=SURFACE)
     inner.pack(fill="both", expand=True, padx=16, pady=(8, 16))
     return outer, inner
+
+
+def scripts_dir():
+    """The folder the scripts ship in: next to the exe, or the repo's installer folder when run from source."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent / "installer"
 
 
 def open_path(p):
@@ -285,8 +292,8 @@ class QuickStart(Dialog):
         body = tk.Frame(self, bg=BG)
         body.pack(fill="both", expand=True, padx=32, pady=(14, 0))
 
-        one = self.step(body, 1, "Select your game folder")
-        tk.Label(one, text="Select the game's own folder, the one with the mods folder in it:", bg=SURFACE, fg=TEXT2,
+        one = self.step(body, 1, "Select your emulator folder")
+        tk.Label(one, text="Select the folder your emulator runs from, the one with the mods folder in it:", bg=SURFACE, fg=TEXT2,
                  font=(FONT, 10), anchor="w").pack(fill="x")
         tree = tk.Frame(one, bg=FIELD, highlightthickness=1, highlightbackground=BORDER)
         tree.pack(fill="x", pady=(8, 8))
@@ -298,7 +305,7 @@ class QuickStart(Dialog):
         for i, f in enumerate(("mods\\", "    Kerosene\\", "    Kerosene.asi", "    OutfitManager.asi")):
             tk.Label(tree, text=("    \u2514\u2500 " if i == 0 else "      \u251c\u2500 " if i < 3 else "      \u2514\u2500 ") + f.strip(),
                      bg=FIELD, fg=TEXT2, font=(MONO, 10), anchor="w").pack(fill="x", padx=14, pady=(0, 10 if i == 3 else 0))
-        tk.Label(one, text=f"For example:  {PLACEHOLDER_FOLDER}.  install.bat finds it for you when it can.",
+        tk.Label(one, text=f"For example:  {PLACEHOLDER_FOLDER}\nUsually it's filled in for you: install.bat and Kerosene's installer note where they put it.",
                  bg=SURFACE, fg=MUTED, font=(FONT, 9), anchor="w", justify="left", wraplength=500).pack(fill="x", pady=(0, 10))
         Btn(one, "Select folder now", self.pick, "primary").pack(anchor="w")
 
@@ -399,8 +406,8 @@ class App(tk.Tk):
         self.cfg = load_config()
         self.game = GameDir(self.cfg.get("game_folder"))
         if not self.game.found():
-            auto = find_game_folders()
-            if len(auto) == 1:
+            auto = GameDir.recorded() or find_game_folders()  # where the installers put Kerosene, else a search
+            if auto:
                 self.game = GameDir(auto[0])
                 update_config(game_folder=str(auto[0]))
         self.lib = None
@@ -451,7 +458,10 @@ class App(tk.Tk):
         right = tk.Frame(bar, bg=HEADER)
         right.pack(side="right", padx=18)
         self.pill = tk.Label(right, bg=SURFACE2, fg=TEXT2, font=(FONT, 9, "bold"), padx=12, pady=6)
-        self.pill.pack(side="left", padx=(0, 14))
+        self.pill.pack(side="left")
+        self.fix_btn = Btn(right, "", self.run_fix, "warn", padx=12, pady=5)
+        self.fix_script = None
+        tk.Frame(right, bg=HEADER, width=14).pack(side="left")
         Btn(right, "Quick start", lambda: QuickStart(self), "primary").pack(side="left", padx=(0, 8))
         Btn(right, "About", self.show_about, "ghost", bg=HEADER).pack(side="left")
 
@@ -459,7 +469,7 @@ class App(tk.Tk):
         row = tk.Frame(self, bg=BG)
         row.grid(row=1, column=0, sticky="ew", padx=20, pady=(18, 14))
         row.columnconfigure(1, weight=1)
-        tk.Label(row, text="GAME FOLDER", bg=BG, fg=MUTED, font=(FONT, 8, "bold")).grid(row=0, column=0, padx=(0, 12))
+        tk.Label(row, text="EMULATOR FOLDER", bg=BG, fg=MUTED, font=(FONT, 8, "bold")).grid(row=0, column=0, padx=(0, 12))
         self.folder_entry = HintEntry(row, PLACEHOLDER_HINT)
         self.folder_entry.grid(row=0, column=1, sticky="ew", ipady=7)
         self.folder_entry.bind("<Return>", lambda e: self.set_folder(self.folder_entry.value()))
@@ -574,15 +584,48 @@ class App(tk.Tk):
 
     # ---- the game and the library ----
     def update_pill(self):
+        script = None
         if not self.game.found():
-            return self.pill.configure(text="Game folder not set", bg=SURFACE2, fg=TEXT2)
-        s = self.game.status()
-        if not s["addon"]:
-            self.pill.configure(text="In-game add-on not installed: run install.bat", bg="#3a2c12", fg=WARN)
-        elif not s["services"]:
-            self.pill.configure(text="Kerosene needs updating: run update.bat", bg="#3a2c12", fg=WARN)
+            self.pill.configure(text="Emulator folder not set", bg=SURFACE2, fg=TEXT2)
         else:
-            self.pill.configure(text="\u25cf  Ready in game (F3)", bg="#143328", fg=SUCCESS)
+            s = self.game.status()
+            if not s["addon"]:
+                self.pill.configure(text="In-game add-on not installed", bg="#3a2c12", fg=WARN)
+                script = "install.bat"
+            elif not s["services"]:
+                self.pill.configure(text="Kerosene needs updating", bg="#3a2c12", fg=WARN)
+                script = "update.bat"
+            else:
+                self.pill.configure(text="\u25cf  Ready in game (F3)", bg="#143328", fg=SUCCESS)
+        if script == self.fix_script:
+            return
+        self.fix_script = script
+        if script:
+            self.fix_btn.configure(text=f"Run {script}")
+            self.fix_btn.pack(side="left", padx=(8, 0), after=self.pill)
+        else:
+            self.fix_btn.pack_forget()
+
+    def run_fix(self):
+        script = self.fix_script
+        if not script:
+            return
+        path = scripts_dir() / script
+        if not path.is_file():
+            messagebox.showerror(APP_NAME, f"{script} wasn't found next to the app:\n{path}\n\n"
+                                 "Download the latest release and run it from that folder.", parent=self)
+            return
+        try:
+            if os.name == "nt":
+                import subprocess
+                subprocess.Popen(["cmd.exe", "/c", str(path)], cwd=str(path.parent),
+                                 creationflags=subprocess.CREATE_NEW_CONSOLE)
+            else:
+                open_path(path)
+        except OSError as e:
+            messagebox.showerror(APP_NAME, f"Couldn't start {script}:\n{e}", parent=self)
+            return
+        self.say(f"Started {script}. Follow the window it opened; this app picks up the result by itself.", "info")
 
     def open_library(self, first=False):
         if self.game.found():
@@ -590,7 +633,7 @@ class App(tk.Tk):
                 self.lib = Library(self.game.library_root())
             except OSError as e:
                 self.lib = None
-                self.say(f"Can't use the game folder: {e}", "err")
+                self.say(f"Can't use that folder: {e}", "err")
             if self.lib and not self.cfg.get("migrated"):
                 n = migrate_old_library(old_app_dir() / "outfits", self.lib)
                 update_config(migrated=True)
@@ -610,17 +653,17 @@ class App(tk.Tk):
         if not Path(text).is_dir():
             return self.say("That folder doesn't exist. Check the address for typos.", "err")
         if not g.found():
-            return self.say("Kerosene isn't in that folder. Select the game's folder (the one with mods in it), "
-                            "or run install.bat first.", "warn")
+            return self.say("Kerosene isn't in that folder. Select the folder your emulator runs from (the one with the "
+                            "mods folder in it), or run install.bat first.", "warn")
         self.game = g
         update_config(game_folder=str(g.mods.parent))
         self.folder_entry.set(str(g.mods.parent))
         self.open_library()
-        self.say("Game folder set.", "ok")
+        self.say("Emulator folder set.", "ok")
 
     def pick_folder(self):
         start = self.folder_entry.value() or None
-        folder = filedialog.askdirectory(parent=self, title="Select the game's folder (the one with the mods folder)",
+        folder = filedialog.askdirectory(parent=self, title="Select the folder your emulator runs from (the one with the mods folder in it)",
                                          initialdir=start if start and Path(start).is_dir() else None)
         if folder:
             self.set_folder(os.path.normpath(folder))
@@ -629,7 +672,7 @@ class App(tk.Tk):
         if self.game.found():
             open_path(self.game.mods.parent)
         else:
-            self.say("Set the game folder first.", "warn")
+            self.say("Set the emulator folder first.", "warn")
 
     def poll(self):
         """The game saves into the same folder: anything new, changed or gone shows up within a second."""
@@ -660,7 +703,7 @@ class App(tk.Tk):
         if items:
             self.empty_lib.place_forget()
         else:
-            msg = ("Select your game folder above." if not self.lib else
+            msg = ("Select your emulator's folder above." if not self.lib else
                    f"No {KIND_TITLE[self.kind].lower()} yet.\nIn game, press F3 and save one,\nor import a code below.")
             self.empty_lib.configure(text=msg)
             self.empty_lib.place(relx=0.5, rely=0.5, anchor="center")
@@ -738,7 +781,7 @@ class App(tk.Tk):
     # ---- actions ----
     def need_lib(self):
         if not self.lib:
-            self.say("Select your game folder first (the box at the top).", "warn")
+            self.say("Select your emulator's folder first (the box at the top).", "warn")
             return False
         return True
 
@@ -825,7 +868,7 @@ class App(tk.Tk):
             "Save, wear and share outfits and body types for Jason and Lucia.\n\n"
             "In game it's an add-on for the Kerosene mod menu (OutfitManager.asi): F3, or RB + d-pad Down.\n"
             "This app and the game share one library:\n"
-            f"{self.lib.root if self.lib else '(set the game folder)'}\n\n"
+            f"{self.lib.root if self.lib else '(set the emulator folder)'}\n\n"
             "Kerosene is by ACDevkit and its contributors (MIT License). Nothing is uploaded anywhere.\n\n"
             + DISCORD_PITCH, parent=self)
 

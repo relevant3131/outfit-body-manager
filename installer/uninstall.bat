@@ -28,8 +28,8 @@ endlocal & exit /b 0
 
 :remove_from
 set "M=%~1"
-if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi" && echo  Removed from %M%
+if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi" && echo  Removed from "%M%"
 if exist "%M%\..\Kerosene-backup\Kerosene-official.asi" (
-  copy /y "%M%\..\Kerosene-backup\Kerosene-official.asi" "%M%\Kerosene.asi" >nul && echo  Kerosene's own build put back in %M%
+  copy /y "%M%\..\Kerosene-backup\Kerosene-official.asi" "%M%\Kerosene.asi" >nul && echo  Kerosene's own build put back in "%M%"
 )
 exit /b 0
