@@ -117,17 +117,35 @@ void buildMenus() {
     const int home = ui::create("Home", "home");
     library::buildPages();
     const int wardrobeM = wardrobe::buildMenu();  // also makes Body Shape and Restore Character
-    {  // 1.1.0: Face Swap sits in the Wardrobe, under Hair & Body
+    {  // 1.1.0: the Wardrobe kept simple: what you use most, in this order, and the rest under More Options. Face Swap
+       // and Copy Someone's Outfit sit in it too.
+        static const std::vector<std::string> kMain = {"Clothing", "Hair & Body", "Face Swap", "Copy Someone's Outfit", "Wearing Now",
+                                                       "Take Off Everything", "Put Clothes Back", "Character Looks", "Restore Story Outfit"};
         auto own = ui::get(wardrobeM).rebuild;
-        ui::get(wardrobeM).rebuild = [own](ui::Menu& m) {
+        const int more = ui::create("More Options", "wardrobe_more");
+        ui::get(more).rebuild = [own](ui::Menu& m) {  // the Wardrobe's other rows (switches, layers, what it is)
             if (own) own(m);
-            size_t at = m.items.size();
-            for (size_t i = 0; i < m.items.size(); ++i)
-                if (m.items[i].label == "Hair & Body") at = i + 1;
-            m.link("Face Swap", faces::facePage(), "Another character's face on Jason or Lucia, picked from everyone in the game. "
-                   "Body, hair and clothes stay.")
+            m.title = "More Options";
+            m.items.erase(std::remove_if(m.items.begin(), m.items.end(),
+                                         [](const ui::Item& it) { return std::find(kMain.begin(), kMain.end(), it.label) != kMain.end(); }),
+                          m.items.end());
+            if (m.items.empty()) m.info("Nothing else here", "Everything the Wardrobe has is on its first page.");
+        };
+        ui::get(wardrobeM).rebuild = [own, more](ui::Menu& m) {
+            if (own) own(m);
+            m.link("Face Swap", faces::facePage(), "Another character's face on Jason or Lucia, picked from everyone in the game, "
+                   "or the person nearest you. Body, hair and clothes stay.")
                 .val([] { return faces::faceSummary(); });
-            std::rotate(m.items.begin() + long(at), m.items.end() - 1, m.items.end());
+            m.link("Copy Someone's Outfit", faces::outfitPage(), "Walk up to anyone in the world and wear what they're wearing. "
+                   "Your face, body and hair stay.");
+            std::vector<ui::Item> kept;
+            for (const std::string& label : kMain)
+                for (const ui::Item& it : m.items)
+                    if (it.label == label) { kept.push_back(it); break; }
+            const bool other = std::any_of(m.items.begin(), m.items.end(),
+                                           [](const ui::Item& it) { return std::find(kMain.begin(), kMain.end(), it.label) == kMain.end(); });
+            m.items = std::move(kept);
+            if (other) m.link("More Options", more, "Stay Undressed, Body Layers, which items are listed, and what the Wardrobe can read now.");
         };
     }
     const int shapeM = findPage("body_shape");

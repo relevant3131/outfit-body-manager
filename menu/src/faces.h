@@ -16,4 +16,7 @@ void fromShape(const json::Value& shape);  // no such keys (a body type saved be
 void tick(double now);       // UI fiber, every frame: puts a face or body back when the game builds the character again
 bool* keepOnLoad();          // Settings: the last swaps come back after the game loads (default on)
 void saveSettings();
+void keepAfterOutfit();      // an outfit went on from the library: the swapped face and body go back on over it
+void backToDefault();        // Default Jason / Lucia: own face and body, Body Shape at its start
+int outfitPage();            // Wardrobe > Copy Someone's Outfit (made once)
 }  // namespace faces

@@ -22,6 +22,18 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **A face swap brings their skin tone**, unless you also swapped the body (then the body's skin wins).
 - **Hair colour stays**: your hair, its colour and strands are kept by key, put back after every swap, and held for
   20 seconds after it in case the game builds them again.
+- **Outfits keep your swaps**: putting on an outfit (or an outfit + body) from the library puts the face and body you
+  swapped back on over it, instead of going back to the old face and body the outfit was saved in.
+- **Default Lucia and Default Jason** in My Body Types: always there and can't be deleted. Each puts that character's
+  own face and body back, with every Body Shape slider at its start.
+- **A heads-up before a swap that may cost you clothes**: when someone's face or body only comes with their whole
+  outfit, the first select says some of your clothes may come off or not fit back on, and the row reads "Select again
+  to go ahead". After such a swap you're told how many pieces didn't fit back on (Undo puts them back).
+- **Copy Someone's Outfit** (Wardrobe): walk up to anyone, or aim at them, and wear what they're wearing (clothes and
+  accessories; your face, body and hair stay). Put My Outfit Back undoes it.
+- **A simpler Wardrobe**: Clothing, Hair & Body, Face Swap, Copy Someone's Outfit, Wearing Now, Take Off Everything,
+  Put Clothes Back, Character Looks and Restore Story Outfit; the switches (Stay Undressed, Body Layers, which items
+  are listed) moved to More Options.
 - **Your swaps come back after loading**: Jason's and Lucia's last face and body go back on as soon as the game
   loads (or you switch to them), and stay until you change them. Settings > Keep My Swaps on Load turns that off, so
   they load as themselves.

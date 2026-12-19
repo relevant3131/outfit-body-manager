@@ -241,6 +241,7 @@ void putOn(int k, const Entry& e) {
     if (k != BODIES) {
         if (!wardrobe::serviceWear(e.who, e.data, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
         // the wardrobe says "Changing into ..." itself
+        faces::keepAfterOutfit();  // 1.1.0: the face and body you swapped stay on over it
         if (k == OUTFITS) return;
     }
     json::Value shape;
@@ -338,6 +339,17 @@ void listPage(ui::Menu& m, int k) {
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
              [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this outfit + body", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
+    if (k == BODIES)  // 1.1.0: each character's own body, always there (not a file: it can't be deleted)
+        for (const char* who : {"lucia", "jason"}) {
+            const std::string w = who, name = whoName(w);
+            m.action("Default " + name, util::fmt("%s's own body as the game made it: own face, own body, every Body Shape slider at "
+                     "its start. Always here, and can't be deleted.", name.c_str()), [w] {
+                const int lead = game::lead();
+                if (lead != (w == "jason" ? 1 : 0))
+                    return util::notify("Default %s is %s's own body: play as %s to put it on.", whoName(w).c_str(), whoName(w).c_str(), whoName(w).c_str());
+                faces::backToDefault();
+            }).val([] { return std::string("Built in"); });
+        }
     for (const Entry& e : g_lib[k]) {
         const std::string file = e.file;
         std::string desc = o ? "Select to put it on. Right: rename, replace or delete."

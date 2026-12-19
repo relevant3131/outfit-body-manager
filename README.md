@@ -24,8 +24,10 @@
   Only what you pick changes; hair (and its colour) and clothes stay. A body that can't go on with a borrowed face is
   matched on your own body (shape, size, skin). Undo and Back to My Own. Body types and share codes keep the face and
   body you swapped.
-- **Wardrobe**: every clothing piece, hairstyle, tattoo and accessory in the game, owned or not; Wearing Now, Take Off
-  Everything, Body Layers, Character Looks and Restore Story Outfit.
+- **Wardrobe**: every clothing piece, hairstyle, tattoo and accessory in the game, owned or not; Copy Someone's Outfit
+  (wear what the person next to you is wearing), Wearing Now, Take Off Everything, Character Looks and Restore Story
+  Outfit.
+- **Default Lucia and Default Jason** in My Body Types put a character's own body back at any time.
 - **Body Shape**: fat and muscle per body part, chest, hips, size, face, clothes fit and bounce.
 - **Restore Character**: Jason or Lucia back to the restore point taken this session.
 - **Settings**: the pad combo and keyboard key, the menu's accent colour, side, size and blur.

@@ -5736,4 +5736,18 @@ bool serviceWear(const std::string& who, const std::string& outfit, const std::s
     applyList(outfit, name.empty() ? i18n::tr("an outfit") : name);
     return true;
 }
+// Outfit & Body Manager (vendored change, 1.1.0): Copy Someone's Outfit. Their clothes and accessories (not their hair)
+// on the character you control, the way Wear Their Clothes does it. Worker fiber. How many pieces the game wouldn't put
+// on; -1 the look wouldn't build with them; -2 they have nothing to copy.
+int copyOutfitOf(const Ped& from, std::string* who) {
+    const Ped me = game::me();
+    if (who) *who = pedLabel(from);
+    std::vector<metaped::Worn> pieces = theirClothes(from);
+    pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [](const metaped::Worn& x) { return metaped::hair(x.cat); }), pieces.end());
+    if (pieces.empty()) return -2;
+    util::log("wardrobe: copy %s's outfit: %zu pieces [%s]", pedLabel(from).c_str(), pieces.size(), pieceList(pieces).c_str());
+    failsafe::beforeChange("Copy Someone's Outfit");
+    keepOff("you copied someone's outfit");
+    return copyClothes(me, pieces, util::fmt("%s's outfit", pedLabel(from).c_str()));
+}
 }  // namespace wardrobe

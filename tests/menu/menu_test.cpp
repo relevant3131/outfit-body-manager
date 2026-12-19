@@ -378,6 +378,26 @@ int main() {
     CHECK(page().title == "Face Swap" && rowOf("Play as Jason or Lucia") >= 0, "Face Swap opens (no story character here: it says so)");
     capture("4c-face-swap");
     key(VK_BACK);
+    CHECK(rowOf("Clothing") == 0 && rowOf("Copy Someone's Outfit") == 3 && rowOf("More Options") == int(page().items.size()) - 1 &&
+              rowOf("Both Genders") < 0 && rowOf("Stay Undressed") < 0,
+          "the Wardrobe is short: Clothing first, Copy Someone's Outfit in it, switches under More Options");
+    goTo("Copy Someone's Outfit");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(page().title == "Copy Someone's Outfit" && rowOf("Copy Nearest Person") == 0, "Copy Someone's Outfit opens on Copy Nearest Person");
+    capture("4c-copy-outfit");
+    key(VK_BACK);
+    goTo("More Options");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(rowOf("Both Genders") >= 0 && rowOf("Stay Undressed") >= 0 && rowOf("Clothing") < 0, "More Options holds the Wardrobe's other rows");
+    key(VK_BACK);
+    key(VK_BACK);
+    goTo("My Body Types");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(rowOf("Default Lucia") >= 0 && rowOf("Default Jason") >= 0, "My Body Types always has Default Lucia and Default Jason");
+    capture("4c-default-bodies");
     key(VK_BACK);
     goTo("Body Shape");
     key(VK_RETURN);

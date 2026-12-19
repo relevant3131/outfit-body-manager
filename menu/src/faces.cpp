@@ -138,6 +138,7 @@ struct Donor {  // a person's keyed face and body pieces, and their body control
 };
 std::map<uint64_t, Donor> g_donor;
 bool g_working = false;
+bool g_keepPending = false;  // a swap goes back on over an outfit that just went on
 bool g_keepOnLoad = true;  // Settings: the last face and body swaps come back after the game loads
 Ped g_lastPed;
 double g_fastUntil = 0;
@@ -582,6 +583,12 @@ bool compose(int w, const State& s) {
         return util::notify("The %s didn't fully go on. Try again, or Undo.", missing.c_str()), false;
     }
     if (failed) util::log("swap: %d of %s's pieces didn't go back on", failed, whoName(w));
+    if (lookWanted) {  // clothes of yours that didn't fit back on over their look: said, with the way back
+        int lost = 0;
+        for (const Worn& x : mine)
+            if (!isFace(x.cat) && !isBody(x.cat) && !hairish(x.cat) && !hasItem(on, x.item)) ++lost;
+        if (lost) util::notify("%d piece%s of your clothes didn't fit back on. Undo puts them back, or pick an outfit from My Outfits.", lost, lost == 1 ? "" : "s");
+    }
     if (!lookWanted && wearlook::lookOn(me) && oursWas) wearlook::setChanges(me, {}, {});
     L.now = s;
     L.paused = false;
@@ -599,7 +606,7 @@ int leadNow() {
     const Lead& L = g_lead[w];
     if (wearlook::lookOn(me) && !L.now.part[FACE].byLook && !L.now.part[BODY].byLook)
         return util::notify("Take off the character look first (Wardrobe > Character Looks), then swap."), -1;
-    if (g_working || (jobs::busy() && !g_prefetching)) return util::notify("One moment: the last change is still going on."), -1;
+    if (g_working) return util::notify("One moment: the last swap is still going on."), -1;  // other jobs: it waits its turn
     return w;
 }
 void run(const char* label, const std::string& title, std::function<void(int w)> fn) {
@@ -691,6 +698,30 @@ void saidDone(int w, int k) {
                     "their whole look, face and all.", whoName(w), p.name.c_str(), p.skin.empty() ? "" : " and skin tone");
     else util::toast("%s has %s's body. Face, hair and clothes stayed.", whoName(w), p.name.c_str());
 }
+// The person whose swap has to put their whole look on first, after the first press: select them again within 20 s.
+struct Armed { int k = -1; uint64_t model = 0; double until = 0; };
+Armed g_armed;
+bool armed(int k, uint64_t model) { return g_armed.k == k && g_armed.model == model && util::now() < g_armed.until; }
+// Worker: true when the swap may go ahead now. One that goes through their whole look may leave clothes that don't fit
+// back on: the first press only says so ("select again to go ahead anyway").
+bool goAhead(int w, int k, const State& s) {
+    State t = s;
+    resolveMix(w, t);
+    const Lead& L = g_lead[w];
+    const uint64_t look = t.part[FACE].byLook ? t.part[FACE].model : t.part[BODY].byLook ? t.part[BODY].model : 0;
+    const bool already = look && (L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookModel(game::me()) == look;
+    if (!look || already) return true;
+    const Part& p = t.part[k];
+    if (armed(k, p.model)) {
+        g_armed = Armed{};
+        return true;
+    }
+    g_armed = Armed{k, p.model, util::now() + 20.0};
+    util::toast("Heads up: %s's %s only comes with their whole outfit, so some of your clothes may come off or not fit back on. "
+                 "Select %s again to go ahead anyway. Undo puts everything back.", p.name.c_str(), thing(k), p.name.c_str());
+    ui::refresh();
+    return false;
+}
 void choose(int k, uint64_t model) {
     const int w0 = game::lead();
     const models::Model* m = models::find(models::PEDS, model);
@@ -699,6 +730,7 @@ void choose(int k, uint64_t model) {
         Part p;
         if (!partOf(w, k, model, &p)) return;
         s.part[k] = p;
+        if (!goAhead(w, k, s)) return;
         if (change(w, s)) saidDone(w, k);
     });
 }
@@ -732,6 +764,7 @@ std::string nearText() {
     const Near n = nearest();
     if (!n.valid()) return "Nobody close";
     const models::Model* m = models::find(models::PEDS, n.model);
+    if (armed(g_mode, n.model) || armed(FACE, n.model) || armed(BODY, n.model)) return std::string("Select again to go ahead");
     return util::fmt("%s, %.0f m", m ? personName(m->name).c_str() : "Someone", double(n.dist));
 }
 void chooseNearest(int k) {
@@ -751,6 +784,7 @@ void chooseNearest(int k) {
         Part p;
         if (!partOf(w, k, model, &p, &live)) return;
         s.part[k] = p;
+        if (!goAhead(w, k, s)) return;
         if (change(w, s)) saidDone(w, k);
     });
 }
@@ -854,7 +888,8 @@ void listPage(ui::Menu& m) {
     for (const auto& r : rows) g_rowKeys.push_back(r.second);
     for (const auto& r : rows) {
         const uint64_t key = r.second;
-        m.action(r.first, g_mode == FACE ? "Select: only the face changes." : "Select: only the body changes.", [key] { choose(g_mode, key); });
+        m.action(r.first, g_mode == FACE ? "Select: only the face changes." : "Select: only the body changes.", [key] { choose(g_mode, key); })
+            .val([key] { return armed(g_mode, key) ? std::string("Select again to go ahead") : std::string(); });
     }
     if (rows.empty()) m.info("Nobody found", q.empty() ? "No one here fits your character." : "Try part of the name.");
 }
@@ -921,6 +956,16 @@ int bodyPage() {
         ui::get(g_page[BODY]).rebuild = [](ui::Menu& m) { swapPage(m, BODY); };
     }
     return g_page[BODY];
+}
+int g_outfitPage = -1;
+void outfitRows(ui::Menu& m);
+int outfitPage() {
+    if (g_outfitPage < 0) {
+        g_outfitPage = ui::create("Copy Someone's Outfit", "copy_outfit");
+        ui::get(g_outfitPage).remember = false;
+        ui::get(g_outfitPage).rebuild = [](ui::Menu& m) { outfitRows(m); };
+    }
+    return g_outfitPage;
 }
 std::string faceSummary() { return summary(FACE); }
 std::string bodySummary() { return summary(BODY); }
@@ -1060,7 +1105,7 @@ void tick(double now) {
     if (!swapped) return;
     const bool byLook = L.now.part[FACE].byLook || L.now.part[BODY].byLook;
     if (byLook) {  // the look keeps itself on (also after a load); taken off some other way (Restore Character...): themselves again
-        if (!wearlook::lookOn(me)) {
+        if (!wearlook::lookOn(me) && !g_keepPending) {
             if (L.now.part[BODY].on() && !L.now.part[BODY].prev.empty()) bodyshape::setBodyText(L.now.part[BODY].prev);
             for (int k = 0; k < 2; ++k) L.now.part[k] = Part{};
             L.mine.clear();
@@ -1086,5 +1131,84 @@ void tick(double now) {
 }
 
 bool* keepOnLoad() { return &g_keepOnLoad; }
+
+// An outfit just went on from My Outfits: it can carry the face and body it was saved in (and it takes a look off),
+// so the face and body you swapped go back on over it, right after it.
+void keepAfterOutfit() {
+    const int w = game::lead();
+    if (w < 0 || (!g_lead[w].now.part[FACE].on() && !g_lead[w].now.part[BODY].on())) return;
+    g_keepPending = true;
+    if (!jobs::post("Keeping your face and body", [w] {
+            if (game::lead() == w) {
+                g_title = util::fmt("Keeping %s's face and body", whoName(w));
+                omui::working(g_title, "Over the outfit you put on");
+                compose(w, g_lead[w].now);
+                g_title.clear();
+                omui::working("");
+            }
+            g_keepPending = false;
+            ui::refresh();
+        }))
+        g_keepPending = false;
+}
+// Default Jason / Default Lucia (My Body Types): their own face and body, every Body Shape slider at its start.
+void backToDefault() {
+    const int w0 = game::lead();
+    run("Your default body", util::fmt("Giving %s their default body", whoName(w0)), [](int w) {
+        Lead& L = g_lead[w];
+        L.now.part[BODY].prev.clear();  // the sliders go to their start below, not to the ones from before a swap
+        if (L.now.part[FACE].on() || L.now.part[BODY].on()) change(w, State{});
+        json::Value none = json::Value::object();
+        std::string why;
+        bodyshape::serviceSet("", none, &why);
+        util::toast("%s is back to their default body: own face, own body, every Body Shape slider at its start.", whoName(w));
+    });
+}
+
+// ---- Copy Someone's Outfit (Wardrobe): the clothes of the person you aim at, else the nearest ----
+std::string g_outfitBefore;  // what you wore before the last copy (Put My Outfit Back)
+std::string g_outfitWho;
+void copyNearestOutfit() {
+    g_nearAt = -1;
+    const Near n = nearest();
+    if (!n.valid()) return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and select it again.");
+    if (leadNow() < 0) return;
+    std::string who, outfit, why;
+    if (wardrobe::serviceCurrent(&who, &outfit, &why)) g_outfitBefore = outfit, g_outfitWho = who;
+    const Ped ped = n.ped;
+    g_working = true;
+    const models::Model* m = models::find(models::PEDS, n.model);
+    const std::string name = m ? personName(m->name) : "them";
+    omui::working(util::fmt("Copying %s's outfit", name.c_str()), "Their clothes and accessories, on you");
+    if (!jobs::post("Copying an outfit", [ped, name] {
+            const int w = game::lead();
+            if (!game::exists(ped)) util::notify("They walked off. Walk up to someone and try again.");
+            else {
+                std::string label;
+                const int left = wardrobe::copyOutfitOf(ped, &label);
+                if (left == -2) util::notify("%s has no clothes to copy.", name.c_str());
+                else if (left == 0) util::toast("You're wearing %s's outfit. Put My Outfit Back undoes it.", name.c_str());
+                else if (left > 0) util::toast("You're wearing %s's outfit, except %d piece%s that didn't fit you.", name.c_str(), left, left == 1 ? "" : "s");
+                if (left >= 0 && w >= 0 && (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook))
+                    metaped::worn(game::me(), &g_lead[w].mine, nullptr);  // the clothes over a swap's look are these now
+            }
+            omui::working("");
+            g_working = false;
+            ui::refresh();
+        }))
+        g_working = false, omui::working("");
+}
+void outfitRows(ui::Menu& m) {
+    m.action("Copy Nearest Person", "Walk up to anyone (or aim at them) and select: their clothes and accessories go on you. "
+             "Your face, body and hair stay.", [] { copyNearestOutfit(); })
+        .val([] { return nearText(); });
+    if (!g_outfitBefore.empty())
+        m.action("Put My Outfit Back", "What you wore before the last copy.", [] {
+            std::string why;
+            if (!wardrobe::serviceWear(g_outfitWho, g_outfitBefore, "your outfit", &why)) return util::notify("Couldn't put it back: %s", why.c_str());
+            keepAfterOutfit();
+        });
+    m.info("Keep It", "Like it? Save it in My Outfits with Save What I'm Wearing.");
+}
 void saveSettings() { save(); }
 }  // namespace faces
