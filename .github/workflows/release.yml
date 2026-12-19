@@ -1,0 +1,42 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    name: Build and publish (Windows)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip pyinstaller==6.11.1
+      - run: choco install innosetup -y --no-progress
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { $v = (Get-Content VERSION -TotalCount 1).Trim() }
+          ./scripts/build_release.ps1 -Version $v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OutfitBodyManager
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/*.txt
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' }).FullName
+          gh release create "${{ github.ref_name }}" @files --title "Outfit & Body Manager ${{ github.ref_name }}" --notes-file docs/RELEASE_NOTES.md

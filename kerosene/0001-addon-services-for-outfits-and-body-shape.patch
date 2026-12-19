@@ -1,0 +1,368 @@
+From 49c6ecd2ec44c2a3c3a5c8d779d574f1e1e45f9b Mon Sep 17 00:00:00 2001
+From: relevant3131 <relevant3131@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 03:37:38 -0600
+Subject: [PATCH] Addon services for outfits and body shape
+ (kerosene.wardrobe.current/.wear, kerosene.bodyshape.get/.set)
+
+Addons can now read what Jason or Lucia wears (the same 1:1 list Save Current As writes) and put an outfit on as
+Wear Outfit N does, and read or replace a character's whole body shape as JSON (a preset). Answered with the other
+built-in kerosene.* services; refusals reply {"ok":false,"error":...}. No ABI change (API 1.3).
+
+Simulator: 14 new checks in the default run, 4 in KEROSENE_SIM_SERVICES.
+---
+ docs/ADDONS.md               | 11 ++++++
+ src/addons.cpp               | 54 +++++++++++++++++++++++++---
+ src/bodyshape.cpp            | 70 ++++++++++++++++++++++++++++++++++++
+ src/kerosene.h               | 10 ++++++
+ src/wardrobe.cpp             | 34 ++++++++++++++++++
+ tests/sim/bodyshape_test.cpp | 32 +++++++++++++++++
+ tests/sim/services_test.cpp  | 13 +++++++
+ tests/sim/sim.cpp            | 15 +++++++-
+ 8 files changed, 234 insertions(+), 5 deletions(-)
+
+diff --git a/docs/ADDONS.md b/docs/ADDONS.md
+index 30a6678..5a3e8a7 100644
+--- a/docs/ADDONS.md
++++ b/docs/ADDONS.md
+@@ -999,6 +999,17 @@ again each time (it takes about 25 nanoseconds). The table must stay valid for a
+   "game_build":...}`), `kerosene.addons` (every addon: `id`, `name`, `version`, `state`, `why` it waits, and its
+   `requires` lines) and `kerosene.services` (every service: `name`, `provider` and `kind`).
+ 
++- The wardrobe's and Body Shape's (0.14.1), for addons that keep outfits and body presets of their own. Each replies
++  `{"ok":true,...}`, or `{"ok":false,"error":"why"}` when it can't now (not Jason or Lucia, the wardrobe can't be read):
++  `who` is `"jason"`, `"lucia"`, or left out for the character played.
++
++  | Service | Arguments | Reply |
++  | --- | --- | --- |
++  | `kerosene.wardrobe.current` | none | `who`, `outfit`: what they wear now, the 1:1 list Save Current As writes to `outfits.ini` |
++  | `kerosene.wardrobe.wear` | `outfit` (such a list), `name` (shown: "Changing into Beach Day..."), `who` (refused for the other character) | `ok` once it's on its way (put on as Wear Outfit N does) |
++  | `kerosene.bodyshape.get` | `who` | `shape`: `who`, `body`, `size`, `face`, `fit`, `bounce`, `stand` (what the Body Shape pages set, never the character's own values) |
++  | `kerosene.bodyshape.set` | `who`, `shape` (as `get` gives it) | `ok`: the whole shape replaced, as a preset (what's left out is the default; values held to each slider's range) |
++
+ #### Addons and services coming and going
+ 
+ | Event | When |
+diff --git a/src/addons.cpp b/src/addons.cpp
+index 522ae82..e0e06de 100644
+--- a/src/addons.cpp
++++ b/src/addons.cpp
+@@ -1852,10 +1852,56 @@ std::string stateName(const Addon& a) {
+     }
+ }
+ // kerosene.version, kerosene.addons and kerosene.services: what's there, for addons, plugins and Lua mods alike.
+-int32_t builtin(const char* name, std::string* out) {
++// 0.14.1: kerosene.wardrobe.current / .wear and kerosene.bodyshape.get / .set: what Jason or Lucia wears and their body
++// shape, for addons that keep outfits and body presets of their own. A refusal replies {"ok":false,"error":"..."}.
++const char* const kBuiltins[] = {"kerosene.version", "kerosene.addons", "kerosene.services", "kerosene.wardrobe.current",
++                                 "kerosene.wardrobe.wear", "kerosene.bodyshape.get", "kerosene.bodyshape.set"};
++bool isBuiltin(const char* name) {
++    for (const char* b : kBuiltins) if (!strcmp(name, b)) return true;
++    return false;
++}
++int32_t builtin(const char* name, const json::Value& args, std::string* out) {
+     using json::Value;
+     Value v = Value::object();
+-    if (!strcmp(name, "kerosene.version")) {
++    auto refuse = [&](const std::string& why) {
++        v.set("ok", Value::boolean(false));
++        v.set("error", Value::string(why));
++    };
++    const std::string who = args.type == Value::Object ? args.s("who") : std::string();
++    if (!who.empty() && who != "jason" && who != "lucia") {
++        refuse("who is \"jason\" or \"lucia\"");
++    } else if (!strcmp(name, "kerosene.wardrobe.current")) {
++        std::string w, outfit, why;
++        if (wardrobe::serviceCurrent(&w, &outfit, &why)) {
++            v.set("ok", Value::boolean(true));
++            v.set("who", Value::string(w));
++            v.set("outfit", Value::string(outfit));
++        } else {
++            refuse(why);
++        }
++    } else if (!strcmp(name, "kerosene.wardrobe.wear")) {
++        std::string why;
++        if (args.type == Value::Object && wardrobe::serviceWear(who, args.s("outfit"), args.s("name"), &why))
++            v.set("ok", Value::boolean(true));
++        else
++            refuse(why.empty() ? "give {\"outfit\": \"...\"}" : why);
++    } else if (!strcmp(name, "kerosene.bodyshape.get")) {
++        Value shape;
++        std::string why;
++        if (bodyshape::serviceGet(who, &shape, &why)) {
++            v.set("ok", Value::boolean(true));
++            v.set("shape", std::move(shape));
++        } else {
++            refuse(why);
++        }
++    } else if (!strcmp(name, "kerosene.bodyshape.set")) {
++        std::string why;
++        const Value* shape = args.type == Value::Object ? args.get("shape") : nullptr;
++        if (shape && bodyshape::serviceSet(who, *shape, &why))
++            v.set("ok", Value::boolean(true));
++        else
++            refuse(why.empty() ? "give {\"shape\": {...}}" : why);
++    } else if (!strcmp(name, "kerosene.version")) {
+         v.set("kerosene", Value::string(KEROSENE_VERSION_STRING));
+         v.set("api", Value::string(util::fmt("%u.%u", KEROSENE_ADDON_ABI_MAJOR, KEROSENE_ADDON_ABI_MINOR)));
+         v.set("game_build", Value::number(double(getGameVersion())));
+@@ -1912,7 +1958,7 @@ int32_t doCall(Addon* caller, const char* callerId, const char* name, const char
+         sayOnce(std::string("json ") + name, util::fmt("call %s: the arguments aren't JSON (%s)", name, args.size() > kMaxCallJson ? "more than 1 MiB" : why.c_str()));
+         return KEROSENE_BAD_ARG;
+     }
+-    if (!strncmp(name, "kerosene.", 9)) return builtin(name, out);
++    if (!strncmp(name, "kerosene.", 9)) return builtin(name, parsed, out);
+     const auto it = g_services.find(std::string_view(name));
+     if (it == g_services.end() || it->second.owner->state != State::Active) {
+         sayOnce(name, util::fmt("call %s: no running addon offers it", name));
+@@ -2011,7 +2057,7 @@ int32_t KEROSENE_CALL api_service_info(void* ctx, const char* name, KeroServiceI
+     const uint32_t size = out->size;
+     memset(out, 0, sizeof(KeroServiceInfoV1));
+     out->size = size;
+-    if (!strcmp(name, "kerosene.version") || !strcmp(name, "kerosene.addons") || !strcmp(name, "kerosene.services")) {
++    if (isBuiltin(name)) {
+         out->kind = KEROSENE_SERVICE_FUNCTION;
+         snprintf(out->provider, sizeof out->provider, "kerosene");
+         snprintf(out->version, sizeof out->version, "%s", KEROSENE_VERSION_STRING);
+diff --git a/src/bodyshape.cpp b/src/bodyshape.cpp
+index 7d76e95..4185725 100644
+--- a/src/bodyshape.cpp
++++ b/src/bodyshape.cpp
+@@ -2035,4 +2035,74 @@ void resetAll() {
+     g_saveAt = util::now();
+ }
+ 
++
++// ---- Services for addons (0.14.1): kerosene.bodyshape.get and kerosene.bodyshape.set (addons.cpp) --------------------
++// A character's whole shape as JSON: what the Body Shape pages set (body, size, face, fit, bounce, standing), never the
++// character's own values (base.*, own_size). Setting one replaces the whole shape, as a preset does; what's left out is
++// the default. who: "jason", "lucia", or "" for the character played. UI fiber.
++namespace {
++int serviceWho(const std::string& who) {
++    if (who == "jason") return JASON;
++    if (who == "lucia") return LUCIA;
++#if defined(_WIN32) && defined(_MSC_VER)
++    return playedWho();
++#else
++    return g_simOn ? g_simWho : -1;  // the simulator's character (simSet)
++#endif
++}
++}  // namespace
++bool serviceGet(const std::string& whoName, json::Value* out, std::string* why) {
++    load();
++    const int w = serviceWho(whoName);
++    if (w < 0) {
++        *why = "you're not playing Jason or Lucia";
++        return false;
++    }
++    const Shape& s = g_s[w];
++    json::Value v = json::Value::object(), body = json::Value::object(), face = json::Value::object(),
++                fit = json::Value::object(), bounce = json::Value::object();
++    for (int i = 0; i < NC; ++i) if (s.body[i] != 0) body.set(kControls[i].key, json::Value::number(s.body[i]));
++    for (int i = 0; i < NF; ++i) if (s.face[i] != 0) face.set(kFace[i].key, json::Value::number(s.face[i]));
++    for (int i = 0; i < NFIT; ++i) if (s.fit[i] != 0) fit.set(kFit[i].key, json::Value::number(s.fit[i]));
++    for (int i = 0; i < 4; ++i) bounce.set(kBounce[i].key, json::Value::number(s.bounce[i]));
++    v.set("who", json::Value::string(whoKey(w)));
++    v.set("body", std::move(body));
++    v.set("size", json::Value::number(s.size));
++    v.set("face", std::move(face));
++    v.set("fit", std::move(fit));
++    v.set("bounce", std::move(bounce));
++    v.set("stand", json::Value::boolean(s.stand));
++    *out = std::move(v);
++    return true;
++}
++bool serviceSet(const std::string& whoName, const json::Value& in, std::string* why) {
++    load();
++    const int w = serviceWho(whoName);
++    if (w < 0) {
++        *why = "you're not playing Jason or Lucia";
++        return false;
++    }
++    if (in.type != json::Value::Object) {
++        *why = "the shape isn't a JSON object";
++        return false;
++    }
++    auto num = [](const json::Value* group, const char* key, float def, float lo, float hi) {
++        const json::Value* x = group ? group->get(key) : nullptr;
++        const float f = x && x->type == json::Value::Number && std::isfinite(x->num) ? float(x->num) : def;
++        return std::min(hi, std::max(lo, f));
++    };
++    Shape& s = g_s[w];
++    const json::Value *body = in.get("body"), *face = in.get("face"), *fit = in.get("fit"), *bounce = in.get("bounce");
++    for (int i = 0; i < NC; ++i) s.body[i] = num(body, kControls[i].key, 0.f, -100.f, 150.f);
++    s.size = num(&in, "size", 100.f, 100.f, 200.f);
++    for (int i = 0; i < NF; ++i) s.face[i] = num(face, kFace[i].key, 0.f, -100.f, 100.f);
++    for (int i = 0; i < NFIT; ++i) s.fit[i] = num(fit, kFit[i].key, 0.f, kFit[i].lo, kFitHi);
++    for (int i = 0; i < 4; ++i) s.bounce[i] = num(bounce, kBounce[i].key, kBounce[i].def, 0.f, kBounce[i].hi);
++    s.stand = in.flag("stand", true);
++    g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = true;
++    touch();
++    ui::refresh();
++    util::log("bodyshape: %s's whole shape set by an addon", whoName.empty() ? "the played character" : whoName.c_str());
++    return true;
++}
+ }  // namespace bodyshape
+diff --git a/src/kerosene.h b/src/kerosene.h
+index c1140f8..f20571a 100644
+--- a/src/kerosene.h
++++ b/src/kerosene.h
+@@ -1214,3 +1214,13 @@ void writeSettings(util::Ini& ini);
+ }  // namespace input
+ 
+ #include "workshop.h"  // the Workshop (0.13.5): wcrypto, json, net and workshop
++// Services for addons (0.14.1, answered in addons.cpp): what Jason or Lucia wears and their body shape, read and set by
++// other plugins (kerosene.wardrobe.current / .wear, kerosene.bodyshape.get / .set). UI fiber.
++namespace wardrobe {
++bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  // who: "jason" / "lucia"; outfit: 1:1 list
++bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
++}  // namespace wardrobe
++namespace bodyshape {
++bool serviceGet(const std::string& who, json::Value* out, std::string* why);   // who: "jason", "lucia", "" the played one
++bool serviceSet(const std::string& who, const json::Value& shape, std::string* why);
++}  // namespace bodyshape
+diff --git a/src/wardrobe.cpp b/src/wardrobe.cpp
+index 7b68f3b..980d109 100644
+--- a/src/wardrobe.cpp
++++ b/src/wardrobe.cpp
+@@ -5709,4 +5709,38 @@ bool buildKey(const Ped& p, uint32_t item, metaped::PieceKey* k) { return builtK
+ bool wearExactly(const Ped& p, const std::vector<metaped::Worn>& want, const std::string& who, std::vector<metaped::Worn>* left) {
+     return exactly(p, want, who, left);
+ }
++
++// ---- Services for addons (0.14.1): kerosene.wardrobe.current and kerosene.wardrobe.wear (addons.cpp) ------------------
++// The outfit is the same list Save Current As writes to outfits.ini (every piece, 1:1), so an addon can keep outfits under
++// its own names and put them back exactly as Wear Outfit N does. UI fiber.
++bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
++    if (!reload()) {
++        *why = g_cWhy.empty() ? "the wardrobe can't be read now" : g_cWhy;
++        return false;
++    }
++    *who = whoMale() ? "jason" : "lucia";
++    *outfit = storySaveList();
++    if (outfit->empty()) {
++        *why = "nothing is worn";
++        return false;
++    }
++    return true;
++}
++bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why) {
++    if (outfit.empty() || outfit.size() > 64 * 1024 || outfit.find_first_of("\r\n") != std::string::npos) {
++        *why = "that isn't an outfit";
++        return false;
++    }
++    if (!reload()) {
++        *why = g_cWhy.empty() ? "the wardrobe can't be read now" : g_cWhy;
++        return false;
++    }
++    const std::string now = whoMale() ? "jason" : "lucia";
++    if (!who.empty() && who != now) {
++        *why = "it's " + std::string(who == "jason" ? "Jason" : "Lucia") + "'s outfit, and you're playing " + whoName();
++        return false;
++    }
++    applyList(outfit, name.empty() ? i18n::tr("an outfit") : name);
++    return true;
++}
+ }  // namespace wardrobe
+diff --git a/tests/sim/bodyshape_test.cpp b/tests/sim/bodyshape_test.cpp
+index dd47542..9954f65 100644
+--- a/tests/sim/bodyshape_test.cpp
++++ b/tests/sim/bodyshape_test.cpp
+@@ -96,6 +96,38 @@ void bodyshapeTest(int& pass, int& fail, void (*frames)(int)) {
+           file.find("lucia.size=110") != std::string::npos && file.find("lucia.face.eye_s=40") != std::string::npos && file.find("jason.body") == std::string::npos,
+           "Lucia's settings are written to bodyshape.ini, under her name only");
+ 
++    // 0.14.1: kerosene.bodyshape.get / .set for addons: a character's whole shape as JSON, set back as a preset
++    {
++        json::Value got;
++        std::string why;
++        CHECK(bodyshape::serviceGet("lucia", &got, &why) && got.s("who") == "lucia" && got.get("body") &&
++                  got.get("body")->n("chest_fat") == 50 && got.get("body")->n("breast_size") == 35 && got.n("size") == 110,
++              "kerosene.bodyshape.get: Lucia's shape as JSON, the sliders she set (chest fat 50, breast size 35, size 110)");
++        json::Value none;
++        CHECK(bodyshape::serviceGet("jason", &none, &why) && none.get("body") && none.get("body")->obj.empty() && none.n("size") == 100,
++              "Jason's has nothing set");
++        json::Value preset;
++        CHECK(json::parse("{\"body\":{\"hip_width\":-40,\"thigh_fat\":999,\"made_up\":5},\"size\":50,\"stand\":false}", &preset),
++              "a preset's JSON");
++        CHECK(bodyshape::serviceSet("jason", preset, &why), "kerosene.bodyshape.set puts a whole shape on Jason");
++        json::Value back;
++        bodyshape::serviceGet("jason", &back, &why);
++        const json::Value* b = back.get("body");
++        CHECK(b && b->n("hip_width") == -40 && b->n("thigh_fat") == 150 && !b->get("made_up") && back.n("size") == 100 && !back.flag("stand", true),
++              "set back exactly, out-of-range values held to the slider's range, unknown keys ignored (%s)", json::write(back, false).c_str());
++        json::Value luciaStill;
++        bodyshape::serviceGet("", &luciaStill, &why);
++        CHECK(luciaStill.s("who") == "lucia" && luciaStill.get("body")->n("chest_fat") == 50, "\"\" is the character played (Lucia), whose shape is untouched");
++        CHECK(!bodyshape::serviceSet("lucia", json::Value::string("x"), &why) && !why.empty(), "a shape that isn't an object is refused (%s)", why.c_str());
++        json::Value empty = json::Value::object();
++        bodyshape::serviceSet("jason", empty, &why);
++        bodyshape::serviceGet("jason", &back, &why);
++        CHECK(back.get("body")->obj.empty() && back.n("size") == 100, "an empty preset is the default body");
++        bodyshape::simSet(false, 1);
++        CHECK(!bodyshape::serviceGet("", &back, &why) && why.find("not playing") != std::string::npos, "with neither Jason nor Lucia played, \"\" is refused");
++        bodyshape::simSet(true, 1);
++    }
++
+     // Reset Everything
+     ui::get(root).items[row(root, "Reset Everything")].fn();
+     ui::push(chest);
+diff --git a/tests/sim/services_test.cpp b/tests/sim/services_test.cpp
+index 030aad5..4145064 100644
+--- a/tests/sim/services_test.cpp
++++ b/tests/sim/services_test.cpp
+@@ -433,6 +433,19 @@ bool servicesTest(WsHarness& h) {
+     got = reply(app, "kerosene.version", nullptr, &r);
+     h.check(r == KEROSENE_OK && got.find("\"api\":\"1.3\"") != std::string::npos && got.find(KEROSENE_VERSION_STRING) != std::string::npos,
+             util::fmt("kerosene.version (%s)", got.c_str()));
++    // 0.14.1: the wardrobe's and Body Shape's services, through the API with JSON in and out (no story character here)
++    got = reply(app, "kerosene.wardrobe.current", nullptr, &r);
++    h.check(r == KEROSENE_OK && got.find("\"ok\":false") != std::string::npos && got.find("\"error\":") != std::string::npos,
++            util::fmt("kerosene.wardrobe.current answers, and says why it can't now (%s)", got.c_str()));
++    got = reply(app, "kerosene.bodyshape.set", "{\"who\":\"bob\",\"shape\":{}}", &r);
++    h.check(r == KEROSENE_OK && got.find("\"ok\":false") != std::string::npos && got.find("jason") != std::string::npos,
++            util::fmt("kerosene.bodyshape.set refuses a who that isn't jason or lucia (%s)", got.c_str()));
++    got = reply(app, "kerosene.wardrobe.wear", "{}", &r);
++    h.check(r == KEROSENE_OK && got.find("\"ok\":false") != std::string::npos, util::fmt("kerosene.wardrobe.wear without an outfit is refused (%s)", got.c_str()));
++    KeroServiceInfoV1 bsi{};
++    bsi.size = sizeof bsi;
++    h.check(app.api->service_info(app.ctx, "kerosene.bodyshape.get", &bsi) == KEROSENE_OK && std::string(bsi.provider) == "kerosene",
++            "service_info knows kerosene.bodyshape.get (Kerosene's)");
+     got = reply(app, "kerosene.addons", nullptr, &r);
+     h.check(got.find("{\"id\":\"test.app\",\"name\":\"App\",\"version\":\"1.0\",\"state\":\"running\",\"requires\":[\"test.lib >= 1.2\",\"? test.extra\"]}") != std::string::npos &&
+                 got.find("\"id\":\"test.missing\"") != std::string::npos && got.find("\"state\":\"waiting\",\"why\":\"Needs io.nowhere.lib") != std::string::npos,
+diff --git a/tests/sim/sim.cpp b/tests/sim/sim.cpp
+index 07e60ac..42e18d6 100644
+--- a/tests/sim/sim.cpp
++++ b/tests/sim/sim.cpp
+@@ -160,7 +160,7 @@ namespace wardrobe { void testWear(uint32_t id); void testRemove(uint32_t id); v
+                      void testPedStrip(const Ped& p); void testWearTheirs(const Ped& p); void testPedRestore(const Ped& p); void testPedKeep(const Ped& p, bool on); bool testPedSaveOutfit(const Ped& p, int slot);
+                      void testPedWearOutfit(const Ped& p, int slot); void testDressLikeMe(const Ped& p); int testPedState(const Ped& p, int what);
+                      void testPedLook(const Ped& p, int index); int testPedLastLook(const Ped& p);
+-                     std::string testPedOutfitValue(const Ped& p, int slot); void testSelfWearOutfit(int slot); std::string testStoryOutfit(); void testApplyStoryList(const std::string& list); void testRestoreStoryOutfit(); void testStoryLiveOff(uint32_t item); bool testLayers(std::vector<std::string>* rows, const std::string& select); int testLayersReads(); int testReloadLayers();
++                     std::string testPedOutfitValue(const Ped& p, int slot); void testSelfWearOutfit(int slot); std::string testStoryOutfit(); void testApplyStoryList(const std::string& list); bool serviceCurrent(std::string* who, std::string* outfit, std::string* why); bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why); void testRestoreStoryOutfit(); void testStoryLiveOff(uint32_t item); bool testLayers(std::vector<std::string>* rows, const std::string& select); int testLayersReads(); int testReloadLayers();
+                      bool testListed(uint32_t id, bool both); std::string testRowName(uint32_t id, bool both); bool testPedListed(uint32_t id, bool male, int key); int testWhoMale(); void testTakeAll(); void testPutBack(); bool testWearingNow(std::vector<std::string>* rows, const std::string& select); void testDressingReload(); std::string testOutfitsKey(const std::string& key); std::string testPieceName(uint32_t id); std::string testCatTitle(uint32_t id, bool male); int testBehaviourCat(uint32_t id);
+                      int testExtraCount(int kind); uint32_t testExtraPick(int kind, int gender, uint32_t* pack); void testWearExtraStory(uint32_t item, uint32_t pack); void testPhoneCase(uint32_t id);
+                      bool testExtraRows(const std::string& group, bool both, std::vector<std::string>* rows, const std::string& select);
+@@ -5811,6 +5811,19 @@ int main() {
+             wardrobe::testApplyStoryList(saved); frames(1200);
+             CHECK(has("shirts") == 1 && notedSince("the test outfit", m2), "wearing that outfit puts the shirt back on the live look (%s)", metaped::list(metaped::simLook).c_str());
+         }
++        {   // 0.14.1: kerosene.wardrobe.current / .wear for addons: the same 1:1 list as Save Current As, worn as Wear Outfit
++            std::string who, outfit, why;
++            CHECK(wardrobe::serviceCurrent(&who, &outfit, &why) && who == "jason" && outfit == wardrobe::testStoryOutfit(),
++                  "kerosene.wardrobe.current: who is played (jason) and the outfit, exactly as Save Current As writes it");
++            CHECK(!wardrobe::serviceWear("lucia", outfit, "Lucia's Look", &why) && why.find("Lucia's outfit") != std::string::npos,
++                  "an outfit of Lucia's is refused while you play Jason (%s)", why.c_str());
++            CHECK(!wardrobe::serviceWear("", "", "", &why) && !wardrobe::serviceWear("", "12345678\nlucia_1=1", "", &why),
++                  "an empty or multi-line outfit is refused");
++            const size_t m = g_notes.size();
++            CHECK(wardrobe::serviceWear("jason", outfit, "Beach Day", &why), "kerosene.wardrobe.wear takes Jason's own outfit");
++            frames(1200);
++            CHECK(notedSince("Beach Day", m), "and it's put on as Wear Outfit does, under the addon's name for it");
++        }
+         {   // 0.11.0: Jason's outfit saved 1:1 (every piece, with its key), put back exactly after he changed: a piece he
+             // put on since (a necklace) comes off, the live-look shirt he took off goes back on, nothing else changes
+             auto items = [] { std::vector<uint64_t> v; for (size_t k = 0; k < metaped::simLook.size(); ++k) if (k < metaped::simDefs.size() && metaped::simDefs[k]) v.push_back(metaped::simDefs[k]); std::sort(v.begin(), v.end()); return v; };
+-- 
+2.43.0
+

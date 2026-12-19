@@ -1,0 +1,27 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  app:
+    name: App (share codes, library, game folder)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python app/omcore.py
+      - run: python -m py_compile app/outfit_manager.py
+  kerosene:
+    name: Kerosene patch and add-on, in Kerosene's simulator
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/test_kerosene_sim.sh "$RUNNER_TEMP/sim"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-logs
+          path: ${{ runner.temp }}/sim/*.log

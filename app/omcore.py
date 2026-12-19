@@ -1,0 +1,530 @@
+"""
+omcore.py - Outfit & Body Manager: everything but the window.
+
+  * Library   the outfits and body types, one JSON file each, in the folder the in-game add-on uses
+              (<Kerosene folder>\\addons\\flock.outfit-body-manager\\library\\{outfits,bodies}). The game and this app
+              read and write the same files, so both always show the same list.
+  * Codes     share codes: OUTFIT1-... and BODY1-... (version byte, zlib JSON, CRC32), checked strictly before anything
+              is saved. FLOCK2- codes from the old app still import.
+  * GameDir   finds the game's Kerosene folder, checks the add-on and the Kerosene build are installed, and imports the
+              outfits Kerosene saved itself (outfits.ini).
+
+No GUI code in here. Self-test: python omcore.py
+"""
+import base64
+import json
+import os
+import re
+import shutil
+import struct
+import time
+import zlib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ADDON_ID = "flock.outfit-body-manager"
+APP_NAME = "Outfit & Body Manager"
+DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
+
+OUTFITS, BODIES = "outfits", "bodies"
+KINDS = (OUTFITS, BODIES)
+TYPE_OF = {OUTFITS: "outfit", BODIES: "body"}
+PREFIX = {OUTFITS: "OUTFIT", BODIES: "BODY"}
+WHO = ("jason", "lucia", "")
+MAX_NAME = 48
+MAX_OUTFIT = 64 * 1024
+MAX_CODE = 16000
+MAX_DECODED = 128 * 1024
+
+# One piece of Kerosene's 1:1 outfit list (what Save Current As writes, and kerosene.wardrobe.current returns), e.g.
+#   12510F45   live:5FBE6413   =ADB206B7:F87BA513[:key]   wear:<16 hex>:<n>   look:<n>
+# Only Kerosene reads these (through kerosene.wardrobe.wear); nothing here writes them into an .ini file. So a piece is
+# checked for what could do harm (line breaks, separators, other characters, length), not against today's formats, so
+# outfits saved with pieces a newer Kerosene adds still show up.
+TOKEN_RE = re.compile(r"^[A-Za-z0-9:=._-]{1,80}$")
+KEY_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+SHAPE_GROUPS = ("body", "face", "fit", "bounce")
+
+
+class CodeError(ValueError):
+    """A share code, a library file or an argument that isn't valid."""
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# validation
+# ---------------------------------------------------------------------------------------------------------------------
+
+def clean_name(name):
+    if not isinstance(name, str):
+        raise CodeError("the name isn't text")
+    name = "".join(c for c in name if c.isprintable()).strip()[:MAX_NAME]
+    if not name:
+        raise CodeError("the name is empty")
+    return name
+
+
+def clean_outfit(outfit):
+    if not isinstance(outfit, str) or not outfit or len(outfit) > MAX_OUTFIT:
+        raise CodeError("not an outfit")
+    tokens = [t for t in outfit.split(",") if t]
+    if not tokens or len(tokens) > 2000:
+        raise CodeError("not an outfit")
+    for i, t in enumerate(tokens):
+        if not TOKEN_RE.match(t):
+            raise CodeError(f"piece {i + 1} isn't one Kerosene knows ({t[:24]!r})")
+    return ",".join(tokens)
+
+
+def clean_shape(shape):
+    if not isinstance(shape, dict):
+        raise CodeError("the body shape isn't an object")
+    out = {}
+    for g in SHAPE_GROUPS:
+        vals = shape.get(g, {})
+        if not isinstance(vals, dict) or len(vals) > 256:
+            raise CodeError(f"body shape: bad {g}")
+        clean = {}
+        for k, v in vals.items():
+            if not isinstance(k, str) or not KEY_RE.match(k):
+                raise CodeError(f"body shape: bad key {k!r}")
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not -500 <= v <= 500:
+                raise CodeError(f"body shape: {g}.{k} isn't a number Kerosene takes")
+            clean[k] = round(float(v), 3)
+        out[g] = clean
+    size = shape.get("size", 100)
+    if isinstance(size, bool) or not isinstance(size, (int, float)) or not 50 <= size <= 300:
+        raise CodeError("body shape: bad size")
+    out["size"] = float(size)
+    stand = shape.get("stand", True)
+    if not isinstance(stand, bool):
+        raise CodeError("body shape: bad stand")
+    out["stand"] = stand
+    if shape.get("who") in ("jason", "lucia"):
+        out["who"] = shape["who"]
+    return out
+
+
+def clean_who(who):
+    if who not in WHO:
+        raise CodeError("who is jason or lucia")
+    return who
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# items and the library
+# ---------------------------------------------------------------------------------------------------------------------
+
+@dataclass
+class Item:
+    kind: str                 # OUTFITS or BODIES
+    name: str
+    who: str = ""             # "jason", "lucia", "" (a body type for anyone)
+    outfit: str = ""          # OUTFITS: Kerosene's 1:1 list
+    shape: dict = field(default_factory=dict)  # BODIES: Kerosene's Body Shape as JSON
+    created: int = 0
+    file: str = ""            # its file in the library (never changes once made)
+    saved_by: str = "app"
+
+    def payload(self):
+        d = {"name": self.name, "who": self.who}
+        if self.kind == OUTFITS:
+            d["outfit"] = self.outfit
+        else:
+            d["shape"] = self.shape
+        return d
+
+    def pieces(self):
+        return [t for t in self.outfit.split(",") if t] if self.kind == OUTFITS else []
+
+    def signature(self):
+        """What makes two items the same, whatever they're called."""
+        if self.kind == OUTFITS:
+            return OUTFITS, self.who, tuple(sorted(self.pieces()))
+        return BODIES, json.dumps({k: v for k, v in self.shape.items() if k != "who"}, sort_keys=True)
+
+
+def validate(item: Item) -> Item:
+    if item.kind not in KINDS:
+        raise CodeError("unknown kind")
+    item.name = clean_name(item.name)
+    item.who = clean_who(item.who)
+    if item.kind == OUTFITS:
+        item.outfit = clean_outfit(item.outfit)
+        if not item.who:
+            raise CodeError("an outfit is Jason's or Lucia's")
+        item.shape = {}
+    else:
+        item.shape = clean_shape(item.shape)
+        item.outfit = ""
+    if isinstance(item.created, bool) or not isinstance(item.created, int) or not 0 <= item.created <= 4_102_444_800:
+        raise CodeError("bad date")
+    return item
+
+
+def slug(name):
+    s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-")
+    return s or "item"
+
+
+def write_atomic(path: Path, text: str):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
+class Library:
+    """The shared library: <root>\\outfits\\*.json and <root>\\bodies\\*.json (the add-on's own format)."""
+
+    def __init__(self, root):
+        self.root = Path(root)
+        for k in KINDS:
+            (self.root / k).mkdir(parents=True, exist_ok=True)
+
+    def folder(self, kind):
+        return self.root / kind
+
+    def stamp(self):
+        """Changes whenever a file is added, changed or removed (to notice the game's saves)."""
+        parts = []
+        for k in KINDS:
+            try:
+                for e in os.scandir(self.folder(k)):
+                    if e.name.endswith(".json"):
+                        st = e.stat()
+                        parts.append((k, e.name, st.st_mtime_ns, st.st_size))
+            except OSError:
+                pass
+        return tuple(sorted(parts))
+
+    def read(self, kind, file) -> Item:
+        try:
+            d = json.loads((self.folder(kind) / file).read_text("utf-8"))
+        except (OSError, ValueError) as e:
+            raise CodeError(f"can't read {file}: {e}")
+        if not isinstance(d, dict) or d.get("type") != TYPE_OF[kind]:
+            raise CodeError(f"{file} isn't {TYPE_OF[kind]}")
+        created = d.get("created", 0)
+        item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "", outfit=d.get("outfit", "") or "",
+                    shape=d.get("shape", {}) if kind == BODIES else {}, created=created if isinstance(created, int) else 0,
+                    file=file, saved_by=str(d.get("saved_by", ""))[:16])
+        return validate(item)
+
+    def items(self, kind):
+        out = []
+        for p in sorted(self.folder(kind).glob("*.json")):
+            try:
+                out.append(self.read(kind, p.name))
+            except CodeError:
+                continue  # a file that isn't one of ours (or is half written) is left out
+        out.sort(key=lambda i: (i.name.lower(), i.file))
+        return out
+
+    def names(self, kind):
+        return {i.name.lower() for i in self.items(kind)}
+
+    def unique_name(self, kind, name, except_file=""):
+        name = clean_name(name)
+        taken = {i.name.lower() for i in self.items(kind) if i.file != except_file}
+        base, n, out = name, 2, name
+        while out.lower() in taken:
+            suffix = f" ({n})"
+            out = base[:MAX_NAME - len(suffix)] + suffix
+            n += 1
+        return out
+
+    def find_same(self, item: Item):
+        sig = item.signature()
+        for other in self.items(item.kind):
+            if other.signature() == sig:
+                return other
+        return None
+
+    def write(self, item: Item) -> Item:
+        item = validate(item)
+        if not item.file:
+            base, n = slug(item.name), 1
+            while True:
+                f = f"{base}.json" if n == 1 else f"{base}-{n}.json"
+                if not (self.folder(item.kind) / f).exists():
+                    break
+                n += 1
+            item.file = f
+        if not item.created:
+            item.created = int(time.time())
+        d = {"type": TYPE_OF[item.kind], "format": 1, "name": item.name, "who": item.who}
+        if item.kind == OUTFITS:
+            d["outfit"] = item.outfit
+        else:
+            d["shape"] = item.shape
+        d["created"] = item.created
+        d["saved_by"] = item.saved_by or "app"
+        write_atomic(self.folder(item.kind) / item.file, json.dumps(d, indent=2) + "\n")
+        return item
+
+    def add(self, item: Item) -> Item:
+        """A new item under a name no other item of its kind has."""
+        item.file = ""
+        item.name = self.unique_name(item.kind, item.name)
+        return self.write(item)
+
+    def rename(self, item: Item, name) -> Item:
+        name = clean_name(name)
+        if name.lower() in {i.name.lower() for i in self.items(item.kind) if i.file != item.file}:
+            raise CodeError(f'there\'s already one called "{name}"')
+        item.name = name
+        return self.write(item)
+
+    def delete(self, item: Item):
+        (self.folder(item.kind) / item.file).unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# share codes
+# ---------------------------------------------------------------------------------------------------------------------
+
+def encode(item: Item) -> str:
+    item = validate(Item(**{**item.__dict__}))
+    raw = json.dumps(item.payload(), separators=(",", ":"), sort_keys=True).encode("utf-8")
+    body = bytes([1]) + zlib.compress(raw, 9)
+    blob = body + struct.pack(">I", zlib.crc32(body))
+    return f"{PREFIX[item.kind]}1-" + base64.urlsafe_b64encode(blob).rstrip(b"=").decode("ascii")
+
+
+def _unpack(text, version):
+    try:
+        blob = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except Exception:
+        raise CodeError("the code isn't valid (it was cut or changed)")
+    if len(blob) < 6:
+        raise CodeError("the code is too short (was it cut off?)")
+    body, crc = blob[:-4], blob[-4:]
+    if struct.pack(">I", zlib.crc32(body)) != crc:
+        raise CodeError("the code was copied wrong (a part is missing or changed)")
+    if body[0] != version:
+        raise CodeError("the code's version doesn't match")
+    d = zlib.decompressobj()
+    try:
+        raw = d.decompress(body[1:], MAX_DECODED)
+    except zlib.error:
+        raise CodeError("the code is damaged")
+    if d.unconsumed_tail:
+        raise CodeError("the code is too big")
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise CodeError("the code is damaged")
+
+
+def decode(code: str) -> Item:
+    code = "".join(code.split())  # chat apps wrap and pad long codes
+    if len(code) > MAX_CODE:
+        raise CodeError("that's too long to be a code")
+    m = re.match(r"^(OUTFIT|BODY|FLOCK)(\d{1,3})-([A-Za-z0-9_-]+)$", code)
+    if not m:
+        raise CodeError("that isn't an outfit or body type code (they start with OUTFIT1- or BODY1-)")
+    prefix, version, text = m.group(1), int(m.group(2)), m.group(3)
+    if prefix == "FLOCK":
+        if version != 2:
+            raise CodeError("this old code is from a version that never worked: ask for a new one")
+        d = _unpack(text, 2)
+        if not isinstance(d, dict) or not isinstance(d.get("tokens"), list):
+            raise CodeError("the code is damaged")
+        item = Item(kind=OUTFITS, name=d.get("name", "Outfit"), who=d.get("char", ""),
+                    outfit=",".join(str(t) for t in d["tokens"]))
+        return validate(item)
+    if version != 1:
+        raise CodeError(f"this code is from a newer version (v{version}): update with update.bat")
+    d = _unpack(text, 1)
+    if not isinstance(d, dict):
+        raise CodeError("the code is damaged")
+    kind = OUTFITS if prefix == "OUTFIT" else BODIES
+    item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "",
+                outfit=d.get("outfit", "") if kind == OUTFITS else "",
+                shape=d.get("shape", {}) if kind == BODIES else {})
+    return validate(item)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the game
+# ---------------------------------------------------------------------------------------------------------------------
+
+class GameDir:
+    """The game's Kerosene folder (mods\\Kerosene, where outfits.ini and settings.ini are)."""
+
+    def __init__(self, folder):
+        self.kerosene = GameDir.resolve(folder)
+
+    @staticmethod
+    def resolve(folder):
+        """Accepts the game folder, its mods folder or the Kerosene folder itself. -> the Kerosene folder or None."""
+        if not folder:
+            return None
+        p = Path(folder)
+        for cand in (p, p / "Kerosene", p / "mods" / "Kerosene"):
+            if (cand / "settings.ini").is_file() or (cand / "outfits.ini").is_file() or (cand / "addons").is_dir():
+                if cand.name.lower() == "kerosene" or (cand / "outfits.ini").is_file():
+                    return cand
+        return None
+
+    def found(self):
+        return self.kerosene is not None
+
+    @property
+    def mods(self):
+        return self.kerosene.parent if self.kerosene else None
+
+    def library_root(self):
+        return self.kerosene / "addons" / ADDON_ID / "library"
+
+    def status(self):
+        """What's installed: {"addon": bool, "kerosene": bool, "services": bool, "vicehook": bool}."""
+        s = {"addon": False, "kerosene": False, "services": False, "vicehook": False}
+        if not self.found():
+            return s
+        mods = self.mods
+        s["addon"] = (mods / "OutfitManager.asi").is_file()
+        k = mods / "Kerosene.asi"
+        s["kerosene"] = k.is_file()
+        if s["kerosene"]:
+            try:
+                s["services"] = b"kerosene.bodyshape.set" in k.read_bytes()
+            except OSError:
+                pass
+        s["vicehook"] = (mods / "ViceHook.dll").is_file() or (mods.parent / "ViceHook.dll").is_file()
+        return s
+
+    def kerosene_outfits(self):
+        """The outfits Kerosene saved in its own slots (Wardrobe > Outfits): [(label, who, outfit)]."""
+        ini = self.kerosene / "outfits.ini" if self.found() else None
+        out = []
+        if not ini or not ini.is_file():
+            return out
+        for line in ini.read_text("utf-8", errors="replace").splitlines():
+            m = re.match(r"^(jason|lucia)_(original|\d+)=(.+)$", line.strip())
+            if not m:
+                continue
+            who, slot, value = m.groups()
+            try:
+                outfit = clean_outfit(value)
+            except CodeError:
+                continue
+            label = f"{who.capitalize()} {'original outfit' if slot == 'original' else 'outfit ' + slot}"
+            out.append((label, who, outfit))
+        return out
+
+
+def migrate_old_library(old_folder, lib: Library):
+    """Outfits from the old app (%APPDATA%\\FlockOutfitSharing\\outfits\\*.json, format v2/v3) into the library.
+    Returns how many were added; each old file is renamed .migrated so it's done once."""
+    old = Path(old_folder)
+    added = 0
+    if not old.is_dir():
+        return 0
+    for p in sorted(old.glob("*.json")):
+        try:
+            d = json.loads(p.read_text("utf-8"))
+            item = Item(kind=OUTFITS, name=d.get("name", "Outfit"), who=d.get("char", ""),
+                        outfit=",".join(str(t) for t in d.get("tokens", [])), created=int(d.get("created", 0) or 0))
+            item = validate(item)
+        except (OSError, ValueError, CodeError, TypeError):
+            continue
+        if not lib.find_same(item):
+            lib.add(item)
+            added += 1
+        try:
+            p.rename(p.with_name(p.name + ".migrated"))
+        except OSError:
+            pass
+    return added
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# self-test
+# ---------------------------------------------------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Library(Path(tmp) / "library")
+        o = lib.add(Item(kind=OUTFITS, name="Beach Day", who="lucia",
+                         outfit="12510F45,live:5FBE6413,=ADB206B7:F87BA513,=1058A252:A228CC57:FF0F0401,wear:78B26FDE46360CD8:0,look:2"))
+        assert o.file == "beach-day.json" and lib.items(OUTFITS)[0].name == "Beach Day"
+        b = lib.add(Item(kind=BODIES, name="Athletic", who="lucia",
+                         shape={"who": "lucia", "body": {"hip_width": -40, "chest_fat": 5}, "size": 105, "face": {},
+                                "fit": {}, "bounce": {"breast": 0}, "stand": True}))
+        assert lib.add(Item(kind=BODIES, name="athletic", shape={})).name == "athletic (2)"  # names are unique, any case
+        # codes round-trip, and a copy of a code is the same item
+        for it in (o, b):
+            code = encode(it)
+            back = decode(code)
+            assert back.kind == it.kind and back.name == it.name and back.signature() == it.signature(), code
+            assert decode(" \n".join(code[i:i + 30] for i in range(0, len(code), 30))).name == it.name  # wrapped in chat
+            assert lib.find_same(back).file == it.file
+        assert encode(o).startswith("OUTFIT1-") and encode(b).startswith("BODY1-")
+        # the old app's FLOCK2 codes still import
+        old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
+        raw = json.dumps(old).encode()
+        body = bytes([2]) + zlib.compress(raw)
+        flock2 = "FLOCK2-" + base64.urlsafe_b64encode(body + struct.pack(">I", zlib.crc32(body))).rstrip(b"=").decode()
+        assert decode(flock2).who == "jason" and decode(flock2).pieces() == ["8806044F", "=025F155A:7C50AD43"]
+        # hostile and broken codes never get through
+        good = encode(o)
+        bad = [good[:-4] + "AAAA", good[: len(good) // 2], "hello", "OUTFIT9-abc", "BODY1-" + "A" * 20000, "FLOCK1-abc"]
+        def enc(kind, payload):
+            raw = json.dumps(payload).encode()
+            bb = bytes([1]) + zlib.compress(raw)
+            return f"{PREFIX[kind]}1-" + base64.urlsafe_b64encode(bb + struct.pack(">I", zlib.crc32(bb))).rstrip(b"=").decode()
+        bad += [enc(OUTFITS, {"name": "x", "who": "lucia", "outfit": "12510F45\nlucia_9=AAAAAAAA"}),
+                enc(OUTFITS, {"name": "x", "who": "lucia", "outfit": "12510F45,a piece; rm -rf"}),
+                enc(OUTFITS, {"name": "x", "who": "lucia", "outfit": "12510F45," + "A" * 200}),
+                enc(OUTFITS, {"name": "x", "who": "admin", "outfit": "12510F45"}),
+                enc(OUTFITS, {"name": "", "who": "lucia", "outfit": "12510F45"}),
+                enc(BODIES, {"name": "x", "who": "", "shape": {"body": {"a b": 1}}}),
+                enc(BODIES, {"name": "x", "who": "", "shape": {"body": {"hip": 1e9}}}),
+                enc(BODIES, {"name": "x", "who": "", "shape": {"size": "big"}}),
+                enc(BODIES, {"name": "x", "who": "", "shape": []})]
+        for c in bad:
+            try:
+                decode(c)
+                raise SystemExit(f"accepted a bad code: {c[:40]}")
+            except CodeError:
+                pass
+        # a file the game wrote is read; a broken file is left out
+        (lib.folder(BODIES) / "game.json").write_text(json.dumps({"type": "body", "format": 1, "name": "Gym", "who": "lucia",
+                                                                   "shape": {"body": {"chest_fat": 40}}, "created": 1, "saved_by": "game"}))
+        (lib.folder(BODIES) / "broken.json").write_text("{nope")
+        assert [i.name for i in lib.items(BODIES)] == ["Athletic", "athletic (2)", "Gym"]
+        # rename keeps the file; a taken name is refused
+        r = lib.rename(lib.items(OUTFITS)[0], "Night Out")
+        assert r.file == "beach-day.json" and lib.items(OUTFITS)[0].name == "Night Out"
+        try:
+            lib.rename(lib.items(BODIES)[0], "gym")
+            raise SystemExit("a taken name was allowed")
+        except CodeError:
+            pass
+        lib.delete(r)
+        assert lib.items(OUTFITS) == []
+        # the game folder: any of game\\, mods\\ or mods\\Kerosene\\ finds Kerosene's folder
+        game = Path(tmp) / "Game"
+        (game / "mods" / "Kerosene").mkdir(parents=True)
+        (game / "mods" / "Kerosene" / "settings.ini").write_text("menu_key=F7\n")
+        (game / "mods" / "Kerosene" / "outfits.ini").write_text(
+            "# Kerosene saved outfits\nlucia_original=12510F45,=D4FFD87F:768BC00A\nlucia_1=EB888E63\njason_story=7B8E374A\nbad_1=ZZ\n")
+        for f in (game, game / "mods", game / "mods" / "Kerosene"):
+            assert GameDir(f).kerosene == game / "mods" / "Kerosene", f
+        assert GameDir(Path(tmp)).kerosene is None
+        g = GameDir(game)
+        assert [x[0] for x in g.kerosene_outfits()] == ["Lucia original outfit", "Lucia outfit 1"]
+        (game / "mods" / "Kerosene.asi").write_bytes(b"MZ...kerosene.bodyshape.set...")
+        (game / "mods" / "OutfitManager.asi").write_bytes(b"MZ")
+        st = g.status()
+        assert st["addon"] and st["kerosene"] and st["services"] and not st["vicehook"]
+        # the old app's library moves in once
+        oldlib = Path(tmp) / "oldapp"
+        oldlib.mkdir()
+        (oldlib / "neon.json").write_text(json.dumps({"name": "Neon Night", "char": "lucia", "tokens": ["12510F45"], "body": {}, "created": 5}))
+        lib2 = Library(Path(tmp) / "lib2")
+        assert migrate_old_library(oldlib, lib2) == 1 and migrate_old_library(oldlib, lib2) == 0
+        assert lib2.items(OUTFITS)[0].name == "Neon Night"
+    print("all tests passed")
