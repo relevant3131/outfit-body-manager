@@ -35,7 +35,11 @@ Run git @("clone", "--quiet", "https://github.com/ACDevkit/Kerosene.git", $Src)
 Run git @("-C", $Src, "checkout", "--quiet", $Pin.COMMIT)
 Run git @("-C", $Src, "-c", "user.name=build", "-c", "user.email=build@localhost", "am", "--quiet", (Resolve-Path "kerosene\0001-addon-services-for-outfits-and-body-shape.patch").Path)
 Push-Location $Src
+# build.bat runs Windows PowerShell 5.1, which mustn't inherit PowerShell 7's module path (it then has no Get-FileHash).
+$psmp = $env:PSModulePath
+$env:PSModulePath = ""
 cmd /c "build.bat" | Out-Host
+$env:PSModulePath = $psmp
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path "build\Kerosene.asi")) { Pop-Location; throw "Kerosene's build.bat failed" }
 Pop-Location
 $ka = Join-Path $Src "build\Kerosene.asi"
