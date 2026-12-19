@@ -556,6 +556,9 @@ void onKeyboard(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     }
 }
 bool keyDown(int vk) { return vk > 0 && vk < 256 && omui::g_keyDown[vk]; }
+// pads.cpp keeps the menu's own key from the game while it's open, and names keys in its log.
+int hotkey(Hotkey h) { return h == Hotkey::Menu ? omui::keys().key : 0; }
+std::string keyName(int vk) { return vk > 0 ? omui::keyName(vk) : std::string(); }
 }  // namespace ui
 
 // ======================================================================================================================

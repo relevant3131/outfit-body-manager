@@ -33,6 +33,10 @@ namespace bodyguards {
 bool isBodyguard(const engine::Handle&) { return false; }
 }  // namespace bodyguards
 
+namespace instance {
+bool otherCopyOwns() { return false; }  // one copy runs at a time (a hot reload unloads the old one first)
+}  // namespace instance
+
 namespace npc {
 void select(const Ped&) {}
 }  // namespace npc
