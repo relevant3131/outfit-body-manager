@@ -5716,6 +5716,9 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
     }
     return true;
 }
+// Outfit & Body Manager (1.1.0, Face & Skin): these pieces on the character you control and what they don't have off
+// (never the person, hair or beards), recorded over a worn look and the look built again once (copyClothes). Worker.
+int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) { return copyClothes(me, pieces, what); }
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why) {
     if (outfit.empty() || outfit.size() > 64 * 1024 || outfit.find_first_of("\r\n") != std::string::npos) {
         *why = "that isn't an outfit";

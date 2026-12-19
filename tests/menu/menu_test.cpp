@@ -367,10 +367,10 @@ int main() {
     CHECK(rowOf("Beach Look") >= 0 && rowOf("Beach Look") < rowOf("Beach Look (2)"), "the pinned one is listed first");
     capture("4b-pinned");
     key(VK_BACK);
-    goTo("My Body Types");
+    goTo("Wardrobe");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Face & Skin") >= 0, "My Body Types has Face & Skin");
+    CHECK(rowOf("Face & Skin") >= 0 && rowOf("Outfits") < 0 && rowOf("Body Shape") < 0, "the Wardrobe has Face & Skin, and no copies of Outfits or Body Shape");
     goTo("Face & Skin");
     key(VK_RETURN);
     frames(3);

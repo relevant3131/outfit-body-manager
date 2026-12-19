@@ -42,11 +42,11 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
 
   My Outfits ......... save what you're wearing (an automatic name, or Save As... with a name you type), wear any of
                        them, and with Right: rename, duplicate, pin to top, replace with what you have on, delete
-  My Body Types ...... the same for your body shape, and Face & Skin: another character's face, skin tone or both
-                       on Jason or Lucia (picked from every person in the game; Undo, Back to My Own Face)
+  My Body Types ...... the same for your body shape
   My Outfit + Body ... the same for both together: what you're wearing and your body shape, put on at once
   Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Wearing Now, Take Off Everything, Body
-                       Layers, Character Looks, Restore Story Outfit
+                       Layers, Character Looks, Restore Story Outfit, and Face & Skin: another character's face,
+                       skin tone or both on Jason or Lucia (picked from everyone in the game; Undo, Back to My Own Face)
   Body Shape ......... fat and muscle per body part, chest, hips, size, face, clothes fit, bounce
   Restore Character .. Jason or Lucia back to the restore point taken this session
   Settings ........... controls, accent colour, which side, size, blur, warnings

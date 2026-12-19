@@ -11,7 +11,6 @@
 // What is worn and the body shape are read and put on by the engine (wardrobe::serviceCurrent / serviceWear,
 // bodyshape::serviceGet / serviceSet) in engine/.
 #include "obm_engine.h"
-#include "faces.h"
 #include "library.h"
 #include "omui.h"
 
@@ -333,10 +332,6 @@ void listPage(ui::Menu& m, int k) {
              : b ? "Saves what the character wears now and their whole body shape together, under the next free name (Lucia Look 2)."
                  : "Saves the character's whole body shape (Body Shape's sliders) under the next free name.",
              [k] { saveNew(k, ""); });
-    if (k == BODIES)
-        m.link("Face & Skin", faces::page(), "Give your character another person's face, skin tone or both, from every "
-               "character in the game. Your hair, body and clothes stay. Undo and Back to My Own Face are there too.")
-            .val([] { return faces::summary(); });
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
              [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this outfit + body", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });

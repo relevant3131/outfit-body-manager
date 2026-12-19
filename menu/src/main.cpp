@@ -18,6 +18,8 @@
 #include "omui.h"
 #include "omversion.h"
 
+#include <algorithm>
+
 extern HMODULE g_module;  // cutouts.cpp
 
 namespace {
@@ -113,6 +115,19 @@ void buildMenus() {
     const int home = ui::create("Home", "home");
     library::buildPages();
     const int wardrobeM = wardrobe::buildMenu();  // also makes Body Shape and Restore Character
+    {  // 1.1.0: Face & Skin sits in the Wardrobe, under Hair & Body
+        auto own = ui::get(wardrobeM).rebuild;
+        ui::get(wardrobeM).rebuild = [own](ui::Menu& m) {
+            if (own) own(m);
+            size_t at = m.items.size();
+            for (size_t i = 0; i < m.items.size(); ++i)
+                if (m.items[i].label == "Hair & Body") at = i + 1;
+            m.link("Face & Skin", faces::page(), "Give Jason or Lucia another character's face, skin tone or both, picked from "
+                   "everyone in the game. Their hair, body and clothes stay. Undo is there too.")
+                .val([] { return faces::summary(); });
+            std::rotate(m.items.begin() + long(at), m.items.end() - 1, m.items.end());
+        };
+    }
     const int shapeM = findPage("body_shape");
     const int failsafeM = failsafe::buildMenu();  // made once (the wardrobe made it): its id
     const int settingsM = buildSettings();

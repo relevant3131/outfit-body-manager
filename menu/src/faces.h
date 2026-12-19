@@ -4,7 +4,7 @@
 
 namespace faces {
 void init();             // once: what was set last time (faces.ini)
-int page();              // the Face & Skin page (made once; My Body Types links it)
+int page();              // the Face & Skin page (made once; the Wardrobe links it)
 std::string summary();   // "Valentina", "Valentina + skin", "" for the row's value
 void tick(double now);   // UI fiber, every frame: puts a face or skin back when the game builds the character again
 }  // namespace faces

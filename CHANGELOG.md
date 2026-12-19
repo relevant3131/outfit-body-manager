@@ -4,9 +4,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.1.0 - not released yet (test build)
 
-- **Face & Skin** (My Body Types > Face & Skin): give Jason or Lucia another character's face, skin tone or both,
+- **Face & Skin** (Wardrobe > Face & Skin): give Jason or Lucia another character's face, skin tone or both,
   picked from every person in the game's list, by group or by name (Valentina, Vicki...). Only the head and face
-  change: hair, brows, body and clothes stay. Match Skin to My Face gives the skin of the face you picked, so the neck
+  change: hair, brows, body and clothes stay. A person whose head the game keeps no separate key for (many story
+  characters) works too: their whole look goes on, then your clothes, hair and skin go back over it, so only the
+  face is theirs. Match Skin to My Face gives the skin of the face you picked, so the neck
   matches. Undo steps back (30 steps), Back to My Own Face and Back to My Own Skin put theirs back, and Change All to
   This Person puts on the whole person (face, body, clothes) only when you pick it. The face and skin go back on when
   the game builds the character again (a cutscene, a shop, a reload). Only adults of your character's sex are listed.

@@ -19,7 +19,7 @@
 - **My Outfits**, **My Body Types** and **My Outfit + Body**: save what you're wearing, your body shape, or both
   together under a name, put any of them on whenever you want, rename, duplicate, pin to the top, replace with what
   you have on now, and delete.
-- **Face & Skin** (in My Body Types): give Jason or Lucia another character's face, skin tone or both, picked from
+- **Face & Skin** (in the Wardrobe): give Jason or Lucia another character's face, skin tone or both, picked from
   every person in the game (Valentina, Vicki, anyone). Only the head and face change; hair, body and clothes stay.
   Undo, Back to My Own Face, and Change All to This Person for the whole look.
 - **Wardrobe**: every clothing piece, hairstyle, tattoo and accessory in the game, owned or not; Wearing Now, Take Off
