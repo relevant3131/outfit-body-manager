@@ -21,17 +21,29 @@ FILTERS = (("All", None), ("Outfits", OUTFITS), ("Body Types", BODIES), ("Outfit
 
 
 def in_background(widget, work, done, failed):
-    """work() on a thread; done(result) or failed(CommunityError) back on the window's thread."""
+    """work() on a thread; done(result) or failed(CommunityError) back on the window's thread. The thread never touches
+    tkinter: the window looks for the answer every 50 ms (tkinter may only be used from the thread that runs it)."""
+    box = {}
+
     def run():
         try:
-            out = work()
+            box["out"] = work()
         except CommunityError as e:
-            widget.after(0, lambda e=e: failed(e))
+            box["err"] = e
         except Exception as e:  # never leave the window waiting
-            widget.after(0, lambda e=e: failed(CommunityError(f"Something went wrong: {e}")))
+            box["err"] = CommunityError(f"Something went wrong: {e}")
+        box["done"] = True
+
+    def check():
+        if not box.get("done"):
+            return widget.after(50, check)
+        if "err" in box:
+            failed(box["err"])
         else:
-            widget.after(0, lambda: done(out))
+            done(box.get("out"))
+
     threading.Thread(target=run, daemon=True).start()
+    widget.after(50, check)
 
 
 class Session:
