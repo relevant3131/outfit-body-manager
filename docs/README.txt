@@ -42,7 +42,8 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
 
   My Outfits ......... save what you're wearing (an automatic name, or Save As... with a name you type), wear any of
                        them, and with Right: rename, duplicate, pin to top, replace with what you have on, delete
-  My Body Types ...... the same for your body shape; Default Lucia and Default Jason (can't be deleted) put a
+  My Body Types ...... the same for your body: shape, face and body swaps, hair, make-up, nails and tattoos
+                       (everything but clothes); Default Lucia and Default Jason (can't be deleted) put a
                        character's own face and body back
   My Outfit + Body ... the same for both together: what you're wearing and your body shape, put on at once
   Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Copy Someone's Outfit, Wearing Now,

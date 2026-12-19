@@ -80,6 +80,7 @@ def clean_outfit(outfit):
 
 SWAP_KEYS = ("face_of", "body_of")
 MODEL_RE = re.compile(r"^[a-z0-9_]{0,64}$")
+STYLE_RE = re.compile(r"^[0-9A-F]{8}:[0-9A-F]{8}:[0-9A-F]{16}:[0-9A-F]{8}:-?[0-9]$")  # item:category:key:gender (1.1.0)
 
 
 def clean_shape(shape):
@@ -114,6 +115,11 @@ def clean_shape(shape):
             if not isinstance(v, str) or not MODEL_RE.match(v):
                 raise CodeError(f"body shape: bad {k}")
             out[k] = v
+    if "style" in shape:  # 1.1.0: everything that isn't clothes (hair, make-up, brows, nails, tattoos), by key
+        style = shape["style"]
+        if not isinstance(style, list) or len(style) > 64 or not all(isinstance(x, str) and STYLE_RE.match(x) for x in style):
+            raise CodeError("body shape: bad style")
+        out["style"] = list(style)
     return out
 
 
@@ -602,6 +608,15 @@ if __name__ == "__main__":
         try:
             clean_shape({"face_of": "../x"})
             raise AssertionError("bad face_of taken")
+        except CodeError:
+            pass
+        # a body type keeps the hair, make-up and the rest ("style"); a bad one is refused
+        st = clean_shape({"style": ["864B03AE:864B03AE:44E21C90864B03AE:FF0F0011:1"]})
+        assert st["style"] == ["864B03AE:864B03AE:44E21C90864B03AE:FF0F0011:1"]
+        assert decode(encode(Item(kind=BODIES, name="Styled", shape=st))).shape["style"] == st["style"]
+        try:
+            clean_shape({"style": ["../x"]})
+            raise AssertionError("bad style taken")
         except CodeError:
             pass
         # an outfit saved as someone else keeps whose face and body it was saved with, through a rename

@@ -19,7 +19,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   height aren't taken (they bent the knees). Your own sliders come back with your own body.
 - **Any face with any body**: when a body only comes with someone's whole look and that can't be (a face from someone
   else, or your own face can't go back over their look), it's matched on your own body: their shape and skin tone.
-- **A face swap brings their skin tone**, unless you also swapped the body (then the body's skin wins).
+- **A face swap brings their skin tone**, unless you also swapped the body (then the body's skin wins). Face Swap >
+  Apply Their Skin Tone turns that off. Undo sits right under it on both swap pages, always there.
+- **Body types keep everything but clothes**: hair, its colour, beard, brows, lashes, make-up, nails and tattoos are
+  saved with the face, body and sliders, and put back on when you apply it (pieces made for the other body are left
+  out).
 - **Hair colour stays**: your hair, its colour and strands are kept by key, put back after every swap, and held for
   20 seconds after it in case the game builds them again.
 - **Outfits keep your swaps**: putting on an outfit (or an outfit + body) from the library puts the face and body you
