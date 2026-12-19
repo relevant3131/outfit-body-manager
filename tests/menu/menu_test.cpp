@@ -371,14 +371,8 @@ int main() {
     goTo("Wardrobe");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Face Swap") >= 0 && rowOf("Outfits") < 0 && rowOf("Body Shape") < 0, "the Wardrobe has Face Swap, and no copies of Outfits or Body Shape");
-    goTo("Face Swap");
-    key(VK_RETURN);
-    frames(3);
-    CHECK(page().title == "Face Swap" && rowOf("Play as Jason or Lucia") >= 0, "Face Swap opens (no story character here: it says so)");
-    capture("4c-face-swap");
-    key(VK_BACK);
-    CHECK(rowOf("Clothing") == 0 && rowOf("Copy Someone's Outfit") == 3 && rowOf("More Options") == int(page().items.size()) - 1 &&
+    CHECK(rowOf("Face Swap") < 0 && rowOf("Outfits") < 0 && rowOf("Body Shape") < 0, "the Wardrobe is clothes only: no Face Swap, Outfits or Body Shape");
+    CHECK(rowOf("Clothing") == 0 && rowOf("Copy Someone's Outfit") == 2 && rowOf("More Options") == int(page().items.size()) - 1 &&
               rowOf("Both Genders") < 0 && rowOf("Stay Undressed") < 0,
           "the Wardrobe is short: Clothing first, Copy Someone's Outfit in it, switches under More Options");
     goTo("Copy Someone's Outfit");
@@ -402,7 +396,13 @@ int main() {
     goTo("Body Shape");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Body Swap") == 0, "Body Shape starts with Body Swap");
+    CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1, "Body Shape starts with Face Swap and Body Swap");
+    goTo("Face Swap");
+    key(VK_RETURN);
+    frames(3);
+    CHECK(page().title == "Face Swap" && rowOf("Play as Jason or Lucia") >= 0, "Face Swap opens (no story character here: it says so)");
+    capture("4c-face-swap");
+    key(VK_BACK);
     key(VK_BACK);
 
     printf("== the working card and Body Swap's match\n");

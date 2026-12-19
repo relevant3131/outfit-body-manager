@@ -28,6 +28,7 @@ struct Entry {
     std::string shape; // BOTH: the shape's JSON
     long long created = 0;
     bool pinned = false; // 1.1.0: shown at the top of its list ("pinned" in the file, the app's too)
+    std::string faceOf, bodyOf;  // 1.1.0, OUTFITS: whose face and body the character had when it was saved ("" their own)
 };
 std::wstring g_dir[KINDS];
 std::vector<Entry> g_lib[KINDS];
@@ -99,6 +100,7 @@ bool readEntry(int k, const std::wstring& file, Entry* e) {
     e->who = v.s("who");
     e->created = (long long)v.n("created");
     e->pinned = v.flag("pinned");
+    if (k == OUTFITS) e->faceOf = v.s("face_of"), e->bodyOf = v.s("body_of");
     if (k != BODIES) e->data = v.s("outfit");
     if (k != OUTFITS) {
         const json::Value* shape = v.get("shape");
@@ -151,7 +153,9 @@ bool nameTaken(int k, const std::string& name, const std::string& exceptFile = "
     return false;
 }
 std::string nextName(int k, const std::string& who) {
-    const std::string base = whoName(who) + (k == OUTFITS ? " Outfit" : k == BODIES ? " Body" : " Look");
+    // 1.1.0: as someone else (a face or body swapped), named after them: "Valentina Outfit 1"
+    const std::string as = faces::personNow();
+    const std::string base = (as.empty() ? whoName(who) : as) + (k == OUTFITS ? " Outfit" : k == BODIES ? " Body" : " Look");
     for (int n = 1;; ++n) {
         const std::string s = util::fmt("%s %d", base.c_str(), n);
         if (!nameTaken(k, s)) return s;
@@ -179,6 +183,8 @@ bool writeEntry(int k, const Entry& e) {
     }
     v.set("created", json::Value::number(double(e.created)));
     if (e.pinned) v.set("pinned", json::Value::boolean(true));
+    if (k == OUTFITS && !e.faceOf.empty()) v.set("face_of", json::Value::string(e.faceOf));
+    if (k == OUTFITS && !e.bodyOf.empty()) v.set("body_of", json::Value::string(e.bodyOf));
     v.set("saved_by", json::Value::string("game"));
     if (!writeText(g_dir[k] + util::toWide(e.file), json::write(v, true) + "\n")) return false;
     rescan(k, true);
@@ -226,6 +232,7 @@ bool saveNew(int k, const std::string& wanted) {
     }
     Entry e;
     e.name = name, e.who = who, e.data = data, e.shape = shape, e.created = (long long)time(nullptr);
+    if (k == OUTFITS) faces::swapIds(&e.faceOf, &e.bodyOf);
     e.file = newFile(k, name);
     if (!writeEntry(k, e)) {
         util::notify("Couldn't write to the library folder (see ViceHook.log)");
@@ -236,8 +243,34 @@ bool saveNew(int k, const std::string& wanted) {
     ui::refresh();
     return true;
 }
+// 1.1.0: an outfit saved on another face or body than the one you have now may not fit: the first select says so and the
+// second (within 20 s) puts it on.
+std::string g_armedFile;
+double g_armedUntil = 0;
+std::string asText(const std::string& face, const std::string& body) {
+    const std::string f = faces::nameOfId(face), b = faces::nameOfId(body);
+    if (f.empty() && b.empty()) return "";
+    if (f == b) return f + "'s face and body";
+    if (b.empty()) return f + "'s face";
+    if (f.empty()) return b + "'s body";
+    return f + "'s face and " + b + "'s body";
+}
+bool fitsNow(const Entry& e) {
+    std::string face, body;
+    faces::swapIds(&face, &body);
+    if (face == e.faceOf && body == e.bodyOf) return true;
+    if (g_armedFile == e.file && util::now() < g_armedUntil) return g_armedFile.clear(), true;
+    g_armedFile = e.file, g_armedUntil = util::now() + 20.0;
+    const std::string now = asText(face, body), then = asText(e.faceOf, e.bodyOf), who = whoName(e.who);
+    util::toast("Heads up: you have %s now, and \"%s\" was saved on %s%s, so it may not fit. Select it again to put it on anyway.",
+                now.empty() ? (who + "'s own face and body").c_str() : now.c_str(), e.name.c_str(), who.c_str(),
+                then.empty() ? " as themselves" : (" with " + then).c_str());
+    ui::refresh();
+    return false;
+}
 void putOn(int k, const Entry& e) {
     std::string why;
+    if (k == OUTFITS && !fitsNow(e)) return;
     if (k != BODIES) {
         if (!wardrobe::serviceWear(e.who, e.data, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
         // the wardrobe says "Changing into ..." itself
@@ -255,6 +288,7 @@ void replaceWithCurrent(int k, const std::string& file) {
     if (!old) return;
     Entry e = *old;
     if (!capture(k, &e.who, &e.data, &e.shape)) return;
+    if (k == OUTFITS) faces::swapIds(&e.faceOf, &e.bodyOf);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
     util::toast("\"%s\" now holds what you have on", e.name.c_str());
 }
@@ -355,13 +389,15 @@ void listPage(ui::Menu& m, int k) {
         std::string desc = o ? "Select to put it on. Right: rename, replace or delete."
                          : b ? "Select to put on the outfit and the body. Right: rename, replace or delete."
                              : "Select to apply it. Right: rename, replace or delete.";
+        if (o && !asText(e.faceOf, e.bodyOf).empty()) desc += " Saved with " + asText(e.faceOf, e.bodyOf) + ".";
         if (!e.who.empty() || e.created)
             desc += util::fmt(" %s%s%s.", e.who.empty() ? "" : (whoName(e.who) + "'s").c_str(), e.who.empty() || !e.created ? "" : ", ",
                               e.created ? ("saved " + dateText(e.created)).c_str() : "");
         m.action(e.name, desc, [k, file] {
              if (const Entry* x = byFile(k, file)) putOn(k, *x);
          })
-            .val([who = e.who, pin = e.pinned] {
+            .val([who = e.who, pin = e.pinned, file = e.file] {
+                if (file == g_armedFile && util::now() < g_armedUntil) return std::string("Select again to put it on");
                 const std::string w = who.empty() ? std::string() : whoName(who);
                 return pin ? (w.empty() ? std::string("Pinned") : "Pinned  " + w) : w;
             })

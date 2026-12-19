@@ -117,9 +117,9 @@ void buildMenus() {
     const int home = ui::create("Home", "home");
     library::buildPages();
     const int wardrobeM = wardrobe::buildMenu();  // also makes Body Shape and Restore Character
-    {  // 1.1.0: the Wardrobe kept simple: what you use most, in this order, and the rest under More Options. Face Swap
-       // and Copy Someone's Outfit sit in it too.
-        static const std::vector<std::string> kMain = {"Clothing", "Hair & Body", "Face Swap", "Copy Someone's Outfit", "Wearing Now",
+    {  // 1.1.0: the Wardrobe is clothes only, kept simple: what you use most, in this order, and the rest under More
+       // Options. Copy Someone's Outfit sits in it too.
+        static const std::vector<std::string> kMain = {"Clothing", "Hair & Body", "Copy Someone's Outfit", "Wearing Now",
                                                        "Take Off Everything", "Put Clothes Back", "Character Looks", "Restore Story Outfit"};
         auto own = ui::get(wardrobeM).rebuild;
         const int more = ui::create("More Options", "wardrobe_more");
@@ -133,9 +133,6 @@ void buildMenus() {
         };
         ui::get(wardrobeM).rebuild = [own, more](ui::Menu& m) {
             if (own) own(m);
-            m.link("Face Swap", faces::facePage(), "Another character's face on Jason or Lucia, picked from everyone in the game, "
-                   "or the person nearest you. Body, hair and clothes stay.")
-                .val([] { return faces::faceSummary(); });
             m.link("Copy Someone's Outfit", faces::outfitPage(), "Walk up to anyone in the world and wear what they're wearing. "
                    "Your face, body and hair stay.");
             std::vector<ui::Item> kept;
@@ -149,14 +146,17 @@ void buildMenus() {
         };
     }
     const int shapeM = findPage("body_shape");
-    if (shapeM >= 0) {  // 1.1.0: Body Swap at the top of Body Shape
+    if (shapeM >= 0) {  // 1.1.0: Face Swap and Body Swap at the top of Body Shape (everything about the body in one place)
         auto own = ui::get(shapeM).rebuild;
         ui::get(shapeM).rebuild = [own](ui::Menu& m) {
             if (own) own(m);
-            m.link("Body Swap", faces::bodyPage(), "Another character's body on Jason or Lucia, picked from everyone in the game. "
-                   "Face, hair and clothes stay.")
+            m.link("Face Swap", faces::facePage(), "Someone else's face on Jason or Lucia: anyone in the game, or the person "
+                   "nearest you. Body, hair and clothes stay.")
+                .val([] { return faces::faceSummary(); });
+            m.link("Body Swap", faces::bodyPage(), "Someone else's body on Jason or Lucia: anyone in the game, or the person "
+                   "nearest you. Face, hair and clothes stay.")
                 .val([] { return faces::bodySummary(); });
-            std::rotate(m.items.begin(), m.items.end() - 1, m.items.end());
+            std::rotate(m.items.begin(), m.items.end() - 2, m.items.end());
         };
     }
     const int failsafeM = failsafe::buildMenu();  // made once (the wardrobe made it): its id
@@ -171,11 +171,11 @@ void buildMenus() {
         m.link("My Outfit + Body", library::bothPage(), "An outfit and a body shape saved together and put on together: "
                "save what you're wearing with your body, wear any of them, rename, replace or delete.")
             .val([] { return util::fmt("%d", library::countBoth()); });
-        m.link("Wardrobe", wardrobeM, "Every clothing piece, hairstyle, tattoo and accessory, owned or not. What you're "
-               "wearing now, body layers, character looks, saved outfit slots and the story outfit.");
+        m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
+               "you is wearing, take everything off, or put the story outfit back.");
         if (shapeM >= 0)
-            m.link("Body Shape", shapeM, "Reshape the character you play: fat and muscle per body part, chest, hips, size, "
-                   "face, clothes fit and bounce. Save it in My Body Types.")
+            m.link("Body Shape", shapeM, "Someone else's face or body (Face Swap, Body Swap), and every slider: fat and muscle "
+                   "per body part, chest, hips, size, face shape, clothes fit and bounce. Save it in My Body Types.")
                 .exp();
         m.link("Restore Character", failsafeM, "Jason or Lucia back to the restore point taken this session: head, body "
                "and every piece. For when they lose their head or body (a save made in another look).");

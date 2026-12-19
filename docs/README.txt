@@ -46,12 +46,10 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
                        character's own face and body back
   My Outfit + Body ... the same for both together: what you're wearing and your body shape, put on at once
   Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Copy Someone's Outfit, Wearing Now,
-                       Take Off Everything, Character Looks, Restore Story Outfit (the rest under More Options),
-                       and Face Swap: another character's face on
-                       Jason or Lucia (picked from everyone in the game, or the person nearest you; Undo, Back
-                       to My Own Face)
-  Body Shape ......... fat and muscle per body part, chest, hips, size, face, clothes fit, bounce; and Body Swap:
-                       another character's body (their skin and build), with your own face, hair and clothes
+                       Take Off Everything, Character Looks, Restore Story Outfit (the rest under More Options)
+  Body Shape ......... Face Swap and Body Swap (another character's face or body on Jason or Lucia: anyone in the
+                       game or the person nearest you; Undo, Back to My Own), then fat and muscle per body part,
+                       chest, hips, size, face, clothes fit, bounce
   Restore Character .. Jason or Lucia back to the restore point taken this session
   Settings ........... keep your face and body swaps after loading, controls, accent colour, side, size, blur, warnings
 

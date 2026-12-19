@@ -583,11 +583,11 @@ bool compose(int w, const State& s) {
         return util::notify("The %s didn't fully go on. Try again, or Undo.", missing.c_str()), false;
     }
     if (failed) util::log("swap: %d of %s's pieces didn't go back on", failed, whoName(w));
-    if (lookWanted) {  // clothes of yours that didn't fit back on over their look: said, with the way back
+    {  // clothes of yours that didn't stay on (or fit back on over a look): said, with the way back
         int lost = 0;
         for (const Worn& x : mine)
             if (!isFace(x.cat) && !isBody(x.cat) && !hairish(x.cat) && !hasItem(on, x.item)) ++lost;
-        if (lost) util::notify("%d piece%s of your clothes didn't fit back on. Undo puts them back, or pick an outfit from My Outfits.", lost, lost == 1 ? "" : "s");
+        if (lost) util::notify("%d piece%s of your clothes didn't fit this body. Undo puts them back, or pick an outfit from My Outfits.", lost, lost == 1 ? "" : "s");
     }
     if (!lookWanted && wearlook::lookOn(me) && oursWas) wearlook::setChanges(me, {}, {});
     L.now = s;
@@ -708,8 +708,10 @@ bool goAhead(int w, int k, const State& s) {
     State t = s;
     resolveMix(w, t);
     const Lead& L = g_lead[w];
-    const uint64_t look = t.part[FACE].byLook ? t.part[FACE].model : t.part[BODY].byLook ? t.part[BODY].model : 0;
-    const bool already = look && (L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookModel(game::me()) == look;
+    // Only a body swap that comes with their whole outfit: your clothes go back on over another body, and some may not fit
+    // it. A face swap never touches your clothes.
+    const uint64_t look = k == BODY && t.part[BODY].byLook ? t.part[BODY].model : 0;
+    const bool already = look && L.now.part[BODY].byLook && wearlook::lookModel(game::me()) == look;
     if (!look || already) return true;
     const Part& p = t.part[k];
     if (armed(k, p.model)) {
@@ -717,8 +719,8 @@ bool goAhead(int w, int k, const State& s) {
         return true;
     }
     g_armed = Armed{k, p.model, util::now() + 20.0};
-    util::toast("Heads up: %s's %s only comes with their whole outfit, so some of your clothes may come off or not fit back on. "
-                 "Select %s again to go ahead anyway. Undo puts everything back.", p.name.c_str(), thing(k), p.name.c_str());
+    util::toast("Heads up: the clothes you're wearing may not fit %s's body, and some may come off. Select %s again to go ahead "
+                "anyway. Undo puts everything back.", p.name.c_str(), p.name.c_str());
     ui::refresh();
     return false;
 }
@@ -916,7 +918,6 @@ void swapPage(ui::Menu& m, int k) {
     if (k == BODY && p.matched)
         m.info("Matched", util::fmt("%s's real body only comes with their whole look, face and all, so it's matched on your own: their "
                                     "shape and skin tone. Your own sliders come back with your own body.", p.name.c_str()));
-    m.info("Saved with Body Types", "My Body Types and share codes keep the face and body you swapped.");
 }
 std::string summary(int k) {
     const int w = game::lead();
@@ -968,6 +969,20 @@ int outfitPage() {
     return g_outfitPage;
 }
 std::string faceSummary() { return summary(FACE); }
+void swapIds(std::string* face, std::string* body) {
+    const int w = game::lead();
+    for (int k = 0; k < 2; ++k) {
+        std::string& out = *(k == FACE ? face : body);
+        out = w >= 0 && g_lead[w].now.part[k].on() ? g_lead[w].now.part[k].id : "";
+    }
+}
+std::string personNow() {
+    const int w = game::lead();
+    if (w < 0) return "";
+    const State& s = g_lead[w].now;
+    return s.part[BODY].on() ? s.part[BODY].name : s.part[FACE].on() ? s.part[FACE].name : "";
+}
+std::string nameOfId(const std::string& id) { return id.empty() ? "" : personName(id); }
 std::string bodySummary() { return summary(BODY); }
 
 void toShape(json::Value* shape) {
@@ -1187,7 +1202,7 @@ void copyNearestOutfit() {
                 std::string label;
                 const int left = wardrobe::copyOutfitOf(ped, &label);
                 if (left == -2) util::notify("%s has no clothes to copy.", name.c_str());
-                else if (left == 0) util::toast("You're wearing %s's outfit. Put My Outfit Back undoes it.", name.c_str());
+                else if (left == 0) util::toast("You're wearing %s's outfit. Save it in My Outfits to keep it; Put My Outfit Back undoes it.", name.c_str());
                 else if (left > 0) util::toast("You're wearing %s's outfit, except %d piece%s that didn't fit you.", name.c_str(), left, left == 1 ? "" : "s");
                 if (left >= 0 && w >= 0 && (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook))
                     metaped::worn(game::me(), &g_lead[w].mine, nullptr);  // the clothes over a swap's look are these now
@@ -1208,7 +1223,6 @@ void outfitRows(ui::Menu& m) {
             if (!wardrobe::serviceWear(g_outfitWho, g_outfitBefore, "your outfit", &why)) return util::notify("Couldn't put it back: %s", why.c_str());
             keepAfterOutfit();
         });
-    m.info("Keep It", "Like it? Save it in My Outfits with Save What I'm Wearing.");
 }
 void saveSettings() { save(); }
 }  // namespace faces

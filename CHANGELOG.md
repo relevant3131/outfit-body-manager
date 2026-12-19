@@ -4,7 +4,7 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.1.0 - not released yet (test build)
 
-- **Face Swap** (Wardrobe > Face Swap) and **Body Swap** (Body Shape > Body Swap): another character's face, or body,
+- **Face Swap** and **Body Swap**, together at the top of Body Shape: another character's face, or body,
   on Jason or Lucia, picked from every person in the game's list, by group or by name (Valentina, Vicki...). Only what
   you pick changes: a face swap keeps your body, hair and clothes; a body swap keeps your face, hair and clothes. Undo
   and Back to My Own Face / Body. Where the game keeps no separate keys for a person's face or body (many story
@@ -26,14 +26,19 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   swapped back on over it, instead of going back to the old face and body the outfit was saved in.
 - **Default Lucia and Default Jason** in My Body Types: always there and can't be deleted. Each puts that character's
   own face and body back, with every Body Shape slider at its start.
-- **A heads-up before a swap that may cost you clothes**: when someone's face or body only comes with their whole
-  outfit, the first select says some of your clothes may come off or not fit back on, and the row reads "Select again
-  to go ahead". After such a swap you're told how many pieces didn't fit back on (Undo puts them back).
+- **A heads-up before a body swap that may not fit your clothes**: when someone's body only comes with their whole
+  outfit, the first select says the clothes you're wearing may not fit it, and the row reads "Select again to go
+  ahead". A face swap never touches your clothes, so it never asks. After a swap you're told how many pieces of your
+  clothes didn't fit the new body (Undo puts them back).
+- **A heads-up before an outfit that may not fit**: an outfit remembers whose face and body you had when you saved
+  it. Putting it on with another face or body (say, Lucia's outfit on Vicki's body) asks you to select it again first.
+- **Saves named after who you look like**: saved with Valentina's face or body, a new save is "Valentina Outfit 1",
+  "Valentina Body 1" and so on (rename it whenever you like).
 - **Copy Someone's Outfit** (Wardrobe): walk up to anyone, or aim at them, and wear what they're wearing (clothes and
   accessories; your face, body and hair stay). Put My Outfit Back undoes it.
-- **A simpler Wardrobe**: Clothing, Hair & Body, Face Swap, Copy Someone's Outfit, Wearing Now, Take Off Everything,
-  Put Clothes Back, Character Looks and Restore Story Outfit; the switches (Stay Undressed, Body Layers, which items
-  are listed) moved to More Options.
+- **A simpler menu**: the Wardrobe is clothes only (Clothing, Hair & Body, Copy Someone's Outfit, Wearing Now, Take
+  Off Everything, Put Clothes Back, Character Looks, Restore Story Outfit); its switches (Stay Undressed, Body Layers,
+  which items are listed) moved to More Options. Face Swap and Body Swap sit together in Body Shape.
 - **Your swaps come back after loading**: Jason's and Lucia's last face and body go back on as soon as the game
   loads (or you switch to them), and stay until you change them. Settings > Keep My Swaps on Load turns that off, so
   they load as themselves.

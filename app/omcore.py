@@ -154,6 +154,8 @@ class Item:
     file: str = ""            # its file in the library (never changes once made)
     saved_by: str = "app"
     pinned: bool = False      # shown at the top of its list, in game and here
+    face_of: str = ""         # OUTFITS: whose face the character had when it was saved (a model name, "" their own)
+    body_of: str = ""         # OUTFITS: whose body
 
     def payload(self):
         d = {"name": self.name, "who": self.who}
@@ -188,6 +190,9 @@ def validate(item: Item) -> Item:
     else:
         item.outfit = ""
     item.shape = clean_shape(item.shape) if item.kind != OUTFITS else {}
+    for attr in ("face_of", "body_of"):
+        v = getattr(item, attr)
+        setattr(item, attr, v if item.kind == OUTFITS and isinstance(v, str) and MODEL_RE.match(v) else "")
     if isinstance(item.created, bool) or not isinstance(item.created, int) or not 0 <= item.created <= 4_102_444_800:
         raise CodeError("bad date")
     return item
@@ -238,7 +243,9 @@ class Library:
         created = d.get("created", 0)
         item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "", outfit=d.get("outfit", "") or "",
                     shape=d.get("shape", {}) if kind != OUTFITS else {}, created=created if isinstance(created, int) else 0,
-                    file=file, saved_by=str(d.get("saved_by", ""))[:16], pinned=d.get("pinned") is True)
+                    file=file, saved_by=str(d.get("saved_by", ""))[:16], pinned=d.get("pinned") is True,
+                    face_of=d.get("face_of", "") if isinstance(d.get("face_of", ""), str) else "",
+                    body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "")
         return validate(item)
 
     def items(self, kind):
@@ -292,6 +299,10 @@ class Library:
         d["saved_by"] = item.saved_by or "app"
         if item.pinned:
             d["pinned"] = True
+        if item.face_of:
+            d["face_of"] = item.face_of
+        if item.body_of:
+            d["body_of"] = item.body_of
         write_atomic(self.folder(item.kind) / item.file, json.dumps(d, indent=2) + "\n")
         return item
 
@@ -310,7 +321,8 @@ class Library:
 
     def duplicate(self, item: Item) -> Item:
         """A copy under the next free name: "Beach Day (2)"."""
-        copy = Item(kind=item.kind, name=item.name, who=item.who, outfit=item.outfit, shape=json.loads(json.dumps(item.shape)))
+        copy = Item(kind=item.kind, name=item.name, who=item.who, outfit=item.outfit, shape=json.loads(json.dumps(item.shape)),
+                    face_of=item.face_of, body_of=item.body_of)
         base, n = item.name, 2
         taken = self.names(item.kind)
         while True:
@@ -592,6 +604,11 @@ if __name__ == "__main__":
             raise AssertionError("bad face_of taken")
         except CodeError:
             pass
+        # an outfit saved as someone else keeps whose face and body it was saved with, through a rename
+        worn_as = lib.add(Item(kind=OUTFITS, name="As Vicki", who="lucia", outfit=o.outfit, face_of="cs_vicki", body_of="cs_vicki"))
+        worn_as = lib.rename(lib.read(OUTFITS, worn_as.file), "As Vicki 2")
+        assert lib.read(OUTFITS, worn_as.file).face_of == "cs_vicki" and lib.read(OUTFITS, worn_as.file).body_of == "cs_vicki"
+        lib.delete(worn_as)
         assert encode(o).startswith("OUTFIT1-") and encode(b).startswith("BODY1-") and encode(bo).startswith("BOTH1-")
         # updates: another version with the portable zip is offered; the same one, drafts and zip-less ones aren't
         rel = {"tag_name": "v1.2.0", "html_url": "https://github.com/x/y/releases/tag/v1.2.0", "body": "## New\n- Faster menu",
