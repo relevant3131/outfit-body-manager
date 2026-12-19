@@ -51,9 +51,11 @@ try {
   if ($ModsFolder) { $argList += @("-ModsFolder", $ModsFolder) }
   Write-Host "  Running ViceHook's installer (no menu of its own: Outfit & Body Manager is the menu)..."
   Write-Host ""
-  $p = Start-Process -FilePath "powershell.exe" -ArgumentList $argList -WorkingDirectory $inst.DirectoryName -NoNewWindow -Wait -PassThru
+  # the call operator passes each argument as one (a folder with spaces or & in its name stays whole)
+  Push-Location -LiteralPath $inst.DirectoryName
+  try { & powershell.exe @argList; $code = $LASTEXITCODE } finally { Pop-Location }
   Write-Host ""
-  if ($p.ExitCode -ne 0) { Write-Host "  ViceHook's installer stopped with an error ($($p.ExitCode))."; exit 1 }
+  if ($code -ne 0) { Write-Host "  ViceHook's installer stopped with an error ($code)."; exit 1 }
   Write-Host "  ViceHook $($rel.tag_name) is installed."
   exit 0
 } catch {
