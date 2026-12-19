@@ -11,8 +11,10 @@ INSTALL (1 minute)
    It asks which emulator you play on, then Kerosene's own installer finds your mods folder, installs or updates
    Kerosene, and backs up anything it replaces (in a Kerosene-backup folder next to the mods folder). An old copy of
    Kerosene under another name (like flock.asi) is moved out so nothing runs twice. Then the in-game menu goes in,
-   and the app gets a shortcut on your Desktop.
+   and the app gets a shortcut (it asks about the Desktop one).
 3. Start the game and press F3.
+
+The app's header says "In-game add-on not installed"? Press "Run install.bat" right next to it.
 
 Rather do it yourself? Copy OutfitManager.asi and Kerosene.asi from this folder into your mods folder (the one that
 already has Kerosene.asi in it), replacing Kerosene.asi.

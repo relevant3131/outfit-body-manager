@@ -81,7 +81,7 @@ bool outfitManagerTest(WsHarness& h) {
     h.frames(10);
     bool ready = false, noServices = false;
     for (size_t i = l0; i < h.logs->size(); ++i) {
-        ready |= (*h.logs)[i].find("Outfit & Body Manager 1.0.0 ready") != std::string::npos;
+        ready |= (*h.logs)[i].find("Outfit & Body Manager 1.0.1 ready") != std::string::npos;
         noServices |= (*h.logs)[i].find("no kerosene.wardrobe.* services") != std::string::npos;
     }
     h.check(ready && !noServices, "it starts, and finds Kerosene's outfit and body services (this Kerosene has them)");

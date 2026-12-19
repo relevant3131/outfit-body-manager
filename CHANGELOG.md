@@ -2,6 +2,20 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.0.1 - 2026-12-19
+
+- **Setup** asks whether you want a Desktop shortcut and offers to open the app when it finishes; its "Install into my
+  game now" step runs the in-game install. It now installs to `%LOCALAPPDATA%\Programs\OutfitBodyManager`: the old
+  folder name had an `&` in it, which stopped the in-game install from running.
+- **Install button in the app**: "In-game add-on not installed" now has a **Run install.bat** button right next to it
+  (and "Kerosene needs updating" a **Run update.bat** one).
+- **Emulator folder**: the app asks for the folder your emulator runs from (the one with `mods` in it, for example
+  `...\AmericasLauncher\sources\vodka\target\release`), and finds it on its own from the installs Kerosene and
+  install.bat recorded. The mods folder or its Kerosene folder work too.
+- **Install scripts** work from folders with `&` and brackets in their names (a message in `update.bat` didn't), and
+  are now tested on Windows for every change.
+- **Licences**: SDL3's licence ships in `licenses\` too, and NOTICE.md lists every third-party part with its licence.
+
 ## 1.0.0 - 2026-12-19
 
 The first release of Outfit & Body Manager (formerly the FLOCK outfit sharing app).
