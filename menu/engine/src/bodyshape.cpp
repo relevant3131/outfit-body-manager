@@ -2121,4 +2121,107 @@ bool serviceSet(const std::string& whoName, const json::Value& in, std::string* 
     util::log("bodyshape: %s's whole shape set by an addon", whoName.empty() ? "the played character" : whoName.c_str());
     return true;
 }
+
+// Outfit & Body Manager (vendored change, 1.1.0): Body Swap's match. Another ped's body controls and size are read, and
+// the played character's sliders set to come as close to them as the body controls allow (a body that only comes with
+// someone's whole look, matched on your own body). bodyText / setBodyText keep the sliders from before, for the way back.
+bool readPedBody(const Ped& p, PedBody* out) {
+    *out = PedBody{};
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (!check() || g_coreFault.load()) return false;
+    const uintptr_t ped = uintptr_t(metaped::pedObject(p));
+    if (!ped) return false;
+    std::vector<Dof> v;
+    dofsOf(storeOf(ped), v);
+    for (const Dof& d : v)
+        if (d.has && ours(d.id)) out->controls[d.id] = std::min(kCtlMax, std::max(kCtlMin, d.value));
+    const float s = sizeNow(ped);
+    if (s > 0.8f && s < 1.3f) out->size = s;
+#else
+    if (!g_simOn || !game::exists(p)) return false;
+    // the simulator: a body a little fuller in the chest and hips than the character's own, a little taller
+    for (const Control& c : kControls)
+        if (!strcmp(c.key, "breast_size") || !strcmp(c.key, "hip_width")) out->controls[c.more] = 0.3f;
+    out->size = 1.0f;
+#endif
+    return !out->controls.empty() || out->size > 0;
+}
+int matchBody(const PedBody& d) {
+    load();
+    const int who = serviceWho("");
+    if (who < 0) return -1;
+    Shape& sh = g_s[who];
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (check() && !g_coreFault.load()) {
+        if (const uintptr_t ped = uintptr_t(pedObject())) {
+            // the character's own values, if not known yet and nothing of ours is written on them
+            if ((ped != g_ped || g_written.empty()) && !anyBody(sh))
+                if (const uintptr_t store = storeOf(ped)) readBase(store, sh, who), g_baseRead = ped == g_ped && who == g_pedWho;
+            if (sh.own <= 0 && !g_sizeWritten) {
+                const float s = sizeNow(ped);
+                if (s > 0.8f && s < 1.25f) sh.own = s;
+            }
+        }
+    }
+#endif
+    auto baseOf = [&](uint32_t id) { auto it = sh.base.find(id); return it != sh.base.end() ? it->second : 0.f; };
+    int moved = 0;
+    for (int i = 0; i < NC; ++i) {
+        const Control& c = kControls[i];
+        const auto m = d.controls.find(c.more);
+        if (m == d.controls.end()) continue;  // they have no such control: yours stays
+        float v = m->second - baseOf(c.more);
+        if (c.less) {
+            const auto l = d.controls.find(c.less);
+            if (l != d.controls.end()) v -= l->second - baseOf(c.less);
+        }
+        float pct = std::round(v * 100.f);
+        pct = std::min(150.f, std::max(c.less ? -100.f : -50.f, pct));
+        if (std::fabs(pct) < 2.f) pct = 0.f;
+        if (pct != sh.body[i]) ++moved;
+        sh.body[i] = pct;
+    }
+    if (d.size > 0) {
+        const float own = sh.own > 0 ? sh.own : who == LUCIA ? 0.942f : 1.f;
+        const float pct = std::round(std::min(200.f, std::max(100.f, d.size / own * 100.f)));
+        if (pct != sh.size) ++moved;
+        sh.size = pct;
+    }
+    g_bodyDirty = true;
+    touch();
+    ui::refresh();
+    util::log("bodyshape: %s's body matched to another's (%zu controls read, %d values changed, size %.0f%%)", whoName(who), d.controls.size(), moved, sh.size);
+    return moved;
+}
+std::string bodyText() {
+    load();
+    const int who = serviceWho("");
+    if (who < 0) return "";
+    const Shape& s = g_s[who];
+    std::string out = util::fmt("size=%g", double(s.size));
+    for (int i = 0; i < NC; ++i)
+        if (s.body[i] != 0) out += util::fmt(";%s=%g", kControls[i].key, double(s.body[i]));
+    return out;
+}
+void setBodyText(const std::string& text) {
+    load();
+    const int who = serviceWho("");
+    if (who < 0 || text.empty()) return;
+    Shape& s = g_s[who];
+    for (float& v : s.body) v = 0.f;
+    s.size = 100.f;
+    for (const std::string& kv : util::split(text, ';')) {
+        const size_t eq = kv.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string k = kv.substr(0, eq);
+        const float v = strtof(kv.c_str() + eq + 1, nullptr);
+        if (!std::isfinite(v)) continue;
+        if (k == "size") s.size = std::min(200.f, std::max(100.f, v));
+        for (int i = 0; i < NC; ++i)
+            if (k == kControls[i].key) s.body[i] = std::min(150.f, std::max(-100.f, v));
+    }
+    g_bodyDirty = true;
+    touch();
+    ui::refresh();
+}
 }  // namespace bodyshape

@@ -509,7 +509,7 @@ bool customized();                                            // the lead you ar
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
 // Outfit & Body Manager (1.1.0): every piece a hidden ped of `model` wears in look `look` (-1: as the game builds it), with
 // their keys; the ped is made 25 m under you, invisible, and deleted again. Worker fiber.
-bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out);
+bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also = {});  // also: the hidden ped, once built
 int wearQuiet(uint64_t model, int index, std::string* why);  // worker: look `index` of model on you, no notices; 1 on, 0 not (why)
 void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // kept with the look
 uint64_t lookModel(const Ped& p);  // the model whose look lead p wears (0 none)
@@ -1230,4 +1230,12 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std:
 namespace bodyshape {
 bool serviceGet(const std::string& who, json::Value* out, std::string* why);   // who: "jason", "lucia", "" the played one
 bool serviceSet(const std::string& who, const json::Value& shape, std::string* why);
+// Outfit & Body Manager (1.1.0): Body Swap's match. A ped's body controls (id -> value) and size, read off any ped; the
+// played character's sliders set to come as close to them as they allow (how many values changed, -1 not Jason or Lucia);
+// the sliders as text and back (for the way back).
+struct PedBody { std::map<uint32_t, float> controls; float size = 0.f; };
+bool readPedBody(const Ped& p, PedBody* out);
+int matchBody(const PedBody& donor);
+std::string bodyText();
+void setBodyText(const std::string& text);
 }  // namespace bodyshape

@@ -49,6 +49,11 @@ void askText(const std::string& prompt, const std::string& initial, void (*done)
 // A yes / no card over the menu (the dangerous answer last, the safe one selected first).
 void confirm(const std::string& question, const std::string& yes, void (*done)(void*), void* ctx);
 
+// A "working" card for a change that takes a few seconds (Face and Body Swap): what's going on and the step it's on, with
+// a spinner, so a wait never looks like the game hung. Any fiber; an empty title takes it away.
+void working(const std::string& title, const std::string& step = "");
+bool workingShown();  // the card is up (the simulator's tests)
+
 // Script thread, every frame: input, the open key, the menu and the notifications drawn.
 void tick(double now, float dt);
 bool drewThisFrame();  // the menu or a notification was drawn this frame (wine::frame)

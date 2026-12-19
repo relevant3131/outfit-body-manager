@@ -362,6 +362,8 @@ void (*g_keyDone)(int) = nullptr;
 struct Toast { std::string text; bool warn; double shown; float life; int count = 1; };
 std::mutex g_toastLock;
 std::vector<Toast> g_toasts;
+struct Working { std::string title, step; double since = 0; bool on = false; };
+Working g_work;  // under g_toastLock
 
 // ---- The panel's layout, set each frame ------------------------------------------------------------------------------
 struct Layout {
@@ -959,7 +961,7 @@ void drawModal(float alpha) {
 
 void drawToasts() {
     std::lock_guard<std::mutex> lock(g_toastLock);
-    if (g_toasts.empty()) return;
+    if (g_toasts.empty() && !g_work.on) return;
     const float s = g_winH / 1080.f;
     const float w = 420 * s;
     // beside the open menu, else in the same column it opens in
@@ -968,6 +970,27 @@ void drawToasts() {
     if (ui::g_open) x = rightSide ? g_l.x - w - 16 * s : g_l.x + g_l.w + 16 * s;
     float y = 84 * s;
     const uint32_t accent = accentColour();
+    if (g_work.on) {  // the working card: a spinner, what's going on, the step, and that it isn't stuck
+        const double age = g_now - g_work.since;
+        const float a = float(std::min(1.0, age / 0.15));
+        const float h = 92 * s;
+        rrect(x, y, w, h, 12 * s, withAlpha(C_PANEL_SOLID, a));
+        const float cx = x + 34 * s, cy = y + h / 2;
+        for (int i = 0; i < 8; ++i) {  // eight dots, the bright one going round
+            const float ang = float(i) * 0.785398f;
+            const float lead = float(std::fmod(age * 1.6, 1.0)) * 8.f;
+            float d = lead - float(i);
+            if (d < 0) d += 8.f;
+            const float bright = std::max(0.2f, 1.f - d / 5.f);
+            circle(cx + std::cos(ang) * 12 * s, cy + std::sin(ang) * 12 * s, 3.2f * s, withAlpha(accent, a * bright));
+        }
+        const float tx = x + 62 * s, tw = w - 76 * s;
+        text(fit(g_work.title, tw, 16.f * s, F_HEAD), tx, y + 24 * s, 16.f * s, withAlpha(C_TEXT, a), 0, F_HEAD);
+        if (!g_work.step.empty()) text(fit(g_work.step, tw, 13.5f * s), tx, y + 47 * s, 13.5f * s, withAlpha(C_DIM, a));
+        const std::string hint = age > 8 ? util::fmt("Still working (%.0f s). It isn't stuck.", age) : std::string("This takes a few seconds. It isn't stuck.");
+        text(fit(hint, tw, 12.5f * s), tx, y + 69 * s, 12.5f * s, withAlpha(C_MUTED, a));
+        y += h + 10 * s;
+    }
     for (auto it = g_toasts.begin(); it != g_toasts.end();) {
         const double age = g_now - it->shown;
         if (age > it->life) { it = g_toasts.erase(it); continue; }
@@ -1147,9 +1170,19 @@ void tick(double now, float dt) {
     g_drew = g_openAnim > 0.f && !ui::g_stack.empty();
     {
         std::lock_guard<std::mutex> lock(g_toastLock);
-        g_drew = g_drew || !g_toasts.empty();
+        g_drew = g_drew || !g_toasts.empty() || g_work.on;
     }
     drawToasts();
 }
 bool drewThisFrame() { return g_drew; }
+void working(const std::string& title, const std::string& step) {
+    std::lock_guard<std::mutex> lock(g_toastLock);
+    if (title.empty()) { g_work = Working{}; return; }
+    if (!g_work.on || g_work.title != title) g_work.since = g_now;
+    g_work.on = true, g_work.title = title, g_work.step = step;
+}
+bool workingShown() {
+    std::lock_guard<std::mutex> lock(g_toastLock);
+    return g_work.on;
+}
 }  // namespace omui

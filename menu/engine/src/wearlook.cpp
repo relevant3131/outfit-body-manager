@@ -410,7 +410,7 @@ std::string named(const std::vector<metaped::Worn>& v) {
 }
 // Worker fiber: every piece a hidden ped of `model` wears in look `look` (-1: as the game makes it): made 25 m under you,
 // invisible, frozen, without collision, deleted again. The way Saved NPCs learns a model's looks (wardrobe.cpp).
-bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out) {
+bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, const std::function<void(const Ped&)>* also = nullptr) {
     out->clear();
     const Ped me = game::me();
     Vector3 pos = game::coords(me);
@@ -444,6 +444,7 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out) {
     // Deleted only once its build has landed (IS_PED_READY_TO_RENDER, up to 2 s): a ped deleted while the game still builds
     // its look can take the game down with it.
     for (int i = 0; i < 40 && game::exists(h) && !vh::invoke<BOOL>(0x273014C35F437051ull, h); ++i) WAIT(50);
+    if (ok && also && *also && game::exists(h)) (*also)(h);  // 1.1.0: Face & Body Swap reads its body too
     WAIT(100);
     Ped gone = h;
     game::deleteEntity(gone);
@@ -1948,7 +1949,7 @@ void resetLook() {
 void testReset() { g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
 // Outfit & Body Manager (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
 // on quietly (no Match Body, no notices: the caller says what happened) and records its own changes over it.
-bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out) { return hiddenPieces(model, look, out); }
+bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also) { return hiddenPieces(model, look, out, &also); }
 int wearQuiet(uint64_t model, int index, std::string* why) {
     load();
     failsafe::beforeChange("Face & Body Swap");

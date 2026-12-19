@@ -384,6 +384,24 @@ int main() {
     CHECK(rowOf("Body Swap") == 0, "Body Shape starts with Body Swap");
     key(VK_BACK);
 
+    printf("== the working card and Body Swap's match\n");
+    omui::working("Giving Lucia Vicki's face", "Putting on Vicki's face");
+    frames(2);
+    CHECK(omui::workingShown(), "a change that takes a moment shows the working card");
+    capture("4d-working");
+    omui::working("");
+    frames(1);
+    CHECK(!omui::workingShown(), "the working card goes when the change is done");
+    bodyshape::simSet(true, 1);  // Lucia
+    const std::string before = bodyshape::bodyText();
+    bodyshape::PedBody them;
+    them.size = 1.0f;
+    CHECK(bodyshape::matchBody(them) >= 1 && bodyshape::bodyText().find("size=106") != std::string::npos,
+          "a matched body takes the other person's size on Lucia's body (1.00 on her 0.942)");
+    bodyshape::setBodyText(before);
+    CHECK(bodyshape::bodyText() == before, "the sliders from before come back");
+    bodyshape::simSet(false, 1);
+
     printf("== every page opens and draws\n");
     std::set<int> seen;
     std::vector<int> queue = {ui::currentMenu()};
