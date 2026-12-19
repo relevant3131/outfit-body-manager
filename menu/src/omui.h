@@ -1,0 +1,55 @@
+// Outfit & Body Manager - the menu (our own; omui.cpp).
+//
+// The engine's pages (Kerosene's wardrobe, Body Shape and Restore Character code) build their rows through Kerosene's
+// ui:: page API, declared in engine/src/core.h. omui.cpp is this tool's own implementation of that API: its own look,
+// its own input, its own open key and pad combo, its own notifications. Nothing of Kerosene's menu is in it.
+//
+// What the rest of the tool needs from the menu beyond that API is here.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace omui {
+// ---- Settings (OutfitBodyManager\settings.ini) ------------------------------------------------------------------------
+struct Look {
+    int accent = 0;        // index into accentNames()
+    int side = 1;          // 0 left, 1 right
+    int scale = 100;       // % of the menu's size at 1080p
+    bool blur = true;      // the game blurred behind the menu (ViceHook 0.21 and newer; else a darker panel)
+    bool warnings = true;  // warnings and errors as notifications too (always in ViceHook.log)
+};
+Look& look();
+std::vector<std::string> accentNames();
+uint32_t accentColour();
+
+// The open key and pad combo. Pad combo: XInput button bits; the second one pressed while the first is held.
+struct Keys {
+    int key = 0x72;            // F3 (VK_F3); 0: no keyboard key
+    int padHold = 0x0080;      // R3 (XINPUT_GAMEPAD_RIGHT_THUMB)
+    int padPress = 0x0004;     // d-pad Left (XINPUT_GAMEPAD_DPAD_LEFT)
+};
+Keys& keys();
+struct PadCombo { const char* name; int hold, press; };
+const std::vector<PadCombo>& padCombos();  // the combos Settings offers; index 0 is the default (R3 + d-pad Left)
+int padComboIndex();                       // keys() as an index into padCombos(), -1 if it's another
+std::string keyName(int vk);               // "F3", "Insert"; "None" for 0
+std::string openKeysText();                // "R3 + d-pad Left, or F3" (for messages)
+
+void loadSettings();
+void saveSettings();
+
+// ---- The menu --------------------------------------------------------------------------------------------------------
+void setHome(int menuId);                  // the page the menu opens on
+void setTitle(const std::string& brand);   // the brand line at the top of the panel
+void captureKey(void (*done)(int vk));     // the next key pressed goes to done (Esc: 0), not to the menu
+bool padInUse();                           // the last input was on a pad (for the prompts)
+// Typing a name: a text box over the menu. Enter (A) gives the text to done; Esc (B) cancels.
+void askText(const std::string& prompt, const std::string& initial, void (*done)(const std::string&, void*), void* ctx);
+// A yes / no card over the menu (the dangerous answer last, the safe one selected first).
+void confirm(const std::string& question, const std::string& yes, void (*done)(void*), void* ctx);
+
+// Script thread, every frame: input, the open key, the menu and the notifications drawn.
+void tick(double now, float dt);
+bool drewThisFrame();  // the menu or a notification was drawn this frame (wine::frame)
+}  // namespace omui

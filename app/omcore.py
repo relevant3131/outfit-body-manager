@@ -1,13 +1,13 @@
 """
 omcore.py - Outfit & Body Manager: everything but the window.
 
-  * Library   the outfits and body types, one JSON file each, in the folder the in-game add-on uses
-              (<Kerosene folder>\\addons\\flock.outfit-body-manager\\library\\{outfits,bodies}). The game and this app
-              read and write the same files, so both always show the same list.
+  * Library   the outfits and body types, one JSON file each, in the folder the in-game menu uses
+              (<mods folder>\\OutfitBodyManager\\library\\{outfits,bodies}). The game and this app read and write the
+              same files, so both always show the same list.
   * Codes     share codes: OUTFIT1-... and BODY1-... (version byte, zlib JSON, CRC32), checked strictly before anything
               is saved. FLOCK2- codes from the old app still import.
-  * GameDir   finds the game's Kerosene folder, checks the add-on and the Kerosene build are installed, and imports the
-              outfits Kerosene saved itself (outfits.ini).
+  * GameDir   finds the game's mods folder, checks the in-game menu and ViceHook are installed, and imports the
+              outfits saved in the menu's Wardrobe > Outfits slots (outfits.ini).
 
 No GUI code in here. Self-test: python omcore.py
 """
@@ -22,9 +22,11 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ADDON_ID = "flock.outfit-body-manager"
+ADDON_ID = "flock.outfit-body-manager"  # 1.0: the Kerosene add-on, whose library is brought over once
+DATA_DIR = "OutfitBodyManager"          # <mods>\\OutfitBodyManager: the in-game menu's own folder
 APP_NAME = "Outfit & Body Manager"
 DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
+VICEHOOK_URL = "https://github.com/0x000NULL/vicehook/releases/latest"  # the in-game menu needs ViceHook
 
 OUTFITS, BODIES = "outfits", "bodies"
 KINDS = (OUTFITS, BODIES)
@@ -36,11 +38,11 @@ MAX_OUTFIT = 64 * 1024
 MAX_CODE = 16000
 MAX_DECODED = 128 * 1024
 
-# One piece of Kerosene's 1:1 outfit list (what Save Current As writes, and kerosene.wardrobe.current returns), e.g.
+# One piece of the wardrobe's 1:1 outfit list (what Save Current As writes and the menu's My Outfits keep), e.g.
 #   12510F45   live:5FBE6413   =ADB206B7:F87BA513[:key]   wear:<16 hex>:<n>   look:<n>
-# Only Kerosene reads these (through kerosene.wardrobe.wear); nothing here writes them into an .ini file. So a piece is
+# Only the in-game menu reads these (it puts them on); nothing here writes them into an .ini file. So a piece is
 # checked for what could do harm (line breaks, separators, other characters, length), not against today's formats, so
-# outfits saved with pieces a newer Kerosene adds still show up.
+# outfits saved with pieces a newer menu adds still show up.
 TOKEN_RE = re.compile(r"^[A-Za-z0-9:=._-]{1,80}$")
 KEY_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 SHAPE_GROUPS = ("body", "face", "fit", "bounce")
@@ -71,7 +73,7 @@ def clean_outfit(outfit):
         raise CodeError("not an outfit")
     for i, t in enumerate(tokens):
         if not TOKEN_RE.match(t):
-            raise CodeError(f"piece {i + 1} isn't one Kerosene knows ({t[:24]!r})")
+            raise CodeError(f"piece {i + 1} isn't one the menu knows ({t[:24]!r})")
     return ",".join(tokens)
 
 
@@ -88,7 +90,7 @@ def clean_shape(shape):
             if not isinstance(k, str) or not KEY_RE.match(k):
                 raise CodeError(f"body shape: bad key {k!r}")
             if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not -500 <= v <= 500:
-                raise CodeError(f"body shape: {g}.{k} isn't a number Kerosene takes")
+                raise CodeError(f"body shape: {g}.{k} isn't a number the menu takes")
             clean[k] = round(float(v), 3)
         out[g] = clean
     size = shape.get("size", 100)
@@ -119,8 +121,8 @@ class Item:
     kind: str                 # OUTFITS or BODIES
     name: str
     who: str = ""             # "jason", "lucia", "" (a body type for anyone)
-    outfit: str = ""          # OUTFITS: Kerosene's 1:1 list
-    shape: dict = field(default_factory=dict)  # BODIES: Kerosene's Body Shape as JSON
+    outfit: str = ""          # OUTFITS: the wardrobe's 1:1 list
+    shape: dict = field(default_factory=dict)  # BODIES: the Body Shape as JSON
     created: int = 0
     file: str = ""            # its file in the library (never changes once made)
     saved_by: str = "app"
@@ -349,81 +351,109 @@ def decode(code: str) -> Item:
 # ---------------------------------------------------------------------------------------------------------------------
 
 class GameDir:
-    """The game's Kerosene folder (mods\\Kerosene, where outfits.ini and settings.ini are)."""
+    """The game's mods folder (with OutfitBodyManager.asi and ViceHook.dll in it) and the menu's own folder in it,
+    mods\\OutfitBodyManager (the library, outfits.ini, settings.ini)."""
 
     def __init__(self, folder):
-        self.kerosene = GameDir.resolve(folder)
+        self.mods_dir = GameDir.resolve(folder)
+
+    @staticmethod
+    def is_mods(p):
+        try:
+            return p.is_dir() and ((p / "OutfitBodyManager.asi").is_file() or (p / DATA_DIR).is_dir()
+                                   or ((p / "ViceHook.dll").is_file() and p.name.lower() == "mods"))
+        except OSError:
+            return False  # a folder Windows won't let us look into
 
     @staticmethod
     def resolve(folder):
-        """Accepts the folder the emulator runs from (with the mods folder in it), the mods folder, or the Kerosene
-        folder itself. -> the Kerosene folder or None."""
+        """Accepts the folder the emulator runs from (with the mods folder in it), the mods folder, or the menu's own
+        folder in it (mods\\OutfitBodyManager). -> the mods folder or None."""
         if not folder:
             return None
         p = Path(folder)
-        for cand in (p, p / "Kerosene", p / "mods" / "Kerosene"):
-            try:
-                if cand.name.lower() == "kerosene" and cand.is_dir() and (cand.parent / "Kerosene.asi").is_file():
-                    return cand  # Kerosene's data folder beside Kerosene.asi (a fresh install has no settings yet)
-                if (cand / "outfits.ini").is_file() and (cand.name.lower() == "kerosene" or any(cand.glob("*.asi"))):
-                    return cand
-            except OSError:
-                continue  # a folder Windows won't let us look into
+        for cand in (p, p / "mods", p.parent):
+            if GameDir.is_mods(cand):
+                return cand
         return None
 
     @staticmethod
     def recorded():
-        """Mods folders the installers wrote down: this tool's installs.txt (package|arg|mods), then Kerosene's
-        (layer|zip|arg|mods). -> [Path of the folder the emulator runs from], existing ones only, no repeats."""
+        """Mods folders install.bat wrote down (installs.txt: a mods folder a line; 1.0 wrote package|arg|mods).
+        -> [Path of the folder the emulator runs from], existing ones only, no repeats."""
         base = os.environ.get("LOCALAPPDATA")
         out, seen = [], set()
         if not base:
             return out
-        for f in (Path(base) / "OutfitBodyManager" / "installs.txt", Path(base) / "Kerosene" / "installs.txt"):
-            try:
-                lines = f.read_text("utf-8", errors="replace").splitlines()
-            except OSError:
+        try:
+            lines = (Path(base) / "OutfitBodyManager" / "installs.txt").read_text("utf-8", errors="replace").splitlines()
+        except OSError:
+            return out
+        for line in lines:
+            mods = line.strip().split("|")[-1].strip()
+            if not mods:
                 continue
-            for line in lines:
-                mods = line.strip().split("|")[-1].strip()
-                if not mods:
-                    continue
-                k = GameDir.resolve(mods)
-                if k and str(k).lower() not in seen:
-                    seen.add(str(k).lower())
-                    out.append(k.parent.parent)
+            m = GameDir.resolve(mods)
+            if m and str(m).lower() not in seen:
+                seen.add(str(m).lower())
+                out.append(m.parent)
         return out
 
     def found(self):
-        return self.kerosene is not None
+        return self.mods_dir is not None
 
     @property
     def mods(self):
-        return self.kerosene.parent if self.kerosene else None
+        return self.mods_dir
+
+    @property
+    def data(self):
+        return self.mods_dir / DATA_DIR if self.mods_dir else None
 
     def library_root(self):
-        return self.kerosene / "addons" / ADDON_ID / "library"
+        return self.data / "library"
+
+    def bring_in_old_library(self):
+        """1.0's library (mods\\Kerosene\\addons\\flock.outfit-body-manager\\library) copied over, file by file, once:
+        nothing there is changed. The in-game menu does the same at its first start. -> how many files were copied."""
+        if not self.found():
+            return 0
+        old = self.mods_dir / "Kerosene" / "addons" / ADDON_ID / "library"
+        n = 0
+        for kind in KINDS:
+            src = old / kind
+            try:
+                files = sorted(src.glob("*.json"))
+            except OSError:
+                continue
+            for f in files:
+                dst = self.library_root() / kind / f.name
+                if dst.exists():
+                    continue
+                try:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(f, dst)
+                    n += 1
+                except OSError:
+                    continue
+        return n
 
     def status(self):
-        """What's installed: {"addon": bool, "kerosene": bool, "services": bool, "vicehook": bool}."""
-        s = {"addon": False, "kerosene": False, "services": False, "vicehook": False}
+        """What's installed: {"menu": the in-game menu, "vicehook": ViceHook, "kerosene": Kerosene too (it fights the
+        menu over the character), "old_addon": 1.0's Kerosene add-on still there}."""
+        s = {"menu": False, "vicehook": False, "kerosene": False, "old_addon": False}
         if not self.found():
             return s
-        mods = self.mods
-        s["addon"] = (mods / "OutfitManager.asi").is_file()
-        k = mods / "Kerosene.asi"
-        s["kerosene"] = k.is_file()
-        if s["kerosene"]:
-            try:
-                s["services"] = b"kerosene.bodyshape.set" in k.read_bytes()
-            except OSError:
-                pass
-        s["vicehook"] = (mods / "ViceHook.dll").is_file() or (mods.parent / "ViceHook.dll").is_file()
+        m = self.mods_dir
+        s["menu"] = (m / "OutfitBodyManager.asi").is_file()
+        s["vicehook"] = (m / "ViceHook.dll").is_file() or (m.parent / "ViceHook.dll").is_file()
+        s["kerosene"] = (m / "Kerosene.asi").is_file()
+        s["old_addon"] = (m / "OutfitManager.asi").is_file()
         return s
 
-    def kerosene_outfits(self):
-        """The outfits Kerosene saved in its own slots (Wardrobe > Outfits): [(label, who, outfit)]."""
-        ini = self.kerosene / "outfits.ini" if self.found() else None
+    def saved_slots(self):
+        """The outfits saved in the menu's Wardrobe > Outfits slots (outfits.ini): [(label, who, outfit)]."""
+        ini = self.data / "outfits.ini" if self.found() else None
         out = []
         if not ini or not ini.is_file():
             return out
@@ -533,30 +563,40 @@ if __name__ == "__main__":
             pass
         lib.delete(r)
         assert lib.items(OUTFITS) == []
-        # the game folder: any of game\\, mods\\ or mods\\Kerosene\\ finds Kerosene's folder
+        # the game folder: the emulator's folder, mods\\ or mods\\OutfitBodyManager\\ finds the mods folder
         game = Path(tmp) / "Game"
-        (game / "mods" / "Kerosene").mkdir(parents=True)
-        (game / "mods" / "Kerosene" / "settings.ini").write_text("menu_key=F7\n")
-        (game / "mods" / "Kerosene" / "outfits.ini").write_text(
-            "# Kerosene saved outfits\nlucia_original=12510F45,=D4FFD87F:768BC00A\nlucia_1=EB888E63\njason_story=7B8E374A\nbad_1=ZZ\n")
-        for f in (game, game / "mods", game / "mods" / "Kerosene"):
-            assert GameDir(f).kerosene == game / "mods" / "Kerosene", f
-        runner = Path(tmp) / "vodka" / "target" / "release"  # a fresh install: Kerosene.asi and its data, no settings
-        (runner / "mods" / "Kerosene").mkdir(parents=True)
-        (runner / "mods" / "Kerosene.asi").write_bytes(b"MZ")
-        (runner / "mods" / "Kerosene" / "peds.txt").write_text("x")
-        assert GameDir(runner).kerosene == runner / "mods" / "Kerosene" and GameDir(runner / "mods").found()
+        (game / "mods" / "OutfitBodyManager").mkdir(parents=True)
+        (game / "mods" / "OutfitBodyManager" / "outfits.ini").write_text(
+            "# saved outfits\nlucia_original=12510F45,=D4FFD87F:768BC00A\nlucia_1=EB888E63\njason_story=7B8E374A\nbad_1=ZZ\n")
+        for f in (game, game / "mods", game / "mods" / "OutfitBodyManager"):
+            assert GameDir(f).mods == game / "mods", f
+        runner = Path(tmp) / "vodka" / "target" / "release"  # a fresh install: the menu and ViceHook, no folder of its own yet
+        (runner / "mods").mkdir(parents=True)
+        (runner / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
+        (runner / "mods" / "ViceHook.dll").write_bytes(b"MZ")
+        assert GameDir(runner).mods == runner / "mods" and GameDir(runner / "mods").found()
+        assert GameDir(runner).library_root() == runner / "mods" / "OutfitBodyManager" / "library"
         os.environ["LOCALAPPDATA"] = str(Path(tmp) / "local")
-        (Path(tmp) / "local" / "Kerosene").mkdir(parents=True)
-        (Path(tmp) / "local" / "Kerosene" / "installs.txt").write_text(f"vodka|larp|{runner}|{runner / 'mods'}\nx|y|z|C:\\nowhere\n")
-        assert GameDir.recorded() == [runner]
-        assert GameDir(Path(tmp)).kerosene is None
+        (Path(tmp) / "local" / "OutfitBodyManager").mkdir(parents=True)
+        (Path(tmp) / "local" / "OutfitBodyManager" / "installs.txt").write_text(f"{runner / 'mods'}\nvodka|larp|{game / 'mods'}\nC:\\nowhere\n")
+        assert GameDir.recorded() == [runner, game]
+        assert GameDir(Path(tmp)).mods is None
         g = GameDir(game)
-        assert [x[0] for x in g.kerosene_outfits()] == ["Lucia original outfit", "Lucia outfit 1"]
-        (game / "mods" / "Kerosene.asi").write_bytes(b"MZ...kerosene.bodyshape.set...")
-        (game / "mods" / "OutfitManager.asi").write_bytes(b"MZ")
+        assert [x[0] for x in g.saved_slots()] == ["Lucia original outfit", "Lucia outfit 1"]
         st = g.status()
-        assert st["addon"] and st["kerosene"] and st["services"] and not st["vicehook"]
+        assert not st["menu"] and not st["vicehook"] and not st["kerosene"]
+        (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
+        (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
+        (game / "mods" / "Kerosene.asi").write_bytes(b"MZ")
+        st = g.status()
+        assert st["menu"] and st["vicehook"] and st["kerosene"] and not st["old_addon"]
+        # 1.0's library (in Kerosene's folder) is copied over once, nothing there changed
+        old = game / "mods" / "Kerosene" / "addons" / ADDON_ID / "library" / "outfits"
+        old.mkdir(parents=True)
+        (old / "beach.json").write_text(json.dumps({"type": "outfit", "format": 1, "name": "Beach", "who": "lucia",
+                                                    "outfit": "12510F45", "created": 1}))
+        assert g.bring_in_old_library() == 1 and g.bring_in_old_library() == 0 and (old / "beach.json").is_file()
+        assert [i.name for i in Library(g.library_root()).items(OUTFITS)] == ["Beach"]
         # the old app's library moves in once
         oldlib = Path(tmp) / "oldapp"
         oldlib.mkdir()

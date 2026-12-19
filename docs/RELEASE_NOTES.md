@@ -1,9 +1,12 @@
-**Download `OutfitBodyManager-<version>-Setup.exe`**, close the game, run it, then press **F3** in game.
+**You need [ViceHook](https://github.com/0x000NULL/vicehook/releases/latest)** (run its install.bat, pick "none" for the
+menu). Then **download `OutfitBodyManager-<version>-Setup.exe`**, close the game, run it, and in game hold **R3** and
+press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
-- F3 / RB + d-pad Down: save, wear, rename, replace and delete outfits and body types in game.
+- Its own in-game menu: no Kerosene needed. My Outfits, My Body Types, the whole Wardrobe, Body Shape and Restore
+  Character, with Xbox and PlayStation controllers, keyboard and mouse.
 - The desktop app shares the same library: share and import codes for Discord.
-- Ships Kerosene 0.14.0 with the outfit and body services the menu uses; its installer finds your emulator.
+- Coming from 1.0: your outfits and body types come over by themselves; install.bat moves Kerosene out (it asks).
 
 Shared outfits, body types and creations: https://discord.gg/kd5SGZCt8M
 

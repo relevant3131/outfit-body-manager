@@ -1,7 +1,7 @@
 name: Tests
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 jobs:
   app:
@@ -14,17 +14,43 @@ jobs:
           python-version: "3.12"
       - run: python app/omcore.py
       - run: python -m py_compile app/outfit_manager.py
-  kerosene:
-    name: Kerosene patch and add-on, in Kerosene's simulator
+  menu:
+    name: In-game menu on a stand-in game (Linux)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: scripts/test_kerosene_sim.sh "$RUNNER_TEMP/sim"
-      - if: failure()
+      - run: sudo apt-get install -y python3-pil fonts-dejavu-core >/dev/null
+      - run: mkdir -p "$RUNNER_TEMP/frames" && OBM_TEST_FRAMES="$RUNNER_TEMP/frames" tests/menu/run.sh "$RUNNER_TEMP/menu"
+      - if: always()
+        run: python3 tests/menu/render.py "$RUNNER_TEMP/frames" "$RUNNER_TEMP/pictures"
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: simulator-logs
-          path: ${{ runner.temp }}/sim/*.log
+          name: menu-preview
+          path: ${{ runner.temp }}/pictures/*.png
+  menu-windows:
+    name: OutfitBodyManager.asi built with Visual Studio (Windows)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build
+        shell: cmd
+        run: cd menu && build.bat
+      - name: Check its imports
+        shell: pwsh
+        run: |
+          $imports = (dumpbin /nologo /imports menu\build\OutfitBodyManager.asi | Out-String)
+          Write-Host $imports
+          foreach ($dll in @("ViceHook.dll")) { if ($imports -notmatch [regex]::Escape($dll)) { throw "no $dll import" } }
+          if ($imports -match "(?i)kerosene") { throw "it imports something of Kerosene's" }
+          if ($imports -match "(?i)VCRUNTIME|MSVCP") { throw "it needs the Visual C++ runtime (it should be linked in, /MT)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OutfitBodyManager-asi-test-build
+          path: menu/build/OutfitBodyManager.asi
   installer:
     name: install.bat, update.bat and uninstall.bat on Windows (awkward folder names)
     runs-on: windows-2022

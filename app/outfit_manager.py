@@ -1,8 +1,8 @@
 """
 outfit_manager.py - Outfit & Body Manager (the desktop app).
 
-The same library as the in-game add-on (F3 in game): save an outfit or a body type in game and it's here; import a
-code here and it's in the game's quick menu. Share codes copy to the clipboard for Discord.
+The same library as the in-game menu (R3 + d-pad Left, or F3): save an outfit or a body type in game and it's here;
+import a code here and it's in the menu's My Outfits or My Body Types. Share codes copy to the clipboard for Discord.
 
 Needs omcore.py next to it.   Run:  python outfit_manager.py
 """
@@ -15,7 +15,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from omcore import (APP_NAME, BODIES, DISCORD_INVITE, OUTFITS, CodeError, GameDir, Item, Library, decode, encode,
+from omcore import (APP_NAME, BODIES, DISCORD_INVITE, VICEHOOK_URL, OUTFITS, CodeError, GameDir, Item, Library, decode, encode,
                     migrate_old_library)
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -94,7 +94,8 @@ def steam_libraries():
 
 
 def find_game_folders():
-    """Folders that have Kerosene in them: Steam's libraries, the usual install places, and next to this program."""
+    """Folders with the in-game menu or ViceHook in a mods folder: Steam's libraries, the usual install places, and next
+    to this program."""
     seen, found = set(), []
     roots = [p / "steamapps" / "common" for p in steam_libraries()]
     for drive in ("C:", "D:", "E:"):
@@ -108,10 +109,10 @@ def find_game_folders():
         except OSError:
             continue
     for c in cands:
-        k = GameDir.resolve(c)
-        if k and str(k).lower() not in seen:
-            seen.add(str(k).lower())
-            found.append(k.parent.parent)
+        m = GameDir.resolve(c)
+        if m and str(m).lower() not in seen:
+            seen.add(str(m).lower())
+            found.append(m.parent)
     return found
 
 
@@ -302,24 +303,24 @@ class QuickStart(Dialog):
         row.pack(fill="x", padx=14, pady=(10, 0))
         tk.Label(row, text=f"{name}\\", bg=FIELD, fg=TEXT, font=(MONO, 10, "bold")).pack(side="left")
         tk.Label(row, text="   \u2190 select this folder", bg=FIELD, fg=SUCCESS, font=(MONO, 10, "bold")).pack(side="left")
-        for i, f in enumerate(("mods\\", "    Kerosene\\", "    Kerosene.asi", "    OutfitManager.asi")):
+        for i, f in enumerate(("mods\\", "    OutfitBodyManager\\", "    ViceHook.dll", "    OutfitBodyManager.asi")):
             tk.Label(tree, text=("    \u2514\u2500 " if i == 0 else "      \u251c\u2500 " if i < 3 else "      \u2514\u2500 ") + f.strip(),
                      bg=FIELD, fg=TEXT2, font=(MONO, 10), anchor="w").pack(fill="x", padx=14, pady=(0, 10 if i == 3 else 0))
-        tk.Label(one, text=f"For example:  {PLACEHOLDER_FOLDER}\nUsually it's filled in for you: install.bat and Kerosene's installer note where they put it.",
+        tk.Label(one, text=f"For example:  {PLACEHOLDER_FOLDER}\nUsually it's filled in for you: install.bat notes where it put the menu.",
                  bg=SURFACE, fg=MUTED, font=(FONT, 9), anchor="w", justify="left", wraplength=500).pack(fill="x", pady=(0, 10))
         Btn(one, "Select folder now", self.pick, "primary").pack(anchor="w")
 
-        two = self.step(body, 2, "In game: press F3")
-        tk.Label(two, text="F3 on the keyboard, or hold RB and press d-pad Down on a controller, opens the quick menu. "
-                           "Save what you're wearing or your body shape, then wear or apply any of them whenever you like. "
-                           "Rename, replace and delete there too.", bg=SURFACE, fg=TEXT2, font=(FONT, 10), anchor="w",
+        two = self.step(body, 2, "In game: R3 + d-pad Left, or F3")
+        tk.Label(two, text="On a controller, hold R3 (press the right stick in) and press d-pad Left; on the keyboard, press F3. "
+                           "My Outfits and My Body Types: save what you're wearing or your body shape, then wear or apply any "
+                           "of them whenever you like. Rename, replace and delete there too.", bg=SURFACE, fg=TEXT2, font=(FONT, 10), anchor="w",
                  justify="left", wraplength=500).pack(fill="x")
-        tk.Label(two, text="It's also in Kerosene's menu: Addons > Outfit & Body Manager. Change the keys in Settings > Hotkeys.",
+        tk.Label(two, text="The menu also has the whole Wardrobe and Body Shape. Change the keys in the menu's Settings > Controls.",
                  bg=SURFACE, fg=MUTED, font=(FONT, 9), anchor="w", justify="left", wraplength=500).pack(fill="x", pady=(6, 0))
 
         three = self.step(body, 3, "Share and import")
         tk.Label(three, text="Select something here and press Share to copy its code. Paste someone's code and press Import: "
-                             "it's in your game's quick menu straight away, even while you play.", bg=SURFACE, fg=TEXT2,
+                             "it's in your game's menu straight away, even while you play.", bg=SURFACE, fg=TEXT2,
                  font=(FONT, 10), anchor="w", justify="left", wraplength=500).pack(fill="x")
 
         comm = tk.Frame(self, bg=SURFACE, highlightthickness=1, highlightbackground=BORDER)
@@ -406,7 +407,7 @@ class App(tk.Tk):
         self.cfg = load_config()
         self.game = GameDir(self.cfg.get("game_folder"))
         if not self.game.found():
-            auto = GameDir.recorded() or find_game_folders()  # where the installers put Kerosene, else a search
+            auto = GameDir.recorded() or find_game_folders()  # where install.bat put the menu, else a search
             if auto:
                 self.game = GameDir(auto[0])
                 update_config(game_folder=str(auto[0]))
@@ -500,7 +501,7 @@ class App(tk.Tk):
         foot.pack(side="bottom", fill="x", pady=(10, 0))
         more = tk.Label(foot, text="", bg=SURFACE, fg=ACCENT_HI, font=(FONT, 9, "bold"), cursor="hand2", anchor="w")
         more.pack(side="left")
-        more.bind("<Button-1>", lambda e: self.import_kerosene())
+        more.bind("<Button-1>", lambda e: self.import_slots())
         self.more_link = more
         holder = tk.Frame(lib, bg=SURFACE)
         holder.pack(fill="both", expand=True)
@@ -559,7 +560,7 @@ class App(tk.Tk):
         self.code_entry.bind("<Return>", lambda e: self.import_code())
         Btn(imp, "Paste", self.paste, "secondary").grid(row=0, column=1, padx=(8, 0))
         Btn(imp, "Import", self.import_code, "primary", padx=24).grid(row=0, column=2, padx=(8, 0))
-        tk.Label(imp, text="Imports show up in the game's quick menu (F3) right away, even while you play.", bg=SURFACE,
+        tk.Label(imp, text="Imports show up in the game's menu (My Outfits, My Body Types) right away, even while you play.", bg=SURFACE,
                  fg=MUTED, font=(FONT, 9), anchor="w").grid(row=1, column=0, columnspan=3, sticky="w", pady=(10, 0))
 
         comm = tk.Frame(row, bg=SURFACE, highlightthickness=1, highlightbackground=BORDER)
@@ -589,19 +590,22 @@ class App(tk.Tk):
             self.pill.configure(text="Emulator folder not set", bg=SURFACE2, fg=TEXT2)
         else:
             s = self.game.status()
-            if not s["addon"]:
-                self.pill.configure(text="In-game add-on not installed", bg="#3a2c12", fg=WARN)
+            if not s["vicehook"]:
+                self.pill.configure(text="ViceHook not installed", bg="#3a2c12", fg=WARN)
+                script = "ViceHook"
+            elif not s["menu"]:
+                self.pill.configure(text="In-game menu not installed", bg="#3a2c12", fg=WARN)
                 script = "install.bat"
-            elif not s["services"]:
-                self.pill.configure(text="Kerosene needs updating", bg="#3a2c12", fg=WARN)
-                script = "update.bat"
+            elif s["kerosene"] or s["old_addon"]:
+                self.pill.configure(text="Kerosene is still installed", bg="#3a2c12", fg=WARN)
+                script = "install.bat"
             else:
-                self.pill.configure(text="\u25cf  Ready in game (F3)", bg="#143328", fg=SUCCESS)
+                self.pill.configure(text="\u25cf  Ready in game (R3 + Left, F3)", bg="#143328", fg=SUCCESS)
         if script == self.fix_script:
             return
         self.fix_script = script
         if script:
-            self.fix_btn.configure(text=f"Run {script}")
+            self.fix_btn.configure(text="Get ViceHook" if script == "ViceHook" else f"Run {script}")
             self.fix_btn.pack(side="left", padx=(8, 0), after=self.pill)
         else:
             self.fix_btn.pack_forget()
@@ -610,6 +614,10 @@ class App(tk.Tk):
         script = self.fix_script
         if not script:
             return
+        if script == "ViceHook":
+            webbrowser.open(VICEHOOK_URL)
+            return self.say("ViceHook's download page is open. Run its install.bat (pick \u201cnone\u201d for the menu), "
+                            "then this app's install.bat.", "info")
         path = scripts_dir() / script
         if not path.is_file():
             messagebox.showerror(APP_NAME, f"{script} wasn't found next to the app:\n{path}\n\n"
@@ -634,6 +642,9 @@ class App(tk.Tk):
             except OSError as e:
                 self.lib = None
                 self.say(f"Can't use that folder: {e}", "err")
+            n10 = self.game.bring_in_old_library() if self.lib else 0
+            if n10:
+                self.say(f"Brought {n10} outfit(s) and body type(s) over from version 1.0's library.", "ok")
             if self.lib and not self.cfg.get("migrated"):
                 n = migrate_old_library(old_app_dir() / "outfits", self.lib)
                 update_config(migrated=True)
@@ -653,8 +664,8 @@ class App(tk.Tk):
         if not Path(text).is_dir():
             return self.say("That folder doesn't exist. Check the address for typos.", "err")
         if not g.found():
-            return self.say("Kerosene isn't in that folder. Select the folder your emulator runs from (the one with the "
-                            "mods folder in it), or run install.bat first.", "warn")
+            return self.say("The in-game menu isn't in that folder. Select the folder your emulator runs from (the one with "
+                            "the mods folder in it), or run install.bat first.", "warn")
         self.game = g
         update_config(game_folder=str(g.mods.parent))
         self.folder_entry.set(str(g.mods.parent))
@@ -695,7 +706,7 @@ class App(tk.Tk):
         for k, b in self.tab_btns.items():
             sel = k == self.kind
             b.configure(text=f"{KIND_TITLE[k]}  {counts[k]}", bg=SELECT if sel else SURFACE2, fg=TEXT if sel else MUTED)
-        self.more_link.configure(text="+ Add the outfits Kerosene saved (Wardrobe > Outfits)" if self.kind == OUTFITS and self.lib else "")
+        self.more_link.configure(text="+ Add the outfits saved in the Wardrobe's slots (Wardrobe > Outfits)" if self.kind == OUTFITS and self.lib else "")
         self.items = {i.file: i for i in items}
         for i in items:
             self.tree.insert("", "end", iid=i.file, text="   " + i.name,
@@ -704,7 +715,7 @@ class App(tk.Tk):
             self.empty_lib.place_forget()
         else:
             msg = ("Select your emulator's folder above." if not self.lib else
-                   f"No {KIND_TITLE[self.kind].lower()} yet.\nIn game, press F3 and save one,\nor import a code below.")
+                   f"No {KIND_TITLE[self.kind].lower()} yet.\nIn game, open the menu (R3 + Left, or F3) and save one,\nor import a code below.")
             self.empty_lib.configure(text=msg)
             self.empty_lib.place(relx=0.5, rely=0.5, anchor="center")
         if keep and keep in self.items:
@@ -731,12 +742,12 @@ class App(tk.Tk):
         who = item.who.capitalize() if item.who else "Anyone"
         if item.kind == OUTFITS:
             meta = [f"{who}'s outfit", f"{len(item.pieces())} pieces"]
-            hint = ("In game: F3 \u25b8 Outfits \u25b8 select it \u25b8 A / Enter to wear it. "
+            hint = ("In game: the menu \u25b8 My Outfits \u25b8 select it \u25b8 A / Enter to wear it. "
                     f"It's {who}'s, so play as {who} to wear it.")
         else:
             set_n = sum(len(item.shape.get(g, {})) for g in ("body", "face", "fit"))
             meta = ["Body type" + (f" made on {who}" if item.who else ""), f"{set_n} sliders set", f"size {item.shape.get('size', 100):.0f}%"]
-            hint = "In game: F3 \u25b8 Body Types \u25b8 select it \u25b8 A / Enter to apply it to whoever you're playing."
+            hint = "In game: the menu \u25b8 My Body Types \u25b8 select it \u25b8 A / Enter to apply it to whoever you're playing."
         if when:
             meta.append(f"saved {when}" + (" in game" if item.saved_by == "game" else ""))
         self.pv_meta.configure(text="   \u2022   ".join(meta))
@@ -808,7 +819,7 @@ class App(tk.Tk):
     def delete(self):
         if not self.cur or not self.need_lib():
             return
-        if messagebox.askyesno("Delete", f"Delete \u201c{self.cur.name}\u201d?\n\nIt's gone from the game's quick menu too.", parent=self):
+        if messagebox.askyesno("Delete", f"Delete \u201c{self.cur.name}\u201d?\n\nIt's gone from the game's menu too.", parent=self):
             name = self.cur.name
             self.lib.delete(self.cur)
             self.cur = None
@@ -842,12 +853,12 @@ class App(tk.Tk):
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't save it: {e}", "err")
         self.refresh(select_file=item.file)
-        self.say(f"Imported \u201c{item.name}\u201d. It's in your game's quick menu (F3).", "ok")
+        self.say(f"Imported \u201c{item.name}\u201d. It's in your game's menu straight away.", "ok")
 
-    def import_kerosene(self):
+    def import_slots(self):
         if not self.need_lib():
             return
-        found = self.game.kerosene_outfits()
+        found = self.game.saved_slots()
         added = 0
         for label, who, outfit in found:
             item = Item(kind=OUTFITS, name=label, who=who, outfit=outfit)
@@ -857,19 +868,20 @@ class App(tk.Tk):
         self.kind = OUTFITS
         self.refresh()
         if not found:
-            self.say("Kerosene has no saved outfits (Wardrobe > Outfits) to import.", "warn")
+            self.say("The Wardrobe has no saved outfit slots (Wardrobe > Outfits) to import.", "warn")
         else:
-            self.say(f"Imported {added} of Kerosene's {len(found)} saved outfits" + (" (the rest were already here)." if added < len(found) else "."), "ok")
+            self.say(f"Imported {added} of the Wardrobe's {len(found)} saved outfits" + (" (the rest were already here)." if added < len(found) else "."), "ok")
 
     def show_about(self):
         messagebox.showinfo(
             f"About {APP_NAME}",
             f"{APP_NAME}  v{VERSION}\n\n"
             "Save, wear and share outfits and body types for Jason and Lucia.\n\n"
-            "In game it's an add-on for the Kerosene mod menu (OutfitManager.asi): F3, or RB + d-pad Down.\n"
+            "In game it's its own menu (OutfitBodyManager.asi, a ViceHook plugin): hold R3 and press d-pad Left, or F3.\n"
             "This app and the game share one library:\n"
             f"{self.lib.root if self.lib else '(set the emulator folder)'}\n\n"
-            "Kerosene is by ACDevkit and its contributors (MIT License). Nothing is uploaded anywhere.\n\n"
+            "The menu's wardrobe and body shape engine comes from Kerosene (ACDevkit and its contributors, MIT License);\n"
+            "ViceHook is by Ethan Aldrich (MIT License). Nothing is uploaded anywhere.\n\n"
             + DISCORD_PITCH, parent=self)
 
     def open_discord(self):

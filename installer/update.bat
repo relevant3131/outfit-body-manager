@@ -5,10 +5,10 @@ rem
 rem  Double-click it (the game closed). It updates EVERYTHING:
 rem   1. asks GitHub for the newest release of the tool (update.cfg says where), downloads it, and checks it against the
 rem      release's SHA-256 list before using it (nothing is installed that doesn't match);
-rem   2. replaces this folder's files with the new ones (the app, OutfitManager.asi, Kerosene.asi, the scripts, Kerosene's
-rem      installer). Your outfits and body types aren't here (they're in the game's mods folder), so they stay;
-rem   3. runs install.bat /update: Kerosene's installer again for every install, then the new .asi files into every mods
-rem      folder installed into before.
+rem   2. replaces this folder's files with the new ones (the app, OutfitBodyManager.asi, the scripts). Your outfits and
+rem      body types aren't here (they're in the game's mods folder), so they stay;
+rem   3. runs install.bat /update: the new OutfitBodyManager.asi into every mods folder installed into before (ViceHook
+rem      itself is updated by ViceHook's own installer).
 rem  Already up to date? It still does step 3, so every install matches this folder (a repair).
 rem  Downloads go to %TEMP% through curl.exe (part of Windows 10 1803 and newer). No admin rights.
 rem =================================================================================================================

@@ -3,32 +3,33 @@ rem ============================================================================
 rem  Outfit & Body Manager - installer
 rem
 rem  Double-click it with the game closed. It:
-rem   1. runs Kerosene's own installer (the kerosene folder here is Kerosene's official release, unchanged): it finds
-rem      your emulator's mods folder, installs or updates Kerosene and ViceHook, backs up whatever it replaces in a
-rem      Kerosene-backup folder, and moves out any second copy of Kerosene (an old one under another name, such as
-rem      flock.asi), so nothing runs twice;
-rem   2. copies this folder's OutfitManager.asi (the in-game menu) and Kerosene.asi (Kerosene with the outfit and body
-rem      services the menu uses) into every mods folder Kerosene is installed in;
-rem   3. points the desktop app at your game and puts its shortcut on the Desktop and in the Start menu.
+rem   1. finds your emulator's mods folder: the one with ViceHook.dll in it. ViceHook is needed: it's the script hook
+rem      that loads the in-game menu into the game. If it isn't installed yet, this says where to get it and stops;
+rem   2. copies OutfitBodyManager.asi (the in-game menu) into every such mods folder. The 1.0 menu (OutfitManager.asi)
+rem      is moved out, and so is Kerosene if it's there (it asks first): Outfit & Body Manager doesn't use Kerosene, and
+rem      the two would change your character at the same time. Moved files go to an OutfitBodyManager-backup folder
+rem      next to the mods folder;
+rem   3. points the desktop app at your game and puts its shortcut in the Start menu (it asks about the Desktop).
 rem  No admin rights. Nothing is downloaded. Run it again any time to repair an install.
 rem
 rem  Options: install.bat /update     - what update.bat runs: the folders installed into before, no questions
 rem           install.bat /fromsetup  - what Setup.exe runs: no shortcut and no app start (the wizard asks about both)
 rem           install.bat /nopause    - don't wait for a key at the end
-rem           anything else goes to Kerosene's installer (install.bat victory, install.bat "D:\Games\larp", ...)
+rem           install.bat "D:\Games\vodka\target\release"  - also look there (the emulator's folder or its mods folder)
 rem =================================================================================================================
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
 title Outfit ^& Body Manager - install
 set "HERE=%~dp0"
 set "STATE=%LOCALAPPDATA%\OutfitBodyManager"
+set "VICEHOOK_URL=https://github.com/0x000NULL/vicehook/releases/latest"
 set "MODE="
 set "NOPAUSE="
 set "FROMSETUP="
-set "PASS="
+set "EXTRA="
 :args
 if "%~1"=="" goto args_done
-if /i "%~1"=="/update" (set "MODE=update") else if /i "%~1"=="/nopause" (set "NOPAUSE=1") else if /i "%~1"=="/fromsetup" (set "FROMSETUP=1") else set PASS=%PASS% "%~1"
+if /i "%~1"=="/update" (set "MODE=update") else if /i "%~1"=="/nopause" (set "NOPAUSE=1") else if /i "%~1"=="/fromsetup" (set "FROMSETUP=1") else set "EXTRA=%~1"
 shift
 goto args
 :args_done
@@ -38,7 +39,7 @@ echo  ==========================================================
 echo    Outfit ^& Body Manager - install
 echo  ==========================================================
 echo.
-for %%F in ("OutfitManager.asi" "Kerosene.asi" "OutfitBodyManager.exe" "kerosene\victory-darner\install.bat" "kerosene\larp\install.bat") do (
+for %%F in ("OutfitBodyManager.asi" "OutfitBodyManager.exe" "find_mods.ps1") do (
   if not exist "%%~F" (
     echo  %%~F is missing from this folder. Extract the whole zip again, then run install.bat.
     goto fail
@@ -50,74 +51,59 @@ tasklist /fi "imagename eq OutfitBodyManager.exe" 2>nul | find /i "OutfitBodyMan
   timeout /t 2 /nobreak >nul
 )
 if not exist "%STATE%" mkdir "%STATE%"
-if "%MODE%"=="update" goto update_kerosene
-
+if "%MODE%"=="update" goto find
 echo  Close the game before you go on.
 echo.
-echo  Which emulator do you play on?
-echo    [1] VIctory, foxhound, Ocean Drive or darner   (most people)
-echo    [2] larp, or a larp fork: CNF, Vodka, Nerr, MiniXS, SHADDER, bandaid, larp-more-better
+echo  Outfit ^& Body Manager needs ViceHook, the script hook that loads the in-game menu into the game.
+echo  It doesn't need Kerosene or any other menu.
 echo.
-choice /c 12 /n /m "  Press 1 or 2: "
-if errorlevel 2 (set "PKG=larp") else set "PKG=victory-darner"
-echo.
-echo  ---- Step 1 of 3: Kerosene (its own installer) ---------------------------------------------
-echo.
-call "kerosene\%PKG%\install.bat" %PASS% /nopause
-if errorlevel 1 (
-  echo.
-  echo  Kerosene's installer stopped, so nothing else was changed. Read what it said above, then run
-  echo  install.bat again.
-  goto fail
-)
-goto ours
 
-:update_kerosene
-rem update.bat: Kerosene's installer again for each copy installed before (it says what to pass it), no questions.
-echo  ---- Kerosene, for every install ---------------------------------------------------------------
+:find
+echo  ---- Step 1 of 3: your mods folder ---------------------------------------------------------
 echo.
-if not exist "%STATE%\installs.txt" (
-  echo  No earlier install was found: double-click install.bat instead.
-  goto fail
-)
-for /f "usebackq tokens=1,2* delims=|" %%A in ("%STATE%\installs.txt") do (
-  if exist "%%~C\Kerosene.asi" call :kerosene_update "%%~A" "%%~B" "%%~C"
-)
-
-goto ours
-:kerosene_update
-echo  "%~3"
-call "kerosene\%~1\install.bat" "%~2" /y /nopause
-exit /b 0
-
-:ours
-echo.
-echo  ---- Step 2 of 3: the in-game menu ----------------------------------------------------------
-echo.
-rem Every mods folder Kerosene is installed in, as its own installer lists them (/list), turned into
-rem "package|what to pass its installer|mods folder" lines by PowerShell (empty fields kept).
-set "RAW=%TEMP%\obm-list-%RANDOM%.txt"
 set "FOUND=%TEMP%\obm-found-%RANDOM%.txt"
-call "kerosene\victory-darner\install.bat" /list > "%RAW%" 2>nul
-call "kerosene\larp\install.bat" /list >> "%RAW%" 2>nul
-powershell -NoProfile -NonInteractive -Command "$seen=@{}; $out=@(); foreach ($l in [IO.File]::ReadAllLines($env:RAW)) { $p=$l.Split('|'); if ($p.Count -lt 6 -or $p[0] -ne 'KEROSENE-INSTALL') { continue }; $m=$p[4].Trim(); if (-not $m -or $seen.ContainsKey($m.ToLowerInvariant())) { continue }; $seen[$m.ToLowerInvariant()]=1; $pk='victory-darner'; if ($p[2] -eq 'larp') { $pk='larp' }; $arg=$p[3]; if (-not $arg) { $arg=$m }; $out += ($pk+'|'+$arg+'|'+$m) }; [IO.File]::WriteAllLines($env:FOUND, [string[]]$out)" >nul 2>&1
+set "NOVH=%TEMP%\obm-novh-%RANDOM%.txt"
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%find_mods.ps1" -Extra "%EXTRA%" > "%FOUND%" 2>nul
 set /a N=0
-if exist "%FOUND%" for /f "usebackq tokens=1,2* delims=|" %%A in ("%FOUND%") do call :install_into "%%~A" "%%~B" "%%~C"
-del /q "%RAW%" "%FOUND%" >nul 2>&1
+set /a MISSING=0
+type nul > "%NOVH%"
+for /f "usebackq tokens=1,2 delims=|" %%A in ("%FOUND%") do (
+  if "%%~B"=="1" (call :install_into "%%~A") else (echo %%~A>> "%NOVH%")
+)
+for /f "usebackq delims=" %%A in ("%NOVH%") do set /a MISSING+=1
 if %N% GTR 0 goto app
-if "%MODE%"=="update" goto fail
+if "%MODE%"=="update" goto fail_clean
+if %MISSING% GTR 0 (
+  echo  Found your mods folder, but ViceHook isn't in it:
+  for /f "usebackq delims=" %%A in ("%NOVH%") do echo    %%A
+  echo.
+)
 
-:ask_folder
-echo  Couldn't find where Kerosene is installed.
-echo  Paste your mods folder (the one with Kerosene.asi in it) and press Enter. Just Enter stops here.
+:need_vicehook
+echo  ViceHook isn't installed, so the menu can't load yet. To install it:
+echo    1. Download the newest ViceHook: %VICEHOOK_URL%
+echo    2. Unzip it and run its install.bat. When it asks which menu you want, pick "none"
+echo       (Outfit ^& Body Manager is your menu^).
+echo    3. Run this install.bat again.
+echo.
+choice /c YN /n /m "  Open the ViceHook download page now? [Y/N] "
+if not errorlevel 2 start "" "%VICEHOOK_URL%"
+echo.
+echo  ViceHook is already installed somewhere else? Paste that mods folder (or the folder your emulator runs from)
+echo  and press Enter. Just Enter stops here.
 set "ASK="
 set /p "ASK=  > "
-if not defined ASK goto fail
+if not defined ASK goto fail_clean
 set "ASK=%ASK:"=%"
-call :install_into "victory-darner" "%ASK%" "%ASK%"
-if %N%==0 goto ask_folder
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%find_mods.ps1" -Extra "%ASK%" > "%FOUND%" 2>nul
+for /f "usebackq tokens=1,2 delims=|" %%A in ("%FOUND%") do if "%%~B"=="1" call :install_into "%%~A"
+if %N% GTR 0 goto app
+echo.
+echo  No ViceHook.dll there either.
+goto need_vicehook
 
 :app
+del /q "%FOUND%" "%NOVH%" >nul 2>&1
 echo.
 echo  ---- Step 3 of 3: the desktop app -----------------------------------------------------------
 echo.
@@ -135,8 +121,8 @@ echo  ==========================================================
 echo    Done: installed into %N% mods folder(s).
 echo  ==========================================================
 echo.
-echo   In game:  F3, or hold RB and press d-pad Down: the quick menu.
-echo             Also in Kerosene's menu: Addons ^> Outfit ^& Body Manager.
+echo   In game:  hold R3 (press the right stick in) and press d-pad Left, or press F3 on the keyboard.
+echo             Change either in the menu: Settings ^> Controls.
 echo   On PC:    the "Outfit and Body Manager" shortcut: share and import codes.
 echo   Updates:  update.bat in this folder updates everything.
 echo.
@@ -151,29 +137,56 @@ endlocal & exit /b 0
 if not defined NOPAUSE if not "%MODE%"=="update" pause
 endlocal & exit /b 0
 
-rem ---- %1 Kerosene's package for the folder   %2 what to pass its installer   %3 the mods folder ------------------
+rem ---- %1 a mods folder with ViceHook.dll in it -------------------------------------------------------------------
 :install_into
-set "PK=%~1"
-set "ARG=%~2"
-set "M=%~3"
-if exist "%M%\Kerosene.asi" goto ii_have
-echo  "%M%": no Kerosene.asi there, skipped.
-exit /b 0
-:ii_have
-rem Kerosene's own build is kept once, so uninstall.bat can put it back.
-if not exist "%M%\..\Kerosene-backup" mkdir "%M%\..\Kerosene-backup" >nul 2>&1
-findstr /m /l /c:"kerosene.bodyshape.set" "%M%\Kerosene.asi" >nul 2>&1 || copy /y "%M%\Kerosene.asi" "%M%\..\Kerosene-backup\Kerosene-official.asi" >nul
-copy /y "%HERE%Kerosene.asi" "%M%\Kerosene.asi" >nul 2>&1 || goto ii_cant
-copy /y "%HERE%OutfitManager.asi" "%M%\OutfitManager.asi" >nul 2>&1 || goto ii_cant
+set "M=%~1"
+set "BK=%M%\..\OutfitBodyManager-backup"
+if %N%==0 (
+  echo.
+  echo  ---- Step 2 of 3: the in-game menu ----------------------------------------------------------
+  echo.
+)
+copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || goto ii_cant
+rem The 1.0 menu was a Kerosene add-on: it does nothing now, so it goes.
+if exist "%M%\OutfitManager.asi" (
+  if not exist "%BK%" mkdir "%BK%" >nul 2>&1
+  move /y "%M%\OutfitManager.asi" "%BK%\OutfitManager.asi" >nul 2>&1 && echo  The 1.0 menu ^(OutfitManager.asi^) moved to the backup folder.
+)
+if exist "%M%\Kerosene.asi" call :kerosene_out
 echo  Installed into "%M%"
 set /a N+=1
 if %N%==1 set "FIRST_MODS=%M%"
-powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:LOCALAPPDATA 'OutfitBodyManager\installs.txt'; $new=$env:PK+'|'+$env:ARG+'|'+$env:M; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|')[-1] -ne $env:M) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $new))" >nul 2>&1
+powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:LOCALAPPDATA 'OutfitBodyManager\installs.txt'; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|')[-1] -ne $env:M) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $env:M))" >nul 2>&1
 exit /b 0
 :ii_cant
 echo  Couldn't write into "%M%". Is the game still running?
 exit /b 0
 
+rem ---- Kerosene in the mods folder: moved out (asked first; on an update only the build 1.0 installed) --------------
+:kerosene_out
+set "OURS="
+findstr /m /l /c:"kerosene.bodyshape.set" "%M%\Kerosene.asi" >nul 2>&1 && set "OURS=1"
+if "%MODE%"=="update" if not defined OURS (
+  echo  Kerosene.asi is in "%M%". It isn't needed, and it changes your character at the same time as this menu:
+  echo  run install.bat ^(not update.bat^) to move it out, or delete it yourself.
+  exit /b 0
+)
+if "%MODE%"=="update" goto ko_move
+echo.
+echo  Kerosene is in "%M%".
+echo  Outfit ^& Body Manager doesn't use it any more, and the two would change your character at the same time.
+choice /c YN /n /m "  Move Kerosene.asi to the backup folder? [Y/N] "
+if errorlevel 2 (
+  echo  Kerosene stays. While it's there the menu leaves your body shape and looks to Kerosene.
+  exit /b 0
+)
+:ko_move
+if not exist "%BK%" mkdir "%BK%" >nul 2>&1
+move /y "%M%\Kerosene.asi" "%BK%\Kerosene.asi" >nul 2>&1 && echo  Kerosene.asi moved to the backup folder ^(its settings folder, mods\Kerosene, stays^).
+exit /b 0
+
+:fail_clean
+del /q "%FOUND%" "%NOVH%" >nul 2>&1
 :fail
 echo.
 echo  Nothing more was changed.

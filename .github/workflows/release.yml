@@ -5,7 +5,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [VERSION, addon/**, app/**, installer/**, kerosene/**, scripts/build_release.ps1, docs/**, assets/**,
+    paths: [VERSION, menu/**, app/**, installer/**, scripts/build_release.ps1, docs/**, assets/**,
             .github/workflows/release.yml]
   workflow_dispatch:
 permissions:

@@ -2,7 +2,7 @@
 ; OutfitBodyManager-<version>-Setup.exe: it puts the tool in %LOCALAPPDATA%\Programs\OutfitBodyManager (no admin
 ; rights), then runs install.bat, which installs into the game. Uninstall (Settings > Apps) runs uninstall.bat first.
 #ifndef AppVersion
-  #define AppVersion "1.0.1"
+  #define AppVersion "2.0.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\OutfitBodyManager"
@@ -17,7 +17,7 @@ AppPublisher=Flock
 AppPublisherURL=https://github.com/relevant3131/outfit-body-manager
 AppSupportURL=https://discord.gg/kd5SGZCt8M
 AppUpdatesURL=https://github.com/relevant3131/outfit-body-manager/releases
-; No "&" or spaces in the folder: Windows scripts (install.bat, Kerosene's installer) can't always cope with them.
+; No "&" or spaces in the folder: Windows scripts (install.bat) can't always cope with them.
 DefaultDirName={localappdata}\Programs\OutfitBodyManager
 UsePreviousAppDir=no
 DefaultGroupName=Outfit & Body Manager
@@ -32,6 +32,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 LicenseFile=..\LICENSE
+; The page before installing: ViceHook is needed, and where to get it.
+InfoBeforeFile=BEFORE-YOU-INSTALL.txt
 CloseApplications=yes
 
 [Tasks]
@@ -50,6 +52,7 @@ Name: "{autodesktop}\Outfit & Body Manager"; Filename: "{app}\OutfitBodyManager.
 [Run]
 Filename: "{cmd}"; Parameters: "/c ""{app}\install.bat"" /fromsetup"; WorkingDir: "{app}"; Description: "Install into my game now (finds your emulator's mods folder)"; Flags: postinstall waituntilterminated
 Filename: "{app}\OutfitBodyManager.exe"; Description: "Open Outfit & Body Manager"; Flags: postinstall nowait skipifsilent
+Filename: "https://github.com/0x000NULL/vicehook/releases/latest"; Description: "Open the ViceHook download page (needed if you don't have ViceHook yet)"; Flags: postinstall shellexec nowait skipifsilent unchecked
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/c ""{app}\uninstall.bat"""; WorkingDir: "{app}"; RunOnceId: "RemoveFromGame"; Flags: waituntilterminated

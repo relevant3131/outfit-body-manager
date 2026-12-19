@@ -1,0 +1,402 @@
+// Outfit & Body Manager - My Outfits and My Body Types: named outfits and body types, saved, worn, renamed, replaced and
+// deleted in game. The desktop app reads and writes the same files, so both always show the same:
+//   mods\OutfitBodyManager\library\outfits\<file>.json
+//   mods\OutfitBodyManager\library\bodies\<file>.json
+// One file per item: {"type":"outfit","format":1,"name":..,"who":"jason"|"lucia","outfit":"<the 1:1 list>",
+// "created":<unix time>}, or {"type":"body",...,"shape":{<the Body Shape as JSON>}}. A file's name never changes after
+// it's made (renaming changes "name"), so the app and the game can't lose track of one. The format is the one 1.0
+// used, so every outfit and body type saved before is read as it is.
+//
+// What is worn and the body shape are read and put on by the engine (wardrobe::serviceCurrent / serviceWear,
+// bodyshape::serviceGet / serviceSet): Kerosene's own code, built into this tool.
+#include "kerosene.h"
+#include "library.h"
+#include "omui.h"
+
+#include <ctime>
+
+namespace library {
+namespace {
+enum Kind { OUTFITS = 0, BODIES = 1 };
+struct Entry {
+    std::string file;  // its file name, never changed
+    std::string name;  // what it's called
+    std::string who;   // "jason", "lucia" ("" for a body type made for anyone)
+    std::string data;  // the outfit list, or the shape's JSON
+    long long created = 0;
+};
+std::wstring g_dir[2];
+std::vector<Entry> g_lib[2];
+std::vector<std::pair<std::wstring, unsigned long long>> g_seen[2];  // the folder as last read: name, write time ^ size
+int g_page[2] = {-1, -1}, g_itemPage[2] = {-1, -1};
+std::string g_open[2];  // the file the item page shows
+double g_scanAt = 0;
+
+const char* typeOf(int k) { return k == OUTFITS ? "outfit" : "body"; }
+const char* thing(int k) { return k == OUTFITS ? "outfit" : "body type"; }
+std::string whoName(const std::string& who) { return who == "jason" ? "Jason" : who == "lucia" ? "Lucia" : "Anyone"; }
+std::string dateText(long long t) {
+    if (t <= 0) return "";
+    time_t tt = time_t(t);
+    char b[32];
+    strftime(b, sizeof b, "%b %d, %Y", localtime(&tt));
+    return b;
+}
+std::string lowerStr(std::string s) { return util::lower(std::move(s)); }
+
+// ---- Files -------------------------------------------------------------------------------------------------------------
+bool readText(const std::wstring& path, std::string* out) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    out->clear();
+    char buf[16384];
+    DWORD n = 0;
+    while (ReadFile(h, buf, sizeof buf, &n, nullptr) && n > 0 && out->size() < 1024 * 1024) out->append(buf, n);
+    CloseHandle(h);
+    return true;
+}
+// Written to a temporary file and moved over the old one, so the app never reads half a file.
+bool writeText(const std::wstring& path, const std::string& text) {
+    const std::wstring tmp = path + L".tmp";
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD w = 0;
+    const bool ok = WriteFile(h, text.data(), DWORD(text.size()), &w, nullptr) && w == text.size();
+    CloseHandle(h);
+    if (!ok) return DeleteFileW(tmp.c_str()), false;
+    return MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+std::vector<std::pair<std::wstring, unsigned long long>> listJson(const std::wstring& dir) {
+    std::vector<std::pair<std::wstring, unsigned long long>> out;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"*.json").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+#ifndef OBM_COMPILE_CHECK  // (the Linux compile check's stand-in windows.h has no times or sizes)
+        const unsigned long long t = (((unsigned long long)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime);
+        out.emplace_back(fd.cFileName, t ^ fd.nFileSizeLow);
+#else
+        out.emplace_back(fd.cFileName, 0ull);
+#endif
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+// 1.0's library was in Kerosene's data folder (Kerosene\addons\flock.outfit-body-manager\library): copied over once,
+// file by file (nothing there is changed or deleted), so every outfit and body type saved then is here.
+void bringInOldLibrary() {
+    const std::wstring oldBase = util::moduleDir() + L"Kerosene\\addons\\flock.outfit-body-manager\\library\\";
+    int copied = 0;
+    for (int k = 0; k < 2; ++k) {
+        const std::wstring from = oldBase + (k == OUTFITS ? L"outfits\\" : L"bodies\\");
+        for (const auto& f : listJson(from)) {
+            const std::wstring to = g_dir[k] + f.first;
+            if (GetFileAttributesW(to.c_str()) != INVALID_FILE_ATTRIBUTES) continue;
+            if (CopyFileW((from + f.first).c_str(), to.c_str(), TRUE)) ++copied;
+        }
+    }
+    if (copied) util::log("library: %d outfit and body type file(s) brought over from the 1.0 library", copied);
+}
+
+bool readEntry(int k, const std::wstring& file, Entry* e) {
+    std::string text;
+    if (!readText(g_dir[k] + file, &text)) return false;
+    json::Value v;
+    if (!json::parse(text, &v) || v.type != json::Value::Object || v.s("type") != typeOf(k)) return false;
+    e->file = util::toUtf8(file);
+    e->name = v.s("name");
+    e->who = v.s("who");
+    e->created = (long long)v.n("created");
+    if (k == OUTFITS) {
+        e->data = v.s("outfit");
+    } else {
+        const json::Value* shape = v.get("shape");
+        if (!shape || shape->type != json::Value::Object) return false;
+        e->data = json::write(*shape, false);
+    }
+    if (e->name.empty() || e->data.empty()) return false;
+    if (util::utf8Len(e->name) > 64) e->name = util::utf8Prefix(e->name, 64);
+    return true;
+}
+// Read again when the folder changed (a new file, one changed or gone): from the app, or from the game.
+bool rescan(int k, bool force = false) {
+    auto now = listJson(g_dir[k]);
+    if (!force && now == g_seen[k]) return false;
+    g_seen[k] = now;
+    std::vector<Entry> lib;
+    for (const auto& f : now) {
+        Entry e;
+        if (readEntry(k, f.first, &e)) lib.push_back(std::move(e));
+    }
+    std::sort(lib.begin(), lib.end(), [](const Entry& a, const Entry& b) {
+        const std::string x = lowerStr(a.name), y = lowerStr(b.name);
+        return x != y ? x < y : a.file < b.file;
+    });
+    g_lib[k] = std::move(lib);
+    return true;
+}
+std::string slugOf(const std::string& name) {
+    std::string s;
+    for (unsigned char c : name) {
+        if (isalnum(c)) s += char(tolower(c));
+        else if (!s.empty() && s.back() != '-') s += '-';
+        if (s.size() >= 40) break;
+    }
+    while (!s.empty() && s.back() == '-') s.pop_back();
+    return s.empty() ? "item" : s;
+}
+std::string newFile(int k, const std::string& name) {
+    const std::string base = slugOf(name);
+    for (int n = 1; n < 10000; ++n) {
+        const std::string f = n == 1 ? base + ".json" : util::fmt("%s-%d.json", base.c_str(), n);
+        if (GetFileAttributesW((g_dir[k] + util::toWide(f)).c_str()) == INVALID_FILE_ATTRIBUTES) return f;
+    }
+    return util::fmt("%s-%lld.json", base.c_str(), (long long)time(nullptr));
+}
+bool nameTaken(int k, const std::string& name, const std::string& exceptFile = "") {
+    for (const Entry& e : g_lib[k])
+        if (e.file != exceptFile && lowerStr(e.name) == lowerStr(name)) return true;
+    return false;
+}
+std::string nextName(int k, const std::string& who) {
+    const std::string base = whoName(who) + (k == OUTFITS ? " Outfit" : " Body");
+    for (int n = 1;; ++n) {
+        const std::string s = util::fmt("%s %d", base.c_str(), n);
+        if (!nameTaken(k, s)) return s;
+    }
+}
+std::string cleanName(const std::string& in) {
+    std::string out;
+    for (unsigned char c : in)
+        if (c >= 0x20 && c != 0x7F) out += char(c);
+    out = util::trim(out);
+    if (util::utf8Len(out) > 48) out = util::utf8Prefix(out, 48);
+    return out;
+}
+bool writeEntry(int k, const Entry& e) {
+    json::Value v = json::Value::object();
+    v.set("type", json::Value::string(typeOf(k)));
+    v.set("format", json::Value::number(1));
+    v.set("name", json::Value::string(e.name));
+    v.set("who", json::Value::string(e.who));
+    if (k == OUTFITS) {
+        v.set("outfit", json::Value::string(e.data));
+    } else {
+        json::Value shape;
+        if (!json::parse(e.data, &shape)) return false;
+        v.set("shape", std::move(shape));
+    }
+    v.set("created", json::Value::number(double(e.created)));
+    v.set("saved_by", json::Value::string("game"));
+    if (!writeText(g_dir[k] + util::toWide(e.file), json::write(v, true) + "\n")) return false;
+    rescan(k, true);
+    return true;
+}
+const Entry* byFile(int k, const std::string& file) {
+    for (const Entry& e : g_lib[k])
+        if (e.file == file) return &e;
+    return nullptr;
+}
+
+// ---- What the pages do -------------------------------------------------------------------------------------------------
+// What the character wears (or their body) now. false: said why.
+bool capture(int k, std::string* who, std::string* data) {
+    std::string why;
+    if (k == OUTFITS) {
+        if (!wardrobe::serviceCurrent(who, data, &why)) {
+            util::notify("Couldn't read what you're wearing: %s", why.c_str());
+            return false;
+        }
+        return true;
+    }
+    json::Value shape;
+    if (!bodyshape::serviceGet("", &shape, &why)) {
+        util::notify("Couldn't read your body shape: %s", why.c_str());
+        return false;
+    }
+    *who = shape.s("who");
+    *data = json::write(shape, false);
+    return true;
+}
+bool saveNew(int k, const std::string& wanted) {
+    std::string who, data;
+    if (!capture(k, &who, &data)) return false;
+    std::string name = cleanName(wanted);
+    rescan(k);
+    if (name.empty()) name = nextName(k, who);
+    if (nameTaken(k, name)) {
+        util::notify("There's already a %s called \"%s\". Pick another name.", thing(k), name.c_str());
+        return false;
+    }
+    Entry e;
+    e.name = name, e.who = who, e.data = data, e.created = (long long)time(nullptr);
+    e.file = newFile(k, name);
+    if (!writeEntry(k, e)) {
+        util::notify("Couldn't write to the library folder (see ViceHook.log)");
+        util::log("library: couldn't write %s", util::toUtf8(g_dir[k]).c_str());
+        return false;
+    }
+    util::toast("Saved %s \"%s\"", thing(k), name.c_str());
+    ui::refresh();
+    return true;
+}
+void putOn(int k, const Entry& e) {
+    std::string why;
+    if (k == OUTFITS) {
+        if (!wardrobe::serviceWear(e.who, e.data, e.name, &why)) util::notify("Couldn't put it on: %s", why.c_str());
+        // the wardrobe says "Changing into ..." itself
+        return;
+    }
+    json::Value shape;
+    if (!json::parse(e.data, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
+    if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply it: %s", why.c_str());
+    util::toast("Body type \"%s\" applied", e.name.c_str());
+}
+void replaceWithCurrent(int k, const std::string& file) {
+    const Entry* old = byFile(k, file);
+    if (!old) return;
+    Entry e = *old;
+    if (!capture(k, &e.who, &e.data)) return;
+    if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
+    util::toast("\"%s\" now holds what you have on", e.name.c_str());
+}
+void renameTo(int k, const std::string& file, const std::string& wanted) {
+    const Entry* old = byFile(k, file);
+    if (!old) return;
+    const std::string name = cleanName(wanted);
+    if (name.empty() || name == old->name) return;
+    if (nameTaken(k, name, file)) return util::notify("There's already a %s called \"%s\"", thing(k), name.c_str());
+    Entry e = *old;
+    e.name = name;
+    if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
+    util::toast("Renamed to \"%s\"", name.c_str());
+    ui::refresh();
+}
+void deleteIt(int k, const std::string& file) {
+    const Entry* e = byFile(k, file);
+    if (!e) return;
+    const std::string name = e->name;
+    if (!DeleteFileW((g_dir[k] + util::toWide(file)).c_str())) return util::notify("Couldn't delete the file");
+    rescan(k, true);
+    util::toast("Deleted \"%s\"", name.c_str());
+    ui::pop();  // the item's page: it's gone
+}
+
+// The confirm card and the name box take plain function pointers: the kind and file ride in a small heap note.
+struct Note { int k; std::string file; };
+void onRenameTyped(const std::string& s, void* ctx) {
+    Note* n = static_cast<Note*>(ctx);
+    renameTo(n->k, n->file, s);
+    delete n;
+}
+void onNameTyped(const std::string& s, void* ctx) {
+    const int k = int(reinterpret_cast<intptr_t>(ctx));
+    saveNew(k, s);
+}
+void onDeleteYes(void* ctx) {
+    Note* n = static_cast<Note*>(ctx);
+    deleteIt(n->k, n->file);
+    delete n;
+}
+
+void openItem(int k, const std::string& file) {
+    g_open[k] = file;
+    ui::push(g_itemPage[k]);
+}
+
+void listPage(ui::Menu& m, int k) {
+    rescan(k);
+    const bool o = k == OUTFITS;
+    m.action(o ? "Save What I'm Wearing" : "Save My Body Shape",
+             o ? "Saves everything the character wears now, every piece exact, under the next free name (Jason Outfit 3)."
+               : "Saves the character's whole body shape (Body Shape's sliders) under the next free name.",
+             [k] { saveNew(k, ""); });
+    m.action("Save As...", o ? "The same, under a name you type (on the keyboard)." : "The same, under a name you type (on the keyboard).",
+             [k] { omui::askText(k == OUTFITS ? "Name this outfit" : "Name this body type", "", onNameTyped,
+                                 reinterpret_cast<void*>(intptr_t(k))); });
+    for (const Entry& e : g_lib[k]) {
+        const std::string file = e.file;
+        std::string desc = o ? "Select to put it on. Right: rename, replace or delete." : "Select to apply it. Right: rename, replace or delete.";
+        if (!e.who.empty() || e.created)
+            desc += util::fmt(" %s%s%s.", e.who.empty() ? "" : (whoName(e.who) + "'s").c_str(), e.who.empty() || !e.created ? "" : ", ",
+                              e.created ? ("saved " + dateText(e.created)).c_str() : "");
+        m.action(e.name, desc, [k, file] {
+             if (const Entry* x = byFile(k, file)) putOn(k, *x);
+         })
+            .val([who = e.who] { return who.empty() ? std::string() : whoName(who); })
+            .right([k, file] { openItem(k, file); }, "Options");
+    }
+    if (g_lib[k].empty())
+        m.info(o ? "No saved outfits yet" : "No saved body types yet",
+               "Save one with the rows above, or import a share code in the desktop app: it shows up here straight away.");
+}
+void itemPage(ui::Menu& m, int k) {
+    const Entry* e = byFile(k, g_open[k]);
+    if (!e) {
+        m.title = k == OUTFITS ? "Outfit" : "Body Type";
+        m.info("It's gone", "Deleted or renamed outside the game.");
+        return;
+    }
+    m.title = e->name;
+    const std::string file = e->file;
+    const bool o = k == OUTFITS;
+    m.action(o ? "Wear" : "Apply", o ? "Put this outfit on, every piece exactly as saved." : "Apply this body type.",
+             [k, file] { if (const Entry* x = byFile(k, file)) putOn(k, *x); });
+    m.action("Rename...", "A new name for it (typed on the keyboard).", [k, file] {
+        const Entry* x = byFile(k, file);
+        omui::askText("Rename", x ? x->name : "", onRenameTyped, new Note{k, file});
+    });
+    m.action(o ? "Replace With What I Have On" : "Replace With My Body Now",
+             o ? "Saves what the character wears now under this name, instead of what it held." : "Saves the body shape now under this name.",
+             [k, file] { replaceWithCurrent(k, file); });
+    m.action("Delete", "Deletes it from the library (the desktop app's too). You're asked first.", [k, file] {
+        const Entry* x = byFile(k, file);
+        omui::confirm(util::fmt("Delete \"%s\"? This can't be undone.", x ? x->name.c_str() : ""), "Delete", onDeleteYes, new Note{k, file});
+    });
+    if (!e->who.empty()) m.info("Character", "Who it was saved on.", [who = e->who] { return whoName(who); });
+    if (e->created) m.info("Saved", "When it was first saved.", [t = e->created] { return dateText(t); });
+    m.info("File", "Its file in the library folder (mods\\OutfitBodyManager\\library).", [f = e->file] { return f; });
+}
+}  // namespace
+
+void init() {
+    const std::wstring base = util::dataDir() + L"library\\";
+    CreateDirectoryW(base.c_str(), nullptr);
+    g_dir[OUTFITS] = base + L"outfits\\";
+    g_dir[BODIES] = base + L"bodies\\";
+    CreateDirectoryW(g_dir[OUTFITS].c_str(), nullptr);
+    CreateDirectoryW(g_dir[BODIES].c_str(), nullptr);
+    bringInOldLibrary();
+    rescan(OUTFITS, true);
+    rescan(BODIES, true);
+    util::log("library: %zu outfits and %zu body types in %s", g_lib[OUTFITS].size(), g_lib[BODIES].size(),
+              util::toUtf8(base).c_str());
+}
+
+int outfitsPage() { return buildPages(), g_page[OUTFITS]; }
+int bodiesPage() { return buildPages(), g_page[BODIES]; }
+int count(bool outfits) { return int(g_lib[outfits ? OUTFITS : BODIES].size()); }
+
+void buildPages() {
+    if (g_page[0] >= 0) return;
+    for (int k = 0; k < 2; ++k) {
+        g_page[k] = ui::create(k == OUTFITS ? "My Outfits" : "My Body Types", k == OUTFITS ? "my_outfits" : "my_bodies");
+        g_itemPage[k] = ui::create(k == OUTFITS ? "Outfit" : "Body Type");
+        ui::get(g_page[k]).rebuild = [k](ui::Menu& m) { listPage(m, k); };
+        ui::get(g_itemPage[k]).rebuild = [k](ui::Menu& m) { itemPage(m, k); };
+    }
+}
+
+// Every frame: while one of our pages is open, the folder is looked at once a second (the app may have imported or
+// renamed something), and the page follows.
+void tick(double now) {
+    if (now - g_scanAt < 1.0) return;
+    g_scanAt = now;
+    const int cur = ui::currentMenu();
+    for (int k = 0; k < 2; ++k)
+        if (ui::isOpen() && (cur == g_page[k] || cur == g_itemPage[k]) && rescan(k)) ui::refresh();
+}
+}  // namespace library
