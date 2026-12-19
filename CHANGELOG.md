@@ -2,27 +2,9 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.1.0 - 2026-12-19
-
-- **Runs beside your other mods.** Nothing has to be switched off or moved: the installer no longer moves other mods
-  out, and puts back any that the 1.0.0 installer moved to `OutfitBodyManager-backup`. The menu's pad and keyboard
-  filters wrap another mod's instead of taking them over, and Body Shape's hooks go in front of another mod's hook on
-  the same game routine, so both work.
-- **ViceHook installed for you.** No ViceHook? install.bat (and Setup's "Install into my game now") offers to download
-  the newest official ViceHook, checks it against its published SHA-256 and installs it with ViceHook's own installer,
-  with no menu of its own. The app's "Install ViceHook" button runs it.
-- **My Outfit + Body**: a third kind of save, an outfit and a body shape together, put on at once. In game it has its
-  own page; the app has a third tab, can combine an outfit and a body type you have, and shares them as `BOTH1-` codes.
-- **Community library** in the app: browse what other players published (search, outfits / body types / outfit +
-  body, Jason or Lucia, newest or most added), add anything to your library in one click, and publish your own with a
-  short description. Signing in is with Discord, for members of the Discord server. Report what doesn't belong: three
-  reports take a post out of the list until an admin looks. Admins can restore, delete and ban. The server is in
-  `server/` (a Cloudflare Worker); it needs setting up before the app can use it (`server/README.md`).
-- Credits and licences are in NOTICE.md and the release's `licenses` folder.
-
 ## 1.0.0 - 2026-12-19
 
-The first release: Outfit & Body Manager's own in-game menu, a ViceHook plugin.
+The first release: Outfit & Body Manager's own in-game menu, a ViceHook plugin, and the desktop app.
 
 - **Opens with R3 + d-pad Left** on a controller (hold R3, press Left) **or F3** on the keyboard. Both can be changed
   in the menu (Settings > Controls); the pad combo has six choices.
@@ -32,9 +14,23 @@ The first release: Outfit & Body Manager's own in-game menu, a ViceHook plugin.
   accent colour (7), left or right side, size (70 to 150%), blur behind the menu, warnings.
 - **Wardrobe, Body Shape and Restore Character built in**: every clothing piece, hairstyle, tattoo and accessory,
   Wearing Now, Take Off Everything, Body Layers, Character Looks, saved outfit slots, Restore Story Outfit.
-- **My Outfits and My Body Types**: save (an automatic name or one you type), wear or apply, rename, replace with what
-  you have on, delete. The same library as the desktop app, in `mods\OutfitBodyManager\library`.
-- **Installer**: finds the mods folder with ViceHook.dll in it; without ViceHook it says it's needed.
-- **The app** looks for the mods folder with the menu or ViceHook in it and says when ViceHook is missing.
-- **Tests**: the menu runs on Linux against a stand-in game in CI, it's built with Visual Studio on every push, and
-  the install scripts run on Windows. Not yet run in the real game.
+- **My Outfits, My Body Types and My Outfit + Body**: save what you're wearing, your body shape, or both together (an
+  automatic name or one you type), put it on, rename, replace with what you have on, delete. The same library as the
+  desktop app, in `mods\OutfitBodyManager\library`.
+- **Runs beside your other mods.** Nothing has to be switched off or moved: the menu's pad and keyboard filters wrap
+  another mod's instead of taking them over, and Body Shape's hooks go in front of another mod's hook on the same game
+  routine, so both work. The installer puts back mods an early test build moved to `OutfitBodyManager-backup`.
+- **ViceHook installed for you.** No ViceHook? install.bat (and Setup's "Install into my game now") offers to download
+  the newest official ViceHook, checks it against its published SHA-256 and installs it with ViceHook's own installer.
+  The app's "Install ViceHook" button runs it.
+- **The desktop app**: a new look with rounded, animated buttons; your library with Outfits, Bodies and Both tabs and
+  a search box; every piece of an outfit and every slider of a body type; share codes (`OUTFIT1-`, `BODY1-`,
+  `BOTH1-`) to paste in Discord; import a code and it's in the game's menu straight away; combine an outfit and a body
+  type into one outfit + body; bring in the Wardrobe's saved outfit slots.
+- **Update banner**: when a new version is out, a bar at the top of the app says so, with Update now (runs
+  update.bat, which checks the download's SHA-256 and keeps your library), What's new and Later.
+- **Discord**: new releases are posted in the Discord updates channel. The app shows what the Discord is for:
+  outfits, body types and full looks other players made, ready to import.
+- **Tests**: the menu runs on Linux against a stand-in game in CI, it's built with Visual Studio on every push, the
+  install scripts run on Windows, and the app's windows are opened on a virtual screen. Not yet run in the real game.
+- Credits and licences are in NOTICE.md and the release's `licenses` folder.

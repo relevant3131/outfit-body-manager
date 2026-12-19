@@ -2,7 +2,7 @@
 ; OutfitBodyManager-<version>-Setup.exe: it puts the tool in %LOCALAPPDATA%\Programs\OutfitBodyManager (no admin
 ; rights), then runs install.bat, which installs into the game. Uninstall (Settings > Apps) runs uninstall.bat first.
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.0.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\OutfitBodyManager"

@@ -25,7 +25,7 @@ SHA-256 and installs it (with no menu of its own), then puts this menu in. Say n
 
 Rather do it yourself? Copy OutfitBodyManager.asi from this folder into your mods folder (the one with ViceHook.dll).
 
-Ran the first 1.0.0 installer? It moved other mods it found into OutfitBodyManager-backup next to the mods folder.
+Used an early test build? Its installer moved other mods it found into OutfitBodyManager-backup next to the mods folder.
 Run install.bat again: it puts them back.
 
 
@@ -56,11 +56,9 @@ An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. B
 ON PC
 -----
 The "Outfit and Body Manager" shortcut opens the app. It shows the same outfits and body types as the game, and
-updates within a second when you save something in game.
+updates within a second when you save something in game. When a new version is out, a bar at the top says so:
+press "Update now".
 
-  Community ... browse what other players published and press "Add to my library". To publish your own, select it
-                and press Publish (you sign in with Discord once; you need to be in our Discord server).
-                Report anything that doesn't belong.
   Share ....... select one, press Share, then Copy code. Paste it in Discord.
   Import ...... paste a code (OUTFIT1-, BODY1- or BOTH1-...) and press Import. It's in the game's menu straight away.
   Combine ..... on the Outfit + Body tab, put an outfit and a body type you have together.
@@ -91,7 +89,8 @@ IF SOMETHING DOESN'T WORK
 - "Couldn't read what you're wearing": you're playing someone other than Jason or Lucia. Change back, then save.
 - "It's Lucia's outfit, and you're playing Jason": outfits are per character. Switch to Lucia.
 
-Shared outfits, body types and creations from the community: https://discord.gg/kd5SGZCt8M
+Join our Discord for outfits, body types and full looks other players made (ready to import), to show off your own,
+for setup help, and for update news first: https://discord.gg/kd5SGZCt8M
 
 
 Credits: wardrobe and body shape engine by ACDevkit and contributors (MIT License); Body Shape method by Modmee, KLVS

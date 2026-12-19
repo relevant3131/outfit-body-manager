@@ -26,9 +26,8 @@ DATA_DIR = "OutfitBodyManager"          # <mods>\\OutfitBodyManager: the in-game
 APP_NAME = "Outfit & Body Manager"
 DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
 VICEHOOK_URL = "https://github.com/0x000NULL/vicehook/releases/latest"  # the in-game menu needs ViceHook
-# The community library server (server/ in this repository, once it's deployed): its https address, no slash at the end.
-# Empty: the app's Community window says it isn't set up. config.json's "community_url" overrides it on one PC.
-COMMUNITY_URL = ""
+REPO = "relevant3131/outfit-body-manager"  # where releases come from (update.cfg next to the app can name another)
+RELEASES_API = "https://api.github.com/repos/{repo}/releases/latest"
 
 OUTFITS, BODIES, BOTH = "outfits", "bodies", "both"
 KINDS = (OUTFITS, BODIES, BOTH)
@@ -351,6 +350,34 @@ def decode(code: str) -> Item:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# updates
+# ---------------------------------------------------------------------------------------------------------------------
+
+def _vtuple(v):
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)", str(v).strip())
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def update_offer(release, current):
+    """GitHub's latest release (its API's JSON) against the running version. -> {"version", "url", "notes"} when there's
+    one to install, else None. Like update.bat: any other version is offered (releases were renumbered once), but only a
+    full release that has the portable zip update.bat installs."""
+    if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
+        return None
+    tag = _vtuple(release.get("tag_name", ""))
+    have = _vtuple(current)
+    if not tag or not have or tag == have:
+        return None
+    assets = [a.get("name", "") for a in release.get("assets") or [] if isinstance(a, dict)]
+    if not any(re.match(r"^OutfitBodyManager-.*-portable\.zip$", n) for n in assets):
+        return None
+    notes = [ln.strip(" -*#") for ln in str(release.get("body") or "").splitlines() if ln.strip(" -*#")]
+    url = release.get("html_url", "")
+    return {"version": ".".join(map(str, tag)), "url": url if str(url).startswith("https://github.com/") else "",
+            "notes": notes[0][:140] if notes else ""}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # the game
 # ---------------------------------------------------------------------------------------------------------------------
 
@@ -504,6 +531,13 @@ if __name__ == "__main__":
             assert decode(" \n".join(code[i:i + 30] for i in range(0, len(code), 30))).name == it.name  # wrapped in chat
             assert lib.find_same(back).file == it.file
         assert encode(o).startswith("OUTFIT1-") and encode(b).startswith("BODY1-") and encode(bo).startswith("BOTH1-")
+        # updates: another version with the portable zip is offered; the same one, drafts and zip-less ones aren't
+        rel = {"tag_name": "v1.2.0", "html_url": "https://github.com/x/y/releases/tag/v1.2.0", "body": "## New\n- Faster menu",
+               "assets": [{"name": "OutfitBodyManager-1.2.0-portable.zip"}, {"name": "OutfitBodyManager-1.2.0-Setup.exe"}]}
+        assert update_offer(rel, "1.0.0") == {"version": "1.2.0", "url": rel["html_url"], "notes": "New"}
+        assert update_offer(rel, "1.2.0") is None and update_offer({**rel, "draft": True}, "1.0.0") is None
+        assert update_offer({**rel, "assets": []}, "1.0.0") is None and update_offer({**rel, "tag_name": "nope"}, "1.0.0") is None
+        assert update_offer(rel, "1.3.0")["version"] == "1.2.0"  # renumbered releases still reach everyone
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
         raw = json.dumps(old).encode()

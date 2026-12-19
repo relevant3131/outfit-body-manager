@@ -1,8 +1,8 @@
 """
-A smoke test of the desktop app's windows (needs a display: on Linux CI, xvfb-run). It opens the real main window on
-a test library with an outfit, a body type and an outfit + body set, shows each, opens the Community window against
-the local test server (server/test/serve.mjs), adds a published post to the library, and opens the publish dialog.
-Run: xvfb-run python app/test_window.py
+A smoke test of the desktop app's windows (needs a display: on Linux CI, xvfb-run). It opens the real main window on a
+test library with an outfit, a body type and an outfit + body set, shows each, imports a code, shows the update banner
+for a newer release (and not for the same one), and opens the share and quick start windows.
+Run: xvfb-run python app/test_window.py            (add --shots DIR to save screenshots with ImageMagick's import)
 """
 import json
 import os
@@ -26,7 +26,23 @@ def pump(app, seconds=0.5, until=None):
     return bool(until and until())
 
 
+def shot(app, folder, name):
+    if not folder:
+        return
+    pump(app, 0.6)
+    subprocess.run(["import", "-window", "root", str(Path(folder) / f"{name}.png")], check=False)
+
+
+def release(version, zip_asset=True):
+    assets = [{"name": f"OutfitBodyManager-{version}-portable.zip", "browser_download_url": "https://example.invalid/x.zip"}] if zip_asset else []
+    return {"tag_name": "v" + version, "html_url": "https://github.com/x/y/releases/tag/v" + version, "draft": False,
+            "prerelease": False, "body": "Fixes", "assets": assets}
+
+
 def main():
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    if shots:
+        Path(shots).mkdir(parents=True, exist_ok=True)
     tmp = tempfile.mkdtemp()
     os.environ["APPDATA"] = os.path.join(tmp, "roaming")
     os.environ["LOCALAPPDATA"] = os.path.join(tmp, "local")
@@ -34,67 +50,98 @@ def main():
     (game / "mods").mkdir(parents=True)
     (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
     (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
+    cfg = Path(os.environ["APPDATA"]) / "OutfitBodyManager"
+    cfg.mkdir(parents=True)
+    (cfg / "config.json").write_text(json.dumps({"game_folder": str(game), "tutorial_seen": True}))
 
-    srv = subprocess.Popen(["node", "--no-warnings", str(ROOT / "server" / "test" / "serve.mjs")], stdout=subprocess.PIPE, text=True)
-    try:
-        base = "http://127.0.0.1:" + srv.stdout.readline().split()[1]
-        cfg = Path(os.environ["APPDATA"]) / "OutfitBodyManager"
-        cfg.mkdir(parents=True)
-        (cfg / "config.json").write_text(json.dumps({"game_folder": str(game), "tutorial_seen": True, "community_url": base}))
+    from omcore import BODIES, BOTH, OUTFITS, Item, Library, encode
+    lib = Library(game / "mods" / "OutfitBodyManager" / "library")
+    lib.add(Item(kind=OUTFITS, name="Beach Day", who="lucia", outfit="12510F45,live:5FBE6413,=8806044F:2:1,wear:ABCD1234:3"))
+    lib.add(Item(kind=OUTFITS, name="Night Out", who="jason", outfit="8806044F,12510F45"))
+    lib.add(Item(kind=BODIES, name="Athletic", who="lucia",
+                 shape={"body": {"hip_width": -40, "shoulders": 25, "belly": -15}, "face": {"jaw": 10}, "size": 105}))
+    lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit="12510F45,live:5FBE6413",
+                 shape={"body": {"belly": 20, "hip_width": 30}, "size": 100}))
 
-        from community import Community
-        from omcore import BODIES, BOTH, OUTFITS, Item, Library, encode
-        from test_community import browser_for
-
-        lib = Library(game / "mods" / "OutfitBodyManager" / "library")
-        lib.add(Item(kind=OUTFITS, name="Beach Day", who="lucia", outfit="12510F45,live:5FBE6413"))
-        lib.add(Item(kind=BODIES, name="Athletic", who="lucia", shape={"body": {"hip_width": -40}, "size": 105}))
-        lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit="12510F45", shape={"body": {"belly": 20}, "size": 100}))
-        sam = Community(base)
-        sam.sign_in(open_url=browser_for(base, "20002"), timeout=10)
-        sam.publish(encode(Item(kind=BOTH, name="Night Out", who="jason", outfit="8806044F", shape={"size": 110})), "for the club")
-
-        import outfit_manager
-        app = outfit_manager.App()
-        pump(app, 0.5)
-        for k, name in ((OUTFITS, "Beach Day"), (BODIES, "Athletic"), (BOTH, "Beach Look")):
-            app.set_kind(k)
-            first = app.tree.get_children()[0]
-            app.tree.selection_set(first)
-            pump(app, 0.2)
-            assert app.cur and app.cur.name == name, (k, app.cur)
-            app.draw_bars()
-        print("  ok    the main window shows an outfit, a body type and an outfit + body set")
-
-        app.open_community()
-        win = app.community_win
-        assert pump(app, 10, until=lambda: bool(win.posts)), "the community list didn't load"
-        assert [p["name"] for p in win.posts.values()] == ["Night Out"]
-        win.tree.selection_set(next(iter(win.posts)))
-        pump(app, 0.2)
-        win.add_to_library()
-        assert pump(app, 10, until=lambda: any(i.name == "Night Out" for i in app.lib.items(BOTH))), "not added to the library"
-        print("  ok    the Community window lists a post and adds it to the library")
-
-        win.set_kind(OUTFITS)
-        assert pump(app, 10, until=lambda: not win.busy and not win.posts), "the filter didn't apply"
-        print("  ok    the Community window's filters work")
-
-        app.set_kind(OUTFITS)
-        app.tree.selection_set(app.tree.get_children()[0])
-        pump(app, 0.2)
-        app.publish()
+    import outfit_manager
+    app = outfit_manager.App(check_updates=False)
+    app.geometry("1200x860+0+0")
+    pump(app, 0.8)
+    assert app.pill.cget("text").endswith("Ready in game"), app.pill.cget("text")
+    assert app.seg.counts == {OUTFITS: 2, BODIES: 1, BOTH: 1}, app.seg.counts
+    for k, name in ((OUTFITS, "Beach Day"), (BODIES, "Athletic"), (BOTH, "Beach Look")):
+        app.set_kind(k)
+        pump(app, 0.4)
+        it = next(i for i in app.items.values() if i.name == name)
+        app.tree.selection_set(it.file)
         pump(app, 0.3)
-        dialogs = [w for w in app.winfo_children() if isinstance(w, outfit_manager.PublishDialog)]
-        assert dialogs, "no publish dialog"
-        dialogs[0].destroy()
-        print("  ok    Publish opens its dialog")
-        win.destroy()
-        app.destroy()
-        print("window: all tests passed")
-    finally:
-        srv.terminate()
-        srv.wait(5)
+        assert app.cur and app.cur.name == name, (k, app.cur)
+        assert app.pv_name.cget("text") == name
+        shot(app, shots, f"main-{k}")
+
+    # search narrows the list
+    app.set_kind(OUTFITS)
+    app.search.entry.event_generate("<FocusIn>")
+    app.search.set("night")
+    app.refresh()
+    assert [i.name for i in app.items.values()] == ["Night Out"], [i.name for i in app.items.values()]
+    app.search.set("")
+    app.refresh()
+
+    # import a code: it lands in the library and is selected
+    code = encode(Item(kind=BODIES, name="Tall", who="", shape={"size": 115}))
+    item = app.import_code(code)
+    pump(app, 0.3)
+    assert item and app.kind == BODIES and app.cur and app.cur.name == "Tall", app.cur
+    assert len(Library(lib.root).items(BODIES)) == 2
+    app.import_code(code)  # the same again: nothing added twice
+    pump(app, 0.3)
+    assert len(Library(lib.root).items(BODIES)) == 2
+    assert "already have" in app.toast.text, app.toast.text
+
+    # the update banner: not for the same version, yes for a newer one
+    app.check_update(fetch=lambda: release(outfit_manager.VERSION))
+    pump(app, 1.0)
+    assert app.banner_card is None
+    app.check_update(fetch=lambda: release("9.9.9", zip_asset=False))  # a release without the app's files is no update
+    pump(app, 1.0)
+    assert app.banner_card is None
+    app.check_update(fetch=lambda: (_ for _ in ()).throw(OSError("offline")))
+    pump(app, 1.0)
+    assert app.banner_card is None
+    app.check_update(fetch=lambda: release("9.9.9"))
+    assert pump(app, 3.0, until=lambda: app.banner_card is not None), "no update banner"
+    pump(app, 0.5)
+    assert app.update_info["version"] == "9.9.9"
+    shot(app, shots, "banner")
+    app.hide_banner()
+    assert app.banner_card is None
+
+    # share window
+    app.set_kind(OUTFITS)
+    pump(app, 0.3)
+    app.tree.selection_set(next(iter(app.items)))
+    pump(app, 0.3)
+    d = app.share()
+    pump(app, 0.4)
+    assert d.code.startswith("OUTFIT1-"), d.code[:12]
+    shot(app, shots, "share")
+    d.destroy()
+
+    # the empty state
+    app.set_kind(BOTH)
+    for it in list(Library(lib.root).items(BOTH)):
+        lib.delete(it)
+    pump(app, 1.5)
+    assert app.empty_lib.winfo_ismapped(), "no empty state"
+    shot(app, shots, "empty")
+
+    q = outfit_manager.QuickStart(app)
+    pump(app, 0.5)
+    shot(app, shots, "quickstart")
+    q.destroy()
+    app.destroy()
+    print("window test passed")
 
 
 if __name__ == "__main__":

@@ -26,10 +26,9 @@
 - Its own menu: works with an Xbox or PlayStation controller, the keyboard and the mouse. It needs ViceHook and runs
   beside your other mods: nothing has to be switched off or moved.
 
-**On PC**, the desktop app shows the same library, live:
+**On PC**, the desktop app shows the same library, live, and tells you at the top when there's a new version (one
+click updates it):
 
-- **Community library**: browse what other players published, add anything to your library in one click, and
-  publish your own (sign in with Discord; members of the Discord server only). Report what doesn't belong.
 - **Share** any outfit, body type or outfit + body as a code you paste into Discord.
 - **Import** a code. It's in the game's menu straight away, even while you play.
 - **Combine** an outfit and a body type you have into one outfit + body.
@@ -42,7 +41,7 @@ You need **[ViceHook](https://github.com/0x000NULL/vicehook)**, the script hook 
 Don't have it? The installer offers to download the official release, check it and install it for you.
 
 1. Download **`OutfitBodyManager-<version>-Setup.exe`** (or the portable zip) from [Releases](https://github.com/relevant3131/outfit-body-manager/releases/latest).
-2. Close the game and run it. It finds your mods folder (the one with `ViceHook.dll`), puts the menu there, and moves
+2. Close the game and run it. It finds your mods folder (the one with `ViceHook.dll`), puts the menu there, and
    leaves your other mods where they are. No ViceHook yet? It offers to download the official release, check its
    SHA-256 and install it for you.
 3. Start the game: R3 + d-pad Left, or F3.
@@ -53,7 +52,7 @@ mods folder that has `ViceHook.dll` in it.
 **Updating:** run **`update.bat`** (Start menu: *Update Outfit & Body Manager*). It downloads the newest release, checks
 its SHA-256, and updates the tool and the in-game menu in every install. Your outfits and body types are kept.
 
-**Ran the first 1.0.0 installer?** It moved other mods it found into an `OutfitBodyManager-backup` folder beside the
+**Used an early test build?** Its installer moved other mods it found into an `OutfitBodyManager-backup` folder beside the
 mods folder. Run install.bat again: it puts them back.
 
 ## How it fits together
@@ -61,9 +60,8 @@ mods folder. Run install.bat again: it puts them back.
 | Part | File | What it is |
 | --- | --- | --- |
 | In-game menu | `OutfitBodyManager.asi` | A ViceHook plugin ([menu/](menu/README.md)): its own menu, with the wardrobe and body shape engine built in ([menu/engine/](menu/engine/README.md)) |
-| Desktop app | `OutfitBodyManager.exe` | Share codes, import, browse ([app/](app)) |
+| Desktop app | `OutfitBodyManager.exe` | Your library, share codes, import, update banner ([app/](app)) |
 | Installer | `install.bat`, `update.bat`, `uninstall.bat`, `Setup.exe` | Finds the mods folder with ViceHook in it (or installs ViceHook) and installs the menu ([installer/](installer)) |
-| Community library | `server/` | A Cloudflare Worker with a D1 database: publish, browse, report, Discord sign-in ([server/README.md](server/README.md) has the setup) |
 
 The game and the app share one library: a JSON file per outfit, body type or outfit + body in
 `mods\OutfitBodyManager\library\` (`outfits`, `bodies`, `both`). Saving in game shows up in the app within a second, and the other way round.

@@ -1,7 +1,8 @@
 name: Release
 # Every change on main to what goes into a release is built on Windows. When VERSION names a version that isn't
 # released yet, the build is published as v<VERSION> (GitHub makes the tag); otherwise it's only built, as a check.
-# Releasing = change VERSION, add a CHANGELOG entry, push.
+# Releasing = change VERSION, add a CHANGELOG entry, push. A new release is then posted in the Discord updates channel
+# (pinging nobody) when the DISCORD_BOT_TOKEN secret is set.
 on:
   push:
     branches: [main]
@@ -17,6 +18,8 @@ jobs:
   windows:
     name: Build and publish (Windows)
     runs-on: windows-2022
+    outputs:
+      tag: ${{ steps.pub.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - name: Version
@@ -49,6 +52,7 @@ jobs:
             dist/*.exe
             dist/*.txt
       - name: Publish
+        id: pub
         if: steps.v.outputs.exists != '1'
         shell: pwsh
         env:
@@ -57,3 +61,18 @@ jobs:
           $v = "${{ steps.v.outputs.version }}"
           $files = (Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' }).FullName
           gh release create "v$v" @files --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Outfit & Body Manager $v" --notes-file docs/RELEASE_NOTES.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "tag=v$v" >> $env:GITHUB_OUTPUT
+  discord:
+    name: Post the release in Discord
+    needs: windows
+    if: needs.windows.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post in the updates channel (no pings)
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: "1583828011495456849"
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/announce_discord.py "${{ needs.windows.outputs.tag }}"
