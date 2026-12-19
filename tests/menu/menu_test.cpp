@@ -223,6 +223,10 @@ int main() {
     fputs("{\"type\":\"both\",\"format\":1,\"name\":\"Beach Look\",\"who\":\"lucia\",\"outfit\":\"12510F45\","
           "\"shape\":{\"body\":{\"belly\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n", f);
     fclose(f);
+    // 1.1.0: the Wardrobe's old Outfits slots move into My Outfits once; one already there isn't added twice
+    f = fopen((g_root + "mods/OutfitBodyManager/outfits.ini").c_str(), "wb");
+    fputs("lucia_2=12510F45,EB888E63\n", f);
+    fclose(f);
     simGetPadState() = reinterpret_cast<FARPROC>(&fakePadState);
 
     printf("== start\n");
@@ -233,6 +237,9 @@ int main() {
     obmTestBuildMenus();
     CHECK(library::count(true) == 1 && library::count(false) == 0, "one outfit, no body types");
     CHECK(library::countBoth() == 1, "one outfit + body set");
+    CHECK(fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("slots_moved=1") != std::string::npos,
+          "the old Outfits slots were looked at once (the one that's already in My Outfits not added twice)");
+    CHECK(omui::look().side == 0, "the menu is on the left by default");
 
     printf("== opening and closing\n");
     frames(2);
@@ -244,6 +251,14 @@ int main() {
     frames(6);
     CHECK(drawn("OUTFIT & BODY MANAGER") && drawn("My Outfits") && drawn("Wardrobe") && drawn("Settings"), "home is drawn: brand, My Outfits, Wardrobe, Settings");
     CHECK(g_blocked & VH_BLOCK_PAD_NAV, "while it's open the d-pad, A and B are kept from the game");
+    {
+        const int before = ui::selected();
+        g_padNow.ly = -30000;  // the left stick pushed down: walking
+        frames(12);
+        g_padNow.ly = 0;
+        frames(2);
+        CHECK(ui::selected() == before && ui::isOpen(), "the left stick walks: it doesn't move through the menu");
+    }
     key(VK_F3);
     frames(6);
     CHECK(!ui::isOpen(), "F3 closes it");
@@ -299,7 +314,7 @@ int main() {
     goTo("Delete");
     key(VK_RETURN);
     frames(2);
-    CHECK(drawn("Delete \"night out\"? This can't be undone.") && drawn("Cancel"), "Delete asks first");
+    CHECK(drawn("Delete \"night out\"?") && drawn("undone") && drawn("Cancel"), "Delete asks first (the question wraps on the slimmer panel)");
     capture("4-delete");
     key(VK_RETURN);  // Cancel is selected first
     CHECK(fileExists(lib + "beach-day.json"), "Enter right away cancels: still there");
@@ -334,6 +349,34 @@ int main() {
     CHECK(library::countBoth() == 1 && std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) {
               return s.find("Couldn't read what you're wearing") != std::string::npos;
           }), "saving outfit + body with no character says why (nothing saved)");
+    goTo("Beach Look");
+    key(VK_RIGHT);
+    frames(2);
+    goTo("Pin to Top");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(fileText(both + "beach-look.json").find("\"pinned\": true") != std::string::npos && rowOf("Unpin") >= 0,
+          "Pin to Top marks it in its file (the app reads it too) and the row turns into Unpin");
+    goTo("Duplicate");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(library::countBoth() == 2 && fileText(both + "beach-look-2.json").find("\"Beach Look (2)\"") != std::string::npos,
+          "Duplicate makes a copy under the next free name");
+    key(VK_BACK);
+    frames(2);
+    CHECK(rowOf("Beach Look") >= 0 && rowOf("Beach Look") < rowOf("Beach Look (2)"), "the pinned one is listed first");
+    capture("4b-pinned");
+    key(VK_BACK);
+    goTo("My Body Types");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(rowOf("Face & Skin") >= 0, "My Body Types has Face & Skin");
+    goTo("Face & Skin");
+    key(VK_RETURN);
+    frames(3);
+    CHECK(page().title == "Face & Skin" && rowOf("Play as Jason or Lucia") >= 0, "Face & Skin opens (no story character here: it says so)");
+    capture("4c-face-skin");
+    key(VK_BACK);
     key(VK_BACK);
 
     printf("== every page opens and draws\n");
@@ -368,16 +411,16 @@ int main() {
     key(VK_RIGHT);
     CHECK(omui::look().accent == 1, "Right changes the accent colour");
     goTo("Menu Side");
-    key(VK_LEFT);
-    CHECK(omui::look().side == 0, "the menu moves to the left");
+    key(VK_RIGHT);
+    CHECK(omui::look().side == 1, "the menu moves to the right");
     goTo("Menu Size");
     capture("5-appearance");
-    for (int i = 0; i < 40 && fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("menu_side=0") == std::string::npos; ++i) usleep(50000);
+    for (int i = 0; i < 40 && fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("menu_side=1") == std::string::npos; ++i) usleep(50000);
     const std::string ini = fileText(g_root + "mods/OutfitBodyManager/settings.ini");
-    CHECK(ini.find("accent=1") != std::string::npos && ini.find("menu_side=0") != std::string::npos && ini.find("open_pad_hold=128") != std::string::npos,
+    CHECK(ini.find("accent=1") != std::string::npos && ini.find("menu_side=1") != std::string::npos && ini.find("open_pad_hold=128") != std::string::npos,
           "settings.ini keeps them (and the pad combo: R3 + d-pad Left)");
     frames(6);
-    CHECK(g_bad == 0, "the menu on the left draws on the screen too");
+    CHECK(g_bad == 0, "the menu on the right draws on the screen too");
     key(VK_ESCAPE);
     goTo("Controls");
     key(VK_RETURN);

@@ -31,7 +31,7 @@ PLACEHOLDER_HINT = "The folder your emulator runs from (the one with the mods fo
 try:
     from version import VERSION
 except ImportError:
-    VERSION = "1.0.0"
+    VERSION = "1.1.0"
 
 # ---- look -----------------------------------------------------------------------------------------------------------
 BG = "#0b0d12"         # the window
@@ -1009,7 +1009,7 @@ class App(tk.Tk):
         self.search.bind_entry("<KeyRelease>", lambda e: self.refresh())
         foot = tk.Frame(li, bg=CARD)
         foot.pack(side="bottom", fill="x", pady=(12, 0))
-        self.more_btn = Button(foot, "Add the Wardrobe's saved outfits", self.more_action, "secondary", size="sm", icon="+")
+        self.more_btn = Button(foot, "Combine an outfit and a body type", self.more_action, "secondary", size="sm", icon="+")
         self.more_btn.pack(side="left")
         holder = tk.Frame(li, bg=CARD)
         holder.pack(fill="both", expand=True)
@@ -1044,6 +1044,9 @@ class App(tk.Tk):
         acts = tk.Frame(head, bg=CARD)  # packed first: a long name never pushes the buttons out
         acts.pack(side="right", anchor="n", padx=(12, 0))
         Button(acts, "Share", self.share, "primary").pack(side="left")
+        self.pin_btn = Button(acts, "Pin", self.toggle_pin, "secondary")
+        self.pin_btn.pack(side="left", padx=(6, 0))
+        Button(acts, "Duplicate", self.duplicate, "secondary").pack(side="left", padx=(6, 0))
         Button(acts, "Rename", self.rename, "secondary").pack(side="left", padx=(6, 0))
         Button(acts, "Delete", self.delete, "danger").pack(side="left", padx=(6, 0))
         left = tk.Frame(head, bg=CARD)
@@ -1241,17 +1244,14 @@ class App(tk.Tk):
             self.seg.select(self.kind, animate=False)
         total = sum(counts.values())
         self.lib_count.configure(text=f"{total} saved" if self.lib else "")
-        if self.lib and self.kind == OUTFITS:
-            self.more_btn.set_text("Add the Wardrobe's saved outfits")
-            self.more_btn.pack(side="left")
-        elif self.lib and self.kind == BOTH:
+        if self.lib and self.kind == BOTH:
             self.more_btn.set_text("Combine an outfit and a body type")
             self.more_btn.pack(side="left")
         else:
             self.more_btn.pack_forget()
         self.items = {i.file: i for i in items}
         for n, i in enumerate(items):
-            self.tree.insert("", "end", iid=i.file, text="   " + i.name, tags=("odd",) if n % 2 else (),
+            self.tree.insert("", "end", iid=i.file, text=("  \u2605 " if i.pinned else "   ") + i.name, tags=("odd",) if n % 2 else (),
                              values=(i.who.capitalize() if i.who else "Anyone", "in game" if i.saved_by == "game" else "app"))
         if items:
             self.empty_lib.place_forget()
@@ -1287,6 +1287,7 @@ class App(tk.Tk):
         self.empty.place_forget()
         self.detail.pack(fill="both", expand=True)
         self.pv_name.configure(text=item.name)
+        self.pin_btn.set_text("Unpin" if item.pinned else "Pin")
         for w in self.chips.winfo_children():
             w.destroy()
         who = item.who.capitalize() if item.who else "Anyone"
@@ -1377,6 +1378,26 @@ class App(tk.Tk):
         self.refresh(select_file=item.file)
         self.say(f"Renamed to \u201c{item.name}\u201d. The game shows the new name too.", "ok")
 
+    def toggle_pin(self):
+        if not self.cur or not self.need_lib():
+            return
+        try:
+            item = self.lib.set_pinned(self.cur, not self.cur.pinned)
+        except (CodeError, OSError) as e:
+            return self.say(f"Couldn't change it: {e}", "err")
+        self.refresh(select_file=item.file)
+        self.say(f"\u201c{item.name}\u201d " + ("is pinned to the top, here and in game." if item.pinned else "is back in its place."), "ok")
+
+    def duplicate(self):
+        if not self.cur or not self.need_lib():
+            return
+        try:
+            item = self.lib.duplicate(self.cur)
+        except (CodeError, OSError) as e:
+            return self.say(f"Couldn't copy it: {e}", "err")
+        self.refresh(select_file=item.file)
+        self.say(f"Made a copy: \u201c{item.name}\u201d. It's in the game's menu too.", "ok")
+
     def delete(self):
         if not self.cur or not self.need_lib():
             return
@@ -1421,8 +1442,7 @@ class App(tk.Tk):
     def more_action(self):
         if self.kind == BOTH:
             self.combine()
-        elif self.kind == OUTFITS:
-            self.import_slots()
+
 
     def combine(self):
         if not self.need_lib():
@@ -1442,23 +1462,6 @@ class App(tk.Tk):
             return self.say(f"Couldn't save it: {e}", "err")
         self.refresh(select_file=item.file)
         self.say(f"Saved \u201c{item.name}\u201d. In game it's under My Outfit + Body.", "ok")
-
-    def import_slots(self):
-        if not self.need_lib():
-            return
-        found = self.game.saved_slots()
-        added = 0
-        for label, who, outfit in found:
-            item = Item(kind=OUTFITS, name=label, who=who, outfit=outfit)
-            if not self.lib.find_same(item):
-                self.lib.add(item)
-                added += 1
-        self.set_kind(OUTFITS)
-        if not found:
-            self.say("The Wardrobe has no saved outfit slots (Wardrobe > Outfits) to bring in.", "warn")
-        else:
-            self.say(f"Added {added} of the Wardrobe's {len(found)} saved outfits" +
-                     (" (the rest were already here)." if added < len(found) else "."), "ok")
 
     def show_about(self):
         messagebox.showinfo(

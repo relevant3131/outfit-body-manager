@@ -66,3 +66,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test_installer_windows.ps1
+  test-build:
+    name: Test build (Setup.exe and portable zip, not published)
+    if: github.ref != 'refs/heads/main'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip pyinstaller==6.11.1
+      - run: choco install innosetup -y --no-progress
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build
+        shell: pwsh
+        run: ./scripts/build_release.ps1 -Version (Get-Content VERSION -TotalCount 1).Trim()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OutfitBodyManager-test-build
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/*.txt

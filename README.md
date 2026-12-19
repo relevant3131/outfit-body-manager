@@ -17,14 +17,19 @@
 **In game**, hold **R3** (press the right stick in) and press **d-pad Left**, or press **F3** on the keyboard:
 
 - **My Outfits**, **My Body Types** and **My Outfit + Body**: save what you're wearing, your body shape, or both
-  together under a name, put any of them on whenever you want, rename, replace with what you have on now, and delete.
+  together under a name, put any of them on whenever you want, rename, duplicate, pin to the top, replace with what
+  you have on now, and delete.
+- **Face & Skin** (in My Body Types): give Jason or Lucia another character's face, skin tone or both, picked from
+  every person in the game (Valentina, Vicki, anyone). Only the head and face change; hair, body and clothes stay.
+  Undo, Back to My Own Face, and Change All to This Person for the whole look.
 - **Wardrobe**: every clothing piece, hairstyle, tattoo and accessory in the game, owned or not; Wearing Now, Take Off
-  Everything, Body Layers, Character Looks, saved outfit slots and Restore Story Outfit.
+  Everything, Body Layers, Character Looks and Restore Story Outfit.
 - **Body Shape**: fat and muscle per body part, chest, hips, size, face, clothes fit and bounce.
 - **Restore Character**: Jason or Lucia back to the restore point taken this session.
 - **Settings**: the pad combo and keyboard key, the menu's accent colour, side, size and blur.
-- Its own menu: works with an Xbox or PlayStation controller, the keyboard and the mouse. It needs ViceHook and runs
-  beside your other mods: nothing has to be switched off or moved.
+- Its own menu, on the left of the screen: works with an Xbox or PlayStation controller, the keyboard and the mouse.
+  The d-pad moves through it and the left stick still walks. It needs ViceHook and runs beside your other mods:
+  nothing has to be switched off or moved.
 
 **On PC**, the desktop app shows the same library, live, and tells you at the top when there's a new version (one
 click updates it):
@@ -33,7 +38,7 @@ click updates it):
 - **Import** a code. It's in the game's menu straight away, even while you play.
 - **Combine** an outfit and a body type you have into one outfit + body.
 - See every piece of an outfit and every slider of a body type.
-- Bring in the outfits saved in the Wardrobe's own slots (Wardrobe > Outfits) with one click.
+- Pin favourites to the top and duplicate anything, here or in game.
 
 ## Install
 

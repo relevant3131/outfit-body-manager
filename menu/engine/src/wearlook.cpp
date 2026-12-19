@@ -1946,4 +1946,6 @@ void resetLook() {
 
 // The simulator: forget what was loaded (a new session).
 void testReset() { g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
+// Outfit & Body Manager (vendored change, 1.1.0): Face & Skin reads a model's head and skin pieces off a hidden ped.
+bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out) { return hiddenPieces(model, look, out); }
 }  // namespace wearlook

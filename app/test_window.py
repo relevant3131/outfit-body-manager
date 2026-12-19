@@ -79,6 +79,25 @@ def main():
         assert app.pv_name.cget("text") == name
         shot(app, shots, f"main-{k}")
 
+    # pin and duplicate
+    app.set_kind(OUTFITS)
+    pump(app, 0.3)
+    night = next(i for i in app.items.values() if i.name == "Night Out")
+    app.tree.selection_set(night.file)
+    pump(app, 0.3)
+    app.toggle_pin()
+    pump(app, 0.3)
+    assert [i.name for i in Library(lib.root).items(OUTFITS)][0] == "Night Out" and app.pin_btn.text == "Unpin"
+    app.duplicate()
+    pump(app, 0.3)
+    assert app.cur.name == "Night Out (2)" and len(Library(lib.root).items(OUTFITS)) == 3
+    shot(app, shots, "pinned")
+    lib.delete(app.cur)
+    app.tree.selection_set(night.file)
+    pump(app, 0.3)
+    app.toggle_pin()
+    pump(app, 1.2)
+
     # search narrows the list
     app.set_kind(OUTFITS)
     app.search.entry.event_generate("<FocusIn>")

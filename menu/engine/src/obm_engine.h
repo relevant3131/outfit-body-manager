@@ -507,6 +507,9 @@ void pieceOn(const Ped& p, const metaped::Worn& piece);       // a piece put on 
 void pieceOff(const Ped& p, uint32_t item);                   // a piece taken off p (one put on over the look, or the look's own)
 bool customized();                                            // the lead you are wears a look you changed
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
+// Outfit & Body Manager (1.1.0): every piece a hidden ped of `model` wears in look `look` (-1: as the game builds it), with
+// their keys; the ped is made 25 m under you, invisible, and deleted again. Worker fiber.
+bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out);
 void recordBack(int w);                                       // 0.14.0: lead w's own head and body written back into what the game keeps for them (worker fiber)
 bool recordHolds(const Ped& p);                               // 0.14.0: what the game keeps for lead p still holds a look
 bool bake(const Ped& p);                    // worker fiber: a change to the look's clothes was made: the look built again as a whole (false: it didn't hold, the look is back as it was)

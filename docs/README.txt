@@ -33,7 +33,7 @@ IN GAME
 -------
 Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change either in Settings > Controls.
 
-  Up / Down, d-pad, left stick ....... move
+  Up / Down on the d-pad ............. move (the left stick still walks while the menu is open)
   Enter, A ........................... select (wear an outfit, apply a body type, open a page)
   Backspace, Esc, B .................. back (on the first page: close)
   Left / Right ....................... change a value; on a saved outfit or body type, Right opens its options
@@ -41,11 +41,12 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
   The mouse works too: click a row to select it, click again to use it, right-click to go back.
 
   My Outfits ......... save what you're wearing (an automatic name, or Save As... with a name you type), wear any of
-                       them, and with Right: rename, replace with what you have on, delete (it asks first)
-  My Body Types ...... the same for your body shape
+                       them, and with Right: rename, duplicate, pin to top, replace with what you have on, delete
+  My Body Types ...... the same for your body shape, and Face & Skin: another character's face, skin tone or both
+                       on Jason or Lucia (picked from every person in the game; Undo, Back to My Own Face)
   My Outfit + Body ... the same for both together: what you're wearing and your body shape, put on at once
   Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Wearing Now, Take Off Everything, Body
-                       Layers, Character Looks, the saved outfit slots, Restore Story Outfit
+                       Layers, Character Looks, Restore Story Outfit
   Body Shape ......... fat and muscle per body part, chest, hips, size, face, clothes fit, bounce
   Restore Character .. Jason or Lucia back to the restore point taken this session
   Settings ........... controls, accent colour, which side, size, blur, warnings
@@ -62,8 +63,7 @@ press "Update now".
   Share ....... select one, press Share, then Copy code. Paste it in Discord.
   Import ...... paste a code (OUTFIT1-, BODY1- or BOTH1-...) and press Import. It's in the game's menu straight away.
   Combine ..... on the Outfit + Body tab, put an outfit and a body type you have together.
-  Rename, Delete: here or in game, both see it.
-  "+ Add the outfits saved in the Wardrobe's slots" brings in the Wardrobe > Outfits slots.
+  Pin, Duplicate, Rename, Delete: here or in game, both see it.
 
 
 UPDATE

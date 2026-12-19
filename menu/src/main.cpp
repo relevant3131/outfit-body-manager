@@ -13,6 +13,7 @@
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
 #include "obm_engine.h"
+#include "faces.h"
 #include "library.h"
 #include "omui.h"
 #include "omversion.h"
@@ -74,7 +75,7 @@ int buildSettings() {
             .noWrap();
         m.action("Keyboard Key", "Select, then press the key that should open the menu. Esc: none.", [] { omui::captureKey(onKeyPicked); })
             .val([] { return omui::keyName(omui::keys().key); });
-        m.info("In the Menu", "Up and Down (d-pad or left stick) move, A or Enter selects, B or Backspace goes back, "
+        m.info("In the Menu", "Up and Down on the d-pad move (the left stick still walks), A or Enter selects, B or Backspace goes back, "
                "Left and Right change a value. LB and RB jump a page. The mouse works too.");
     };
     ui::get(look).rebuild = [](ui::Menu& m) {
@@ -146,6 +147,7 @@ void uiMain() {
     i18n::load();
     models::load();
     library::init();
+    faces::init();
     buildMenus();
     WAIT(3000);  // every plugin is loaded by now
     util::log("v%s ready (game %u, ViceHook %06X): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
@@ -161,6 +163,7 @@ void uiMain() {
         pads::tick();          // the pad readers; keeping the menu's buttons from the game
         omui::tick(now, dt);   // input, the menu, notifications
         library::tick(now);
+        faces::tick(now);          // a face or skin you picked put back when the game builds the character again
         models::validateSome(40);
         game::learnRotationUnits();
         wardrobe::tick(now);

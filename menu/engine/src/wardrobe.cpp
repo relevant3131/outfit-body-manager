@@ -4593,7 +4593,8 @@ int buildMenu() {
     const int shape = bodyshape::buildMenu();  // 0.10.0: Jason's and Lucia's body, face, fit and bounce
 
     const int failsafeM = failsafe::buildMenu();  // 0.12.0: Restore Character (Failsafe), also in Model Changer
-    ui::get(id).rebuild = [clothing, body, shape, failsafeM](ui::Menu& m) {
+    (void)shape, (void)failsafeM;  // made here (their pages), linked from the home page
+    ui::get(id).rebuild = [clothing, body](ui::Menu& m) {
         // A model you became in Model Changer has no wardrobe: the same page, on its live look (0.10.0).
         const Ped me = game::me();
         if (game::exists(me) && game::basePed() != me) {  // you became another ped (Model Changer)
@@ -4646,23 +4647,14 @@ int buildMenu() {
                 return n < 0 ? std::string("-") : util::fmt("%d", n);
             })
             .markNew("0.11.0");
-        m.link("Body Shape", shape, "Reshape the character you play: fat and muscle per body part, chest, hips, "
-               "butt, size, face, clothes fit and bounce. Jason and Lucia keep their own.").exp();
-        m.link("Outfits", g_outfitsMenu, "Save what you're wearing, change back, or go back to the original outfit.");
+        // Outfit & Body Manager (vendored change, 1.1.0): Body Shape and Restore Character are on the home page, and the
+        // Wardrobe's own Outfits slots are gone (My Outfits is the one outfits list; the slots moved into it once).
         m.action("Restore Story Outfit", "Put back the mission outfit that was on before the first wardrobe change (the prison jumpsuit, for example).",
                  [] { restoreStoryOutfit(); });
-        m.link("Restore Character (Failsafe)", failsafeM, "Puts Jason or Lucia back to the restore point Outfit & Body Manager "
-               "saved this session: head, body and every piece. Works even when they're invisible.").markNew("0.12.0");
         m.toggle("Wardrobe Items Only", &g_ownedOnly, "On: list what the character owns. Off: the whole catalog. Selecting a piece adds it if needed, then puts it on or takes it off.",
                  [] {});
         m.toggle("Both Genders", &g_allGenders, "Also list the other gender's pieces (they may not fit). Each tagged "
                  "piece then shows (Men's) or (Women's).", [] { ui::refresh(); });
-        m.info("Items Owned", "Clothing and cosmetic items in the character's wardrobe.",
-               [] { return g_cOk ? util::fmt("%zu", g_c.items.size()) : std::string("-"); });
-        m.info("Note", i18n::tr("Putting a piece on or off updates the wardrobe and changes the character where they "
-               "stand, nothing respawned. A mission outfit hiding the change is dropped."));
-        m.info("Catalog", "Clothing and cosmetics the game sells, with names from its own text tables.",
-               [] { return util::fmt("%d items", kItemCount); });
     };
     ui::get(clothing).rebuild = [](ui::Menu& m) {
         reload();

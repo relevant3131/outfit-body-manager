@@ -2,6 +2,25 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.1.0 - not released yet (test build)
+
+- **Face & Skin** (My Body Types > Face & Skin): give Jason or Lucia another character's face, skin tone or both,
+  picked from every person in the game's list, by group or by name (Valentina, Vicki...). Only the head and face
+  change: hair, brows, body and clothes stay. Match Skin to My Face gives the skin of the face you picked, so the neck
+  matches. Undo steps back (30 steps), Back to My Own Face and Back to My Own Skin put theirs back, and Change All to
+  This Person puts on the whole person (face, body, clothes) only when you pick it. The face and skin go back on when
+  the game builds the character again (a cutscene, a shop, a reload). Only adults of your character's sex are listed.
+- **Walk while the menu is open**: the d-pad moves through the menu and the left stick walks; before, walking also
+  scrolled the menu.
+- **A slimmer menu, on the left**: narrower, thinner rows, shorter description and controls; it opens on the left
+  (once for everyone; Settings > Appearance still moves it).
+- **One outfits list**: the Wardrobe's own Outfits page is gone, and the outfits saved in its slots moved into My
+  Outfits (once; one already there isn't added twice). The Wardrobe page also lost its copies of Body Shape and
+  Restore Character (they're on the home page) and its info rows.
+- **Pin to Top and Duplicate**, in game and in the app: a pinned outfit, body type or outfit + body is listed first
+  in both; Duplicate makes a copy under the next free name ("Beach Day (2)").
+- The app's "Add the Wardrobe's saved outfits" button is gone (the game moves them itself).
+
 ## 1.0.0 - 2026-12-19
 
 The first release: Outfit & Body Manager's own in-game menu, a ViceHook plugin, and the desktop app.

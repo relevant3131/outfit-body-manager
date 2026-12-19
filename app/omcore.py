@@ -127,6 +127,7 @@ class Item:
     created: int = 0
     file: str = ""            # its file in the library (never changes once made)
     saved_by: str = "app"
+    pinned: bool = False      # shown at the top of its list, in game and here
 
     def payload(self):
         d = {"name": self.name, "who": self.who}
@@ -211,7 +212,7 @@ class Library:
         created = d.get("created", 0)
         item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "", outfit=d.get("outfit", "") or "",
                     shape=d.get("shape", {}) if kind != OUTFITS else {}, created=created if isinstance(created, int) else 0,
-                    file=file, saved_by=str(d.get("saved_by", ""))[:16])
+                    file=file, saved_by=str(d.get("saved_by", ""))[:16], pinned=d.get("pinned") is True)
         return validate(item)
 
     def items(self, kind):
@@ -221,7 +222,7 @@ class Library:
                 out.append(self.read(kind, p.name))
             except CodeError:
                 continue  # a file that isn't one of ours (or is half written) is left out
-        out.sort(key=lambda i: (i.name.lower(), i.file))
+        out.sort(key=lambda i: (not i.pinned, i.name.lower(), i.file))
         return out
 
     def names(self, kind):
@@ -263,6 +264,8 @@ class Library:
             d["shape"] = item.shape
         d["created"] = item.created
         d["saved_by"] = item.saved_by or "app"
+        if item.pinned:
+            d["pinned"] = True
         write_atomic(self.folder(item.kind) / item.file, json.dumps(d, indent=2) + "\n")
         return item
 
@@ -277,6 +280,23 @@ class Library:
         if name.lower() in {i.name.lower() for i in self.items(item.kind) if i.file != item.file}:
             raise CodeError(f'there\'s already one called "{name}"')
         item.name = name
+        return self.write(item)
+
+    def duplicate(self, item: Item) -> Item:
+        """A copy under the next free name: "Beach Day (2)"."""
+        copy = Item(kind=item.kind, name=item.name, who=item.who, outfit=item.outfit, shape=json.loads(json.dumps(item.shape)))
+        base, n = item.name, 2
+        taken = self.names(item.kind)
+        while True:
+            suffix = f" ({n})"
+            copy.name = base[:MAX_NAME - len(suffix)] + suffix
+            if copy.name.lower() not in taken:
+                break
+            n += 1
+        return self.write(copy)
+
+    def set_pinned(self, item: Item, on: bool) -> Item:
+        item.pinned = bool(on)
         return self.write(item)
 
     def delete(self, item: Item):
@@ -530,6 +550,14 @@ if __name__ == "__main__":
             assert back.kind == it.kind and back.name == it.name and back.signature() == it.signature(), code
             assert decode(" \n".join(code[i:i + 30] for i in range(0, len(code), 30))).name == it.name  # wrapped in chat
             assert lib.find_same(back).file == it.file
+        d2 = lib.duplicate(lib.items(OUTFITS)[0])
+        assert d2.name == "Beach Day (2)" and d2.file != o.file and len(lib.items(OUTFITS)) == 2
+        lib.set_pinned(d2, True)
+        assert [i.name for i in lib.items(OUTFITS)] == ["Beach Day (2)", "Beach Day"]  # pinned first
+        assert '"pinned": true' in (lib.folder(OUTFITS) / d2.file).read_text("utf-8")
+        lib.set_pinned(lib.items(OUTFITS)[0], False)
+        assert [i.name for i in lib.items(OUTFITS)] == ["Beach Day", "Beach Day (2)"]
+        lib.delete(lib.items(OUTFITS)[1])
         assert encode(o).startswith("OUTFIT1-") and encode(b).startswith("BODY1-") and encode(bo).startswith("BOTH1-")
         # updates: another version with the portable zip is offered; the same one, drafts and zip-less ones aren't
         rel = {"tag_name": "v1.2.0", "html_url": "https://github.com/x/y/releases/tag/v1.2.0", "body": "## New\n- Faster menu",

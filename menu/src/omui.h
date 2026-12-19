@@ -14,7 +14,7 @@ namespace omui {
 // ---- Settings (OutfitBodyManager\settings.ini) ------------------------------------------------------------------------
 struct Look {
     int accent = 0;        // index into accentNames()
-    int side = 1;          // 0 left, 1 right
+    int side = 0;          // 0 left (the default since 1.1.0), 1 right
     int scale = 100;       // % of the menu's size at 1080p
     bool blur = true;      // the game blurred behind the menu (ViceHook 0.21 and newer; else a darker panel)
     bool warnings = true;  // warnings and errors as notifications too (always in ViceHook.log)

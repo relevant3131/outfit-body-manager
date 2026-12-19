@@ -376,15 +376,16 @@ bool g_drew = false;
 void computeLayout(int itemCount) {
     Layout& l = g_l;
     l.s = g_winH / 1080.f * float(std::max(70, std::min(150, g_look.scale))) / 100.f;
-    l.w = 480.f * l.s;
-    l.headH = 118.f * l.s;
-    l.rowH = 46.f * l.s;
-    l.rows = std::max(1, std::min(itemCount, 11));
-    l.descH = 92.f * l.s;
-    l.footH = 42.f * l.s;
-    const float margin = 46.f * l.s;
+    // 1.1.0: slimmer (was 480 wide, 46 a row, a 118 header): more of the game shows beside it
+    l.w = 420.f * l.s;
+    l.headH = 86.f * l.s;
+    l.rowH = 38.f * l.s;
+    l.rows = std::max(1, std::min(itemCount, 12));
+    l.descH = 66.f * l.s;
+    l.footH = 34.f * l.s;
+    const float margin = 36.f * l.s;
     l.x = g_look.side == 0 ? margin : g_winW - margin - l.w;
-    l.y = 84.f * l.s;
+    l.y = 72.f * l.s;
     l.listY = l.y + l.headH;
     l.descY = l.listY + l.rows * l.rowH + 10.f * l.s;
     l.footY = l.descY + l.descH;
@@ -458,6 +459,7 @@ void loadSettings() {
     ini.load(util::dataDir() + L"settings.ini");
     g_look.accent = ini.geti("accent", g_look.accent);
     g_look.side = ini.geti("menu_side", g_look.side) == 0 ? 0 : 1;
+    if (ini.geti("layout", 1) < 2) g_look.side = 0;  // 1.1.0: the menu moved to the left by default (once; a later choice stays)
     g_look.scale = std::max(70, std::min(150, ini.geti("menu_scale", g_look.scale)));
     g_look.blur = ini.geti("menu_blur", g_look.blur ? 1 : 0) != 0;
     g_look.warnings = ini.geti("warnings", g_look.warnings ? 1 : 0) != 0;
@@ -472,6 +474,7 @@ void saveSettings() {
     ini.load(util::dataDir() + L"settings.ini");  // keeps what the engine keeps in it (its own keys)
     ini.seti("accent", g_look.accent);
     ini.seti("menu_side", g_look.side);
+    ini.seti("layout", 2);
     ini.seti("menu_scale", g_look.scale);
     ini.seti("menu_blur", g_look.blur ? 1 : 0);
     ini.seti("warnings", g_look.warnings ? 1 : 0);
@@ -709,11 +712,8 @@ void readPad() {
     util::Pad p{};
     g_havePad = util::padState(&p);
     if (!g_havePad) p = util::Pad{};
-    // the left stick as the d-pad (menu only)
-    if (p.ly > 22000) p.buttons |= XINPUT_GAMEPAD_DPAD_UP;
-    if (p.ly < -22000) p.buttons |= XINPUT_GAMEPAD_DPAD_DOWN;
-    if (p.lx > 22000) p.buttons |= XINPUT_GAMEPAD_DPAD_RIGHT;
-    if (p.lx < -22000) p.buttons |= XINPUT_GAMEPAD_DPAD_LEFT;
+    // The left stick stays the game's: you walk with it while the menu is open, and only the d-pad moves through the
+    // menu (1.1.0; before, walking also scrolled the menu).
     g_pad = p;
     if (g_havePad && (g_pad.buttons & ~g_padPrev.buttons)) g_usingPad = true;
 }
@@ -801,21 +801,21 @@ void drawPanel(float alpha) {
     // header: the brand in the accent, the page title, then where you are
     rrect(x, y, l.w, l.headH, 16.f * s, withAlpha(C_HEADER, alpha));
     rect(x, y + l.headH - 16.f * s, l.w, 16.f * s, withAlpha(C_HEADER, alpha));
-    rect(x + 22 * s, y + 24 * s, 28 * s, 3 * s, withAlpha(accent, alpha));
-    text(g_brand, x + 22 * s, y + 42 * s, 13.f * s, withAlpha(accent, alpha), 0, F_HEAD);
+    rect(x + 20 * s, y + 16 * s, 22 * s, 3 * s, withAlpha(accent, alpha));
+    text(g_brand, x + 20 * s, y + 30 * s, 11.5f * s, withAlpha(accent, alpha), 0, F_HEAD);
     const std::string title = m.title.empty() ? std::string("Menu") : m.title;
-    text(fit(title, l.w - 140 * s, 30.f * s, F_HEAD), x + 22 * s, y + 74 * s, 30.f * s, withAlpha(C_TEXT, alpha), 0, F_HEAD);
+    text(fit(title, l.w - 110 * s, 23.f * s, F_HEAD), x + 20 * s, y + 54 * s, 23.f * s, withAlpha(C_TEXT, alpha), 0, F_HEAD);
     std::string crumb;
     for (size_t i = 0; i + 1 < ui::g_stack.size(); ++i) {
         if (!crumb.empty()) crumb += "  /  ";
         crumb += ui::get(ui::g_stack[i].id).title;
     }
     if (!m.filter.empty()) crumb = "Search: \"" + m.filter + "\"";
-    text(fit(crumb.empty() ? std::string("Save, wear and share outfits and body types") : crumb, l.w - 44 * s, 14.f * s), x + 22 * s, y + 100 * s, 14.f * s,
-         withAlpha(C_MUTED, alpha));
+    if (!crumb.empty())
+        text(fit(crumb, l.w - 40 * s, 12.5f * s), x + 20 * s, y + 74 * s, 12.5f * s, withAlpha(C_MUTED, alpha));
     const int n = int(m.items.size());
     const std::string count = n ? util::fmt("%d / %d", fr.sel + 1, n) : std::string();
-    text(count, x + l.w - 22 * s, y + 74 * s, 14.f * s, withAlpha(C_MUTED, alpha), 2);
+    text(count, x + l.w - 20 * s, y + 54 * s, 12.5f * s, withAlpha(C_MUTED, alpha), 2);
     rect(x, y + l.headH - 1, l.w, 1, withAlpha(C_LINE, alpha));
 
     // rows
@@ -830,10 +830,10 @@ void drawPanel(float alpha) {
         const bool sel = i == fr.sel;
         const bool na = it.badge == ui::Badge::NA;
         if (sel) {
-            rrect(x + 10 * s, ry + 3 * s, l.w - 20 * s, l.rowH - 6 * s, 10.f * s, withAlpha((accent & 0xFFFFFF00u) | 0x2E, alpha));
-            rrect(x + 10 * s, ry + 11 * s, 4 * s, l.rowH - 22 * s, 2.f * s, withAlpha(accent, alpha));
+            rrect(x + 8 * s, ry + 2 * s, l.w - 16 * s, l.rowH - 4 * s, 9.f * s, withAlpha((accent & 0xFFFFFF00u) | 0x2E, alpha));
+            rrect(x + 8 * s, ry + 10 * s, 3 * s, l.rowH - 20 * s, 1.5f * s, withAlpha(accent, alpha));
         } else if (i == g_hoverRow) {
-            rrect(x + 10 * s, ry + 3 * s, l.w - 20 * s, l.rowH - 6 * s, 10.f * s, withAlpha(C_ROWHOVER, alpha));
+            rrect(x + 8 * s, ry + 2 * s, l.w - 16 * s, l.rowH - 4 * s, 9.f * s, withAlpha(C_ROWHOVER, alpha));
         }
         const uint32_t tc = na ? C_MUTED : it.type == Type::Info ? C_DIM : C_TEXT;
         // right side first: what it leaves for the label
@@ -846,29 +846,29 @@ void drawPanel(float alpha) {
             drawChevron(right, cy, s, withAlpha(sel ? C_TEXT : C_MUTED, alpha));
             right -= 18 * s;
             if (!v.empty()) {
-                const std::string vv = fit(v, 120 * s, 15.f * s);
-                text(vv, right, cy, 15.f * s, withAlpha(C_DIM, alpha), 2);
-                right -= textW(vv, 15.f * s) + 12 * s;
+                const std::string vv = fit(v, 120 * s, 13.5f * s);
+                text(vv, right, cy, 13.5f * s, withAlpha(C_DIM, alpha), 2);
+                right -= textW(vv, 13.5f * s) + 12 * s;
             }
         } else if (it.type == Type::Int || it.type == Type::Float) {
             float frac = 0.f;
             if (it.type == Type::Int && it.i && it.imax > it.imin) frac = float(*it.i - it.imin) / float(it.imax - it.imin);
             if (it.type == Type::Float && it.f && it.fmax > it.fmin) frac = (*it.f - it.fmin) / (it.fmax - it.fmin);
-            text(v, right, cy, 15.f * s, withAlpha(sel ? C_TEXT : C_DIM, alpha), 2);
+            text(v, right, cy, 13.5f * s, withAlpha(sel ? C_TEXT : C_DIM, alpha), 2);
             right -= 58 * s;
             drawSlider(right - 92 * s, cy, 92 * s, frac, s, withAlpha(accent, alpha));
             right -= 104 * s;
         } else if (it.type == Type::List) {
-            const std::string vv = fit(v, 150 * s, 15.f * s);
-            const float vw = textW(vv, 15.f * s);
+            const std::string vv = fit(v, 150 * s, 13.5f * s);
+            const float vw = textW(vv, 13.5f * s);
             if (sel) drawChevron(right, cy, s, withAlpha(accent, alpha));
-            text(vv, right - 14 * s, cy, 15.f * s, withAlpha(sel ? C_TEXT : C_DIM, alpha), 2);
+            text(vv, right - 14 * s, cy, 13.5f * s, withAlpha(sel ? C_TEXT : C_DIM, alpha), 2);
             if (sel) drawChevron(right - 26 * s - vw, cy, s, withAlpha(accent, alpha), true);
             right -= vw + 40 * s;
         } else if (!v.empty()) {
-            const std::string vv = fit(v, 150 * s, 15.f * s);
-            text(vv, right, cy, 15.f * s, withAlpha(it.type == Type::Info ? C_TEXT : C_DIM, alpha), 2);
-            right -= textW(vv, 15.f * s) + 14 * s;
+            const std::string vv = fit(v, 150 * s, 13.5f * s);
+            text(vv, right, cy, 13.5f * s, withAlpha(it.type == Type::Info ? C_TEXT : C_DIM, alpha), 2);
+            right -= textW(vv, 13.5f * s) + 14 * s;
         }
         if (it.badge != ui::Badge::None) {
             const char* b = it.badge == ui::Badge::Exp ? "EXP" : "N/A";
@@ -877,8 +877,8 @@ void drawPanel(float alpha) {
             text(b, right - bw / 2, cy, 11.f * s, withAlpha(it.badge == ui::Badge::Exp ? C_WARN : C_MUTED, alpha), 1, F_HEAD);
             right -= bw + 10 * s;
         }
-        const float lx = x + 26 * s;
-        text(fit(it.label, std::max(40 * s, right - lx), 17.5f * s), lx, cy, 17.5f * s, withAlpha(tc, alpha));
+        const float lx = x + 22 * s;
+        text(fit(it.label, std::max(40 * s, right - lx), 15.5f * s), lx, cy, 15.5f * s, withAlpha(tc, alpha));
     }
     // scroll bar
     if (n > l.rows) {
@@ -893,9 +893,9 @@ void drawPanel(float alpha) {
         const Item& it = m.items[size_t(fr.sel)];
         std::string d = it.desc;
         if (it.badge == ui::Badge::Exp) d += d.empty() ? "Experimental." : " (Experimental.)";
-        const std::vector<std::string> lines = wrap(d, l.w - 48 * s, 14.5f * s, 4);
+        const std::vector<std::string> lines = wrap(d, l.w - 52 * s, 13.f * s, 3);
         for (size_t i = 0; i < lines.size(); ++i)
-            text(lines[i], x + 24 * s, l.descY + 14 * s + float(i) * 20 * s, 14.5f * s, withAlpha(C_DIM, alpha));
+            text(lines[i], x + 20 * s, l.descY + 12 * s + float(i) * 17 * s, 13.f * s, withAlpha(C_DIM, alpha));
     }
     // footer: the controls, in the labels of what you used last
     rect(x, l.footY, l.w, 1, withAlpha(C_LINE, alpha));
@@ -905,15 +905,15 @@ void drawPanel(float alpha) {
     const bool ps = pads::connectedFamily() == 1;
     if (g_usingPad) {
         const char *a = ps ? "Cross" : "A", *b = ps ? "Circle" : "B";
-        hint = util::fmt("%s Select    %s Back", a, b);
-        if (canAdjust) hint += "    Left/Right Change";
-        else if (cur && cur->onRight) hint += "    Right " + cur->rightHint;
+        hint = util::fmt("%s Select   %s Back", a, b);
+        if (canAdjust) hint += "   Left/Right Change";
+        else if (cur && cur->onRight) hint += "   Right " + cur->rightHint;
     } else {
-        hint = "Enter Select    Backspace Back";
-        if (canAdjust) hint += "    Left/Right Change";
-        else if (cur && cur->onRight) hint += "    Right " + cur->rightHint;
+        hint = "Enter Select   Backspace Back";
+        if (canAdjust) hint += "   Left/Right Change";
+        else if (cur && cur->onRight) hint += "   Right " + cur->rightHint;
     }
-    text(fit(hint, l.w - 44 * s, 13.5f * s), x + 22 * s, l.footY + l.footH / 2, 13.5f * s, withAlpha(C_MUTED, alpha));
+    text(fit(hint, l.w - 40 * s, 12.f * s), x + 20 * s, l.footY + l.footH / 2, 12.f * s, withAlpha(C_MUTED, alpha));
 }
 
 void drawModal(float alpha) {

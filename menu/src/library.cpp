@@ -11,6 +11,7 @@
 // What is worn and the body shape are read and put on by the engine (wardrobe::serviceCurrent / serviceWear,
 // bodyshape::serviceGet / serviceSet) in engine/.
 #include "obm_engine.h"
+#include "faces.h"
 #include "library.h"
 #include "omui.h"
 
@@ -26,6 +27,7 @@ struct Entry {
     std::string data;  // the outfit list (OUTFITS, BOTH), or the shape's JSON (BODIES)
     std::string shape; // BOTH: the shape's JSON
     long long created = 0;
+    bool pinned = false; // 1.1.0: shown at the top of its list ("pinned" in the file, the app's too)
 };
 std::wstring g_dir[KINDS];
 std::vector<Entry> g_lib[KINDS];
@@ -96,6 +98,7 @@ bool readEntry(int k, const std::wstring& file, Entry* e) {
     e->name = v.s("name");
     e->who = v.s("who");
     e->created = (long long)v.n("created");
+    e->pinned = v.flag("pinned");
     if (k != BODIES) e->data = v.s("outfit");
     if (k != OUTFITS) {
         const json::Value* shape = v.get("shape");
@@ -117,6 +120,7 @@ bool rescan(int k, bool force = false) {
         if (readEntry(k, f.first, &e)) lib.push_back(std::move(e));
     }
     std::sort(lib.begin(), lib.end(), [](const Entry& a, const Entry& b) {
+        if (a.pinned != b.pinned) return a.pinned;  // pinned ones first
         const std::string x = lowerStr(a.name), y = lowerStr(b.name);
         return x != y ? x < y : a.file < b.file;
     });
@@ -174,6 +178,7 @@ bool writeEntry(int k, const Entry& e) {
         v.set("shape", std::move(shape));
     }
     v.set("created", json::Value::number(double(e.created)));
+    if (e.pinned) v.set("pinned", json::Value::boolean(true));
     v.set("saved_by", json::Value::string("game"));
     if (!writeText(g_dir[k] + util::toWide(e.file), json::write(v, true) + "\n")) return false;
     rescan(k, true);
@@ -262,6 +267,32 @@ void renameTo(int k, const std::string& file, const std::string& wanted) {
     util::toast("Renamed to \"%s\"", name.c_str());
     ui::refresh();
 }
+// 1.1.0: a copy under the next free name ("Beach Day (2)"), to change without losing the first.
+void duplicate(int k, const std::string& file) {
+    const Entry* old = byFile(k, file);
+    if (!old) return;
+    Entry e = *old;
+    const std::string base = util::utf8Len(e.name) > 44 ? util::utf8Prefix(e.name, 44) : e.name;
+    for (int n = 2;; ++n) {
+        e.name = util::fmt("%s (%d)", base.c_str(), n);
+        if (!nameTaken(k, e.name)) break;
+    }
+    e.pinned = false;
+    e.created = (long long)time(nullptr);
+    e.file = newFile(k, e.name);
+    if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
+    util::toast("Made a copy: \"%s\"", e.name.c_str());
+    ui::refresh();
+}
+void togglePin(int k, const std::string& file) {
+    const Entry* old = byFile(k, file);
+    if (!old) return;
+    Entry e = *old;
+    e.pinned = !e.pinned;
+    if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
+    util::toast(e.pinned ? "\"%s\" pinned to the top" : "\"%s\" unpinned", e.name.c_str());
+    ui::refresh();
+}
 void deleteIt(int k, const std::string& file) {
     const Entry* e = byFile(k, file);
     if (!e) return;
@@ -302,6 +333,10 @@ void listPage(ui::Menu& m, int k) {
              : b ? "Saves what the character wears now and their whole body shape together, under the next free name (Lucia Look 2)."
                  : "Saves the character's whole body shape (Body Shape's sliders) under the next free name.",
              [k] { saveNew(k, ""); });
+    if (k == BODIES)
+        m.link("Face & Skin", faces::page(), "Give your character another person's face, skin tone or both, from every "
+               "character in the game. Your hair, body and clothes stay. Undo and Back to My Own Face are there too.")
+            .val([] { return faces::summary(); });
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
              [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this outfit + body", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
@@ -316,7 +351,10 @@ void listPage(ui::Menu& m, int k) {
         m.action(e.name, desc, [k, file] {
              if (const Entry* x = byFile(k, file)) putOn(k, *x);
          })
-            .val([who = e.who] { return who.empty() ? std::string() : whoName(who); })
+            .val([who = e.who, pin = e.pinned] {
+                const std::string w = who.empty() ? std::string() : whoName(who);
+                return pin ? (w.empty() ? std::string("Pinned") : "Pinned  " + w) : w;
+            })
             .right([k, file] { openItem(k, file); }, "Options");
     }
     if (g_lib[k].empty())
@@ -345,6 +383,10 @@ void itemPage(ui::Menu& m, int k) {
              : b ? "Saves what the character wears now and their body shape under this name."
                  : "Saves the body shape now under this name.",
              [k, file] { replaceWithCurrent(k, file); });
+    m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
+                                                          : "Keeps it at the top of the list, in game and in the desktop app.",
+             [k, file] { togglePin(k, file); });
+    m.action("Duplicate", "A copy under the next free name, to change without losing this one.", [k, file] { duplicate(k, file); });
     m.action("Delete", "Deletes it from the library (the desktop app's too). You're asked first.", [k, file] {
         const Entry* x = byFile(k, file);
         omui::confirm(util::fmt("Delete \"%s\"? This can't be undone.", x ? x->name.c_str() : ""), "Delete", onDeleteYes, new Note{k, file});
@@ -352,6 +394,44 @@ void itemPage(ui::Menu& m, int k) {
     if (!e->who.empty()) m.info("Character", "Who it was saved on.", [who = e->who] { return whoName(who); });
     if (e->created) m.info("Saved", "When it was first saved.", [t = e->created] { return dateText(t); });
     m.info("File", "Its file in the library folder (mods\\OutfitBodyManager\\library).", [f = e->file] { return f; });
+}
+// 1.1.0: the Wardrobe's own Outfits page is gone (one outfits list). What its slots held (outfits.ini: jason_N, lucia_N,
+// jason_original, lucia_original) moves into My Outfits once, as "Jason Outfit Slot 2" and so on; the slots stay in the
+// file as they were. Done once (settings.ini slots_moved=1); one already in My Outfits isn't added twice.
+void moveSlots() {
+    util::Ini set;
+    set.load(util::dataDir() + L"settings.ini");
+    if (set.geti("slots_moved", 0)) return;
+    util::Ini ini;
+    int added = 0;
+    if (ini.load(util::dataDir() + L"outfits.ini")) {
+        rescan(OUTFITS, true);
+        for (const auto& kv : ini.kv) {
+            const std::string& key = kv.first;
+            std::string who;
+            if (key.rfind("jason_", 0) == 0) who = "jason";
+            else if (key.rfind("lucia_", 0) == 0) who = "lucia";
+            else continue;
+            const std::string slot = key.substr(6);
+            const bool original = slot == "original";
+            if (!original && (slot.empty() || slot.find_first_not_of("0123456789") != std::string::npos)) continue;
+            const std::string outfit = util::trim(kv.second);
+            if (outfit.empty() || outfit.size() > 8000) continue;
+            bool have = false;
+            for (const Entry& x : g_lib[OUTFITS]) have = have || (x.who == who && x.data == outfit);
+            if (have) continue;
+            Entry e;
+            e.who = who, e.data = outfit, e.created = (long long)time(nullptr);
+            const std::string base = whoName(who) + (original ? " Original Outfit" : " Outfit Slot " + slot);
+            e.name = base;
+            for (int n = 2; nameTaken(OUTFITS, e.name); ++n) e.name = util::fmt("%s (%d)", base.c_str(), n);
+            e.file = newFile(OUTFITS, e.name);
+            if (writeEntry(OUTFITS, e)) ++added;
+        }
+    }
+    set.seti("slots_moved", 1);
+    set.save(util::dataDir() + L"settings.ini", nullptr);
+    if (added) util::log("library: %d outfits from the Wardrobe's old Outfits slots moved into My Outfits", added);
 }
 }  // namespace
 
@@ -365,6 +445,7 @@ void init() {
         CreateDirectoryW(g_dir[k].c_str(), nullptr);
         rescan(k, true);
     }
+    moveSlots();
     util::log("library: %zu outfits, %zu body types and %zu outfit + body sets in %s", g_lib[OUTFITS].size(), g_lib[BODIES].size(),
               g_lib[BOTH].size(), util::toUtf8(base).c_str());
 }
