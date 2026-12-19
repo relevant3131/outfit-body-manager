@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## Unreleased
+## 1.1.0 - 2026-12-19
 
 - **Runs beside your other mods.** Nothing has to be switched off or moved: the installer no longer moves other mods
   out, and puts back any that the 1.0.0 installer moved to `OutfitBodyManager-backup`. The menu's pad and keyboard

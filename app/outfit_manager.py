@@ -29,7 +29,7 @@ PLACEHOLDER_HINT = f"The folder your emulator runs from, with the mods folder in
 try:
     from version import VERSION
 except ImportError:
-    VERSION = "1.0.0"
+    VERSION = "1.1.0"
 DISCORD_PITCH = "Find shared outfits, body types and creations from the community in our Discord."
 
 BG, HEADER, SURFACE, SURFACE2, FIELD = "#0f1115", "#0a0c10", "#161a21", "#1d222b", "#10131a"
