@@ -1,11 +1,11 @@
-// Kerosene - Wear Their Look (0.11.0): look like any character while staying Jason or Lucia.
+// Engine - Wear Their Look (0.11.0): look like any character while staying Jason or Lucia.
 //
 // Becoming another ped (game::setPlayerModel) moves control into a ped of that model, and the story only knows Jason and
 // Lucia: missions, the phone, shops, the character swap, the accessory quick menu (a bandana up and down), the cash and
 // BuckMe on screen all belong to their persistent records (#41). So the way to "be" a character and keep all of that is
 // the other way round: stay Jason or Lucia, and wear the character's look. This is what the Protagonist Swap Mod
 // (github.com/Sweet-Victory/protagonist-swap-mod, GPL-3.0; "a lead stays who they are and is dressed in another
-// character's look") does. This file is Kerosene's own code, without its hooks:
+// character's look") does. This file is the engine's own code, without its hooks:
 //  * the look: one of the character model's own looks (outfit:<model>#look=N, the Character Looks data), built for that
 //    model and put on Jason or Lucia whole (head, hair, body and clothes) by the game's own whole-look dressing
 //    (looks::wearFrom, the routines Character Looks already uses, signature-checked and under SEH);
@@ -35,17 +35,17 @@
 //    (<lead>_self) and logged. A guard then looks at a lead who has worn a look once a second while they wear none:
 //    a piece of the look back on them (a load of a save made in it, a safe house) comes off again. Every step and every
 //    piece is in ViceHook.log ("way back: ...").
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <algorithm>
 
 // 0.14.0: the look written as the outfits the game keeps for the lead (holdInRecord). Checked in game on 19 Dec (Vodka,
 // an early-chapter save): every look held after its second round, and the way back built Jason clean. On in every build;
-// /DKEROSENE_NO_LOOK_RECORD builds without it.
-#ifndef KEROSENE_NO_LOOK_RECORD
-#define KEROSENE_RECORD_ON 1
+// /DOBM_NO_LOOK_RECORD builds without it.
+#ifndef OBM_NO_LOOK_RECORD
+#define OBM_RECORD_ON 1
 #else
-#define KEROSENE_RECORD_ON 0
+#define OBM_RECORD_ON 0
 #endif
 
 namespace wearlook {
@@ -109,7 +109,7 @@ uint64_t lookKey(uint64_t model, int look) { return model ^ (uint64_t(uint32_t(l
 // For ViceHook.log: when the look last went on, and how long it stayed on the last times it came off.
 double g_landedAt[2] = {0, 0};
 std::vector<double> g_lasted[2];
-#ifdef KEROSENE_LAB
+#ifdef OBM_LAB
 // Lab builds: the lead's head / body / hair read every 0.1 s for 12 s after the look goes on (labSample).
 double g_sampleUntil[2] = {0, 0}, g_sampleNext = 0;
 std::vector<metaped::Component> g_sampleLast[2];
@@ -366,7 +366,7 @@ bool showing(int w, const Ped& p) {
 // 0.13.1: what came off when the look is found off, for ViceHook.log: the watched pieces gone (by category), and what's in
 // those categories now. Said at most once a minute per lead.
 void sayWhatWent(int w, const Ped& p) {
-#ifndef KEROSENE_LAB  // lab builds: every time
+#ifndef OBM_LAB  // lab builds: every time
     static double last[2] = {-1e9, -1e9};
     if (util::now() - last[w] < 60.0) return;
     last[w] = util::now();
@@ -492,7 +492,7 @@ const std::vector<uint32_t>& wardrobeOf(int w, bool fresh) {
     return b.wardrobe;
 }
 // A piece the way back can do something about: clothing, accessories and hair (off by item), and the head and body (a
-// fresh build). Tattoos, make-up and skin detail of the categories Kerosene has no name for come with the game's dressing
+// fresh build). Tattoos, make-up and skin detail of the categories the engine has no name for come with the game's dressing
 // and a build doesn't change them (diffBefore: "never worth a build"); counted here they sent the guard into rebuilding
 // the lead for a piece no build removes (0.11.1).
 bool countable(uint32_t cat) { return metaped::listable(cat) || metaped::bodyPart(cat); }
@@ -545,7 +545,7 @@ bool takeOffPieces(int w, const Ped& p, const std::vector<metaped::Worn>& left) 
 // body: a head or body piece differs (a fresh build's job); other: a piece of a category with no name differs (tattoos,
 // makeup, skin detail: the game's dressing brings them, a build doesn't change them, and they're never worth a build).
 // missingBody: body parts a build doesn't decide (nails, eyes, teeth, lashes, colouring) worn then and not now: put back
-// by their key like clothes. A nail job applied with Kerosene isn't in the story record, so no build ever gives it back:
+// by their key like clothes. A nail job applied with the engine isn't in the story record, so no build ever gives it back:
 // counted as "the head or body differs" it failed every Restore and sent the guard into rebuilding the lead every half
 // second, every session (#116, nathanielpj90-ctrl: 15 fps and 675 hitches). One of those on them that isn't what they
 // wore is the build's (their record's): never worth a build either, unless it's the look's own (`b`: its pieces, less
@@ -561,7 +561,7 @@ bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d, c
     std::vector<metaped::Worn> on;
     if (!piecesOn(p, &on)) return false;
     auto in = [](const std::vector<metaped::Worn>& v, uint32_t item) { return std::any_of(v.begin(), v.end(), [item](const metaped::Worn& x) { return x.item == item; }); };
-    // A piece of a category that isn't clothing, an accessory or hair (the body, and the categories Kerosene has no name
+    // A piece of a category that isn't clothing, an accessory or hair (the body, and the categories the engine has no name
     // for: tattoos, makeup, skin detail) comes with the build and the game's dressing, not one by one: in game
     // (2026-12-11) eight of them "didn't go back on" by key, 4 s of loads, and the next dressing brought them all.
     for (const metaped::Worn& x : on) {
@@ -951,7 +951,7 @@ void dropClothes(int w) {
 // wardrobe, while a look is on. The game dresses the lead in their own outfit for it, with the piece picked, and the look
 // went back on without it. Now, each time the game has dressed the lead (just before the look goes back on), what they
 // wear is compared with what the game dressed them in the last time: a piece that's new is the one picked, and becomes a
-// change to the look (as if put on in Kerosene's Wardrobe: back on with it, kept in wear_look.ini); one of yours that the
+// change to the look (as if put on in the engine's Wardrobe: back on with it, kept in wear_look.ini); one of yours that the
 // game's dressing no longer has was taken off (the wheel's "none"), and comes off the look. A piece the look itself left
 // on (a dressing that only put the head back) is never taken for one picked. Not during a mission (its outfit isn't a
 // choice), and not when many pieces changed at once (a whole outfit the game put on: a scripted one).
@@ -1028,7 +1028,7 @@ void keepLearned(int w, const State& st) {
     g_expect[w] = watch;
     g_expectHead[w] = head;
 }
-#ifdef KEROSENE_LAB
+#ifdef OBM_LAB
 // Lab builds, once per look a session (worker fiber): the look's own head / body / hair pieces, read off a hidden ped of
 // its model, against what was seen landing on the lead. A piece in the record that never showed on them is one the game
 // didn't let on (or put back before the first read).
@@ -1221,18 +1221,18 @@ bool apply(int w, const Ped& p, bool quiet) {
     const std::vector<uint64_t> old = own ? std::vector<uint64_t>{} : g_expect[w];  // another look on now (a switch)
     ids(p, &before);
     if (own) carryOver(w, p, quiet && g_watching[w]);  // 0.13.1 (#238): what was picked in the game, kept with the look
-#if KEROSENE_RECORD_ON
+#if OBM_RECORD_ON
     const OwnLook& ownRec = ownLook(w, st);  // 0.14.0: once a session per look (a hidden ped)
 #endif
     const looks::Result r = looks::wearFrom(p, st.model, st.look, &why);
     g_lastApply = util::now();
     if (r == looks::Result::Done) {
-#if KEROSENE_RECORD_ON
+#if OBM_RECORD_ON
         holdInRecord(w, p, st, ownRec, quiet ? 2 : 3);  // the game's next fill is the look, not the lead's own
 #endif
         remember(w, p, before, old);
         keepLearned(w, st);  // 0.14.0: what's known of this look from earlier landings stays watched
-#if KEROSENE_RECORD_ON
+#if OBM_RECORD_ON
         if (ownRec.read) {  // and by its own record, when it's been read: exact (what landed can hold the last look's pieces)
             g_expect[w].clear();
             for (uint32_t it : ownRec.items)
@@ -1247,7 +1247,7 @@ bool apply(int w, const Ped& p, bool quiet) {
         int changed = wardrobe::dressOverLook(p, c.add, c.off);
         if (!c.add.empty() || !c.off.empty())
             util::log("wear look: %s's changes to the look on again: %zu put on, %zu taken off, %d done", whoName(w), c.add.size(), c.off.size(), changed);
-#if KEROSENE_RECORD_ON
+#if OBM_RECORD_ON
         if (changed && g_record[w] && weatherfix::missionNow() != 1) wardrobe::keepInSave(p, w == 1 ? kJason : kLucia);  // with your changes
 #endif
         if (changed) {
@@ -1299,7 +1299,7 @@ bool apply(int w, const Ped& p, bool quiet) {
         g_watching[w] = true;
         g_applying = false;
         g_landedAt[w] = util::now();
-#ifdef KEROSENE_LAB
+#ifdef OBM_LAB
         g_sampleUntil[w] = g_landedAt[w] + 12.0;
         ids(p, &g_sampleLast[w]);
         util::log("wear look [lab]: %s: the head / body / hair read every 0.1 s for 12 s from now", whoName(w));
@@ -1307,7 +1307,7 @@ bool apply(int w, const Ped& p, bool quiet) {
         util::log("wear look: %s in %s's look %d (%zu head/body/hair pieces kept watch on, %s)%s", whoName(w), modelLabel(st.model).c_str(), st.look,
                   g_expect[w].size(), g_expectHead[w] ? util::fmt("its head %08X", uint32_t(g_expectHead[w])).c_str() : "no head of its own",
                   quiet ? ", put back" : "");
-#ifdef KEROSENE_LAB
+#ifdef OBM_LAB
         labCompare(w, st);
 #endif
         return true;
@@ -1732,7 +1732,7 @@ void backTick(double now) {
 // UI fiber, every frame (cheap: a look at the character once a second while a look is worn).
 void tick(double now) {
     load();
-#ifdef KEROSENE_LAB
+#ifdef OBM_LAB
     labSample(now);
 #endif
     if (now < g_next) return;

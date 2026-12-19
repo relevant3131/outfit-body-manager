@@ -2,13 +2,13 @@
 //
 // What it checks: the menu builds (home, My Outfits, My Body Types, the engine's Wardrobe, Body Shape and Restore
 // Character pages, Settings); every page reachable from home opens and draws without a crash or a bad coordinate,
-// though the game answers nothing; the open key (F3) and pad combo (R3 + d-pad Left) open and close it; the 1.0
-// library is brought over; an outfit is renamed and deleted through the menu (typing, the yes / no card); a save with no
+// though the game answers nothing; the open key (F3) and pad combo (R3 + d-pad Left) open and close it; a saved outfit
+// is listed; an outfit is renamed and deleted through the menu (typing, the yes / no card); a save with no
 // character says why instead of crashing; a setting is saved to settings.ini.
 // What it can't check: anything the real game does (outfits put on, body shapes held, what the menu looks like).
 //
 // Build and run: tests/menu/run.sh
-#include "kerosene.h"
+#include "obm_engine.h"
 #include "library.h"
 #include "omui.h"
 
@@ -211,10 +211,10 @@ int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
     if (g_root.back() != '/') g_root += '/';
-    // a mods folder with 1.0's library in Kerosene's folder
-    const std::string oldLib = g_root + "mods/Kerosene/addons/flock.outfit-body-manager/library/outfits/";
-    if (system(("mkdir -p '" + oldLib + "' '" + g_root + "mods/Kerosene/addons/flock.outfit-body-manager/library/bodies'").c_str())) return 2;
-    FILE* f = fopen((oldLib + "beach-day.json").c_str(), "wb");
+    // a mods folder with one outfit already saved
+    const std::string lib = g_root + "mods/OutfitBodyManager/library/outfits/";
+    if (system(("mkdir -p '" + lib + "' '" + g_root + "mods/OutfitBodyManager/library/bodies'").c_str())) return 2;
+    FILE* f = fopen((lib + "beach-day.json").c_str(), "wb");
     fputs("{\"type\":\"outfit\",\"format\":1,\"name\":\"Beach Day\",\"who\":\"lucia\",\"outfit\":\"12510F45,EB888E63\",\"created\":1766000000}\n", f);
     fclose(f);
     simGetPadState() = reinterpret_cast<FARPROC>(&fakePadState);
@@ -225,8 +225,6 @@ int main() {
     models::load();
     library::init();
     obmTestBuildMenus();
-    const std::string lib = g_root + "mods/OutfitBodyManager/library/outfits/";
-    CHECK(fileExists(lib + "beach-day.json") && fileExists(oldLib + "beach-day.json"), "1.0's library brought over (and left where it was)");
     CHECK(library::count(true) == 1 && library::count(false) == 0, "one outfit, no body types");
 
     printf("== opening and closing\n");

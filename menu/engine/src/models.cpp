@@ -1,12 +1,12 @@
-// Kerosene - vehicle and ped model lists.
+// Engine - vehicle and ped model lists.
 //
-// Lists come from Kerosene\vehicles.txt and Kerosene\peds.txt ("category|name" or "category|name|0xKEY"),
+// Lists come from the engine\vehicles.txt and the engine\peds.txt ("category|name" or "category|name|0xKEY"),
 // with a built-in copy as fallback. Each name becomes the game's 64-bit model key (util::modelKey).
 // In game, every model is checked once (IS_MODEL_A_VEHICLE / IS_MODEL_A_PED with the full key, a few per
 // frame); the menu hides models the game rejects, so the list on screen only holds models that exist in
 // your game build. Checking starts only after a known-good model passes, so a check made while the game
 // is still loading can't reject everything.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <algorithm>
 
@@ -71,7 +71,7 @@ void loadKind(Kind k, const wchar_t* file, const char* const (&fallback)[N]) {
     std::vector<std::string> lines = util::readLines(path);
     if (k == PEDS && !lines.empty()) {
         // A peds.txt from before 0.10.0 has its 94 animals under one "Animals" heading, and an update that keeps the
-        // old data folder (copying only Kerosene.asi) would hide the 310 by class and habitat. When the file has no
+        // old data folder (copying only OutfitBodyManager.asi) would hide the 310 by class and habitat. When the file has no
         // "Animals/<Class>/<Habitat>" line, its old Animals lines give way to the built-in ones.
         auto starts = [](const std::string& l, const char* p) { return util::trim(l).rfind(p, 0) == 0; };
         if (std::none_of(lines.begin(), lines.end(), [&](const std::string& l) { return starts(l, "Animals/"); })) {

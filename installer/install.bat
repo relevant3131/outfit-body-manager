@@ -4,13 +4,13 @@ rem  Outfit & Body Manager - installer
 rem
 rem  Double-click it with the game closed. It:
 rem   1. finds your emulator's mods folder: the one with ViceHook.dll in it. ViceHook is needed: it's the script hook
-rem      that loads the in-game menu into the game. If it isn't installed yet, this says where to get it and stops;
-rem   2. copies OutfitBodyManager.asi (the in-game menu) into every such mods folder. The old Kerosene add-on (OutfitManager.asi)
-rem      is moved out, and so is Kerosene if it's there (it asks first): Outfit & Body Manager doesn't use Kerosene, and
-rem      the two would change your character at the same time. Moved files go to an OutfitBodyManager-backup folder
-rem      next to the mods folder;
+rem      that loads the in-game menu into the game. If it isn't installed yet, it offers to download and install it
+rem      (get_vicehook.ps1: ViceHook's newest official release, checked against its SHA-256, installed by ViceHook's
+rem      own installer with no menu of its own);
+rem   2. copies OutfitBodyManager.asi (the in-game menu) into every such mods folder. Other mods stay where they are and
+rem      keep working: the menu runs beside them. Only this tool's own old file (OutfitManager.asi) is taken out;
 rem   3. points the desktop app at your game and puts its shortcut in the Start menu (it asks about the Desktop).
-rem  No admin rights. Nothing is downloaded. Run it again any time to repair an install.
+rem  No admin rights. Nothing is downloaded unless you say yes to ViceHook. Run it again any time to repair an install.
 rem
 rem  Options: install.bat /update     - what update.bat runs: the folders installed into before, no questions
 rem           install.bat /fromsetup  - what Setup.exe runs: no shortcut and no app start (the wizard asks about both)
@@ -39,7 +39,7 @@ echo  ==========================================================
 echo    Outfit ^& Body Manager - install
 echo  ==========================================================
 echo.
-for %%F in ("OutfitBodyManager.asi" "OutfitBodyManager.exe" "find_mods.ps1") do (
+for %%F in ("OutfitBodyManager.asi" "OutfitBodyManager.exe" "find_mods.ps1" "get_vicehook.ps1") do (
   if not exist "%%~F" (
     echo  %%~F is missing from this folder. Extract the whole zip again, then run install.bat.
     goto fail
@@ -55,7 +55,7 @@ if "%MODE%"=="update" goto find
 echo  Close the game before you go on.
 echo.
 echo  Outfit ^& Body Manager needs ViceHook, the script hook that loads the in-game menu into the game.
-echo  It doesn't need Kerosene or any other menu.
+echo  Your other mods can stay: it runs beside them.
 echo.
 
 :find
@@ -80,14 +80,28 @@ if %MISSING% GTR 0 (
 )
 
 :need_vicehook
-echo  ViceHook isn't installed, so the menu can't load yet. To install it:
-echo    1. Download the newest ViceHook: %VICEHOOK_URL%
-echo    2. Unzip it and run its install.bat. When it asks which menu you want, pick "none"
-echo       (Outfit ^& Body Manager is your menu^).
-echo    3. Run this install.bat again.
+if defined VH_TRIED goto vh_manual
+echo  ViceHook isn't installed, so the menu can't load yet. I can download the newest official ViceHook from its
+echo  GitHub page, check it, and install it for you (with no menu of its own: Outfit ^& Body Manager is your menu^).
 echo.
-choice /c YN /n /m "  Open the ViceHook download page now? [Y/N] "
-if not errorlevel 2 start "" "%VICEHOOK_URL%"
+choice /c YN /n /m "  Download and install ViceHook now? [Y/N] "
+set "VH_TRIED=1"
+if errorlevel 2 goto vh_manual
+echo.
+set "VH_INTO="
+for /f "usebackq delims=" %%A in ("%NOVH%") do if not defined VH_INTO set "VH_INTO=%%A"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%get_vicehook.ps1" -ModsFolder "%VH_INTO%"
+if errorlevel 1 goto vh_manual
+echo.
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%find_mods.ps1" -Extra "%EXTRA%" > "%FOUND%" 2>nul
+for /f "usebackq tokens=1,2 delims=|" %%A in ("%FOUND%") do if "%%~B"=="1" call :install_into "%%~A"
+if %N% GTR 0 goto app
+echo  ViceHook was installed, but no mods folder with it was found where this looks.
+
+:vh_manual
+echo.
+echo  To install ViceHook yourself: download it from %VICEHOOK_URL%, unzip it,
+echo  run its install.bat and pick "none" when it asks which menu you want. Then run this install.bat again.
 echo.
 echo  ViceHook is already installed somewhere else? Paste that mods folder (or the folder your emulator runs from)
 echo  and press Enter. Just Enter stops here.
@@ -140,19 +154,19 @@ endlocal & exit /b 0
 rem ---- %1 a mods folder with ViceHook.dll in it -------------------------------------------------------------------
 :install_into
 set "M=%~1"
-set "BK=%M%\..\OutfitBodyManager-backup"
 if %N%==0 (
   echo.
   echo  ---- Step 2 of 3: the in-game menu ----------------------------------------------------------
   echo.
 )
 copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || goto ii_cant
-rem The old menu (before the first release) was a Kerosene add-on: it does nothing now, so it goes.
-if exist "%M%\OutfitManager.asi" (
-  if not exist "%BK%" mkdir "%BK%" >nul 2>&1
-  move /y "%M%\OutfitManager.asi" "%BK%\OutfitManager.asi" >nul 2>&1 && echo  The old Kerosene add-on ^(OutfitManager.asi^) moved to the backup folder.
+rem This tool's own old menu file (before the first release): replaced by OutfitBodyManager.asi.
+if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi" >nul 2>&1 && echo  The old Outfit ^& Body Manager menu file ^(OutfitManager.asi^) was replaced.
+rem 1.0.0's installer moved other mods it found into OutfitBodyManager-backup beside the mods folder. They go back,
+rem since this menu runs beside them (one already back in the mods folder is left as it is).
+if exist "%M%\..\OutfitBodyManager-backup\*.asi" for %%B in ("%M%\..\OutfitBodyManager-backup\*.asi") do (
+  if /i not "%%~nxB"=="OutfitManager.asi" if not exist "%M%\%%~nxB" move /y "%%~fB" "%M%\%%~nxB" >nul 2>&1 && echo  %%~nxB, moved out by an earlier install, is back in the mods folder.
 )
-if exist "%M%\Kerosene.asi" call :kerosene_out
 echo  Installed into "%M%"
 set /a N+=1
 if %N%==1 set "FIRST_MODS=%M%"
@@ -160,29 +174,6 @@ powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:LOCALAPPDATA '
 exit /b 0
 :ii_cant
 echo  Couldn't write into "%M%". Is the game still running?
-exit /b 0
-
-rem ---- Kerosene in the mods folder: moved out (asked first; on an update only the build 1.0 installed) --------------
-:kerosene_out
-set "OURS="
-findstr /m /l /c:"kerosene.bodyshape.set" "%M%\Kerosene.asi" >nul 2>&1 && set "OURS=1"
-if "%MODE%"=="update" if not defined OURS (
-  echo  Kerosene.asi is in "%M%". It isn't needed, and it changes your character at the same time as this menu:
-  echo  run install.bat ^(not update.bat^) to move it out, or delete it yourself.
-  exit /b 0
-)
-if "%MODE%"=="update" goto ko_move
-echo.
-echo  Kerosene is in "%M%".
-echo  Outfit ^& Body Manager doesn't use it any more, and the two would change your character at the same time.
-choice /c YN /n /m "  Move Kerosene.asi to the backup folder? [Y/N] "
-if errorlevel 2 (
-  echo  Kerosene stays. While it's there the menu leaves your body shape and looks to Kerosene.
-  exit /b 0
-)
-:ko_move
-if not exist "%BK%" mkdir "%BK%" >nul 2>&1
-move /y "%M%\Kerosene.asi" "%BK%\Kerosene.asi" >nul 2>&1 && echo  Kerosene.asi moved to the backup folder ^(its settings folder, mods\Kerosene, stays^).
 exit /b 0
 
 :fail_clean

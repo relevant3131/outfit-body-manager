@@ -8,8 +8,8 @@
     dist\OutfitBodyManager-<v>-SHA256SUMS.txt       both files' SHA-256 (update.bat checks against it)
 
   Steps: OutfitBodyManager.asi (the in-game menu, menu\build.bat's way); the app (PyInstaller); the scripts, docs and
-  licences. Nothing is downloaded: no Kerosene, and ViceHook is the player's own install (the wizard says where to get
-  it). Run it from a "x64 Native Tools" prompt, or after ilammy/msvc-dev-cmd (cl.exe, lib.exe and rc.exe on PATH).
+  licences. Nothing is downloaded here; install.bat offers to download ViceHook on the player's PC
+  (get_vicehook.ps1). Run it from a "x64 Native Tools" prompt, or after ilammy/msvc-dev-cmd (cl.exe, lib.exe and rc.exe on PATH).
 #>
 param([string]$Version = "")
 $ErrorActionPreference = "Stop"
@@ -56,16 +56,15 @@ Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--wind
              "--specpath", "$Work\pyi", "--distpath", $Stage, "app\outfit_manager.py")
 
 Step "Scripts, docs and licences"
-foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "find_mods.ps1", "BEFORE-YOU-INSTALL.txt")) { Copy-Item "installer\$f" $Stage }
+foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "find_mods.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt")) { Copy-Item "installer\$f" $Stage }
 $Version | Set-Content -Encoding ascii "$Stage\version.txt"
 Copy-Item docs\README.txt "$Stage\README.txt"
 Copy-Item CHANGELOG.md "$Stage\CHANGELOG.md"
 Copy-Item LICENSE "$Stage\licenses\OutfitBodyManager-LICENSE.txt"
 Copy-Item NOTICE.md "$Stage\licenses\NOTICE.md"
-Copy-Item menu\engine\LICENSE "$Stage\licenses\Kerosene-LICENSE.txt"
-Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Kerosene-THIRD-PARTY.txt"
+Copy-Item menu\engine\LICENSE "$Stage\licenses\Engine-LICENSE.txt"
+Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Engine-THIRD-PARTY.txt"
 Copy-Item menu\sdk\vicehook\LICENSE "$Stage\licenses\ViceHook-LICENSE.txt"
-Copy-Item menu\sdk\vicehook\NOTICE.md "$Stage\licenses\ViceHook-NOTICE.md"
 Copy-Item menu\sdk\vicehook\LICENSE-nativedb "$Stage\licenses\NativeDB-LICENSE.txt"
 
 Step "Packages"

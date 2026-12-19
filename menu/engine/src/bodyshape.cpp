@@ -1,8 +1,8 @@
-// Kerosene - Body Shape (0.10.0, Wardrobe > Body Shape): Jason's and Lucia's body sliders, body size, face shape,
+// Engine - Body Shape (0.10.0, Wardrobe > Body Shape): Jason's and Lucia's body sliders, body size, face shape,
 // clothes fit and bounce.
 //
 // Credits. How all of this is done comes from the Modmee Character Editor by Modmee
-// (github.com/Modmee/modmee-character-editor, GPL-3.0-or-later), used with its author's permission; Kerosene's code here
+// (github.com/Modmee/modmee-character-editor, GPL-3.0-or-later), used with its author's permission; the engine's code here
 // is its own, written from that method. Modmee is built on the research and data of KLVS and Z-ROX (GPL-3.0-or-later),
 // whose notice asks every work made from it to credit "KLVS and Z-ROX": the body-control store chain, the setter and
 // the bone look-up are theirs. The game's own names of its body controls come from SixNG by holdmysocks, the library
@@ -23,7 +23,7 @@
 //   are held every frame. Never below the character's own size (Lucia 0.942).
 //   Pose hook. The game poses a skeleton from an animation frame in one routine (0x04DA5740, three register
 //   arguments, no stack arguments). Its first 19 bytes (eight pushes and a sub rsp) are replaced by a jump to a small
-//   stub that runs them, the rest of the routine, then calls Kerosene with the skeleton. The stub lives in its own page
+//   stub that runs them, the rest of the routine, then calls the engine with the skeleton. The stub lives in its own page
 //   that is never freed, so a game thread can never fall into freed memory; an Insert reload or Unload only clears the
 //   callback (and waits until no thread is inside it). The code is written while every other thread is suspended and
 //   none is inside those bytes. In the callback, bone offsets go on top of the game's own pose, and the skeleton's
@@ -45,8 +45,8 @@
 //     changed is left alone, and only what needs it is switched off;
 //   - every read and write of game memory and every game call is under SEH; a fault switches that part off for the
 //     session and says so;
-//   - nothing is written while every slider is at its start; Unload Kerosene puts the character's own body back.
-#include "kerosene.h"
+//   - nothing is written while every slider is at its start; Unload the engine puts the character's own body back.
+#include "obm_engine.h"
 
 #include <atomic>
 #include <cstring>
@@ -236,7 +236,7 @@ const BounceCtl kBounce[] = {
 const char* const kBounceBone[2][2] = {{"sec_l_full_breast", "sec_r_full_breast"}, {"bm_l_butt", "bm_r_butt"}};
 
 // ============================================================================================
-//  Each character's choices (Kerosene\bodyshape.ini)
+//  Each character's choices (the engine\bodyshape.ini)
 // ============================================================================================
 enum Who { JASON = 0, LUCIA = 1 };
 constexpr uint32_t kJasonHash = 0x072B3FF4u, kLuciaHash = 0xD058819Fu;
@@ -378,6 +378,19 @@ bool sigOk(const Sig& s) {
     uint8_t now[24] = {};
     return g_base && peek(g_base + s.rva, now, s.n) && memcmp(now, s.b, s.n) == 0;
 }
+// Another mod already hooked the routine the same way (jmp [rip+0] to its stub, the rest nops): its jump is position
+// independent, so our trampoline can run it in place of the routine's first bytes. Our stub then goes in front of
+// theirs and both mods' callbacks run, so neither has to be switched off.
+bool foreignJump(const Sig& s) {
+    uint8_t now[24] = {};
+    if (!g_base || s.n < 14 || !peek(g_base + s.rva, now, s.n)) return false;
+    if (now[0] != 0xFF || now[1] != 0x25 || now[2] || now[3] || now[4] || now[5]) return false;
+    for (size_t i = 14; i < s.n; ++i)
+        if (now[i] != 0x90) return false;
+    uint64_t to = 0;
+    memcpy(&to, now + 6, 8);
+    return to >= 0x10000 && readable(to, 16);
+}
 bool writeFloat(uintptr_t a, float v) {
     if (!readable(a, 4)) return false;
     __try {
@@ -397,7 +410,7 @@ bool check() {
         g_why = "the game image can't be read";
         return false;
     }
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) {
+    if (stamp != OBM_GAME_BUILD || size != kImageSize) {
         g_why = "needs game build 1.0.2.1";
         return false;
     }
@@ -514,9 +527,9 @@ float sizeNow(uintptr_t ped) {
 // ============================================================================================
 //  The pose hook
 // ============================================================================================
-constexpr uint64_t kPoseMagic = 0x3145534F504F524Bull;     // "KROPOSE1"
-constexpr uint64_t kCopyMagic = 0x3259504F434F524Bull;     // "KROCOPY2"
-constexpr uint64_t kPoseJobMagic = 0x33424F4A504F524Bull;  // "KROPJOB3"
+constexpr uint64_t kPoseMagic = 0x3145534F504D424Full;     // "OBMPOSE1"
+constexpr uint64_t kCopyMagic = 0x3259504F434D424Full;     // "OBMCOPY2"
+constexpr uint64_t kPoseJobMagic = 0x33424F4A504D424Full;  // "OBMPJOB3"
 struct Hook {
     uint64_t magic;
     uint64_t target;
@@ -532,9 +545,9 @@ struct Hook {
 };
 struct HookSite { const char* what; const char* env; uint64_t magic; const Sig* sig; Hook* h; };
 HookSite g_sites[3] = {
-    {"pose", "KEROSENE_POSE_HOOK", kPoseMagic, &kPoseRoutine, nullptr},
-    {"copy job", "KEROSENE_COPY_HOOK", kCopyMagic, &kCopyRoutine, nullptr},
-    {"pose job", "KEROSENE_POSEJOB_HOOK", kPoseJobMagic, &kPoseJobRoutine, nullptr},
+    {"pose", "OBM_POSE_HOOK", kPoseMagic, &kPoseRoutine, nullptr},
+    {"copy job", "OBM_COPY_HOOK", kCopyMagic, &kCopyRoutine, nullptr},
+    {"pose job", "OBM_POSEJOB_HOOK", kPoseJobMagic, &kPoseJobRoutine, nullptr},
 };
 enum { H_POSE, H_COPY, H_POSEJOB };
 
@@ -620,7 +633,7 @@ int patchCode(uintptr_t target, const uint8_t* bytes, size_t n, size_t guard) {
     }
     return result == 1 ? count : result;
 }
-// A stub put in place by an earlier Kerosene in this game (before an Insert reload): found by its address, kept in
+// A stub put in place by an earlier copy of the engine in this game (before an Insert reload): found by its address, kept in
 // the process environment.
 Hook* findHook(const HookSite& s) {
     char v[40] = {};
@@ -650,7 +663,10 @@ std::string installHook(int which) {
         if (peek(target, now, s.sig->n) && memcmp(now, want, s.sig->n) == 0) return "";
         return std::string("the game's ") + s.what + " routine was changed by something else";
     }
-    if (!sigOk(*s.sig)) return std::string("the game's ") + s.what + " routine isn't what 1.0.2.1 has (another mod may hook it)";
+    if (!sigOk(*s.sig)) {
+        if (!foreignJump(*s.sig)) return std::string("the game's ") + s.what + " routine isn't what 1.0.2.1 has (another mod may hook it)";
+        util::log("bodyshape: %s routine: another mod's hook is already there; ours goes in front of it", s.what);
+    }
     if (!s.h) {
         auto* h = static_cast<Hook*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
         if (!h) return "no memory for the stub";
@@ -2022,7 +2038,7 @@ int buildMenu() {
     return g_root;
 }
 
-// Reset Kerosene (0.12.0, #101): both characters' body, size, face, fit and bounce back to their own, saved at once.
+// Reset the engine (0.12.0, #101): both characters' body, size, face, fit and bounce back to their own, saved at once.
 void resetAll() {
     for (Shape& s : g_s) {
         const auto base = s.base;
@@ -2036,7 +2052,7 @@ void resetAll() {
 }
 
 
-// ---- Services for addons (0.14.1): kerosene.bodyshape.get and kerosene.bodyshape.set (addons.cpp) --------------------
+// ---- Services for addons (0.14.1): obm.bodyshape.get and obm.bodyshape.set (addons.cpp) --------------------
 // A character's whole shape as JSON: what the Body Shape pages set (body, size, face, fit, bounce, standing), never the
 // character's own values (base.*, own_size). Setting one replaces the whole shape, as a preset does; what's left out is
 // the default. who: "jason", "lucia", or "" for the character played. UI fiber.

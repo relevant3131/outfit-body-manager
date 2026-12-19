@@ -1,8 +1,8 @@
-// Kerosene - the ped you become: fighting like your story character (0.11.0).
+// Engine - the ped you become: fighting like your story character (0.11.0).
 //
 // Reported: as another character (Model Changer, Play as Nearest NPC, Copy Nearest NPC, Saved NPCs) you can't fight.
 // The Model Changer makes a new ped of the model and moves control into it (CHANGE_PLAYER_PED, game.cpp); nothing of
-// what makes Jason or Lucia a fighter goes with control. What the game keeps per ped, and Kerosene now carries over
+// what makes Jason or Lucia a fighter goes with control. What the game keeps per ped, and the engine now carries over
 // from the ped you were (read before control moves, so the game can't have changed it yet):
 //  * its brawling style: the punches, kicks and grapples the ped knows. The game reads it from the model's record when
 //    it builds a ped (word +0x25c; the protagonists' own, an ambient model's "bs_ai" 0x802C604D, DurtyFree's peds.json),
@@ -27,7 +27,7 @@
 // you were (`as player: flags differ`), so a report from the game says what else to carry over.
 // Copy Flags (EXP, off): also copies those config flags and combat attributes. Off by default: their numbers aren't
 // documented for this game, and some are the game's own state for that ped.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <map>
 

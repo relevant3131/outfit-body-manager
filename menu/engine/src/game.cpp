@@ -1,4 +1,4 @@
-// Kerosene - the game layer. Everything that touches natives in a non-obvious way lives here.
+// Engine - the game layer. Everything that touches natives in a non-obvious way lives here.
 //
 // Facts this file relies on (sources in README "Research notes"):
 //  * Entities are 16-byte script references (two cells); "all zero" means none.
@@ -8,7 +8,7 @@
 //    by comparing the gameplay camera's rotation with the direction from the camera to the player.
 //  * Every native call is guarded by ViceHook (a fault is caught and returns zeros), so probing a native
 //    whose layout is unknown cannot crash the game, but results are always validated before use.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <memory>
 
@@ -119,7 +119,7 @@ void releaseModel(uint64_t k) {
 // instead of a new one: that ped is borrowed, so it's never deleted, and goes back to the world as it was when control
 // moves on (releaseBorrowed). state.ini also names the game process it was written in (util::gameSessionId), so a
 // reference from an earlier run of the game, which could name a different ped now, is never taken for yours.
-// Getting back, whatever happened in between (0.11.0): Kerosene used to forget where you came from as soon as the game
+// Getting back, whatever happened in between (0.11.0): the engine used to forget where you came from as soon as the game
 // process ended, so a save made as a model, a restart, a reloaded save or a hot reload after the game dropped Jason or
 // Lucia left you in the model with "You're already your own character" or "Couldn't switch back". Now:
 //  * state.ini keeps the story character you left (`away`, `original_char`) across game runs; only the ped reference
@@ -134,9 +134,9 @@ constexpr uint32_t kJason = 0x072B3FF4u, kLucia = 0xD058819Fu;  // joaat("player
 static Ped g_original;
 static uint32_t g_originalChar = 0;  // its persistent-character hash, to get it back if the game drops it
 static bool g_borrowedNpc = false;   // you control an NPC that was already in the world (Play as Nearest NPC)
-static bool g_away = false;          // Kerosene moved you off your story character and you aren't back yet (any game run)
+static bool g_away = false;          // The engine moved you off your story character and you aren't back yet (any game run)
 static std::vector<std::pair<uint32_t, uint64_t>> g_storyModels;  // models seen on Jason and Lucia while you were them
-static std::vector<uint64_t> g_becameModels;  // models Kerosene put you in (latest last): never learned as a lead's body
+static std::vector<uint64_t> g_becameModels;  // models the engine put you in (latest last): never learned as a lead's body
 static int g_swappedFrom = -1;       // the lead Match Body swapped you away from (1 Jason, 0 Lucia), -1 none (0.12.0, state.ini)
 
 static std::string storyModelKey(uint32_t hash) { return util::fmt("story_model.%08X", hash); }
@@ -186,7 +186,7 @@ static int leadOf(const Ped& p) {
     return c == kJason ? 1 : c == kLucia ? 0 : -1;
 }
 // The leads' own bodies, known for sure (player_story000_00 / _01, in game): never taken for a model you became. Spawning
-// "Lucia (Player Model)" with Change Model put Lucia's own body on the became list, and from then on Kerosene never
+// "Lucia (Player Model)" with Change Model put Lucia's own body on the became list, and from then on the engine never
 // learned it as hers (logged every 2 s) and took her own body for "not theirs" (0.13.1).
 constexpr uint64_t kLuciaBody = 0x6B13B6B43F959856ull, kJasonBody = 0xFBF1DAE41545B75Dull;
 static bool ownBody(uint32_t hash, uint64_t model) {
@@ -208,7 +208,7 @@ static void noteStoryModel(uint32_t hash, uint64_t model) {
     int n = 0;
     for (const auto& m : g_storyModels) n += m.first == hash;
     if (n >= 6) return;  // a lead has very few bodies; more is something else
-    if (becameModel(model) && !ownBody(hash, model)) {  // a body Kerosene gave you, kept by the game for the lead (a save made as a model)
+    if (becameModel(model) && !ownBody(hash, model)) {  // a body the engine gave you, kept by the game for the lead (a save made as a model)
         static std::vector<std::pair<uint32_t, uint64_t>> said;  // once per body: this is asked every 2 s
         if (std::find(said.begin(), said.end(), std::make_pair(hash, model)) == said.end()) {
             said.emplace_back(hash, model);
@@ -234,7 +234,7 @@ static int storyModelMatch(uint32_t hash, uint64_t model) {
     // game, so it can only confirm a match, never declare a mismatch on its own.
     const uint64_t rec = vh::invoke<uint64_t>(0x39FE8C2E5FF208F9ull, hash);
     if (rec && (rec == model || (rec >> 32 == 0 && uint32_t(rec) == uint32_t(model)))) return 1;
-    if (any || becameModel(model)) return 0;  // a body Kerosene gave you is never the lead's own
+    if (any || becameModel(model)) return 0;  // a body the engine gave you is never the lead's own
     return -1;
 }
 static void loadOriginal() {
@@ -283,7 +283,7 @@ static void clearOriginal() {
 }
 
 // Where you are against your story character, for state from this run or an earlier one: 0 back in it (or never left),
-// 1 away from it (a model, an NPC, or a lead the game now builds in another body), 2 can't tell (you're a lead, Kerosene
+// 1 away from it (a model, an NPC, or a lead the game now builds in another body), 2 can't tell (you're a lead, the engine
 // moved you once, and no body is known for that lead yet: only Restore, when asked, rebuilds it), 3 not now (a loading
 // screen, a switch, the story records not up yet: never taken for "back", so a restart can't forget you're away).
 // Cached for 0.5 s.
@@ -338,7 +338,7 @@ static void hide(const Ped& p, bool h) {
 static void show(const Entity& e) {
     if (e.valid()) ENTITY::SET_ENTITY_VISIBLE(e, TRUE);
 }
-// `fresh`: the first flag of CHANGE_PLAYER_PED. TRUE for a ped Kerosene made (or your story character after one); FALSE
+// `fresh`: the first flag of CHANGE_PLAYER_PED. TRUE for a ped the engine made (or your story character after one); FALSE
 // moving into or out of an NPC that was already in the world, so it keeps its own outfit and equipment (woxa99, #20).
 static bool takeControl(const Ped& p, BOOL fresh = TRUE) {
     vh::invoke<uint64_t>(kChangePlayerPed, player(), p, fresh, FALSE, FALSE);
@@ -374,7 +374,7 @@ static void releaseBorrowed(const Ped& p) {
     if (st.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, TRUE); }
     if (st.invisible) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
     if (st.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
-    if (!spawnedByKerosene(p)) {  // a ped you spawned stays a mission entity, so it doesn't vanish
+    if (!spawnedByUs(p)) {  // a ped you spawned stays a mission entity, so it doesn't vanish
         Entity ref = p;
         ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&ref));
     }
@@ -646,7 +646,7 @@ const char* npcSwitchBlocked() {
 // The character swap (0.11.0, Wear Their Look's Match Body): control moves from Jason to Lucia or back through the same
 // switch core the game's own swap ends in (CPlayerSwitchMgr::ChangePlayerToPed; VISE's notes on 1.0.2.1 list three ways
 // into it: this native, _CHANGE_PLAYER_PERSCHAR_ASYNC and the game's async persistent-character change), with the
-// arguments VISE's protagonist switcher uses (0, ped, false, false, false). Kerosene's model changer moved control into
+// arguments VISE's protagonist switcher uses (0, ped, false, false, false). The engine's model changer moved control into
 // Lucia this way in game (2026-12-02). Only between the two leads, never into a model: the story keeps both, and the one
 // you leave becomes your partner again. No switch scene plays: it's a body swap where you stand.
 // What it doesn't ask: the unnamed native scripthook-vi calls _IS_OTHER_PROTAGONIST_AVAILABLE. Its name is a guess, and
@@ -737,7 +737,7 @@ bool switchLead(bool toJason, std::string* why) {
 }
 
 // 0.13.1 (#177): whose own body `key` is: 1 Jason's, 0 Lucia's, -1 neither. Their known bodies (and what the game keeps
-// for them), or the body the game has each lead in now when that isn't a model Kerosene put anyone in. Picking one in the
+// for them), or the body the game has each lead in now when that isn't a model the engine put anyone in. Picking one in the
 // Model Changer used to make a copy of it, which the game still took for the lead you were: "Become Jason" as Lucia left
 // you Lucia to the game, the story and the menu, with no way to Jason but Swap Character.
 int leadOfModel(uint64_t key) {
@@ -755,7 +755,7 @@ int leadOfModel(uint64_t key) {
     return -1;
 }
 
-// The swap Kerosene made by itself (0.12.0). Before this build nothing remembered it: Match Body swapped Jason to Lucia
+// The swap the engine made by itself (0.12.0). Before this build nothing remembered it: Match Body swapped Jason to Lucia
 // for a woman's look, Revert took the look off but left you Lucia, Restore Original Character said "You're already your
 // own character" (Lucia is one), and a save made then loaded you as Lucia with no button that swapped back.
 int swappedFrom() {
@@ -811,9 +811,9 @@ const char* npcRefused(const Ped& p) {
     if (pc.valid() && PERSCHAR::VI_GET_PERSCHAR_CHARACTER_HASH(pc)) return "Story characters can't be taken over";
     if (PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) return "That ped is in a vehicle";
     // Only the street's own population (types 1-5, GTA V's random kinds: permanent, parked, patrol, scenario, ambient) or
-    // what Kerosene spawned. The rest belongs to a scene the game runs: taking the prison prologue's inmates (type 8) crashed
+    // what the engine spawned. The rest belongs to a scene the game runs: taking the prison prologue's inmates (type 8) crashed
     // the game seconds later, twice (2026-12-09); 7 is GTA V's mission cast. Copy Nearest NPC becomes a copy of them instead.
-    if (!spawnedByKerosene(p)) {
+    if (!spawnedByUs(p)) {
         const uint32_t pop = ENTITY::GET_ENTITY_POPULATION_TYPE(p);
         if (pop < 1 || pop > 5) {
             util::log("play as npc: %llX:%llX refused, population type %u", (unsigned long long)p.a, (unsigned long long)p.b, pop);
@@ -944,7 +944,7 @@ static bool settled(int maxMs) {  // waits for a loading screen or a switch to e
     for (int t = 0; t < maxMs && (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()); t += 100) WAIT(100);
     return !CAM::IS_SCREEN_FADED_OUT() && !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS();
 }
-// The characters to try, best first: the one Kerosene moved you off, the one the game says the player is, the lead you
+// The characters to try, best first: the one the engine moved you off, the one the game says the player is, the lead you
 // were last, then Jason and Lucia.
 static std::vector<uint32_t> storyCandidates(const Ped& cur) {
     std::vector<uint32_t> out;
@@ -994,7 +994,7 @@ static Ped bringStoryPed(uint32_t hash) {
     util::log("restore: the game won't bring 0x%08X into the world", hash);
     return Ped{};
 }
-static void wake(const Ped& p) {  // a story ped Kerosene (or an earlier run of it) kept hidden, frozen and invincible
+static void wake(const Ped& p) {  // a story ped the engine (or an earlier run of it) kept hidden, frozen and invincible
     ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
     ENTITY::SET_ENTITY_COLLISION(p, TRUE, TRUE, FALSE);
     ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE);
@@ -1016,7 +1016,7 @@ static void leaveForHome(const Ped& cur, bool borrowed, const Ped& home) {
 }
 // You're in story character `hash`'s ped now. If the game builds it in another body (a save made while you were a model),
 // it's built again from its persistent record, which is what the story uses.
-// `unsure`: no body is known for them yet and Kerosene had moved you off them: rebuilt too (harmless when it is theirs:
+// `unsure`: no body is known for them yet and the engine had moved you off them: rebuilt too (harmless when it is theirs:
 // the Wardrobe rebuilds Jason and Lucia the same way).
 static void fixBody(uint32_t hash, bool unsure = false) {
     if (!hash) return;
@@ -1161,8 +1161,8 @@ bool transformed() {
 bool restorable() {
     loadOriginal();
     if (transformed() || awayCheck() == 2) return true;
-    // Nothing remembered (state.ini deleted, or from an older build), and you aren't Jason or Lucia in a body Kerosene
-    // knows as theirs: still worth a try, but only on what's known, never on a guess. The ped is in a model Kerosene put
+    // Nothing remembered (state.ini deleted, or from an older build), and you aren't Jason or Lucia in a body the engine
+    // knows as theirs: still worth a try, but only on what's known, never on a guess. The ped is in a model the engine put
     // you in, or the leads' own bodies are known and this isn't one of them. (Without either, "not a lead" can be a
     // story ped the records don't name, and moving control off it would be the wrong thing.)
     const Ped m = me();
@@ -1196,13 +1196,13 @@ void transformTick(double now) {
         }
     }
     if (!g_away) {
-        if (now >= nextLearn) {  // learn the leads' bodies while you're one of them, untouched by Kerosene
+        if (now >= nextLearn) {  // learn the leads' bodies while you're one of them, untouched by the engine
             nextLearn = now + 2.0;
             if (exists(p) && !CAM::IS_SCREEN_FADED_OUT() && !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) {
                 const int l = leadOf(p);
                 if (l >= 0) noteStoryModel(l ? kJason : kLucia, modelOf(p));
                 // Back in that lead some other way (the story's switch, a reloaded save): nothing left to undo. Never while
-                // a job runs: Kerosene's own swaps run in jobs, and one that swaps back notes it itself when it's done
+                // a job runs: the engine's own swaps run in jobs, and one that swaps back notes it itself when it's done
                 // (read here halfway, it would be forgotten and the swap back then taken for a new swap away).
                 if (l >= 0 && l == g_swappedFrom && !jobs::busy()) {
                     util::log("lead swap: you're %s again: nothing to switch back", l ? "Jason" : "Lucia");
@@ -1279,7 +1279,7 @@ bool deleteEntity(Entity& e) {
 }
 
 // ---- creation ---------------------------------------------------------------------------------------
-// What Kerosene made, so World's Clear Area can tell it from the game's own mission entities (Kerosene makes its
+// What the engine made, so World's Clear Area can tell it from the game's own mission entities (the engine makes its
 // spawns mission entities too, so they don't despawn). Pruned of what no longer exists as it grows.
 static std::vector<Entity> g_ours;
 static void remember(const Entity& e) {
@@ -1287,17 +1287,17 @@ static void remember(const Entity& e) {
         g_ours.erase(std::remove_if(g_ours.begin(), g_ours.end(), [](const Entity& o) { return !exists(o); }), g_ours.end());
     if (g_ours.size() < 512) g_ours.push_back(e);
 }
-bool spawnedByKerosene(const Entity& e) {
+bool spawnedByUs(const Entity& e) {
     for (const Entity& o : g_ours)
         if (o == e) return true;
     return false;
 }
-// The street's own population (GTA V's random kinds 1-5: permanent, parked, patrol, scenario, ambient) or what Kerosene
+// The street's own population (GTA V's random kinds 1-5: permanent, parked, patrol, scenario, ambient) or what the engine
 // spawned: not a story mission's cast (7) or a scene the game runs (the prison prologue's inmates are 8; taking one over
 // crashed the game, see playAsNpc). IS_ENTITY_A_MISSION_ENTITY can't tell: in GTA VI it is true for every ambient ped and
 // vehicle (world.cpp, 2026-12-06).
 bool streetEntity(const Entity& e) {
-    if (spawnedByKerosene(e)) return true;
+    if (spawnedByUs(e)) return true;
     const uint32_t pop = ENTITY::GET_ENTITY_POPULATION_TYPE(e);
     return pop >= 1 && pop <= 5;
 }
@@ -1315,11 +1315,11 @@ bool createVehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out) {
     }
     show(*out);
     remember(*out);
-    addons::entitySpawned(KEROSENE_ENTITY_VEHICLE, key, *out);
+    addons::entitySpawned(OBM_ENTITY_VEHICLE, key, *out);
     return true;
 }
-// An object (a prop, Spawn by Hash, 0.12.0; the same create as Kyuhl's Spooner, #106): Kerosene's own slot first, then
-// ViceHook's spawnObject. Kept as Kerosene's
+// An object (a prop, Spawn by Hash, 0.12.0; the same create as Kyuhl's Spooner, #106): the engine's own slot first, then
+// ViceHook's spawnObject. Kept as the engine's
 // (Clear Area clears it); addons hear of peds and vehicles only (their API has no object kind).
 bool createObject(uint64_t key, Vector3 pos, Object* out) {
     std::string why;
@@ -1336,7 +1336,7 @@ bool createObject(uint64_t key, Vector3 pos, Object* out) {
     remember(*out);
     return true;
 }
-// A ped Kerosene only uses for a moment and deletes again (Saved NPCs tries looks on one): addons hear nothing of it.
+// A ped the engine only uses for a moment and deletes again (Saved NPCs tries looks on one): addons hear nothing of it.
 bool createHelperPed(uint64_t key, Vector3 pos, float heading, Ped* out) {
     QuietSpawn quiet;
     return createPed(key, pos, heading, out);
@@ -1356,7 +1356,7 @@ bool createPed(uint64_t key, Vector3 pos, float heading, Ped* out) {
     }
     show(*out);
     remember(*out);
-    if (!g_quietSpawns) addons::entitySpawned(KEROSENE_ENTITY_PED, key, *out);
+    if (!g_quietSpawns) addons::entitySpawned(OBM_ENTITY_PED, key, *out);
     return true;
 }
 

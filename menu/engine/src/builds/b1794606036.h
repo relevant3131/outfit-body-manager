@@ -1,4 +1,4 @@
-// Kerosene - build 1794606036: Xbox Series 1.0.2.1 (game_scarlett_master.exe).
+// Engine - build 1794606036: Xbox Series 1.0.2.1 (game_scarlett_master.exe).
 //
 // Combat ids are the game's own enum values, read from its executable (tools/re/combat/README.md):
 // BehaviourFlags table at 0x62E6B10, CombatFloats beside it. Verified in game 2026-12-03 (bg state).

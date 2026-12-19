@@ -32,7 +32,7 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 LicenseFile=..\LICENSE
-; The page before installing: ViceHook is needed, and where to get it.
+; The page before installing: ViceHook is needed, and the install offers to get it.
 InfoBeforeFile=BEFORE-YOU-INSTALL.txt
 CloseApplications=yes
 
@@ -50,9 +50,8 @@ Name: "{group}\Install into the game again"; Filename: "{app}\install.bat"; Work
 Name: "{autodesktop}\Outfit & Body Manager"; Filename: "{app}\OutfitBodyManager.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{cmd}"; Parameters: "/c ""{app}\install.bat"" /fromsetup"; WorkingDir: "{app}"; Description: "Install into my game now (finds your emulator's mods folder)"; Flags: postinstall waituntilterminated
+Filename: "{cmd}"; Parameters: "/c ""{app}\install.bat"" /fromsetup"; WorkingDir: "{app}"; Description: "Install into my game now (finds your mods folder, and offers to install ViceHook if it isn't there)"; Flags: postinstall waituntilterminated
 Filename: "{app}\OutfitBodyManager.exe"; Description: "Open Outfit & Body Manager"; Flags: postinstall nowait skipifsilent
-Filename: "https://github.com/0x000NULL/vicehook/releases/latest"; Description: "Open the ViceHook download page (needed if you don't have ViceHook yet)"; Flags: postinstall shellexec nowait skipifsilent unchecked
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/c ""{app}\uninstall.bat"""; WorkingDir: "{app}"; RunOnceId: "RemoveFromGame"; Flags: waituntilterminated

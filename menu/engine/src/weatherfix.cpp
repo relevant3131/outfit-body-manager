@@ -1,4 +1,4 @@
-// Kerosene - Fix Game Weather (0.13.0, EXP): the game's own weather, working on 1.0.2.1.
+// Engine - Fix Game Weather (0.13.0, EXP): the game's own weather, working on 1.0.2.1.
 //
 // The bug (confirmed in game_scarlett_master.exe 1.0.2.1, research/weather/FIX-NOTES.md): the launch build's weather
 // gets stuck for hours, what Rockstar's 1.0.2.2 notes call "weather not changing for extended periods of time". Three
@@ -19,7 +19,7 @@
 //   - Let Go of Stuck Weather: a forced, frozen or overridden weather that stays in free roam (no mission, no
 //     activity, no scripted change in progress, the clock running) is handed back to the weather cycle the game's own
 //     way after a while: 20 s after a mission ends, 30 s after a loading screen, 3 minutes otherwise. Weather that
-//     Kerosene's own Time & Weather rows set is never touched.
+//     the engine's own Time & Weather rows set is never touched.
 //   - Timed Weather Ends Properly: the three bytes at 0x3E95141 become mov r8b,bl, so a timed change stays only when
 //     the script asked it to (the bytes are checked first and put back when it's turned off).
 //   - Holds more than a day ahead, or already past, are cleared.
@@ -28,8 +28,8 @@
 // Researched from the game code, with the published findings of lowbit (ps5-gta6-weather), VI-Patch (ZiZc3, TaPiOn-,
 // idarius: the story conditions of each season), sov87 / maxdoorman (larp-weather-fix: the 1.0.2.1 addresses of the
 // condition set, the mission flags and the overtime patch) and the larp authors (larpcity's weather fix). Written for
-// Kerosene; no code of theirs is in it. Credits: release/THIRD-PARTY.txt.
-#include "kerosene.h"
+// The engine; no code of theirs is in it. Credits: release/THIRD-PARTY.txt.
+#include "obm_engine.h"
 #include "version.h"
 #include <chrono>
 
@@ -118,7 +118,7 @@ double g_setTimes[8] = {};  // when the last eight seasons were set (a season se
 int g_setCount = 0;
 double g_setPause = 0;
 int g_slowLogs = 0;
-int g_holdRank = -1, g_holdPrev = -1;  // a season Kerosene's snow holds (winter), and the one before it
+int g_holdRank = -1, g_holdPrev = -1;  // a season the engine's snow holds (winter), and the one before it
 
 template <class T> T rd(uint32_t rva) { T v; memcpy(&v, g_base + rva, sizeof v); return v; }
 template <class T> void wr(uint32_t rva, T v) { memcpy(g_base + rva, &v, sizeof v); }
@@ -184,9 +184,9 @@ bool ready() {
     memcpy(&pe, g_base + 0x3C, 4);
     if (pe < 0x40 || pe > 0x1000) { g_why = "the game isn't found"; return false; }
     memcpy(&stamp, g_base + pe + 8, 4);
-    if (stamp != KEROSENE_GAME_BUILD) {
-        g_why = "only for " KEROSENE_GAME_BUILD_STR " (Rockstar fixed the weather in 1.0.2.2)";
-        util::log("weather fix: off: game build %u isn't %s", stamp, KEROSENE_GAME_BUILD_STR);
+    if (stamp != OBM_GAME_BUILD) {
+        g_why = "only for " OBM_GAME_BUILD_STR " (Rockstar fixed the weather in 1.0.2.2)";
+        util::log("weather fix: off: game build %u isn't %s", stamp, OBM_GAME_BUILD_STR);
         return false;
     }
     for (const Ref& r : kRefs) {
@@ -213,7 +213,7 @@ bool ready() {
     }
     g_state = 1;
     util::log("weather fix: ready on %s (season %u part %u, forced %d, frozen %u, timed %d, hold %d)",
-              KEROSENE_GAME_BUILD_STR, rd<uint32_t>(kActiveSet), rd<uint32_t>(kActiveCycle), rd<int32_t>(kForced),
+              OBM_GAME_BUILD_STR, rd<uint32_t>(kActiveSet), rd<uint32_t>(kActiveCycle), rd<int32_t>(kForced),
               unsigned(rd<uint8_t>(kFrozen)), rd<int32_t>(kOver), rd<int32_t>(kHold));
     return true;
 }

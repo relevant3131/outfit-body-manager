@@ -1,4 +1,4 @@
-// The menu test only: what the tool uses beyond Kerosene's simulator windows.h (tests/menu/shim, MIT, from Kerosene).
+// The menu test only: what the tool uses beyond the engine's simulator windows.h (tests/menu/shim).
 #pragma once
 #include_next <windows.h>
 #ifndef OBM_SHIM2

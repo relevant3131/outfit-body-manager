@@ -1,10 +1,10 @@
-// Kerosene - Restore Character (Failsafe), 0.12.0: a restore point for Jason and Lucia, and a way back to it that works
+// Engine - Restore Character (Failsafe), 0.12.0: a restore point for Jason and Lucia, and a way back to it that works
 // when nothing else does.
 //
 // The reports: Wear Their Look on Jason (#149, drako3333) and on Lucia (discussion #140, j4n3dyn4m1t3) left them with
 // only eyes, teeth and clothes showing, head and body skin gone; the game saved it, every rebuild from the story record
 // built it again, and Restore Original Character said "You're already your own character". #101 (tomycrosound) asks for
-// one button that puts every character back as it was before the mod. Nothing Kerosene kept was a good copy to go back
+// one button that puts every character back as it was before the mod. Nothing the engine kept was a good copy to go back
 // to: wear_look.ini's `_self` is whatever the way-back guard last saw (an invisible lead included), `_before` is taken
 // once, at the first look, and outfits.ini's `_original` once, at the first Wardrobe open, both unchecked.
 //
@@ -20,7 +20,7 @@
 //    Shape), when the look changed since. Then nothing: no timer, no reads.
 //  * two copies per lead: the latest point, and the first good one ever taken, which later sessions never overwrite (a
 //    session that starts on a damaged save still has the good look) unless you choose Save Current As Restore Point.
-//    Both live in memory and in Kerosene\restore_point.ini (a few KB), written by the background writer, and only when
+//    Both live in memory and in the engine\restore_point.ini (a few KB), written by the background writer, and only when
 //    what it holds changed. One log line per capture ("failsafe: ..."), no notification.
 //  * Restore: stands Stay Undressed and Wear Their Look down, gets you back into the lead in their own body, puts their
 //    wardrobe back as it was, clears the outfit the game holds and has the game build them afresh; if the head or body
@@ -32,18 +32,18 @@
 //    Original Outfit asks before it's remembered (wardrobe.cpp), and Restore Original Character runs the repair when a
 //    lead with no look to take off has no head or body (peds.cpp).
 //
-// 0.13.1: a lead without a head or body is put right by Kerosene itself, and the save can't break them again.
+// 0.13.1: a lead without a head or body is put right by the engine itself, and the save can't break them again.
 // The reports (0.12.1 and 0.13.0): Lucia invisible after a restart once she put a mask on, wearing a character's look;
 // "the game doesn't recognize your last restore point": a broken look at every start; and Lucia faceless again at the
 // next start after a Restore. ViceHook-2.log shows the last one: "Lucia's look has no head and no body" at the session's
-// start, found and said, and nothing done until Restore was pressed. Why it happens, from Kerosene's notes, the
+// start, found and said, and nothing done until Restore was pressed. Why it happens, from the engine's notes, the
 // Protagonist Swap Mod's (alpha 2.2, wears.rs: "the game then put the save's outfit together half a second later from a
 // look not loaded yet: ... no body") and ViceMenu's (docs/research/player-model.md, "Saves while changed"):
 //   - the game holds an outfit for Jason and Lucia (_GET_PERSCHAR_OUTFIT; it composes one for a character's look worn
 //     on them: 51181400 in game, 2026-12-11) and keeps their outfits (the mirror's, #159), and a save stores them;
 //   - after a load it dresses them from those, before another character's files are in: no head, no body;
 //   - every later rebuild (a mask, the wardrobe, a safe house) dresses them from the same broken outfit again;
-//   - a save made as a model has no lead in it at all (ViceMenu's tests), and nothing held Kerosene's saves.
+//   - a save made as a model has no lead in it at all (ViceMenu's tests), and nothing held the engine's saves.
 // So, three parts:
 //  * Repair Automatically (on by default; the page's switch): the lead you play is read every 2 s (the cheap component
 //    list; every piece only when it changed). Without a head or body for 8 s in free roam, settled, in their own body,
@@ -57,7 +57,7 @@
 //    made for the look taken out of what it holds, put back once it's written: the save loads them as themselves, and
 //    the look goes back on after the load. The pause menu's own save isn't held (ViceHook can't): a save made there is
 //    put right by the repair at the next start.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <algorithm>
 #include <ctime>
@@ -105,7 +105,7 @@ bool g_auto = false;  // the simulator: on where a test asks (testAuto), so the 
 double g_autoNext = 0, g_autoPedSince = 0;
 Ped g_autoPed;
 std::vector<metaped::Component> g_autoLook;  // the lead's look when last read whole or broken (nothing read while it's the same)
-double g_uncheckedSince = 0;                 // since when the lead hasn't been read (a new ped, a job of Kerosene's); -1 read
+double g_uncheckedSince = 0;                 // since when the lead hasn't been read (a new ped, a job of the engine's); -1 read
 constexpr double kUncheckedHold = 20.0;      // the saves wait at most this long for that read
 double g_brokenSince[2] = {-1, -1};          // since when the lead has had no head or body (-1: whole)
 std::string g_brokenWhat[2];
@@ -543,7 +543,7 @@ void autoTick(double now) {
     }
     const int w = game::lead();
     if (w < 0) { g_uncheckedSince = -1; return; }
-    if (g_restoring || jobs::busy()) {  // Kerosene is dressing them: read once more when it's done
+    if (g_restoring || jobs::busy()) {  // The engine is dressing them: read once more when it's done
         if (!g_autoLook.empty()) g_uncheckedSince = now;
         g_autoLook.clear();
         return;
@@ -618,8 +618,8 @@ int saveReason() {
     if (game::transformed()) return g_holdModel ? kModel : kNoReason;  // a model: the lead's look isn't what's saved
     const int w = game::lead();
     if (g_restoring || (w >= 0 && g_brokenSince[w] >= 0)) return kBroken;  // and while a restore runs: never a save of half a repair
-    // Not read since a new ped or a job of Kerosene's (a look changed): a save waits for that read (bounded: a look
-    // Kerosene can't read never keeps the saves waiting)
+    // Not read since a new ped or a job of the engine's (a look changed): a save waits for that read (bounded: a look
+    // The engine can't read never keeps the saves waiting)
     if (w >= 0 && g_uncheckedSince >= 0 && util::now() - g_uncheckedSince < kUncheckedHold) return kUnchecked;
     if (wearlook::onMask()) return kLookOn;
     return kNoReason;
@@ -789,7 +789,7 @@ bool havePoint(int w) {
 }
 int restoreBothNow(bool golden) {
     load();
-    // Ending on the one you play, or on the one Match Body swapped you from (0.12.0: "as they were before Kerosene")
+    // Ending on the one you play, or on the one Match Body swapped you from (0.12.0: "as they were before the engine")
     const int home = game::homeLead();
     const int start = home >= 0 ? home : (game::originalCharacter() == kLucia ? 0 : 1);
     int done = 0;

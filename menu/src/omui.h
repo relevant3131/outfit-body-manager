@@ -1,8 +1,8 @@
 // Outfit & Body Manager - the menu (our own; omui.cpp).
 //
-// The engine's pages (Kerosene's wardrobe, Body Shape and Restore Character code) build their rows through Kerosene's
+// The engine's pages (the engine's wardrobe, Body Shape and Restore Character code) build their rows through the engine's
 // ui:: page API, declared in engine/src/core.h. omui.cpp is this tool's own implementation of that API: its own look,
-// its own input, its own open key and pad combo, its own notifications. Nothing of Kerosene's menu is in it.
+// its own input, its own open key and pad combo, its own notifications. Nothing of the engine's menu is in it.
 //
 // What the rest of the tool needs from the menu beyond that API is here.
 #pragma once

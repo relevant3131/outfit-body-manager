@@ -1,5 +1,5 @@
 // Outfit & Body Manager - the in-game menu, a ViceHook plugin (OutfitBodyManager.asi). Needs ViceHook.dll beside it,
-// nothing else: no Kerosene.
+// nothing else.
 //
 // Opens with R3 + d-pad Left on a pad (hold R3, press Left) or F3 on the keyboard; both can be changed in Settings.
 //   My Outfits / My Body Types   named outfits and body types, shared with the desktop app (library.cpp)
@@ -9,10 +9,9 @@
 //   Restore Character            Jason or Lucia back to the restore point taken this session
 //   Settings                     open key and pad combo, the menu's colour, side, size and blur, notifications
 //
-// The wardrobe, Body Shape and Restore Character are Kerosene's own code (MIT), built into this tool in engine/: see
-// engine/README.md for exactly which files, the commit they're from, and what was changed. The menu they appear in is
-// ours (omui.cpp).
-#include "kerosene.h"
+// The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
+// in is ours (omui.cpp).
+#include "obm_engine.h"
 #include "library.h"
 #include "omui.h"
 #include "omversion.h"
@@ -20,19 +19,7 @@
 extern HMODULE g_module;  // cutouts.cpp
 
 namespace {
-bool g_keroseneToo = false;  // Kerosene.asi runs in this game too: the engine's per-frame work is left to it
 bool g_started = false;
-
-// Kerosene loaded beside us (an older install): both would hold the body shape and keep looks on every frame.
-bool keroseneLoaded() {
-    if (GetModuleHandleW(L"Kerosene.asi")) return true;
-    const int n = getPluginCount();
-    for (int i = 0; i < n; ++i) {
-        char name[260] = {};
-        if (getPluginInfo(i, name, sizeof name, nullptr) > 0 && util::lower(name).find("kerosene") != std::string::npos) return true;
-    }
-    return false;
-}
 
 int findPage(const char* image) {
     for (int i = 0; i < ui::menuCount(); ++i)
@@ -107,8 +94,8 @@ int buildSettings() {
         m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads OutfitBodyManager.asi).",
                [] { return util::fmt("%06X", getHookVersion()); });
         m.info("Discord", "Shared outfits, body types and creations: discord.gg/kd5SGZCt8M");
-        m.info("Credits", "The wardrobe, Body Shape and Restore Character engine is Kerosene's (MIT License, by ACDevkit "
-               "and the Kerosene contributors). ViceHook by Ethan Aldrich (MIT). Licences in the tool's licenses folder.");
+        m.info("Credits", "Wardrobe, Body Shape and Restore Character engine by ACDevkit and contributors (MIT License). "
+               "ViceHook by Ethan Aldrich (MIT). Licences in the tool's licenses folder.");
         m.info("Files", "Outfits, body types and settings: mods\\OutfitBodyManager. The log: ViceHook.log in the mods folder.");
     };
     ui::get(page).rebuild = [=](ui::Menu& m) {
@@ -128,9 +115,6 @@ void buildMenus() {
     const int failsafeM = failsafe::buildMenu();  // made once (the wardrobe made it): its id
     const int settingsM = buildSettings();
     ui::get(home).rebuild = [=](ui::Menu& m) {
-        if (g_keroseneToo)
-            m.info("Kerosene is running too", "Outfit & Body Manager doesn't need Kerosene any more, and the two change your "
-                   "character at the same time. Run install.bat again: it moves Kerosene out of the mods folder (kept in a backup).");
         m.link("My Outfits", library::outfitsPage(), "Your named outfits: save what you're wearing, put any of them on, "
                "rename, replace or delete. The desktop app shares them as codes.")
             .val([] { return util::fmt("%d", library::count(true)); });
@@ -160,13 +144,9 @@ void uiMain() {
     library::init();
     buildMenus();
     WAIT(3000);  // every plugin is loaded by now
-    g_keroseneToo = keroseneLoaded();
-    util::log("v%s ready (game %u, ViceHook %06X): %s opens the menu%s", OM_VERSION, getGameVersion(), getHookVersion(),
-              omui::openKeysText().c_str(), g_keroseneToo ? "; Kerosene is loaded too, so the engine's per-frame work is left to it" : "");
+    util::log("v%s ready (game %u, ViceHook %06X): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
+              omui::openKeysText().c_str());
     util::toast("Outfit & Body Manager %s: %s opens the menu", OM_VERSION, omui::openKeysText().c_str());
-    if (g_keroseneToo)
-        util::notify("Kerosene is running too. Outfit & Body Manager doesn't need it, and the two change your character at "
-                     "the same time: run install.bat again to move Kerosene out.");
     wine::startup();
 
     double last = util::now();
@@ -178,14 +158,12 @@ void uiMain() {
         omui::tick(now, dt);   // input, the menu, notifications
         library::tick(now);
         models::validateSome(40);
-        if (!g_keroseneToo) {
-            game::learnRotationUnits();
-            wardrobe::tick(now);
-            wearlook::tick(now);       // a look you wore put back when the game dresses Jason or Lucia again
-            failsafe::tick(now);       // each lead's restore point, once a session
-            game::transformTick(now);
-            bodyshape::tick(now);      // holds the body shape you set (nothing when nothing is set)
-        }
+        game::learnRotationUnits();
+        wardrobe::tick(now);
+        wearlook::tick(now);       // a look you wore put back when the game dresses Jason or Lucia again
+        failsafe::tick(now);       // each lead's restore point, once a session
+        game::transformTick(now);
+        bodyshape::tick(now);      // holds the body shape you set (nothing when nothing is set)
         wine::frame(now, omui::drewThisFrame());  // under Gamescope: the overlay's last picture cleared
         WAIT(0);
     }

@@ -8,26 +8,25 @@ YOU NEED VICEHOOK
 -----------------
 The in-game menu is a ViceHook plugin. ViceHook is the free script hook that loads mods into the game:
   https://github.com/0x000NULL/vicehook/releases/latest
-Unzip it and run its install.bat. When it asks which menu you want, pick "none" (this is your menu).
-You don't need Kerosene or any other menu.
+Don't have it? install.bat offers to download it, check it and install it for you.
+Your other mods can stay: this menu runs beside them.
 
 
 INSTALL (1 minute)
 ------------------
 1. Close the game.
 2. Double-click install.bat.
-   It finds your mods folder (the one with ViceHook.dll in it) and puts the menu there. If Kerosene or the old Kerosene
-   add-on (OutfitManager.asi) is there, it moves them to an OutfitBodyManager-backup folder next to the mods folder (it asks
-   about Kerosene first): this menu doesn't use them, and Kerosene would change your character at the same time.
-   Then the app gets a shortcut (it asks about the Desktop one).
+   It finds your mods folder (the one with ViceHook.dll in it) and puts the menu there. Your other mods stay where
+   they are. Then the app gets a shortcut (it asks about the Desktop one).
 3. Start the game: hold R3 (press the right stick in) and press d-pad Left, or press F3.
 
-No ViceHook yet? install.bat says so, opens its download page if you want, and stops. Install ViceHook, then run
-install.bat again.
+No ViceHook yet? install.bat offers to download the newest official ViceHook, checks it against its published
+SHA-256 and installs it (with no menu of its own), then puts this menu in. Say no and it tells you where to get it.
 
 Rather do it yourself? Copy OutfitBodyManager.asi from this folder into your mods folder (the one with ViceHook.dll).
 
-Used the old Kerosene add-on? Your outfits and body types are brought over by themselves the first time the menu or the app starts.
+Ran the first 1.0.0 installer? It moved other mods it found into OutfitBodyManager-backup next to the mods folder.
+Run install.bat again: it puts them back.
 
 
 IN GAME
@@ -73,8 +72,7 @@ installer.)
 
 UNINSTALL
 ---------
-uninstall.bat takes the in-game menu out of your game. ViceHook stays. Anything install.bat moved out (Kerosene, for
-one) is in the OutfitBodyManager-backup folder next to the mods folder. Your outfits and body types stay in
+uninstall.bat takes the in-game menu out of your game. ViceHook and your other mods stay. Your outfits and body types stay in
 mods\OutfitBodyManager\library (a reinstall finds them again).
 
 
@@ -84,13 +82,13 @@ IF SOMETHING DOESN'T WORK
   plugins it loaded. OutfitBodyManager.asi needs ViceHook 0.20.0 or newer.
 - F3 does nothing: your emulator or another mod uses F3. Pick another key in Settings > Controls (open the menu with
   R3 + d-pad Left).
-- "Kerosene is running too": Kerosene is still in the mods folder. Run install.bat again and let it move Kerosene out.
+- Another mod's menu opens too: it uses the same key. Pick another key or pad combo in Settings > Controls.
 - "Couldn't read what you're wearing": you're playing someone other than Jason or Lucia. Change back, then save.
 - "It's Lucia's outfit, and you're playing Jason": outfits are per character. Switch to Lucia.
 
 Shared outfits, body types and creations from the community: https://discord.gg/kd5SGZCt8M
 
 
-The wardrobe and body shape engine is Kerosene's (ACDevkit and the Kerosene contributors, MIT License).
-ViceHook is by Ethan Aldrich (MIT License). See the licenses folder.
+Credits: wardrobe and body shape engine by ACDevkit and contributors (MIT License); Body Shape method by Modmee, KLVS
+and Z-ROX; ViceHook by Ethan Aldrich (MIT License). See the licenses folder.
 Story mode only. It never touches online play.

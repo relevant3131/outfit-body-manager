@@ -23,8 +23,8 @@
 - **Body Shape**: fat and muscle per body part, chest, hips, size, face, clothes fit and bounce.
 - **Restore Character**: Jason or Lucia back to the restore point taken this session.
 - **Settings**: the pad combo and keyboard key, the menu's accent colour, side, size and blur.
-- Its own menu: works with an Xbox or PlayStation controller, the keyboard and the mouse. It needs ViceHook, and not
-  Kerosene or any other menu.
+- Its own menu: works with an Xbox or PlayStation controller, the keyboard and the mouse. It needs ViceHook and runs
+  beside your other mods: nothing has to be switched off or moved.
 
 **On PC**, the desktop app shows the same library, live:
 
@@ -41,7 +41,8 @@ menu you want, pick "none".
 
 1. Download **`OutfitBodyManager-<version>-Setup.exe`** (or the portable zip) from [Releases](https://github.com/relevant3131/outfit-body-manager/releases/latest).
 2. Close the game and run it. It finds your mods folder (the one with `ViceHook.dll`), puts the menu there, and moves
-   Kerosene and the old Kerosene add-on (OutfitManager.asi) out to a backup folder if they're there (it asks about Kerosene first).
+   leaves your other mods where they are. No ViceHook yet? It offers to download the official release, check its
+   SHA-256 and install it for you.
 3. Start the game: R3 + d-pad Left, or F3.
 
 Portable zip instead? Extract it anywhere and double-click **`install.bat`**. Or copy `OutfitBodyManager.asi` into the
@@ -50,13 +51,14 @@ mods folder that has `ViceHook.dll` in it.
 **Updating:** run **`update.bat`** (Start menu: *Update Outfit & Body Manager*). It downloads the newest release, checks
 its SHA-256, and updates the tool and the in-game menu in every install. Your outfits and body types are kept.
 
-**Used the old Kerosene add-on?** Install this the same way. Your outfits and body types are brought over from its folder by themselves.
+**Ran the first 1.0.0 installer?** It moved other mods it found into an `OutfitBodyManager-backup` folder beside the
+mods folder. Run install.bat again: it puts them back.
 
 ## How it fits together
 
 | Part | File | What it is |
 | --- | --- | --- |
-| In-game menu | `OutfitBodyManager.asi` | A ViceHook plugin ([menu/](menu/README.md)): its own menu, with Kerosene's wardrobe and body shape code built in ([menu/engine/](menu/engine/README.md)) |
+| In-game menu | `OutfitBodyManager.asi` | A ViceHook plugin ([menu/](menu/README.md)): its own menu, with the wardrobe and body shape engine built in ([menu/engine/](menu/engine/README.md)) |
 | Desktop app | `OutfitBodyManager.exe` | Share codes, import, browse ([app/](app)) |
 | Installer | `install.bat`, `update.bat`, `uninstall.bat`, `Setup.exe` | Finds the mods folder with ViceHook in it and installs the menu ([installer/](installer)) |
 
@@ -77,9 +79,9 @@ strictly before anything is saved.
 
 ## Credits
 
-- The wardrobe, Body Shape and Restore Character engine is [Kerosene](https://github.com/ACDevkit/Kerosene)'s, by
-  ACDevkit and the Kerosene contributors (MIT). [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT).
-  Their licences are in `licenses\` in the release.
+- Wardrobe, Body Shape and Restore Character engine by ACDevkit and contributors (MIT). Body Shape method by Modmee,
+  KLVS and Z-ROX. [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT). Licences and full credits
+  are in [NOTICE.md](NOTICE.md) and in `licenses\` in the release.
 - Outfit & Body Manager is MIT licensed: see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
 
 Story mode only. It never touches online play.

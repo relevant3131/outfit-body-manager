@@ -1,38 +1,38 @@
-// Kerosene - controllers: pads Kerosene reads itself for the menu, and keeping the menu's buttons from the game
+// Engine - controllers: pads the engine reads itself for the menu, and keeping the menu's buttons from the game
 // whatever the layer reads the pad with (0.10.2).
 //
 // The problem (larp builds and the rest): a pad that works in the game, but not in the menu. ViceHook shows plugins two
 // kinds of pad: XInput ones (Xbox pads, and whatever Steam Input or DS4Windows shows as one) and, under a layer that
 // loads SDL3.dll, what the layer itself reads through SDL_GetGamepadButton (ViceHook src/input.cpp, "from its own
-// reads"). Every other pad never reached Kerosene:
+// reads"). Every other pad never reached the engine:
 //   - PlayStation pads (DualShock 4, DualSense, DualSense Edge) under VIctory, foxhound, Ocean Drive and darner, which
 //     read them from HID themselves;
 //   - pads under a larp fork whose SDL isn't a separate SDL3.dll, or that reads its pads another way;
 //   - Switch Pro controllers (and 8BitDo pads in Switch mode), the same way.
-// So Kerosene reads those pads itself, straight from HID, over USB or Bluetooth (as the VISE port does,
-// Kerosene-VISE src/vise/vise_pads.cpp; Switch Pro added here). Read only: devices are opened for reading and shared,
+// So the engine reads those pads itself, straight from HID, over USB or Bluetooth (as the VISE port does,
+// The engine-VISE src/vise/vise_pads.cpp; Switch Pro added here). Read only: devices are opened for reading and shared,
 // and nothing is ever written to them, so the layer's own reading, rumble, light bar and adaptive triggers are untouched
 // (Windows hands every open handle its own copy of each input report). Report layouts: the public ones Linux's
 // hid-sony, hid-playstation and hid-nintendo drivers and SDL's HIDAPI drivers read. Nothing to install: HID is part of
 // Windows.
 //
 // A thread of its own reads them, so a pad that stalls (a Bluetooth drop) can never hold up the game's frame. It holds a
-// reference to Kerosene.asi and ends by itself 3 s after Kerosene stops asking for pads (unloaded, a hot reload, the
-// pause menu), so Kerosene is never unmapped under it; the next read starts it again.
+// reference to OutfitBodyManager.asi and ends by itself 3 s after the engine stops asking for pads (unloaded, a hot reload, the
+// pause menu), so the engine is never unmapped under it; the next read starts it again.
 //
 // The game: while the menu is open ViceHook hides the d-pad, A and B from XInput and SDL. A pad the layer reads from HID
 // still reached the game, so the d-pad moved the menu and the game at once. Every layer hands the game its input
-// through the Xbox GameInput interface the game imports (GameInputCreate, gameinput.dll): Kerosene asks that object for a
+// through the Xbox GameInput interface the game imports (GameInputCreate, gameinput.dll): the engine asks that object for a
 // reading and filters IGameInputReading::GetGamepadState for the game while the menu is open (d-pad, A, B), which
 // covers every pad and every way a layer reads it. The filter is a small stub in memory of its own, never freed (no
-// pointer into Kerosene.asi, so unloading or reloading Kerosene can't leave the game calling into nothing); it hides
-// the buttons only until a time Kerosene renews every frame, so they come back by themselves 0.4 s after Kerosene stops.
+// pointer into OutfitBodyManager.asi, so unloading or reloading the engine can't leave the game calling into nothing); it hides
+// the buttons only until a time the engine renews every frame, so they come back by themselves 0.4 s after the engine stops.
 // GameInput layout (GDK GameInput.h, v0; as larp's gameinput.rs implements it; VISE-PORT.md step 5):
 //   IGameInput          slot 2 Release, 4 GetCurrentReading(kind, device, IGameInputReading**)
 //   IGameInputReading   slot 2 Release, 22 GetGamepadState(GameInputGamepadState*) -> bool
 //   GameInputGamepadState.buttons (first field): A 0x4, B 0x8, d-pad up 0x40, down 0x80, left 0x100, right 0x200
 // settings.ini: pad_game_filter=0 turns the GameInput filter off (ViceHook's own XInput and SDL blocking stay).
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #if defined(_WIN32)
 extern "C" {
@@ -72,9 +72,9 @@ const char* kindName(Kind k) {
 }
 int familyOf(Kind k) { return k == kSwitchPro ? 2 : (k == kDs4 || k == kDualSense) ? 1 : 0; }
 
-// The pad kinds the layer reads by itself (0.11.0), as bits (1 << kDs4, 1 << kDualSense, 1 << kSwitchPro): Kerosene
+// The pad kinds the layer reads by itself (0.11.0), as bits (1 << kDs4, 1 << kDualSense, 1 << kSwitchPro): the engine
 // never shows such a pad to the layer as an Xbox pad (below). Shown one, the layer would get the same pad twice
-// (larp-dilih reads PlayStation pads in the slots XInput leaves free), or drop its own reading for Kerosene's copy and
+// (larp-dilih reads PlayStation pads in the slots XInput leaves free), or drop its own reading for the engine's copy and
 // with it the DualSense's triggers, light bar, touchpad and the layer's own mouse and keyboard hand-off (LarpCity,
 // larp-amd, MiniXS and Vodka read PlayStation pads only while no XInput pad is connected; foxhound the same). What the
 // layer's program shows (layerLook) and what the layer was seen doing (emuTick) both go in.
@@ -219,7 +219,7 @@ struct Latest {
 };
 std::mutex g_mutex;               // guards g_latest and g_logs
 std::vector<Latest> g_latest;     // one entry per open pad
-std::vector<std::string> g_logs;  // lines for Kerosene's log, written on the script thread (pads::tick)
+std::vector<std::string> g_logs;  // lines for the engine's log, written on the script thread (pads::tick)
 
 // Each pad's line once per game session (the reader thread starts again after every pause, load or hot reload).
 std::vector<std::wstring> g_said;  // guarded by g_mutex
@@ -265,7 +265,7 @@ struct Dev {
     int id = 0;
 };
 int g_nextId = 1;                      // reader thread only
-std::atomic<ULONGLONG> g_wanted{0};    // the last time Kerosene asked for pads
+std::atomic<ULONGLONG> g_wanted{0};    // the last time the engine asked for pads
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_stop{false};
 std::atomic<int> g_open{0};
@@ -292,9 +292,9 @@ bool icontains(std::wstring s, const wchar_t* what) {
     return s.find(what) != std::wstring::npos;
 }
 
-// HID devices already found not to be a pad Kerosene reads (keyboards, mice, headsets, a pad's other collections): never
+// HID devices already found not to be a pad the engine reads (keyboards, mice, headsets, a pad's other collections): never
 // opened again (0.11.1: every one was opened and asked for its attributes on every look, every 2 s, for as long as
-// Kerosene ran). A device keeps its path while it's plugged in, and gets the same one back when it's plugged in again.
+// The engine ran). A device keeps its path while it's plugged in, and gets the same one back when it's plugged in again.
 std::vector<std::wstring> g_notPads;  // reader thread only
 std::vector<std::wstring> g_lastPaths;  // every HID device the last look found, sorted (reader thread only)
 
@@ -387,10 +387,10 @@ void threadBody() {
     ULONGLONG nextScan = 0;
     while (!g_stop.load()) {
         const ULONGLONG now = GetTickCount64();
-        // Kerosene stopped asking: end (a new read starts the thread again). The script thread may have written a time
+        // The engine stopped asking: end (a new read starts the thread again). The script thread may have written a time
         // just after `now` was taken, so a newer one counts as "just asked", never as an unsigned wrap. While the pad is
-        // emulated for the layer the thread goes on (the game's pause menu stops Kerosene's frames, not the pad), unless
-        // another copy of Kerosene runs the game now (after a hot reload): its own reader takes over.
+        // emulated for the layer the thread goes on (the game's pause menu stops the engine's frames, not the pad), unless
+        // another copy of the engine runs the game now (after a hot reload): its own reader takes over.
         const ULONGLONG wanted = g_wanted.load();
         const bool idle = now > wanted && now - wanted > 3000;
         if (idle && (!g_emuOn.load() || instance::otherCopyOwns())) break;
@@ -470,7 +470,7 @@ DWORD WINAPI threadMain(void* self) {
         g_latest.clear();
     }
     g_running.store(false);
-    // Lets Kerosene.asi go: if it was unloaded meanwhile, it unloads now, from this thread.
+    // Lets OutfitBodyManager.asi go: if it was unloaded meanwhile, it unloads now, from this thread.
     FreeLibraryAndExitThread(static_cast<HMODULE>(self), 0);
     return 0;
 }
@@ -479,7 +479,7 @@ std::atomic<bool> g_failedStart{false};
 void ensureThread() {
     g_wanted.store(GetTickCount64());
     if (g_running.load() || g_stop.load() || g_failedStart.load()) return;
-    // The thread's own reference to Kerosene.asi, so it is never unmapped while the thread runs.
+    // The thread's own reference to OutfitBodyManager.asi, so it is never unmapped while the thread runs.
     HMODULE self = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&threadMain), &self)) {
         g_failedStart = true;
@@ -504,8 +504,8 @@ void ensureThread() {
 // triggers and the left stick read 0, and if t < d->zeroRUntil the right stick does (the camera modes: keepCameraPad);
 // 0.13.0: then out->buttons &= d->gkeep, and if t < d->orUntil, out->buttons |= d->orBits (the pad combo guard:
 // a combo's buttons are kept from the game and handed to it once they turn out not to be the combo; guardPad below);
-// 0.13.1 (#258): both only while t < d->gUntil, a time Kerosene renews every frame, as it does the others. 0.13.0 kept
-// the guard on with no end: once the game's pause menu (or its map, settings or photo mode) stopped Kerosene's
+// 0.13.1 (#258): both only while t < d->gUntil, a time the engine renews every frame, as it does the others. 0.13.0 kept
+// the guard on with no end: once the game's pause menu (or its map, settings or photo mode) stopped the engine's
 // frames, the guarded buttons (RB and d-pad Left by default; B with LB + B) never reached the game again until it
 // was closed, and with them whatever the layer's stand-in pad makes of the keyboard (larp's mnk.rs).
 // Return what the original returned. Source (GNU as, intel syntax; checked by tests\pads\stub_exec_test.c;
@@ -568,7 +568,7 @@ struct StubData {
     volatile ULONGLONG until;   // +8  hide the buttons while GetTickCount64() is below this
     void* now;                  // +16 GetTickCount64
     uint32_t keep;              // +24 the buttons left in
-    uint32_t magic;             // +28 kMagic: a stub of Kerosene's (any copy's)
+    uint32_t magic;             // +28 kMagic: a stub of the engine's (any copy's)
     volatile ULONGLONG injUntil;  // +32 add the triggers below while GetTickCount64() is below this
     volatile float injLT;       // +40 the least left trigger the game gets (brake / reverse)
     volatile float injRT;       // +44 the least right trigger (throttle)
@@ -587,11 +587,11 @@ static_assert(offsetof(StubData, until) == 8 && offsetof(StubData, now) == 16 &&
 constexpr size_t kStubV1DataSize = 48;  // an older copy's data block ends before zeroUntil
 constexpr size_t kStubV2DataSize = 64;  // 0.12.x's ends before gkeep
 constexpr size_t kStubV3DataSize = 80;  // 0.13.0's ends before gUntil
-// 0.13.1 (#258): the combo guard holds this long past Kerosene's last frame. Longer than any frame of play, so a stutter
+// 0.13.1 (#258): the combo guard holds this long past the engine's last frame. Longer than any frame of play, so a stutter
 // doesn't let a combo's first button through; short enough that a button pressed in the game's pause menu (which
-// stops Kerosene's frames) reaches it.
+// stops the engine's frames) reaches it.
 constexpr ULONGLONG kGuardLapseMs = 250;
-constexpr uint32_t kMagic = 0x4E53524B;  // "KRSN"
+constexpr uint32_t kMagic = 0x4E53424F;  // "OBSN"
 constexpr uint32_t kGiNav = 0x4 | 0x8 | 0x40 | 0x80 | 0x100 | 0x200;  // A, B, d-pad
 constexpr uint32_t kKindKeyboard = 0x10, kKindGamepad = 0x40000;
 constexpr int kSlotGamepadState = 22;
@@ -638,7 +638,7 @@ void* stubDataOf(const void* code, const unsigned char* tmpl, size_t size, const
     return d;
 }
 
-// A stub already in the slot (put there by an earlier copy of Kerosene, before a hot reload): its data, else null.
+// A stub already in the slot (put there by an earlier copy of the engine, before a hot reload): its data, else null.
 StubData* stubAt(void* code) {
     auto* d = static_cast<StubData*>(stubDataOf(code, kStub, sizeof(kStub), kStubImm, 3));
     return d && readable(d, sizeof(StubData)) && d->magic == kMagic ? d : nullptr;
@@ -657,7 +657,7 @@ void* stubV3Orig(void* code) {  // 0.13.0's stub (a combo guard with no end, #25
     auto* d = static_cast<StubData*>(stubDataOf(code, kStubV3, sizeof(kStubV3), kStubOldImm, 3));
     return d && readable(d, kStubV3DataSize) && d->magic == kMagic ? d->orig : nullptr;
 }
-// The layer's own function under any stub of Kerosene's.
+// The layer's own function under any stub of the engine's.
 void* layerFn(void* fn) {
     if (StubData* d = stubAt(fn)) return d->orig;
     if (void* o = stubV1Orig(fn)) return o;
@@ -724,7 +724,7 @@ void useStub(StubData* d) {
 
 // ---- the keyboard: only the menu's keys kept from the game ----------------------------------------------------
 // Up to 0.10.1 the open menu kept the whole keyboard from the game (ViceHook's blockGameInput hides every key from
-// GetAsyncKeyState): you couldn't walk or drive with WASD while it was open. As in the VISE port (Kerosene-VISE
+// GetAsyncKeyState): you couldn't walk or drive with WASD while it was open. As in the VISE port (the engine-VISE
 // src/vise/vise_input.cpp, plan step 5, tested on every layer it scanned): with the menu open only the keys the menu
 // uses are kept from the game (arrows, numpad 0 2 4 5 6 8, Enter, Backspace, -, / and = and the menu key); typing in a text box,
 // setting a hotkey, freecam and noclip still keep every key. Every way a layer reads the keyboard is covered:
@@ -735,8 +735,8 @@ void useStub(StubData* d) {
 //   the game's GameInput reading    GetKeyCount / GetKeyState (slots 14 and 15) leave the blocked keys out
 // The first four in the layer's own modules' import tables (its .exe and the DLLs beside it, and the game image), the
 // last in the reading's vtable. Unlike VISE's (functions inside the plugin, put back on unload) these are stubs in
-// memory of their own, never freed, reading one block (KeyBlock): the keys, and until when. Kerosene renews the time
-// every frame it needs it, so the keys come back by themselves 0.4 s after the menu closes or Kerosene stops, and a hot
+// memory of their own, never freed, reading one block (KeyBlock): the keys, and until when. The engine renews the time
+// every frame it needs it, so the keys come back by themselves 0.4 s after the menu closes or the engine stops, and a hot
 // reload's copy shares the same stubs. If none of the layer's keyboard imports turns up, the menu keeps the whole
 // keyboard as before (ViceHook). settings.ini: menu_keys_only=0 does that anyway.
 // Each stub: d->orig is the function it replaced, d->kb the block, d->now GetTickCount64 (and for GetKeyCount, d->orig2
@@ -813,8 +813,8 @@ const KeyTemplate kKeyTemplates[] = {
     {kKeyStub, sizeof(kKeyStub), kKeyStubImm, 3}, {kKbsStub, sizeof(kKbsStub), kKbsStubImm, 3},
     {kRawStub, sizeof(kRawStub), kRawStubImm, 3}, {kGisStub, sizeof(kGisStub), kGisStubImm, 4},
     {kGicStub, sizeof(kGicStub), kGicStubImm, 4}};
-constexpr uint32_t kKbMagic = 0x424B4B52;  // "RKKB"
-constexpr uint32_t kKdMagic = 0x444B4B52;  // "RKKD"
+constexpr uint32_t kKbMagic = 0x424B424F;  // "OBKB"
+constexpr uint32_t kKdMagic = 0x444B424F;  // "OBKD"
 constexpr int kSlotKeyCount = 14, kSlotKeyState = 15;
 
 KeyBlock* g_kb = nullptr;  // made once (or found through an earlier copy's stub); never freed
@@ -911,7 +911,7 @@ void publishKeys() {
     g_keyReqAny = false;
 }
 
-// Puts a stub in a gamepad reading vtable's GetGamepadState slot, or takes over the one an earlier copy of Kerosene put
+// Puts a stub in a gamepad reading vtable's GetGamepadState slot, or takes over the one an earlier copy of the engine put
 // there.
 bool hookReadingTable(void** vtbl) {
     if (!vtbl || !readable(vtbl + kSlotGamepadState, sizeof(void*))) return false;
@@ -1050,7 +1050,7 @@ bool giHookKind(uint32_t kind) {
     return true;
 }
 int giHook(uint32_t kind) { return giHookKind(kind) ? 1 : 0; }
-// What the layer hands the game for its pads right now (the reading's own GetGamepadState, never Kerosene's stub):
+// What the layer hands the game for its pads right now (the reading's own GetGamepadState, never the engine's stub):
 // GameInputGamepadState, buttons then six floats (LT, RT, left stick X Y, right stick X Y). False: the layer has no
 // gamepad reading (it sees no pad, and builds none from the keyboard).
 bool giLayerPad(uint32_t state[7]) {
@@ -1160,21 +1160,21 @@ void giInstall() {
 // Some layers read pads only through XInput, which only knows Xbox pads: VIctory and Ocean Drive (PlayStation pads
 // need DS4Windows there, tested 2026-12-06), and larp (CNF) or GIMZZY's build without SDL3.dll. A PlayStation or
 // Switch pad does nothing in the game there unless DS4Windows or Steam Input shows it as one.
-// Kerosene already reads those pads (above), so it can answer the layer's XInput calls with that pad itself, in an
+// The engine already reads those pads (above), so it can answer the layer's XInput calls with that pad itself, in an
 // empty slot, inside the game's process: no driver, nothing to install. Like the GameInput filter, through stubs in
-// memory of their own (never freed, no pointer into Kerosene.asi) put in the layer's import table:
+// memory of their own (never freed, no pointer into OutfitBodyManager.asi) put in the layer's import table:
 //   XInputGetState / XInputGetStateEx (ordinal 100)  the original first; only if it says "not connected", for the
 //                                     emulated slot, while the pad is fresh: the pad's state (d-pad, A, B left out while
 //                                     the menu is open)
 //   XInputGetCapabilities            the same, with an Xbox pad's capabilities
 //   XInputSetState                   rumble for the emulated slot is accepted (not passed to the pad yet)
-// The pad's state is written by Kerosene's reader thread into one block all of them read (EmuState); it stays fresh
-// while the reader runs, so the pad goes away by itself within a second if Kerosene goes (and comes back with the next
+// The pad's state is written by the engine's reader thread into one block all of them read (EmuState); it stays fresh
+// while the reader runs, so the pad goes away by itself within a second if the engine goes (and comes back with the next
 // copy after a hot reload: the stubs and the block are found again and shared).
 // When: only for a kind of pad the layer doesn't read itself (emulable), decided three ways (0.11.0; up to 0.10.2 only
 // the third, which a layer holding its input back can fool: LarpCity hands the game an idle pad while it prewarms its
 // pipelines or its F10 menu is open, so a DualSense it reads could look unread and be emulated too; LarpCity then took
-// Kerosene's copy over its own reading, and its mouse camera went to the right stick until pad_emulation=0, as reported
+// The engine's copy over its own reading, and its mouse camera went to the right stick until pad_emulation=0, as reported
 // on LarpCity v1.3.1-amd-rc.4 with 0.10.2):
 //   1. the layer's program (layerLook): with SDL3.dll in the process the layer reads PlayStation and Switch Pro pads
 //      through SDL; a program with larp's PlayStation reader (LarpCity, larp-amd, MiniXS, Vodka, larp-dilih, darner,
@@ -1186,13 +1186,13 @@ void giInstall() {
 //   2. with the menu open (probeNative): ViceHook keeps the d-pad, A and B of XInput and SDL pads from the layer and
 //      the emulated pad leaves them out, so a press of them on a HID pad that still reaches the game came from the
 //      layer's own HID reading. Twice, and that kind is the layer's for the run: an emulated pad of that kind stops;
-//   3. with the menu closed, the game in front and a pad button held, Kerosene asks the layer's GameInput what the game
+//   3. with the menu closed, the game in front and a pad button held, the engine asks the layer's GameInput what the game
 //      gets: shown, the layer has that kind of pad; none of it over 45 frames, 3 separate presses and 2 seconds, and the
 //      pad is emulated.
 // Never while an XInput pad (a real Xbox pad, DS4Windows, Steam Input) is connected: it stops at once if one turns up;
 // and never beside a pad the layer reads itself (the emulated pad is away while one is connected: larp's forks and
 // foxhound would drop their own reading for it). settings.ini: pad_emulation=0 turns it off, pad_emulation=2 skips 1
-// and 2 (a reader switched off where Kerosene can't see it, as darner's F1 folder moved elsewhere).
+// and 2 (a reader switched off where the engine can't see it, as darner's F1 folder moved elsewhere).
 const unsigned char kXiState[] = {
     0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x89, 0xCE, 0x48, 0x89, 0xD7, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x41, 0xFF, 0x12, 0x89, 0xC3, 0x81, 0xFB, 0x8F, 0x04, 0x00, 0x00, 0x75, 0x50, 0x48, 0x85, 0xFF, 0x74, 0x4B,
@@ -1217,8 +1217,8 @@ const unsigned char kXiHere[] = {
 const size_t kXiImm[3] = {14, 42, 65};      // kXiState and kXiCaps
 const size_t kXiHereImm[3] = {10, 33, 56};  // kXiHere
 constexpr uint32_t kNoSlot = 0xFFFFFFFFu;
-constexpr uint32_t kEmuMagic = 0x55454B52;  // "RKEU"
-constexpr uint32_t kXiMagic = 0x58494B52;   // "RKIX"
+constexpr uint32_t kEmuMagic = 0x5545424F;  // "OBEU"
+constexpr uint32_t kXiMagic = 0x5849424F;   // "OBIX"
 constexpr WORD kXiNav = 0x0001 | 0x0002 | 0x0004 | 0x0008 | 0x1000 | 0x2000;  // d-pad, A, B
 struct EmuState {
     volatile uint32_t slot;       // +0  the XInput slot the pad answers in, kNoSlot: none
@@ -1364,7 +1364,7 @@ void patchModuleImports(HMODULE mod, int* xi, int* keys) {
 }
 
 // The layer's own modules: its .exe and the DLLs in its folder, and the game image; not Windows', ViceHook's, SDL's, an
-// xinput DLL itself (larp's loader) or Kerosene's. Overlays (Steam, Discord, the GPU's) and other tools stay untouched.
+// xinput DLL itself (larp's loader) or the engine's. Overlays (Steam, Discord, the GPU's) and other tools stay untouched.
 bool patchable(const wchar_t* path, HMODULE mod) {
     if (mod == GetModuleHandleW(nullptr) || mod == static_cast<HMODULE>(getGameBase())) return true;
     static wchar_t exeDir[MAX_PATH] = L"";
@@ -1753,13 +1753,13 @@ void layerLook(ULONGLONG now) {
 // ---- SDL3.dll in a layer that reads PlayStation pads itself (0.11.1, #108) ----------------------------------------
 // larp's forks read DualSense and DualShock 4 pads over HID themselves, and send the adaptive triggers, the light bar,
 // the R2 notch and the PS5 rumble from that reader, but only without SDL3.dll: with it, SDL reads every pad and none of
-// that reaches the pad (#108, fentmonster: Kerosene's installer had put SDL3.dll there since 0.10.2; it no longer does,
+// that reaches the pad (#108, fentmonster: the engine's installer had put SDL3.dll there since 0.10.2; it no longer does,
 // and takes its own copy out). With SDL3.dll loaded, a reader of the layer's own in its program, not switched off, and
 // a PlayStation pad connected: one log line, and a notification once ever (settings.ini sdl3_note). Every 5 s until
 // it's decided, from the script thread.
 bool g_sdlNoteDone = false;
 ULONGLONG g_sdlNoteNext = 0;
-// The SDL3.dll Kerosene's installer put in from 0.10.2 to 0.11.0 (SDL 3.4.22, the same file in each zip): its size and
+// The SDL3.dll the engine's installer put in from 0.10.2 to 0.11.0 (SDL 3.4.22, the same file in each zip): its size and
 // FNV-1a 64 of its bytes. Only that copy is worth a word: a layer's own SDL3.dll is the layer's choice.
 constexpr uint64_t kOurSdlSize = 2876416, kOurSdlFnv = 0x42527D4348259676ull;
 bool ourSdl(const wchar_t* path) {
@@ -1796,7 +1796,7 @@ void sdlNoteTick() {
     wchar_t path[MAX_PATH] = L"";
     GetModuleFileNameW(sdl, path, MAX_PATH);
     if (!ourSdl(path)) return;                   // the layer's own: its choice
-    util::log("pads: %s is the copy an earlier Kerosene installer put in, so the layer reads its pads through SDL and "
+    util::log("pads: %s is the copy an earlier installer put in, so the layer reads its pads through SDL and "
               "its own PlayStation reader is off: a DualSense's adaptive triggers, light bar and PS5 rumble get nothing "
               "(#108). update.bat or install.bat takes it out (an empty SDL3.keep beside it keeps it)",
               util::toUtf8(path).c_str());
@@ -1922,13 +1922,13 @@ void emuTick() {
 // right and left triggers once the layer finds you in the driver's seat, unless its force on-foot mode is on (larp's
 // F5 since 2026-12-06: the menu on F5 flipped it, so W and S did nothing in a car while A and D steered and a mouse
 // click drove, #43 / #39 / MiniXS in 0.10.2; fixed at the root by moving the menu off F5, PR #49) or its seat check
-// fails. Then W and S stay the stick, which a car ignores; this is the backstop. The game gets that pad through GameInput, where Kerosene's stub already sits (above), so: while you sit
-// in the driver's seat of any vehicle and hold W or S, Kerosene asks the layer what it hands the game (its own
+// fails. Then W and S stay the stick, which a car ignores; this is the backstop. The game gets that pad through GameInput, where the engine's stub already sits (above), so: while you sit
+// in the driver's seat of any vehicle and hold W or S, the engine asks the layer what it hands the game (its own
 // GetGamepadState, about every 100 ms). If its trigger for that key is already pressed, the layer has it right and
 // nothing is added. If not, the stub raises the trigger to full: never lowered, never in place of what the pad or the
 // layer gives, so a layer that gets it right (or one with no stand-in pad) is unchanged. The same triggers drive cars,
 // bikes, boats and aircraft on a pad. Not while typing, setting a hotkey, freecam or noclip (every key is the menu's
-// then), not with another program in front, and off 0.25 s after the keys are let go or Kerosene stops.
+// then), not with another program in front, and off 0.25 s after the keys are let go or the engine stops.
 // settings.ini: keyboard_driving=0 turns it off.
 bool g_driver = false;           // in the driver's seat, as last looked at
 ULONGLONG g_driveSeatAt = 0;     // when (0: look at once)
@@ -1997,9 +1997,9 @@ void driveAssist() {
     driveStep(w, s, GetTickCount64());
 }
 
-// ---- a check of the keyboard with the menu open: a few lines in Kerosene's log per run -----------------------------
-// While the menu is open and you hold W, A, S or D (as Kerosene itself sees the key, through ViceHook), what each stage
-// on the way to the game makes of it: the layer's own GetAsyncKeyState import (with Kerosene's stub: what the layer
+// ---- a check of the keyboard with the menu open: a few lines in the engine's log per run -----------------------------
+// While the menu is open and you hold W, A, S or D (as the engine itself sees the key, through ViceHook), what each stage
+// on the way to the game makes of it: the layer's own GetAsyncKeyState import (with the engine's stub: what the layer
 // polls), Windows' GetAsyncKeyState (with ViceHook's hook), the game's GameInput keyboard reading, and the game's pad
 // reading (the stand-in pad a layer builds from the keys: larp's W and S are the triggers when driving).
 struct KeyCheck {
@@ -2115,7 +2115,7 @@ void padSeen() { g_padSeen = true; }
 
 // Drivetrain & Sound (#211, Daniel210191): the shift, clutch and range buttons the drivetrain has taken, kept from the
 // game while it holds them. Renewed every frame on the script fiber, so they come back 95 ms after it stops asking (the
-// game's pause menu, leaving the car, Kerosene going away). The menu and the camera modes come first: while the menu is
+// game's pause menu, leaving the car, the engine going away). The menu and the camera modes come first: while the menu is
 // open or a camera mode keeps the pad, this keeps nothing and says so (false: the drivetrain doesn't shift from the pad).
 // For the 0.4 s the menu's keep lasts after it closes, the menu's own buttons (d-pad, A, B) stay kept beside the
 // drivetrain's, so the press that closed the menu still doesn't reach the game (the PR's version replaced them after
@@ -2160,7 +2160,7 @@ void keepCameraPad(bool rightStick) {
     g_camKeepAt = now;
     if (!g_filterEnabled) return;  // settings.ini pad_game_filter=0: the game's pad is left alone
     for (StubData* d : g_stubs) {
-        d->keep = 0;  // every button (the menu's own reading is Kerosene's, not the game's)
+        d->keep = 0;  // every button (the menu's own reading is the engine's, not the game's)
         d->until = until;
         d->zeroUntil = until;
         if (rightStick) d->zeroRUntil = until;
@@ -2185,8 +2185,8 @@ uint32_t xinputBits(uint32_t gi) {
     for (const auto& m : kGiMap) if (gi & m.gi) x |= m.x;
     return x;
 }
-// 0.13.1 (#258): the guard holds only kGuardLapseMs past the last call, so it lets go by itself when Kerosene's frames
-// stop (the game's pause menu, its map and settings, a load) or Kerosene goes away; and with nothing to keep, it's off.
+// 0.13.1 (#258): the guard holds only kGuardLapseMs past the last call, so it lets go by itself when the engine's frames
+// stop (the game's pause menu, its map and settings, a load) or the engine goes away; and with nothing to keep, it's off.
 bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) {
     if (!g_filterEnabled || g_stubs.empty()) return false;
     const uint32_t keep = ~giBits(hide), bits = giBits(pass);
@@ -2204,7 +2204,7 @@ bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) {
 }
 
 // 0.13.1 (#258): the buttons the layer hands the game right now (its own GetGamepadState, before the stub), as XInput
-// bits. Under larp and its forks that includes the stand-in pad it builds from the keyboard (mnk.rs), which Kerosene's
+// bits. Under larp and its forks that includes the stand-in pad it builds from the keyboard (mnk.rs), which the engine's
 // own pad reading never sees: the combo guard hands such a press on (ui.cpp). False: none to be had (no GameInput, no
 // gamepad reading, or a fault, said once in the log and not asked again).
 bool g_layerButtonsFault = false;
@@ -2286,7 +2286,7 @@ bool blockKey(int vk) {
 }
 
 void shutdown() {
-    g_stop.store(true);  // the reader ends at its next wake-up (it holds its own reference to Kerosene.asi)
+    g_stop.store(true);  // the reader ends at its next wake-up (it holds its own reference to OutfitBodyManager.asi)
     for (StubData* d : g_stubs) d->until = 0, d->injUntil = 0, d->zeroUntil = 0, d->zeroRUntil = 0, d->gUntil = 0, d->gkeep = ~0u, d->orUntil = 0;  // the game's own buttons and triggers again at once; the
                                                                    // stubs stay, passing through
     if (g_emu) g_emu->block = 0;

@@ -1,18 +1,15 @@
 BEFORE YOU INSTALL: OUTFIT & BODY MANAGER NEEDS VICEHOOK
 
 Outfit & Body Manager's in-game menu is a ViceHook plugin. ViceHook is the free script hook that loads mods into
-GTA VI story mode; without it the menu can't load. You don't need Kerosene or any other menu.
+GTA VI story mode; without it the menu can't load.
 
-Don't have ViceHook yet?
-  1. Download the newest ViceHook:
-       https://github.com/0x000NULL/vicehook/releases/latest
-  2. Unzip it and run its install.bat. When it asks which menu you want, pick "none" (Outfit & Body Manager is your
-     menu).
-  3. Come back here and finish this setup.
+Don't have ViceHook yet? You don't need to do anything now. At the end, "Install into my game now" looks for it, and
+if it isn't there it offers to download the newest official ViceHook, check it against its published SHA-256 and
+install it for you (with no menu of its own: Outfit & Body Manager is your menu). ViceHook is MIT licensed:
+https://github.com/0x000NULL/vicehook
 
-Already have ViceHook? Go on. At the end, "Install into my game now" finds the mods folder with ViceHook.dll in it and
-puts the menu there. Kerosene, if it's in that folder, is moved to a backup folder (you're asked first): Outfit & Body
-Manager doesn't use it, and the two would change your character at the same time.
+Already have ViceHook? Go on. "Install into my game now" finds the mods folder with ViceHook.dll in it and puts the
+menu there. Your other mods stay where they are: the menu runs beside them.
 
 In game: hold R3 (press the right stick in) and press d-pad Left, or press F3 on the keyboard.
 

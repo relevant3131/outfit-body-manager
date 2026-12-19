@@ -1,4 +1,4 @@
-// Kerosene - the Workshop (0.13.5): themes and addons from kerosene.gg, browsed, installed, updated and removed in the
+// Engine - the Workshop (0.13.5): themes and addons from the project's website, browsed, installed, updated and removed in the
 // menu. docs/WORKSHOP.md has the whole design; this header has the four small layers it stands on and its own calls.
 //
 //   wcrypto.cpp   SHA-256 (every file is checked against the catalog) and Ed25519 signature checks (the catalog)
@@ -66,7 +66,7 @@ std::string write(const Value& v, bool pretty = true);
 
 namespace net {
 struct Request {
-    std::wstring host;                   // only hosts the caller allows (the Workshop: kerosene.gg and its subdomains)
+    std::wstring host;                   // only hosts the caller allows (the Workshop: the project's website and its subdomains)
     std::wstring path;                   // "/workshop/v1/index.json"
     std::string etag;                    // If-None-Match (304: nothing to read)
     uint64_t maxBytes = 1u << 20;        // the answer is cut off (and the request fails) past this

@@ -1,4 +1,4 @@
-// Kerosene - a story character's inventory, walked (0.13.0): the records the game keeps for Jason and Lucia, read with
+// Engine - a story character's inventory, walked (0.13.0): the records the game keeps for Jason and Lucia, read with
 // its inventory natives. Shared by the weapons page (unique variants, the Metal Detector's check) and the Item Spawner.
 //
 // The layout (read in game 15 Dec with `lab tree`, research/weapons/CATALOG.md and research/items/CATALOG.md): a root
@@ -8,7 +8,7 @@
 // (B0B67F6B), shared; the wardrobe (350BCC77) holds clothing; vehicles and their stashes have branches of their own.
 // Records as wardrobe.cpp reads them: +0x00 GUID, +0x10 item, +0x14 parent GUID, +0x24 slot, +0x28 worn / fitted,
 // +0x38 child count. Natives only, no waits: any fiber.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <cstring>
 

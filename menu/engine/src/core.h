@@ -1,8 +1,7 @@
-// Kerosene - core: the parts of Kerosene that don't touch the game hook (strings, files, logging, the slow-work
+// Engine - core: the parts of the engine that don't touch the game hook (strings, files, logging, the slow-work
 // fiber, the model lists, the menu engine), plus the public API of features moved onto the engine.
 //
 // A feature that includes only "core.h" and "engine.h" cannot call the hook's natives: that is the point.
-// See src/ENGINE.md.
 //
 // Translations (0.10.0): the i18n interface and the language setting, by xuanwoa (github.com/xuanwoa, pull request
 // #15).
@@ -59,7 +58,7 @@ std::string fmt(const char* f, ...);
 void notify(const char* f, ...);  // corner notification (skipped in clean recording mode) + one log line
 void toast(const char* f, ...);   // corner notification only: for when the same event already has its own log line
 bool isWarning(const char* english);  // 0.13.1: a warning or error notice, by its English wording (Couldn't, can't, ...)
-void log(const char* f, ...);     // ViceHook.log, prefixed "[Kerosene]"
+void log(const char* f, ...);     // ViceHook.log, prefixed "[OutfitBodyManager]"
 std::string upper(std::string s);
 std::string lower(std::string s);
 std::string trim(const std::string& s);
@@ -71,14 +70,14 @@ uint64_t modelKey(const std::string& name);   // the game's 64-bit model key: Mu
 std::string toUtf8(const std::wstring& w);
 std::wstring toWide(const std::string& s);
 bool fileExists(const std::wstring& p);
-std::wstring moduleDir();                      // folder of Kerosene.asi (the mods folder)
-std::wstring dataDir();                        // <mods>\Kerosene\  (created on first use)
+std::wstring moduleDir();                      // folder of OutfitBodyManager.asi (the mods folder)
+std::wstring dataDir();                        // <mods>\the engine\  (created on first use)
 std::vector<std::string> readLines(const std::wstring& path);
 bool writeFile(const std::wstring& path, const std::string& text);
 // The same, by a short-lived thread (0.11.1): the game's frame doesn't wait for the disk (or antivirus). Until it is
 // on disk, readLines and fileExists already see the new text, and a writeFile of the same file replaces it.
 void writeFileSoon(const std::wstring& path, const std::string& text);
-// Reset Kerosene (0.12.0, #101): writes to these files are dropped for `seconds` (a text still waiting for the disk too,
+// Reset the engine (0.12.0, #101): writes to these files are dropped for `seconds` (a text still waiting for the disk too,
 // and one being written is finished first), so a module saving its options meanwhile can't put back a file that was just
 // moved aside. Other files are written as usual.
 void holdFiles(const std::vector<std::wstring>& paths, double seconds);
@@ -89,8 +88,8 @@ const std::string& gameSessionId();            // this run of the game (start ti
 // SDL, PlayStation pads included), else from XInput. False without a pad.
 struct Pad { WORD buttons; BYTE leftTrigger, rightTrigger; SHORT lx, ly, rx, ry; };
 bool padState(Pad* out);
-// 0.14.0: HANDLER runs on the script thread just before a ViceHook reload (Insert, Reset Kerosene, an update) unloads
-// Kerosene: natives work there, nothing may wait (ViceHook 0.10.0's unloadHandlerRegister). False: this ViceHook has
+// 0.14.0: HANDLER runs on the script thread just before a ViceHook reload (Insert, Reset the engine, an update) unloads
+// The engine: natives work there, nothing may wait (ViceHook 0.10.0's unloadHandlerRegister). False: this ViceHook has
 // none (the module's DLL_PROCESS_DETACH is then all there is). Several may be registered; they run in that order.
 bool onPluginUnload(void (*handler)());
 int padFamily();  // the face-button style of the pad pressed last: 0 Xbox (A/B), 1 PlayStation (cross/circle), 2 Nintendo
@@ -126,9 +125,9 @@ void noteToast();                   // a notification was shown (util::notify, u
 std::string scripts(std::string s); // under Wine: update.bat and install.bat named update.sh and install.sh
 }  // namespace wine
 
-// Controllers Kerosene reads itself, and keeping the menu's buttons from the game (pads.cpp).
+// Controllers the engine reads itself, and keeping the menu's buttons from the game (pads.cpp).
 namespace pads {
-// PlayStation (DualShock 4, DualSense, Edge) and Switch Pro pads read from HID by Kerosene's own reader thread (USB or
+// PlayStation (DualShock 4, DualSense, Edge) and Switch Pro pads read from HID by the engine's own reader thread (USB or
 // Bluetooth, read only), merged into *io (buttons OR-ed, triggers max, the stick pushed furthest). family: set to the
 // style of a pad with a button down (1 PlayStation, 2 Nintendo). False without such a pad.
 bool readHid(util::Pad* io, int* family);
@@ -137,18 +136,18 @@ void padSeen();         // some pad was read (the GameInput filter waits for one
 void keepFromGame();    // this frame: the game's GameInput reading leaves out the d-pad, A and B (lapses after 0.4 s)
 // 0.12.0, this frame (Spooner Mode, the Detached Freecam, Ghost Observer, Noclip): the game gets no pad buttons, no
 // triggers and no left stick, and with rightStick no right stick either, so a frozen character doesn't walk on the spot;
-// Kerosene still reads them all (util::padState). Lapses 0.4 s after the last frame it's asked for.
+// The engine still reads them all (util::padState). Lapses 0.4 s after the last frame it's asked for.
 void keepCameraPad(bool rightStick);
 bool cameraPadKept();   // keepCameraPad reaches the game's pad reading (its stub is in): else the game still turns its camera
 // 0.13.0, the pad combo guard (ui.cpp, every frame): the game's pad reading leaves out `hide` (XInput bits) until the
 // next call, and gets `pass` for passMs from now (a button that turned out not to be a combo, handed on). False where
 // the GameInput filter isn't in (then the game reads the buttons as before). 0.13.1 (#258): it lapses by itself 250 ms
-// after the last call, so the game's pause menu (which stops Kerosene's frames) gets every button.
+// after the last call, so the game's pause menu (which stops the engine's frames) gets every button.
 bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs);
-// 0.13.1 (#258): the buttons the layer hands the game right now, before Kerosene's filter (XInput bits): a pad's, and
+// 0.13.1 (#258): the buttons the layer hands the game right now, before the engine's filter (XInput bits): a pad's, and
 // the stand-in pad larp and its forks build from the keyboard. False: the layer has no pad reading to ask.
 bool layerButtons(uint32_t* xinput);
-// Kerosene's one way to keep input from the game, every frame it's needed (it lapses 0.4 s after the last): ViceHook's
+// The engine's one way to keep input from the game, every frame it's needed (it lapses 0.4 s after the last): ViceHook's
 // blockGameInput flags (VH_BLOCK_KEYBOARD every key, VH_BLOCK_PAD_NAV the pad's d-pad, A and B) plus kBlockMenuKeys:
 // only the keys the open menu uses (arrows, numpad 0 2 4 5 6 8, Enter, Backspace, -, / and =, the menu key), so WASD still walks
 // and drives (0.10.2, from the VISE port). Every way the layer and the game read the keyboard is filtered (pads.cpp);
@@ -166,7 +165,7 @@ void shutdown();        // DllMain detach
 // ============================================================================================
 //  i18n
 // ============================================================================================
-// Locale files live under Kerosene\locales. English is the complete fallback locale; a selected
+// Locale files live under the engine\locales. English is the complete fallback locale; a selected
 // locale may override any fixed UI string or dynamic display name without changing game IDs.
 namespace i18n {
 bool load();
@@ -271,7 +270,7 @@ struct Item {
     bool remember = true;                // Remember Options keeps this row's value between sessions (noSave(): it doesn't)
     bool quiet = false;                  // Remember Options sets the value back without running fn (quietRestore())
     bool rawOpts = false;                // a List's options are shown as written, not translated (keyNames(): key names)
-    const char* newIn = nullptr;         // NEW tag (markNew()): shown while Kerosene is this version, until you've seen it
+    const char* newIn = nullptr;         // NEW tag (markNew()): shown while the engine is this version, until you've seen it
     const char* rememberAs = nullptr;    // Remember Options keeps it under this page's name (rememberUnder(): a row moved off it)
     // 0.13.0: a copy of a row that lives on another page (Favorites, Search All): where the original is. Favoriting it,
     // binding it to a key or opening it (a link) goes by the original.
@@ -283,7 +282,7 @@ struct Item {
 
 struct Menu {
     std::string title;
-    std::string image;      // Pricedown title image name (Kerosene\titles\<image>.png), optional
+    std::string image;      // Pricedown title image name (the engine\titles\<image>.png), optional
     int tex = -2;
     std::vector<Item> items;
     std::function<void(Menu&)> rebuild;  // dynamic menus: run on enter and on ui::refresh()
@@ -345,7 +344,7 @@ int currentMenu();
 // A text box (a name, a search). 0.13.0: a caret you move (Left / Right, Ctrl for a word, Home / End), Delete,
 // Ctrl+Backspace / Ctrl+Delete for a word, Ctrl+A / C / X / V, and a held key repeats as in any text box. Characters
 // come from your keyboard layout (ViceHook's keyToText: Shift, AltGr), else the plain US keys. While it's open no key
-// reaches the game, Kerosene's hotkeys and bindings, or another mod reading the game window's key messages, and keys
+// reaches the game, the engine's hotkeys and bindings, or another mod reading the game window's key messages, and keys
 // held when it closes (the Enter or Esc that closed it) stay kept until they're let go.
 void textInput(const std::string& prompt, const std::string& initial, std::function<void(const std::string&)> done);
 bool textInputActive();
@@ -432,7 +431,7 @@ struct PanelLook {
 const PanelLook& panelLook();
 float textWidth(const std::string& s, float size);                 // as wide as the overlay's font draws it
 float textEm(const std::string& s);                                 // 0.13.5: its width in ems of the overlay's font (Segoe UI Semibold)
-// 0.13.1: Kerosene's own notifications, drawn in the menu's look (util::notify / util::toast hand them here): wrapped to
+// 0.13.1: the engine's own notifications, drawn in the menu's look (util::notify / util::toast hand them here): wrapped to
 // fit, a few at a time, longer ones shown longer. warn: a warning or error, shown only with Settings > Appearance >
 // Warning & Error Notifications on.
 void notice(const std::string& text, bool warn);
@@ -450,14 +449,14 @@ struct Settings {
     bool themeAnimations = true;  // 0.13.5: a theme's particles and animated pictures (GIFs) move (off: they stand still)
     float textNudge = 0.0f;
     bool experimental = true;   // allow features built on unverified natives
-    bool cleanMode = false;     // clean recording: hide all Kerosene drawing and notifications
+    bool cleanMode = false;     // clean recording: hide all the engine drawing and notifications
     bool showHints = true;      // footer key hints
     bool warnings = false;      // 0.13.1: warning and error notifications on screen (off: in ViceHook.log only)
     bool pictures = true;       // picture previews beside the menu (0.13.0: the vehicles' own pictures)
-    bool pricedown = true;      // page titles in Pricedown (Kerosene\pricedown letter images)
+    bool pricedown = true;      // page titles in Pricedown (the engine\pricedown letter images)
     std::string language = "en-US";  // locale file selected for the next plugin reload
     bool newTags = true;        // NEW tags on what's new in this version (0.11.0)
-    bool menuSounds = true;     // 0.13.5: a theme's sounds (sound_nav...); Kerosene's own themes have none
+    bool menuSounds = true;     // 0.13.5: a theme's sounds (sound_nav...); the engine's own themes have none
     int menuSoundVolume = 80;   // ... their volume, %
     int versionState = 0;       // the update check's answer (updates.cpp, not saved): 0 unknown, 1 up to date, 2 outdated
     int keys[16] = {};             // hotkeys by ui::Hotkey; 0: automatic (see hotkey()). Room to spare: Hotkey::Count is checked against it
@@ -479,8 +478,8 @@ extern Settings settings;
 // #72), no automatic key either (#72's F3 under larp is larp's clean recording key since 0.10.2). RestoreCharacter:
 // 0.11.0 (issue #41), Model Changer > Restore Original Character, no automatic key.
 // ReloadPlugins (0.11.0): ViceHook's plugin reload. Its key is ViceHook's own (Insert unless changed; kept in ViceHook.ini
-// beside ViceHook.dll, which a ViceHook from 0.11.0 on lets Kerosene change: OptiScaler's overlay is on Insert too), its
-// pad combo Kerosene's (settings.ini reload_plugins_pad).
+// beside ViceHook.dll, which a ViceHook from 0.11.0 on lets the engine change: OptiScaler's overlay is on Insert too), its
+// pad combo the engine's (settings.ini reload_plugins_pad).
 // Search and Favorites (0.13.0): open the menu on Search All (typing) and on Favorites; no automatic key.
 enum class Hotkey : uint8_t { Menu, CleanMode, Ghost, Noclip, FirstPerson, Waypoint, UndoTeleport, AutoDrive, VehicleJump,
                               RestoreCharacter, Spooner, ReloadPlugins, Search, Favorites, FavoriteRow, Count };
@@ -498,8 +497,8 @@ bool reservedKey(int vk, std::string* who); // used by the emulator or ViceHook:
 int vhKey(int which);
 bool vhKeysChangeable();                    // this ViceHook.dll can change them (and reload on request)
 bool vhSetKey(int which, int vk);           // false: this ViceHook can't, or refused it
-bool vhReload();                            // ViceHook reloads every plugin after this frame (Kerosene too); false: can't
-bool vhReloadable();                        // this ViceHook.dll can reload plugins on request (Reset Kerosene)
+bool vhReload();                            // ViceHook reloads every plugin after this frame (the engine too); false: can't
+bool vhReloadable();                        // this ViceHook.dll can reload plugins on request (Reset the engine)
 enum class Layer : uint8_t { Victory, Darner, Larp, Vodka, Shadder };  // Shadder: 0.13.1
 Layer layer();                              // the layer the game runs in, by its program's name
 bool underDarner();                         // the game runs in darner (not VIctory)
@@ -529,7 +528,7 @@ bool runRow(int menu, int index);
 std::string pageName(int id);                 // a page's name for settings.ini: its image name, else its title
 // Pad combos (0.11.0): a hotkey on a pad is two buttons held together (one held, the other pressed), as the menu's
 // RB + d-pad left: every single button already does something in the game. Buttons are XInput's bits, from every pad
-// Kerosene reads (util::padState: XInput, the layer's SDL through ViceHook, and PlayStation / Switch pads from HID),
+// The engine reads (util::padState: XInput, the layer's SDL through ViceHook, and PlayStation / Switch pads from HID),
 // plus LT 0x0400 and RT 0x0800 (unused by XInput).
 constexpr int kPadCaptured = 0x10000;
 constexpr int kPadLT = 0x0400, kPadRT = 0x0800;
@@ -543,7 +542,7 @@ bool padComboPressed(int combo);              // ... and the second went down th
 bool hotkeyPressed(Hotkey h);                 // its key or its pad combo went down this frame (not while typing or picking a key)
 bool captureLonePad();                        // picking a key: a single pad button was pressed and let go (hold it, press another)
 // Themes: the built-in ones (kAccentNames, by settings.accent 0..kAccentCount-1), then every
-// Kerosene\themes\*.ini file, in name order. settings.accent indexes this combined list.
+// The engine\themes\*.ini file, in name order. settings.accent indexes this combined list.
 std::vector<std::string> themeNames();
 int themeCount();
 std::string themeFile(int idx);           // "" for a built-in theme
@@ -556,8 +555,8 @@ struct ThemeRef {
     bool folder = false;       // a theme in a folder of its own (themes\<folder>\theme.ini)
 };
 ThemeRef themeRef(int idx);
-bool themeKeys(int idx, util::Ini* out);     // its keys as Kerosene reads them: what it imports, $variables filled in
-std::wstring themesFolder();                 // <mods>\Kerosene\themes\ (with the backslash)
+bool themeKeys(int idx, util::Ini* out);     // its keys as the engine reads them: what it imports, $variables filled in
+std::wstring themesFolder();                 // <mods>\the engine\themes\ (with the backslash)
 // The Studio's keys for that theme file, applied instead of the file's (nullptr: the file's again). themeApplyNow
 // builds the look again from them; themeWrote: the Studio saved the file (the live reload needn't read it again).
 void themeOverride(const std::string& file, const util::Ini* keys);
@@ -643,12 +642,12 @@ namespace aimassist {
 int buildMenu();   // linked from Weapons
 void tick(double now);
 void draw();
-void off();        // Turn Everything Off, Unload, Reset Kerosene: Mode back to Off
+void off();        // Turn Everything Off, Unload, Reset the engine: Mode back to Off
 void testSet(int mode, int part, int filter, int fov, int maxDist, int damage, bool los);  // the simulator
 uint64_t testLocked();   // the locked ped's reference (first half), 0 for none
 int testInFlight();
 }  // namespace aimassist
-// Whether these hook-side features have the camera or the player now (their whole API is in kerosene.h).
+// Whether these hook-side features have the camera or the player now (their whole API is in obm_engine.h).
 namespace freecam { bool active(); }
 namespace noclip { bool active(); }
 namespace spooner { bool active(); }

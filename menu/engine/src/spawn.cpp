@@ -1,4 +1,4 @@
-// Kerosene - entity creation that works when ViceHook's spawn* calls can't.
+// Engine - entity creation that works when ViceHook's spawn* calls can't.
 //
 // GTA VI creates entities through async natives that need a token for the *calling script program's*
 // create-task type (vicehook/docs/SPAWNING.md). ViceHook finds that program through the game's TLS
@@ -7,12 +7,12 @@
 // Seen in game on 2026-12-02: slot 16 had no script context, slot 33 had the context, a program with
 // 4 type ranges, and the vehicle / ped / object task types (tokens 32118 / 30611 / 30751).
 //
-// So Kerosene finds the slot itself: the TLS slot whose block has a script context at +0x1478 whose vtable
+// So the engine finds the slot itself: the TLS slot whose block has a script context at +0x1478 whose vtable
 // and fn[4] lie in the game image, and whose fn[4] returns a program with type ranges. Everything after
 // that is ViceHook's own sequence (spawn.cpp): token lookup, create native, pin the task with the engine's
 // strong-handle helper, wait for status 5, read the entity at +0x28, release the pin. Addresses are for
 // build 1.0.2.1 (the only build ViceHook supports).
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #ifdef _WIN32
 #include <intrin.h>
@@ -306,7 +306,7 @@ bool tokenOrLender(uint64_t& prog, uint64_t hash, const char* what, uint32_t* to
 bool g_timedOut = false;  // the last create was given up on while the game still had it
 
 // Creates given up on (0.13.1): still pinned (releasing a running task corrupted the heap in ViceHook's tests), watched
-// every frame (tickLate) and, once the game finishes one, what it made is deleted: Kerosene said it couldn't spawn it,
+// every frame (tickLate) and, once the game finishes one, what it made is deleted: the engine said it couldn't spawn it,
 // and nothing else knows of it.
 struct Late {
     uint64_t holder[4] = {};
@@ -552,7 +552,7 @@ void tickLate(double now) {
     }
 }
 
-// Diagnostics (0.13.1): whether the script Kerosene runs in can create vehicles, peds and objects now: by its own task
+// Diagnostics (0.13.1): whether the script the engine runs in can create vehicles, peds and objects now: by its own task
 // types, by a program it imports (lent for the call), or not at all.
 std::string status() {
     std::string why;

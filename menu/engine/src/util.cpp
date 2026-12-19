@@ -1,8 +1,8 @@
-// Kerosene - utilities: strings, hashing, paths, ini files, logging.
+// Engine - utilities: strings, hashing, paths, ini files, logging.
 //
 // Translations (0.10.0): fmt / notify / toast translate their format text, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
-#include "kerosene.h"
+#include "obm_engine.h"
 #include <xinput.h>
 
 #include <algorithm>
@@ -234,7 +234,7 @@ std::wstring moduleDir() {
 }
 
 std::wstring dataDir() {
-    // Outfit & Body Manager (vendored change): our own folder beside the .asi, never Kerosene's.
+    // Outfit & Body Manager (vendored change): our own folder beside the .asi, never the engine's.
     static std::wstring dir;
     if (dir.empty()) {
         dir = moduleDir() + L"OutfitBodyManager\\";
@@ -301,7 +301,7 @@ bool writeNow(const std::wstring& path, const std::string& text) {
 // writeFileSoon hands the text to a short-lived thread; the newest text per file wins, so a change written twice in a
 // row reaches the disk once. Until it's there, readLines and fileExists give the new text, so a module that loads the
 // file meanwhile builds on it. A writeFile of the same file (another module's) supersedes it. The thread holds its own
-// reference to Kerosene.asi, so an unload or hot reload waits for the write. Not in the simulator: there it's writeFile.
+// reference to OutfitBodyManager.asi, so an unload or hot reload waits for the write. Not in the simulator: there it's writeFile.
 struct Pending {
     std::string text;
     uint64_t gen;
@@ -346,7 +346,7 @@ bool writeFile(const std::wstring& path, const std::string& text) {
     {
         std::lock_guard<std::mutex> lock(g_wLock);
         g_pending.erase(path);  // this text is newer than one still waiting
-        if (heldLocked(path)) return true;  // Reset Kerosene moved it aside: dropped
+        if (heldLocked(path)) return true;  // Reset the engine moved it aside: dropped
     }
     std::lock_guard<std::mutex> disk(g_wDisk);
     return writeNow(path, text);
@@ -380,7 +380,7 @@ void writeFileSoon(const std::wstring& path, const std::string& text) {
     uint64_t gen;
     {
         std::lock_guard<std::mutex> lock(g_wLock);
-        if (heldLocked(path)) return;  // Reset Kerosene moved it aside: dropped
+        if (heldLocked(path)) return;  // Reset the engine moved it aside: dropped
         gen = ++g_wGen;
         g_pending[path] = {text, gen};
 #if defined(_WIN32)
@@ -422,7 +422,7 @@ double now() {
     return double(c.QuadPart) * inv;
 }
 
-// The game process's start time and id (woxa99, pull request #20): a hot reload of Kerosene keeps it, a new run of
+// The game process's start time and id (woxa99, pull request #20): a hot reload of the engine keeps it, a new run of
 // the game changes it, so state.ini can tell its own references from an earlier run's.
 const std::string& gameSessionId() {
     static const std::string id = [] {
@@ -444,10 +444,6 @@ bool Ini::load(const std::wstring& path) {
         size_t eq = l.find('=');
         if (eq == std::string::npos) continue;
         std::string key = trim(l.substr(0, eq));
-        // Up to 0.10.1 Visuals saved settings.ini with "Kerosene settings" as its header, with no # and no line break, so
-        // it stuck to the first key ("Kerosene settingsvis_ped"), once more with every save: the key is read back as it was.
-        static const std::string kStuck = "Kerosene settings";
-        while (key.size() > kStuck.size() && key.compare(0, kStuck.size(), kStuck) == 0) key.erase(0, kStuck.size());
         set(key, trim(l.substr(eq + 1)));
     }
     return true;
@@ -505,7 +501,7 @@ void Ini::seti(const std::string& k, int v) { set(k, fmt("%d", v)); }
 //   ViceHook newer than 0.3.2 exports getPadState: XInput (Xbox pads, and whatever Steam Input or DS4Windows shows as
 //   one) and, under a layer with SDL3.dll, what the layer reads through it. Older builds don't, so it is looked up,
 //   not linked, and XInput is read here instead (all four slots, merged the same way).
-//   pads.cpp: PlayStation and Switch Pro pads, read by Kerosene itself from HID, whatever the layer (0.10.2: before,
+//   pads.cpp: PlayStation and Switch Pro pads, read by the engine itself from HID, whatever the layer (0.10.2: before,
 //   those reached the menu only when the layer read them through SDL3.dll).
 namespace {
 typedef BOOL(WINAPI* GetPadStateFn)(util::Pad*);
@@ -571,7 +567,7 @@ bool util::padState(Pad* out) {
     // XInput / SDL from a PlayStation or Switch pad (a remapper, or the layer's SDL) shows that pad's style too.
     if (hid.buttons && hidFamily >= 0) g_padFamily = hidFamily;
     else if (fromHook) g_padFamily = pads::connectedFamily();
-    // Once per route, the first button seen (Kerosene's log says which way pads reach the menu).
+    // Once per route, the first button seen (the engine's log says which way pads reach the menu).
     static bool saidHook = false, saidHid = false;
     if (fromHook && !saidHook) {
         saidHook = true;

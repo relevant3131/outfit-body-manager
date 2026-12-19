@@ -10,7 +10,7 @@ $cands = New-Object System.Collections.Generic.List[string]
 function Add($p) { if ($p) { $cands.Add($p.Trim().Trim('"')) } }
 foreach ($e in $Extra) { Add $e; Add (Join-Path $e "mods") }
 $la = $env:LOCALAPPDATA
-foreach ($f in @((Join-Path $la "OutfitBodyManager\installs.txt"), (Join-Path $la "Kerosene\installs.txt"))) {
+foreach ($f in @((Join-Path $la "OutfitBodyManager\installs.txt"))) {
   if (Test-Path -LiteralPath $f) { foreach ($l in [IO.File]::ReadAllLines($f)) { if ($l.Trim()) { Add ($l.Split('|')[-1]) } } }
 }
 Add (Join-Path $la "victory\mods")

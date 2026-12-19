@@ -4,8 +4,8 @@
 // pop pages, ask for a typed name and post notifications. Everything else is ours: the panel's look (a dark glass card
 // with one accent colour), the input (keyboard, mouse, Xbox and PlayStation pads), the open key (F3) and pad combo
 // (R3 + d-pad Left), the text box, the yes / no card and the notifications. Drawn with ViceHook's overlay; no
-// Kerosene.asi involved.
-#include "kerosene.h"
+// OutfitBodyManager.asi involved.
+#include "obm_engine.h"
 #include "omui.h"
 #include "omversion.h"
 
@@ -39,7 +39,7 @@ Settings settings;
 
 namespace {
 std::deque<Menu> g_menus;  // a deque: a Menu& stays valid while pages are added
-std::vector<std::string> g_images;  // each page's image name (its key, as Kerosene names pages)
+std::vector<std::string> g_images;  // each page's image name (its key, as the engine names pages)
 Menu g_dummy;              // what get() gives for an id that isn't a page (never drawn)
 struct Frame {
     int id = 0;

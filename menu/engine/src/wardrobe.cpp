@@ -1,4 +1,4 @@
-// Kerosene - wardrobe: the story characters' clothing, hair and cosmetics through the game's own inventory.
+// Engine - wardrobe: the story characters' clothing, hair and cosmetics through the game's own inventory.
 //
 // GTA VI keeps Jason's and Lucia's clothes as inventory items (the same item database the shops sell from):
 //   root ─ character (item 0x4F31C2D3, one per story character) ─ wardrobe (0x350BCC77 in slot 0x3DABBFA7)
@@ -14,7 +14,7 @@
 //
 // Translations (0.10.0): item, category and notification text in the selected language, by xuanwoa
 // (github.com/xuanwoa, pull request #15).
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <algorithm>
 #include <map>
@@ -367,7 +367,7 @@ std::string wornIn(int cat) {
     return out;
 }
 
-// Outfits: lists of worn item ids per character, in Kerosene\outfits.ini.
+// Outfits: lists of worn item ids per character, in the engine\outfits.ini.
 std::wstring outfitsPath() { return util::dataDir() + L"outfits.ini"; }
 void saveOutfits(const util::Ini& ini) {
     util::Ini clean;  // only jason_* / lucia_* / model.* keys (an early 0.4.0 build wrote its header without a newline)
@@ -388,18 +388,18 @@ enum class Look { Failed, Live, Respawned, Saved, NotHere };
 Look finishLook(bool keepStory, const std::vector<uint32_t>& wentOn, const std::vector<uint32_t>& cameOff);
 std::string g_lookWhy;  // why the last change couldn't be shown
 double g_dressAt = 0;   // when finishLook last asked the game to build the look (#75: it lands later)
-// A story outfit: the wardrobe items worn, as hex ids, and (0.10.0) "live:ID" for each piece Kerosene put on the live
+// A story outfit: the wardrobe items worn, as hex ids, and (0.10.0) "live:ID" for each piece the engine put on the live
 // look because the game wouldn't add it to the wardrobe. Without those a saved outfit lost every such piece.
-std::vector<std::pair<uint32_t, uint32_t>> storyLivePieces();       // {item, category} Kerosene put on the live look
+std::vector<std::pair<uint32_t, uint32_t>> storyLivePieces();       // {item, category} the engine put on the live look
 void storyLiveWear(uint32_t id, std::string name);                  // worker fiber
 // 0.11.0: Jason or Lucia dressed in a whole list of pieces in one build of the game's own (see composeStory below).
 struct Piece { uint32_t item, cat; metaped::PieceKey key; bool keyed; };
 std::vector<Piece> piecesOn(const Ped& p, std::string* why = nullptr);
-std::vector<uint32_t>& addedOn(const Ped& p);  // Kerosene's live pieces on p
-// 0.13.1 Wearing Now: what a ped has on that the list can't take off (a category Kerosene has no name for), and how many
+std::vector<uint32_t>& addedOn(const Ped& p);  // The engine's live pieces on p
+// 0.13.1 Wearing Now: what a ped has on that the list can't take off (a category the engine has no name for), and how many
 // body parts it has (the person: never listed). Both pages show these, so nothing the ped wears is missing from them.
 std::vector<Piece> piecesUnlisted(const Ped& p, int* bodyParts);
-struct WearRow { uint32_t item, cat; int kind; };  // kind: 0 in the wardrobe, 1 put on by Kerosene, 2 on them (their own, a look's), 3 not removable
+struct WearRow { uint32_t item, cat; int kind; };  // kind: 0 in the wardrobe, 1 put on by the engine, 2 on them (their own, a look's), 3 not removable
 std::vector<WearRow> storyWearing(const Ped& sp, int* bodyParts);
 struct Composed { bool built = false; double seconds = 0; std::vector<uint32_t> taken, byHand, missing, skipped; };
 Composed composeStory(const Ped& sp, const std::vector<uint32_t>& items, const std::vector<uint32_t>& live, bool outfit = false);
@@ -410,7 +410,7 @@ bool dressCostume(const Ped& p, const std::string& who, uint32_t id, const Extra
 void costumeOff(const Ped& p, const std::string& who, uint32_t item);
 void forgetCostume(const Ped& p);
 std::set<uint32_t> g_giveRefused;  // asked once per session: the give wait is 2 s
-// 0.12.1: every item Kerosene asked the game to give this session. A give the wardrobe refuses can leave that item as the
+// 0.12.1: every item the engine asked the game to give this session. A give the wardrobe refuses can leave that item as the
 // character's outfit override (in game, ViceHook.log 2026-12-14: "override 1DB87671 cleared" after the Buzz Cut was given,
 // "override 8C8642BF" after the gloves), and the first override cleared was kept as "the story outfit": Restore Story
 // Outfit then dressed the character in the gloves.
@@ -425,9 +425,9 @@ bool alive(const Ped& p);
 uint32_t storyOutfit();
 bool lookOnPed(const Ped p, const std::string who, const int index, const bool quiet);
 int lastLook(const Ped& p);
-void lookReplaced(const Ped& p);  // the wardrobe's build took the place of a Character Look Kerosene put on (#40)
-bool lookShowing(const Ped& p, int index);  // that look is the one Kerosene put on, and its pieces are on p now (#40)
-std::vector<uint32_t> shownLookItems(const Ped& p);  // the pieces of the Character Look Kerosene put on p, while it shows (#40)
+void lookReplaced(const Ped& p);  // the wardrobe's build took the place of a Character Look the engine put on (#40)
+bool lookShowing(const Ped& p, int index);  // that look is the one the engine put on, and its pieces are on p now (#40)
+std::vector<uint32_t> shownLookItems(const Ped& p);  // the pieces of the Character Look the engine put on p, while it shows (#40)
 Ped persPed();                     // the story character's own ped (no fallback to you)
 void phoneCase(uint32_t id, std::string name);  // Extra Pieces > Phone Cases (0.11.0)
 bool wearingLook();  // Wear Their Look is on for the character you are: says so (a wardrobe change would be undone)
@@ -444,7 +444,7 @@ std::string wornList() {
     for (const Owned& o : g_c.items)
         if (o.worn) s += util::fmt("%s%08X", s.empty() ? "" : ",", o.item);
     for (const auto& [item, cat] : storyLivePieces()) s += util::fmt("%slive:%08X", s.empty() ? "" : ",", item);
-    // #40: a Character Look Kerosene put on (and no wardrobe change since) is part of what the character wears.
+    // #40: a Character Look the engine put on (and no wardrobe change since) is part of what the character wears.
     const Ped sp = persPed();
     if (game::exists(sp) && lookShowing(sp, lastLook(sp))) s += util::fmt("%slook:%d", s.empty() ? "" : ",", lastLook(sp));
     return s;
@@ -591,7 +591,7 @@ void wearOutfit(const std::string& list, const std::string& what, int press) {
         if (c.built) {
             std::vector<metaped::Worn> differ;
             const bool same = exact.empty() || exactly(sp, exact, whoLabel(), &differ);
-            // 0.12.1: Kerosene's live pieces are the outfit's live ones that are on now (after the 1:1 pass too), so a
+            // 0.12.1: the engine's live pieces are the outfit's live ones that are on now (after the 1:1 pass too), so a
             // later change keeps them and Save Current As saves them as live: again
             if (alive(sp)) {
                 std::vector<uint32_t> nowOn;
@@ -635,7 +635,7 @@ void wearOutfit(const std::string& list, const std::string& what, int press) {
         builtAt = look == Look::Respawned ? util::now() : g_dressAt;
     }
     const Ped spNow = look == Look::Respawned ? persPed() : sp;  // a respawn makes a new ped
-    // The live look: Kerosene's pieces the outfit doesn't have off, the outfit's own on, and checked (#75): the
+    // The live look: the engine's pieces the outfit doesn't have off, the outfit's own on, and checked (#75): the
     // build lands asynchronously, so a piece read as "on" before it landed was dropped by it afterwards, and the old
     // count ("0 on the live look") read like success when nothing had been put back.
     LiveResult lr;
@@ -694,7 +694,7 @@ void wearOutfit(const std::string& list, const std::string& what, int press) {
 //    them (a story outfit's clothes, pieces with no catalog entry: on #83's save Lucia had 9 pieces on and got 2 back).
 //    0.12.0 brought back the game's own accessories and hair, but no clothing the wardrobe doesn't list, and only until the
 //    game was restarted or a piece changed in between. Take Off Everything now keeps every piece the way Save Current As
-//    does (storySaveList: the wardrobe's, Kerosene's, and every piece 1:1 with its key), and Put Clothes Back wears that
+//    does (storySaveList: the wardrobe's, the engine's, and every piece 1:1 with its key), and Put Clothes Back wears that
 //    with the outfit job (wearOutfit), so what came off comes back, after a restart too. After Take Off Everything,
 //    Wearing Now lists those pieces Off as well, to put back one at a time.
 // Kept per character in outfits.ini (jason_wearing_off / lucia_wearing_off: =item:category[:key] tokens; jason_undressed /
@@ -804,7 +804,7 @@ void clearStoryOutfit() {
     // Kept for Restore Story Outfit only when it can be a story outfit: never while a look from Wear Their Look is on or
     // coming off (in game, 2026-12-11: 51181400, the outfit the game made for the look, came back after every build;
     // kept as "the story outfit", Restore Story Outfit would have put the look back on).
-    // 0.12.1: and never an item Kerosene gave (the give left it there: it's a piece, not a story outfit)
+    // 0.12.1: and never an item the engine gave (the give left it there: it's a piece, not a story outfit)
     if (ini.get(storyKey()).empty() && !g_noRecord && !wearlook::anyOn() && !g_given.count(cur)) {
         ini.set(storyKey(), util::fmt("%08X", cur));
         saveOutfits(ini);
@@ -1029,7 +1029,7 @@ Look finishLook(bool keepStory, const std::vector<uint32_t>& wentOn, const std::
         return Look::Failed;
     }
     g_dressAt = util::now();
-    lookReplaced(p);  // a Character Look Kerosene put on is gone under the wardrobe's look (#40: not saved with an outfit)
+    lookReplaced(p);  // a Character Look the engine put on is gone under the wardrobe's look (#40: not saved with an outfit)
     const bool changed = settle(p, before, &after);
     const int clothes = metaped::clothing(metaped::cats(after));
     // New clothing has to show, and a piece that came off has to go; Put Clothes Back has to leave clothing on. A hair
@@ -1097,7 +1097,7 @@ void setPiece(uint32_t id, std::string name, bool on) {
             if (nc && lc && (lc->parts == nc->parts || (placesOf(id).replaces & placesOf(it).places))) continue;  // replaced by the new piece
             liveKeep.push_back(it);
         }
-        // 0.12.0: and the accessories on them now that aren't the wardrobe's or Kerosene's (the game's own: a mask from its
+        // 0.12.0: and the accessories on them now that aren't the wardrobe's or the engine's (the game's own: a mask from its
         // shop or a mission, a kit piece), kept over a change that builds the look unless the new piece takes their place
         // (keepWorn, after the build below).
         const Ped wasOn = persPed();
@@ -1449,14 +1449,14 @@ void putBack() {
             return ui::refresh();
         }
         // 0.12.0 (TheAngryPenguin's report): the game's own accessories stay on, and the ones Take Off Everything took off
-        // come back; the build only knows the wardrobe's. A Character Look Kerosene put on is still replaced whole (#40).
+        // come back; the build only knows the wardrobe's. A Character Look the engine put on is still replaced whole (#40).
         const Ped wasOn = persPed();
         std::vector<metaped::Worn> was = alive(wasOn) ? everyPiece(wasOn) : std::vector<metaped::Worn>{};
         const std::vector<uint32_t> wasLook = alive(wasOn) ? shownLookItems(wasOn) : std::vector<uint32_t>{};
         if (auto st = g_ownStripped.find(forWho); st != g_ownStripped.end() && alive(wasOn) && st->second.after == wornItems(wasOn))
             for (const metaped::Worn& x : st->second.was)
                 if (std::none_of(was.begin(), was.end(), [&](const metaped::Worn& y) { return y.item == x.item; })) was.push_back(x);
-        std::vector<uint32_t> liveKeep;  // and the pieces put on with Kerosene outside the wardrobe (#75), as a change keeps them
+        std::vector<uint32_t> liveKeep;  // and the pieces put on with the engine outside the wardrobe (#75), as a change keeps them
         for (const auto& [it, ct] : storyLivePieces())
             if (std::find(wasLook.begin(), wasLook.end(), it) == wasLook.end()) liveKeep.push_back(it);
         g_dressAt = 0;
@@ -1478,7 +1478,7 @@ void putBack() {
         ui::refresh();
     });
 }
-// 0.12.1: whether a hash kept as the story outfit (<lead>_story) can be one. A piece Kerosene gave this session, a catalog
+// 0.12.1: whether a hash kept as the story outfit (<lead>_story) can be one. A piece the engine gave this session, a catalog
 // piece outside Outfits & Uniforms, or a piece in one of the character's saved outfits can't (a give left it as the
 // outfit override, see g_given); those were kept by mistake before 0.12.1.
 bool storyOutfitHash(uint32_t h, const util::Ini& ini) {
@@ -1599,7 +1599,7 @@ void addCategories(ui::Menu& m, int group) {
 //   - Wearing Now reads every piece (item, category, and its key from the game's record of it) and takes one off by
 //     its item (RemoveMetaPedItem);
 //   - a piece goes on after the game loaded it (key, request, poll), with what it covers taken off first;
-//   - before Kerosene's first change to a ped its look is saved (keys), so Put Clothes Back can put it back exactly;
+//   - before the engine's first change to a ped its look is saved (keys), so Put Clothes Back can put it back exactly;
 //   - outfits are lists of keys per model name; Dress Like Me copies keys from one ped to another.
 // Whose look: the ped you control (Wardrobe, followed through model changes) or the NPC Inspector's ped. Per-ped state
 // is keyed by the ped's handle and checked against its model, and dropped when the ped is gone.
@@ -1633,21 +1633,21 @@ struct PedState {
     Ped ped;
     uint64_t model = 0;
     bool snapped = false;
-    std::vector<Saved> original;    // the look before Kerosene's first change
-    std::vector<uint32_t> added;    // pieces Kerosene put on (shown as such in Wearing Now)
+    std::vector<Saved> original;    // the look before the engine's first change
+    std::vector<uint32_t> added;    // pieces the engine put on (shown as such in Wearing Now)
     bool keep = false;              // Stay Undressed for this NPC (you: g_keep)
-    int look = -1;                  // the character look Kerosene last put on it (looks.cpp; -1 none since)
-    int originalLook = -1;          // the character look it wore before Kerosene's first change, when known (-1 not known)
+    int look = -1;                  // the character look the engine last put on it (looks.cpp; -1 none since)
+    int originalLook = -1;          // the character look it wore before the engine's first change, when known (-1 not known)
     double keepNext = 0, keepWin = 0;
     int keepCount = 0;
-    // 0.12.1: the costume set Kerosene put on (dressCostume): its suit, the head that went on with it, and what the head
+    // 0.12.1: the costume set the engine put on (dressCostume): its suit, the head that went on with it, and what the head
     // took the place of (a mask, a balaclava, a hat), put back when the set comes off
     uint32_t costume = 0, costumeHead = 0;
     std::vector<metaped::Worn> underCostume;
 };
 // By the whole ped handle (std::map: a toggle keeps a pointer to an entry's keep). Not by its first half alone: in this
 // build that half is the same for every ped of a session (2026-12-09), so all peds shared one state and each ped
-// touched (a Saved NPCs helper too) wiped the last one's: the look Kerosene put on, the clothes to put back.
+// touched (a Saved NPCs helper too) wiped the last one's: the look the engine put on, the clothes to put back.
 using PedKey = std::pair<uint64_t, uint64_t>;
 inline PedKey pedKey(const Ped& p) { return {p.a, p.b}; }
 std::map<PedKey, PedState> g_peds;
@@ -1675,7 +1675,7 @@ PedState& stateOf(const Ped& p) {
     return st;
 }
 std::vector<uint32_t>& addedOn(const Ped& p) { return stateOf(p).added; }
-// The character look Kerosene last put on p, -1 none (read without making a state for the ped).
+// The character look the engine last put on p, -1 none (read without making a state for the ped).
 int lastLook(const Ped& p) {
     const auto it = g_peds.find(pedKey(p));
     return it != g_peds.end() && it->second.ped == p && it->second.model == game::modelOf(p) ? it->second.look : -1;
@@ -1741,8 +1741,8 @@ std::string pieceName(uint32_t item, uint32_t cat) {
 }
 
 // What a ped wears, one row per piece (the game's alt / proxy copies of a piece share its item), body and face left out.
-// Only clothing, accessories, hair and beards (metaped::listable), catalog pieces, and pieces Kerosene put on: a piece in
-// a category Kerosene doesn't know may be part of the body (0.10.0: in game, 2026-12-08, cs_mandy's skin parts were
+// Only clothing, accessories, hair and beards (metaped::listable), catalog pieces, and pieces the engine put on: a piece in
+// a category the engine doesn't know may be part of the body (0.10.0: in game, 2026-12-08, cs_mandy's skin parts were
 // listed here, and taking one off left a hole in her), so it's never offered, taken off, saved or copied.
 std::vector<Piece> piecesOn(const Ped& p, std::string* why) {
     std::vector<Piece> out;
@@ -1780,7 +1780,7 @@ std::vector<Piece> piecesUnlisted(const Ped& p, int* bodyParts) {
     return out;
 }
 
-// The pieces each character look of a model was seen to put on (items, sorted), learned whenever Kerosene puts a look
+// The pieces each character look of a model was seen to put on (items, sorted), learned whenever the engine puts a look
 // on. A story model's own pieces have no key the game keeps (in game, 2026-12-08: cs_mandy's 34 pieces, none keyed), so
 // they can't be put back one by one; Put Clothes Back puts such a ped back into the look it wore instead (0.10.0).
 std::map<uint64_t, std::map<int, std::vector<uint32_t>>> g_lookItems;  // model key -> look -> its items
@@ -1803,7 +1803,7 @@ std::vector<uint32_t> originalItems(const PedState& st) {
     return v;
 }
 
-// Before Kerosene's first change to a ped: remember its look (Put Clothes Back).
+// Before the engine's first change to a ped: remember its look (Put Clothes Back).
 void snapshot(const Ped& p) {
     PedState& st = stateOf(p);
     if (st.snapped) return;
@@ -1850,11 +1850,11 @@ constexpr double kPinWait = 8.0;    // seconds for one model's kit to come in (t
 constexpr double kPinTotal = 12.0;  // for all of an item's models
 constexpr double kPinKeep = 3.0;    // a pinned kit is asked for again this often
 constexpr size_t kPinMax = 24;      // pins kept (the least recently used goes)
-constexpr double kPinIdle = 120.0;  // a pin none of whose pieces is on a ped Kerosene dressed for this long is let go
+constexpr double kPinIdle = 120.0;  // a pin none of whose pieces is on a ped the engine dressed for this long is let go
 constexpr double kPinCheck = 10.0;  // how often that is looked at (one read of the pieces of each such ped)
 constexpr size_t kPinItems = 64;    // pieces remembered per pin (the newest)
 // items: the pieces it was pinned for (a kit defines many; only these are looked for on the peds). used: when one of them
-// was last seen on a ped Kerosene dressed (or the pin was asked for).
+// was last seen on a ped the engine dressed (or the pin was asked for).
 struct Pin { uint64_t model; double used, nextAsk; std::vector<uint32_t> items; };
 std::vector<Pin> g_pins;
 double g_pinCheckAt = 0;
@@ -1888,7 +1888,7 @@ void pinTick(double now) {
     }
 }
 // UI fiber, every kPinCheck seconds while a kit is pinned: a pin is kept while one of its pieces is on you or on a ped
-// Kerosene dressed (read off the ped; Kerosene's own record of what it put on when the ped can't be read). One that
+// The engine dressed (read off the ped; the engine's own record of what it put on when the ped can't be read). One that
 // hasn't been needed for kPinIdle is let go, so the game can drop that kit again: before, up to 24 kits stayed in memory
 // and were asked for every 3 s for the rest of the session. Picked again, a piece pins its kit again.
 void pinsInUse(double now) {
@@ -2468,7 +2468,7 @@ void restorePed(const Ped p, const std::string who) {
 }
 
 void learnLook(const Ped& p, int index);
-// ---- Outfits for any ped: Kerosene\outfits.ini, "slot.N = <model name>|<outfit>" (0.10.0) -----------------------------
+// ---- Outfits for any ped: the engine\outfits.ini, "slot.N = <model name>|<outfit>" (0.10.0) -----------------------------
 // Ten slots for any model, shown on every Outfits page (the Wardrobe as a model, NPC Inspector > Clothing, Spawner >
 // Clothing) and on Jason's and Lucia's: wearing one of another model makes the ped that model first (you become it; an
 // NPC is swapped for one of that model where it stands), then dresses it, so a slot is a whole character.
@@ -2870,7 +2870,7 @@ Outfit capture(const Ped& p, bool sameModelLook = true) {
     const auto sigs = g_lookItems.find(model);
     const std::vector<uint32_t>* sig = nullptr;
     if (sameModelLook && !loose.empty() && sigs != g_lookItems.end()) {
-        // the look it wears: the one Kerosene put on last, else the one holding all its keyless pieces (most in common)
+        // the look it wears: the one the engine put on last, else the one holding all its keyless pieces (most in common)
         const int last = lastLook(p);
         const auto it = sigs->second.find(last);
         if (it != sigs->second.end()) o.look = last, sig = &it->second;
@@ -3061,7 +3061,7 @@ void replaceIn(const Ped old, uint64_t model, const Outfit o, const std::string 
 }
 
 // What look `index` of p's model put on (read just after it went on): kept for Put Clothes Back, and any ped of that
-// model whose look before Kerosene's first change turns out to be this one is marked as wearing it then.
+// model whose look before the engine's first change turns out to be this one is marked as wearing it then.
 void learnLook(const Ped& p, int index) {
     std::vector<uint32_t> items;
     for (const Piece& q : piecesOn(p)) items.push_back(q.item);
@@ -3077,7 +3077,7 @@ void learnLook(const Ped& p, int index) {
 }
 
 // Worker fiber: p in look `index` of its own model (Character Looks, looks.cpp: pull request #26), through the game's
-// own dressing. The look before Kerosene's first change is saved first, so Put Clothes Back undoes it.
+// own dressing. The look before the engine's first change is saved first, so Put Clothes Back undoes it.
 bool lookOnPed(const Ped p, const std::string who, const int index, const bool quiet) {
     auto say = [quiet](const std::string& text) { if (!quiet) util::notify("%s", text.c_str()); return false; };
     if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
@@ -3096,7 +3096,7 @@ bool lookOnPed(const Ped p, const std::string who, const int index, const bool q
     const bool shows = !seen || settle(p, before, &after);
     if (!game::exists(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
     PedState& st = stateOf(p);
-    st.added.clear();  // the whole look took the place of the pieces Kerosene had put on
+    st.added.clear();  // the whole look took the place of the pieces the engine had put on
     st.look = index;
     learnLook(p, index);
     util::log("wardrobe: %s in look %d after %.1f s: look %zu -> %zu components, %s", who.c_str(), index, util::now() - t0, before.size(), after.size(),
@@ -3263,7 +3263,7 @@ void wearSlot(int slot) {
     jobs::post((i18n::tr("Changing model to") + " " + slotWho(s)).c_str(), [q, model, o, what, press] { if (press == g_outfitPress) replaceIn(q, model, o, what); });
 }
 
-// The look Kerosene last put on the page's ped, for the rows' values: read at most four times a second, not per row.
+// The look the engine last put on the page's ped, for the rows' values: read at most four times a second, not per row.
 int liveLastLook() {
     static double at = 0;
     static Ped who;
@@ -3648,7 +3648,7 @@ void buildLiveMenus() {
         if (!alive(p)) { m.info("Ped", "No ped selected.", [] { return i18n::tr("none"); }); return; }
         const std::vector<Piece> on = piecesOn(p, &why);
         int body = 0;
-        const std::vector<Piece> other = piecesUnlisted(p, &body);  // 0.13.1: on them, but nothing Kerosene can take off
+        const std::vector<Piece> other = piecesUnlisted(p, &body);  // 0.13.1: on them, but nothing the engine can take off
         const std::string who = pedLabel(p), count = util::fmt("%zu", on.size() + other.size());
         m.info(g_liveMode == Live::Self ? "Character" : "Ped", "Whose clothes these are. This page keeps up with them: "
                "anything put on or taken off shows within a second.", [who] { return who; });
@@ -3657,11 +3657,11 @@ void buildLiveMenus() {
         const std::vector<uint32_t>& mine = addedOn(p);
         for (const Piece& q : on) {
             const std::string l = pieceName(q.item, q.cat);
-            const bool byKerosene = std::find(mine.begin(), mine.end(), q.item) != mine.end();
+            const bool byUs = std::find(mine.begin(), mine.end(), q.item) != mine.end();
             const uint32_t item = q.item, cat = q.cat;
             m.action(l, util::fmt(i18n::tr("%s. Select to take it off. Item 0x%08X.").c_str(), metaped::name(q.cat).c_str(), q.item),
                      [item, cat, l] { liveOff(item, cat, l); })
-                .val([byKerosene] { return i18n::tr(byKerosene ? "Put On" : "Own"); });
+                .val([byUs] { return i18n::tr(byUs ? "Put On" : "Own"); });
         }
         for (const Piece& q : other)
             m.info(pieceName(q.item, q.cat), util::fmt(i18n::tr("%s. On them, but the game builds it into the body, so it can't be taken off. Item 0x%08X.").c_str(),
@@ -3811,8 +3811,8 @@ void lookReplaced(const Ped& p) {
     const auto it = g_peds.find(pedKey(p));
     if (it != g_peds.end() && it->second.ped == p) it->second.look = -1;
 }
-// Kerosene's record of the look (lastLook) can outlive it: Take Off Everything, a cutscene or a safe house dress the
-// character without Kerosene. So a look counts as on only when the pieces it was seen to put on (learnLook) are all on
+// The engine's record of the look (lastLook) can outlive it: Take Off Everything, a cutscene or a safe house dress the
+// character without the engine. So a look counts as on only when the pieces it was seen to put on (learnLook) are all on
 // the character now; unknown pieces count as not on, so the look is put on again rather than trusted (review of #40).
 bool lookShowing(const Ped& p, int index) {
     if (index < 0 || lastLook(p) != index) return false;
@@ -3843,7 +3843,7 @@ std::vector<std::pair<uint32_t, uint32_t>> storyLivePieces() {
         if (std::find(it->second.added.begin(), it->second.added.end(), q.item) != it->second.added.end()) out.push_back({q.item, q.cat});
     return out;
 }
-// 0.13.1: everything the story character has on, for Wearing Now and its count: what Kerosene put on, the wardrobe's worn
+// 0.13.1: everything the story character has on, for Wearing Now and its count: what the engine put on, the wardrobe's worn
 // pieces, then every other piece on them now (their own, a Wear Their Look look's, one a mission put on), then the ones
 // no list can take off. Read from the ped as it is, so an accessory put on any way shows.
 std::vector<WearRow> storyWearing(const Ped& sp, int* bodyParts) {
@@ -3882,7 +3882,7 @@ bool wardrobeShows(const Ped& p, std::string* detail) {
     return clothes > 0 && !missing;
 }
 // Worker fiber (#75): the outfit's live-look pieces (`live`: pieces the game wouldn't add to the wardrobe) on the story
-// character p, and Kerosene's other live-look pieces off. The wardrobe's build (finishLook -> metaped::dress) gives the
+// character p, and the engine's other live-look pieces off. The wardrobe's build (finishLook -> metaped::dress) gives the
 // game the wardrobe's pieces only and lands asynchronously: whenever it lands it removes the live pieces, including
 // after they were put back, and a read taken before it landed still shows them (the reporter's 2, 1 or 0 pieces for the
 // same press). So nothing is trusted until the look has held still and the build has had time to land (builtAt: when it
@@ -3918,7 +3918,7 @@ LiveResult dressStoryLive(const Ped& p, const std::vector<uint32_t>& live, const
     while (builtAt > 0 && util::now() - builtAt < (nothingLive ? 1.0 : kBuildLands) && alive(p)) WAIT(100);
     lookQuiet(p, 20);
     if (nothingLive) return r;
-    // Kerosene's live pieces the outfit doesn't have come off.
+    // The engine's live pieces the outfit doesn't have come off.
     for (const auto& [item, cat] : storyLivePieces())
         if (!has(live, item) && takeOffPed(p, who, item, cat, itemName(item), true)) ++r.off;
     double watchUntil = live.empty() ? 0 : util::now() + (builtAt > 0 ? kLiveWatch : 0.0);
@@ -3947,16 +3947,16 @@ LiveResult dressStoryLive(const Ped& p, const std::vector<uint32_t>& live, const
 }
 // Worker fiber (TheAngryPenguin's report, 0.12.0): the accessories and hair the story character p wore before a change that
 // had the game build the look from the wardrobe (`was`), back on where that build dropped them. The build only knows the
-// wardrobe's pieces (Kerosene's live ones are dressStoryLive's), so a piece the game put on by itself (a mask from its
+// wardrobe's pieces (the engine's live ones are dressStoryLive's), so a piece the game put on by itself (a mask from its
 // shop or a mission, a kit piece) was gone after any change made in the Wardrobe. `changed(x)`: the change took x off or put
 // something in its place, so it stays off. Each goes back by the key its record holds, else one built for it
 // (builtKey), once the build has had time to land (#75: a late build drops what went on before it), and is checked once
-// more after. alsoMine: Kerosene's live pieces too (Put Clothes Back after Take Off Everything: no list holds them any
+// more after. alsoMine: the engine's live pieces too (Put Clothes Back after Take Off Everything: no list holds them any
 // more). How many went back on.
 int keepWorn(const Ped& p, const std::vector<metaped::Worn>& was, const std::function<bool(const metaped::Worn&)>& changed, double builtAt, bool alsoMine) {
     auto in = [](const std::vector<metaped::Worn>& v, uint32_t item) { return std::any_of(v.begin(), v.end(), [item](const metaped::Worn& y) { return y.item == item; }); };
     std::vector<metaped::Worn> keep;
-    const std::vector<uint32_t> mine = addedOn(p);  // Kerosene's live pieces: dressStoryLive puts those back
+    const std::vector<uint32_t> mine = addedOn(p);  // The engine's live pieces: dressStoryLive puts those back
     for (const metaped::Worn& x : was) {
         // accessories and hair only: clothes that aren't the wardrobe's (a mission outfit) give way to the wardrobe's, as before
         if (!x.item || metaped::bodyPart(x.cat) || !metaped::listable(x.cat) || metaped::covers(x.cat) || in(keep, x.item) || changed(x)) continue;
@@ -3999,7 +3999,7 @@ int keepWorn(const Ped& p, const std::vector<metaped::Worn>& was, const std::fun
 // builds a look, not when a piece is added to one). The game's dressing builds from a list in a look inventory of its
 // own, not from the wardrobe, so every piece goes in that list: the wardrobe's, the ones it won't hold, hair, colours,
 // makeup. One build, about a second, the body hidden the game's way. A piece the build didn't take goes on by hand.
-// live: the pieces that aren't in the wardrobe (remembered as Kerosene's, so a later change keeps them).
+// live: the pieces that aren't in the wardrobe (remembered as the engine's, so a later change keeps them).
 // 0.12.1: a live piece outside the catalog (Wear by Hash, an Extra Pieces kit piece) can't be in the build's list, and was
 // left out of it without a word: the build took it off, nothing put it back, and it was still remembered as on (gloves
 // 8C8642BF and a balaclava C0DE3D00 lost from a saved outfit, "except 2 pieces"). It goes on by hand once the build has
@@ -4179,7 +4179,7 @@ void wearingOff(uint32_t item, uint32_t cat, const std::string& name, int kind) 
     });
 }
 // An Off row selected: that same piece back on. The wardrobe's own goes on through the wardrobe (its build, so the body is
-// hidden under it the game's way); another catalog piece as Kerosene's (kept over later changes, as when it was picked in
+// hidden under it the game's way); another catalog piece as the engine's (kept over later changes, as when it was picked in
 // Clothing); anything else by the key it was worn with.
 void wearingOn(const metaped::Worn& w, const std::string& name) {
     const Ped sp = storyPed();
@@ -4232,7 +4232,7 @@ size_t wearingOnCount(const Ped& sp) {
 // Wardrobe > Body Layers: the layers of Jason's or Lucia's body that aren't clothing (pubic and body hair, brows and
 // lashes, skin details, colouring, make-up...), one row each: select one to take it off, again to put it back. The idea
 // of a per-layer switch for the body comes from worldsmith by worldsmithh's "Skin pieces" (GPL-3.0-or-later, used as
-// research, no code taken), and so does the list of the pubic hair items; it's built on Kerosene's own MetaPed reads
+// research, no code taken), and so does the list of the pubic hair items; it's built on the engine's own MetaPed reads
 // (metaped::worn / removeItem / wearKeys). Left out: clothing, accessories and hair (Wearing Now has them), catalog
 // pieces outside the body's categories (Hair & Body has them), and the body itself (body layers, head, eyes, teeth:
 // taking one off leaves a hole, 0.10.0). Jason and Lucia only: adult bodies.
@@ -4242,7 +4242,7 @@ size_t wearingOnCount(const Ped& sp) {
 // Changes from #66: the check is a look read (a few pointer reads) and only reads every piece when the look has changed
 // since it last found the layers off (#66 read every piece twice a second, the cost 0.11.1 took out of Wear Their Look's
 // guard, #116); a saved outfit's 1:1 pass leaves kept-off layers off (exactly()); Put All Back is one job and one load;
-// Reset Kerosene moves body_layers.ini aside with the other settings; the page is under Hair & Body.
+// Reset the engine moves body_layers.ini aside with the other settings; the page is under Hair & Body.
 struct LayerOff { uint64_t model; uint32_t item, cat; metaped::PieceKey key; bool keyed; };
 std::vector<LayerOff> g_layersOff;
 int g_layersMenu = -1;
@@ -4547,7 +4547,7 @@ void liveTick(double now) {
         g_pedsClean = now + 2.0;
         for (auto it = g_peds.begin(); it != g_peds.end();)
             it = !game::exists(it->second.ped) || game::modelOf(it->second.ped) != it->second.model ? g_peds.erase(it) : std::next(it);
-        pinsInUse(now);  // kits pinned for pieces no ped Kerosene dressed wears any more are let go
+        pinsInUse(now);  // kits pinned for pieces no ped the engine dressed wears any more are let go
     }
     const Ped me = game::me();
     if (me != g_lastMe) {  // a model change while a wardrobe page is open: show the new ped
@@ -4671,7 +4671,7 @@ int buildMenu() {
         m.link("Extra Pieces", g_extraMenu, i18n::tr("Pieces outside the clothing catalog: NPC gear, uniforms, "
                "costumes, story outfit pieces and phone cases (those go on the phone)."), [] { g_extraStory = true; })
             .markNew("0.12.0");  // 0.12.0: the NPC gear, novelty masks, costumes and the groups are in it
-        // Outfit & Body Manager (vendored change): Kerosene's "Wear by Hash" link (its Spawn by Hash page) left out.
+        // Outfit & Body Manager (vendored change): the engine's "Wear by Hash" link (its Spawn by Hash page) left out.
     };
     ui::get(body).rebuild = [](ui::Menu& m) { reload(); header(m); addCategories(m, 1); };
 
@@ -4990,10 +4990,10 @@ void clearHeldOutfit() {
 // The game dresses Jason and Lucia after a load from the outfits it keeps for the character, not from their wardrobe. So
 // a lead put right in a session (Restore Character, the failsafe's own repair) loaded broken again from a save made
 // before (the second report of the faceless Lucia, 0.13.0: restored, and faceless again at the next start). The
-// safe-house mirror writes those outfits from the ped with plain script natives, which Kerosene now calls on a lead
+// safe-house mirror writes those outfits from the ped with plain script natives, which the engine now calls on a lead
 // whose look is whole, so the next save holds it. Found by tracing the mirror with ViceHook, in pull request #159 (Keep
 // In Save), and checked in game there (2026-12-13, Lucia, Vodka): what was written was on after a save and a reload, and
-// after a start without Kerosene.
+// after a start without the engine.
 //   name = 191BF9A5317725A0(character, false)    the name of the outfit the character has on
 //   look = F3C87E2F9F2FF6B1()                     a new look inventory
 //   C4A66B60B1AB2291(ped, look)                   filled from the ped
@@ -5200,7 +5200,7 @@ int testPedState(const Ped& p, int what) {  // 0 saved pieces, 1 added pieces, 2
 // the outfit code above instead of the pull request's own: it kept one outfit hash per NPC (read through an unnamed
 // native) and asked the game's outfit task for it again, so an NPC wearing a mix of pieces, which has no such hash,
 // came back in its model's default clothes. Here the outfit is every piece by its key, as Wardrobe > Outfits saves it.
-// Kerosene\saved_npcs.ini: "npc.N = <model name>|<outfit>" (encode()); nothing after the bar when the ped's clothes
+// The engine\saved_npcs.ini: "npc.N = <model name>|<outfit>" (encode()); nothing after the bar when the ped's clothes
 // couldn't be saved piece by piece: it comes back in its model's own look.
 namespace {
 std::wstring savedNpcsPath() { return util::dataDir() + L"saved_npcs.ini"; }
@@ -5211,7 +5211,7 @@ struct SavedNpc {
 // ---- which look a ped wears (models with looks: the prison's m_int_prolo_f_00 has 72) --------------------------------
 // The game doesn't say which look a ped wears, and its clothes have no keys of their own, so a look can only be told by
 // its pieces. Each look's pieces are learned once per model, on a hidden ped (learnLooks), and kept in
-// Kerosene\look_items.ini ("<model key>.<look> = item,item,..."), so only the first save of a model waits; then the look
+// The engine\look_items.ini ("<model key>.<look> = item,item,..."), so only the first save of a model waits; then the look
 // holding all of a ped's pieces is chosen, or the closest one (bestLook). Looks are only ever tried on that hidden ped,
 // never on a ped you see or on you. In game, 2026-12-09: trying looks on the spawned ped (and on you, for Become Them)
 // one by one at a second each, 17 at a time, was slow and visible, and found nothing.
@@ -5320,7 +5320,7 @@ void learnLooks(const Ped& like) {
     util::log("saved npc: learned %d of %zu loaded looks of %s in %.1f s", learned, todo.size(), pedLabel(like).c_str(), util::now() - t0);
 }
 
-// saved_npcs.ini, read at most once a second (and again after Kerosene writes it). Each slot used to read the whole file
+// saved_npcs.ini, read at most once a second (and again after the engine writes it). Each slot used to read the whole file
 // again: the Peds page counted the slots in use once a second (up to 200 reads of a file of up to 200 outfits each time),
 // and the Saved NPCs page read it three times per slot.
 double g_npcIniAt = -1;  // when it was read (-1: read it again)
@@ -5500,7 +5500,7 @@ void dressSavedNpc(const Ped& p, int slot) {
 }
 
 // ---- Spawn by Hash (0.12.0): any piece by its item hash ----------------------------------------------------------
-// 1 a catalog piece, 2 a piece outside the catalog (Extra Pieces), 0 unknown to Kerosene (the game may still have it).
+// 1 a catalog piece, 2 a piece outside the catalog (Extra Pieces), 0 unknown to the engine (the game may still have it).
 int itemKind(uint32_t id) { return catalog(id) ? 1 : extra(id) ? 2 : 0; }
 std::string itemLabel(uint32_t id) {
     if (const CatItem* c = catalog(id)) return label(*c);
@@ -5680,7 +5680,7 @@ std::string testOutfitsKey(const std::string& key) {
     return ini.get(key);
 }
 void testPutBack() { putBack(); }
-// The simulator (#40): a Character Look on Jason's or Lucia's own ped from their Wardrobe page, and the look Kerosene last put on it.
+// The simulator (#40): a Character Look on Jason's or Lucia's own ped from their Wardrobe page, and the look the engine last put on it.
 void testStoryLook(int index) { g_liveMode = Live::Story; liveLook(index); }
 int testStoryLastLook() { return game::exists(persPed()) ? lastLook(persPed()) : -1; }
 // The simulator: page `i` of the Wardrobe opened the way its link opens it (the link's own step first; a category page on
@@ -5708,7 +5708,7 @@ bool wearExactly(const Ped& p, const std::vector<metaped::Worn>& want, const std
     return exactly(p, want, who, left);
 }
 
-// ---- Services for addons (0.14.1): kerosene.wardrobe.current and kerosene.wardrobe.wear (addons.cpp) ------------------
+// ---- Services for addons (0.14.1): obm.wardrobe.current and obm.wardrobe.wear (addons.cpp) ------------------
 // The outfit is the same list Save Current As writes to outfits.ini (every piece, 1:1), so an addon can keep outfits under
 // its own names and put them back exactly as Wear Outfit N does. UI fiber.
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {

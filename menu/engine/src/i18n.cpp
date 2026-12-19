@@ -1,4 +1,4 @@
-// Kerosene - runtime internationalization.
+// Engine - runtime internationalization.
 // Written by xuanwoa (github.com/xuanwoa, pull request #15), 0.10.0. English from the data files and the format check
 // at load added on merge.
 //
@@ -12,11 +12,11 @@
 // check its format strings: a translation whose %d / %s don't match the English (it would crash a printf) is
 // dropped, and English shows in its place.
 //
-// More languages (0.11.0): one table of the languages Kerosene ships (kLanguages below), headings upper-cased the
+// More languages (0.11.0): one table of the languages the engine ships (kLanguages below), headings upper-cased the
 // way the selected language does it (Turkish i -> I with a dot, accents and Cyrillic kept), after the language list
 // of pull requests #80 (French, urattems), #73 (Brazilian Portuguese, Guilherme) and #51 (Turkish, akarakalp). Polish
 // (0.12.1): An0th3r, pull request #141.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <cctype>
 #include <cstring>

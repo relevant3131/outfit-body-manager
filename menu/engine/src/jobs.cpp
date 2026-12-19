@@ -1,11 +1,11 @@
-// Kerosene - background jobs.
+// Engine - background jobs.
 //
 // ViceHook lets one plugin register several scripts; each runs as its own fiber on the game's script
 // thread, ticked every frame. The UI fiber never waits; anything that needs WAIT (spawning, which waits
 // for the game's async task, model loading, ground probing) is posted here and runs on the worker
 // fiber, so the menu keeps drawing and responding meanwhile. Both fibers run on the same thread and
 // only switch at WAIT, so the queue needs no locking.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 namespace jobs {
 namespace {
@@ -31,7 +31,7 @@ bool busy() { return !g_current.empty() || !g_queue.empty(); }
 const char* current() { return g_current.c_str(); }
 
 void workerMain() {
-    // One worker per copy of Kerosene: a second start of this fiber (a host that runs a script twice) does nothing,
+    // One worker per copy of the engine: a second start of this fiber (a host that runs a script twice) does nothing,
     // or every job would run twice.
     static bool started = false;
     if (started) {

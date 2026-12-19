@@ -1,4 +1,4 @@
-// Kerosene - a small, strict JSON reader and writer (0.13.5, the Workshop's catalog and installed.json).
+// Engine - a small, strict JSON reader and writer (0.13.5, the Workshop's catalog and installed.json).
 //
 // RFC 8259: objects, arrays, strings (with \u escapes, surrogate pairs joined into UTF-8), numbers, true, false, null.
 // Strict on purpose: the catalog is checked byte for byte by its signature, so anything that isn't plain JSON is a

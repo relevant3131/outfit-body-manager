@@ -45,7 +45,9 @@ jobs:
           $imports = (dumpbin /nologo /imports menu\build\OutfitBodyManager.asi | Out-String)
           Write-Host $imports
           foreach ($dll in @("ViceHook.dll")) { if ($imports -notmatch [regex]::Escape($dll)) { throw "no $dll import" } }
-          if ($imports -match "(?i)kerosene") { throw "it imports something of Kerosene's" }
+          $dlls = [regex]::Matches($imports, '(?m)^\s+(\S+\.dll)\s*$') | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() } | Sort-Object -Unique
+          $other = @($dlls | Where-Object { $_ -notin @("VICEHOOK.DLL", "USER32.DLL", "KERNEL32.DLL", "GDI32.DLL") })
+          if ($other) { throw "it imports more than ViceHook and Windows: $($other -join ', ')" }
           if ($imports -match "(?i)VCRUNTIME|MSVCP") { throw "it needs the Visual C++ runtime (it should be linked in, /MT)" }
       - uses: actions/upload-artifact@v4
         with:

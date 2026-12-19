@@ -1,4 +1,4 @@
-// Kerosene - clothes off the ped you control, through the game's own MetaPed code (0.9.2, GitHub issue #13).
+// Engine - clothes off the ped you control, through the game's own MetaPed code (0.9.2, GitHub issue #13).
 //
 // Why the wardrobe's Take Off Everything did nothing: it cleared the inventory's worn flags and then respawned the
 // character (rebuildStoryCharacter), and the respawn dressed it again from its outfit: the clothes were back about a
@@ -39,15 +39,15 @@
 //   _0xD91AA37E72B91618 (Ped, item) is the script command that takes an item off (0x019E50C0, by the item's hash).
 // Not used: 0x02F800E0 itself. When the piece isn't loaded yet it queues its own completion, which holds on to the
 // ped; nvianin hit a crash (0x04FAF65F) when that ped was streamed out first. Here nothing is left waiting inside
-// the game: Kerosene waits, then equips through the script command, which finds the ped again or does nothing.
+// the game: the engine waits, then equips through the script command, which finds the ped again or does nothing.
 //
 // What a ped wears, piece by piece (0.10.0): each component's definition holds its item hash at +0x50 (category +0x54);
 // the game's own RemoveMetaPedItem (0x019E50C0 (ecs handle, item, 0) -> 0x039989B0 -> 0x027A9BC0) finds pieces by it.
 // Next to the definition (entry +8) is the record the game copies out when a piece is removed, which holds the
-// piece's 12-byte key; Kerosene only takes a key from it after checking it (the piece's item at +0, 0xFF at +11), so
+// piece's 12-byte key; the engine only takes a key from it after checking it (the piece's item at +0, 0xFF at +11), so
 // an outfit can be saved and put back exactly, NPC pieces from the game's own packs included. Key byte 8 is
 // (gender << 4) | 1 (0x01A67930), byte 9 gets 0x04 from 0x007A0E70, byte 10 the LOD mask.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -322,7 +322,7 @@ bool check() {
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) { g_why = "game image unreadable"; return false; }
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
     memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
+    if (stamp != OBM_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
     const bool okResolve = sameLogged("resolve", kResolveRva, kResolveSig, sizeof kResolveSig);
     const bool okMeta = sameLogged("meta", kMetaRva, kMetaSig, sizeof kMetaSig);
     const bool okRemove = sameOrDetoured("remove", kRemoveRva, kRemoveSig, sizeof kRemoveSig, 10);
@@ -872,7 +872,7 @@ bool rebuild(const Ped& p, std::string* why) {
     if (simRebuild && !simRebuild(p)) { if (why) *why = "the game didn't start the build"; return false; }
     return true;
 }
-// A ped other than the one simLook stands for (a hidden ped Kerosene makes to read a look): its look, when a test gives one.
+// A ped other than the one simLook stands for (a hidden ped the engine makes to read a look): its look, when a test gives one.
 std::function<bool(const Ped&, std::vector<Component>*)> simLookOf;
 bool look(const Ped& p, std::vector<Component>* out, std::string* why) {
     std::vector<uint32_t> cats;
@@ -959,7 +959,7 @@ void removePiece(const Ped& p, uint32_t item) {
 bool covers(uint32_t c) { return covering(c); }
 bool bodyPart(uint32_t c) { return find(std::begin(kBody), std::end(kBody), c) != nullptr; }
 // The body parts only a fresh build changes (the head and the body itself). The rest of kBody (eyes, teeth, lashes,
-// nails, colouring, make-up) are put on piece by piece like anything else: a nail job applied with Kerosene is one,
+// nails, colouring, make-up) are put on piece by piece like anything else: a nail job applied with the engine is one,
 // and a build never gives it back (it's not in the story record) (#116, 0.11.1).
 bool buildPart(uint32_t c) {
     static const uint32_t built[] = {

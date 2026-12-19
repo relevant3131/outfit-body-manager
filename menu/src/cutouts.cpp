@@ -1,10 +1,10 @@
-// Outfit & Body Manager - stand-ins for the parts of Kerosene that this tool doesn't carry.
+// Outfit & Body Manager - stand-ins for the parts of the engine that this tool doesn't carry.
 //
-// The engine (menu/engine/) is Kerosene's own wardrobe, Body Shape, Character Looks, Wear Their Look and Restore
-// Character code. Here and there it asks other parts of Kerosene about things this tool has no use for (bodyguards,
+// The engine (menu/engine/) is the engine's own wardrobe, Body Shape, Character Looks, Wear Their Look and Restore
+// Character code. Here and there it asks other parts of the engine about things this tool has no use for (bodyguards,
 // the freecam, animals, weapons kept when you become another ped, addons, Spawn by Hash). Those parts aren't in the
 // tool, so each question gets the answer it would get with that feature switched off.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 HMODULE g_module = nullptr;  // OutfitBodyManager.asi (util::moduleDir: the mods folder)
 
@@ -47,7 +47,7 @@ bool owned() { return false; }
 
 namespace player {
 State& state() {
-    static State s;  // nothing of Kerosene's Player page is on (not invisible, no god mode)
+    static State s;  // nothing of the engine's Player page is on (not invisible, no god mode)
     return s;
 }
 }  // namespace player

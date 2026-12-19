@@ -596,16 +596,13 @@ class App(tk.Tk):
             elif not s["menu"]:
                 self.pill.configure(text="In-game menu not installed", bg="#3a2c12", fg=WARN)
                 script = "install.bat"
-            elif s["kerosene"] or s["old_addon"]:
-                self.pill.configure(text="Kerosene is still installed", bg="#3a2c12", fg=WARN)
-                script = "install.bat"
             else:
                 self.pill.configure(text="\u25cf  Ready in game (R3 + Left, F3)", bg="#143328", fg=SUCCESS)
         if script == self.fix_script:
             return
         self.fix_script = script
         if script:
-            self.fix_btn.configure(text="Get ViceHook" if script == "ViceHook" else f"Run {script}")
+            self.fix_btn.configure(text="Install ViceHook" if script == "ViceHook" else f"Run {script}")
             self.fix_btn.pack(side="left", padx=(8, 0), after=self.pill)
         else:
             self.fix_btn.pack_forget()
@@ -615,9 +612,7 @@ class App(tk.Tk):
         if not script:
             return
         if script == "ViceHook":
-            webbrowser.open(VICEHOOK_URL)
-            return self.say("ViceHook's download page is open. Run its install.bat (pick \u201cnone\u201d for the menu), "
-                            "then this app's install.bat.", "info")
+            script = "install.bat"  # it offers to download and install ViceHook, then puts the menu in
         path = scripts_dir() / script
         if not path.is_file():
             messagebox.showerror(APP_NAME, f"{script} wasn't found next to the app:\n{path}\n\n"
@@ -642,9 +637,6 @@ class App(tk.Tk):
             except OSError as e:
                 self.lib = None
                 self.say(f"Can't use that folder: {e}", "err")
-            n10 = self.game.bring_in_old_library() if self.lib else 0
-            if n10:
-                self.say(f"Brought {n10} outfit(s) and body type(s) over from the old Kerosene add-on's library.", "ok")
             if self.lib and not self.cfg.get("migrated"):
                 n = migrate_old_library(old_app_dir() / "outfits", self.lib)
                 update_config(migrated=True)
@@ -880,8 +872,8 @@ class App(tk.Tk):
             "In game it's its own menu (OutfitBodyManager.asi, a ViceHook plugin): hold R3 and press d-pad Left, or F3.\n"
             "This app and the game share one library:\n"
             f"{self.lib.root if self.lib else '(set the emulator folder)'}\n\n"
-            "The menu's wardrobe and body shape engine comes from Kerosene (ACDevkit and its contributors, MIT License);\n"
-            "ViceHook is by Ethan Aldrich (MIT License). Nothing is uploaded anywhere.\n\n"
+            "Credits: the wardrobe and body shape engine by ACDevkit and contributors (MIT License); Body Shape method by\n"
+            "Modmee, KLVS and Z-ROX; ViceHook by Ethan Aldrich (MIT License). Licences are in the licenses folder.\n\n"
             + DISCORD_PITCH, parent=self)
 
     def open_discord(self):

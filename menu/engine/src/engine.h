@@ -1,9 +1,9 @@
-// Kerosene - engine: everything a feature needs from the game, in Kerosene's own words and types.
+// Engine - engine: everything a feature needs from the game, in the engine's own words and types.
 //
-// The one rule: a feature that includes "core.h" + "engine.h" (and not "kerosene.h") cannot see the hook's
+// The one rule: a feature that includes "core.h" + "engine.h" (and not "obm_engine.h") cannot see the hook's
 // natives, ids or types, so it keeps working when the hook or the game build changes. Only an engine adapter
 // (engine_vicehook.cpp today) talks to the hook, and only the build tables (src/builds/) hold numbers that
-// belong to one game build. See src/ENGINE.md for how to move a feature over, add a build or swap the hook.
+// belong to one game build.
 //
 // Threading: calls marked "worker" may wait, so make them only from a jobs::post job. Everything else is
 // safe from either fiber.
@@ -199,9 +199,9 @@ namespace weapon {
 uint32_t held(Handle p);                            // the weapon in its hands (the unarmed hash with none)
 bool isGun(uint32_t weapon);                        // fires bullets: not unarmed, melee, a throwable or a tool
 bool isMelee(uint32_t weapon);                      // a blade, bat or club (the game's melee group), not fists
-bool isLongGun(uint32_t weapon);                    // carried as a long gun, not a handgun (Kerosene's weapon list)
+bool isLongGun(uint32_t weapon);                    // carried as a long gun, not a handgun (the engine's weapon list)
 bool carries(Handle p, uint32_t weapon);            // on its body (what its weapon wheel would show)
-std::vector<uint32_t> carried(Handle p);            // every weapon on its body, from Kerosene's weapon list
+std::vector<uint32_t> carried(Handle p);            // every weapon on its body, from the engine's weapon list
 // Worker fiber only (these wait): one weapon, as the Weapons page gives it (with ammo); one it carries into its hands,
 // waiting until it's there (false: it isn't); and every gun taken off.
 bool equip(Handle p, uint32_t weapon);
@@ -241,7 +241,7 @@ bool createPed(uint64_t key, Vec3 at, float heading, Handle* out);  // worker
 }  // namespace assets
 
 // ---- combat settings -------------------------------------------------------------------------
-// Kerosene's names for the game's combat settings. Each build table maps them to that build's ids;
+// The engine's names for the game's combat settings. Each build table maps them to that build's ids;
 // a setting the running build has no id for is skipped, never guessed.
 namespace combat {
 enum class Flag : uint8_t {

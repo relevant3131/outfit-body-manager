@@ -4,12 +4,11 @@
 //   mods\OutfitBodyManager\library\bodies\<file>.json
 // One file per item: {"type":"outfit","format":1,"name":..,"who":"jason"|"lucia","outfit":"<the 1:1 list>",
 // "created":<unix time>}, or {"type":"body",...,"shape":{<the Body Shape as JSON>}}. A file's name never changes after
-// it's made (renaming changes "name"), so the app and the game can't lose track of one. The format is the one 1.0
-// used, so every outfit and body type saved before is read as it is.
+// it's made (renaming changes "name"), so the app and the game can't lose track of one.
 //
 // What is worn and the body shape are read and put on by the engine (wardrobe::serviceCurrent / serviceWear,
-// bodyshape::serviceGet / serviceSet): Kerosene's own code, built into this tool.
-#include "kerosene.h"
+// bodyshape::serviceGet / serviceSet) in engine/.
+#include "obm_engine.h"
 #include "library.h"
 #include "omui.h"
 
@@ -85,22 +84,6 @@ std::vector<std::pair<std::wstring, unsigned long long>> listJson(const std::wst
     std::sort(out.begin(), out.end());
     return out;
 }
-// 1.0's library was in Kerosene's data folder (Kerosene\addons\flock.outfit-body-manager\library): copied over once,
-// file by file (nothing there is changed or deleted), so every outfit and body type saved then is here.
-void bringInOldLibrary() {
-    const std::wstring oldBase = util::moduleDir() + L"Kerosene\\addons\\flock.outfit-body-manager\\library\\";
-    int copied = 0;
-    for (int k = 0; k < 2; ++k) {
-        const std::wstring from = oldBase + (k == OUTFITS ? L"outfits\\" : L"bodies\\");
-        for (const auto& f : listJson(from)) {
-            const std::wstring to = g_dir[k] + f.first;
-            if (GetFileAttributesW(to.c_str()) != INVALID_FILE_ATTRIBUTES) continue;
-            if (CopyFileW((from + f.first).c_str(), to.c_str(), TRUE)) ++copied;
-        }
-    }
-    if (copied) util::log("library: %d outfit and body type file(s) brought over from the 1.0 library", copied);
-}
-
 bool readEntry(int k, const std::wstring& file, Entry* e) {
     std::string text;
     if (!readText(g_dir[k] + file, &text)) return false;
@@ -369,7 +352,6 @@ void init() {
     g_dir[BODIES] = base + L"bodies\\";
     CreateDirectoryW(g_dir[OUTFITS].c_str(), nullptr);
     CreateDirectoryW(g_dir[BODIES].c_str(), nullptr);
-    bringInOldLibrary();
     rescan(OUTFITS, true);
     rescan(BODIES, true);
     util::log("library: %zu outfits and %zu body types in %s", g_lib[OUTFITS].size(), g_lib[BODIES].size(),

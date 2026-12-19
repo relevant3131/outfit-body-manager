@@ -1,6 +1,6 @@
 ; ViceHook exports, from sdk/inc/main.h of ViceHook 0.20.0 (the official release, https://github.com/0x000NULL/vicehook),
-; for building Kerosene without a ViceHook build of your own. build.bat (lib.exe) and the Makefile (llvm-lib) turn
-; this into ViceHook.lib. Written by update_vicehook.cmd.
+; for building OutfitBodyManager.asi without a ViceHook build of your own. menu/build.bat (lib.exe) turns this into
+; ViceHook.lib.
 LIBRARY ViceHook.dll
 EXPORTS
     scriptRegister

@@ -3,8 +3,7 @@ rem ============================================================================
 rem  Outfit & Body Manager - uninstaller
 rem
 rem  Takes OutfitBodyManager.asi (and the 1.0 menu, OutfitManager.asi) out of every mods folder it was installed into
-rem  and removes the app's shortcuts. ViceHook stays installed. Anything install.bat moved out (Kerosene, for one) stays
-rem  in the OutfitBodyManager-backup folder next to the mods folder: copy it back if you want it.
+rem  and removes the app's shortcuts. ViceHook and your other mods stay installed.
 rem  Your outfits and body types are NOT deleted: they stay in each mods folder's OutfitBodyManager\library folder, so
 rem  a reinstall finds them again.
 rem =================================================================================================================
@@ -33,5 +32,5 @@ set "M=%~1"
 if not "%~2"=="" set "M=%~2"
 if exist "%M%\OutfitBodyManager.asi" del /q "%M%\OutfitBodyManager.asi" && echo  Removed from "%M%"
 if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi"
-if exist "%M%\..\OutfitBodyManager-backup\Kerosene.asi" echo  Kerosene, moved out at the install, is in "%M%\..\OutfitBodyManager-backup"
+if exist "%M%\..\OutfitBodyManager-backup\*.asi" echo  Files an earlier install moved out are in "%M%\..\OutfitBodyManager-backup": copy back what you want.
 exit /b 0

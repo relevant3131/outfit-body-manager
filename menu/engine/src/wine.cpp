@@ -1,6 +1,6 @@
-// Kerosene - Linux: Wine, Proton and Gamescope (0.12.1).
+// Engine - Linux: Wine, Proton and Gamescope (0.12.1).
 //
-// Kerosene runs under Wine and Proton just as it does on Windows: the same Kerosene.asi and ViceHook.dll, loaded by the
+// The engine runs under Wine and Proton just as it does on Windows: the same OutfitBodyManager.asi and ViceHook.dll, loaded by the
 // same layers. This file only notices Wine and helps where Linux differs; on Windows ntdll has no wine_get_version, so
 // nothing here does anything there.
 //  - One log line with what a Linux bug report needs: Wine's version, the host, the session (X11 or Wayland), the
@@ -11,9 +11,9 @@
 //    player is told to restart once: Wine reads it when the game starts.
 //  - Gamescope keeps showing the overlay's last picture when ViceHook hides its window (nothing left to draw): the menu
 //    or a notification seems to stay on screen (#38). A pixel with an alpha of 1 (not visible) for a moment after
-//    Kerosene's last drawing and its last notification lets Gamescope show the empty overlay first.
+//    the engine's last drawing and its last notification lets Gamescope show the empty overlay first.
 //  - Wayland without Proton's Wayland driver: the menu can be black, invisible or flicker (#22, #87). One tip, once.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <cstdio>
 #include <cstring>

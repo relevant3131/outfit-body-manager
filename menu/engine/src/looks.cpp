@@ -1,10 +1,10 @@
-// Kerosene - character looks: dress a ped in one of its own model's looks (outfit:<model>#look=N), 0.10.0.
+// Engine - character looks: dress a ped in one of its own model's looks (outfit:<model>#look=N), 0.10.0.
 //
 // Pull request #26 by dschmidt10 (github.com/dschmidt10), reworked on merge. A model such as cs_mandy has a list of
 // looks in the game's outfit data (packs.rpf); a ped of that model normally gets one at random, and some (Mandy's look
 // 1) are never picked at random. The game's own routines put a ped into a chosen one. Which routines, and in which
 // order, come from the Protagonist Swap Mod (github.com/Sweet-Victory/protagonist-swap-mod, alpha 2.0, wears.rs,
-// GPL-3.0-or-later); this file is Kerosene's own code that calls them. Each routine was read again in the 1.0.2.1
+// GPL-3.0-or-later); this file is the engine's own code that calls them. Each routine was read again in the 1.0.2.1
 // executable (game_scarlett_master.exe, PE timestamp 1794606036):
 //   0x000BF810  ModelInfo(u64 key, u32* number out, u8 skipCheck): the model's record through the key -> number map, the
 //               lookup the PR and the mod re-implemented by hand. Pure: reads the map and the record table, nothing else.
@@ -45,7 +45,7 @@
 //
 // The look goes on once. When the game dresses the ped again on its own (a cutscene, a respawn, a model change), it
 // picks a look itself: choose the look again then.
-#include "kerosene.h"
+#include "obm_engine.h"
 
 #include <cstring>
 #include <map>
@@ -150,7 +150,7 @@ bool check() {
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) { g_why = "game image unreadable"; return false; }
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
     memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
+    if (stamp != OBM_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
     if (!same(kResolveRva, kResolveSig, sizeof kResolveSig) || !same(kModelRva, kModelSig, sizeof kModelSig) ||
         !same(kLookRva, kLookSig, sizeof kLookSig) || !same(kRecordRva, kRecordSig, sizeof kRecordSig) ||
         !same(kDressRva, kDressSig, sizeof kDressSig) || !same(kResidentRva, kResidentSig, sizeof kResidentSig)) {

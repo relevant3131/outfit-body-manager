@@ -22,7 +22,6 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ADDON_ID = "flock.outfit-body-manager"  # 1.0: the Kerosene add-on, whose library is brought over once
 DATA_DIR = "OutfitBodyManager"          # <mods>\\OutfitBodyManager: the in-game menu's own folder
 APP_NAME = "Outfit & Body Manager"
 DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
@@ -413,42 +412,14 @@ class GameDir:
     def library_root(self):
         return self.data / "library"
 
-    def bring_in_old_library(self):
-        """1.0's library (mods\\Kerosene\\addons\\flock.outfit-body-manager\\library) copied over, file by file, once:
-        nothing there is changed. The in-game menu does the same at its first start. -> how many files were copied."""
-        if not self.found():
-            return 0
-        old = self.mods_dir / "Kerosene" / "addons" / ADDON_ID / "library"
-        n = 0
-        for kind in KINDS:
-            src = old / kind
-            try:
-                files = sorted(src.glob("*.json"))
-            except OSError:
-                continue
-            for f in files:
-                dst = self.library_root() / kind / f.name
-                if dst.exists():
-                    continue
-                try:
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(f, dst)
-                    n += 1
-                except OSError:
-                    continue
-        return n
-
     def status(self):
-        """What's installed: {"menu": the in-game menu, "vicehook": ViceHook, "kerosene": Kerosene too (it fights the
-        menu over the character), "old_addon": 1.0's Kerosene add-on still there}."""
-        s = {"menu": False, "vicehook": False, "kerosene": False, "old_addon": False}
+        """What's installed: {"menu": the in-game menu, "vicehook": ViceHook}."""
+        s = {"menu": False, "vicehook": False}
         if not self.found():
             return s
         m = self.mods_dir
         s["menu"] = (m / "OutfitBodyManager.asi").is_file()
         s["vicehook"] = (m / "ViceHook.dll").is_file() or (m.parent / "ViceHook.dll").is_file()
-        s["kerosene"] = (m / "Kerosene.asi").is_file()
-        s["old_addon"] = (m / "OutfitManager.asi").is_file()
         return s
 
     def saved_slots(self):
@@ -584,19 +555,11 @@ if __name__ == "__main__":
         g = GameDir(game)
         assert [x[0] for x in g.saved_slots()] == ["Lucia original outfit", "Lucia outfit 1"]
         st = g.status()
-        assert not st["menu"] and not st["vicehook"] and not st["kerosene"]
+        assert not st["menu"] and not st["vicehook"]
         (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
         (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
-        (game / "mods" / "Kerosene.asi").write_bytes(b"MZ")
         st = g.status()
-        assert st["menu"] and st["vicehook"] and st["kerosene"] and not st["old_addon"]
-        # 1.0's library (in Kerosene's folder) is copied over once, nothing there changed
-        old = game / "mods" / "Kerosene" / "addons" / ADDON_ID / "library" / "outfits"
-        old.mkdir(parents=True)
-        (old / "beach.json").write_text(json.dumps({"type": "outfit", "format": 1, "name": "Beach", "who": "lucia",
-                                                    "outfit": "12510F45", "created": 1}))
-        assert g.bring_in_old_library() == 1 and g.bring_in_old_library() == 0 and (old / "beach.json").is_file()
-        assert [i.name for i in Library(g.library_root()).items(OUTFITS)] == ["Beach"]
+        assert st["menu"] and st["vicehook"]
         # the old app's library moves in once
         oldlib = Path(tmp) / "oldapp"
         oldlib.mkdir()
