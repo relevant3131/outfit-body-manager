@@ -30,6 +30,7 @@ function Check($what, $ok) {
 }
 function Run($cmdline, $keys) {
   Push-Location $tool
+  $ErrorActionPreference = "Continue"  # a tool writing to stderr (curl's 404 when there's no release yet) isn't a test failure
   try { $out = ($keys | & cmd.exe /d /c $cmdline 2>&1 | Out-String) } finally { Pop-Location }
   Write-Host "----- $cmdline -----"; Write-Host $out
   return $out

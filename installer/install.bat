@@ -140,7 +140,7 @@ echo             Change either in the menu: Settings ^> Controls.
 echo   On PC:    the "Outfit and Body Manager" shortcut: share and import codes.
 echo   Updates:  update.bat in this folder updates everything.
 echo.
-echo   Shared outfits, body types and creations: https://discord.gg/kd5SGZCt8M
+echo   Outfits and body types other players made, ready to import: https://discord.gg/kd5SGZCt8M
 echo.
 if defined FROMSETUP goto done_wait
 if "%MODE%"=="update" goto done_wait
