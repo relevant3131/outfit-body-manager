@@ -19,7 +19,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   menu in place. The old file is moved aside and the new one goes in for the next start, and every install checks the
   game really has the new menu, saying plainly when it doesn't. The installer also looks in the game folder the app is
   pointed at. The app shows "In-game menu is out of date" when the game has another version than the app, with a button
-  that updates it.
+  that updates it. The menu notes where the game loaded it from, so every later install and update replaces that very
+  file, wherever the game keeps it.
 
 ## 1.1.0 - 2026-12-19
 

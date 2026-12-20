@@ -108,4 +108,4 @@ jobs:
           foreach ($r in $rels) { if ($r.draft -and $r.tag_name -eq $tag) { gh api -X DELETE "repos/$repo/releases/$($r.id)" | Out-Null } }
           $files = @(Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' } | ForEach-Object { $_.FullName })
           $notes = "Test build $v from branch $env:BRANCH ($env:GITHUB_SHA). A draft: only people with access to this repo see it. Not released."
-          gh release create $tag @files --repo $repo --draft --target $env:GITHUB_SHA --title "Test build $v (not released)" --notes $notes
+          gh release create $tag @files --repo $repo --draft --target $env:GITHUB_SHA --title "Test build $v, $($env:GITHUB_SHA.Substring(0, 7)) (not released)" --notes $notes

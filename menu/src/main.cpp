@@ -198,6 +198,24 @@ void uiMain() {
     util::log("v%s ready (game %u, ViceHook %06X): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
               omui::openKeysText().c_str());
     util::toast("Outfit & Body Manager %s: %s opens the menu", OM_VERSION, omui::openKeysText().c_str());
+#ifdef _WIN32
+    {  // 1.1.1: where the game loaded this menu from, so install.bat and update.bat replace this very file next time
+        wchar_t me[MAX_PATH] = {}, base[MAX_PATH] = {};
+        const DWORD n = GetModuleFileNameW(g_module, me, MAX_PATH), b = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+        if (n && n < MAX_PATH && b && b < MAX_PATH) {
+            const std::wstring dir = std::wstring(base) + L"\\OutfitBodyManager";
+            CreateDirectoryW(dir.c_str(), nullptr);
+            const std::string line = util::toUtf8(std::wstring(me, n)) + "|" + OM_VERSION + "\r\n";
+            const HANDLE h = CreateFileW((dir + L"\\loaded.txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h != INVALID_HANDLE_VALUE) {
+                DWORD wrote = 0;
+                WriteFile(h, line.data(), DWORD(line.size()), &wrote, nullptr);
+                CloseHandle(h);
+            }
+            util::log("loaded from %s", util::toUtf8(std::wstring(me, n)).c_str());
+        }
+    }
+#endif
     wine::startup();
 
     double last = util::now();

@@ -25,6 +25,16 @@ Add (Join-Path $la "larp\mods")
 Add $env:LARP_MODS_DIR
 Add (Join-Path $la "VODKA\mods")
 $seen = @{}
+# 1.1.1: the folder the game really loaded the menu from last time (the menu writes it down when it starts): always
+# installed into, whatever it's called.
+$loaded = Join-Path $la "OutfitBodyManager\loaded.txt"
+if (Test-Path -LiteralPath $loaded) {
+  try {
+    $asi = ([IO.File]::ReadAllLines($loaded)[0]).Split('|')[0]
+    $dir = [IO.Path]::GetFullPath((Split-Path $asi -Parent)).TrimEnd('\')
+    if (Test-Path -LiteralPath $dir -PathType Container) { $seen[$dir.ToLowerInvariant()] = 1; Write-Output ($dir + "|1") }
+  } catch { }
+}
 foreach ($c in $cands) {
   if (-not $c) { continue }
   try { $full = [IO.Path]::GetFullPath($c).TrimEnd('\') } catch { continue }
