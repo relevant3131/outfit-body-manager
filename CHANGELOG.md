@@ -23,7 +23,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   on as clothes and said "except 22 pieces the game wouldn't change", and the face stayed Lucia's.
 - **Codes made by the 1.0.0 app put the face and body on too**: that app left the face, body, hair and make-up out of
   every code it made (only the clothes and sliders got in). A body or outfit + body the menu named after who you looked
-  like ("Valentina Look 1", "Valentina Body 1") now puts that person's face and body on from its name. The hair and
+  like ("Valentina Look 1", "Valentina Body 1") now puts that person's face on from its name, on the character's own body
+  (nothing in those codes says the body was swapped, and their clothes were saved on the character's own body). The hair and
   make-up those codes never held can't come back: share the look again from 1.1.1 for those.
 - A body type that uses someone this game doesn't have still puts on the rest (body, hair, make-up), with a notice.
 - Outfit codes keep whose face and body the outfit was saved on (for the heads-up when it may not fit).

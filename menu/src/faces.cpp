@@ -1197,8 +1197,8 @@ bool partsFromOutfit(const std::string& list, json::Value* shape) {
 }
 // 1.1.1: a body type or outfit + body whose code was made by the 1.0.0 desktop app holds no face or body at all: that app
 // left out everything it didn't know (whose face and body, the hair and make-up). Its name still says whose they were:
-// the menu names a save after who you look like ("Valentina Look 1", "Valentina Body 1"). That person's face and body go
-// on. false: the name isn't one the menu gave, or nobody of the character's sex is called that.
+// the menu names a save after who you look like ("Valentina Look 1", "Valentina Body 1"). That person's face goes on, on
+// the character's own body. false: the name isn't one the menu gave, or nobody of the character's sex is called that.
 bool partsFromName(const std::string& name, json::Value* shape) {
     std::vector<std::string> words = util::split(util::trim(name), ' ');
     if (words.size() < 3) return false;
@@ -1216,10 +1216,14 @@ bool partsFromName(const std::string& name, json::Value* shape) {
         const bool story = m.name.rfind("cs_", 0) == 0;
         if (!best || (story && best->name.rfind("cs_", 0) != 0)) best = &m;
     }
-    util::log("faces: \"%s\" holds no face or body (made by the 1.0.0 app): by its name, %s", name.c_str(), best ? best->name.c_str() : "nobody");
+    util::log("faces: \"%s\" holds no face or body (made by the 1.0.0 app): by its name, %s's face on the character's own body", name.c_str(),
+              best ? best->name.c_str() : "nobody");
     if (!best) return false;
+    // Only the face: nothing in such a code says the body was swapped too, and its clothes were saved on the body it was
+    // worn on. Taking the person's body as well (f493308) put a face-only save's clothes on a body they weren't made for:
+    // "didn't fit this body", and Vicki's whole body on a save that had only her face.
     shape->set("face_of", json::Value::string(best->name));
-    shape->set("body_of", json::Value::string(best->name));
+    shape->set("body_of", json::Value::string(""));
     return true;
 }
 void toShape(json::Value* shape) {
