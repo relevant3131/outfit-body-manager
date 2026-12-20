@@ -10,6 +10,18 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+<p align="center"><img src="media/promo/1-hero.png" alt="The in-game menu: Home page with a Face Swap loading card"></p>
+
+<p align="center">
+  <img src="media/promo/2-face-swap.png" width="49%" alt="Face Swap and the Story Characters list">
+  <img src="media/promo/3-body-swap.png" width="49%" alt="Body Shape and Body Swap pages">
+  <img src="media/promo/4-library.png" width="49%" alt="My Outfits and My Body Types">
+  <img src="media/promo/5-wardrobe.png" width="49%" alt="Wardrobe and Copy Someone's Outfit">
+  <img src="media/promo/6-app.png" width="49%" alt="The Windows app with a saved Outfit + Body look">
+</p>
+
+<p align="center"><sub>The menu and app are shown over drawn artwork.</sub></p>
+
 ---
 
 ## What it does
