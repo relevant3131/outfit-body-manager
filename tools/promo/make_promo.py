@@ -141,7 +141,7 @@ def palm(draw, x, base_y, height, lean, colour, seed):
         draw.polygon(pts_up + pts_dn[::-1], fill=colour)
 
 
-def artwork(sun_x=1380, seed=7):
+def artwork(sun_x=1380, seed=7, palms=((1840, 760, -0.35), (1700, 560, 0.18)), veil=True):
     horizon = 700
     img = gradient([(0.0, (9, 8, 28)), (0.30, (40, 14, 74)), (0.52, (150, 30, 120)), (0.62, (255, 82, 120)),
                     (0.648, (255, 150, 90)), (0.6481, (12, 8, 26)), (1.0, (6, 4, 16))]).convert("RGBA")
@@ -189,9 +189,11 @@ def artwork(sun_x=1380, seed=7):
     # palms
     pl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     pd = ImageDraw.Draw(pl)
-    palm(pd, 1840, H + 40, 760, -0.35, (8, 4, 18, 255), seed + 1)
-    palm(pd, 1700, H + 40, 560, 0.18, (10, 5, 22, 255), seed + 2)
+    for i, (px, height, lean) in enumerate(palms):
+        palm(pd, px, H + 40, height, lean, (8 + 2 * i, 4 + i, 18 + 4 * i, 255), seed + 1 + i)
     img = Image.alpha_composite(img, pl)
+    if not veil:
+        return img
     # a dark veil on the left, where the words go
     veil = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     vd = ImageDraw.Draw(veil)

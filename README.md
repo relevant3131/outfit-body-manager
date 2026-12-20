@@ -1,82 +1,131 @@
-<p align="center"><img src="assets/icon.png" width="96" alt=""></p>
-
-<h1 align="center">Outfit &amp; Body Manager</h1>
-
-<p align="center">Save, wear and share outfits and body types for Jason and Lucia, in game and on PC.</p>
-
 <p align="center">
-  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest"><b>Download</b></a> ·
-  <a href="https://discord.gg/kd5SGZCt8M"><b>Discord: shared outfits, body types and creations</b></a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <img src="media/promo/banner.png" alt="Outfit &amp; Body Manager: save, wear and share outfits and body types for Jason and Lucia">
 </p>
 
-<p align="center"><img src="media/promo/1-hero.png" alt="The in-game menu: Home page with a Face Swap loading card"></p>
+<p align="center">
+  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest"><img src="https://img.shields.io/github/v/release/relevant3131/outfit-body-manager?style=for-the-badge&amp;label=latest&amp;color=ff4fa0&amp;labelColor=1a1030" alt="Latest release"></a>
+  <a href="https://github.com/relevant3131/outfit-body-manager/releases"><img src="https://img.shields.io/github/downloads/relevant3131/outfit-body-manager/total?style=for-the-badge&amp;color=8a5cff&amp;labelColor=1a1030" alt="Downloads"></a>
+  <a href="https://discord.gg/kd5SGZCt8M"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=1a1030" alt="Discord"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2ec4b6?style=for-the-badge&amp;labelColor=1a1030" alt="MIT licence"></a>
+</p>
+
+<h3 align="center">
+  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Download</a> &nbsp;·&nbsp;
+  <a href="https://discord.gg/kd5SGZCt8M">Discord</a> &nbsp;·&nbsp;
+  <a href="#install">Install</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">What's new</a>
+</h3>
 
 <p align="center">
-  <img src="media/promo/2-face-swap.png" width="49%" alt="Face Swap and the Story Characters list">
-  <img src="media/promo/3-body-swap.png" width="49%" alt="Body Shape and Body Swap pages">
-  <img src="media/promo/4-library.png" width="49%" alt="My Outfits and My Body Types">
-  <img src="media/promo/5-wardrobe.png" width="49%" alt="Wardrobe and Copy Someone's Outfit">
-  <img src="media/promo/6-app.png" width="49%" alt="The Windows app with a saved Outfit + Body look">
+  A free mod for GTA VI story mode: its own in-game menu for Jason and Lucia, and a Windows app to share looks as codes.<br>
+  Open it with <kbd>R3</kbd> + <kbd>d-pad Left</kbd> on a controller, or <kbd>F3</kbd> on the keyboard.
 </p>
+
+<p align="center"><img src="media/promo/1-hero.png" width="92%" alt="The in-game menu: the Home page and the Face Swap loading card"></p>
+
+<br>
+
+## Features
+
+<table>
+  <tr>
+    <td width="56%"><img src="media/promo/2-face-swap.png" alt="Face Swap and the Story Characters list"></td>
+    <td>
+      <h3>Face Swap</h3>
+      Put anyone's face on Lucia or Jason: pick from every person in the game, or walk up to someone and choose
+      <b>Nearest Person</b>. Bring their skin tone along if you like. Your body, hair and clothes stay yours, and
+      <b>Undo</b> is always one press away.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <h3>Body Swap &amp; Body Shape</h3>
+      Take anyone's body, then shape every part: fat and muscle per body part, chest, hips, size, face, clothes fit
+      and bounce. <b>Default Lucia</b> and <b>Default Jason</b> put the game's own body back any time.
+    </td>
+    <td width="56%"><img src="media/promo/3-body-swap.png" alt="Body Shape and Body Swap pages"></td>
+  </tr>
+  <tr>
+    <td width="56%"><img src="media/promo/4-library.png" alt="My Outfits and My Body Types"></td>
+    <td>
+      <h3>Save every look</h3>
+      <b>My Outfits</b>, <b>My Body Types</b> and <b>My Outfit + Body</b>. Save what you're wearing, your body, or
+      both under a name, and put it back on whenever you want. Pin, rename, duplicate or replace. Body types keep
+      hair, make-up and tattoos too.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <h3>Wardrobe</h3>
+      Every clothing piece, hairstyle, tattoo and accessory in the game, owned or not.
+      <b>Copy Someone's Outfit</b> puts on what the person next to you is wearing. Take it all off, or go back to the
+      story outfit in one press.
+    </td>
+    <td width="56%"><img src="media/promo/5-wardrobe.png" alt="Wardrobe and Copy Someone's Outfit"></td>
+  </tr>
+  <tr>
+    <td width="56%"><img src="media/promo/6-app.png" alt="The Windows app with a saved Outfit + Body look"></td>
+    <td>
+      <h3>Share with a code</h3>
+      The Windows app shows your whole library, live. Share any look as an <code>OUTFIT1-</code>, <code>BODY1-</code>
+      or <code>BOTH1-</code> code, paste a friend's code, and it's in the game straight away, even while you play.
+      The app tells you when there's an update and installs it in one click.
+    </td>
+  </tr>
+</table>
 
 <p align="center"><sub>The menu and app are shown over drawn artwork.</sub></p>
 
----
+<details>
+<summary><b>Everything else in the menu</b></summary>
+<br>
 
-## What it does
+- **Swaps stay on:** your last face and body swaps go back on when the game loads, for Jason and Lucia separately.
+  A switch in Settings turns that off.
+- **Restore Character:** Jason or Lucia back to the restore point taken this session.
+- **Settings:** the pad combo and keyboard key, the menu's accent colour, side, size and blur.
+- **Controls:** Xbox and PlayStation controllers, keyboard and mouse. The d-pad moves through the menu while the left
+  stick still walks.
+- **Plays nice:** runs beside your other mods. Nothing has to be switched off or moved.
 
-**In game**, hold **R3** (press the right stick in) and press **d-pad Left**, or press **F3** on the keyboard:
-
-- **My Outfits**, **My Body Types** and **My Outfit + Body**: save what you're wearing, your body shape, or both
-  together under a name, put any of them on whenever you want, rename, duplicate, pin to the top, replace with what
-  you have on now, and delete.
-- **Face Swap** and **Body Swap** (Body Shape): another character's face, or body, on Jason or Lucia,
-  picked from every person in the game (Valentina, Vicki, anyone), or Nearest Person: walk up to anyone in the world.
-  Only what you pick changes; hair (and its colour) and clothes stay. A body that can't go on with a borrowed face is
-  matched on your own body (shape, size, skin). Undo and Back to My Own. Body types and share codes keep the face and
-  body you swapped.
-- **Wardrobe**: every clothing piece, hairstyle, tattoo and accessory in the game, owned or not; Copy Someone's Outfit
-  (wear what the person next to you is wearing), Wearing Now, Take Off Everything, Character Looks and Restore Story
-  Outfit.
-- **Default Lucia and Default Jason** in My Body Types put a character's own body back at any time.
-- **Body Shape**: fat and muscle per body part, chest, hips, size, face, clothes fit and bounce.
-- **Restore Character**: Jason or Lucia back to the restore point taken this session.
-- **Settings**: the pad combo and keyboard key, the menu's accent colour, side, size and blur.
-- Its own menu, on the left of the screen: works with an Xbox or PlayStation controller, the keyboard and the mouse.
-  The d-pad moves through it and the left stick still walks. It needs ViceHook and runs beside your other mods:
-  nothing has to be switched off or moved.
-
-**On PC**, the desktop app shows the same library, live, and tells you at the top when there's a new version (one
-click updates it):
-
-- **Share** any outfit, body type or outfit + body as a code you paste into Discord.
-- **Import** a code. It's in the game's menu straight away, even while you play.
-- **Combine** an outfit and a body type you have into one outfit + body.
-- See every piece of an outfit and every slider of a body type.
-- Pin favourites to the top and duplicate anything, here or in game.
+</details>
 
 ## Install
 
-You need **[ViceHook](https://github.com/0x000NULL/vicehook)**, the script hook that loads the menu into the game.
-Don't have it? The installer offers to download the official release, check it and install it for you.
+| | |
+| :---: | --- |
+| **1** | Download **`OutfitBodyManager-<version>-Setup.exe`** from **[Releases](https://github.com/relevant3131/outfit-body-manager/releases/latest)**. |
+| **2** | Close the game and run it. It finds your mods folder and puts the menu there. No **[ViceHook](https://github.com/0x000NULL/vicehook)** yet? It offers to download the official release, check it and install it for you. |
+| **3** | Start the game and press <kbd>R3</kbd> + <kbd>d-pad Left</kbd>, or <kbd>F3</kbd>. |
 
-1. Download **`OutfitBodyManager-<version>-Setup.exe`** (or the portable zip) from [Releases](https://github.com/relevant3131/outfit-body-manager/releases/latest).
-2. Close the game and run it. It finds your mods folder (the one with `ViceHook.dll`), puts the menu there, and
-   leaves your other mods where they are. No ViceHook yet? It offers to download the official release, check its
-   SHA-256 and install it for you.
-3. Start the game: R3 + d-pad Left, or F3.
+Your other mods stay where they are. Outfits and body types you've saved are kept through every update.
 
-Portable zip instead? Extract it anywhere and double-click **`install.bat`**. Or copy `OutfitBodyManager.asi` into the
-mods folder that has `ViceHook.dll` in it.
+<details>
+<summary><b>Portable zip, updating and uninstalling</b></summary>
+<br>
 
-**Updating:** run **`update.bat`** (Start menu: *Update Outfit & Body Manager*). It downloads the newest release, checks
-its SHA-256, and updates the tool and the in-game menu in every install. Your outfits and body types are kept.
+- **Portable zip:** extract it anywhere and double-click **`install.bat`**. Or copy `OutfitBodyManager.asi` into the
+  mods folder that has `ViceHook.dll` in it.
+- **Updating:** press **Update now** in the app, or run **`update.bat`** (Start menu: *Update Outfit & Body Manager*).
+  It downloads the newest release, checks its SHA-256, and updates the app and the in-game menu in every install.
+- **Uninstalling:** run **`uninstall.bat`**, or uninstall it from Windows Settings. Your library is left in place.
+- **Used an early test build?** Its installer moved other mods into an `OutfitBodyManager-backup` folder beside the
+  mods folder. Run `install.bat` again and it puts them back.
 
-**Used an early test build?** Its installer moved other mods it found into an `OutfitBodyManager-backup` folder beside the
-mods folder. Run install.bat again: it puts them back.
+</details>
 
-## How it fits together
+## Community
+
+<p>
+  <a href="https://discord.gg/kd5SGZCt8M"><img src="https://img.shields.io/badge/Join%20the%20Discord-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="Join the Discord"></a>
+</p>
+
+Outfits, body types and full looks from other players, setup help, and update news first. Paste any code from there
+into the app and it's in your game.
+
+<details>
+<summary><b>How it fits together</b></summary>
+<br>
 
 | Part | File | What it is |
 | --- | --- | --- |
@@ -85,12 +134,17 @@ mods folder. Run install.bat again: it puts them back.
 | Installer | `install.bat`, `update.bat`, `uninstall.bat`, `Setup.exe` | Finds the mods folder with ViceHook in it (or installs ViceHook) and installs the menu ([installer/](installer)) |
 
 The game and the app share one library: a JSON file per outfit, body type or outfit + body in
-`mods\OutfitBodyManager\library\` (`outfits`, `bodies`, `both`). Saving in game shows up in the app within a second, and the other way round.
+`mods\OutfitBodyManager\library\` (`outfits`, `bodies`, `both`). Saving in game shows up in the app within a second,
+and the other way round.
 
-Share codes are `OUTFIT1-…`, `BODY1-…` and `BOTH1-…`: a version byte, compressed JSON and a CRC32 checksum. Every code is checked
-strictly before anything is saved.
+Share codes are `OUTFIT1-…`, `BODY1-…` and `BOTH1-…`: a version byte, compressed JSON and a CRC32 checksum. Every code
+is checked strictly before anything is saved.
 
-## Building
+</details>
+
+<details>
+<summary><b>Building from source</b></summary>
+<br>
 
 - **Release** (Windows, what the [release workflow](.github/workflows/release.yml) runs when `VERSION` changes on main):
   `scripts\build_release.ps1` from a Visual Studio 2022 x64 prompt, with Python 3.12, PyInstaller and Inno Setup 6.
@@ -98,6 +152,9 @@ strictly before anything is saved.
 - **Tests** (what the [test workflow](.github/workflows/ci.yml) runs on every push): `python app/omcore.py`,
   `tests/menu/run.sh` (the menu on Linux against a stand-in ViceHook and game; `tests/menu/render.py` makes pictures of
   it), the menu built with Visual Studio, and the install scripts on Windows.
+- **Promo images:** [media/promo](media/promo/README.md) says how the pictures on this page are made.
+
+</details>
 
 ## Credits
 
@@ -106,6 +163,6 @@ strictly before anything is saved.
   are in [NOTICE.md](NOTICE.md) and in `licenses\` in the release.
 - Outfit & Body Manager is MIT licensed: see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
 
-Story mode only. It never touches online play.
+<p align="center"><sub>Story mode only. It never touches online play.</sub></p>
 
 portwatch-verify-owl9wond48cf
