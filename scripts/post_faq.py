@@ -29,7 +29,8 @@ PICTURES = ["1-save.jpg", "2-share.jpg", "3-import.jpg", "4-done.jpg"]
 
 DESCRIPTION = (
     "Answers to what people ask most. The pictures show how to share and import a look, step by step.\n"
-    f"**Download:** [latest release]({RELEASES})"
+    f"**Links:** [Download the latest release]({RELEASES})  \u00b7  [GitHub page]({LINK})  \u00b7  "
+    f"[What's new]({LINK}/blob/main/CHANGELOG.md)"
 )
 
 FAQ = [
@@ -58,7 +59,7 @@ FAQ = [
      "Person**. **Undo** and **Back to My Own** put yours back."),
     ("My code won't import. What's wrong?",
      "Copy all of it, with nothing cut off or added. Codes never expire: codes from every version still work. If it "
-     "still fails, update to the newest version and try again."),
+     f"still fails, update to the [newest version]({RELEASES}) and try again."),
     ("It says the look is Lucia's (or Jason's).",
      "Each look is saved for one character. Play as that character to put it on."),
     ("Why did some pieces not go on?",
@@ -68,7 +69,8 @@ FAQ = [
      "**My Body Types > Default Lucia** or **Default Jason** puts the game's own face and body back. **Restore "
      "Character** goes back to this session's restore point."),
     ("How do I update? Do I lose my saves?",
-     "Press **Update now** in the app, or run **update.bat**. Your outfits and body types are kept through every update."),
+     "Press **Update now** in the app, run **update.bat**, or download the "
+     f"[latest release]({RELEASES}). Your outfits and body types are kept through every update."),
     ("Do I have to turn off my other mods?",
      "No. It runs beside them, and nothing has to be switched off or moved."),
 ]
