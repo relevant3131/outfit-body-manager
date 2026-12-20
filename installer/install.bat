@@ -72,7 +72,9 @@ echo.
 
 :find
 set /a N=0
-if defined GIVEN if "%GIVEN:~-1%"=="\" set "GIVEN=%GIVEN:~0,-1%"
+if not defined GIVEN goto given_ok
+if "%GIVEN:~-1%"=="\" set "GIVEN=%GIVEN:~0,-1%"
+:given_ok
 rem 1.1.3: the mods folder first, picked and checked, before anything is installed or downloaded.
 set "PICKED=%TEMP%\obm-pick-%RANDOM%%RANDOM%.txt"
 if exist "%PICKED%" del /q "%PICKED%" >nul 2>&1
