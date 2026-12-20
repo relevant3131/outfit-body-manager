@@ -289,7 +289,9 @@ void putOn(int k, const Entry& e) {
     // put the old look and head back and undid the swap a second later (build 8).
     // 1.1.1: an outfit + body saved with no face or body swap in it (saved before they were recorded, or in someone's
     // look) has that person's face and body in its clothes list: they go on as the swap, the clothes over them.
-    if (k == BOTH && shape.s("face_of").empty() && shape.s("body_of").empty()) faces::partsFromOutfit(e.data, &shape);
+    // Only when the save records nothing: "face_of": "" means it was saved with the character's own face, and that is
+    // followed exactly (a guess never overrides what the save says).
+    if (k == BOTH && !shape.get("face_of") && !shape.get("body_of")) faces::partsFromOutfit(e.data, &shape);
     // 1.1.1: a code made by the 1.0.0 app holds no face, body, hair or make-up at all (that app left them out). Its name
     // still says whose: "Valentina Look 1", "Valentina Body 1" (a save made before Face Swap has no swap keys either, but
     // the menu never named those after anyone).
