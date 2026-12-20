@@ -4,12 +4,13 @@
 
   ViceHook (https://github.com/0x000NULL/vicehook, MIT, by Ethan Aldrich) is the script hook that loads the in-game
   menu. This takes its newest release from GitHub: the ViceHook-<version>-windows-x64.zip and the .sha256 file published
-  beside it. The zip is checked against that SHA-256 before anything in it runs; a zip that doesn't match is deleted
-  and nothing is installed. Then ViceHook's own installer (install.ps1 in the zip) puts ViceHook into every emulator's
-  mods folder it finds, with no menu of its own (-Menu None), since Outfit & Body Manager is the menu. Other mods in
-  those folders are left as they are. ViceHook's licence is in the zip and in this tool's licenses folder.
+  beside it. The zip is checked against that SHA-256 before anything is taken from it; a zip that doesn't match is
+  deleted and nothing is installed. Then ViceHook.dll goes into the mods folder the player picked, and only there
+  (1.1.3: ViceHook's own installer put it into every runner's mods folder it found, which could be the wrong one). Its
+  menu (ViceMenu.asi) isn't installed, since Outfit & Body Manager is the menu. Other mods are left as they are.
+  ViceHook's licence goes beside it, and it's in this tool's licenses folder.
 
-  -ModsFolder <folder>   also install there (a mods folder install.bat was given)
+  -ModsFolder <folder>   the mods folder to put ViceHook.dll in (the one the player picked)
   Exit code: 0 installed, 1 not installed (it prints why).
 #>
 param([string]$ModsFolder = "")
@@ -43,20 +44,30 @@ try {
     exit 1
   }
   Write-Host "  Checked: the download matches ViceHook's SHA-256."
+  if (-not $ModsFolder -or -not (Test-Path -LiteralPath $ModsFolder -PathType Container)) { Write-Host "  No mods folder to put it in. Nothing was installed."; exit 1 }
   $dir = Join-Path $work "vicehook"
   Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
-  $inst = Get-ChildItem -LiteralPath $dir -Recurse -Filter "install.ps1" | Select-Object -First 1
-  if (-not $inst) { Write-Host "  The ViceHook download has no installer in it. Nothing was installed."; exit 1 }
-  $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $inst.FullName, "-Menu", "None", "-NoPrompt")
-  if ($ModsFolder) { $argList += @("-ModsFolder", $ModsFolder) }
-  Write-Host "  Running ViceHook's installer (no menu of its own: Outfit & Body Manager is the menu)..."
-  Write-Host ""
-  # the call operator passes each argument as one (a folder with spaces or & in its name stays whole)
-  Push-Location -LiteralPath $inst.DirectoryName
-  try { & powershell.exe @argList; $code = $LASTEXITCODE } finally { Pop-Location }
-  Write-Host ""
-  if ($code -ne 0) { Write-Host "  ViceHook's installer stopped with an error ($code)."; exit 1 }
-  Write-Host "  ViceHook $($rel.tag_name) is installed."
+  $dll = Get-ChildItem -LiteralPath $dir -Recurse -Filter "ViceHook.dll" | Select-Object -First 1
+  if (-not $dll) { Write-Host "  The ViceHook download has no ViceHook.dll in it. Nothing was installed."; exit 1 }
+  try {
+    Copy-Item -LiteralPath $dll.FullName -Destination (Join-Path $ModsFolder "ViceHook.dll") -Force
+    # anything ViceHook keeps beside its DLL (its data files), but not its menu, its installers or its docs
+    foreach ($f in @(Get-ChildItem -LiteralPath $dll.DirectoryName)) {
+      if ($f.Name -eq "ViceHook.dll" -or $f.Extension -match '^\.(asi|ps1|bat|cmd|md|txt|sha256|zip|lib|h|pdb)$') { continue }
+      if ($f.Name -match '^(LICEN[CS]E|README|NOTICE|CHANGELOG|SECURITY|STABILITY)') { continue }
+      if ($f.PSIsContainer -and $f.Name -notlike "ViceHook*") { continue }  # its SDK and docs aren't for the game
+      Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $ModsFolder $f.Name) -Recurse -Force
+    }
+  } catch {
+    Write-Host "  Couldn't put ViceHook.dll into $ModsFolder (is the game running? Close it and try again). Nothing was installed."
+    exit 1
+  }
+  $lic = Get-ChildItem -LiteralPath $dir -Recurse -File | Where-Object { $_.Name -match '^LICEN[CS]E' } | Select-Object -First 1
+  if ($lic) { Copy-Item -LiteralPath $lic.FullName -Destination (Join-Path $ModsFolder "ViceHook-LICENSE.txt") -Force -ErrorAction SilentlyContinue }
+  $a = (Get-FileHash -LiteralPath $dll.FullName -Algorithm SHA256).Hash
+  $b = (Get-FileHash -LiteralPath (Join-Path $ModsFolder "ViceHook.dll") -Algorithm SHA256).Hash
+  if ($a -ne $b) { Write-Host "  ViceHook.dll didn't copy into $ModsFolder whole. Close the game and try again."; exit 1 }
+  Write-Host "  ViceHook $($rel.tag_name) is installed in $ModsFolder (ViceHook.dll, with no menu of its own)."
   exit 0
 } catch {
   Write-Host "  Couldn't get ViceHook: $($_.Exception.Message)"

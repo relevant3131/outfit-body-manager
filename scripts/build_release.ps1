@@ -56,7 +56,7 @@ Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--wind
              "--specpath", "$Work\pyi", "--distpath", $Stage, "app\outfit_manager.py")
 
 Step "Scripts, docs and licences"
-foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "find_mods.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt")) { Copy-Item "installer\$f" $Stage }
+foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt")) { Copy-Item "installer\$f" $Stage }
 $Version | Set-Content -Encoding ascii "$Stage\version.txt"
 Copy-Item docs\README.txt "$Stage\README.txt"
 Copy-Item CHANGELOG.md "$Stage\CHANGELOG.md"

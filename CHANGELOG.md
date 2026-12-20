@@ -2,6 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.1.3 - not released yet (test build)
+
+- **The install asks for your mods folder first**: Setup's first page, before anything is installed, asks for the mods
+  folder your runner loads mods from, and checks it (ViceHook.dll or your other mods in it, or the runner's own mods
+  folder). The menu, its OutfitBodyManager folder and ViceHook (if you need it) all go into that folder, and nowhere
+  else. Before, the installer put the menu (and ViceHook) into the folders it guessed before you picked one, so when your
+  runner loads mods from another folder the game never loaded the menu.
+- **Put right for players it happened to**: installing or updating moves the menu into the folder you pick, brings over
+  outfits and body types saved in the wrong folder, offers to take the stray copy out, and says plainly (in the
+  installer, once in the app and once in game) that it was a bug and it's fixed.
+- **Default Lucia and Default Jason are Lucia and Jason again**: they put back the face, body, skin and hair the game
+  gives them (read from the game itself), and take off any look from someone else. Some players got Mandy or Valentina
+  from them, because an older version kept someone else's face as "their own"; those players are told once that it
+  was a bug and it's fixed.
+- Updates go to the folder the game really loaded the menu from; when that isn't known, you're asked.
+
 ## 1.1.2 - 2026-12-19
 
 - **The hair and its colour come with the face and body**: an outfit + body puts on the hair it was saved with, and its

@@ -401,8 +401,8 @@ void listPage(ui::Menu& m, int k) {
     if (k == BODIES)  // 1.1.0: each character's own body, always there (not a file: it can't be deleted)
         for (const char* who : {"lucia", "jason"}) {
             const std::string w = who, name = whoName(w);
-            m.action("Default " + name, util::fmt("%s's own body as the game made it: own face, own body, every Body Shape slider at "
-                     "its start. Always here, and can't be deleted.", name.c_str()), [w] {
+            m.action("Default " + name, util::fmt("%s as the game made them: their own face, body, skin and hair, every Body Shape slider at "
+                     "its start, and any look from someone else off. Always here, and can't be deleted.", name.c_str()), [w] {
                 const int lead = game::lead();
                 if (lead != (w == "jason" ? 1 : 0))
                     return util::notify("Default %s is %s's own body: play as %s to put it on.", whoName(w).c_str(), whoName(w).c_str(), whoName(w).c_str());

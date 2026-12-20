@@ -3,19 +3,24 @@ rem ============================================================================
 rem  Outfit & Body Manager - installer
 rem
 rem  Double-click it with the game closed. It:
-rem   1. finds your emulator's mods folder: the one with ViceHook.dll in it. ViceHook is needed: it's the script hook
-rem      that loads the in-game menu into the game. If it isn't installed yet, it offers to download and install it
-rem      (get_vicehook.ps1: ViceHook's newest official release, checked against its SHA-256, installed by ViceHook's
-rem      own installer with no menu of its own);
-rem   2. copies OutfitBodyManager.asi (the in-game menu) into every such mods folder. Other mods stay where they are and
-rem      keep working: the menu runs beside them. Only this tool's own old file (OutfitManager.asi) is taken out;
-rem   3. points the desktop app at your game and puts its shortcut in the Start menu (it asks about the Desktop).
+rem   1. asks which mods folder to install into, before anything is installed (choose_mods.ps1): the one the player's
+rem      runner loads mods from, with ViceHook.dll and their other .asi mods in it. The folders found on this PC are
+rem      offered; the pick is checked. 1.1.3: earlier versions installed into the folders they guessed before asking,
+rem      and the game never loaded the menu when the runner used another folder;
+rem   2. ViceHook is needed: it's the script hook that loads the in-game menu. If it isn't in that folder, it offers to
+rem      download it (get_vicehook.ps1: ViceHook's newest official release, checked against its SHA-256) and puts
+rem      ViceHook.dll into that folder only;
+rem   3. copies OutfitBodyManager.asi (the in-game menu) into that folder, with its own folder (OutfitBodyManager\library).
+rem      Other mods stay where they are and keep working. A menu an earlier version put in another folder is offered
+rem      for removal, and the saves there are copied over (tidy_installs.ps1);
+rem   4. points the desktop app at that folder and puts its shortcut in the Start menu (it asks about the Desktop).
 rem  No admin rights. Nothing is downloaded unless you say yes to ViceHook. Run it again any time to repair an install.
 rem
-rem  Options: install.bat /update     - what update.bat runs: the folders installed into before, no questions
+rem  Options: install.bat /update     - what update.bat runs: the folder the game loaded the menu from (asked when unknown)
 rem           install.bat /fromsetup  - what Setup.exe runs: no shortcut and no app start (the wizard asks about both)
+rem           install.bat /mods "D:\..\mods"  - the mods folder (Setup.exe's first page): checked, then used
 rem           install.bat /nopause    - don't wait for a key at the end
-rem           install.bat "D:\Games\vodka\target\release"  - also look there (the emulator's folder or its mods folder)
+rem           install.bat "D:\Games\vodka\target\release"  - the same as /mods (the runner's folder or its mods folder)
 rem =================================================================================================================
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
@@ -26,11 +31,17 @@ set "VICEHOOK_URL=https://github.com/0x000NULL/vicehook/releases/latest"
 set "MODE="
 set "NOPAUSE="
 set "FROMSETUP="
-set "EXTRA="
+set "GIVEN="
 set "BLOCKED="
 :args
 if "%~1"=="" goto args_done
-if /i "%~1"=="/update" (set "MODE=update") else if /i "%~1"=="/nopause" (set "NOPAUSE=1") else if /i "%~1"=="/fromsetup" (set "FROMSETUP=1") else set "EXTRA=%~1"
+if /i "%~1"=="/mods" (
+  set "GIVEN=%~2"
+  shift
+  shift
+  goto args
+)
+if /i "%~1"=="/update" (set "MODE=update") else if /i "%~1"=="/nopause" (set "NOPAUSE=1") else if /i "%~1"=="/fromsetup" (set "FROMSETUP=1") else set "GIVEN=%~1"
 shift
 goto args
 :args_done
@@ -40,7 +51,7 @@ echo  ==========================================================
 echo    Outfit ^& Body Manager - install
 echo  ==========================================================
 echo.
-for %%F in ("OutfitBodyManager.asi" "OutfitBodyManager.exe" "find_mods.ps1" "get_vicehook.ps1") do (
+for %%F in ("OutfitBodyManager.asi" "OutfitBodyManager.exe" "choose_mods.ps1" "tidy_installs.ps1" "get_vicehook.ps1") do (
   if not exist "%%~F" (
     echo  %%~F is missing from this folder. Extract the whole zip again, then run install.bat.
     goto fail
@@ -60,66 +71,58 @@ echo  Your other mods can stay: it runs beside them.
 echo.
 
 :find
-echo  ---- Step 1 of 3: your mods folder ---------------------------------------------------------
-echo.
-set "FOUND=%TEMP%\obm-found-%RANDOM%.txt"
-set "NOVH=%TEMP%\obm-novh-%RANDOM%.txt"
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%find_mods.ps1" -Extra "%EXTRA%" > "%FOUND%" 2>nul
 set /a N=0
-set /a MISSING=0
-type nul > "%NOVH%"
-for /f "usebackq tokens=1,2 delims=|" %%A in ("%FOUND%") do (
-  if "%%~B"=="1" (call :install_into "%%~A") else (echo %%~A>> "%NOVH%")
-)
-for /f "usebackq delims=" %%A in ("%NOVH%") do set /a MISSING+=1
-if %N% GTR 0 goto app
-if defined BLOCKED goto fail_clean
-if "%MODE%"=="update" goto fail_clean
-if %MISSING% GTR 0 (
-  echo  Found your mods folder, but ViceHook isn't in it:
-  for /f "usebackq delims=" %%A in ("%NOVH%") do echo    %%A
+if defined GIVEN if "%GIVEN:~-1%"=="\" set "GIVEN=%GIVEN:~0,-1%"
+rem 1.1.3: the mods folder first, picked and checked, before anything is installed or downloaded.
+set "PICKED=%TEMP%\obm-pick-%RANDOM%%RANDOM%.txt"
+if exist "%PICKED%" del /q "%PICKED%" >nul 2>&1
+set "UPD="
+if "%MODE%"=="update" set "UPD=-Update"
+powershell -NoProfile -STA -ExecutionPolicy Bypass -File "%HERE%choose_mods.ps1" -Out "%PICKED%" -Given "%GIVEN%" %UPD%
+set "M="
+if exist "%PICKED%" set /p M=<"%PICKED%"
+if exist "%PICKED%" del /q "%PICKED%" >nul 2>&1
+if not defined M (
   echo.
+  echo  No mods folder was picked, so nothing was installed. Run install.bat again when you know which folder your
+  echo  runner loads mods from.
+  goto fail
 )
+set "HADMENU=0"
+if exist "%M%\OutfitBodyManager.asi" set "HADMENU=1"
+if exist "%M%\ViceHook.dll" goto put_menu
 
 :need_vicehook
-if defined VH_TRIED goto vh_manual
-echo  ViceHook isn't installed, so the menu can't load yet. I can download the newest official ViceHook from its
-echo  GitHub page, check it, and install it for you (with no menu of its own: Outfit ^& Body Manager is your menu^).
+echo.
+echo  ---- ViceHook -------------------------------------------------------------------------------
+echo.
+echo  ViceHook isn't in that folder. It's the script hook that loads the in-game menu, so the menu can't load
+echo  without it. I can download the newest official ViceHook from its GitHub page, check it, and put ViceHook.dll
+echo  into "%M%" (with no menu of its own: Outfit ^& Body Manager is your menu^).
 echo.
 choice /c YN /n /m "  Download and install ViceHook now? [Y/N] "
-set "VH_TRIED=1"
 if errorlevel 2 goto vh_manual
 echo.
-set "VH_INTO="
-for /f "usebackq delims=" %%A in ("%NOVH%") do if not defined VH_INTO set "VH_INTO=%%A"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%get_vicehook.ps1" -ModsFolder "%VH_INTO%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%get_vicehook.ps1" -ModsFolder "%M%"
 if errorlevel 1 goto vh_manual
-echo.
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%find_mods.ps1" -Extra "%EXTRA%" > "%FOUND%" 2>nul
-for /f "usebackq tokens=1,2 delims=|" %%A in ("%FOUND%") do if "%%~B"=="1" call :install_into "%%~A"
-if %N% GTR 0 goto app
-echo  ViceHook was installed, but no mods folder with it was found where this looks.
+goto put_menu
 
 :vh_manual
 echo.
-echo  To install ViceHook yourself: download it from %VICEHOOK_URL%, unzip it,
-echo  run its install.bat and pick "none" when it asks which menu you want. Then run this install.bat again.
+echo  To install ViceHook yourself: download it from %VICEHOOK_URL%, unzip it, and put ViceHook.dll into
+echo  "%M%". The menu goes in now and loads once ViceHook.dll is there.
 echo.
-echo  ViceHook is already installed somewhere else? Paste that mods folder (or the folder your emulator runs from)
-echo  and press Enter. Just Enter stops here.
-set "ASK="
-set /p "ASK=  > "
-if not defined ASK goto fail_clean
-set "ASK=%ASK:"=%"
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%find_mods.ps1" -Extra "%ASK%" > "%FOUND%" 2>nul
-for /f "usebackq tokens=1,2 delims=|" %%A in ("%FOUND%") do if "%%~B"=="1" call :install_into "%%~A"
-if %N% GTR 0 goto app
+
+:put_menu
 echo.
-echo  No ViceHook.dll there either.
-goto need_vicehook
+echo  ---- Step 2 of 3: the in-game menu ----------------------------------------------------------
+echo.
+call :install_into "%M%"
+if %N%==0 goto fail
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%tidy_installs.ps1" -Keep "%M%" -HadMenu %HADMENU%
+goto app
 
 :app
-del /q "%FOUND%" "%NOVH%" >nul 2>&1
 echo.
 echo  ---- Step 3 of 3: the desktop app -----------------------------------------------------------
 echo.
@@ -134,7 +137,7 @@ if defined DESK (echo  "Outfit and Body Manager" is on your Desktop and in the S
 :app_done
 echo.
 echo  ==========================================================
-echo    Done: installed into %N% mods folder(s).
+echo    Done: installed into "%FIRST_MODS%"
 echo  ==========================================================
 if defined BLOCKED echo    !! One mods folder still has the old menu (see above^): close the game and run install.bat again.
 echo.
@@ -157,11 +160,6 @@ endlocal & exit /b 0
 rem ---- %1 a mods folder with ViceHook.dll in it -------------------------------------------------------------------
 :install_into
 set "M=%~1"
-if %N%==0 (
-  echo.
-  echo  ---- Step 2 of 3: the in-game menu ----------------------------------------------------------
-  echo.
-)
 del /q "%M%\OutfitBodyManager-old-*.bak" >nul 2>&1
 copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || call :ii_aside
 rem 1.1.1: checked, so an install never says it worked while the game still has the old menu.
@@ -173,6 +171,8 @@ rem since this menu runs beside them (one already back in the mods folder is lef
 if exist "%M%\..\OutfitBodyManager-backup\*.asi" for %%B in ("%M%\..\OutfitBodyManager-backup\*.asi") do (
   if /i not "%%~nxB"=="OutfitManager.asi" if not exist "%M%\%%~nxB" move /y "%%~fB" "%M%\%%~nxB" >nul 2>&1 && echo  %%~nxB, moved out by an earlier install, is back in the mods folder.
 )
+rem 1.1.3: the menu's own folder, there from the start (the menu fills it the first time the game loads it).
+for %%D in ("outfits" "bodies" "both") do if not exist "%M%\OutfitBodyManager\library\%%~D" mkdir "%M%\OutfitBodyManager\library\%%~D" >nul 2>&1
 echo  Installed into "%M%"
 set /a N+=1
 if %N%==1 set "FIRST_MODS=%M%"
@@ -193,7 +193,6 @@ set "BLOCKED=1"
 exit /b 0
 
 :fail_clean
-del /q "%FOUND%" "%NOVH%" >nul 2>&1
 :fail
 echo.
 echo  Nothing more was changed.

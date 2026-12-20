@@ -36,7 +36,8 @@ DESCRIPTION = (
 FAQ = [
     ("How do I install it?",
      f"Download the **Setup.exe** from the [latest release]({RELEASES}), close the game and run it. "
-     "Let **Install into my game now** finish. No ViceHook yet? It offers to download and install it for you."),
+     "Its first page asks for your **mods folder**: pick the one your runner loads mods from. No ViceHook yet? It "
+     "offers to download and install it into that folder for you."),
     ("How do I open the menu?",
      "Hold **R3** and press **d-pad Left**, or press **F3** on the keyboard. You can change both in **Settings > Controls**."),
     ("How do I save an outfit or a body?",

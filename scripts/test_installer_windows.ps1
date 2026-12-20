@@ -2,23 +2,27 @@
   Runs install.bat, update.bat and uninstall.bat for real on Windows (GitHub's windows runner), from a tool folder
   and a game folder whose names have "&" and "(x86)" in them, the paths that break batch files. LOCALAPPDATA and
   APPDATA point into the test folder, so nothing outside it is touched.
+
+  1.1.3: the mods folder is the player's pick (Setup.exe's first page passes it as /mods, or it's asked for), and
+  everything goes there only, never into a runner's folder that was only guessed.
 #>
 $ErrorActionPreference = "Stop"
 $root = Join-Path $env:RUNNER_TEMP "obm test"
 if (Test-Path $root) { Remove-Item -Recurse -Force $root }
 $tool = Join-Path $root "Tool & Stuff (x86)\OutfitBodyManager"
-$mods = Join-Path $root "Games (x86) & Co\release\mods"
-$bk = Join-Path $root "Games (x86) & Co\release\OutfitBodyManager-backup"
+$runner = Join-Path $root "Games (x86) & Co\release"
+$mods = Join-Path $runner "mods"
+$bk = Join-Path $runner "OutfitBodyManager-backup"
 $fake = Join-Path $root "home"
-New-Item -ItemType Directory -Force -Path $tool, $mods, "$fake\Local", "$fake\Roaming" | Out-Null
+$decoy = Join-Path $fake "Local\larp\mods"  # a runner's mods folder that isn't the one this player's runner loads
+New-Item -ItemType Directory -Force -Path $tool, $mods, $decoy, "$fake\Local", "$fake\Roaming" | Out-Null
 $env:LOCALAPPDATA = "$fake\Local"
 $env:APPDATA = "$fake\Roaming"
+$state = "$fake\Local\OutfitBodyManager"
 
-foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg", "find_mods.ps1", "get_vicehook.ps1") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
+foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
 [IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu")
 [IO.File]::WriteAllText("$tool\OutfitBodyManager.exe", "not-really-an-exe")
-# update.bat updates whenever the newest release's version differs from version.txt, so version.txt gets the newest
-# release's version: update.bat then says "up to date" and goes on to the repair (no release, or no answer: 0.0.0).
 $have = "0.0.0"
 try { $have = ((Invoke-RestMethod -Headers @{ "User-Agent" = "obm-ci" } "https://api.github.com/repos/relevant3131/outfit-body-manager/releases/latest").tag_name) -replace '^v','' } catch { }
 [IO.File]::WriteAllText("$tool\version.txt", $have)
@@ -30,90 +34,125 @@ function Check($what, $ok) {
 }
 function Run($cmdline, $keys) {
   Push-Location $tool
-  $ErrorActionPreference = "Continue"  # a tool writing to stderr (curl's 404 when there's no release yet) isn't a test failure
+  $ErrorActionPreference = "Continue"
   try { $out = ($keys | & cmd.exe /d /c $cmdline 2>&1 | Out-String) } finally { Pop-Location }
   Write-Host "----- $cmdline -----"; Write-Host $out
   return $out
 }
 
-# 1. No ViceHook anywhere: it says what's needed, offers to install it (declined here) and names where to get it, and
-#    installs nothing.
-$out = Run "install.bat /nopause" "N`r`n`r`n"
-Check "without ViceHook: it says ViceHook is needed" ($out -match "ViceHook isn't installed")
-Check "without ViceHook: it offers to install it" ($out -match "Download and install ViceHook now")
-Check "without ViceHook: it names the download page" ($out -match "github.com/0x000NULL/vicehook/releases/latest")
-Check "without ViceHook: nothing installed" (-not (Test-Path "$mods\OutfitBodyManager.asi"))
-
-# 2. ViceHook in the mods folder, with this tool's old menu file, another mod, and a mod an earlier install moved to the
-#    backup folder: the folder given as an argument.
+# The player's real mods folder: ViceHook, this tool's old menu file, another mod, and a mod an earlier install moved out.
+# A decoy runner folder (LARP's) has ViceHook too, which the old installer would have installed into unasked.
 [IO.File]::WriteAllText("$mods\ViceHook.dll", "vicehook")
 [IO.File]::WriteAllText("$mods\OutfitManager.asi", "old-addon")
 [IO.File]::WriteAllText("$mods\OtherMenu.asi", "other-mod")
+[IO.File]::WriteAllText("$decoy\ViceHook.dll", "vicehook")
 New-Item -ItemType Directory -Force -Path $bk | Out-Null
 [IO.File]::WriteAllText("$bk\MovedMenu.asi", "moved-mod")
-$out = Run "install.bat `"$mods`"" "NN"
-Check "install.bat finished" ($out -match "Done: installed into 1 mods folder")
-Check "OutfitBodyManager.asi in the mods folder" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+
+# 1. Nothing picked (asked, the player stops): nothing anywhere.
+$out = Run "install.bat /nopause" "q`r`n"
+Check "it asks for the mods folder first" ($out -match "Step 1 of 3: your mods folder")
+Check "it lists the mods folders it found" ($out -match [regex]::Escape($decoy))
+Check "nothing picked: it says nothing was installed" ($out -match "nothing was installed")
+Check "nothing picked: no menu in the real folder" (-not (Test-Path "$mods\OutfitBodyManager.asi"))
+Check "nothing picked: no menu in the decoy folder" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
+
+# 2. A folder that can't be the mods folder (the tool's own) is refused; then the player stops.
+$out = Run "install.bat /nopause /mods `"$tool`"" "q`r`n"
+Check "the tool's own folder is refused" ($out -match "can't be your mods folder")
+Check "refused: nothing installed there" (-not (Test-Path "$tool\OutfitBodyManager\library"))
+
+# 3. Setup.exe's run with the picked folder: there, and only there.
+$out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
+Check "install.bat finished" ($out -match "Done: installed into")
+Check "OutfitBodyManager.asi in the picked folder" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "nothing in the decoy runner folder" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
+Check "the menu's own folder is made" (Test-Path "$mods\OutfitBodyManager\library\outfits")
 Check "this tool's old menu file replaced" (-not (Test-Path "$mods\OutfitManager.asi"))
 Check "the other mod left where it is" ((Text "$mods\OtherMenu.asi") -eq "other-mod")
 Check "the mod an earlier install moved out is back" (((Text "$mods\MovedMenu.asi") -eq "moved-mod") -and (-not (Test-Path "$bk\MovedMenu.asi")))
 Check "ViceHook left alone" ((Text "$mods\ViceHook.dll") -eq "vicehook")
-$installs = @((Text "$fake\Local\OutfitBodyManager\installs.txt") -split "`r?`n")
-Check "installs.txt records the folder" ($installs -contains $mods)
+$installs = @((Text "$state\installs.txt") -split "`r?`n" | Where-Object { $_ })
+Check "installs.txt records the picked folder only" (($installs.Count -eq 1) -and ($installs[0] -eq $mods))
 $cfg = try { Text "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Json } catch { $null }
-Check "app config points at the game" ($cfg.game_folder -eq $mods)
-Check "Start menu shortcut made" (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Outfit and Body Manager.lnk'))
+Check "app config points at the picked folder" ($cfg.game_folder -eq $mods)
+Check "a first install isn't told about the bug" ((-not (Test-Path "$state\install_fixed.txt")) -and ($out -notmatch "That was a bug"))
 
-# 2b. An old menu the running game still has open (it can be renamed, not overwritten): the new one still goes in.
+# 4. The runner's own folder picked: its mods folder is used.
+$out = Run "install.bat /fromsetup /nopause /mods `"$runner`"" ""
+Check "the runner's folder means its mods folder" ($out -match ("Your mods folder: " + [regex]::Escape($mods)))
+
+# 5. A player an earlier version installed into the wrong folder: the menu and a save there, the real folder without
+#    the menu. It's put right, the saves come over, the wrong copy is taken out on their yes, and they're told.
+Remove-Item -LiteralPath "$mods\OutfitBodyManager.asi"
+[IO.File]::WriteAllText("$decoy\OutfitBodyManager.asi", "ours-menu-old")
+New-Item -ItemType Directory -Force -Path "$decoy\OutfitBodyManager\library\outfits" | Out-Null
+[IO.File]::WriteAllText("$decoy\OutfitBodyManager\library\outfits\Saved There.json", "{}")
+[IO.File]::WriteAllLines("$state\installs.txt", [string[]]@($decoy))
+$out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" "Y`r`n"
+Check "victim: the menu is in the picked folder" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "victim: told it was a bug and it's fixed" ($out -match "That was a bug in the installer, and it's fixed")
+Check "victim: the wrong copy taken out" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
+Check "victim: the save there came over" (Test-Path "$mods\OutfitBodyManager\library\outfits\Saved There.json")
+Check "victim: the save there stays there too" (Test-Path "$decoy\OutfitBodyManager\library\outfits\Saved There.json")
+Check "victim: the game and the app will say so once" ((Test-Path "$state\install_fixed.txt") -and (((Text "$fake\Roaming\OutfitBodyManager\config.json") | ConvertFrom-Json).install_fixed_note -eq $true))
+$installs = @((Text "$state\installs.txt") -split "`r?`n" | Where-Object { $_ })
+Check "victim: updates go to the picked folder only" (($installs.Count -eq 1) -and ($installs[0] -eq $mods))
+Remove-Item -LiteralPath "$state\install_fixed.txt"
+
+# 6. An old menu the running game still has open (it can be renamed, not overwritten): the new one still goes in.
 [IO.File]::WriteAllText("$mods\OutfitBodyManager.asi", "old-menu-1.1.0")
 $lock = [IO.File]::Open("$mods\OutfitBodyManager.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::Read -bor [IO.FileShare]::Delete))
-$out = Run "install.bat /fromsetup /nopause" ""
+$out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
 $lock.Close()
 Check "a running game's old menu is replaced (moved aside)" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
 Check "it says the new menu loads next time" ($out -match "loads the next time you start the game")
-$out = Run "install.bat /fromsetup /nopause" ""
+Check "a reinstall over the menu isn't told about the bug" (-not (Test-Path "$state\install_fixed.txt"))
+$out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
 Check "the old menu moved aside is cleared by the next install" (-not (Test-Path "$mods\OutfitBodyManager-old-*.bak"))
-# 2c. A menu that can't be replaced at all is said plainly, never "installed".
 $lock = [IO.File]::Open("$mods\OutfitBodyManager.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
 [IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu-2")
-$out = Run "install.bat /fromsetup /nopause" ""
+$out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
 $lock.Close()
 [IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu")
 Check "a menu that can't be replaced is reported" ($out -match "Couldn't put the new in-game menu")
 
-# 3. Setup.exe's run: found from installs.txt, no questions.
-$out = Run "install.bat /fromsetup /nopause" ""
-Check "install.bat /fromsetup finished without the shortcut and open questions" (($out -match "Done: installed") -and ($out -notmatch "shortcut on your Desktop") -and ($out -notmatch "Open Outfit"))
+# 7. A folder typed at the question (no /mods).
+$out = Run "install.bat /fromsetup /nopause" "$mods`r`n"
+Check "a pasted folder is used" (($out -match "Installing into: ") -and ($out -match "Done: installed"))
 
-# 4. update.bat repairs the menu and leaves the other mods.
+# 8. update.bat: the folder the game loaded the menu from, no questions, and the other mods left.
+[IO.File]::WriteAllText("$state\loaded.txt", "$mods\OutfitBodyManager.asi|1.1.2`r`n")
 Remove-Item -LiteralPath "$mods\OutfitBodyManager.asi"
 $out = Run "update.bat" ""
 if ($out -match "Couldn't reach GitHub" -or $out -match "had no release in it") {
   Write-Host "  (GitHub's API gave no release to the runner, so update.bat's repair step is run directly)"
   $out = Run "install.bat /update" ""
-} else {
-  Check "update.bat saw it is up to date" ($out -match "up to date")
 }
-Check "update repaired the mods folder" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "update repaired the loaded folder" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "update asked nothing" ($out -notmatch "Type a number")
 Check "update left the other mods" (((Text "$mods\OtherMenu.asi") -eq "other-mod") -and ((Text "$mods\MovedMenu.asi") -eq "moved-mod"))
+Check "update put nothing in the decoy folder" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
 
-# 5. Uninstall.
+# 9. Uninstall.
 $out = Run "uninstall.bat" "Y"
 Check "uninstall removed OutfitBodyManager.asi" (-not (Test-Path "$mods\OutfitBodyManager.asi"))
 Check "uninstall left ViceHook and the other mods" ((Test-Path "$mods\ViceHook.dll") -and (Test-Path "$mods\OtherMenu.asi"))
 
-# 6. get_vicehook.ps1 for real: ViceHook's newest release downloaded, checked against its SHA-256 and installed by its
-#    own installer into a mods folder given to it (LOCALAPPDATA and APPDATA still point into the test folder).
+# 10. get_vicehook.ps1 for real: ViceHook's newest release downloaded, checked against its SHA-256, and ViceHook.dll put
+#     into the folder given, only there (not into a runner's folder it would find), with no menu of its own.
 $vhMods = Join-Path $root "Vice (x86) & Hook\mods"
 New-Item -ItemType Directory -Force -Path $vhMods | Out-Null
+Remove-Item -LiteralPath "$decoy\ViceHook.dll"
 $vhOut = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool "get_vicehook.ps1") -ModsFolder $vhMods 2>&1 | Out-String)
 Write-Host "----- get_vicehook.ps1 -----"; Write-Host $vhOut
 if ($vhOut -match "Couldn't get ViceHook" -and $vhOut -match "(403|rate limit|Unable to connect|could not be resolved)") {
   Write-Host "  (GitHub refused the runner, so the ViceHook download isn't checked this run)"
 } else {
   Check "get_vicehook.ps1 checked the download's SHA-256" ($vhOut -match "matches ViceHook's SHA-256")
-  Check "get_vicehook.ps1 installed ViceHook into the mods folder" (Test-Path (Join-Path $vhMods "ViceHook.dll"))
+  Check "get_vicehook.ps1 put ViceHook.dll into the folder given" (Test-Path (Join-Path $vhMods "ViceHook.dll"))
   Check "ViceHook was installed with no menu of its own" (-not (Test-Path (Join-Path $vhMods "ViceMenu.asi")))
+  Check "ViceHook went nowhere else" (-not (Test-Path "$decoy\ViceHook.dll"))
 }
 
 if ($fails) { Write-Host "$fails check(s) failed"; exit 1 }

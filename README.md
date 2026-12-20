@@ -99,7 +99,7 @@
   </tr>
   <tr>
     <td align="center"><h3>2</h3></td>
-    <td>Close the game and run it. It finds your mods folder and puts the menu there. No <b><a href="https://github.com/0x000NULL/vicehook">ViceHook</a></b> yet? It offers to download the official release, check it and install it for you.</td>
+    <td>Close the game and run it. Its first page asks for the mods folder your runner loads mods from (the one with ViceHook.dll and your other mods), and everything goes there. No <b><a href="https://github.com/0x000NULL/vicehook">ViceHook</a></b> yet? It offers to download the official release, check it and put it in that folder for you.</td>
   </tr>
   <tr>
     <td align="center"><h3>3</h3></td>

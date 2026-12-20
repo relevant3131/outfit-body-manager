@@ -27,6 +27,7 @@
 // selection is read ahead (once you stay on them for a moment), so picking them is quick.
 #include "obm_engine.h"
 #include "faces.h"
+#include "omversion.h"
 #include "omui.h"
 
 #include <algorithm>
@@ -154,6 +155,8 @@ struct Lead {
     double hairUntil = 0, hairNext = 0;
     int hairFixes = 0;
     bool dropOnLoad = false;           // Keep My Swaps on Load is off: back to themselves once they're played
+    bool ownFromGame = false;          // 1.1.3: own[] read off a fresh ped of their own model (the game's), not what was on
+    std::vector<Worn> oldOwn[2];       // 1.1.3: what an older version kept as their own (compared once, then dropped)
 };
 Lead g_lead[2];  // 0 Lucia, 1 Jason
 struct Donor {  // a person's keyed face and body pieces, and their body controls and size
@@ -250,6 +253,7 @@ void save() {
         const Lead& L = g_lead[w];
         for (int k = 0; k < 2; ++k) {
             if (!L.own[k].empty()) ini.set(p + "own_" + thing(k), piecesText(L.own[k]));
+            if (k == 0 && L.ownFromGame) ini.set(p + "own_from", "game");
             const Part& part = L.now.part[k];
             if (!part.on()) continue;
             const std::string q = p + thing(k) + ".";
@@ -287,7 +291,11 @@ void load() {
         const std::string p = w == 1 ? "jason." : "lucia.";
         Lead& L = g_lead[w];
         for (int k = 0; k < 2; ++k) {
-            L.own[k] = piecesFrom(ini.get(p + "own_" + thing(k)));
+            // 1.1.3: an own face and body kept before this version were read off the character as they were then, which
+            // could be someone else's (players got Mandy or Valentina back from Default Lucia): read again from the game.
+            L.ownFromGame = ini.get(p + "own_from") == "game";
+            L.own[k] = L.ownFromGame ? piecesFrom(ini.get(p + "own_" + thing(k))) : std::vector<Worn>{};
+            L.oldOwn[k] = L.ownFromGame ? std::vector<Worn>{} : piecesFrom(ini.get(p + "own_" + thing(k)));
             Part& part = L.now.part[k];
             const std::string q = p + thing(k) + ".";
             part.model = strtoull(ini.get(q + "model").c_str(), nullptr, 16);
@@ -462,6 +470,40 @@ int fixHair(const Ped& me, const std::vector<Worn>& want, const char* when) {
     util::log("swap: hair put back as it was (%s):%s", when, what.c_str());
     return int(put.size() + off.size());
 }
+// 1.1.3: worker: lead w's own face, body and skin as the game makes them, read off a hidden ped of their own model (not
+// off the character, who can be wearing someone else's face or look: players got Mandy or Valentina back from Default
+// Lucia). Kept as their own. HAIR: their own hair and its colour, by key. false: the game didn't make the ped.
+bool gameOwn(int w, const Ped& me, std::vector<Worn>* hair) {
+    std::vector<Worn> v;
+    if (!game::exists(me) || !wearlook::piecesOfModel(game::modelOf(me), -1, &v)) return false;
+    const std::vector<Worn> f = keyedOf(FACE, v), b = keyedOf(BODY, v);
+    if (directPart(FACE, ownDonor(f)).empty() || directPart(BODY, ownDonor(b)).empty()) {
+        util::log("swap: %s's own face and body couldn't be read off a fresh ped (%zu pieces)", whoName(w), v.size());
+        return false;
+    }
+    Lead& L = g_lead[w];
+    // A player an older version gave someone else's head or body as "their own" (Default Lucia came back as Mandy or
+    // Valentina) is told once that it was a bug and it's fixed (1.1.x only).
+    bool wrong = false;
+    for (int k = 0; k < 2; ++k)
+        for (const Worn& x : L.oldOwn[k])
+            if ((k == FACE ? isHead(x.cat) : place(x.cat) == "body") && !hasItem(k == FACE ? f : b, x.item)) wrong = true;
+    if (wrong && std::string(OM_VERSION).rfind("1.1.", 0) == 0)
+        util::notify("A bug had set Default %s to someone else's face or body. That's fixed: Default %s is %s again.", whoName(w), whoName(w), whoName(w));
+    if (wrong) util::log("swap: %s's own face or body kept by an older version wasn't theirs: replaced with the game's", whoName(w));
+    L.oldOwn[FACE].clear(), L.oldOwn[BODY].clear();
+    L.own[FACE] = f, L.own[BODY] = b;
+    L.ownFromGame = true;
+    for (const Worn& x : v)
+        if (hairish(x.cat) && keyed(x)) {
+            L.hairKeys[x.item] = x;
+            if (hair) hair->push_back(x);
+        }
+    util::log("swap: %s's own face (%zu pieces), body (%zu) and hair (%zu) read from the game", whoName(w), f.size(), b.size(),
+              size_t(std::count_if(v.begin(), v.end(), [](const Worn& x) { return hairish(x.cat) && keyed(x); })));
+    save();
+    return true;
+}
 // Worker: the character's own face parts and body layers, kept before the first change (and their hair's keys).
 void knowOwn(int w, const Ped& me) {
     Lead& L = g_lead[w];
@@ -469,6 +511,7 @@ void knowOwn(int w, const Ped& me) {
     std::vector<Worn> on;
     if (themselves && metaped::worn(me, &on, nullptr)) learnHair(L, on);
     if (!L.own[FACE].empty() && !L.own[BODY].empty() && !L.hairKeys.empty()) return;
+    if ((L.own[FACE].empty() || L.own[BODY].empty()) && gameOwn(w, me, nullptr)) return;  // 1.1.3: as the game makes them
     if (!themselves) return;
     for (int k = 0; k < 2; ++k)
         if (L.own[k].empty()) L.own[k] = keyedOf(k, on);
@@ -1611,13 +1654,48 @@ void keepAfterOutfit() {
 void backToDefault() {
     const int w0 = game::lead();
     run("Your default body", util::fmt("Giving %s their default body", whoName(w0)), [](int w) {
+        // 1.1.3: Jason or Lucia as the game makes them, whatever was on before: a look from Wear Their Look off, the swaps
+        // off, and their own face, body, skin and hair from a fresh ped of their own model put on by key. Before, Default
+        // put back what had been kept as "their own", which could be someone else's (Mandy, Valentina).
         Lead& L = g_lead[w];
+        Ped me = game::me();
+        if (wearlook::lookOn(me)) {
+            step("Taking the look off");
+            wearlook::takeOff(nullptr, false);
+            me = game::me();
+        }
         L.now.part[BODY].prev.clear();  // the sliders go to their start below, not to the ones from before a swap
         if (L.now.part[FACE].on() || L.now.part[BODY].on()) change(w, State{});
+        std::vector<Worn> hair;
+        if (gameOwn(w, me, &hair)) {
+            step("Putting their own face, body and hair on");
+            std::vector<Worn> want = L.own[FACE];
+            want.insert(want.end(), L.own[BODY].begin(), L.own[BODY].end());
+            want.insert(want.end(), hair.begin(), hair.end());
+            const int failed = wearBatch(me, want);
+            WAIT(0);
+            std::vector<Worn> on;
+            metaped::worn(me, &on, nullptr);
+            for (const Worn& y : on) {  // someone else's in a place their own just took
+                if (!(isFace(y.cat) || isBody(y.cat) || hairish(y.cat)) || hasItem(want, y.item)) continue;
+                const std::string pl = place(y.cat);
+                if (std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); }))
+                    metaped::removeItem(me, y.item, nullptr);
+            }
+            WAIT(0);
+            metaped::worn(me, &on, nullptr);
+            L.mine = on;
+            L.hairWant = hairOf(L, on);
+            L.hairUntil = util::now() + 20.0;
+            L.hairFixes = 0;
+            util::log("swap: %s back to the game's own face, body and hair: %zu pieces, %d didn't go on", whoName(w), want.size(), failed);
+        }
+        L.now = State{};
+        save();
         json::Value none = json::Value::object();
         std::string why;
         bodyshape::serviceSet(whoKey(w), none, &why);
-        util::toast("%s is back to their default body: own face, own body, every Body Shape slider at its start.", whoName(w));
+        util::toast("%s is back to their default: their own face, body, skin and hair, every Body Shape slider at its start.", whoName(w));
     });
 }
 

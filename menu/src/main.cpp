@@ -213,6 +213,15 @@ void uiMain() {
                 CloseHandle(h);
             }
             util::log("loaded from %s", util::toUtf8(std::wstring(me, n)).c_str());
+            // 1.1.3: a player whose earlier install put the menu in the wrong folder (tidy_installs.ps1 wrote this) is
+            // told once, here where it finally loads, that it was a bug and it's fixed. Only in 1.1.x.
+            const std::wstring fixed = dir + L"\\install_fixed.txt";
+            if (GetFileAttributesW(fixed.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                if (std::string(OM_VERSION).rfind("1.1.", 0) == 0)
+                    util::notify("Outfit & Body Manager is in the right mods folder now. An installer bug had put it somewhere the game "
+                                 "didn't load it from: that's fixed. Sorry about that!");
+                DeleteFileW(fixed.c_str());
+            }
         }
     }
 #endif

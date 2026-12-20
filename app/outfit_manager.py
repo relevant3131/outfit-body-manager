@@ -31,7 +31,7 @@ PLACEHOLDER_HINT = "The folder your emulator runs from (the one with the mods fo
 try:
     from version import VERSION
 except ImportError:
-    VERSION = "1.1.2"
+    VERSION = "1.1.3"
 
 # ---- look -----------------------------------------------------------------------------------------------------------
 BG = "#0b0d12"         # the window
@@ -880,6 +880,15 @@ class App(tk.Tk):
         if not self.cfg.get("tutorial_seen"):
             update_config(tutorial_seen=True)
             self.after(500, lambda: QuickStart(self))
+        if self.cfg.get("install_fixed_note"):
+            # 1.1.3: install.bat moved the menu into the mods folder the player picked, after an earlier installer had put
+            # it where the game never loaded it. Told once, in 1.1.x only.
+            update_config(install_fixed_note=False)
+            if VERSION.startswith("1.1."):
+                self.after(900, lambda: messagebox.showinfo(
+                    APP_NAME, "Outfit & Body Manager is in the right mods folder now.\n\nAn installer bug had put the in-game "
+                    "menu in a folder the game didn't load it from, so it never showed up. That's fixed, and any outfits "
+                    "saved there were brought over. Sorry about that!"))
         self.after(1000, self.poll)
         if check_updates:
             self.after(1500, self.check_update)
