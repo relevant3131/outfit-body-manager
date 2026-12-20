@@ -3,6 +3,11 @@ finish: if you don't have [ViceHook](https://github.com/0x000NULL/vicehook) yet,
 for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.1.2:
+
+- **The hair and hair colour come with the face and body**: an outfit + body puts on the hair it was saved with, and
+  codes from older versions bring the hair of the person whose face they bring. Their skin tone comes with the face too.
+
 New in 1.1.1:
 
 - **Share codes carry the whole look**: an outfit + body or body type code now brings the face and body that were

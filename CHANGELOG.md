@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.1.2 - not released yet (test build)
+## 1.1.2 - 2026-12-19
 
 - **The hair and its colour come with the face and body**: an outfit + body puts on the hair it was saved with, and its
   hair colour, along with the face and body (before, the clothes went on over the swap and your hair stayed). A code
