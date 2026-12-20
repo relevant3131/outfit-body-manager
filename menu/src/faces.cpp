@@ -1195,6 +1195,33 @@ bool partsFromOutfit(const std::string& list, json::Value* shape) {
               m ? util::fmt(" (in %s's look)", personName(m->name).c_str()).c_str() : "", any ? "they go on as the face and body" : "no whole face or body");
     return any;
 }
+// 1.1.1: a body type or outfit + body whose code was made by the 1.0.0 desktop app holds no face or body at all: that app
+// left out everything it didn't know (whose face and body, the hair and make-up). Its name still says whose they were:
+// the menu names a save after who you look like ("Valentina Look 1", "Valentina Body 1"). That person's face and body go
+// on. false: the name isn't one the menu gave, or nobody of the character's sex is called that.
+bool partsFromName(const std::string& name, json::Value* shape) {
+    std::vector<std::string> words = util::split(util::trim(name), ' ');
+    if (words.size() < 3) return false;
+    const std::string& n = words.back();
+    if (n.empty() || n.find_first_not_of("0123456789") != std::string::npos) return false;
+    const std::string kind = words[words.size() - 2];
+    if (kind != "Look" && kind != "Body") return false;
+    std::string who;
+    for (size_t i = 0; i + 2 < words.size(); ++i) who += (who.empty() ? "" : " ") + words[i];
+    if (who == "Lucia" || who == "Jason") return false;  // a save named after the character itself: their own face and body
+    const int sex = sexOfLead(game::lead());
+    const models::Model* best = nullptr;
+    for (const models::Model& m : models::list(models::PEDS)) {
+        if (personName(m.name) != who || game::leadOfModel(m.key) >= 0 || (sex >= 0 && sexOf(m.key) != sex)) continue;
+        const bool story = m.name.rfind("cs_", 0) == 0;
+        if (!best || (story && best->name.rfind("cs_", 0) != 0)) best = &m;
+    }
+    util::log("faces: \"%s\" holds no face or body (made by the 1.0.0 app): by its name, %s", name.c_str(), best ? best->name.c_str() : "nobody");
+    if (!best) return false;
+    shape->set("face_of", json::Value::string(best->name));
+    shape->set("body_of", json::Value::string(best->name));
+    return true;
+}
 void toShape(json::Value* shape) {
     const int w = game::lead();
     if (w < 0 || !shape) return;

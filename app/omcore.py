@@ -744,6 +744,11 @@ if __name__ == "__main__":
             assert bd.shape["face"] == {"jaw_width": 10.0} and bd.shape["bounce"] == {"breast": 50.0}
             bt = decode(codes["both"])
             assert bt.kind == BOTH and bt.who == "lucia" and len(bt.pieces()) == 6 and bt.shape["fit"] == {"tops": 3.0}
+        # real codes shared in the Discord, made by a 1.0.0 app (no face, body or hair in them): they import as they are,
+        # and the game puts on the face and body their names say (faces::partsFromName)
+        real_both, real_body = decode("BOTH1-AXjaXVLLbtwwDPyVwGehoEzqQQE-6HnquXc38SJGt3aR9bZog_x76TjuoSdxRsMBNdRrt4zfpy50X8brtGzzMj58XtdvD7pT3XrfLvMmd6lx0cWQalyTLY7Udf45hX_0O7LImOx5x9VVF5kPpGtGMgkOBBq5N57UgIQZC_nApffo2KmhhwQtZx9q9KxJJzVo7UqfNATw3EzcVcC1GuNTMDZxtcmLlzE2stGhxJbRF1Flw9LGPrhSm-Ma1cCFoCGDjATkrKWdaiAOGIDEse-lkZgAcrShZPFHlCGIbDI-muB9s1Frq4aIBawuFLAZaBrE64wkeEsJMFY1nJkFjykbAzLEGVWIUDEm12SIj7yCTlgNcZZnf4QWnHM12yqqM7lQiKOhft_S7Xn8IQt87b6uT7_lfFNS3ZfHg3uZxpusED6B0PftLG_Ttl1FYQ60XrajlubL-N66V_vy9-I2_xFKwyHexuWpC9vLfVLdr-dV_sf1_jiP3dt_8C_YNpr6nTma3Q"), decode("BODY1-AXjaXY4xCsMwDEWvEv5sijN08dhDdFcThxhcucQypQ25e5SILp30_tMXaAXTMyLgTjmyJKbuVsZP18OhzvTS1YqHGp2bU2o8mFsiVUHwF6-6yQ9rFMnauFoqkxjr8UTn6UFJDGr6quq9lYV4RJClRYf3XPSr3IZE2P7iDhWdOB9bpyqO")
+        assert real_both.name == "Valentina Look 1" and len(real_both.pieces()) == 24 and "face_of" not in real_both.shape
+        assert real_body.name == "Valentina Body 1" and real_body.kind == BODIES and real_body.who == "lucia"
         for name in ("body_swapped", "both_swapped"):
             sh = decode(CODES_1_1_0[name]).shape
             assert sh["face_of"] == "cs_vicki" and sh["body_of"] == "cs_valentina" and len(sh["style"]) == 1, name

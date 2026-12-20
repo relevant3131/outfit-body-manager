@@ -276,6 +276,7 @@ void putOn(int k, const Entry& e) {
     if (k == OUTFITS && !fitsNow(e)) return;
     json::Value shape;
     if (k != OUTFITS && !json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
+    if (k == BODIES && !shape.get("face_of") && !shape.get("body_of") && !shape.get("style")) faces::partsFromName(e.name, &shape);
     if (k == BODIES) {
         if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);  // 1.1.0: and the face, body, hair and make-up it was saved with
@@ -289,6 +290,10 @@ void putOn(int k, const Entry& e) {
     // 1.1.1: an outfit + body saved with no face or body swap in it (saved before they were recorded, or in someone's
     // look) has that person's face and body in its clothes list: they go on as the swap, the clothes over them.
     if (k == BOTH && shape.s("face_of").empty() && shape.s("body_of").empty()) faces::partsFromOutfit(e.data, &shape);
+    // 1.1.1: a code made by the 1.0.0 app holds no face, body, hair or make-up at all (that app left them out). Its name
+    // still says whose: "Valentina Look 1", "Valentina Body 1" (a save made before Face Swap has no swap keys either, but
+    // the menu never named those after anyone).
+    if (k != OUTFITS && !shape.get("face_of") && !shape.get("body_of") && !shape.get("style")) faces::partsFromName(e.name, &shape);
     const bool saveSwapped = k == OUTFITS ? !e.faceOf.empty() || !e.bodyOf.empty() : !shape.s("face_of").empty() || !shape.s("body_of").empty();
     const bool over = saveSwapped || faces::swappedNow();
     const std::string list = over ? faces::cleanOutfit(e.data) : e.data;

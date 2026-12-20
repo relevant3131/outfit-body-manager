@@ -13,6 +13,7 @@ std::string bodySummary();
 // Body types and share codes: "face_of" / "body_of" (the person's model name, "" for the character's own) in the shape.
 void toShape(json::Value* shape);
 bool partsFromOutfit(const std::string& list, json::Value* shape);  // an outfit + body with no swap: the face and body in its clothes list
+bool partsFromName(const std::string& name, json::Value* shape);  // no face or body at all: whose they were, by the save's name
 void fromShape(const json::Value& shape);  // no such keys (a body type saved before 1.1.0): the face and body stay as they are
 void tick(double now);       // UI fiber, every frame: puts a face or body back when the game builds the character again
 bool* keepOnLoad();          // Settings: the last swaps come back after the game loads (default on)
