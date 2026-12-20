@@ -118,6 +118,9 @@ int buildSettings() {
     ui::get(page).rebuild = [=](ui::Menu& m) {
         m.toggle("Keep My Swaps on Load", faces::keepOnLoad(), "On: the face and body you swapped come back on Jason and Lucia "
                  "every time the game loads, until you change them. Off: they load as themselves.", [] { faces::saveSettings(); });
+        m.toggle("Live Edits From the App", library::liveEdits(), "On: the desktop app's Character Editor changes your body "
+                 "and face here as you move its sliders (Jason or Lucia, whoever it's set to). Off: the app can still save "
+                 "body types for My Body Types.", [] { library::saveLiveSetting(); });
         m.link("Clothing Pictures", pics, "A picture of each piece beside the Wardrobe lists, made on your PC as you browse.")
             .val([] { return std::string(*clothpics::enabled() ? "On" : "Off"); });
         m.link("Controls", controls, "The pad combo and the keyboard key that open the menu.")

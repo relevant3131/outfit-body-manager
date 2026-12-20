@@ -380,12 +380,12 @@ void computeLayout(int itemCount) {
     Layout& l = g_l;
     l.s = g_winH / 1080.f * float(std::max(70, std::min(150, g_look.scale))) / 100.f;
     // 1.1.0: slimmer (was 480 wide, 46 a row, a 118 header): more of the game shows beside it
-    l.w = 420.f * l.s;
-    l.headH = 86.f * l.s;
-    l.rowH = 38.f * l.s;
+    l.w = 440.f * l.s;    // 1.2.0: a header with the logo and the page's icon, rows with icons
+    l.headH = 104.f * l.s;
+    l.rowH = 40.f * l.s;
     l.rows = std::max(1, std::min(itemCount, 12));
-    l.descH = 66.f * l.s;
-    l.footH = 34.f * l.s;
+    l.descH = 74.f * l.s;
+    l.footH = 42.f * l.s;
     const float margin = 36.f * l.s;
     l.x = g_look.side == 0 ? margin : g_winW - margin - l.w;
     l.y = 72.f * l.s;
@@ -770,18 +770,6 @@ bool openPressed() {
 }
 
 // ---- Drawing ---------------------------------------------------------------------------------------------------------
-void drawSwitch(float x, float cy, bool on, float s, uint32_t accent) {
-    const float w = 38.f * s, h = 22.f * s;
-    rrect(x - w, cy - h / 2, w, h, h / 2, on ? accent : 0xFFFFFF26);
-    circle(on ? x - h / 2 : x - w + h / 2, cy, h / 2 - 3.f * s, on ? 0xFFFFFFFF : 0xC9CFDAFF);
-}
-void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent) {
-    frac = std::max(0.f, std::min(1.f, frac));
-    const float h = 4.f * s;
-    rrect(x, cy - h / 2, w, h, h / 2, 0xFFFFFF22);
-    if (frac > 0.f) rrect(x, cy - h / 2, w * frac, h, h / 2, accent);
-    circle(x + w * frac, cy, 6.5f * s, 0xFFFFFFFF);
-}
 void drawChevron(float x, float cy, float s, uint32_t c, bool left = false) {
     const float d = 5.f * s;
     if (left) {
@@ -792,8 +780,243 @@ void drawChevron(float x, float cy, float s, uint32_t c, bool left = false) {
         drawLine(x / g_winW, cy / g_winH, (x - d) / g_winW, (cy + d) / g_winH, 2.f * s / g_winH, c);
     }
 }
+// ---- 1.2.0's look: vector icons, gradients and soft shadows, all drawn with ViceHook's shapes (no pictures needed) -----
+void lineP(float x1, float y1, float x2, float y2, float w, uint32_t c) {
+    if (!(c & 0xFF)) return;
+    drawLine(x1 / g_winW, y1 / g_winH, x2 / g_winW, y2 / g_winH, w / g_winH, c);
+}
+void polyP(const std::vector<float>& xy, uint32_t c) {  // pixel points, up to 64
+    if (!(c & 0xFF) || xy.size() < 6) return;
+    float pts[128];
+    const int n = int(std::min<size_t>(64, xy.size() / 2));
+    for (int i = 0; i < n; ++i) pts[i * 2] = xy[size_t(i) * 2] / g_winW, pts[i * 2 + 1] = xy[size_t(i) * 2 + 1] / g_winH;
+    drawPoly(pts, n, c);
+}
+void ring(float cx, float cy, float r, float w, uint32_t c, float a0 = 0.f, float a1 = 6.2831853f, int seg = 20) {
+    float px = cx + std::cos(a0) * r, py = cy + std::sin(a0) * r;
+    for (int i = 1; i <= seg; ++i) {
+        const float a = a0 + (a1 - a0) * float(i) / float(seg);
+        const float nx = cx + std::cos(a) * r, ny = cy + std::sin(a) * r;
+        lineP(px, py, nx, ny, w, c);
+        px = nx, py = ny;
+    }
+}
+uint32_t mix(uint32_t a, uint32_t b, float t) {
+    t = std::max(0.f, std::min(1.f, t));
+    uint32_t o = 0;
+    for (int sh = 0; sh < 32; sh += 8) {
+        const float va = float((a >> sh) & 255), vb = float((b >> sh) & 255);
+        o |= uint32_t(va + (vb - va) * t + 0.5f) << sh;
+    }
+    return o;
+}
+// A left-to-right gradient as thin strips (a few, so it costs little).
+void hgrad(float x, float y, float w, float h, uint32_t c0, uint32_t c1, int steps = 16) {
+    const float sw = w / float(steps);
+    for (int i = 0; i < steps; ++i) rect(x + sw * float(i), y, sw + 0.6f, h, mix(c0, c1, (float(i) + 0.5f) / float(steps)));
+}
+// A soft shadow: rounded rectangles growing outward, each fainter.
+void softShadow(float x, float y, float w, float h, float r, float s, float alpha) {
+    for (int i = 5; i >= 1; --i) {
+        const float g = float(i) * 4.f * s;
+        rrect(x - g, y - g + 8 * s, w + 2 * g, h + 2 * g, r + g, withAlpha(0x00000016, alpha));
+    }
+}
+// A glow: circles growing outward, each fainter (an accent light in the header).
+void glow(float cx, float cy, float r, uint32_t c, float alpha) {
+    for (int i = 8; i >= 1; --i) circle(cx, cy, r * float(i) / 8.f, withAlpha((c & 0xFFFFFF00u) | 0x07, alpha));
+}
+uint32_t violetOf(uint32_t accent) {  // the second colour of the gradients: the accent turned toward violet
+    return mix(accent, 0xA06BFFFF, 0.55f);
+}
+
+void drawSwitch(float x, float cy, float on, float s, uint32_t accent, float alpha) {
+    const float w = 40.f * s, h = 23.f * s;
+    rrect(x - w, cy - h / 2, w, h, h / 2, withAlpha(mix(0xFFFFFF22, accent, on), alpha));
+    const float kx = x - w + h / 2 + (w - h) * on;
+    circle(kx, cy + 1.f * s, h / 2 - 2.f * s, withAlpha(0x00000040, alpha));
+    circle(kx, cy, h / 2 - 3.f * s, withAlpha(mix(0xC9CFDAFF, 0xFFFFFFFF, on), alpha));
+}
+void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent, float alpha, bool sel) {
+    frac = std::max(0.f, std::min(1.f, frac));
+    const float h = 5.f * s;
+    rrect(x, cy - h / 2, w, h, h / 2, withAlpha(0xFFFFFF1C, alpha));
+    if (frac > 0.f) hgrad(x, cy - h / 2, w * frac, h, withAlpha(mix(accent, 0xA06BFFFF, 0.55f), alpha), withAlpha(accent, alpha), 10);
+    if (sel) circle(x + w * frac, cy, 10.f * s, withAlpha((accent & 0xFFFFFF00u) | 0x30, alpha));
+    circle(x + w * frac, cy, 7.f * s, withAlpha(0xFFFFFFFF, alpha));
+}
+enum Icon { I_NONE, I_HANGER, I_PERSON, I_SPARKLE, I_SHIRT, I_SLIDERS, I_RESTORE, I_GEAR, I_PAD, I_PALETTE, I_INFO,
+            I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME };
+Icon iconOfPage(const std::string& image) {
+    static const std::pair<const char*, Icon> kMap[] = {
+        {"home", I_HOME}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
+        {"body_shape", I_SLIDERS}, {"restore_failsafe", I_RESTORE}, {"settings", I_GEAR}, {"settings_controls", I_PAD},
+        {"settings_appearance", I_PALETTE}, {"settings_about", I_INFO}, {"settings_pictures", I_PICTURE},
+        {"face_swap", I_FACE}, {"body_swap", I_PERSON}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT},
+        {"wardrobe_live_clothing", I_SHIRT}, {"wardrobe_body", I_FACE}, {"wardrobe_live_body", I_FACE},
+        {"wardrobe_wearing", I_HANGER}, {"wardrobe_live_wearing", I_HANGER}, {"wardrobe_live_looks", I_SPARKLE},
+        {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
+        {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}};
+    for (const auto& k : kMap)
+        if (image == k.first) return k.second;
+    return I_NONE;
+}
+// The icons: drawn in a box of size S around cx, cy, in colour c (bg: the colour behind, for holes).
+void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
+    const float t = std::max(1.2f, S * 0.095f);
+    auto P = [&](std::initializer_list<float> v) {
+        std::vector<float> o;
+        size_t i = 0;
+        for (float f : v) o.push_back((i++ % 2 == 0 ? cx : cy) + f * S);
+        return o;
+    };
+    switch (ic) {
+    case I_HANGER:
+        lineP(cx, cy - 0.18f * S, cx, cy - 0.3f * S, t, c);
+        ring(cx, cy - 0.38f * S, 0.09f * S, t, c, 1.6f, 1.6f + 4.4f, 8);
+        lineP(cx, cy - 0.18f * S, cx + 0.48f * S, cy + 0.2f * S, t, c);
+        lineP(cx, cy - 0.18f * S, cx - 0.48f * S, cy + 0.2f * S, t, c);
+        lineP(cx - 0.5f * S, cy + 0.2f * S, cx + 0.5f * S, cy + 0.2f * S, t, c);
+        break;
+    case I_PERSON: {
+        circle(cx, cy - 0.24f * S, 0.17f * S, c);
+        std::vector<float> b;
+        for (int i = 0; i <= 12; ++i) {
+            const float a = 3.1415927f + 3.1415927f * float(i) / 12.f;
+            b.push_back(cx + std::cos(a) * 0.36f * S), b.push_back(cy + 0.44f * S + std::sin(a) * 0.4f * S);
+        }
+        polyP(b, c);
+        break;
+    }
+    case I_SPARKLE: {
+        auto star = [&](float x, float y, float r) {
+            polyP({x, y - r, x + r * 0.22f, y - r * 0.22f, x + r, y, x + r * 0.22f, y + r * 0.22f, x, y + r, x - r * 0.22f,
+                   y + r * 0.22f, x - r, y, x - r * 0.22f, y - r * 0.22f}, c);
+        };
+        star(cx - 0.08f * S, cy + 0.06f * S, 0.42f * S);
+        star(cx + 0.32f * S, cy - 0.3f * S, 0.18f * S);
+        break;
+    }
+    case I_SHIRT:
+        polyP(P({-0.14f, -0.42f, -0.34f, -0.36f, -0.52f, -0.1f, -0.36f, 0.0f, -0.28f, -0.1f, -0.28f, 0.44f, 0.28f, 0.44f, 0.28f,
+                 -0.1f, 0.36f, 0.0f, 0.52f, -0.1f, 0.34f, -0.36f, 0.14f, -0.42f, 0.0f, -0.3f}), c);
+        break;
+    case I_SLIDERS:
+        for (int i = 0; i < 3; ++i) {
+            const float y = cy + (float(i) - 1.f) * 0.32f * S, k = cx + (i == 0 ? -0.18f : i == 1 ? 0.2f : -0.04f) * S;
+            lineP(cx - 0.46f * S, y, cx + 0.46f * S, y, t, c);
+            circle(k, y, 0.11f * S, c);
+        }
+        break;
+    case I_RESTORE:
+        ring(cx, cy, 0.36f * S, t, c, 0.7f, 0.7f + 5.0f, 16);
+        polyP({cx + std::cos(0.7f) * 0.36f * S - 0.16f * S, cy + std::sin(0.7f) * 0.36f * S - 0.04f * S,
+               cx + std::cos(0.7f) * 0.36f * S + 0.12f * S, cy + std::sin(0.7f) * 0.36f * S - 0.08f * S,
+               cx + std::cos(0.7f) * 0.36f * S + 0.0f, cy + std::sin(0.7f) * 0.36f * S + 0.2f * S}, c);
+        break;
+    case I_GEAR:
+        for (int i = 0; i < 8; ++i) {
+            const float a = 0.3927f * 2.f * float(i), ca = std::cos(a), sa = std::sin(a);
+            const float w = 0.09f * S, r0 = 0.25f * S, r1 = 0.47f * S;
+            polyP({cx + ca * r0 - sa * w, cy + sa * r0 + ca * w, cx + ca * r1 - sa * w, cy + sa * r1 + ca * w, cx + ca * r1 + sa * w,
+                   cy + sa * r1 - ca * w, cx + ca * r0 + sa * w, cy + sa * r0 - ca * w}, c);
+        }
+        circle(cx, cy, 0.33f * S, c);
+        circle(cx, cy, 0.13f * S, bg);
+        break;
+    case I_PAD:
+        rrect(cx - 0.48f * S, cy - 0.26f * S, 0.96f * S, 0.52f * S, 0.22f * S, c);
+        lineP(cx - 0.3f * S, cy, cx - 0.1f * S, cy, t, bg);
+        lineP(cx - 0.2f * S, cy - 0.1f * S, cx - 0.2f * S, cy + 0.1f * S, t, bg);
+        circle(cx + 0.16f * S, cy + 0.04f * S, 0.05f * S, bg);
+        circle(cx + 0.28f * S, cy - 0.06f * S, 0.05f * S, bg);
+        break;
+    case I_PALETTE:
+        circle(cx, cy, 0.44f * S, c);
+        circle(cx - 0.16f * S, cy - 0.16f * S, 0.07f * S, bg);
+        circle(cx + 0.12f * S, cy - 0.2f * S, 0.07f * S, bg);
+        circle(cx + 0.22f * S, cy + 0.06f * S, 0.07f * S, bg);
+        circle(cx - 0.08f * S, cy + 0.2f * S, 0.1f * S, bg);
+        break;
+    case I_INFO:
+        ring(cx, cy, 0.42f * S, t, c);
+        circle(cx, cy - 0.18f * S, 0.06f * S, c);
+        lineP(cx, cy - 0.04f * S, cx, cy + 0.24f * S, t * 1.1f, c);
+        break;
+    case I_PICTURE:
+        lineP(cx - 0.46f * S, cy - 0.34f * S, cx + 0.46f * S, cy - 0.34f * S, t, c);
+        lineP(cx + 0.46f * S, cy - 0.34f * S, cx + 0.46f * S, cy + 0.34f * S, t, c);
+        lineP(cx + 0.46f * S, cy + 0.34f * S, cx - 0.46f * S, cy + 0.34f * S, t, c);
+        lineP(cx - 0.46f * S, cy + 0.34f * S, cx - 0.46f * S, cy - 0.34f * S, t, c);
+        polyP(P({-0.36f, 0.26f, -0.1f, -0.06f, 0.06f, 0.12f, 0.18f, 0.02f, 0.38f, 0.26f}), c);
+        circle(cx + 0.2f * S, cy - 0.14f * S, 0.07f * S, c);
+        break;
+    case I_FACE:
+        ring(cx, cy, 0.42f * S, t, c);
+        circle(cx - 0.14f * S, cy - 0.08f * S, 0.055f * S, c);
+        circle(cx + 0.14f * S, cy - 0.08f * S, 0.055f * S, c);
+        ring(cx, cy + 0.02f * S, 0.2f * S, t, c, 0.5f, 2.64f, 6);
+        break;
+    case I_COPY:
+        rrect(cx - 0.3f * S, cy - 0.4f * S, 0.56f * S, 0.62f * S, 0.08f * S, c);
+        rrect(cx - 0.22f * S, cy - 0.32f * S, 0.4f * S, 0.46f * S, 0.05f * S, bg);
+        rrect(cx - 0.12f * S, cy - 0.18f * S, 0.56f * S, 0.62f * S, 0.08f * S, c);
+        break;
+    case I_GRID:
+        for (int i = 0; i < 4; ++i)
+            rrect(cx + (i % 2 ? 0.06f : -0.42f) * S, cy + (i / 2 ? 0.06f : -0.42f) * S, 0.36f * S, 0.36f * S, 0.08f * S, c);
+        break;
+    case I_HOME:
+        polyP(P({0.f, -0.46f, 0.48f, -0.04f, 0.34f, -0.04f, 0.34f, 0.42f, -0.34f, 0.42f, -0.34f, -0.04f, -0.48f, -0.04f}), c);
+        rrect(cx - 0.09f * S, cy + 0.12f * S, 0.18f * S, 0.3f * S, 0.03f * S, bg);
+        break;
+    default:
+        break;
+    }
+}
+// A key or a button as it looks on the pad or keyboard, then what it does; returns the x after it.
+float drawControl(float x, float cy, const std::string& key, const std::string& what, float s, float alpha, bool pad, int family) {
+    const float fs = 11.5f * s;
+    if (pad) {
+        uint32_t c = 0x6E7790FF;
+        if (family == 1) c = key == "Cross" ? 0x5B8CFFFF : key == "Circle" ? 0xFF6B6BFF : 0x9AA3B5FF;
+        else c = key == "A" ? 0x3ECF8EFF : key == "B" ? 0xFF6B6BFF : key == "X" ? 0x5B8CFFFF : key == "Y" ? 0xF5B02EFF : 0x9AA3B5FF;
+        const bool round = key.size() <= 1 || key == "Cross" || key == "Circle";
+        if (round) {
+            circle(x + 9 * s, cy, 9 * s, withAlpha((c & 0xFFFFFF00u) | 0x30, alpha));
+            ring(x + 9 * s, cy, 9 * s, 1.2f * s, withAlpha(c, alpha), 0.f, 6.2831853f, 16);
+            if (key == "Cross") {
+                lineP(x + 5.5f * s, cy - 3.5f * s, x + 12.5f * s, cy + 3.5f * s, 1.6f * s, withAlpha(c, alpha));
+                lineP(x + 12.5f * s, cy - 3.5f * s, x + 5.5f * s, cy + 3.5f * s, 1.6f * s, withAlpha(c, alpha));
+            } else if (key == "Circle") {
+                ring(x + 9 * s, cy, 4 * s, 1.6f * s, withAlpha(c, alpha), 0.f, 6.2831853f, 12);
+            } else {
+                text(key, x + 9 * s, cy, 10.5f * s, withAlpha(c, alpha), 1, F_HEAD);
+            }
+            x += 18 * s;
+        } else {
+            const float kw = textW(key, 10.5f * s, F_HEAD) + 12 * s;
+            rrect(x, cy - 9 * s, kw, 18 * s, 9 * s, withAlpha(0xFFFFFF14, alpha));
+            text(key, x + kw / 2, cy, 10.5f * s, withAlpha(C_DIM, alpha), 1, F_HEAD);
+            x += kw;
+        }
+    } else {
+        const float kw = std::max(20 * s, textW(key, 10.5f * s, F_HEAD) + 12 * s);
+        rrect(x, cy - 9.5f * s, kw, 20 * s, 5 * s, withAlpha(0xFFFFFF0E, alpha));
+        rrect(x, cy + 8 * s, kw, 2 * s, 1 * s, withAlpha(0x00000050, alpha));
+        text(key, x + kw / 2, cy, 10.5f * s, withAlpha(C_DIM, alpha), 1, F_HEAD);
+        x += kw;
+    }
+    text(what, x + 6 * s, cy, fs, withAlpha(C_MUTED, alpha));
+    return x + 6 * s + textW(what, fs) + 14 * s;
+}
+
 std::string g_hoverHint;
 int g_hoverRow = -1;
+float g_selY = -1.f;            // where the selection's highlight is drawn (it slides to the selected row)
+int g_selFor = -1;              // the page it's on (a new page: it starts on the row, no slide)
+double g_lastDraw = 0;
+std::unordered_map<const void*, float> g_switchAnim;  // each switch's knob, 0 off .. 1 on, as it moves
 void drawPanel(float alpha) {
     if (ui::g_stack.empty()) return;
     ui::Frame& fr = ui::g_stack.back();
@@ -801,131 +1024,185 @@ void drawPanel(float alpha) {
     computeLayout(int(m.items.size()));
     const Layout& l = g_l;
     const float s = l.s;
-    const uint32_t accent = accentColour();
-    const float slide = (1.f - alpha) * 18.f * s * (g_look.side == 0 ? -1.f : 1.f);
+    const uint32_t accent = accentColour(), accent2 = violetOf(accent);
+    const float slide = (1.f - alpha) * 22.f * s * (g_look.side == 0 ? -1.f : 1.f);
     const float x = l.x + slide, y = l.y;
+    const float dt = float(std::min(0.1, std::max(0.0, g_now - g_lastDraw)));
+    g_lastDraw = g_now;
 
-    // glass card: the game blurred behind it where ViceHook can, a soft shadow, the panel, a hairline
-    rrect(x - 2 * s, y + 6 * s, l.w + 4 * s, l.totalH, 18.f * s, withAlpha(C_SHADOW, alpha));
+    // the card: a soft shadow, the game blurred behind it where ViceHook can, the glass, a hairline
+    softShadow(x, y, l.w, l.totalH, 20.f * s, s, alpha);
     if (g_look.blur)
         if (DrawBlurFn blur = blurFn()) blur(x / g_winW, y / g_winH, l.w / g_winW, l.totalH / g_winH, 0.012f, 0);
-    rrect(x, y, l.w, l.totalH, 16.f * s, withAlpha(g_look.blur && blurFn() ? C_PANEL : C_PANEL_SOLID, alpha));
-    // header: the brand in the accent, the page title, then where you are
-    rrect(x, y, l.w, l.headH, 16.f * s, withAlpha(C_HEADER, alpha));
-    rect(x, y + l.headH - 16.f * s, l.w, 16.f * s, withAlpha(C_HEADER, alpha));
-    rect(x + 20 * s, y + 16 * s, 22 * s, 3 * s, withAlpha(accent, alpha));
-    text(g_brand, x + 20 * s, y + 30 * s, 11.5f * s, withAlpha(accent, alpha), 0, F_HEAD);
+    rrect(x - 1, y - 1, l.w + 2, l.totalH + 2, 19.f * s, withAlpha(0xFFFFFF16, alpha));
+    rrect(x, y, l.w, l.totalH, 18.f * s, withAlpha(g_look.blur && blurFn() ? C_PANEL : C_PANEL_SOLID, alpha));
+
+    // header: an accent light, the logo, the brand, the page's icon and title, where you are, and the count
+    rrect(x, y, l.w, l.headH, 18.f * s, withAlpha(C_HEADER, alpha));
+    rect(x, y + l.headH - 18.f * s, l.w, 18.f * s, withAlpha(C_HEADER, alpha));
+    glow(x + l.w - 74 * s, y + 52 * s, 50 * s, accent2, alpha);
+    glow(x + l.w - 150 * s, y + 46 * s, 34 * s, accent, alpha * 0.8f);
+    hgrad(x + 18 * s, y, l.w - 36 * s, 2.5f * s, withAlpha(accent, alpha), withAlpha(accent2, alpha), 24);
+    // the logo: a rounded square in the accent's gradient with a hanger in it
+    const float lg = 22 * s, lx0 = x + 20 * s, ly0 = y + 16 * s;
+    rrect(lx0, ly0, lg, lg, 6.5f * s, withAlpha(accent, alpha));
+    rrect(lx0 + lg * 0.45f, ly0, lg * 0.55f, lg, 6.5f * s, withAlpha((accent2 & 0xFFFFFF00u) | 0x90, alpha));
+    drawIcon(I_HANGER, lx0 + lg / 2, ly0 + lg / 2 + 1 * s, lg * 0.62f, withAlpha(0xFFFFFFFF, alpha), withAlpha(accent, alpha));
+    text(g_brand, lx0 + lg + 9 * s, ly0 + lg / 2, 11.f * s, withAlpha(mix(accent, 0xFFFFFFFF, 0.35f), alpha), 0, F_HEAD);
     const std::string title = m.title.empty() ? std::string("Menu") : m.title;
-    text(fit(title, l.w - 110 * s, 23.f * s, F_HEAD), x + 20 * s, y + 54 * s, 23.f * s, withAlpha(C_TEXT, alpha), 0, F_HEAD);
+    const Icon pageIcon = iconOfPage(m.image);
+    float tx = x + 20 * s;
+    if (pageIcon != I_NONE) {
+        drawIcon(pageIcon, tx + 11 * s, y + 66 * s, 20 * s, withAlpha(C_TEXT, alpha), withAlpha(C_HEADER, alpha));
+        tx += 32 * s;
+    }
+    const int n = int(m.items.size());
+    const std::string count = n ? util::fmt("%d / %d", fr.sel + 1, n) : std::string();
+    const float cw = count.empty() ? 0.f : textW(count, 11.5f * s, F_HEAD) + 18 * s;
+    text(fit(title, x + l.w - 30 * s - cw - tx, 25.f * s, F_HEAD), tx, y + 66 * s, 25.f * s, withAlpha(C_TEXT, alpha), 0, F_HEAD);
+    if (!count.empty()) {
+        rrect(x + l.w - 20 * s - cw, y + 56 * s, cw, 20 * s, 10 * s, withAlpha(0xFFFFFF10, alpha));
+        text(count, x + l.w - 20 * s - cw / 2, y + 66 * s, 11.5f * s, withAlpha(C_DIM, alpha), 1, F_HEAD);
+    }
     std::string crumb;
     for (size_t i = 0; i + 1 < ui::g_stack.size(); ++i) {
-        if (!crumb.empty()) crumb += "  /  ";
+        if (!crumb.empty()) crumb += "  \xE2\x80\xBA  ";
         crumb += ui::get(ui::g_stack[i].id).title;
     }
     if (!m.filter.empty()) crumb = "Search: \"" + m.filter + "\"";
     if (!crumb.empty())
-        text(fit(crumb, l.w - 40 * s, 12.5f * s), x + 20 * s, y + 74 * s, 12.5f * s, withAlpha(C_MUTED, alpha));
-    const int n = int(m.items.size());
-    const std::string count = n ? util::fmt("%d / %d", fr.sel + 1, n) : std::string();
-    text(count, x + l.w - 20 * s, y + 54 * s, 12.5f * s, withAlpha(C_MUTED, alpha), 2);
+        text(fit(crumb, l.w - 40 * s, 12.f * s), x + 20 * s, y + 89 * s, 12.f * s, withAlpha(C_MUTED, alpha));
     rect(x, y + l.headH - 1, l.w, 1, withAlpha(C_LINE, alpha));
 
     // rows
     if (fr.sel < fr.top) fr.top = fr.sel;
     if (fr.sel >= fr.top + l.rows) fr.top = fr.sel - l.rows + 1;
     fr.top = std::max(0, std::min(fr.top, std::max(0, n - l.rows)));
-    if (n == 0) text("Nothing here yet", x + l.w / 2, l.listY + l.rowH / 2, 17.f * s, withAlpha(C_MUTED, alpha), 1);
+    if (n == 0) text("Nothing here yet", x + l.w / 2, l.listY + l.rowH / 2, 16.f * s, withAlpha(C_MUTED, alpha), 1);
+    // the selection's highlight slides to the selected row
+    const float targetY = l.listY + float(fr.sel - fr.top) * l.rowH;
+    if (g_selFor != fr.id || g_selY < 0) g_selY = targetY, g_selFor = fr.id;
+    g_selY += (targetY - g_selY) * std::min(1.f, dt * 22.f);
+    if (std::fabs(targetY - g_selY) < 0.5f) g_selY = targetY;
+    if (n > 0 && fr.sel >= 0 && fr.sel < n) {
+        const float hy = std::max(l.listY, std::min(l.listY + float(l.rows - 1) * l.rowH, g_selY));
+        const float hx = x + 10 * s, hw = l.w - 20 * s, hh = l.rowH - 4 * s;
+        rrect(hx, hy + 2 * s, hw, hh, 11.f * s, withAlpha((accent & 0xFFFFFF00u) | 0x22, alpha));
+        hgrad(hx + 6 * s, hy + 2 * s + hh - 1.5f * s, hw * 0.55f, 1.5f * s, withAlpha((accent & 0xFFFFFF00u) | 0x90, alpha),
+              withAlpha(accent & 0xFFFFFF00u, alpha), 12);
+        rrect(hx, hy + 10 * s, 3.5f * s, hh - 16 * s, 1.75f * s, withAlpha(accent, alpha));
+    }
     for (int r = 0; r < l.rows && fr.top + r < n; ++r) {
         const int i = fr.top + r;
         Item& it = m.items[size_t(i)];
         const float ry = l.listY + r * l.rowH, cy = ry + l.rowH / 2;
         const bool sel = i == fr.sel;
         const bool na = it.badge == ui::Badge::NA;
-        if (sel) {
-            rrect(x + 8 * s, ry + 2 * s, l.w - 16 * s, l.rowH - 4 * s, 9.f * s, withAlpha((accent & 0xFFFFFF00u) | 0x2E, alpha));
-            rrect(x + 8 * s, ry + 10 * s, 3 * s, l.rowH - 20 * s, 1.5f * s, withAlpha(accent, alpha));
-        } else if (i == g_hoverRow) {
-            rrect(x + 8 * s, ry + 2 * s, l.w - 16 * s, l.rowH - 4 * s, 9.f * s, withAlpha(C_ROWHOVER, alpha));
-        }
-        const uint32_t tc = na ? C_MUTED : it.type == Type::Info ? C_DIM : C_TEXT;
+        if (!sel && i == g_hoverRow) rrect(x + 10 * s, ry + 2 * s, l.w - 20 * s, l.rowH - 4 * s, 11.f * s, withAlpha(C_ROWHOVER, alpha));
+        const uint32_t tc = na ? C_MUTED : it.type == Type::Info ? C_DIM : sel ? 0xFFFFFFFF : C_TEXT;
         // right side first: what it leaves for the label
         float right = x + l.w - 26 * s;
         const std::string v = itemValue(it);
+        auto pill = [&](const std::string& t, bool bright) {
+            const std::string vv = fit(t, 130 * s, 12.5f * s);
+            const float pw = textW(vv, 12.5f * s) + 16 * s;
+            rrect(right - pw, cy - 10.5f * s, pw, 21 * s, 10.5f * s, withAlpha(bright ? ((accent & 0xFFFFFF00u) | 0x30) : 0xFFFFFF0D, alpha));
+            text(vv, right - pw / 2, cy, 12.5f * s, withAlpha(bright ? 0xFFFFFFFF : C_DIM, alpha), 1);
+            right -= pw + 10 * s;
+        };
         if (it.type == Type::Toggle) {
-            drawSwitch(right, cy, it.b && *it.b, s, withAlpha(accent, alpha));
-            right -= 50 * s;
+            float& k = g_switchAnim[it.b];
+            const float want = it.b && *it.b ? 1.f : 0.f;
+            k += (want - k) * std::min(1.f, dt * 16.f);
+            if (std::fabs(want - k) < 0.01f) k = want;
+            drawSwitch(right, cy, k, s, accent, alpha);
+            right -= 52 * s;
         } else if (it.type == Type::Link) {
-            drawChevron(right, cy, s, withAlpha(sel ? C_TEXT : C_MUTED, alpha));
+            drawChevron(right, cy, s, withAlpha(sel ? 0xFFFFFFFF : C_MUTED, alpha));
             right -= 18 * s;
-            if (!v.empty()) {
-                const std::string vv = fit(v, 120 * s, 13.5f * s);
-                text(vv, right, cy, 13.5f * s, withAlpha(C_DIM, alpha), 2);
-                right -= textW(vv, 13.5f * s) + 12 * s;
-            }
+            if (!v.empty()) pill(v, false);
         } else if (it.type == Type::Int || it.type == Type::Float) {
             float frac = 0.f;
             if (it.type == Type::Int && it.i && it.imax > it.imin) frac = float(*it.i - it.imin) / float(it.imax - it.imin);
             if (it.type == Type::Float && it.f && it.fmax > it.fmin) frac = (*it.f - it.fmin) / (it.fmax - it.fmin);
-            text(v, right, cy, 13.5f * s, withAlpha(sel ? C_TEXT : C_DIM, alpha), 2);
+            text(v, right, cy, 13.f * s, withAlpha(sel ? 0xFFFFFFFF : C_DIM, alpha), 2);
             right -= 58 * s;
-            drawSlider(right - 92 * s, cy, 92 * s, frac, s, withAlpha(accent, alpha));
-            right -= 104 * s;
+            drawSlider(right - 96 * s, cy, 96 * s, frac, s, accent, alpha, sel);
+            right -= 108 * s;
         } else if (it.type == Type::List) {
-            const std::string vv = fit(v, 150 * s, 13.5f * s);
-            const float vw = textW(vv, 13.5f * s);
+            const std::string vv = fit(v, 150 * s, 13.f * s);
+            const float vw = textW(vv, 13.f * s);
             if (sel) drawChevron(right, cy, s, withAlpha(accent, alpha));
-            text(vv, right - 14 * s, cy, 13.5f * s, withAlpha(sel ? C_TEXT : C_DIM, alpha), 2);
+            text(vv, right - 14 * s, cy, 13.f * s, withAlpha(sel ? 0xFFFFFFFF : C_DIM, alpha), 2);
             if (sel) drawChevron(right - 26 * s - vw, cy, s, withAlpha(accent, alpha), true);
             right -= vw + 40 * s;
         } else if (!v.empty()) {
-            const std::string vv = fit(v, 150 * s, 13.5f * s);
-            text(vv, right, cy, 13.5f * s, withAlpha(it.type == Type::Info ? C_TEXT : C_DIM, alpha), 2);
-            right -= textW(vv, 13.5f * s) + 14 * s;
+            pill(v, sel && it.type != Type::Info);
+        }
+        if (it.swatch) {
+            const uint32_t sw = it.swatch();
+            circle(right - 8 * s, cy, 7 * s, withAlpha(sw | 0xFF, alpha));
+            right -= 22 * s;
         }
         if (it.badge != ui::Badge::None) {
-            const char* b = it.badge == ui::Badge::Exp ? "EXP" : "N/A";
-            const float bw = textW(b, 11.f * s, F_HEAD) + 12 * s;
-            rrect(right - bw, cy - 10 * s, bw, 20 * s, 10 * s, withAlpha(it.badge == ui::Badge::Exp ? 0xFFB54733 : 0xFFFFFF1A, alpha));
-            text(b, right - bw / 2, cy, 11.f * s, withAlpha(it.badge == ui::Badge::Exp ? C_WARN : C_MUTED, alpha), 1, F_HEAD);
+            const char* b = it.badge == ui::Badge::Exp ? "BETA" : "N/A";
+            const float bw = textW(b, 10.f * s, F_HEAD) + 12 * s;
+            rrect(right - bw, cy - 9 * s, bw, 18 * s, 9 * s, withAlpha(it.badge == ui::Badge::Exp ? 0xFFB54726 : 0xFFFFFF1A, alpha));
+            text(b, right - bw / 2, cy, 10.f * s, withAlpha(it.badge == ui::Badge::Exp ? C_WARN : C_MUTED, alpha), 1, F_HEAD);
             right -= bw + 10 * s;
         }
-        const float lx = x + 22 * s;
-        text(fit(it.label, std::max(40 * s, right - lx), 15.5f * s), lx, cy, 15.5f * s, withAlpha(tc, alpha));
+        // an icon for a page that has one
+        float lx = x + 24 * s;
+        const Icon ic = it.type == Type::Link && it.target >= 0 && it.target < ui::menuCount() ? iconOfPage(ui::get(it.target).image) : I_NONE;
+        if (ic != I_NONE) {
+            const float ts = 26 * s;
+            const uint32_t tile = sel ? accent : 0xFFFFFF0F;
+            rrect(lx, cy - ts / 2, ts, ts, 8 * s, withAlpha(tile, alpha));
+            drawIcon(ic, lx + ts / 2, cy, 15 * s, withAlpha(sel ? 0xFFFFFFFF : C_DIM, alpha), withAlpha(sel ? accent : 0x1A1F2BFF, alpha));
+            lx += ts + 12 * s;
+        }
+        text(fit(it.label, std::max(40 * s, right - lx), 15.f * s), lx, cy, 15.f * s, withAlpha(tc, alpha), 0, sel ? F_HEAD : F_BODY);
+        if (it.newIn && !sel) circle(lx - 7 * s, cy - 6 * s, 2.5f * s, withAlpha(accent, alpha));
     }
     // scroll bar
     if (n > l.rows) {
         const float trackH = l.rows * l.rowH - 8 * s, barH = std::max(28 * s, trackH * float(l.rows) / float(n));
         const float barY = l.listY + 4 * s + (trackH - barH) * float(fr.top) / float(std::max(1, n - l.rows));
-        rrect(x + l.w - 6 * s, l.listY + 4 * s, 3 * s, trackH, 1.5f * s, withAlpha(0xFFFFFF10, alpha));
-        rrect(x + l.w - 6 * s, barY, 3 * s, barH, 1.5f * s, withAlpha(0xFFFFFF50, alpha));
+        rrect(x + l.w - 6 * s, l.listY + 4 * s, 3 * s, trackH, 1.5f * s, withAlpha(0xFFFFFF0C, alpha));
+        rrect(x + l.w - 6 * s, barY, 3 * s, barH, 1.5f * s, withAlpha((accent & 0xFFFFFF00u) | 0xB0, alpha));
     }
-    // description of the selected row
-    rect(x + 18 * s, l.descY - 4 * s, l.w - 36 * s, 1, withAlpha(C_LINE, alpha));
+    // description of the selected row, in its own inset
     if (fr.sel >= 0 && fr.sel < n) {
         const Item& it = m.items[size_t(fr.sel)];
         std::string d = it.desc;
-        if (it.badge == ui::Badge::Exp) d += d.empty() ? "Experimental." : " (Experimental.)";
-        const std::vector<std::string> lines = wrap(d, l.w - 52 * s, 13.f * s, 3);
-        for (size_t i = 0; i < lines.size(); ++i)
-            text(lines[i], x + 20 * s, l.descY + 12 * s + float(i) * 17 * s, 13.f * s, withAlpha(C_DIM, alpha));
+        if (it.badge == ui::Badge::Exp) d += d.empty() ? "Still being improved." : " (Still being improved.)";
+        if (!d.empty()) {
+            rrect(x + 12 * s, l.descY - 2 * s, l.w - 24 * s, l.descH - 6 * s, 12 * s, withAlpha(0xFFFFFF07, alpha));
+            drawIcon(I_INFO, x + 28 * s, l.descY + 14 * s, 14 * s, withAlpha((accent & 0xFFFFFF00u) | 0xD0, alpha), withAlpha(C_PANEL_SOLID, alpha));
+            const std::vector<std::string> lines = wrap(d, l.w - 82 * s, 12.5f * s, 3);
+            for (size_t i = 0; i < lines.size(); ++i)
+                text(lines[i], x + 44 * s, l.descY + 14 * s + float(i) * 17 * s, 12.5f * s, withAlpha(C_DIM, alpha));
+        }
     }
-    // footer: the controls, in the labels of what you used last
+    // footer: the controls, drawn as the keys or buttons you used last
     rect(x, l.footY, l.w, 1, withAlpha(C_LINE, alpha));
-    std::string hint;
     const Item* cur = fr.sel >= 0 && fr.sel < n ? &m.items[size_t(fr.sel)] : nullptr;
     const bool canAdjust = cur && cur->adjustable();
-    const bool ps = pads::connectedFamily() == 1;
+    const int fam = pads::connectedFamily();
+    const bool ps = fam == 1;
+    const float fy = l.footY + l.footH / 2;
+    float fx = x + 20 * s;
     if (g_usingPad) {
-        const char *a = ps ? "Cross" : "A", *b = ps ? "Circle" : "B";
-        hint = util::fmt("%s Select   %s Back", a, b);
-        if (canAdjust) hint += "   Left/Right Change";
-        else if (cur && cur->onRight) hint += "   Right " + cur->rightHint;
+        fx = drawControl(fx, fy, ps ? "Cross" : "A", "Select", s, alpha, true, fam);
+        fx = drawControl(fx, fy, ps ? "Circle" : "B", "Back", s, alpha, true, fam);
+        if (canAdjust) drawControl(fx, fy, "\xE2\x97\x80 \xE2\x96\xB6", "Change", s, alpha, true, fam);
+        else if (cur && cur->onRight) drawControl(fx, fy, "\xE2\x96\xB6", cur->rightHint, s, alpha, true, fam);
     } else {
-        hint = "Enter Select   Backspace Back";
-        if (canAdjust) hint += "   Left/Right Change";
-        else if (cur && cur->onRight) hint += "   Right " + cur->rightHint;
+        fx = drawControl(fx, fy, "Enter", "Select", s, alpha, false, fam);
+        fx = drawControl(fx, fy, "Backspace", "Back", s, alpha, false, fam);
+        if (canAdjust) drawControl(fx, fy, "\xE2\x86\x90 \xE2\x86\x92", "Change", s, alpha, false, fam);
+        else if (cur && cur->onRight) drawControl(fx, fy, "\xE2\x86\x92", cur->rightHint, s, alpha, false, fam);
     }
-    text(fit(hint, l.w - 40 * s, 12.f * s), x + 20 * s, l.footY + l.footH / 2, 12.f * s, withAlpha(C_MUTED, alpha));
 }
 
 // 1.2.0: the card beside the panel (ui::cardFor): the selected row's picture on black, its name under it, or a line
@@ -1051,12 +1328,24 @@ void drawToasts() {
         if (age > it->life) { it = g_toasts.erase(it); continue; }
         const float a = float(std::min(1.0, std::min(age / 0.18, (it->life - age) / 0.4)));
         std::string t = it->text + (it->count > 1 ? util::fmt("  (x%d)", it->count) : std::string());
-        const std::vector<std::string> lines = wrap(t, w - 40 * s, 15.f * s, 4);
+        const std::vector<std::string> lines = wrap(t, w - 62 * s, 15.f * s, 4);
         const float h = 26 * s + float(lines.size()) * 20 * s;
-        rrect(x, y, w, h, 12 * s, withAlpha(C_PANEL_SOLID, a));
-        rrect(x + 10 * s, y + 10 * s, 4 * s, h - 20 * s, 2 * s, withAlpha(it->warn ? C_WARN : accent, a));
+        // 1.2.0: a card with an icon: a tick in the accent, or ! in amber for a warning
+        const uint32_t ic = it->warn ? C_WARN : accent;
+        rrect(x, y + 4 * s, w, h, 14 * s, withAlpha(0x00000040, a));
+        rrect(x - 1, y - 1, w + 2, h + 2, 15 * s, withAlpha(0xFFFFFF14, a));
+        rrect(x, y, w, h, 14 * s, withAlpha(C_PANEL_SOLID, a));
+        const float icx = x + 24 * s, icy = y + 23 * s;
+        circle(icx, icy, 11 * s, withAlpha((ic & 0xFFFFFF00u) | 0x30, a));
+        if (it->warn) {
+            lineP(icx, icy - 5 * s, icx, icy + 1.5f * s, 2.2f * s, withAlpha(ic, a));
+            circle(icx, icy + 5 * s, 1.4f * s, withAlpha(ic, a));
+        } else {
+            lineP(icx - 5 * s, icy, icx - 1.5f * s, icy + 3.5f * s, 2.2f * s, withAlpha(ic, a));
+            lineP(icx - 1.5f * s, icy + 3.5f * s, icx + 5 * s, icy - 3.5f * s, 2.2f * s, withAlpha(ic, a));
+        }
         for (size_t i = 0; i < lines.size(); ++i)
-            text(lines[i], x + 26 * s, y + 23 * s + float(i) * 20 * s, 15.f * s, withAlpha(C_TEXT, a));
+            text(lines[i], x + 46 * s, y + 23 * s + float(i) * 20 * s, 15.f * s, withAlpha(C_TEXT, a));
         y += h + 10 * s;
         ++it;
     }

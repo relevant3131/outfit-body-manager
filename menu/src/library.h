@@ -9,4 +9,7 @@ int bothPage();
 int count(bool outfits);
 int countBoth();
 void tick(double now);
+bool* liveEdits();       // 1.2.0, Settings: Live Edits From the App (the Character Editor's body and face sliders)
+void saveLiveSetting();
+void loadLiveSetting();
 }  // namespace library

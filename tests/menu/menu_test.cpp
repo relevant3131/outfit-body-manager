@@ -598,6 +598,35 @@ int main() {
         CHECK(!ui::isOpen(), "closed again");
     }
 
+    printf("== live edits from the app\n");
+    {
+        const std::string live = g_root + "mods/OutfitBodyManager/live/";
+        auto put = [&](const std::string& t) {
+            FILE* lf = fopen((live + "edit.json").c_str(), "wb");
+            fputs(t.c_str(), lf);
+            fclose(lf);
+            for (int i = 0; i < 20; ++i) g_simTime += 0.05, library::tick(g_simTime);
+        };
+        CHECK(fileExists(live), "the live folder is there for the app");
+        bodyshape::simSet(true, 1);  // Lucia
+        put("{\"seq\":1,\"op\":\"set\",\"who\":\"lucia\",\"shape\":{\"body\":{\"hip_width\":40,\"butt_size\":25},\"size\":104,\"face\":{\"jaw_w\":-30}}}");
+        std::string res = fileText(live + "result.json");
+        CHECK(res.find("\"seq\":1") != std::string::npos && res.find("\"ok\":true") != std::string::npos, "a shape from the app is set on her (%s)", res.c_str());
+        put("{\"seq\":2,\"op\":\"get\",\"who\":\"\"}");
+        res = fileText(live + "result.json");
+        CHECK(res.find("\"seq\":2") != std::string::npos && res.find("\"hip_width\":40") != std::string::npos && res.find("\"jaw_w\":-30") != std::string::npos &&
+                  res.find("\"who\":\"lucia\"") != std::string::npos,
+              "and read back: what's on now goes to the app");
+        put("{\"seq\":2,\"op\":\"set\",\"who\":\"lucia\",\"shape\":{\"size\":200}}");
+        CHECK(fileText(live + "result.json").find("\"seq\":2") != std::string::npos, "the same number again does nothing");
+        put("{\"seq\":3,\"op\":\"set\",\"who\":\"mandy\",\"shape\":{}}");
+        CHECK(fileText(live + "result.json").find("jason or lucia") != std::string::npos, "only Jason or Lucia");
+        bodyshape::simSet(false, 1);
+        put("{\"seq\":4,\"op\":\"set\",\"who\":\"\",\"shape\":{\"size\":110}}");
+        res = fileText(live + "result.json");
+        CHECK(res.find("\"ok\":false") != std::string::npos && res.find("not playing") != std::string::npos, "no story character: it says why (%s)", res.c_str());
+    }
+
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
