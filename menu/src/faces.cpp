@@ -170,7 +170,9 @@ std::map<uint64_t, Donor> g_donor;
 bool g_working = false;
 bool g_keepPending = false;  // a swap goes back on over an outfit that just went on
 bool g_keepOnLoad = true;
-bool g_faceSkin = true;    // Face Swap > Apply Their Skin Tone: a swapped face brings its skin tone (else yours stays)
+// Face Swap > Apply Their Skin Tone: a swapped face brings its skin tone (else yours stays). 1.2.0: off by default: the
+// face's skin tone didn't match the body (Nate)
+bool g_faceSkin = false;
 // 1.2.0: Body Swap > Apply Their Skin Tone (on by default, as since 1.1.0): a swapped body brings its skin tone. Off,
 // the skin follows the face (yours, or a swapped face's), so the neck and the body match (Nate: they didn't).
 bool g_bodySkin = true;
@@ -278,7 +280,7 @@ void save() {
         if (!hair.empty()) ini.set(p + "hair", piecesText(hair));
     }
     if (!g_keepOnLoad) ini.set("keep_on_load", "0");
-    if (!g_faceSkin) ini.set("face_skin", "0");
+    ini.set("face_skin2", g_faceSkin ? "1" : "0");
     if (!g_bodySkin) ini.set("body_skin", "0");
     for (const auto& d : g_donor) {
         if (d.second.read) ini.set(util::fmt("person.%016llX", (unsigned long long)d.first), d.second.pieces.empty() ? "-" : piecesText(d.second.pieces));
@@ -292,7 +294,7 @@ void load() {
     util::Ini ini;
     if (!ini.load(path())) return;
     g_keepOnLoad = ini.get("keep_on_load") != "0";
-    g_faceSkin = ini.get("face_skin") != "0";
+    g_faceSkin = ini.get("face_skin2") == "1";  // 1.2.0: a new key, so the new default (off) holds for everyone
     g_bodySkin = ini.get("body_skin") != "0";
     for (int w = 0; w < 2; ++w) {
         const std::string p = w == 1 ? "jason." : "lucia.";
@@ -1138,8 +1140,8 @@ void swapPage(ui::Menu& m, int k) {
                 run("Skin tone", util::fmt("Changing %s's skin tone", whoName(w)), [](int w) { change(w, g_lead[w].now); });
         });
     if (k == FACE)
-        m.toggle("Apply Their Skin Tone", &g_faceSkin, "On: the face you pick brings that person's skin tone, so face and body match. "
-                 "Off: your own skin tone stays. (Body Swap's Apply Their Skin Tone, when on, wins.)", [] {
+        m.toggle("Apply Their Skin Tone", &g_faceSkin, "Off: your own skin tone stays, so the face matches your body. On: the face "
+                 "you pick brings that person's skin tone (it may not match your body).", [] {
             save();
             const int w = game::lead();
             if (w >= 0 && g_lead[w].now.part[FACE].on())
@@ -1833,6 +1835,17 @@ void outfitRows(ui::Menu& m) {
 }
 void saveSettings() { save(); }
 // 1.2.0: Face & Body's own rows: the whole person near you, Undo, and back to your own (Restore Character has the last too).
+void forgetSwaps(int w) {
+    if (w != 0 && w != 1) return;
+    Lead& L = g_lead[w];
+    if (!L.now.part[FACE].on() && !L.now.part[BODY].on()) return;
+    if (L.now.part[BODY].on() && !L.now.part[BODY].prev.empty()) bodyshape::setBodyText(L.now.part[BODY].prev, whoKey(w));
+    L.now = State{};
+    L.mine.clear();
+    L.paused = false;
+    save();
+    util::log("swap: %s restored: the face and body swap forgotten", whoName(w));
+}
 void cloneRow(ui::Menu& m) {
     m.action("Clone Someone Near You", "The person in front of you (or the one you aim at), all of them, on you: face, body, skin, "
              "hair and clothes. Undo puts all of it back.", [] { cloneNearest(); })

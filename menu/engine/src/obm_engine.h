@@ -989,6 +989,9 @@ void testReset();                         // the simulator: a new session
 // Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), Repair Automatically leaves the
 // character as it is (a swapped body read as "no body" and the restore point went on over it, mid try-on).
 void setHold(bool (*holdRepair)());
+// 1.2.0: called at the start of every restore (w: the lead restored), so a face or body swap is forgotten, not put back
+void setOnRestore(void (*onRestore)(int w));
+std::string goldenWhen(int w);            // 1.2.0: lead w's first good point, as Restore Character shows it ("none yet")
 }  // namespace failsafe
 // Body Shape (bodyshape.cpp, 0.10.0, Wardrobe > Body Shape): Jason's and Lucia's body sliders, size, face shape, clothes
 // fit and bounce. From the Modmee Character Editor by Modmee (with its author's permission), built on the research of

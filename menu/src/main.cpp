@@ -133,6 +133,31 @@ int buildSettings() {
     return page;
 }
 
+// 1.2.0: Restore <Lucia / Jason> (First Good Point), the Restore Character row Nate called a life saver, on every main
+// page, for the character you play
+void restoreRow(ui::Menu& m) {
+    const int w = game::lead();
+    if (w != 0 && w != 1) return;
+    m.action(w == 1 ? "Restore Jason (First Good Point)" : "Restore Lucia (First Good Point)",
+             util::fmt("%s back to the first good look ever kept for %s: body, wardrobe and outfit exactly, with their own face "
+                       "and body. Works even when they're invisible.", w == 1 ? "Jason" : "Lucia", w == 1 ? "him" : "her"),
+             [w] { failsafe::restore(w, true); })
+        .val([w] { return failsafe::goldenWhen(w); });
+}
+// The same row at the end of a page made elsewhere (the engine's, the library's)
+void withRestoreRow(int page) {
+    if (page < 0) return;
+    auto own = ui::get(page).rebuild;
+    ui::get(page).rebuild = [own](ui::Menu& m) {
+        if (own) own(m);
+        const bool moreLast = !m.items.empty() && m.items.back().label == "More Options";  // the Wardrobe's stays last
+        const size_t before = m.items.size();
+        faces::undoRow(m);
+        restoreRow(m);
+        if (moreLast) std::rotate(m.items.begin() + long(before) - 1, m.items.begin() + long(before), m.items.end());
+    };
+}
+
 void buildMenus() {
     const int home = ui::create("Home", "home");
     library::buildPages();
@@ -184,6 +209,7 @@ void buildMenus() {
                 .exp();
         faces::undoRow(m);
         faces::resetRow(m);
+        restoreRow(m);
     };
     const int failsafeM = failsafe::buildMenu();  // made once (the wardrobe made it): its id
     {  // 1.2.0: Restore Character starts with the one press that always gets you back: Reset to Original Lucia / Jason
@@ -213,11 +239,14 @@ void buildMenus() {
         m.link("Restore Character", failsafeM, "When something went wrong: Reset to the original Jason or Lucia, or back to the "
                "restore point taken this session (head, body and every piece).");
         faces::undoRow(m);  // 1.2.0: Undo everywhere
+        restoreRow(m);
         m.link("Settings", settingsM, "Open key and pad combo, the menu's colour, side and size.");
     };
+    for (int page : {library::outfitsPage(), library::bodiesPage(), library::bothPage(), wardrobeM, shapeM}) withRestoreRow(page);
     omui::setHome(home);
     omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere
     failsafe::setHold([] { return faces::swappedNow(); });  // 1.2.0: no automatic repair over a swap (Undo is there)
+    failsafe::setOnRestore(faces::forgetSwaps);             // 1.2.0: a restore forgets the swap (it isn't put back over it)
 }
 
 void uiMain() {

@@ -28,6 +28,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   A piece that really doesn't go on puts back what it took off.
 - **Body Swap > Apply Their Skin Tone**: on (as before), the body brings its skin tone; off, the skin follows your face,
   for when your neck and body don't match. A second skin tone left over from a swap is taken off.
+- **The Wardrobe puts things on again**: Preview While Browsing took the piece you'd just selected off again when you
+  moved to another row (it counted it as the preview). A piece you have on is never previewed or taken off by it now.
+- **Restore Lucia / Jason (First Good Point)** is on every main page now (home, the three libraries, the Wardrobe, Face &
+  Body, Body Shape), with Undo. A restore forgets a face or body swap, so the swap isn't put back over it.
+- **Face Swap > Apply Their Skin Tone is off by default**: the face's skin tone didn't match the body.
 - **The app has a side bar** with the library, the Discord, Quick start and About.
 
 - **Nearest Person takes the person in front of you, exactly as they are**: the one you look at (within about 15 m),

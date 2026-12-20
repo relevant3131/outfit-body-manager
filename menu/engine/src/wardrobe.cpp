@@ -4968,7 +4968,10 @@ namespace {  // the same unnamed namespace as their declarations at the top
 void previewUndo(const Ped& p) {
     if (!g_prevItem || !alive(p)) return;
     const std::string who = whoLabel();
-    if (wearsPiece(everyPiece(p), g_prevItem)) takeOffPed(p, who, g_prevItem, g_prevCat, pieceName(g_prevItem, g_prevCat), true);
+    // OBM 1.2.0: never a piece they had on before the preview (selected and put on for real meanwhile): Nate couldn't put
+    // anything on, because the preview took the piece he'd just picked off again when he moved on
+    if (wearsPiece(everyPiece(p), g_prevItem) && !wearsPiece(g_prevBefore, g_prevItem))
+        takeOffPed(p, who, g_prevItem, g_prevCat, pieceName(g_prevItem, g_prevCat), true);
     putBackFree(p, g_prevBefore);
     g_prevItem = g_prevCat = 0;
 }
@@ -5034,7 +5037,10 @@ void previewEnd() {
     });
 }
 // A row was selected: a piece on for a look that is this one stays (it's theirs now); another one comes off first.
+// OBM 1.2.0: and that row isn't previewed again until the selection moves (it's being put on for real).
+int g_prevHoldRow = -1;
 void previewCommit(uint32_t id) {
+    g_prevHoldRow = ui::selected();
     if (!g_prevActive) return;
     if (g_prevItem == id) {
         g_prevItem = g_prevCat = 0;
@@ -5054,8 +5060,8 @@ void previewTick(double now) {
     const int row = ui::selected();
     static double camAt = 0;
     if (g_prevCam >= 0 && now - camAt > 0.2) camAt = now, previewCamPlace(persPed());  // it follows them
-    if (row != g_prevRow) { g_prevRow = row, g_prevSince = now; return; }
-    if (now - g_prevSince < 0.7 || g_prevBusy || jobs::busy() || g_prevPaused) return;
+    if (row != g_prevRow) { g_prevRow = row, g_prevSince = now, g_prevHoldRow = -1; return; }
+    if (now - g_prevSince < 0.7 || g_prevBusy || jobs::busy() || g_prevPaused || row == g_prevHoldRow) return;
     const uint32_t item = row >= 0 && row < int(g_rowItem.size()) ? g_rowItem[size_t(row)] : 0;
     if (item == g_prevItem) return;
     if (!item && !g_prevActive) return;
@@ -5063,8 +5069,16 @@ void previewTick(double now) {
     jobs::post("Previewing", [item] {
         const Ped p = persPed();
         if (!alive(p)) { g_prevBusy = false; return; }
+        if (g_prevActive) previewUndo(p);
+        // OBM 1.2.0: a piece they already have on isn't previewed (taking the preview off would take theirs off)
+        if (item && wearsPiece(everyPiece(p), item)) {
+            g_prevBefore.clear();
+            g_prevActive = false;
+            previewCamOff();
+            g_prevBusy = false;
+            return;
+        }
         if (!g_prevActive) g_prevBefore = everyPiece(p), g_prevActive = true;
-        else previewUndo(p);
         if (item) {
             const CatItem* c = catalog(item);
             uint32_t cat = 0;

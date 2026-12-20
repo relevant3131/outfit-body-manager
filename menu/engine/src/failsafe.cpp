@@ -103,6 +103,7 @@ bool g_auto = true;
 bool g_auto = false;  // the simulator: on where a test asks (testAuto), so the other runs' made-up looks are left alone
 #endif
 bool (*g_holdRepair)() = nullptr;  // Outfit & Body Manager 1.2.0 (setHold)
+void (*g_onRestore)(int) = nullptr;  // Outfit & Body Manager 1.2.0 (setOnRestore)
 bool g_repairHeldSaid = false;
 double g_autoNext = 0, g_autoPedSince = 0;
 Ped g_autoPed;
@@ -431,6 +432,7 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
         util::notify("%s", i18n::tr("Restore Character: not while you're down. Try again once you're back on your feet").c_str());
         return false;
     }
+    if (g_onRestore) g_onRestore(w);  // Outfit & Body Manager 1.2.0: a swap is forgotten, not put back over the restore
     util::log("failsafe: restoring %s from %s (%s)", whoName(w), s.empty() ? "no restore point (their own look only)" : golden ? "the first good point" : "the latest point",
               s.empty() ? "-" : when(s).c_str());
     wardrobe::stayUndressedOff("you restored your character");
@@ -771,6 +773,8 @@ void beforeChange(const char* what) {
 }
 
 void setHold(bool (*holdRepair)()) { g_holdRepair = holdRepair; }
+void setOnRestore(void (*onRestore)(int w)) { g_onRestore = onRestore; }
+std::string goldenWhen(int w) { load(); return w == 0 || w == 1 ? when(g_golden[w]) : std::string(); }
 bool* repairAuto() { load(); return &g_auto; }
 bool savesHeld() { return g_holding || g_saveStep == 1; }
 void testHoldModel(bool on) { load(); g_holdModel = on; }
