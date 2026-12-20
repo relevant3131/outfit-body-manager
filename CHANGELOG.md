@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.1.0 - not released yet (test build)
+## 1.1.0 - 2026-12-19
 
 - **Face Swap** and **Body Swap**, together at the top of Body Shape: another character's face, or body,
   on Jason or Lucia, picked from every person in the game's list, by group or by name (Valentina, Vicki...). Only what
