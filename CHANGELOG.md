@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.1.1 - not released yet (test build)
+## 1.1.1 - 2026-12-19
 
 - **Share codes carry the whole look**: a body type or outfit + body code now holds the swapped face and body
   themselves (the exact pieces, skin tone and body controls), not just whose they were. The person importing it gets

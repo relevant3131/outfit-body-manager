@@ -3,6 +3,16 @@ finish: if you don't have [ViceHook](https://github.com/0x000NULL/vicehook) yet,
 for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.1.1:
+
+- **Share codes carry the whole look**: an outfit + body or body type code now brings the face and body that were
+  swapped in, with their skin tone, hair and make-up, so whoever imports it gets exactly what you saved, not just the
+  clothes.
+- **Every code keeps working**: codes made with 1.0.0 and 1.1.0 still import, and codes from now on keep working after
+  every update. Older codes that only had the person's name bring that person's face on your own body.
+- **Updates replace the in-game menu every time**, even if the game is still open (it loads the next time you start the
+  game), and the app tells you if the in-game menu is out of date and fixes it in one click.
+
 New in 1.1.0:
 
 - **Face Swap and Body Swap** (Body Shape): anyone's face or body on Jason or Lucia, picked from everyone in the game
@@ -10,10 +20,6 @@ New in 1.1.0:
 - **Body types keep everything but clothes**: face, body, sliders, hair, make-up, nails and tattoos. Default Lucia and
   Default Jason are always there to go back to.
 - **Copy Someone's Outfit** (Wardrobe): walk up to anyone and wear what they're wearing.
-- Your swaps stay on after loading (Settings to turn that off), outfits go on over them, and Jason and Lucia each keep
-  their own setup.
-- Walk with the left stick while the menu is open, a slimmer menu on the left, one outfits list, Pin to Top and
-  Duplicate in game and in the app.
 
 Also in it:
 
