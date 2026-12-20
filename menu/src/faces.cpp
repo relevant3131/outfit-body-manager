@@ -553,6 +553,7 @@ std::vector<Worn> ownPart(const Lead& L, int k, const std::vector<Worn>& mine) {
 }
 
 // Worker: lead w made to look like `s` (a face and a body: a person's, or their own) in one pass. false: said why.
+std::string g_partial;  // 1.2.0: compose put only part of a face or body on ("face" / "body"): change() puts it all back
 bool compose(int w, const State& s) {
     Lead& L = g_lead[w];
     Ped me = game::me();
@@ -598,6 +599,7 @@ bool compose(int w, const State& s) {
     const bool faceSkin = !bodySkin && g_faceSkin && face.on() && (face.byLook || hasSkin(face.pieces));
     std::vector<Worn> want;
     bool keep[2] = {false, false};  // the look's own face parts / body layers stay
+    bool ownBack[2] = {false, false};  // 1.2.0: their own face / body goes back on now (after someone else's)
     for (int k = 0; k < 2; ++k) {
         const Part& p = s.part[k];
         if (p.on() && p.byLook) keep[k] = true;
@@ -611,6 +613,7 @@ bool compose(int w, const State& s) {
         } else if (lookWanted || L.now.part[k].on()) {  // their own back (over a look, or after a person's)
             for (const Worn& x : ownPart(L, k, mine))
                 if (!(x.cat == kSkin && (faceSkin || bodySkin))) want.push_back(x);
+            ownBack[k] = !lookWanted;
         }
     }
     if (!faceSkin && !bodySkin)  // your own skin tone (back after a face that brought theirs)
@@ -630,13 +633,21 @@ bool compose(int w, const State& s) {
     std::vector<Worn> on;
     metaped::worn(me, &on, nullptr);
     std::vector<uint32_t> off;
+    // 1.2.0: once their own head (or body layer) is back on, nothing of someone else's face (or body) stays, in any place:
+    // a person's eyes or teeth in a place their own face has nothing of its own were left on (the eyes stood out).
+    bool ownOn[2] = {false, false};
+    for (const Worn& x : want) {
+        if (ownBack[FACE] && isHead(x.cat) && hasItem(on, x.item)) ownOn[FACE] = true;
+        if (ownBack[BODY] && place(x.cat) == "body" && hasItem(on, x.item)) ownOn[BODY] = true;
+    }
     for (const Worn& y : on) {
         if (hasItem(want, y.item)) continue;
         const bool face = isFace(y.cat), bdy = isBody(y.cat);
         if ((face && keep[FACE]) || (bdy && keep[BODY])) continue;
         const std::string pl = place(y.cat);
         const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); });
-        if (replaced || (lookWanted && !face && !bdy)) off.push_back(y.item);
+        const bool stray = (face && ownOn[FACE]) || (bdy && ownOn[BODY]);
+        if (replaced || stray || (lookWanted && !face && !bdy)) off.push_back(y.item);
     }
     for (uint32_t it : off) metaped::removeItem(me, it, nullptr);
     if (lookWanted) {  // kept with the look: the game builds it this way again
@@ -670,7 +681,9 @@ bool compose(int w, const State& s) {
         util::log("swap: %s's %s didn't go on as asked (%d pieces failed)", whoName(w), missing.c_str(), failed);
         L.now = s;
         save();
-        return util::notify("The %s didn't fully go on. Try again, or Undo.", missing.c_str()), false;
+        // 1.2.0: change() puts them back as they were (half a face went on: someone else's eyes in your own head)
+        g_partial = missing;
+        return false;
     }
     if (failed) util::log("swap: %d of %s's pieces didn't go back on", failed, whoName(w));
     {  // Clothes of yours that didn't stay on. A piece can show a moment late, so it's looked for again (up to 1.5 s) and put
@@ -832,7 +845,22 @@ bool change(int w, State s) {
     Lead& L = g_lead[w];
     const State was = L.now;
     resolveMix(w, s);
-    if (!compose(w, s)) return false;
+    g_partial.clear();
+    if (!compose(w, s)) {
+        if (!g_partial.empty()) {  // 1.2.0: only part of it went on: everything back as it was, never half a face
+            const std::string what = g_partial;
+            g_partial.clear();
+            step("Putting you back as you were");
+            const bool back = compose(w, was);
+            util::log("swap: %s's new %s only partly went on: put back as before (%s)", whoName(w), what.c_str(), back ? "done" : "failed");
+            if (back)
+                util::notify("The game wouldn't put that %s on %s, so you're back as you were: nothing changed.", what.c_str(), whoName(w));
+            else
+                util::notify("The game wouldn't put that %s on %s, and putting you back didn't fully work either. Restore Character > "
+                             "Reset to My Own puts your own face and body back.", what.c_str(), whoName(w));
+        }
+        return false;
+    }
     L.undo.push_back(was);
     if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
     return true;
@@ -997,6 +1025,9 @@ void chooseNearest(int k) {
 }
 std::string g_outfitBefore;  // what you wore before the last copy (Put My Outfit Back)
 std::string g_outfitWho;
+// 1.2.0: what a clone changed beyond the face and body, for Undo: the outfit and hair from before, and the Undo step it is.
+struct CloneUndo { int w = -1; size_t depth = 0; std::string outfit, who; std::vector<Worn> hair; };
+CloneUndo g_cloneUndo;
 // 1.1.4: the person in front of you (or the one you aim at) exactly as they are, on you: their face, body, skin tone,
 // body shape, hair and its colour, and their clothes. Something to work from: change any of it after, Undo puts your
 // face and body back, Put My Outfit Back your clothes.
@@ -1023,7 +1054,12 @@ void cloneNearest() {
         if (!partOf(w, FACE, model, &face, &live) || !partOf(w, BODY, model, &body, &live)) return;
         s.part[FACE] = face, s.part[BODY] = body;
         if (!goAhead(w, FACE, s)) return;
+        std::vector<Worn> onBefore;
+        metaped::worn(game::me(), &onBefore, nullptr);
+        const std::vector<Worn> hairBefore = hairOf(g_lead[w], onBefore);
+        const std::string outfitBefore = g_outfitBefore, whoBefore = g_outfitWho;
         if (!change(w, s)) return;
+        g_cloneUndo = CloneUndo{w, g_lead[w].undo.size(), outfitBefore, whoBefore, hairBefore};
         if (!hair.empty()) applyStyle(w, hair);
         step("Putting their clothes on");
         std::string label;
@@ -1032,7 +1068,7 @@ void cloneNearest() {
         if (left > 0)
             util::toast("%s is a clone of %s, except %d piece%s of their clothes that didn't fit.", whoName(w), name.c_str(), left, left == 1 ? "" : "s");
         else
-            util::toast("%s is a clone of %s: face, body, skin, hair and clothes. Undo puts your face and body back.", whoName(w), name.c_str());
+            util::toast("%s is a clone of %s: face, body, skin, hair and clothes. Undo puts all of it back.", whoName(w), name.c_str());
     });
 }
 void backToOwn(int k) {
@@ -1051,8 +1087,19 @@ void undo() {
         Lead& L = g_lead[w];
         if (L.undo.empty()) return;
         const State s = L.undo.back();
+        const size_t depth = L.undo.size();
         if (compose(w, s)) {
             L.undo.pop_back();
+            // 1.2.0: a clone's Undo puts back everything it changed: your hair and your clothes too
+            if (g_cloneUndo.w == w && g_cloneUndo.depth == depth) {
+                const CloneUndo c = g_cloneUndo;
+                g_cloneUndo = CloneUndo{};
+                if (!c.hair.empty()) fixHair(game::me(), c.hair, "after undoing a clone");
+                std::string why;
+                if (!c.outfit.empty() && !wardrobe::serviceWear(c.who, c.outfit, "your outfit", &why))
+                    util::log("swap: undoing a clone: the outfit didn't go back on: %s", why.c_str());
+                return util::toast("Undone: your face, body, hair and clothes are back.");
+            }
             util::toast("Undone.");
         }
     });
@@ -1156,9 +1203,6 @@ void swapPage(ui::Menu& m, int k) {
     m.action("Nearest Person", k == FACE ? "The person you aim at, else the one in front of you. Walk up to anyone in the world and take their face, exactly as it is."
                                          : "The person you aim at, else the one in front of you. Walk up to anyone in the world and take their body, exactly as it is.",
              [k] { chooseNearest(k); })
-        .val([] { return nearText(); });
-    m.action("Clone Nearest Person", "Their face, body, skin, hair and clothes, all on you, exactly as they are, to work from.",
-             [] { cloneNearest(); })
         .val([] { return nearText(); });
     if (k == FACE)
         m.toggle("Apply Their Skin Tone", &g_faceSkin, "On: the face you pick brings that person's skin tone, so face and body match. "
@@ -1760,12 +1804,20 @@ void backToDefault() {
             WAIT(0);
             std::vector<Worn> on;
             metaped::worn(me, &on, nullptr);
-            for (const Worn& y : on) {  // someone else's in a place their own just took
+            // 1.2.0: once their own head and body are on, everything else of a face, a body or hair comes off, whatever place
+            // it's in (a clone's eyes, teeth or body layers in a place their own has nothing of were left on before)
+            const bool headOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return isHead(x.cat) && hasItem(on, x.item); });
+            const bool bodyOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == "body" && hasItem(on, x.item); });
+            int gone = 0;
+            for (const Worn& y : on) {
                 if (!(isFace(y.cat) || isBody(y.cat) || hairish(y.cat)) || hasItem(want, y.item)) continue;
                 const std::string pl = place(y.cat);
-                if (std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); }))
-                    metaped::removeItem(me, y.item, nullptr);
+                const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); });
+                const bool stray = (isFace(y.cat) && headOn) || (isBody(y.cat) && bodyOn);
+                if (replaced || stray) metaped::removeItem(me, y.item, nullptr), ++gone;
             }
+            if (!headOn || !bodyOn) util::log("swap: %s's own %s didn't go on: what's there was left as it is", whoName(w), !headOn ? "head" : "body");
+            util::log("swap: %d pieces of someone else's face, body or hair taken off", gone);
             WAIT(0);
             metaped::worn(me, &on, nullptr);
             L.mine = on;
@@ -1775,6 +1827,9 @@ void backToDefault() {
             util::log("swap: %s back to the game's own face, body and hair: %zu pieces, %d didn't go on", whoName(w), want.size(), failed);
         }
         L.now = State{};
+        L.undo.clear();  // nothing to step back into: someone else's face or body isn't one Undo away any more
+        if (g_cloneUndo.w == w) g_cloneUndo = CloneUndo{};
+        L.paused = false;
         save();
         json::Value none = json::Value::object();
         std::string why;
@@ -1818,9 +1873,6 @@ void outfitRows(ui::Menu& m) {
     m.action("Copy Nearest Person", "Walk up to anyone (or aim at them) and select: their clothes and accessories go on you. "
              "Your face, body and hair stay.", [] { copyNearestOutfit(); })
         .val([] { return nearText(); });
-    m.action("Clone Nearest Person", "The person in front of you (or the one you aim at), exactly as they are: their face, body, "
-             "skin, hair and clothes, all on you, to work from. Undo puts your face and body back.", [] { cloneNearest(); })
-        .val([] { return nearText(); });
     if (!g_outfitBefore.empty())
         m.action("Put My Outfit Back", "What you wore before the last copy.", [] {
             std::string why;
@@ -1829,4 +1881,23 @@ void outfitRows(ui::Menu& m) {
         });
 }
 void saveSettings() { save(); }
+// 1.2.0: Face & Body's own rows: the whole person near you, Undo, and back to your own (Restore Character has the last too).
+void cloneRow(ui::Menu& m) {
+    m.action("Clone Someone Near You", "The person in front of you (or the one you aim at), all of them, on you: face, body, skin, "
+             "hair and clothes. Undo puts all of it back.", [] { cloneNearest(); })
+        .val([] { return nearText(); });
+}
+void undoRow(ui::Menu& m) {
+    const int w = game::lead();
+    m.action("Undo Last Change", "Steps back one face swap, body swap or clone (up to 30).", [] { undo(); })
+        .val([w] { return w < 0 || g_lead[w].undo.empty() ? std::string("Nothing yet") : util::fmt("%zu", g_lead[w].undo.size()); });
+}
+void resetRow(ui::Menu& m) {
+    const int w = game::lead();
+    const std::string who = w < 0 ? std::string("My Own") : std::string("Original ") + whoName(w);
+    m.action("Reset to " + who, "Jason or Lucia exactly as the game makes them: their own face, body, skin and hair, any other "
+             "person's face or body taken off, and every Body Shape slider back at its start. Your clothes stay.",
+             [] { backToDefault(); })
+        .saveAs("Reset to My Own");
+}
 }  // namespace faces

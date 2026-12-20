@@ -2281,7 +2281,11 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
         return say(util::fmt(i18n::tr("%s: the game didn't load %s").c_str(), who.c_str(), name.c_str()));
     }
     if (!anyTaken)
-        return say(util::fmt(i18n::tr("%s: the game wouldn't put %s on (the ped may be too far away to change)").c_str(), who.c_str(), name.c_str()));
+        // Outfit & Body Manager 1.2.0: it's nearly always the body, not the distance: a piece is made for a body, and someone
+        // else's body (a swap, a clone) can't take it. Said so, with the way back.
+        return say(util::fmt(i18n::tr("%s: the game wouldn't put %s on this body. If they have someone else's face or body on, "
+                                      "Restore Character > Reset to Original puts their own back, then it goes on.").c_str(),
+                             who.c_str(), name.c_str()));
     if (!worn) {  // every item taken and taken off again, nothing shown by any
         util::log("wardrobe: %s on %s: none of its %zu loaded items changed anything on screen", name.c_str(), who.c_str(), tried);
         return say(util::fmt(i18n::tr("%s: %s was put on, but nothing changed on screen (it may not fit this body)").c_str(), who.c_str(), name.c_str()));

@@ -12,8 +12,6 @@
 #include "library.h"
 #include "faces.h"
 #include "omui.h"
-#include "clothpics.h"
-#include "clothpics_gpu.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -59,11 +57,7 @@ BOOL CopyFileW(const wchar_t* a, const wchar_t* b, BOOL failIfExists) {
 
 // ---- The stand-in ViceHook ---------------------------------------------------------------------------------------------
 static int g_draws = 0, g_bad = 0;
-static int g_images = 0;  // drawImage calls this frame (1.2.0: the picture card)
-static void fakeDrawImage(int, float x, float y, float w, float h, float) {
-    ++g_images;
-    if (!(x >= 0 && y >= 0 && x + w <= 1.01f && y + h <= 1.01f && w > 0 && h > 0)) ++g_bad;
-}
+
 static FILE* g_capture = nullptr;  // OBM_TEST_FRAMES: this frame's drawing, one JSON line a call (tests/menu/render.py)
 static std::string jsonText(const char* s) {
     std::string o = "\"";
@@ -159,7 +153,6 @@ static int g_pass = 0, g_fail = 0;
 
 static void frame() {
     g_texts.clear();
-    g_images = 0;
     g_simTime += 1.0 / 30.0;
     omui::tick(g_simTime, 1.f / 30.f);
     library::tick(g_simTime);
@@ -401,16 +394,32 @@ int main() {
     CHECK(rowOf("Default Lucia") >= 0 && rowOf("Default Jason") >= 0, "My Body Types always has Default Lucia and Default Jason");
     capture("4c-default-bodies");
     key(VK_BACK);
+    // 1.2.0: Face & Body holds everything about the person, in the order you'd use it
+    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == 4 && rowOf("Restore Character") == 5, "home: Face & Body after the Wardrobe, then Restore Character");
+    goTo("Face & Body");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1 && rowOf("Clone Someone Near You") == 2 && rowOf("Body Shape") == 3 &&
+              rowOf("Undo Last Change") == 4 && rowOf("Reset to My Own") == 5,
+          "Face & Body: Face Swap, Body Swap, Clone Someone Near You, Body Shape, Undo Last Change, Reset");
+    capture("4c-face-body");
     goTo("Body Shape");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1, "Body Shape starts with Face Swap and Body Swap");
+    CHECK(rowOf("Face Swap") < 0 && rowOf("Body Swap") < 0, "Body Shape is only its sliders");
+    key(VK_BACK);
     goTo("Face Swap");
     key(VK_RETURN);
     frames(3);
-    CHECK(page().title == "Face Swap" && rowOf("Play as Jason or Lucia") >= 0, "Face Swap opens (no story character here: it says so)");
+    CHECK(page().title == "Face Swap" && rowOf("Play as Jason or Lucia") >= 0 && rowOf("Clone Nearest Person") < 0,
+          "Face Swap opens (no story character here: it says so), with no clone in it");
     capture("4c-face-swap");
     key(VK_BACK);
+    key(VK_BACK);
+    goTo("Restore Character");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(rowOf("Reset to My Own") == 0, "Restore Character starts with Reset");
     key(VK_BACK);
 
     printf("== the working card and Body Swap's match\n");
@@ -505,127 +514,6 @@ int main() {
     key(VK_ESCAPE);
     key(VK_ESCAPE);
     CHECK(!ui::isOpen(), "Esc on the home page closes it");
-
-    printf("== clothing pictures\n");
-    {
-        // a stand-in frame: a lit street behind, the character a coloured shape in the middle (a top and a face)
-        const int W = 320, H = 180;
-        std::vector<uint32_t> behind(size_t(W) * H), with;
-        for (int y = 0; y < H; ++y)
-            for (int x = 0; x < W; ++x) {
-                const uint32_t v = uint32_t(60 + (x * 3 + y * 5) % 90);
-                behind[size_t(y) * W + x] = 0xFF000000u | v << 16 | (v + 10) << 8 | (v / 2);
-            }
-        with = behind;
-        for (int y = 40; y < 150; ++y)
-            for (int x = 140; x < 190; ++x) with[size_t(y) * W + x] = y < 70 ? 0xFFD8A080u : 0xFF2050C0u;
-        clothgpu::start();
-        clothgpu::ask(clothgpu::Region{0.375f, 0.1f, 0.625f, 0.95f}, true);
-        CHECK(clothgpu::stage() == clothgpu::Want, "a picture asked for: the next frame is copied");
-        clothgpu::testPresent(with, W, H);
-        CHECK(clothgpu::stage() == clothgpu::Holding && clothgpu::copied() == 1, "the frame with the character copied, then held");
-        clothgpu::testPresent(with, W, H);  // the character not hidden yet in this one
-        clothgpu::testPresent(behind, W, H);
-        clothgpu::characterBack();
-        clothgpu::testPresent(behind, W, H);
-        clothgpu::testPresent(with, W, H);
-        CHECK(clothgpu::stage() == clothgpu::Flushing, "two frames after the character is back, the hold ends");
-        clothgpu::testPresent(with, W, H);
-        int w = 0, h = 0;
-        std::vector<std::vector<uint32_t>> got;
-        CHECK(clothgpu::take(&w, &h, &got) && w == 80 && h == 153 && got.size() == 5 && clothgpu::stage() == clothgpu::Idle,
-              "the copies read back: the region's size, five of them, and ready for the next");
-        clothpics::Image a{w, h, got[0]}, out;
-        std::vector<clothpics::Image> b;
-        for (size_t i = 1; i < got.size(); ++i) b.push_back(clothpics::Image{w, h, got[i]});
-        bool cut = false;
-        CHECK(clothpics::makePicture(a, b, 96, &out, &cut) && cut && out.w == 96 && out.h == 96, "cut out on black, 96 square");
-        CHECK(out.px[0] == 0xFF000000u && out.px[95] == 0xFF000000u && out.px[95 * 96] == 0xFF000000u, "its corners are black");
-        const uint32_t mid = out.px[size_t(60) * 96 + 48], top = out.px[size_t(14) * 96 + 48];
-        CHECK((mid & 0xFF) > 150 && ((mid >> 16) & 0xFF) < 60 && ((top >> 16) & 0xFF) > 180,
-              "the character fills it: the top's blue in the middle, the face above (%08X, %08X)", mid, top);
-        bool cut2 = true;
-        clothpics::Image plain;
-        CHECK(clothpics::makePicture(a, {}, 64, &plain, &cut2) && !cut2 && (plain.px[size_t(32) * 64 + 32] & 0xFFFFFF) != 0,
-              "without the hidden frames: the region as it was, not black");
-        const std::string png = clothpics::pngBytes(out);
-        FILE* pf = fopen((g_root + "picture.png").c_str(), "wb");
-        fwrite(png.data(), 1, png.size(), pf);
-        fclose(pf);
-        pf = fopen((g_root + "picture.rgb").c_str(), "wb");
-        for (uint32_t p : out.px) fputc(int((p >> 16) & 255), pf), fputc(int((p >> 8) & 255), pf), fputc(int(p & 255), pf);
-        fclose(pf);
-        CHECK(png.size() > 100 && png.size() < 96 * 96 * 3 && png.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0,
-              "a PNG, smaller than the raw pixels (%zu bytes; run.sh decodes it)", png.size());
-        // an abort while held: thrown away, back to Idle
-        clothgpu::ask(clothgpu::Region{0.375f, 0.1f, 0.625f, 0.95f}, true);
-        clothgpu::testPresent(with, W, H);
-        clothgpu::abort();
-        clothgpu::testPresent(behind, W, H);
-        clothgpu::testPresent(behind, W, H);
-        CHECK(clothgpu::stage() == clothgpu::Idle, "a picture given up halfway is thrown away");
-        // the card beside the menu, for a row that stands for a thing
-        simVhExports()["drawImage"] = reinterpret_cast<FARPROC>(&fakeDrawImage);
-        clothpics::init();
-        static int tex = -1;
-        ui::cardFor("testpic", [](const std::string& id, ui::Card* c) {
-            c->tex = tex, c->note = "No picture yet for " + id;
-            return true;
-        });
-        const int pg = ui::create("Picture Test");
-        ui::get(pg).rebuild = [](ui::Menu& m) {
-            m.action("Blue Top", "A test row.", [] {}).thing("testpic", "ABC");
-            m.action("No Picture Row", "A row with no thing.", [] {});
-        };
-        key(VK_F3);
-        ui::push(pg);
-        frames(10);
-        CHECK(drawn("No picture yet for ABC") && drawn("Blue Top") && g_bad == 0, "the card shows beside the menu, with why there's no picture");
-        tex = 3;
-        frames(2);
-        CHECK(g_images == 1 && g_bad == 0, "and the picture once there is one");
-        key(VK_DOWN);
-        frames(2);
-        CHECK(g_images == 0 && !drawn("No picture yet"), "no card for a row that isn't a thing");
-        float u0 = 0, u1 = 0;
-        const bool left = omui::look().side == 0;  // the settings test above put it on the right
-        CHECK(omui::screenUsed(&u0, &u1) && (left ? u0 < 0.05f && u1 > 0.3f && u1 < 0.5f : u0 > 0.5f && u0 < 0.7f && u1 > 0.95f),
-              "the menu and its card keep to their side (%.2f..%.2f), clear of the middle", u0, u1);
-        key(VK_ESCAPE);
-        key(VK_ESCAPE);
-        frames(4);
-        if (ui::isOpen()) key(VK_F3);
-        CHECK(!ui::isOpen(), "closed again");
-    }
-
-    printf("== live edits from the app\n");
-    {
-        const std::string live = g_root + "mods/OutfitBodyManager/live/";
-        auto put = [&](const std::string& t) {
-            FILE* lf = fopen((live + "edit.json").c_str(), "wb");
-            fputs(t.c_str(), lf);
-            fclose(lf);
-            for (int i = 0; i < 20; ++i) g_simTime += 0.05, library::tick(g_simTime);
-        };
-        CHECK(fileExists(live), "the live folder is there for the app");
-        bodyshape::simSet(true, 1);  // Lucia
-        put("{\"seq\":1,\"op\":\"set\",\"who\":\"lucia\",\"shape\":{\"body\":{\"hip_width\":40,\"butt_size\":25},\"size\":104,\"face\":{\"jaw_w\":-30}}}");
-        std::string res = fileText(live + "result.json");
-        CHECK(res.find("\"seq\":1") != std::string::npos && res.find("\"ok\":true") != std::string::npos, "a shape from the app is set on her (%s)", res.c_str());
-        put("{\"seq\":2,\"op\":\"get\",\"who\":\"\"}");
-        res = fileText(live + "result.json");
-        CHECK(res.find("\"seq\":2") != std::string::npos && res.find("\"hip_width\":40") != std::string::npos && res.find("\"jaw_w\":-30") != std::string::npos &&
-                  res.find("\"who\":\"lucia\"") != std::string::npos,
-              "and read back: what's on now goes to the app");
-        put("{\"seq\":2,\"op\":\"set\",\"who\":\"lucia\",\"shape\":{\"size\":200}}");
-        CHECK(fileText(live + "result.json").find("\"seq\":2") != std::string::npos, "the same number again does nothing");
-        put("{\"seq\":3,\"op\":\"set\",\"who\":\"mandy\",\"shape\":{}}");
-        CHECK(fileText(live + "result.json").find("jason or lucia") != std::string::npos, "only Jason or Lucia");
-        bodyshape::simSet(false, 1);
-        put("{\"seq\":4,\"op\":\"set\",\"who\":\"\",\"shape\":{\"size\":110}}");
-        res = fileText(live + "result.json");
-        CHECK(res.find("\"ok\":false") != std::string::npos && res.find("not playing") != std::string::npos, "no story character: it says why (%s)", res.c_str());
-    }
 
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

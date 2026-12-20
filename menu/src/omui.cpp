@@ -846,13 +846,13 @@ void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent
     circle(x + w * frac, cy, 7.f * s, withAlpha(0xFFFFFFFF, alpha));
 }
 enum Icon { I_NONE, I_HANGER, I_PERSON, I_SPARKLE, I_SHIRT, I_SLIDERS, I_RESTORE, I_GEAR, I_PAD, I_PALETTE, I_INFO,
-            I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME };
+            I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME, I_SWAP };
 Icon iconOfPage(const std::string& image) {
     static const std::pair<const char*, Icon> kMap[] = {
         {"home", I_HOME}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
         {"body_shape", I_SLIDERS}, {"restore_failsafe", I_RESTORE}, {"settings", I_GEAR}, {"settings_controls", I_PAD},
         {"settings_appearance", I_PALETTE}, {"settings_about", I_INFO}, {"settings_pictures", I_PICTURE},
-        {"face_swap", I_FACE}, {"body_swap", I_PERSON}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT},
+        {"face_body", I_PERSON}, {"face_swap", I_FACE}, {"body_swap", I_SWAP}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT},
         {"wardrobe_live_clothing", I_SHIRT}, {"wardrobe_body", I_FACE}, {"wardrobe_live_body", I_FACE},
         {"wardrobe_wearing", I_HANGER}, {"wardrobe_live_wearing", I_HANGER}, {"wardrobe_live_looks", I_SPARKLE},
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
@@ -965,6 +965,12 @@ void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
     case I_GRID:
         for (int i = 0; i < 4; ++i)
             rrect(cx + (i % 2 ? 0.06f : -0.42f) * S, cy + (i / 2 ? 0.06f : -0.42f) * S, 0.36f * S, 0.36f * S, 0.08f * S, c);
+        break;
+    case I_SWAP:  // two arrows, one each way
+        lineP(cx - 0.42f * S, cy - 0.16f * S, cx + 0.38f * S, cy - 0.16f * S, t, c);
+        lineP(cx + 0.2f * S, cy - 0.32f * S, cx + 0.4f * S, cy - 0.16f * S, t, c);
+        lineP(cx + 0.42f * S, cy + 0.16f * S, cx - 0.38f * S, cy + 0.16f * S, t, c);
+        lineP(cx - 0.2f * S, cy + 0.32f * S, cx - 0.4f * S, cy + 0.16f * S, t, c);
         break;
     case I_HOME:
         polyP(P({0.f, -0.46f, 0.48f, -0.04f, 0.34f, -0.04f, 0.34f, 0.42f, -0.34f, 0.42f, -0.34f, -0.04f, -0.48f, -0.04f}), c);

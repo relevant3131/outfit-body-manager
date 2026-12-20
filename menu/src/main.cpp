@@ -13,7 +13,6 @@
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
 #include "obm_engine.h"
-#include "clothpics.h"
 #include "faces.h"
 #include "library.h"
 #include "omui.h"
@@ -68,7 +67,6 @@ int buildSettings() {
     const int controls = ui::create("Controls", "settings_controls");
     const int look = ui::create("Appearance", "settings_appearance");
     const int about = ui::create("About", "settings_about");
-    const int pics = ui::create("Clothing Pictures", "settings_pictures");
     const int page = ui::create("Settings", "settings");
     ui::get(controls).rebuild = [](ui::Menu& m) {
         pullSettings();
@@ -95,17 +93,6 @@ int buildSettings() {
         m.action("Reset Settings", "The menu's colour, side, size, keys and pad combo back to how they came.",
                  [] { omui::confirm("Put every setting back to how it came?", "Reset", onResetYes, nullptr); });
     };
-    ui::get(pics).rebuild = [](ui::Menu& m) {
-        m.toggle("Clothing Pictures", clothpics::enabled(), "A picture of the highlighted piece beside the menu in the Wardrobe "
-                 "lists. The game has none, so each is made on your PC the first time you rest on a piece with Preview "
-                 "While Browsing on, then shows at once every time after.", [] { clothpics::saveSettings(); });
-        m.toggle("Black Background", clothpics::black(), "On: just your character in the piece, cut out on black (the "
-                 "picture on screen holds still for a split second while it's taken). Off: what's behind them stays in it, "
-                 "and nothing on screen changes.", [] { clothpics::saveSettings(); });
-        m.action("Delete All Pictures", "Deletes every picture made so far. They're made again as you browse.",
-                 [] { clothpics::clearAll(); util::toast("Clothing pictures deleted"); ui::refresh(); })
-            .val([] { return util::fmt("%d", clothpics::count()); });
-    };
     ui::get(about).rebuild = [](ui::Menu& m) {
         m.info("Version", "Outfit & Body Manager.", [] { return std::string(OM_VERSION); });
         m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads OutfitBodyManager.asi).",
@@ -118,11 +105,6 @@ int buildSettings() {
     ui::get(page).rebuild = [=](ui::Menu& m) {
         m.toggle("Keep My Swaps on Load", faces::keepOnLoad(), "On: the face and body you swapped come back on Jason and Lucia "
                  "every time the game loads, until you change them. Off: they load as themselves.", [] { faces::saveSettings(); });
-        m.toggle("Live Edits From the App", library::liveEdits(), "On: the desktop app's Character Editor changes your body "
-                 "and face here as you move its sliders (Jason or Lucia, whoever it's set to). Off: the app can still save "
-                 "body types for My Body Types.", [] { library::saveLiveSetting(); });
-        m.link("Clothing Pictures", pics, "A picture of each piece beside the Wardrobe lists, made on your PC as you browse.")
-            .val([] { return std::string(*clothpics::enabled() ? "On" : "Off"); });
         m.link("Controls", controls, "The pad combo and the keyboard key that open the menu.")
             .val([] { return omui::openKeysText(); });
         m.link("Appearance", look, "Accent colour, side, size, blur and warnings.");
@@ -164,20 +146,34 @@ void buildMenus() {
         };
     }
     const int shapeM = findPage("body_shape");
-    if (shapeM >= 0) {  // 1.1.0: Face Swap and Body Swap at the top of Body Shape (everything about the body in one place)
-        auto own = ui::get(shapeM).rebuild;
-        ui::get(shapeM).rebuild = [own](ui::Menu& m) {
+    // 1.2.0: everything about the person in one place, Face & Body: whose face and body, the whole person near you,
+    // the sliders, Undo and the way back. Body Shape is only the sliders now.
+    const int faceBody = ui::create("Face & Body", "face_body");
+    ui::get(faceBody).remember = false;
+    ui::get(faceBody).rebuild = [shapeM](ui::Menu& m) {
+        m.link("Face Swap", faces::facePage(), "Someone else's face on Jason or Lucia: anyone in the game, or the person near you. "
+               "Body, hair and clothes stay.")
+            .val([] { const std::string v = faces::faceSummary(); return v.empty() ? std::string("Your own") : v; });
+        m.link("Body Swap", faces::bodyPage(), "Someone else's body on Jason or Lucia: anyone in the game, or the person near you. "
+               "Face, hair and clothes stay.")
+            .val([] { const std::string v = faces::bodySummary(); return v.empty() ? std::string("Your own") : v; });
+        faces::cloneRow(m);
+        if (shapeM >= 0)
+            m.link("Body Shape", shapeM, "Every slider: fat and muscle per body part, chest, hips, size, face shape, clothes fit and "
+                   "bounce. Save it in My Body Types.")
+                .exp();
+        faces::undoRow(m);
+        faces::resetRow(m);
+    };
+    const int failsafeM = failsafe::buildMenu();  // made once (the wardrobe made it): its id
+    {  // 1.2.0: Restore Character starts with the one press that always gets you back: Reset to Original Lucia / Jason
+        auto own = ui::get(failsafeM).rebuild;
+        ui::get(failsafeM).rebuild = [own](ui::Menu& m) {
             if (own) own(m);
-            m.link("Face Swap", faces::facePage(), "Someone else's face on Jason or Lucia: anyone in the game, or the person "
-                   "nearest you. Body, hair and clothes stay.")
-                .val([] { return faces::faceSummary(); });
-            m.link("Body Swap", faces::bodyPage(), "Someone else's body on Jason or Lucia: anyone in the game, or the person "
-                   "nearest you. Face, hair and clothes stay.")
-                .val([] { return faces::bodySummary(); });
-            std::rotate(m.items.begin(), m.items.end() - 2, m.items.end());
+            faces::resetRow(m);
+            std::rotate(m.items.begin(), m.items.end() - 1, m.items.end());
         };
     }
-    const int failsafeM = failsafe::buildMenu();  // made once (the wardrobe made it): its id
     const int settingsM = buildSettings();
     ui::get(home).rebuild = [=](ui::Menu& m) {
         m.link("My Outfits", library::outfitsPage(), "Your named outfits: save what you're wearing, put any of them on, "
@@ -191,12 +187,11 @@ void buildMenus() {
             .val([] { return util::fmt("%d", library::countBoth()); });
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
-        if (shapeM >= 0)
-            m.link("Body Shape", shapeM, "Someone else's face or body (Face Swap, Body Swap), and every slider: fat and muscle "
-                   "per body part, chest, hips, size, face shape, clothes fit and bounce. Save it in My Body Types.")
-                .exp();
-        m.link("Restore Character", failsafeM, "Jason or Lucia back to the restore point taken this session: head, body "
-               "and every piece. For when they lose their head or body (a save made in another look).");
+        m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "
+               "and back to your own.")
+            .val([] { const std::string p = faces::personNow(); return p; });
+        m.link("Restore Character", failsafeM, "When something went wrong: Reset to the original Jason or Lucia, or back to the "
+               "restore point taken this session (head, body and every piece).");
         m.link("Settings", settingsM, "Open key and pad combo, the menu's colour, side and size.");
     };
     omui::setHome(home);
@@ -212,7 +207,6 @@ void uiMain() {
     library::init();
     faces::init();
     buildMenus();
-    clothpics::init();
     WAIT(3000);  // every plugin is loaded by now
     util::log("v%s ready (game %u, ViceHook %06X): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
               omui::openKeysText().c_str());
@@ -252,7 +246,6 @@ void uiMain() {
         const float dt = float(std::min(0.1, std::max(0.0, now - last)));
         last = now;
         pads::tick();          // the pad readers; keeping the menu's buttons from the game
-        clothpics::tick(now);  // 1.2.0: a clothing picture being made (before the menu is drawn: its card stays off meanwhile)
         omui::tick(now, dt);   // input, the menu, notifications
         library::tick(now);
         faces::tick(now);          // a face or skin you picked put back when the game builds the character again

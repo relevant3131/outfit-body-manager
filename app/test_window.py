@@ -155,49 +155,6 @@ def main():
     assert app.empty_lib.winfo_ismapped(), "no empty state"
     shot(app, shots, "empty")
 
-    # 1.2.0: the Character Editor: a slider goes to the game, the game's answer shows, Load from game fills the sliders
-    app.show_view("editor")
-    pump(app, 0.6)
-    live = game / "mods" / "OutfitBodyManager" / "live"
-    s = app.editor.sliders[("body", "butt_size")]
-    s.set(40, notify=True, final=True)
-    assert pump(app, 2.0, until=lambda: (live / "edit.json").is_file()), "nothing sent to the game"
-    sent = json.loads((live / "edit.json").read_text())
-    assert sent["op"] == "set" and sent["who"] == "lucia" and sent["shape"]["body"] == {"butt_size": 40}, sent
-    (live / "result.json").write_text(json.dumps({"seq": sent["seq"], "ok": True, "who": "lucia"}))
-    assert pump(app, 2.0, until=lambda: "Live" in app.editor.status.cget("text")), app.editor.status.cget("text")
-    shot(app, shots, "editor")
-    app.editor.load_from_game()
-    pump(app, 0.3)
-    ask = json.loads((live / "edit.json").read_text())
-    assert ask["op"] == "get", ask
-    (live / "result.json").write_text(json.dumps({"seq": ask["seq"], "ok": True, "who": "jason",
-                                                  "shape": {"body": {"biceps": 60}, "face": {"jaw_w": 20}, "size": 110}}))
-    assert pump(app, 2.0, until=lambda: app.editor.who == "jason"), "Load from game didn't fill the editor"
-    assert app.editor.sliders[("body", "biceps")].value == 60 and app.editor.shape["size"] == 110
-    app.editor.set_tab("face")
-    pump(app, 0.4)
-    assert app.editor.sliders[("face", "jaw_w")].value == 20
-    shot(app, shots, "editor-face")
-    app.show_view("library")
-    pump(app, 0.3)
-    # Edit body: a body type from the library into the editor
-    app.set_kind(BODIES)
-    pump(app, 0.3)
-    ath = next(i for i in app.items.values() if i.name == "Athletic")
-    app.tree.selection_set(ath.file)
-    pump(app, 0.3)
-    assert app.edit_btn.winfo_ismapped(), "no Edit body for a body type"
-    app.edit_body()
-    pump(app, 0.4)
-    assert app.view == "editor" and app.editor.sliders[("body", "hip_width")].value == -40, "Edit body didn't open it"
-    app.show_view("library")
-    app.set_kind(OUTFITS)
-    pump(app, 0.4)
-    app.tree.selection_set(next(iter(app.items)))
-    pump(app, 0.3)
-    assert not app.edit_btn.winfo_ismapped(), "Edit body on an outfit"
-
     q = outfit_manager.QuickStart(app)
     pump(app, 0.5)
     shot(app, shots, "quickstart")

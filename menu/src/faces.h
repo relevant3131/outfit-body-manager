@@ -3,6 +3,7 @@
 #include <string>
 
 namespace json { struct Value; }
+namespace ui { struct Menu; }
 
 namespace faces {
 void init();                 // once: what was set last time (faces.ini)
@@ -27,5 +28,8 @@ std::string nameOfId(const std::string& id);  // "cs_valentina" -> "Valentina"
 bool swappedNow();           // the character you play has a swapped face or body
 std::string cleanOutfit(const std::string& list);  // a saved outfit without the person in it (a swap's look, face and body pieces)
 bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair = false);  // its clothes (and with withHair its hair) over the swap, no fresh build (false: no 1:1 list)
-bool listHasHair(const std::string& list);  // an outfit's 1:1 list names the hair it was saved with
+bool listHasHair(const std::string& list);
+void cloneRow(ui::Menu& m);   // 1.2.0, Face & Body: Clone Someone Near You
+void undoRow(ui::Menu& m);    // Undo Last Change (a swap or a clone)
+void resetRow(ui::Menu& m);   // Reset to Original Jason / Lucia (Face & Body, Restore Character)  // an outfit's 1:1 list names the hair it was saved with
 }  // namespace faces

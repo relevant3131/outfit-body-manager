@@ -518,7 +518,6 @@ void init() {
         rescan(k, true);
     }
     moveSlots();
-    loadLiveSetting();
     util::log("library: %zu outfits, %zu body types and %zu outfit + body sets in %s", g_lib[OUTFITS].size(), g_lib[BODIES].size(),
               g_lib[BOTH].size(), util::toUtf8(base).c_str());
 }
@@ -544,77 +543,7 @@ void buildPages() {
 
 // Every frame: while one of our pages is open, the folder is looked at once a second (the app may have imported or
 // renamed something), and the page follows.
-namespace {
-// ---- 1.2.0: live edits from the desktop app's Character Editor ---------------------------------------------------------
-// The app writes OutfitBodyManager\live\edit.json (whole, then moved into place) with a number that goes up each time:
-// {"seq": 7, "op": "set", "who": "lucia", "shape": {...}} sets that body shape on the character now, as a body type
-// from My Body Types would; {"seq": 8, "op": "get", "who": ""} asks for the one on now. The answer goes in
-// live\result.json: {"seq": 7, "ok": true, "who": "lucia", "shape": {...}} or {"seq": 7, "ok": false, "why": "..."}.
-// Looked at twice a second while the switch in Settings is on (one small file read); nothing else happens until the app
-// writes.
-bool g_live = true;
-double g_liveAt = 0, g_liveToast = -100;
-double g_liveSeq = -1;
-std::string g_liveLast;
-void liveAnswer(double seq, bool ok, const std::string& who, const json::Value* shape, const std::string& why) {
-    json::Value r = json::Value::object();
-    r.set("seq", json::Value::number(seq));
-    r.set("ok", json::Value::boolean(ok));
-    if (!who.empty()) r.set("who", json::Value::string(who));
-    if (shape) r.set("shape", *shape);
-    if (!ok) r.set("why", json::Value::string(why));
-    r.set("menu", json::Value::string(OM_VERSION));
-    writeText(util::dataDir() + L"live\\result.json", json::write(r, false));
-}
-void liveTick(double now) {
-    if (!g_live || now - g_liveAt < 0.5) return;
-    g_liveAt = now;
-    std::string text;
-    if (!readText(util::dataDir() + L"live\\edit.json", &text) || text == g_liveLast) return;
-    g_liveLast = text;
-    json::Value v;
-    if (!json::parse(text, &v) || v.type != json::Value::Object) return;  // being written: read again next time
-    const double seq = v.n("seq", -1);
-    if (seq <= g_liveSeq) return;
-    if (g_liveSeq < 0 && v.n("sent", 0) > 0 && v.n("sent", 0) < double(time(nullptr)) - 120) {  // left from before this game
-        g_liveSeq = seq;
-        return;
-    }
-    g_liveSeq = seq;
-    const std::string op = v.s("op", "set"), who = v.s("who", "");
-    if (who != "" && who != "jason" && who != "lucia") return liveAnswer(seq, false, who, nullptr, "who must be jason or lucia");
-    std::string why;
-    if (op == "get") {
-        json::Value shape;
-        if (!bodyshape::serviceGet(who, &shape, &why)) return liveAnswer(seq, false, who, nullptr, why);
-        const json::Value* w = shape.get("who");
-        return liveAnswer(seq, true, w ? w->str : who, &shape, "");
-    }
-    const json::Value* shape = v.get("shape");
-    if (!shape || shape->type != json::Value::Object) return liveAnswer(seq, false, who, nullptr, "no shape in it");
-    if (!bodyshape::serviceSet(who, *shape, &why)) return liveAnswer(seq, false, who, nullptr, why);
-    liveAnswer(seq, true, who, nullptr, "");
-    if (now - g_liveToast > 20) {  // dragging a slider sends many: one notice, not one each
-        g_liveToast = now;
-        util::toast("Body shape from the app's Character Editor");
-    }
-}
-}  // namespace
-
-bool* liveEdits() { return &g_live; }
-void saveLiveSetting() {
-    util::Ini ini;
-    ini.set("live_edits", g_live ? "1" : "0");
-    ini.save(util::dataDir() + L"live.ini", "# Outfit & Body Manager: Live Edits From the App (the desktop app's Character Editor).\n");
-}
-void loadLiveSetting() {
-    util::Ini ini;
-    if (ini.load(util::dataDir() + L"live.ini")) g_live = ini.get("live_edits") != "0";
-    CreateDirectoryW((util::dataDir() + L"live\\").c_str(), nullptr);
-}
-
 void tick(double now) {
-    liveTick(now);
     if (now - g_scanAt < 1.0) return;
     g_scanAt = now;
     const int cur = ui::currentMenu();

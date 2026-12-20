@@ -8,28 +8,29 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   accent colour, a highlight that slides to the row you pick, value pills, switches that slide, a description panel
   with an info mark, and the controls drawn as keys or pad buttons (A, B or Cross, Circle). Notifications are cards
   with a tick, or a ! for a warning.
-- **Character Editor in the desktop app**: every body and face slider of the in-game Body Shape (size, chest, belly,
-  hips and butt, legs, arms, back and neck, head, jaw and chin, cheeks, eyes, ears, teeth and neck, clothes fit,
-  bounce), for Jason or Lucia, with a preview from the front and the side that follows the sliders. With **Live in
-  game** on, your character changes in the game as you move them (the menu's Settings > Live Edits From the App, on by
-  default). **Load from game** brings in what's on now; **Save as body type** keeps it in My Body Types; **Open a body
-  type** or **Edit body** on a saved one starts from it. Double-click a slider to put it back.
-- **The app has a side bar**: Library, Character Editor and Import a Code, with the Discord, Quick start and About
-  under them.
-- **Clothing pictures**: in the Wardrobe lists, a card beside the menu shows the highlighted piece on its own, cut out on
-  black, so you can see what it is before it loads on your character. The game has no pictures of its clothes, so each
-  one is made on your PC the first time you rest on a piece with Preview While Browsing on (a split second: the picture
-  on screen holds still while it's taken), saved in `mods\OutfitBodyManager\pictures`, and shown at once every time after.
-  One picture at a time, only while you browse; nothing runs otherwise. Settings > Clothing Pictures turns them off, keeps
-  what's behind your character instead of black (then nothing on screen changes at all), or deletes them.
+- **The menu is laid out the way you'd look for things**: a new **Face & Body** page holds everything about the person:
+  Face Swap, Body Swap, Clone Someone Near You, Body Shape, Undo Last Change and Reset to Original Lucia / Jason. Body
+  Shape is only its sliders now, and the clone isn't repeated on three pages any more. Restore Character starts with
+  Reset to Original.
+- **Reset to Original Lucia / Jason** really gets them back: their own face, body, skin and hair by the game's own
+  keys, and every piece of someone else's face or body taken off, in any place (a clone's eyes were left on, and Default
+  Lucia didn't clear them), every Body Shape slider at its start, and the swap forgotten, so it doesn't come back on
+  load.
+- **A face or body that only half goes on is put back at once**: the game refused a clone's face but took its eyes, so
+  they stood out of Lucia's own head, and nothing could undo it (it was never recorded as a step). Now you're put back
+  as you were and told the game wouldn't put it on.
+- **Undo after Clone Someone Near You puts everything back**: your face, body, hair and clothes (it only did the face and
+  body).
+- **"The game wouldn't put ... on"** now says why: the piece is made for a body, and someone else's body can't take it;
+  Restore Character > Reset to Original puts your own back. It used to say the person might be too far away.
+- **The app has a side bar** with the library, the Discord, Quick start and About.
 
 - **Nearest Person takes the person in front of you, exactly as they are**: the one you look at (within about 15 m),
   not just the nearest one, who could be behind you. Their own face and body are read off them, keyed by the game for
   their body when the game keeps no key; before, the swap could take a fresh ped of their model instead, which gave a
   random face or build. When their own face or body can't be read, it now says so and changes nothing.
-- **Clone Nearest Person** (Face Swap, Body Swap, and Copy Someone's Outfit): the person in front of you, all of them,
-  on you: face, body, skin tone, body shape, hair and its colour, and their clothes. Something to work from: Undo puts
-  your face and body back, Put My Outfit Back your clothes.
+- **Clone Someone Near You** (Face & Body): the person in front of you, all of them, on you: face, body, skin tone, body
+  shape, hair and its colour, and their clothes. Something to work from: Undo puts all of it back.
 - **Preview While Browsing** (Wardrobe): rest on a piece in a list for a moment and it goes on the character, and the
   camera turns to show it from the front, framed on where it's worn (the head for hats and glasses, the feet for shoes),
   as a clothing store does. Move on and it comes off, leave the list and what they wore is back and the camera with it;
