@@ -296,6 +296,7 @@ void putOn(int k, const Entry& e) {
     // still says whose: "Valentina Look 1", "Valentina Body 1" (a save made before Face Swap has no swap keys either, but
     // the menu never named those after anyone).
     if (k != OUTFITS && !shape.get("face_of") && !shape.get("body_of") && !shape.get("style")) faces::partsFromName(e.name, &shape);
+    if (k == BOTH && faces::listHasHair(e.data)) shape.set("hair_of", json::Value::string(""));  // its own hair, as saved, goes on with the clothes
     const bool saveSwapped = k == OUTFITS ? !e.faceOf.empty() || !e.bodyOf.empty() : !shape.s("face_of").empty() || !shape.s("body_of").empty();
     const bool over = saveSwapped || faces::swappedNow();
     const std::string list = over ? faces::cleanOutfit(e.data) : e.data;
@@ -303,7 +304,7 @@ void putOn(int k, const Entry& e) {
         if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);
     }
-    if (over && faces::wearOutfitOver(list, e.name)) return;
+    if (over && faces::wearOutfitOver(list, e.name, k == BOTH)) return;
     if (!wardrobe::serviceWear(e.who, list, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
     faces::keepAfterOutfit();  // the face and body you swapped stay on over it (the wardrobe says "Changing into ..." itself)
 }

@@ -2,6 +2,13 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.1.2 - not released yet (test build)
+
+- **The hair and its colour come with the face and body**: an outfit + body puts on the hair it was saved with, and its
+  hair colour, along with the face and body (before, the clothes went on over the swap and your hair stayed). A code
+  from the 1.0.0 app, which holds no hair, brings the hair of the person whose face it is. The skin tone comes with the
+  face as before (Face Swap > Apply Their Skin Tone).
+
 ## 1.1.1 - 2026-12-19
 
 - **Share codes carry the whole look**: a body type or outfit + body code now holds the swapped face and body

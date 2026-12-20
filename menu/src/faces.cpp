@@ -689,6 +689,30 @@ int applyStyle(int w, const std::vector<Worn>& style) {
     return int(want.size()) - failed;
 }
 
+// 1.1.1: worker: a person's own hair, its colour and strands, by key (read off a hidden ped of their model), for a code
+// that names whose face it is but holds no hair (made by the 1.0.0 app). Empty: the game has no key for their hair.
+std::vector<Worn> personHair(uint64_t model) {
+    std::vector<Worn> v, out;
+    const std::function<void(const Ped&)> keys = [&out](const Ped& h) {
+        std::vector<Worn> on;
+        if (!metaped::worn(h, &on, nullptr)) return;
+        for (Worn x : on) {
+            if (!x.item || !hairish(x.cat) || hasItem(out, x.item)) continue;
+            if (!keyed(x)) {
+                metaped::PieceKey pk;
+                if (metaped::buildPart(x.cat) || !metaped::pieceKey(h, x.item, &pk, nullptr)) continue;
+                x.key = pk, x.keyAt = 0;
+            }
+            out.push_back(x);
+        }
+    };
+    if (!wearlook::piecesOfModel(model, 0, &v, keys)) wearlook::piecesOfModel(model, -1, &v, keys);
+    for (const Worn& x : v)
+        if (x.item && hairish(x.cat) && keyed(x) && !hasItem(out, x.item)) out.push_back(x);
+    util::log("faces: %s's own hair: %zu pieces by key", modelText(model).c_str(), out.size());
+    return out;
+}
+
 // ---- What the rows do -------------------------------------------------------------------------------------------------
 // UI fiber: Jason or Lucia in their own body, and not in a character's look of someone else's doing. -1: said why.
 int leadNow(bool waitTurn = false) {
@@ -1224,6 +1248,11 @@ bool partsFromName(const std::string& name, json::Value* shape) {
     // "didn't fit this body", and Vicki's whole body on a save that had only her face.
     shape->set("face_of", json::Value::string(best->name));
     shape->set("body_of", json::Value::string(""));
+    // The hair and its colour come with the face, as in the save (Nate, Dec 20: "the hair and the hair color and the
+    // skintone should change with bodys just like the face"): that person's own, as nothing else says which. The skin tone
+    // comes with the face already (Apply Their Skin Tone). An outfit + body whose clothes list holds the hair it was saved
+    // with puts that hair on instead (library.cpp).
+    if (!shape->get("style")) shape->set("hair_of", json::Value::string(best->name));
     return true;
 }
 void toShape(json::Value* shape) {
@@ -1275,6 +1304,7 @@ void fromShape(const json::Value& shape) {
         Worn x;
         if (v.type == json::Value::String && styleFrom(v.str, &x) && style.size() < 64) style.push_back(x);
     }
+    const uint64_t hairOfModel = style.empty() && !shape.s("hair_of").empty() ? modelFromText(shape.s("hair_of")) : 0;
     const int w = game::lead();
     util::log("faces: a body type goes on: lead %d, face_of %s, body_of %s, face_part %s, body_part %s, %d style pieces", w,
               f ? ("\"" + f->str + "\"").c_str() : "none", b ? ("\"" + b->str + "\"").c_str() : "none", shape.get("face_part") ? "yes" : "no",
@@ -1315,7 +1345,8 @@ void fromShape(const json::Value& shape) {
     // "Valentina's face" while the character shows their own (the game rebuilt them, or putting it back was paused), and
     // 1.1.0 then did nothing at all: only the clothes of an outfit + body went on.
     run("Changing the face and body", util::fmt("Putting on the face and body for %s", whoName(w)), [asked0 = asked[0], asked1 = asked[1], m0 = models[0], m1 = models[1],
-                                                                                                       r0 = ready[0], r1 = ready[1], p0 = parts[0], p1 = parts[1], style](int w) {
+                                                                                                       r0 = ready[0], r1 = ready[1], p0 = parts[0], p1 = parts[1], style,
+                                                                                                       hairOfModel](int w) {
         State s = g_lead[w].now;
         const bool asked[2] = {asked0, asked1}, ready[2] = {r0, r1};
         const uint64_t models[2] = {m0, m1};
@@ -1358,6 +1389,11 @@ void fromShape(const json::Value& shape) {
         util::log("faces: face and body %s", ok ? "on" : "didn't go on (see the notice)");
         if (ok) util::toast("Face and body from the body type are on%s.", L.now.part[BODY].matched ? " (the body matched on yours)" : "");
         if (!style.empty()) applyStyle(w, style);
+        else if (hairOfModel) {  // 1.1.1: no hair in the save: the hair of the person whose face it is
+            const std::vector<Worn> hair = personHair(hairOfModel);
+            if (hair.empty()) util::log("faces: no hair by key for %s: the hair stays as it is", modelText(hairOfModel).c_str());
+            else applyStyle(w, hair);
+        }
     }, true);
 }
 
@@ -1485,10 +1521,20 @@ std::string cleanOutfit(const std::string& list) {
     }
     return out;
 }
+// 1.1.1: an outfit's list names the hair it was saved with (its 1:1 list).
+bool listHasHair(const std::string& list) {
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.size() < 2 || t[0] != '=') continue;
+        const std::vector<std::string> f = util::split(t.substr(1), ':');
+        if (f.size() >= 2 && hairish(uint32_t(strtoul(f[1].c_str(), nullptr, 16)))) return true;
+    }
+    return false;
+}
 // The clothes of a saved outfit (its 1:1 list) on the character you play as they are now: swapped face and body, their
 // look and all stay; only clothing and accessories change. No fresh build of the character, so nothing of the swap is
 // undone. false: the outfit has no 1:1 list (saved before 0.11.0), so it goes on the usual way.
-bool wearOutfitOver(const std::string& list, const std::string& name) {
+bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair) {
     std::vector<Worn> pieces;
     for (const std::string& raw : util::split(list, ',')) {
         const std::string t = util::trim(raw);
@@ -1504,20 +1550,30 @@ bool wearOutfitOver(const std::string& list, const std::string& name) {
             x.key.gender = atoi(f[4].c_str());
             x.keyAt = x.key.lo ? 0 : -1;
         }
-        if (x.item && metaped::listable(x.cat) && !metaped::hair(x.cat)) pieces.push_back(x);
+        if (!x.item) continue;
+        if (metaped::listable(x.cat) && !metaped::hair(x.cat)) pieces.push_back(x);
+        else if (withHair && hairish(x.cat)) pieces.push_back(x);  // 1.1.1: an outfit + body's hair and its colour, as saved
     }
     if (pieces.empty()) return false;
     const int w0 = game::lead();
     if (w0 < 0) return false;
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
-    if (!jobs::post("Putting on an outfit", [pieces, name] {
+    if (!jobs::post("Putting on an outfit", [pieces, name, withHair] {
             const int w = game::lead();
             const Ped me = game::me();
             if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
                 const int left = wardrobe::copyOnto(me, pieces, name);
                 Lead& L = g_lead[w];
+                if (withHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
+                    std::vector<Worn> on;
+                    metaped::worn(me, &on, nullptr);
+                    learnHair(L, on);
+                    L.hairWant = hairOf(L, on);
+                    L.hairUntil = util::now() + 20.0;
+                    L.hairFixes = 0;
+                }
                 if ((L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me)) metaped::worn(me, &L.mine, nullptr);
                 if (left == 0) util::toast("%s: %s", whoName(w), name.c_str());
                 else if (left > 0) util::toast("%s: %s, except %d piece%s that didn't fit this body", whoName(w), name.c_str(), left, left == 1 ? "" : "s");

@@ -26,5 +26,6 @@ std::string personNow();     // who they look like now ("Valentina": the body's 
 std::string nameOfId(const std::string& id);  // "cs_valentina" -> "Valentina"
 bool swappedNow();           // the character you play has a swapped face or body
 std::string cleanOutfit(const std::string& list);  // a saved outfit without the person in it (a swap's look, face and body pieces)
-bool wearOutfitOver(const std::string& list, const std::string& name);  // its clothes over the swap, no fresh build (false: no 1:1 list)
+bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair = false);  // its clothes (and with withHair its hair) over the swap, no fresh build (false: no 1:1 list)
+bool listHasHair(const std::string& list);  // an outfit's 1:1 list names the hair it was saved with
 }  // namespace faces
