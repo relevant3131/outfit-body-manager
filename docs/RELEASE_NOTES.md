@@ -1,7 +1,16 @@
-**Download `OutfitBodyManager-<version>-Setup.exe`**, close the game, run it, and let "Install into my game now"
-finish: if you don't have [ViceHook](https://github.com/0x000NULL/vicehook) yet, it offers to download and install it
-for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
+**Download `OutfitBodyManager-<version>-Setup.exe`**, close the game and run it. Its first page asks for the mods folder
+your runner loads mods from: everything goes in there. If you don't have [ViceHook](https://github.com/0x000NULL/vicehook)
+yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
+
+New in 1.1.3:
+
+- **The install asks for your mods folder first**, before anything is installed, and checks it. The menu, its folder
+  and ViceHook all go there and nowhere else. Earlier installers could put the menu in a folder your runner doesn't load
+  mods from, so it never showed up in game. That was a bug, and it's fixed: update or reinstall, pick your mods folder,
+  and your saves come along.
+- **Default Lucia and Default Jason are Lucia and Jason again**: their own face, body, skin and hair from the game, with
+  any look from someone else taken off (some players got Mandy or Valentina).
 
 New in 1.1.2:
 

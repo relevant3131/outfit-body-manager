@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.1.3 - not released yet (test build)
+## 1.1.3 - 2026-12-20
 
 - **The install asks for your mods folder first**: Setup's first page, before anything is installed, asks for the mods
   folder your runner loads mods from, and checks it (ViceHook.dll or your other mods in it, or the runner's own mods
