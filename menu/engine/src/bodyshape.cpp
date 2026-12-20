@@ -1502,25 +1502,31 @@ uint64_t pedObject() { return metaped::pedObject(game::me()); }
 // Which story character a ped is. VI_GET_PERSCHAR_CHARACTER_HASH answers 0 for the live ped in most of the game (it
 // wants the persistent record), so, as game.cpp does, Jason's and Lucia's records are also asked which ped is theirs.
 int whoOf(const Ped& p) {
+    // Outfit & Body Manager (1.1.0): the ped's own model has the last word (game::leadOfModel), so one lead's sliders
+    // never go on the other when the game hands both the same ped (after a load).
+    const int byModel = game::leadOfModel(game::modelOf(p));
     const uint32_t ch = uint32_t(PERSCHAR::VI_GET_PERSCHAR_CHARACTER_HASH(p));
-    if (ch == kJasonHash) return JASON;
-    if (ch == kLuciaHash) return LUCIA;
-    for (int w : {JASON, LUCIA}) {
-        const Entity pc = PERSCHAR::_CREATE_PERSISTENT_CHARACTER(w == JASON ? kJasonHash : kLuciaHash);
-        if (pc.valid() && PERSCHAR::_GET_PERSCHAR_PED_INDEX(pc) == p) return w;
+    int w = ch == kJasonHash ? JASON : ch == kLuciaHash ? LUCIA : -1;
+    if (w < 0) {
+        const int l = game::leadOfPed(p);
+        w = l == 1 ? JASON : l == 0 ? LUCIA : -1;
     }
-    return -1;
+    const int modelWho = byModel == 1 ? JASON : byModel == 0 ? LUCIA : -1;
+    if (modelWho >= 0 && w >= 0 && modelWho != w) return modelWho;
+    return w >= 0 ? w : modelWho;
 }
 // The answer is kept for the same ped (a switch between Jason and Lucia is another ped) and asked again every 2 s.
 Ped g_whoPed;
 int g_whoCached = -1;
-uint64_t g_whoAt = 0;
+uint64_t g_whoAt = 0, g_whoModel = 0;
 int playedWho() {
     if (game::transformed()) return -1;
     const Ped me = game::me();
     if (!game::exists(me)) return -1;
     const uint64_t t = GetTickCount64();
-    if (me == g_whoPed && t - g_whoAt < 2000) return g_whoCached;
+    const uint64_t model = game::modelOf(me);  // 1.1.0: one ped can be Jason, then Lucia: asked again when its model changes
+    if (me == g_whoPed && model == g_whoModel && t - g_whoAt < 2000) return g_whoCached;
+    g_whoModel = model;
     const int who = whoOf(me);
     if (who != g_whoCached || me != g_whoPed)
         util::log("bodyshape: the ped played is %s", who == JASON ? "Jason" : who == LUCIA ? "Lucia" : "not Jason or Lucia");
@@ -2146,13 +2152,14 @@ bool readPedBody(const Ped& p, PedBody* out) {
 #endif
     return !out->controls.empty() || out->size > 0;
 }
-int matchBody(const PedBody& d) {
+int matchBody(const PedBody& d, const std::string& whoName_) {
     load();
-    const int who = serviceWho("");
+    const int who = serviceWho(whoName_);
+    const bool played = who == serviceWho("");  // its own values are only read off the character on screen
     if (who < 0) return -1;
     Shape& sh = g_s[who];
 #if defined(_WIN32) && defined(_MSC_VER)
-    if (check() && !g_coreFault.load()) {
+    if (played && check() && !g_coreFault.load()) {
         if (const uintptr_t ped = uintptr_t(pedObject())) {
             // the character's own values, if not known yet and nothing of ours is written on them
             if ((ped != g_ped || g_written.empty()) && !anyBody(sh))
@@ -2189,9 +2196,9 @@ int matchBody(const PedBody& d) {
     util::log("bodyshape: %s's body matched to another's (%zu controls read, %d values changed)", whoName(who), d.controls.size(), moved);
     return moved;
 }
-std::string bodyText() {
+std::string bodyText(const std::string& whoName_) {
     load();
-    const int who = serviceWho("");
+    const int who = serviceWho(whoName_);
     if (who < 0) return "";
     const Shape& s = g_s[who];
     std::string out = util::fmt("size=%g", double(s.size));
@@ -2199,9 +2206,9 @@ std::string bodyText() {
         if (s.body[i] != 0) out += util::fmt(";%s=%g", kControls[i].key, double(s.body[i]));
     return out;
 }
-void setBodyText(const std::string& text) {
+void setBodyText(const std::string& text, const std::string& whoName_) {
     load();
-    const int who = serviceWho("");
+    const int who = serviceWho(whoName_);
     if (who < 0 || text.empty()) return;
     Shape& s = g_s[who];
     for (float& v : s.body) v = 0.f;

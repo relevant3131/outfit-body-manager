@@ -167,6 +167,7 @@ bool g_keepPending = false;  // a swap goes back on over an outfit that just wen
 bool g_keepOnLoad = true;
 bool g_faceSkin = true;    // Face Swap > Apply Their Skin Tone: a swapped face brings its skin tone (else yours stays)  // Settings: the last face and body swaps come back after the game loads
 Ped g_lastPed;
+int g_lastLead = -2;
 double g_fastUntil = 0;
 double g_nextLook = 0, g_winStart = 0;
 int g_winCount = 0;
@@ -178,6 +179,7 @@ double g_prefSince = 0, g_prefNext = 0;
 int g_mode = FACE;       // what the people pages pick
 std::string g_cat, g_search;
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
+const char* whoKey(int w) { return w == 1 ? "jason" : "lucia"; }  // Body Shape's name for lead w
 const char* thing(int k) { return k == FACE ? "face" : "body"; }
 
 // ---- Names -------------------------------------------------------------------------------------------------------------
@@ -586,8 +588,8 @@ bool compose(int w, const State& s) {
     // a swapped body's shape (chest, hips, belly...): their body controls as Body Shape's values; your own sliders back
     // with your own body
     const Part& wasBody = L.now.part[BODY];
-    if (body.on() && !body.shape.empty()) bodyshape::matchBody(bodyFrom(body.shape));
-    else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev);
+    if (body.on() && !body.shape.empty()) bodyshape::matchBody(bodyFrom(body.shape), whoKey(w));
+    else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev, whoKey(w));
     // your hair as it was (colour and all), now and for a while after (the game can build it again in a moment)
     fixHair(me, hairWant, "after the swap");
     L.hairWant = hairWant;
@@ -734,7 +736,7 @@ void resolveMix(int w, State& s) {
     if (clash && !b.matched) b.matched = true, b.byLook = false, b.pieces = b.skin;
     else if (!clash && b.matched) b.matched = false, b.byLook = true, b.pieces.clear();
     // every body swap takes their shape by Body Shape's values: your sliders from before are kept for the way back
-    if (b.on() && !b.shape.empty()) b.prev = was.on() && !was.prev.empty() ? was.prev : bodyshape::bodyText();
+    if (b.on() && !b.shape.empty()) b.prev = was.on() && !was.prev.empty() ? was.prev : bodyshape::bodyText(whoKey(w));
     else b.prev.clear();
 }
 // Worker: lead w to `s`, with an Undo step. true: done.
@@ -1151,8 +1153,8 @@ void fromShape(const json::Value& shape) {
     for (int k = 0; k < 2; ++k) same = same && (!asked[k] || want.part[k].model == models[k]);
     Part& mb = g_lead[w].now.part[BODY];
     if (mb.on() && !mb.shape.empty()) {  // the body type's sliders just went on: they're the ones to come back to; their shape again
-        mb.prev = bodyshape::bodyText();
-        if (same) bodyshape::matchBody(bodyFrom(mb.shape));
+        mb.prev = bodyshape::bodyText(whoKey(w));
+        if (same) bodyshape::matchBody(bodyFrom(mb.shape), whoKey(w));
         save();
     }
     if (same) {
@@ -1183,8 +1185,10 @@ void tick(double now) {
     // Another ped played (the game loaded, a switch to the other lead, a reload): looked at every half second for a
     // while, so their swap is back on as quickly as the game allows.
     const Ped meNow = game::me();
-    if (!(meNow == g_lastPed)) {
+    const int leadNowIs = game::lead();
+    if (!(meNow == g_lastPed) || leadNowIs != g_lastLead) {  // the game can give both leads the same ped
         g_lastPed = meNow;
+        g_lastLead = leadNowIs;
         g_fastUntil = now + 30.0;
         g_nextLook = std::min(g_nextLook, now + 0.5);
         g_winCount = 0;
@@ -1220,7 +1224,7 @@ void tick(double now) {
             Lead& L = g_lead[w];
             const Ped me = game::me();
             if ((L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me)) wearlook::takeOff(nullptr, false);
-            if (L.now.part[BODY].on() && !L.now.part[BODY].prev.empty()) bodyshape::setBodyText(L.now.part[BODY].prev);
+            if (L.now.part[BODY].on() && !L.now.part[BODY].prev.empty()) bodyshape::setBodyText(L.now.part[BODY].prev, whoKey(w));
             L.now = State{};
             L.mine.clear();
             L.undo.clear();
@@ -1249,7 +1253,7 @@ void tick(double now) {
     const bool byLook = L.now.part[FACE].byLook || L.now.part[BODY].byLook;
     if (byLook) {  // the look keeps itself on (also after a load); taken off some other way (Restore Character...): themselves again
         if (!wearlook::lookOn(me) && !g_keepPending) {
-            if (L.now.part[BODY].on() && !L.now.part[BODY].prev.empty()) bodyshape::setBodyText(L.now.part[BODY].prev);
+            if (L.now.part[BODY].on() && !L.now.part[BODY].prev.empty()) bodyshape::setBodyText(L.now.part[BODY].prev, whoKey(w));
             for (int k = 0; k < 2; ++k) L.now.part[k] = Part{};
             L.mine.clear();
             save();
@@ -1303,7 +1307,7 @@ void backToDefault() {
         if (L.now.part[FACE].on() || L.now.part[BODY].on()) change(w, State{});
         json::Value none = json::Value::object();
         std::string why;
-        bodyshape::serviceSet("", none, &why);
+        bodyshape::serviceSet(whoKey(w), none, &why);
         util::toast("%s is back to their default body: own face, own body, every Body Shape slider at its start.", whoName(w));
     });
 }

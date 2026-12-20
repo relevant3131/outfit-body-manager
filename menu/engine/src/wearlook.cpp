@@ -269,10 +269,9 @@ void save() {
 }
 // 1 Jason, 0 Lucia, -1 neither (a model you became, an NPC you play as).
 int who(const Ped& p) {
-    if (!game::exists(p)) return -1;
-    for (uint32_t h : {kLucia, kJason})
-        if (PERSCHAR::_GET_PERSCHAR_PED_INDEX(PERSCHAR::VI_GET_PERSISTENT_CHARACTER(h)) == p) return h == kJason ? 1 : 0;
-    return -1;
+    // Outfit & Body Manager (1.1.0): the record and the ped's model (game::leadOfPed). Lucia was asked first here, so
+    // when the game gave Jason and Lucia one ped after a load, Lucia's look went onto Jason.
+    return game::leadOfPed(p);
 }
 std::string modelLabel(uint64_t model) { return models::prettyName(peds::nameOf(model)); }
 

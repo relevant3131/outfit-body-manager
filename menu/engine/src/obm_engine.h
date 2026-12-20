@@ -95,6 +95,7 @@ bool playingAsNpc();                          // you're playing as such an NPC (
 const char* npcSwitchBlocked();               // why you can't switch into an NPC now; nullptr when you can
 int lead();                                   // 1 you're Jason, 0 Lucia, -1 neither (a model, an NPC)
 bool switchLead(bool toJason, std::string* why = nullptr);  // the character swap: control into the other lead (worker fiber)
+int leadOfPed(const Ped& p);                  // 1.1.0: 1 Jason, 0 Lucia, -1 neither: the game's record and the ped's model agree
 int leadOfModel(uint64_t key);                // 1 Jason's own body, 0 Lucia's, -1 neither (0.13.1, #177: "Become Jason" is a swap)
 // The lead the engine swapped you away from by itself (0.12.0): Match Body puts a woman's look on Lucia and a man's on Jason,
 // so wearing one can swap you, and a save made then loads you as the other lead. Kept in state.ini across game runs, and
@@ -1236,7 +1237,7 @@ bool serviceSet(const std::string& who, const json::Value& shape, std::string* w
 // the sliders as text and back (for the way back).
 struct PedBody { std::map<uint32_t, float> controls; float size = 0.f; };
 bool readPedBody(const Ped& p, PedBody* out);
-int matchBody(const PedBody& donor);
-std::string bodyText();
-void setBodyText(const std::string& text);
+int matchBody(const PedBody& donor, const std::string& who = "");  // who: "jason", "lucia", "" the played one
+std::string bodyText(const std::string& who = "");
+void setBodyText(const std::string& text, const std::string& who = "");
 }  // namespace bodyshape

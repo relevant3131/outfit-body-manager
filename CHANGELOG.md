@@ -44,6 +44,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **A simpler menu**: the Wardrobe is clothes only (Clothing, Hair & Body, Copy Someone's Outfit, Wearing Now, Take
   Off Everything, Put Clothes Back, Character Looks, Restore Story Outfit); its switches (Stay Undressed, Body Layers,
   which items are listed) moved to More Options. Face Swap and Body Swap sit together in Body Shape.
+- **Jason and Lucia stay separate**: each one's face and body swaps, Body Shape sliders and looks only ever go on that
+  character. When the game hands both the same ped (after a load or a switch), the ped's own model now decides who it
+  is; before, Lucia's changes could load onto Jason.
 - **Your swaps come back after loading**: Jason's and Lucia's last face and body go back on as soon as the game
   loads (or you switch to them), and stay until you change them. Settings > Keep My Swaps on Load turns that off, so
   they load as themselves.

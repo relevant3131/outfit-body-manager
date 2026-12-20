@@ -661,13 +661,20 @@ constexpr uint32_t kLeadJason = 0x072B3FF4u, kLeadLucia = 0xD058819Fu;  // joaat
 Ped leadPed(uint32_t pers) { return PERSCHAR::_GET_PERSCHAR_PED_INDEX(PERSCHAR::VI_GET_PERSISTENT_CHARACTER(pers)); }
 }  // namespace
 
-int lead() {
-    const Ped m = me();
-    if (!exists(m)) return -1;
-    if (leadPed(kLeadJason) == m) return 1;
-    if (leadPed(kLeadLucia) == m) return 0;
-    return -1;
+// Outfit & Body Manager (vendored change, 1.1.0): which lead a ped is, by the game's record AND the ped's own model. The
+// game can hand Jason and Lucia the same ped (a load, a switch): both records then name it, and the first one asked won
+// (game::lead asked Jason first, wear-their-look Lucia first), so Lucia's changes went onto Jason after a load. The
+// model settles it: Jason's own body is Jason. 1 Jason, 0 Lucia, -1 neither (or the record and the model disagree).
+int leadOfPed(const Ped& p) {
+    if (!exists(p)) return -1;
+    const bool j = leadPed(kLeadJason) == p, l = leadPed(kLeadLucia) == p;
+    if (!j && !l) return -1;
+    const int byModel = leadOfModel(modelOf(p));
+    if (j && l) return byModel;          // both records name it: its body says who it is
+    const int byRecord = j ? 1 : 0;
+    return byModel < 0 || byModel == byRecord ? byRecord : -1;  // a look keeps the lead's own model; a clash: nobody yet
 }
+int lead() { return leadOfPed(me()); }
 
 bool switchLead(bool toJason, std::string* why) {
     const std::string name = toJason ? "Jason" : "Lucia";

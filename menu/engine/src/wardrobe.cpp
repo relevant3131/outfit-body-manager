@@ -285,6 +285,11 @@ int whoMale() {
     if (g_who == 2) return 0;
     // The story character whose ped you are (or were before a model change).
     const Ped base = game::basePed();
+    {  // Outfit & Body Manager (1.1.0): the record and the ped's model together, so Jason is never taken for Lucia when
+       // the game gives both the same ped (game::leadOfPed)
+        const int l = game::leadOfPed(base);
+        if (l >= 0) return l;
+    }
     for (uint32_t h : {kLucia, kJason}) {
         Ped sp = PERSCHAR::_GET_PERSCHAR_PED_INDEX(PERSCHAR::VI_GET_PERSISTENT_CHARACTER(h));
         if (game::exists(sp) && sp == base) return h == kJason ? 1 : 0;
