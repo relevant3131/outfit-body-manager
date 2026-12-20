@@ -245,7 +245,10 @@ void buildMenus() {
     for (int page : {library::outfitsPage(), library::bodiesPage(), library::bothPage(), wardrobeM, shapeM}) withRestoreRow(page);
     omui::setHome(home);
     omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere
-    failsafe::setHold([] { return faces::swappedNow(); });  // 1.2.0: no automatic repair over a swap (Undo is there)
+    // 1.2.0: no automatic repair over a swapped body (it was read as "no body" and the restore point went on over it); a
+    // face swap keeps their own body, so the repair still looks after them then, as in 1.1.x
+    failsafe::setHold([] { return faces::bodySwappedNow(); });
+    wardrobe::setLiveWhen([] { return faces::swappedNow(); });  // 1.2.0: Wardrobe picks over a swap, with no build
     failsafe::setOnRestore(faces::forgetSwaps);             // 1.2.0: a restore forgets the swap (it isn't put back over it)
 }
 

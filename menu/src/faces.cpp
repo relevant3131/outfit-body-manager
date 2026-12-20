@@ -158,6 +158,11 @@ struct Lead {
     bool dropOnLoad = false;           // Keep My Swaps on Load is off: back to themselves once they're played
     bool ownFromGame = false;          // 1.1.3: own[] read off a fresh ped of their own model (the game's), not what was on
     std::vector<Worn> oldOwn[2];       // 1.1.3: what an older version kept as their own (compared once, then dropped)
+    // 1.2.0: the swap's pieces that went on, the last time it was put on. Only these are put back when they go missing:
+    // one that never went on (the game refused it) was put on again every few seconds, so the swap was put on over and
+    // over and every Wardrobe change waited behind it (Nate: Valentina's face, then nothing worked). Empty: not put on
+    // this session yet (after a load), so every piece counts.
+    std::vector<uint32_t> placed;
 };
 Lead g_lead[2];  // 0 Lucia, 1 Jason
 struct Donor {  // a person's keyed face and body pieces, and their body controls and size
@@ -179,7 +184,6 @@ bool g_bodySkin = true;
 Ped g_lastPed;
 int g_lastLead = -2;
 double g_fastUntil = 0;
-bool g_saidLeft = false;  // 1.2.0: said once in the log that a swap piece is off and left so
 double g_nextLook = 0, g_winStart = 0;
 int g_winCount = 0;
 int g_page[2] = {-1, -1}, g_pick = -1, g_list = -1;
@@ -363,7 +367,7 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
     size_t left = todo.size();
     const double start = util::now();
     for (double nextAsk = start + 1.0; left;) {
-        const bool last = util::now() - start > 5.0;
+        const bool last = util::now() - start > 3.0;  // 1.2.0: 3 s, not 5 (a face swap took too long)
         for (size_t i = 0; i < todo.size(); ++i) {
             if (done[i]) continue;
             if (metaped::pieceLoaded(todo[i].key) == 0 && !last) continue;
@@ -692,6 +696,10 @@ bool compose(int w, const State& s) {
             }
     if (!lookWanted) L.mine.clear();
     else L.mine = mine;
+    L.placed.clear();
+    for (int k = 0; k < 2; ++k)
+        for (const Worn& x : want)
+            if (ofKind(k, x.cat) && x.cat != kSkin && hasItem(on, x.item)) L.placed.push_back(x.item);
     if (!missing.empty()) {
         // 1.2.0: kept as it is, nothing said and nothing put back by itself (Nate: "let players do what they want. and if
         // they fuck up theres the undo button"): Undo steps back to before it
@@ -707,7 +715,10 @@ bool compose(int w, const State& s) {
                 if (metaped::listable(x.cat) && !metaped::hair(x.cat) && !hasItem(now, x.item)) out.push_back(x);
             return out;
         };
-        std::vector<Worn> lost = lostNow(on);
+        const Part& wb0 = L.now.part[BODY];
+        // 1.2.0: only when the body (or a look) changed: a face swap doesn't touch the clothes, and the wait made it slow
+        const bool bodyMoved = lookWanted || oursWas || wb0.model != body.model || wb0.matched != body.matched;
+        std::vector<Worn> lost = bodyMoved ? lostNow(on) : std::vector<Worn>{};
         for (const double until = util::now() + 1.5; !lost.empty() && util::now() < until;) {
             WAIT(100);
             metaped::worn(me, &on, nullptr);
@@ -1590,30 +1601,14 @@ void tick(double now) {
     std::vector<Worn> on;
     if (!metaped::worn(me, &on, nullptr) || on.empty()) return;
     bool missing = false;
-    for (int k = 0; k < 2; ++k)
-        for (const Worn& x : L.now.part[k].pieces) missing = missing || (x.cat != kSkin && !hasItem(on, x.item));
+    if (!L.placed.empty())  // 1.2.0: only what went on last time (see Lead::placed)
+        for (uint32_t item : L.placed) missing = missing || !hasItem(on, item);
+    else
+        for (int k = 0; k < 2; ++k)
+            for (const Worn& x : L.now.part[k].pieces) missing = missing || (x.cat != kSkin && !hasItem(on, x.item));
     if (!missing) return;
-    // 1.2.0: only put back when the game built the character again (after a load or a switch, or their own head or body is
-    // back in place of the swapped one). A piece that went because of something you put on stays gone: trying on clothes
-    // over a swapped body put the swap back over them and wrecked the character (Nate). Undo is there for that.
-    bool rebuilt = now < g_fastUntil;
-    for (int k = 0; k < 2 && !rebuilt; ++k) {
-        const Part& p = L.now.part[k];
-        if (!p.on()) continue;
-        const std::string where = k == FACE ? "head" : "body";
-        for (const Worn& x : p.pieces) {
-            if (place(x.cat) != where || hasItem(on, x.item)) continue;  // its head (or body layer) is on
-            const bool other = std::any_of(on.begin(), on.end(), [&where](const Worn& y) { return place(y.cat) == where; });
-            const bool ownBack = std::any_of(on.begin(), on.end(), [&](const Worn& y) { return place(y.cat) == where && hasItem(L.own[k], y.item); });
-            if (ownBack || (k == FACE && !other)) rebuilt = true;  // their own one back (or no head at all): built again
-        }
-    }
-    if (!rebuilt) {
-        if (!g_saidLeft) util::log("swap: part of %s's face or body is off after a change: left as it is (Undo puts it back)", whoName(w));
-        g_saidLeft = true;
-        return;
-    }
-    g_saidLeft = false;
+    // 1.2.0: a Wardrobe pick over a swap goes on with no build now (wardrobe::setLiveWhen), so a swap piece missing here
+    // is the game building them again (a load, Put Clothes Back, a mission): put back, as in 1.1.x.
     if (now - g_winStart > 60.0) g_winStart = now, g_winCount = 0;
     if (++g_winCount > 6) {
         L.paused = true;
@@ -1626,6 +1621,10 @@ void tick(double now) {
 bool* keepOnLoad() { return &g_keepOnLoad; }
 
 // ---- Outfits and swaps -------------------------------------------------------------------------------------------------
+bool bodySwappedNow() {
+    const int w = game::lead();
+    return w >= 0 && g_lead[w].now.part[BODY].on();
+}
 bool swappedNow() {
     const int w = game::lead();
     return w >= 0 && (g_lead[w].now.part[FACE].on() || g_lead[w].now.part[BODY].on());

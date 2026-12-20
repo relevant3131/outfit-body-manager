@@ -1078,6 +1078,7 @@ void storyLiveOff(uint32_t item, uint32_t cat, std::string name);   // posts a j
 bool anyCovers(const std::vector<uint32_t>& cats) {
     return std::any_of(cats.begin(), cats.end(), [](uint32_t c) { return metaped::covers(c); });
 }
+bool (*g_liveWhen)() = nullptr;
 void setPiece(uint32_t id, std::string name, bool on) {
     if (isBody(id)) return util::notify(i18n::tr("That's the body: it stays").c_str());
     failsafe::beforeChange("a Wardrobe change");  // 0.12.0: the restore point, before the first change of the session
@@ -1090,7 +1091,10 @@ void setPiece(uint32_t id, std::string name, bool on) {
     // 0.13.1: Jason or Lucia in a look from Wear Their Look: the piece goes on (or off) the look itself, as on any ped,
     // and stays with the look (wearlook.cpp keeps it and puts it back whenever the look goes on). Their wardrobe isn't
     // changed: a wardrobe change builds them from it, and the build would take the look off.
-    if (wearlook::active()) {
+    // Outfit & Body Manager 1.2.0: the same over a face or body swap (setLiveWhen): a wardrobe build gave Lucia her own head
+    // back over the swapped face, and the swap went back on over the build, piece by piece (Nate: Valentina's face, then
+    // nothing went on and the character broke). Over the swap, like an outfit from My Outfits (faces::wearOutfitOver).
+    if (wearlook::active() || (g_liveWhen && g_liveWhen())) {
         const Ped p = game::me();
         const std::string who = whoLabel();
         if (on) {
@@ -5907,6 +5911,7 @@ bool wearExactly(const Ped& p, const std::vector<metaped::Worn>& want, const std
 // ---- Services for addons (0.14.1): obm.wardrobe.current and obm.wardrobe.wear (addons.cpp) ------------------
 // The outfit is the same list Save Current As writes to outfits.ini (every piece, 1:1), so an addon can keep outfits under
 // its own names and put them back exactly as Wear Outfit N does. UI fiber.
+void setLiveWhen(bool (*liveOnly)()) { g_liveWhen = liveOnly; }
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
     if (!reload()) {
         *why = g_cWhy.empty() ? "the wardrobe can't be read now" : g_cWhy;

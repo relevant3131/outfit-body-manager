@@ -30,6 +30,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   for when your neck and body don't match. A second skin tone left over from a swap is taken off.
 - **The Wardrobe puts things on again**: Preview While Browsing took the piece you'd just selected off again when you
   moved to another row (it counted it as the preview). A piece you have on is never previewed or taken off by it now.
+- **A face swap no longer breaks the character or the Wardrobe**: a piece of the face the game refused (Valentina's) was
+  put on again every few seconds, so the swap went on over and over and every Wardrobe change waited behind it. Only
+  what went on is kept on now. And a Wardrobe pick over a face or body swap goes on the character as they are, the way an
+  outfit from My Outfits does: a build of their look from the wardrobe gave Lucia her own head back over the swap.
+  Repair Automatically still looks after a face swap (only a swapped body is left alone).
+- **Face swaps are quicker**: no wait for clothes when only the face changes, and less waiting for pieces the game is
+  slow to load.
 - **Restore Lucia / Jason (First Good Point)** is on every main page now (home, the three libraries, the Wardrobe, Face &
   Body, Body Shape), with Undo. A restore forgets a face or body swap, so the swap isn't put back over it.
 - **Face Swap > Apply Their Skin Tone is off by default**: the face's skin tone didn't match the body.
