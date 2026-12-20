@@ -690,7 +690,7 @@ int applyStyle(int w, const std::vector<Worn>& style) {
 
 // ---- What the rows do -------------------------------------------------------------------------------------------------
 // UI fiber: Jason or Lucia in their own body, and not in a character's look of someone else's doing. -1: said why.
-int leadNow() {
+int leadNow(bool waitTurn = false) {
     const Ped me = game::me();
     const int w = game::lead();
     if (w < 0 || !game::exists(me)) return util::notify("Face and Body Swap work on Jason or Lucia. Go back to your story character first."), -1;
@@ -698,21 +698,25 @@ int leadNow() {
     const Lead& L = g_lead[w];
     if (wearlook::lookOn(me) && !L.now.part[FACE].byLook && !L.now.part[BODY].byLook)
         return util::notify("Take off the character look first (Wardrobe > Character Looks), then swap."), -1;
-    if (g_working) return util::notify("One moment: the last swap is still going on."), -1;  // other jobs: it waits its turn
+    if (g_working && !waitTurn) return util::notify("One moment: the last swap is still going on."), -1;  // other jobs: it waits its turn
     return w;
 }
-void run(const char* label, const std::string& title, std::function<void(int w)> fn) {
-    const int w = leadNow();
-    if (w < 0) return;
+// waitTurn: queued after a swap that's still going on (a body type put on while the last one, or the watcher, works)
+// instead of refused.
+void run(const char* label, const std::string& title, std::function<void(int w)> fn, bool waitTurn = false) {
+    const int w = leadNow(waitTurn);
+    if (w < 0) return util::log("faces: \"%s\" not started (the notice says why)", label);
     g_working = true;
     omui::working(title, g_prefetching ? "Getting ready" : "Starting");
-    if (!jobs::post(label, [w, fn, title] {
+    if (!jobs::post(label, [w, fn, title, what = std::string(label)] {
             const Ped me = game::me();
             g_title = title;
             if (game::exists(me) && game::lead() == w) {
                 failsafe::beforeChange("Face & Body Swap");
                 knowOwn(w, me);
                 fn(w);
+            } else {
+                util::log("faces: \"%s\" skipped: the character changed before it started", what.c_str());
             }
             g_title.clear();
             omui::working("");
@@ -1190,12 +1194,14 @@ void fromShape(const json::Value& shape) {
         if (v.type == json::Value::String && styleFrom(v.str, &x) && style.size() < 64) style.push_back(x);
     }
     const int w = game::lead();
-    if (w < 0) return;
+    util::log("faces: a body type goes on: lead %d, face_of %s, body_of %s, face_part %s, body_part %s, %d style pieces", w,
+              f ? ("\"" + f->str + "\"").c_str() : "none", b ? ("\"" + b->str + "\"").c_str() : "none", shape.get("face_part") ? "yes" : "no",
+              shape.get("body_part") ? "yes" : "no", int(style.size()));
+    if (w < 0) return util::log("faces: not playing Jason or Lucia: face and body left as they are");
     if (!f && !b) {  // saved before Face and Body Swap: face and body left as they are
         if (!style.empty()) run("Hair and make-up", util::fmt("Putting the hair and make-up on %s", whoName(w)), [style](int w) { applyStyle(w, style); });
         return;
     }
-    State want = g_lead[w].now;
     uint64_t models[2] = {0, 0};
     bool asked[2] = {false, false};
     bool ready[2] = {false, false};
@@ -1211,40 +1217,57 @@ void fromShape(const json::Value& shape) {
             continue;
         }
         models[k] = modelFromText(v->str);
+        util::log("faces: %s \"%s\" -> model %s", thing(k), v->str.c_str(), models[k] ? modelText(models[k]).c_str() : "not in this game");
         if (!models[k]) {
             asked[k] = false;  // someone this game doesn't have: the rest still goes on
             util::notify("This look uses someone (%s) this game doesn't have, so that %s stays as it is.", v->str.c_str(), thing(k));
         }
     }
-    bool same = true;
-    for (int k = 0; k < 2; ++k) same = same && (!asked[k] || want.part[k].model == models[k]);
     Part& mb = g_lead[w].now.part[BODY];
-    if (mb.on() && !mb.shape.empty()) {  // the body type's sliders just went on: they're the ones to come back to; their shape again
+    if (mb.on() && !mb.shape.empty() && (!asked[BODY] || mb.model == models[BODY])) {  // the body type's sliders just went on: the ones to come back to
         mb.prev = bodyshape::bodyText(whoKey(w));
-        if (same) bodyshape::matchBody(bodyFrom(mb.shape), whoKey(w));
+        bodyshape::matchBody(bodyFrom(mb.shape), whoKey(w));
         save();
     }
-    if (same) {
-        if (!style.empty()) run("Hair and make-up", util::fmt("Putting the hair and make-up on %s", whoName(w)), [style](int w) { applyStyle(w, style); });
-        return;
-    }
+    // 1.1.1: always put the face and body on, also when the saved state already names the same people. That state can say
+    // "Valentina's face" while the character shows their own (the game rebuilt them, or putting it back was paused), and
+    // 1.1.0 then did nothing at all: only the clothes of an outfit + body went on.
     run("Changing the face and body", util::fmt("Putting on the face and body for %s", whoName(w)), [asked0 = asked[0], asked1 = asked[1], m0 = models[0], m1 = models[1],
                                                                                                        r0 = ready[0], r1 = ready[1], p0 = parts[0], p1 = parts[1], style](int w) {
         State s = g_lead[w].now;
         const bool asked[2] = {asked0, asked1}, ready[2] = {r0, r1};
         const uint64_t models[2] = {m0, m1};
         const Part given[2] = {p0, p1};
+        bool changed = false;
         for (int k = 0; k < 2; ++k) {
-            if (!asked[k] || s.part[k].model == models[k]) continue;
-            if (!models[k]) { s.part[k] = Part{}; continue; }
-            if (ready[k]) { s.part[k] = given[k]; continue; }  // as it was saved: nobody has to be made
+            if (!asked[k]) continue;
+            if (s.part[k].model == models[k]) {
+                util::log("faces: %s: already %s in the saved state: put on again", thing(k), models[k] ? s.part[k].name.c_str() : "their own");
+                continue;
+            }
+            changed = true;
+            if (!models[k]) { s.part[k] = Part{}; util::log("faces: %s: back to their own", thing(k)); continue; }
+            if (ready[k]) {  // as it was saved: nobody has to be made
+                s.part[k] = given[k];
+                util::log("faces: %s: %s from the code (%d pieces%s%s)", thing(k), given[k].name.c_str(), int(given[k].pieces.size()),
+                          given[k].byLook ? ", by look" : "", given[k].matched ? ", matched" : "");
+                continue;
+            }
             Part p;
-            if (!partOf(w, k, models[k], &p) && !partOf(w, k, models[k], &p)) return;  // a 1.1.0 code: made again (twice at most)
+            if (!partOf(w, k, models[k], &p) && !partOf(w, k, models[k], &p)) {  // a 1.1.0 code: made again (twice at most)
+                util::log("faces: %s: couldn't make %s to take theirs", thing(k), modelText(models[k]).c_str());
+                return;
+            }
+            util::log("faces: %s: %s made again (%d pieces%s)", thing(k), p.name.c_str(), int(p.pieces.size()), p.byLook ? ", by look" : "");
             s.part[k] = p;
         }
-        if (change(w, s)) util::toast("Face and body from the body type are on%s.", g_lead[w].now.part[BODY].matched ? " (the body matched on yours)" : "");
+        Lead& L = g_lead[w];
+        L.paused = false;
+        const bool ok = changed ? change(w, s) : compose(w, s);
+        util::log("faces: face and body %s", ok ? "on" : "didn't go on (see the notice)");
+        if (ok) util::toast("Face and body from the body type are on%s.", L.now.part[BODY].matched ? " (the body matched on yours)" : "");
         if (!style.empty()) applyStyle(w, style);
-    });
+    }, true);
 }
 
 // UI fiber, every frame: every 4 s, the face and body you swapped still on? The game builds Jason and Lucia again at times

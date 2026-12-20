@@ -13,6 +13,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   in 1.1.0. One part of a code that's off (a hair piece, a face name) is left out and the rest still goes on, instead
   of the whole code being refused. Codes never expire: the format stays the same and new things are only added to it
   (tests lock this with real codes from 1.0.0 and 1.1.0).
+- **A body type always puts its face and body on**: when the menu's own record already named the same person (from an
+  earlier swap the game had since undone, or one paused after the game kept undoing it), 1.1.0 did nothing at all and
+  only an outfit + body's clothes went on. Now the face and body go on again every time. A body type put on while
+  another swap is still going on waits its turn instead of being refused. Every step is written to ViceHook.log.
 - A body type that uses someone this game doesn't have still puts on the rest (body, hair, make-up), with a notice.
 - Outfit codes keep whose face and body the outfit was saved on (for the heads-up when it may not fit).
 - **Updates always reach the game**: installing or updating while the game is running no longer leaves the old in-game

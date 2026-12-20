@@ -272,6 +272,7 @@ bool fitsNow(const Entry& e) {
 }
 void putOn(int k, const Entry& e) {
     std::string why;
+    util::log("library: putting on %s \"%s\" (%s, file %s)", thing(k), e.name.c_str(), whoName(e.who).c_str(), e.file.c_str());
     if (k == OUTFITS && !fitsNow(e)) return;
     json::Value shape;
     if (k != OUTFITS && !json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
