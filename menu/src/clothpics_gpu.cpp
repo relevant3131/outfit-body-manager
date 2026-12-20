@@ -6,6 +6,9 @@
 // read on the picture maker's own thread, not this one.
 #include "clothpics_gpu.h"
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <algorithm>
 #include <atomic>
