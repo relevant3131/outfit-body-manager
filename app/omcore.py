@@ -109,18 +109,83 @@ def clean_shape(shape):
     out["stand"] = stand
     if shape.get("who") in ("jason", "lucia"):
         out["who"] = shape["who"]
-    for k in SWAP_KEYS:  # 1.1.0: whose face / body (a model name; "" for the character's own)
-        if k in shape:
-            v = shape[k]
-            if not isinstance(v, str) or not MODEL_RE.match(v):
-                raise CodeError(f"body shape: bad {k}")
+    # Everything below is optional: a value that isn't right is left out and the rest is kept, so a code never stops
+    # working because one extra part of it is off (codes are kept forever: see encode).
+    for k in SWAP_KEYS:  # 1.1.0: whose face / body (a model name, or 0x and the model's key; "" for the character's own)
+        v = shape.get(k)
+        if isinstance(v, str) and MODEL_RE.match(v):
             out[k] = v
-    if "style" in shape:  # 1.1.0: everything that isn't clothes (hair, make-up, brows, nails, tattoos), by key
-        style = shape["style"]
-        if not isinstance(style, list) or len(style) > 64 or not all(isinstance(x, str) and STYLE_RE.match(x) for x in style):
-            raise CodeError("body shape: bad style")
-        out["style"] = list(style)
+    style = shape.get("style")  # 1.1.0: everything that isn't clothes (hair, make-up, brows, nails, tattoos), by key
+    if isinstance(style, list):
+        out["style"] = [x for x in style if isinstance(x, str) and STYLE_RE.match(x)][:64]
+    for k in PART_KEYS:  # 1.1.1: the swapped face / body itself (whose, the exact pieces, skin tone and body controls)
+        part = clean_part(shape.get(k))
+        if part:
+            out[k] = part
+    for k, v in shape.items():  # what a newer version adds is passed on as it is (only plain, bounded values)
+        if k not in out and k not in SHAPE_GROUPS and k not in KNOWN_SHAPE_KEYS and isinstance(k, str) and KEY_RE.match(k):
+            v = plain_value(v)
+            if v is not None:
+                out[k] = v
     return out
+
+
+PART_KEYS = ("face_part", "body_part")
+KNOWN_SHAPE_KEYS = ("size", "stand", "who") + SWAP_KEYS + ("style",) + PART_KEYS
+PART_MODEL_RE = re.compile(r"^(0x[0-9a-f]{1,16}|[a-z0-9_]{1,64})$")
+PIECES_RE = re.compile(r"^[0-9A-Fa-f:;-]{0,16000}$")  # item:category:key:keyhi:gender:keyed;...
+BODYSTR_RE = re.compile(r"^[0-9A-Za-z=.;:+_-]{0,8000}$")  # size=100;0A1B2C3D=12.5;...
+
+
+def clean_part(part):
+    """A face_part / body_part, or None if it isn't one."""
+    if not isinstance(part, dict):
+        return None
+    model = part.get("model")
+    if not isinstance(model, str) or not PART_MODEL_RE.match(model):
+        return None
+    out = {"model": model}
+    for k in ("id", "name"):
+        v = part.get(k, "")
+        if isinstance(v, str):
+            v = "".join(c for c in v if c.isprintable())[:64]
+            if k == "id" and not MODEL_RE.match(v):
+                v = ""
+            out[k] = v
+    for k, rx in (("pieces", PIECES_RE), ("skin", PIECES_RE), ("shape", BODYSTR_RE)):
+        v = part.get(k)
+        if isinstance(v, str) and rx.match(v):
+            out[k] = v
+    for k in ("bylook", "matched"):
+        if part.get(k) is True:
+            out[k] = True
+    if not out.get("pieces") and not out.get("bylook") and not out.get("matched"):
+        return None
+    return out
+
+
+def plain_value(v, depth=0):
+    """A JSON value made only of short strings, finite numbers, booleans and small lists / objects, else None."""
+    if depth > 4:
+        return None
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, (int, float)):
+        return v if v == v and abs(v) < 1e12 else None
+    if isinstance(v, str):
+        return v if len(v) <= 16000 and v.isprintable() else None
+    if isinstance(v, list) and len(v) <= 256:
+        items = [plain_value(x, depth + 1) for x in v]
+        return None if any(x is None and y is not None for x, y in zip(items, v)) else items
+    if isinstance(v, dict) and len(v) <= 256:
+        out = {}
+        for k, x in v.items():
+            if isinstance(k, str) and KEY_RE.match(k):
+                x2 = plain_value(x, depth + 1)
+                if x2 is not None or x is None:
+                    out[k] = x2
+        return out
+    return None
 
 
 def person_name(model):
@@ -169,6 +234,10 @@ class Item:
             d["outfit"] = self.outfit
         if self.kind != OUTFITS:
             d["shape"] = self.shape
+        if self.kind == OUTFITS and self.face_of:
+            d["face_of"] = self.face_of
+        if self.kind == OUTFITS and self.body_of:
+            d["body_of"] = self.body_of
         return d
 
     def pieces(self):
@@ -351,6 +420,10 @@ class Library:
 # share codes
 # ---------------------------------------------------------------------------------------------------------------------
 
+# Share codes are kept forever. The format is OUTFIT1- / BODY1- / BOTH1- and base64 of: a version byte (1), zlib of the
+# item's JSON, and a CRC32. It never changes: what a new version adds goes into the JSON as new keys, which older
+# versions pass on as they are (clean_shape) and the game reads when it knows them. So every code made by any version
+# imports in every later one (tests: CODES_1_0_0 and CODES_1_1_0 below), and new codes still import in 1.1.0.
 def encode(item: Item) -> str:
     item = validate(Item(**{**item.__dict__}))
     raw = json.dumps(item.payload(), separators=(",", ":"), sort_keys=True).encode("utf-8")
@@ -409,7 +482,11 @@ def decode(code: str) -> Item:
     kind = {"OUTFIT": OUTFITS, "BODY": BODIES, "BOTH": BOTH}[prefix]
     item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "",
                 outfit=d.get("outfit", "") if kind != BODIES else "",
-                shape=d.get("shape", {}) if kind != OUTFITS else {})
+                shape=d.get("shape", {}) if kind != OUTFITS else {},
+                face_of=d.get("face_of", "") if isinstance(d.get("face_of", ""), str) else "",
+                body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "")
+    if kind == BODIES and not item.who and isinstance(item.shape, dict) and item.shape.get("who") in ("jason", "lucia"):
+        item.who = item.shape["who"]
     return validate(item)
 
 
@@ -605,26 +682,48 @@ if __name__ == "__main__":
         sw = Item(kind=BODIES, name="Vicki Face", who="lucia", shape={"size": 100, "face_of": "cs_vicki", "body_of": ""})
         assert decode(encode(sw)).shape["face_of"] == "cs_vicki" and decode(encode(sw)).shape["body_of"] == ""
         assert person_name("cs_vicki") == "Vicki" and person_name("a_f_y_aa_nightlife_sexy_mixed_mid_00") == "Nightlife Sexy Mixed Mid"
-        try:
-            clean_shape({"face_of": "../x"})
-            raise AssertionError("bad face_of taken")
-        except CodeError:
-            pass
+        assert "face_of" not in clean_shape({"face_of": "../x"})  # a bad optional part is left out, the rest kept
         # a body type keeps the hair, make-up and the rest ("style"); a bad one is refused
         st = clean_shape({"style": ["864B03AE:864B03AE:44E21C90864B03AE:FF0F0011:1"]})
         assert st["style"] == ["864B03AE:864B03AE:44E21C90864B03AE:FF0F0011:1"]
         assert decode(encode(Item(kind=BODIES, name="Styled", shape=st))).shape["style"] == st["style"]
-        try:
-            clean_shape({"style": ["../x"]})
-            raise AssertionError("bad style taken")
-        except CodeError:
-            pass
+        assert clean_shape({"style": ["../x", st["style"][0]]})["style"] == st["style"]
         # an outfit saved as someone else keeps whose face and body it was saved with, through a rename
         worn_as = lib.add(Item(kind=OUTFITS, name="As Vicki", who="lucia", outfit=o.outfit, face_of="cs_vicki", body_of="cs_vicki"))
         worn_as = lib.rename(lib.read(OUTFITS, worn_as.file), "As Vicki 2")
         assert lib.read(OUTFITS, worn_as.file).face_of == "cs_vicki" and lib.read(OUTFITS, worn_as.file).body_of == "cs_vicki"
         lib.delete(worn_as)
         assert encode(o).startswith("OUTFIT1-") and encode(b).startswith("BODY1-") and encode(bo).startswith("BOTH1-")
+        # codes are kept forever: every code an earlier version made still imports, with everything it holds
+        CODES_1_0_0 = {"outfit": "OUTFIT1-AXjaFc1BCsMgEEDRqxTXLsaJY2SgC43xHhIskdoKIWkopXev3b6_-B_xTI8sWPiclvUS0ltI0Y79VvaOCklB1CRreWWm6Gej1SCvLngE40eOdvSO_qSArENCdoh2mqi3CBE0KHnmtPFoPZoYZm0GA1OwDLK2dmfsv3NtfVaPpSTx_QEyGiar1aJCZQ", "body": "BODY1-AXjaXY5BDsIgEEXv8tdIMNoNO0_SjEADpgIp0zTa9O5CqxtXk3nv_8ysiPR00LixHx0HA4HiKVe04p7sq03jXeF-IIbupBLwIfdLsOyhT1clu03U6BzNUZoclZZUUlUx0IEftPw6568J3ASnXKAvOyrh7ZrfrxSmaKF5mp3A4lN9cpxNIGx_6wf6Wj27Jqqh2A", "both": "BOTH1-AXjaXVBNb4QgEP0rzZypGVDUkPQgupz6HzZU2cDWihGsac3-9-Jue-lpMu8j783sMOkPAwKk0b19evX-HQj4NV5cTChlnKIqOBndpxFcyVNZ0Jy8NJ1kWMpKqLqSDT8girxuGGeiYaxuW544hQoLpGQzehFVLVmpulNR5iW2XS2QjClNsJQXrJ5TiR3e_PB1zN6aEM8XnTrwDAlYN583N0QL4rnAjN9Ikq5T_zAtRodDiRkm4qIf8FVvfx76yxw37RD9HEDkdyi4b3Pw95QQ9TSAiMtqCGzWpweMa-803P6tP71iWglkjniI"}
+        CODES_1_1_0 = {"outfit": "OUTFIT1-AXjaFc1BCsMgEEDRqxTXLsaJY2SgC43xHhIskdoKIWkopXev3b6_-B_xTI8sWPiclvUS0ltI0Y79VvaOCklB1CRreWWm6Gej1SCvLngE40eOdvSO_qSArENCdoh2mqi3CBE0KHnmtPFoPZoYZm0GA1OwDLK2dmfsv3NtfVaPpSTx_QEyGiar1aJCZQ", "body": "BODY1-AXjaXY5BDsIgEEXv8tdIMNoNO0_SjEADpgIp0zTa9O5CqxtXk3nv_8ysiPR00LixHx0HA4HiKVe04p7sq03jXeF-IIbupBLwIfdLsOyhT1clu03U6BzNUZoclZZUUlUx0IEftPw6568J3ASnXKAvOyrh7ZrfrxSmaKF5mp3A4lN9cpxNIGx_6wf6Wj27Jqqh2A", "both": "BOTH1-AXjaXVBNb4QgEP0rzZypGVDUkPQgupz6HzZU2cDWihGsac3-9-Jue-lpMu8j783sMOkPAwKk0b19evX-HQj4NV5cTChlnKIqOBndpxFcyVNZ0Jy8NJ1kWMpKqLqSDT8girxuGGeiYaxuW544hQoLpGQzehFVLVmpulNR5iW2XS2QjClNsJQXrJ5TiR3e_PB1zN6aEM8XnTrwDAlYN583N0QL4rnAjN9Ikq5T_zAtRodDiRkm4qIf8FVvfx76yxw37RD9HEDkdyi4b3Pw95QQ9TSAiMtqCGzWpweMa-803P6tP71iWglkjniI", "body_swapped": "BODY1-AXjaXY7RDoIwDEV_xfQZSadodG9i5BN8MYbUMbIpDsKGBI3_7oZRE5_a3nt72gcYukrgsNfioidpXQwTBhFYRY2XH3DySqhCSevykhzwRYwRKN3kvS6cAj5NMF48ozGa16WHCZvfqJLGaUMQjM6IN62VZAMCY_QbJb3lM_UfGPs5P1b4zXNK7ULa1Y0FPh9zVt9lWBp_so5MAdy1nQzDUHnrAKtlkuJ8s-PfJkl2M7Zd41fIMswQGeMMjhH0qvZ3q05oguff-ALNalwcJwW0Dg", "both_swapped": "BOTH1-AXjaXVBBboMwEPxKtGc3WhubUEs5AIFTz71UFXLBCDcUR7EJSqP8vYYoidSTvTO7M7N7gUH9aJDwrno9eDOo1Zu1-xUFAnb0rfGBo0xQLLkgvTlpKcqsiDmNyDbdZQzjbCPLZJOlYoYoiiRlgsmUsSTPReBKLJEjJZNWR7lJMhaXu4LHUYz5LpFI-uAnWfBznTqEKBf4ss15futOO1-1KmQQayTQmUM1mcZ3IF84rsWVLK2VbUPI2lWn-w4wE-NQ39SOWrlZAtcYJlp1g7_VdBejT-apZeq9CTrLBS7g7cGBjJY-Z371PLRkcl4NDUh_HPVcnPtAfUAS8wyjtJCPD-cFo_krPoDlLkippPBJYOps8O3H2ii4_iv_AJUIecO7IIOO"}
+        for codes in (CODES_1_0_0, CODES_1_1_0):
+            assert decode(codes["outfit"]).pieces()[0] == "12510F45" and decode(codes["outfit"]).who == "lucia"
+            bd = decode(codes["body"])
+            assert bd.kind == BODIES and bd.shape["body"]["hip_width"] == -40.5 and bd.shape["size"] == 105.0
+            assert bd.shape["face"] == {"jaw_width": 10.0} and bd.shape["bounce"] == {"breast": 50.0}
+            bt = decode(codes["both"])
+            assert bt.kind == BOTH and bt.who == "lucia" and len(bt.pieces()) == 6 and bt.shape["fit"] == {"tops": 3.0}
+        for name in ("body_swapped", "both_swapped"):
+            sh = decode(CODES_1_1_0[name]).shape
+            assert sh["face_of"] == "cs_vicki" and sh["body_of"] == "cs_valentina" and len(sh["style"]) == 1, name
+        # 1.1.1: the swapped face and body travel whole, also for someone who isn't in the list (0x and the model's key)
+        part = {"model": "0x00000000a1b2c3d4", "id": "", "name": "Bartender",
+                "pieces": "864B03AE:864B03AE:44E21C90864B03AE:FF0F0011:1:1;2B7F9BC8:2B7F9BC8:1122334455667788:00000000:1:1",
+                "shape": "size=102;0A1B2C3D=12.5", "matched": True}
+        full = Item(kind=BOTH, name="Night Look", who="lucia", outfit=o.outfit,
+                    shape={"who": "lucia", "body": {"hip_width": 3}, "size": 100, "face_of": "0x00000000a1b2c3d4",
+                           "body_of": "cs_valentina", "face_part": part, "body_part": {**part, "model": "cs_valentina", "matched": False},
+                           "style": ["864B03AE:864B03AE:44E21C90864B03AE:FF0F0011:1"], "newer_thing": {"a": [1, "b"]}})
+        back = decode(encode(full))
+        assert back.shape["face_part"] == part and back.shape["face_of"] == "0x00000000a1b2c3d4"
+        assert back.shape["body_part"]["model"] == "cs_valentina" and "matched" not in back.shape["body_part"]
+        assert back.shape["newer_thing"] == {"a": [1, "b"]}  # what a newer version adds isn't lost on the way
+        assert "face_part" not in clean_shape({"face_part": {"model": "../x", "pieces": "AA"}})
+        assert "face_part" not in clean_shape({"face_part": {"model": "0x1", "pieces": "AA<script>"}})
+        assert encode(full).startswith("BOTH1-") and base64.urlsafe_b64decode(encode(full)[6:] + "==")[0] == 1  # format byte stays 1
+        # an outfit saved as someone else keeps that in its code (for the heads-up)
+        assert decode(encode(Item(kind=OUTFITS, name="As Vicki", who="lucia", outfit=o.outfit, face_of="cs_vicki"))).face_of == "cs_vicki"
         # updates: another version with the portable zip is offered; the same one, drafts and zip-less ones aren't
         rel = {"tag_name": "v1.2.0", "html_url": "https://github.com/x/y/releases/tag/v1.2.0", "body": "## New\n- Faster menu",
                "assets": [{"name": "OutfitBodyManager-1.2.0-portable.zip"}, {"name": "OutfitBodyManager-1.2.0-Setup.exe"}]}

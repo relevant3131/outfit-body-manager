@@ -215,6 +215,7 @@ int sexOf(uint64_t key) {
     return -1;
 }
 int sexOfLead(int w) { return w == 1 ? 0 : w == 0 ? 1 : -1; }
+std::string modelText(uint64_t key) { return util::fmt("0x%016llx", (unsigned long long)key); }  // someone not in the list
 
 // ---- faces.ini ---------------------------------------------------------------------------------------------------------
 std::wstring path() { return util::dataDir() + L"faces.ini"; }
@@ -1073,7 +1074,8 @@ void swapIds(std::string* face, std::string* body) {
     const int w = game::lead();
     for (int k = 0; k < 2; ++k) {
         std::string& out = *(k == FACE ? face : body);
-        out = w >= 0 && g_lead[w].now.part[k].on() ? g_lead[w].now.part[k].id : "";
+        const Part& p = g_lead[w >= 0 ? w : 0].now.part[k];
+        out = w >= 0 && p.on() ? (!p.id.empty() ? p.id : modelText(p.model)) : "";  // never "" for someone not in the list
     }
 }
 std::string personNow() {
@@ -1082,9 +1084,62 @@ std::string personNow() {
     const State& s = g_lead[w].now;
     return s.part[BODY].on() ? s.part[BODY].name : s.part[FACE].on() ? s.part[FACE].name : "";
 }
-std::string nameOfId(const std::string& id) { return id.empty() ? "" : personName(id); }
+std::string nameOfId(const std::string& id) {
+    if (id.empty()) return "";
+    if (id.size() > 2 && id[0] == '0' && id[1] == 'x') {  // someone who isn't in the list (Nearest Person)
+        const models::Model* m = models::find(models::PEDS, strtoull(id.c_str() + 2, nullptr, 16));
+        return m ? personName(m->name) : "someone else";
+    }
+    return personName(id);
+}
 std::string bodySummary() { return summary(BODY); }
 
+// 1.1.1: a swapped face or body travels whole in a body type and its share code ("face_part" / "body_part"): whose it
+// is (the model's key, so people who aren't in the list work too), the exact pieces, skin tone and body controls. Someone
+// else's game puts that same face or body on without having to make the person first (1.1.0 codes carried only the
+// model's name: a person from Nearest Person who isn't in the list came over as nobody, and anyone else had to be made
+// again, so the face could come out different or not at all).
+uint64_t modelFromText(const std::string& t) {
+    if (t.size() > 2 && t[0] == '0' && (t[1] == 'x' || t[1] == 'X')) return strtoull(t.c_str() + 2, nullptr, 16);
+    const models::Model* m = modelByName(t);
+    return m ? m->key : 0;
+}
+json::Value partJson(const Part& p) {
+    json::Value v = json::Value::object();
+    v.set("model", json::Value::string(modelText(p.model)));
+    v.set("id", json::Value::string(p.id));
+    v.set("name", json::Value::string(p.name));
+    v.set("pieces", json::Value::string(piecesText(p.pieces)));
+    if (!p.skin.empty()) v.set("skin", json::Value::string(piecesText(p.skin)));
+    if (!p.shape.empty()) v.set("shape", json::Value::string(p.shape));
+    if (p.byLook) v.set("bylook", json::Value::boolean(true));
+    if (p.matched) v.set("matched", json::Value::boolean(true));
+    return v;
+}
+// A part from a body type or code, as Face / Body Swap would have made it. false: not one that can go on this character.
+bool partFrom(int w, int k, const json::Value* v, Part* out) {
+    if (!v || v->type != json::Value::Object) return false;
+    Part p;
+    p.model = modelFromText(v->s("model"));
+    if (!p.model) return false;
+    const models::Model* m = models::find(models::PEDS, p.model);
+    p.id = m ? m->name : v->s("id");
+    p.name = v->s("name");
+    if (p.name.empty() || p.name.size() > 64) p.name = m ? personName(m->name) : "them";
+    p.pieces = piecesFrom(v->s("pieces"));
+    p.skin = piecesFrom(v->s("skin"));
+    p.shape = v->s("shape");
+    p.byLook = v->flag("bylook");
+    p.matched = v->flag("matched");
+    if (p.pieces.empty() && !p.byLook && !p.matched) return false;
+    if (sexOf(p.model) >= 0 && sexOf(p.model) != sexOfLead(w)) return false;
+    const int g = metaped::bodyGender(game::me());
+    for (const Worn& x : p.pieces)
+        if (g >= 0 && x.key.gender >= 0 && x.key.gender != g) return false;
+    (void)k;
+    *out = p;
+    return true;
+}
 void toShape(json::Value* shape) {
     const int w = game::lead();
     if (w < 0 || !shape) return;
@@ -1106,8 +1161,11 @@ void toShape(json::Value* shape) {
             }
         shape->set("style", std::move(style));
     }
-    for (int k = 0; k < 2; ++k)
-        shape->set(k == FACE ? "face_of" : "body_of", json::Value::string(g_lead[w].now.part[k].on() ? g_lead[w].now.part[k].id : ""));
+    for (int k = 0; k < 2; ++k) {
+        const Part& p = g_lead[w].now.part[k];
+        shape->set(k == FACE ? "face_of" : "body_of", json::Value::string(!p.on() ? "" : !p.id.empty() ? p.id : modelText(p.model)));
+        if (p.on()) shape->set(k == FACE ? "face_part" : "body_part", partJson(p));
+    }
     const Part& b = g_lead[w].now.part[BODY];
     if (b.on() && !b.prev.empty()) {  // a swapped body is saved as whose it is, with your own sliders (their shape goes on again with it)
         json::Value body = json::Value::object();
@@ -1140,14 +1198,23 @@ void fromShape(const json::Value& shape) {
     State want = g_lead[w].now;
     uint64_t models[2] = {0, 0};
     bool asked[2] = {false, false};
+    bool ready[2] = {false, false};
+    Part parts[2];
     for (int k = 0; k < 2; ++k) {
         const json::Value* v = k == FACE ? f : b;
         if (!v || v->type != json::Value::String) continue;
         asked[k] = true;
         if (v->str.empty()) continue;
-        const models::Model* m = modelByName(v->str);
-        if (!m) return util::notify("This body type uses someone (%s) this game doesn't have.", v->str.c_str());
-        models[k] = m->key;
+        if (partFrom(w, k, shape.get(k == FACE ? "face_part" : "body_part"), &parts[k])) {  // 1.1.1: the face or body itself
+            ready[k] = true;
+            models[k] = parts[k].model;
+            continue;
+        }
+        models[k] = modelFromText(v->str);
+        if (!models[k]) {
+            asked[k] = false;  // someone this game doesn't have: the rest still goes on
+            util::notify("This look uses someone (%s) this game doesn't have, so that %s stays as it is.", v->str.c_str(), thing(k));
+        }
     }
     bool same = true;
     for (int k = 0; k < 2; ++k) same = same && (!asked[k] || want.part[k].model == models[k]);
@@ -1161,15 +1228,18 @@ void fromShape(const json::Value& shape) {
         if (!style.empty()) run("Hair and make-up", util::fmt("Putting the hair and make-up on %s", whoName(w)), [style](int w) { applyStyle(w, style); });
         return;
     }
-    run("Changing the face and body", util::fmt("Putting on the face and body for %s", whoName(w)), [asked0 = asked[0], asked1 = asked[1], m0 = models[0], m1 = models[1], style](int w) {
+    run("Changing the face and body", util::fmt("Putting on the face and body for %s", whoName(w)), [asked0 = asked[0], asked1 = asked[1], m0 = models[0], m1 = models[1],
+                                                                                                       r0 = ready[0], r1 = ready[1], p0 = parts[0], p1 = parts[1], style](int w) {
         State s = g_lead[w].now;
-        const bool asked[2] = {asked0, asked1};
+        const bool asked[2] = {asked0, asked1}, ready[2] = {r0, r1};
         const uint64_t models[2] = {m0, m1};
+        const Part given[2] = {p0, p1};
         for (int k = 0; k < 2; ++k) {
             if (!asked[k] || s.part[k].model == models[k]) continue;
             if (!models[k]) { s.part[k] = Part{}; continue; }
+            if (ready[k]) { s.part[k] = given[k]; continue; }  // as it was saved: nobody has to be made
             Part p;
-            if (!partOf(w, k, models[k], &p)) return;
+            if (!partOf(w, k, models[k], &p) && !partOf(w, k, models[k], &p)) return;  // a 1.1.0 code: made again (twice at most)
             s.part[k] = p;
         }
         if (change(w, s)) util::toast("Face and body from the body type are on%s.", g_lead[w].now.part[BODY].matched ? " (the body matched on yours)" : "");

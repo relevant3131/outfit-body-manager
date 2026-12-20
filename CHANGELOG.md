@@ -2,6 +2,20 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.1.1 - not released yet (test build)
+
+- **Share codes carry the whole look**: a body type or outfit + body code now holds the swapped face and body
+  themselves (the exact pieces, skin tone and body controls), not just whose they were. The person importing it gets
+  that same face and body without their game having to make the person first. Before, a code named the person: a face
+  or body from Nearest Person who isn't in the game's list came over as nobody, and anyone else had to be made again
+  in the other game, which could fail or come out different, so only the clothes went on.
+- **Every code keeps working**: codes from 1.0.0 and 1.1.0 import with everything they hold, and new codes still import
+  in 1.1.0. One part of a code that's off (a hair piece, a face name) is left out and the rest still goes on, instead
+  of the whole code being refused. Codes never expire: the format stays the same and new things are only added to it
+  (tests lock this with real codes from 1.0.0 and 1.1.0).
+- A body type that uses someone this game doesn't have still puts on the rest (body, hair, make-up), with a notice.
+- Outfit codes keep whose face and body the outfit was saved on (for the heads-up when it may not fit).
+
 ## 1.1.0 - 2026-12-19
 
 - **Face Swap** and **Body Swap**, together at the top of Body Shape: another character's face, or body,
