@@ -433,6 +433,9 @@ double g_prevSince = 0;
 void previewCommit(uint32_t id);
 int g_prevCam = -1;                             // the camera that faces the character while a preview is on
 int g_prevPart = 0;                             // where it looks: 0 the whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands
+double g_prevOnAt = 0;                          // 1.2.0: when the piece on for a look went on (the clothing pictures)
+Ped g_prevWho;
+bool g_prevPaused = false;                      // 1.2.0: a clothing picture is being made: no piece changes meanwhile
 // #75: the outfit's live-look pieces on the story character, checked after the wardrobe's build has landed (dressStoryLive).
 struct LiveResult { int put = 0, off = 0, rounds = 0; std::vector<uint32_t> missing; };
 LiveResult dressStoryLive(const Ped& p, const std::vector<uint32_t>& live, const std::string& who, double builtAt);
@@ -4722,7 +4725,8 @@ int buildMenu() {
                 const uint32_t idv = c.id;
                 m.action(l, util::fmt(i18n::tr("Put on by Outfit & Body Manager, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X.").c_str(), idv),
                          [idv, liveCat, l] { storyLiveOff(idv, liveCat, l); })
-                    .val([] { return i18n::tr("Wearing"); });
+                    .val([] { return i18n::tr("Wearing"); })
+                    .thing("clothing", util::fmt("%08X", idv));  // 1.2.0: its picture beside the menu
                 continue;
             }
             if (g_ownedOnly && !o) continue;
@@ -4736,7 +4740,8 @@ int buildMenu() {
                                                                                                                     : "Not in the wardrobe yet: select to add it and put it on").c_str(),
                                idv, i18n::tr(c.gender == 1 ? " Men's." : c.gender == 2 ? " Women's." : "").c_str()) + flagNote(c),
                      [idv, l, worn] { previewCommit(idv); setPiece(idv, l, !worn); })
-                .val([worn, has] { return i18n::tr(worn ? "Wearing" : has ? "Owned" : "Add"); });
+                .val([worn, has] { return i18n::tr(worn ? "Wearing" : has ? "Owned" : "Add"); })
+                .thing("clothing", util::fmt("%08X", idv));  // 1.2.0: its picture beside the menu
             g_rowItem.resize(m.items.size(), 0);
             if (!worn) g_rowItem.back() = idv;
         }
@@ -5027,7 +5032,7 @@ void previewTick(double now) {
     static double camAt = 0;
     if (g_prevCam >= 0 && now - camAt > 0.2) camAt = now, previewCamPlace(persPed());  // it follows them
     if (row != g_prevRow) { g_prevRow = row, g_prevSince = now; return; }
-    if (now - g_prevSince < 0.7 || g_prevBusy || jobs::busy()) return;
+    if (now - g_prevSince < 0.7 || g_prevBusy || jobs::busy() || g_prevPaused) return;
     const uint32_t item = row >= 0 && row < int(g_rowItem.size()) ? g_rowItem[size_t(row)] : 0;
     if (item == g_prevItem) return;
     if (!item && !g_prevActive) return;
@@ -5045,12 +5050,23 @@ void previewTick(double now) {
                 for (const metaped::Worn& x : everyPiece(p)) if (x.item == item) cat = x.cat;
                 g_prevItem = item, g_prevCat = cat;
                 previewCamOn(p, previewPart(item));
+                g_prevOnAt = util::now(), g_prevWho = p;
             }
         }
         g_prevBusy = false;
     });
 }
 }  // namespace
+
+bool previewNow(uint32_t* item, Ped* who, int* part, double* since) {
+    if (!g_prevActive || g_prevBusy || !g_prevItem || g_prevCam < 0 || jobs::busy() || !ui::isOpen() || ui::currentMenu() != g_catMenu)
+        return false;
+    const int row = ui::selected();
+    if (row < 0 || row >= int(g_rowItem.size()) || g_rowItem[size_t(row)] != g_prevItem) return false;  // they've moved on
+    *item = g_prevItem, *who = g_prevWho, *part = g_prevPart, *since = g_prevOnAt;
+    return alive(g_prevWho);
+}
+void previewPause(bool on) { g_prevPaused = on; }
 
 void tick(double now) {
     pinTick(now);

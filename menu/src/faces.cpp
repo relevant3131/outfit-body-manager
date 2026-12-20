@@ -503,7 +503,7 @@ bool gameOwn(int w, const Ped& me, std::vector<Worn>* hair) {
     for (int k = 0; k < 2; ++k)
         for (const Worn& x : L.oldOwn[k])
             if ((k == FACE ? isHead(x.cat) : place(x.cat) == "body") && !hasItem(k == FACE ? f : b, x.item)) wrong = true;
-    if (wrong && std::string(OM_VERSION).rfind("1.1.", 0) == 0)
+    if (wrong && (std::string(OM_VERSION).rfind("1.1.", 0) == 0 || std::string(OM_VERSION).rfind("1.2.", 0) == 0))
         util::notify("A bug had set Default %s to someone else's face or body. That's fixed: Default %s is %s again.", whoName(w), whoName(w), whoName(w));
     if (wrong) util::log("swap: %s's own face or body kept by an older version wasn't theirs: replaced with the game's", whoName(w));
     L.oldOwn[FACE].clear(), L.oldOwn[BODY].clear();

@@ -3,6 +3,7 @@
 #include_next <windows.h>
 #ifndef OBM_SHIM2
 #define OBM_SHIM2
+inline unsigned long long GetTickCount64() { return (unsigned long long)(g_simTime * 1000); }
 #define VK_F24 0x87
 #define VK_LWIN 0x5B
 #define VK_RWIN 0x5C

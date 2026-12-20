@@ -1228,6 +1228,11 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  /
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
+// Outfit & Body Manager 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on
+// whom, the part its camera is on (0 whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands) and when it went on; false
+// when none is on, its camera isn't, or one is being changed. previewPause(true): no new piece goes on until false.
+bool previewNow(uint32_t* item, Ped* who, int* part, double* since);
+void previewPause(bool on);
 }  // namespace wardrobe
 namespace bodyshape {
 bool serviceGet(const std::string& who, json::Value* out, std::string* why);   // who: "jason", "lucia", "" the played one

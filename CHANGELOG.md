@@ -2,7 +2,14 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.1.4 - not released yet (test build)
+## 1.2.0 - not released yet (test build)
+
+- **Clothing pictures**: in the Wardrobe lists, a card beside the menu shows the highlighted piece on its own, cut out on
+  black, so you can see what it is before it loads on your character. The game has no pictures of its clothes, so each
+  one is made on your PC the first time you rest on a piece with Preview While Browsing on (a split second: the picture
+  on screen holds still while it's taken), saved in `mods\OutfitBodyManager\pictures`, and shown at once every time after.
+  One picture at a time, only while you browse; nothing runs otherwise. Settings > Clothing Pictures turns them off, keeps
+  what's behind your character instead of black (then nothing on screen changes at all), or deletes them.
 
 - **Nearest Person takes the person in front of you, exactly as they are**: the one you look at (within about 15 m),
   not just the nearest one, who could be behind you. Their own face and body are read off them, keyed by the game for

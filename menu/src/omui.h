@@ -57,4 +57,7 @@ bool workingShown();  // the card is up (the simulator's tests)
 // Script thread, every frame: input, the open key, the menu and the notifications drawn.
 void tick(double now, float dt);
 bool drewThisFrame();  // the menu or a notification was drawn this frame (wine::frame)
+// 1.2.0: the part of the screen, across, the open menu and its picture card take (0..1); false when it's closed.
+bool screenUsed(float* x0, float* x1);
+void windowSize(float* w, float* h);  // the game window's size in pixels
 }  // namespace omui

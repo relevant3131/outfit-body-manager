@@ -13,6 +13,7 @@
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
 #include "obm_engine.h"
+#include "clothpics.h"
 #include "faces.h"
 #include "library.h"
 #include "omui.h"
@@ -67,6 +68,7 @@ int buildSettings() {
     const int controls = ui::create("Controls", "settings_controls");
     const int look = ui::create("Appearance", "settings_appearance");
     const int about = ui::create("About", "settings_about");
+    const int pics = ui::create("Clothing Pictures", "settings_pictures");
     const int page = ui::create("Settings", "settings");
     ui::get(controls).rebuild = [](ui::Menu& m) {
         pullSettings();
@@ -93,6 +95,17 @@ int buildSettings() {
         m.action("Reset Settings", "The menu's colour, side, size, keys and pad combo back to how they came.",
                  [] { omui::confirm("Put every setting back to how it came?", "Reset", onResetYes, nullptr); });
     };
+    ui::get(pics).rebuild = [](ui::Menu& m) {
+        m.toggle("Clothing Pictures", clothpics::enabled(), "A picture of the highlighted piece beside the menu in the Wardrobe "
+                 "lists. The game has none, so each is made on your PC the first time you rest on a piece with Preview "
+                 "While Browsing on, then shows at once every time after.", [] { clothpics::saveSettings(); });
+        m.toggle("Black Background", clothpics::black(), "On: just your character in the piece, cut out on black (the "
+                 "picture on screen holds still for a split second while it's taken). Off: what's behind them stays in it, "
+                 "and nothing on screen changes.", [] { clothpics::saveSettings(); });
+        m.action("Delete All Pictures", "Deletes every picture made so far. They're made again as you browse.",
+                 [] { clothpics::clearAll(); util::toast("Clothing pictures deleted"); ui::refresh(); })
+            .val([] { return util::fmt("%d", clothpics::count()); });
+    };
     ui::get(about).rebuild = [](ui::Menu& m) {
         m.info("Version", "Outfit & Body Manager.", [] { return std::string(OM_VERSION); });
         m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads OutfitBodyManager.asi).",
@@ -105,6 +118,8 @@ int buildSettings() {
     ui::get(page).rebuild = [=](ui::Menu& m) {
         m.toggle("Keep My Swaps on Load", faces::keepOnLoad(), "On: the face and body you swapped come back on Jason and Lucia "
                  "every time the game loads, until you change them. Off: they load as themselves.", [] { faces::saveSettings(); });
+        m.link("Clothing Pictures", pics, "A picture of each piece beside the Wardrobe lists, made on your PC as you browse.")
+            .val([] { return std::string(*clothpics::enabled() ? "On" : "Off"); });
         m.link("Controls", controls, "The pad combo and the keyboard key that open the menu.")
             .val([] { return omui::openKeysText(); });
         m.link("Appearance", look, "Accent colour, side, size, blur and warnings.");
@@ -194,6 +209,7 @@ void uiMain() {
     library::init();
     faces::init();
     buildMenus();
+    clothpics::init();
     WAIT(3000);  // every plugin is loaded by now
     util::log("v%s ready (game %u, ViceHook %06X): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
               omui::openKeysText().c_str());
@@ -217,7 +233,7 @@ void uiMain() {
             // told once, here where it finally loads, that it was a bug and it's fixed. Only in 1.1.x.
             const std::wstring fixed = dir + L"\\install_fixed.txt";
             if (GetFileAttributesW(fixed.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                if (std::string(OM_VERSION).rfind("1.1.", 0) == 0)
+                if ((std::string(OM_VERSION).rfind("1.1.", 0) == 0 || std::string(OM_VERSION).rfind("1.2.", 0) == 0))
                     util::notify("Outfit & Body Manager is in the right mods folder now. An installer bug had put it somewhere the game "
                                  "didn't load it from: that's fixed. Sorry about that!");
                 DeleteFileW(fixed.c_str());
@@ -233,6 +249,7 @@ void uiMain() {
         const float dt = float(std::min(0.1, std::max(0.0, now - last)));
         last = now;
         pads::tick();          // the pad readers; keeping the menu's buttons from the game
+        clothpics::tick(now);  // 1.2.0: a clothing picture being made (before the menu is drawn: its card stays off meanwhile)
         omui::tick(now, dt);   // input, the menu, notifications
         library::tick(now);
         faces::tick(now);          // a face or skin you picked put back when the game builds the character again

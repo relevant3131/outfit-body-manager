@@ -4,7 +4,7 @@
 ; rights) and runs install.bat with that folder, which puts the menu (and ViceHook, if it's missing and you say yes)
 ; there and nowhere else. Uninstall (Settings > Apps) runs uninstall.bat first.
 #ifndef AppVersion
-  #define AppVersion "1.1.4"
+  #define AppVersion "1.2.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\OutfitBodyManager"

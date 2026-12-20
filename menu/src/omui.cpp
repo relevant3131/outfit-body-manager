@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <unordered_map>
 
@@ -544,6 +545,15 @@ void notice(const std::string& text, bool warn) {
     omui::g_toasts.push_back(omui::Toast{text, warn, omui::g_now, life});
     if (omui::g_toasts.size() > 4) omui::g_toasts.erase(omui::g_toasts.begin());
 }
+// 1.2.0: a picture card beside the menu for a row that stands for a thing of a kind with a card (the Wardrobe's
+// clothing pictures).
+std::map<std::string, std::function<bool(const std::string&, Card*)>>& cards() {
+    static std::map<std::string, std::function<bool(const std::string&, Card*)>> m;
+    return m;
+}
+void cardFor(const char* kind, std::function<bool(const std::string& id, Card* out)> fill) {
+    if (kind) cards()[kind] = std::move(fill);
+}
 float PX(float px) { return px / omui::g_winW; }
 float PY(float py) { return py / omui::g_winH; }
 float winAspect() { return omui::g_winW / omui::g_winH; }
@@ -918,6 +928,51 @@ void drawPanel(float alpha) {
     text(fit(hint, l.w - 40 * s, 12.f * s), x + 20 * s, l.footY + l.footH / 2, 12.f * s, withAlpha(C_MUTED, alpha));
 }
 
+// 1.2.0: the card beside the panel (ui::cardFor): the selected row's picture on black, its name under it, or a line
+// saying why there's none. Where it goes, whether drawn or not, is kept for screenUsed.
+float g_cardX = 0, g_cardW = 0;
+void cardBox(float* x, float* y, float* w, float* h) {
+    const Layout& l = g_l;
+    const float s = l.s;
+    *w = 250 * s, *h = 250 * s + 46 * s;
+    *x = g_look.side == 0 ? l.x + l.w + 14 * s : l.x - 14 * s - *w;
+    *y = l.y + l.totalH - *h;
+}
+void drawCard(float alpha) {
+    float x, y, w, h;
+    cardBox(&x, &y, &w, &h);
+    g_cardX = x, g_cardW = w;
+    if (ui::g_stack.empty() || g_modal != Modal::None) return;
+    const ui::Frame& fr = ui::g_stack.back();
+    const ui::Menu& m = ui::get(fr.id);
+    if (fr.sel < 0 || fr.sel >= int(m.items.size())) return;
+    const ui::Item& it = m.items[size_t(fr.sel)];
+    if (!it.thing) return;
+    const auto f = ui::cards().find(it.thing->kind);
+    if (f == ui::cards().end()) return;
+    ui::Card c;
+    if (!f->second(it.thing->id, &c)) return;
+    const float s = g_l.s;
+    rrect(x - 2 * s, y + 6 * s, w + 4 * s, h, 18.f * s, withAlpha(C_SHADOW, alpha));
+    rrect(x, y, w, h, 16.f * s, withAlpha(0x000000F4, alpha));
+    const float pad = 10 * s, side = w - 2 * pad;
+    typedef void (*DrawImageFn)(int, float, float, float, float, float);
+    static DrawImageFn drawImg = [] {
+        HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        return vh ? reinterpret_cast<DrawImageFn>(reinterpret_cast<void*>(GetProcAddress(vh, "drawImage"))) : nullptr;
+    }();
+    if (c.tex >= 0 && drawImg) {
+        drawImg(c.tex, (x + pad) / g_winW, (y + pad) / g_winH, side / g_winW, side / g_winH, alpha);
+    } else {
+        const std::vector<std::string> lines = wrap(c.note, side - 24 * s, 13.f * s, 5);
+        const float top = y + pad + side / 2 - float(lines.size()) * 9 * s;
+        for (size_t i = 0; i < lines.size(); ++i)
+            text(lines[i], x + w / 2, top + float(i) * 18 * s, 13.f * s, withAlpha(C_MUTED, alpha), 1);
+    }
+    const std::string title = c.title.empty() ? it.label : c.title;
+    text(fit(title, w - 28 * s, 14.f * s, F_HEAD), x + 14 * s, y + h - 23 * s, 14.f * s, withAlpha(C_TEXT, alpha), 0, F_HEAD);
+}
+
 void drawModal(float alpha) {
     if (g_modal == Modal::None || ui::g_stack.empty()) return;
     const Layout& l = g_l;
@@ -1165,6 +1220,7 @@ void tick(double now, float dt) {
     if (g_openAnim > 0.f && !ui::g_stack.empty()) {
         const float a = g_openAnim * g_openAnim * (3.f - 2.f * g_openAnim);
         drawPanel(a);
+        drawCard(a);
         drawModal(a);
     }
     g_drew = g_openAnim > 0.f && !ui::g_stack.empty();
@@ -1175,6 +1231,14 @@ void tick(double now, float dt) {
     drawToasts();
 }
 bool drewThisFrame() { return g_drew; }
+void windowSize(float* w, float* h) { *w = g_winW, *h = g_winH; }
+bool screenUsed(float* x0, float* x1) {
+    if (!ui::g_open || ui::g_stack.empty()) return false;
+    float cx, cy, cw, ch;
+    cardBox(&cx, &cy, &cw, &ch);
+    *x0 = std::min(g_l.x, cx) / g_winW, *x1 = std::max(g_l.x + g_l.w, cx + cw) / g_winW;
+    return true;
+}
 void working(const std::string& title, const std::string& step) {
     std::lock_guard<std::mutex> lock(g_toastLock);
     if (title.empty()) { g_work = Working{}; return; }
