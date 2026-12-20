@@ -92,11 +92,20 @@
 
 ## Install
 
-| | |
-| :---: | --- |
-| **1** | Download **`OutfitBodyManager-<version>-Setup.exe`** from **[Releases](https://github.com/relevant3131/outfit-body-manager/releases/latest)**. |
-| **2** | Close the game and run it. It finds your mods folder and puts the menu there. No **[ViceHook](https://github.com/0x000NULL/vicehook)** yet? It offers to download the official release, check it and install it for you. |
-| **3** | Start the game and press <kbd>R3</kbd> + <kbd>d-pad Left</kbd>, or <kbd>F3</kbd>. |
+<table>
+  <tr>
+    <td align="center"><h3>1</h3></td>
+    <td>Download <b><code>OutfitBodyManager-&lt;version&gt;-Setup.exe</code></b> from <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Releases</a></b>.</td>
+  </tr>
+  <tr>
+    <td align="center"><h3>2</h3></td>
+    <td>Close the game and run it. It finds your mods folder and puts the menu there. No <b><a href="https://github.com/0x000NULL/vicehook">ViceHook</a></b> yet? It offers to download the official release, check it and install it for you.</td>
+  </tr>
+  <tr>
+    <td align="center"><h3>3</h3></td>
+    <td>Start the game and press <kbd>R3</kbd> + <kbd>d-pad Left</kbd>, or <kbd>F3</kbd>.</td>
+  </tr>
+</table>
 
 Your other mods stay where they are. Outfits and body types you've saved are kept through every update.
 
