@@ -522,6 +522,15 @@ def update_offer(release, current):
 # the game
 # ---------------------------------------------------------------------------------------------------------------------
 
+def file_sha256(path: Path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 class GameDir:
     """The game's mods folder (with OutfitBodyManager.asi and ViceHook.dll in it) and the menu's own folder in it,
     mods\\OutfitBodyManager (the library, outfits.ini, settings.ini)."""
@@ -594,6 +603,37 @@ class GameDir:
         s["menu"] = (m / "OutfitBodyManager.asi").is_file()
         s["vicehook"] = (m / "ViceHook.dll").is_file() or (m.parent / "ViceHook.dll").is_file()
         return s
+
+    def menu_is_current(self, bundled: Path):
+        """True when the in-game menu in this mods folder is the same file as `bundled` (the one that came with this app).
+        None when there's nothing to compare (no menu in the game, or none next to the app)."""
+        if not self.found() or not bundled.is_file() or not (self.mods_dir / "OutfitBodyManager.asi").is_file():
+            return None
+        return file_sha256(self.mods_dir / "OutfitBodyManager.asi") == file_sha256(bundled)
+
+    def install_menu(self, bundled: Path):
+        """Puts `bundled` into the game as OutfitBodyManager.asi and checks it's there. A copy the game still has open
+        can't be overwritten but can be renamed: it's moved aside (OutfitBodyManager-old-*.bak, never loaded, cleared
+        next time) and the new one goes in, for the next start of the game. -> "" when done, else why not."""
+        if not self.found():
+            return "the game folder isn't set"
+        dest = self.mods_dir / "OutfitBodyManager.asi"
+        for old in self.mods_dir.glob("OutfitBodyManager-old-*.bak"):
+            try:
+                old.unlink()
+            except OSError:
+                pass  # still open in a running game: cleared another time
+        try:
+            shutil.copyfile(bundled, dest)
+        except OSError:
+            try:
+                dest.rename(self.mods_dir / f"OutfitBodyManager-old-{int(time.time())}.bak")
+                shutil.copyfile(bundled, dest)
+            except OSError as e:
+                return f"couldn't write into {self.mods_dir} ({e.strerror or e}). Close the game and try again"
+        if file_sha256(dest) != file_sha256(bundled):
+            return "the copy in the game doesn't match. Close the game and try again"
+        return ""
 
     def saved_slots(self):
         """The outfits saved in the menu's Wardrobe > Outfits slots (outfits.ini): [(label, who, outfit)]."""
@@ -800,6 +840,14 @@ if __name__ == "__main__":
         (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
         st = g.status()
         assert st["menu"] and st["vicehook"]
+        # the in-game menu is checked against the one that came with the app, and replaced, also over a leftover
+        newer = Path(tmp) / "app-menu.asi"
+        newer.write_bytes(b"MZ-1.1.1")
+        assert g.menu_is_current(newer) is False
+        (game / "mods" / "OutfitBodyManager-old-1.bak").write_bytes(b"old")
+        assert g.install_menu(newer) == "" and g.menu_is_current(newer) is True
+        assert not (game / "mods" / "OutfitBodyManager-old-1.bak").exists()
+        assert g.menu_is_current(Path(tmp) / "nothing.asi") is None
         # the old app's library moves in once
         oldlib = Path(tmp) / "oldapp"
         oldlib.mkdir()

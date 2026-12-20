@@ -64,6 +64,23 @@ $cfg = try { Text "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Js
 Check "app config points at the game" ($cfg.game_folder -eq $mods)
 Check "Start menu shortcut made" (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Outfit and Body Manager.lnk'))
 
+# 2b. An old menu the running game still has open (it can be renamed, not overwritten): the new one still goes in.
+[IO.File]::WriteAllText("$mods\OutfitBodyManager.asi", "old-menu-1.1.0")
+$lock = [IO.File]::Open("$mods\OutfitBodyManager.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::Read -bor [IO.FileShare]::Delete))
+$out = Run "install.bat /fromsetup /nopause" ""
+$lock.Close()
+Check "a running game's old menu is replaced (moved aside)" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "it says the new menu loads next time" ($out -match "loads the next time you start the game")
+$out = Run "install.bat /fromsetup /nopause" ""
+Check "the old menu moved aside is cleared by the next install" (-not (Test-Path "$mods\OutfitBodyManager-old-*.bak"))
+# 2c. A menu that can't be replaced at all is said plainly, never "installed".
+$lock = [IO.File]::Open("$mods\OutfitBodyManager.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+[IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu-2")
+$out = Run "install.bat /fromsetup /nopause" ""
+$lock.Close()
+[IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu")
+Check "a menu that can't be replaced is reported" ($out -match "Couldn't put the new in-game menu")
+
 # 3. Setup.exe's run: found from installs.txt, no questions.
 $out = Run "install.bat /fromsetup /nopause" ""
 Check "install.bat /fromsetup finished without the shortcut and open questions" (($out -match "Done: installed") -and ($out -notmatch "shortcut on your Desktop") -and ($out -notmatch "Open Outfit"))

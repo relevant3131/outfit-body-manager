@@ -15,6 +15,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   (tests lock this with real codes from 1.0.0 and 1.1.0).
 - A body type that uses someone this game doesn't have still puts on the rest (body, hair, make-up), with a notice.
 - Outfit codes keep whose face and body the outfit was saved on (for the heads-up when it may not fit).
+- **Updates always reach the game**: installing or updating while the game is running no longer leaves the old in-game
+  menu in place. The old file is moved aside and the new one goes in for the next start, and every install checks the
+  game really has the new menu, saying plainly when it doesn't. The installer also looks in the game folder the app is
+  pointed at. The app shows "In-game menu is out of date" when the game has another version than the app, with a button
+  that updates it.
 
 ## 1.1.0 - 2026-12-19
 

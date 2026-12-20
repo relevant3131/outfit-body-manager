@@ -13,6 +13,11 @@ $la = $env:LOCALAPPDATA
 foreach ($f in @((Join-Path $la "OutfitBodyManager\installs.txt"))) {
   if (Test-Path -LiteralPath $f) { foreach ($l in [IO.File]::ReadAllLines($f)) { if ($l.Trim()) { Add ($l.Split('|')[-1]) } } }
 }
+# 1.1.1: the game folder the desktop app is pointed at (it may be one none of the places below cover)
+try {
+  $cfg = Get-Content -Raw -LiteralPath (Join-Path $env:APPDATA "OutfitBodyManager\config.json") | ConvertFrom-Json
+  if ($cfg.game_folder) { Add $cfg.game_folder; Add (Join-Path $cfg.game_folder "mods") }
+} catch { }
 Add (Join-Path $la "victory\mods")
 if ($env:DARNER_HOME) { Add (Join-Path $env:DARNER_HOME "mods") }
 Add (Join-Path $la "darner\mods")

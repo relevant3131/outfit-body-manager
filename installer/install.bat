@@ -27,6 +27,7 @@ set "MODE="
 set "NOPAUSE="
 set "FROMSETUP="
 set "EXTRA="
+set "BLOCKED="
 :args
 if "%~1"=="" goto args_done
 if /i "%~1"=="/update" (set "MODE=update") else if /i "%~1"=="/nopause" (set "NOPAUSE=1") else if /i "%~1"=="/fromsetup" (set "FROMSETUP=1") else set "EXTRA=%~1"
@@ -72,6 +73,7 @@ for /f "usebackq tokens=1,2 delims=|" %%A in ("%FOUND%") do (
 )
 for /f "usebackq delims=" %%A in ("%NOVH%") do set /a MISSING+=1
 if %N% GTR 0 goto app
+if defined BLOCKED goto fail_clean
 if "%MODE%"=="update" goto fail_clean
 if %MISSING% GTR 0 (
   echo  Found your mods folder, but ViceHook isn't in it:
@@ -134,6 +136,7 @@ echo.
 echo  ==========================================================
 echo    Done: installed into %N% mods folder(s).
 echo  ==========================================================
+if defined BLOCKED echo    !! One mods folder still has the old menu (see above^): close the game and run install.bat again.
 echo.
 echo   In game:  hold R3 (press the right stick in) and press d-pad Left, or press F3 on the keyboard.
 echo             Change either in the menu: Settings ^> Controls.
@@ -159,7 +162,10 @@ if %N%==0 (
   echo  ---- Step 2 of 3: the in-game menu ----------------------------------------------------------
   echo.
 )
-copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || goto ii_cant
+del /q "%M%\OutfitBodyManager-old-*.bak" >nul 2>&1
+copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || call :ii_aside
+rem 1.1.1: checked, so an install never says it worked while the game still has the old menu.
+fc /b "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || goto ii_cant
 rem This tool's own old menu file (before the first release): replaced by OutfitBodyManager.asi.
 if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi" >nul 2>&1 && echo  The old Outfit ^& Body Manager menu file ^(OutfitManager.asi^) was replaced.
 rem 1.0.0's installer moved other mods it found into OutfitBodyManager-backup beside the mods folder. They go back,
@@ -172,8 +178,18 @@ set /a N+=1
 if %N%==1 set "FIRST_MODS=%M%"
 powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:LOCALAPPDATA 'OutfitBodyManager\installs.txt'; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|')[-1] -ne $env:M) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $env:M))" >nul 2>&1
 exit /b 0
+:ii_aside
+rem The game still has the old menu open: it can't be overwritten, but it can be renamed. It's moved aside (never
+rem loaded, deleted by the next install) and the new one goes in, for the next start of the game.
+ren "%M%\OutfitBodyManager.asi" "OutfitBodyManager-old-%RANDOM%%RANDOM%.bak" >nul 2>&1
+copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 && echo  The game is running: the new menu is in, and it loads the next time you start the game.
+exit /b 0
 :ii_cant
-echo  Couldn't write into "%M%". Is the game still running?
+echo.
+echo  !! Couldn't put the new in-game menu into "%M%".
+echo  !! The game there still has the old one. Close the game, then run install.bat again.
+echo.
+set "BLOCKED=1"
 exit /b 0
 
 :fail_clean

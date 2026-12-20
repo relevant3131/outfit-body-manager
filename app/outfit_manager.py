@@ -1110,20 +1110,45 @@ class App(tk.Tk):
             elif not s["menu"]:
                 self.pill.configure(text="\u25cf  In-game menu not installed", bg="#3a2c12", fg=WARN)
                 script = "menu"
+            elif self.menu_current() is False:
+                # the game still has another version of the menu than this app (an install that couldn't replace it)
+                self.pill.configure(text="\u25cf  In-game menu is out of date", bg="#3a2c12", fg=WARN)
+                script = "outdated"
             else:
                 self.pill.configure(text="\u25cf  Ready in game", bg="#12301f", fg=SUCCESS)
         if script == self.fix_script:
             return
         self.fix_script = script
         if script:
-            self.fix_btn.set_text("Install ViceHook" if script == "vicehook" else "Run install.bat")
+            self.fix_btn.set_text({"vicehook": "Install ViceHook", "outdated": "Update in-game menu"}.get(script, "Run install.bat"))
             self.fix_btn.pack(side="left", padx=(8, 0))
         else:
             self.fix_btn.pack_forget()
 
+    def menu_current(self):
+        """GameDir.menu_is_current for the menu next to this app, worked out again only when either file changes."""
+        ours = scripts_dir() / "OutfitBodyManager.asi"
+        key = []
+        for p in (ours, (self.game.mods or Path(".")) / "OutfitBodyManager.asi"):
+            try:
+                st = p.stat()
+                key.append((str(p), st.st_size, st.st_mtime_ns))
+            except OSError:
+                key.append((str(p), None))
+        if getattr(self, "_menu_key", None) != key:
+            self._menu_key, self._menu_now = key, self.game.menu_is_current(ours)
+        return self._menu_now
+
     def run_fix(self):
         if not self.fix_script:
             return
+        if self.fix_script == "outdated":
+            why = self.game.install_menu(scripts_dir() / "OutfitBodyManager.asi")
+            self.fix_script = "?"  # the pill is worked out again
+            self.update_pill()
+            if why:
+                return self.say(f"Couldn't update the in-game menu: {why}.", "err")
+            return self.say(f"The in-game menu is now {VERSION}. Start (or restart) the game to use it.", "ok")
         path = scripts_dir() / "install.bat"  # it offers to download and install ViceHook too
         if not path.is_file():
             messagebox.showerror(APP_NAME, f"install.bat wasn't found next to the app:\n{path}\n\n"
