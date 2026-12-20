@@ -22,4 +22,7 @@ int outfitPage();            // Wardrobe > Copy Someone's Outfit (made once)
 void swapIds(std::string* face, std::string* body);  // whose face and body the character you play has now ("" their own)
 std::string personNow();     // who they look like now ("Valentina": the body's person, else the face's; "" themselves)
 std::string nameOfId(const std::string& id);  // "cs_valentina" -> "Valentina"
+bool swappedNow();           // the character you play has a swapped face or body
+std::string cleanOutfit(const std::string& list);  // a saved outfit without the person in it (a swap's look, face and body pieces)
+bool wearOutfitOver(const std::string& list, const std::string& name);  // its clothes over the swap, no fresh build (false: no 1:1 list)
 }  // namespace faces

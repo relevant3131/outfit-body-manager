@@ -1279,6 +1279,75 @@ void tick(double now) {
 
 bool* keepOnLoad() { return &g_keepOnLoad; }
 
+// ---- Outfits and swaps -------------------------------------------------------------------------------------------------
+bool swappedNow() {
+    const int w = game::lead();
+    return w >= 0 && (g_lead[w].now.part[FACE].on() || g_lead[w].now.part[BODY].on());
+}
+// A saved outfit's list without what belongs to the person, not the clothes: the look a swap put on (wear:) and the
+// face and body pieces of its 1:1 list (=item:cat:...). Saved as Valentina, it put Valentina's look and head back on
+// over the swap (build 8: "except 9 pieces the game wouldn't change", then the outfit fell apart).
+std::string cleanOutfit(const std::string& list) {
+    std::string out;
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.empty() || t.rfind("wear:", 0) == 0) continue;
+        if (t[0] == '=') {
+            const std::vector<std::string> f = util::split(t.substr(1), ':');
+            const uint32_t cat = f.size() >= 2 ? uint32_t(strtoul(f[1].c_str(), nullptr, 16)) : 0;
+            if (isFace(cat) || isBody(cat)) continue;
+        }
+        out += (out.empty() ? "" : ",") + t;
+    }
+    return out;
+}
+// The clothes of a saved outfit (its 1:1 list) on the character you play as they are now: swapped face and body, their
+// look and all stay; only clothing and accessories change. No fresh build of the character, so nothing of the swap is
+// undone. false: the outfit has no 1:1 list (saved before 0.11.0), so it goes on the usual way.
+bool wearOutfitOver(const std::string& list, const std::string& name) {
+    std::vector<Worn> pieces;
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.size() < 2 || t[0] != '=') continue;
+        const std::vector<std::string> f = util::split(t.substr(1), ':');
+        if (f.size() < 2) continue;
+        Worn x;
+        x.item = uint32_t(strtoul(f[0].c_str(), nullptr, 16));
+        x.cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
+        if (f.size() >= 5) {
+            x.key.lo = strtoull(f[2].c_str(), nullptr, 16);
+            x.key.hi = uint32_t(strtoul(f[3].c_str(), nullptr, 16));
+            x.key.gender = atoi(f[4].c_str());
+            x.keyAt = x.key.lo ? 0 : -1;
+        }
+        if (x.item && metaped::listable(x.cat) && !metaped::hair(x.cat)) pieces.push_back(x);
+    }
+    if (pieces.empty()) return false;
+    const int w0 = game::lead();
+    if (w0 < 0) return false;
+    g_working = true;
+    omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
+    if (!jobs::post("Putting on an outfit", [pieces, name] {
+            const int w = game::lead();
+            const Ped me = game::me();
+            if (w >= 0 && game::exists(me)) {
+                g_title = util::fmt("Putting on %s", name.c_str());
+                const int left = wardrobe::copyOnto(me, pieces, name);
+                Lead& L = g_lead[w];
+                if ((L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me)) metaped::worn(me, &L.mine, nullptr);
+                if (left == 0) util::toast("%s: %s", whoName(w), name.c_str());
+                else if (left > 0) util::toast("%s: %s, except %d piece%s that didn't fit this body", whoName(w), name.c_str(), left, left == 1 ? "" : "s");
+                util::log("swap: %s put on over the swap: %zu clothing pieces, %d didn't go on", name.c_str(), pieces.size(), left);
+                g_title.clear();
+            }
+            omui::working("");
+            g_working = false;
+            ui::refresh();
+        }))
+        g_working = false, omui::working("");
+    return true;
+}
+
 // An outfit just went on from My Outfits: it can carry the face and body it was saved in (and it takes a look off),
 // so the face and body you swapped go back on over it, right after it.
 void keepAfterOutfit() {

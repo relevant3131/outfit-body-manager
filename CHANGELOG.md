@@ -26,8 +26,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   out).
 - **Hair colour stays**: your hair, its colour and strands are kept by key, put back after every swap, and held for
   20 seconds after it in case the game builds them again.
-- **Outfits keep your swaps**: putting on an outfit (or an outfit + body) from the library puts the face and body you
-  swapped back on over it, instead of going back to the old face and body the outfit was saved in.
+- **Outfits keep your swaps**: with a swapped face or body, an outfit (or an outfit + body) from the library goes on
+  over it: only the clothes and accessories change, with no fresh build of the character, so the swap stays exactly as
+  it is. An outfit saved while swapped holds only the clothes (not the person's look, face or body pieces).
 - **Default Lucia and Default Jason** in My Body Types: always there and can't be deleted. Each puts that character's
   own face and body back, with every Body Shape slider at its start.
 - **A heads-up before a body swap that may not fit your clothes**: when someone's body only comes with their whole

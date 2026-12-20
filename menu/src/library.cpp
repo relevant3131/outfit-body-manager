@@ -205,6 +205,7 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         util::notify("Couldn't read what you're wearing: %s", why.c_str());
         return false;
     }
+    if (k != BODIES && faces::swappedNow()) *data = faces::cleanOutfit(*data);  // 1.1.0: the clothes, not the swapped person
     if (k == OUTFITS) return true;
     json::Value shape;
     if (!bodyshape::serviceGet("", &shape, &why)) {
@@ -272,17 +273,28 @@ bool fitsNow(const Entry& e) {
 void putOn(int k, const Entry& e) {
     std::string why;
     if (k == OUTFITS && !fitsNow(e)) return;
-    if (k != BODIES) {
-        if (!wardrobe::serviceWear(e.who, e.data, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
-        // the wardrobe says "Changing into ..." itself
-        faces::keepAfterOutfit();  // 1.1.0: the face and body you swapped stay on over it
-        if (k == OUTFITS) return;
-    }
     json::Value shape;
-    if (!json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
-    if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
-    faces::fromShape(shape);  // 1.1.0: and the face and body it was saved with
-    util::toast(k == BODIES ? "Body type \"%s\" applied" : "\"%s\": outfit and body put on", e.name.c_str());
+    if (k != OUTFITS && !json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
+    if (k == BODIES) {
+        if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
+        faces::fromShape(shape);  // 1.1.0: and the face, body, hair and make-up it was saved with
+        return util::toast("Body type \"%s\" applied", e.name.c_str());
+    }
+    if (!e.who.empty() && e.who != (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : ""))
+        return util::notify("\"%s\" is %s's: play as %s to put it on.", e.name.c_str(), whoName(e.who).c_str(), whoName(e.who).c_str());
+    // 1.1.0: with a swapped face or body (now, or the one the save brings), the clothes go on over it with no fresh build
+    // of the character, and without the look, face and body pieces an outfit saved while swapped carries: a fresh build
+    // put the old look and head back and undid the swap a second later (build 8).
+    const bool saveSwapped = k == OUTFITS ? !e.faceOf.empty() || !e.bodyOf.empty() : !shape.s("face_of").empty() || !shape.s("body_of").empty();
+    const bool over = saveSwapped || faces::swappedNow();
+    const std::string list = over ? faces::cleanOutfit(e.data) : e.data;
+    if (k == BOTH) {  // the body first (and its face and body swap), then the clothes over it
+        if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
+        faces::fromShape(shape);
+    }
+    if (over && faces::wearOutfitOver(list, e.name)) return;
+    if (!wardrobe::serviceWear(e.who, list, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
+    faces::keepAfterOutfit();  // the face and body you swapped stay on over it (the wardrobe says "Changing into ..." itself)
 }
 void replaceWithCurrent(int k, const std::string& file) {
     const Entry* old = byFile(k, file);
