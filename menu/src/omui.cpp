@@ -852,13 +852,23 @@ Icon iconOfPage(const std::string& image) {
         {"home", I_HOME}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
         {"body_shape", I_SLIDERS}, {"restore_failsafe", I_RESTORE}, {"settings", I_GEAR}, {"settings_controls", I_PAD},
         {"settings_appearance", I_PALETTE}, {"settings_about", I_INFO}, {"settings_pictures", I_PICTURE},
-        {"face_body", I_PERSON}, {"face_swap", I_FACE}, {"body_swap", I_SWAP}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT},
+        {"face_body", I_FACE}, {"face_swap", I_FACE}, {"body_swap", I_SWAP}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT},
         {"wardrobe_live_clothing", I_SHIRT}, {"wardrobe_body", I_FACE}, {"wardrobe_live_body", I_FACE},
         {"wardrobe_wearing", I_HANGER}, {"wardrobe_live_wearing", I_HANGER}, {"wardrobe_live_looks", I_SPARKLE},
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
         {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}};
     for (const auto& k : kMap)
         if (image == k.first) return k.second;
+    return I_NONE;
+}
+// A row's icon: a link's page's, or one of the few actions that have one.
+Icon iconOfRow(const ui::Item& it) {
+    if (it.type == Type::Link) return it.target >= 0 && it.target < ui::menuCount() ? iconOfPage(ui::get(it.target).image) : I_NONE;
+    if (it.type != Type::Action) return I_NONE;
+    auto starts = [&](const char* p) { return it.label.rfind(p, 0) == 0; };
+    if (starts("Clone ")) return I_COPY;
+    if (starts("Undo")) return I_RESTORE;
+    if (starts("Reset to ")) return I_HOME;
     return I_NONE;
 }
 // The icons: drawn in a box of size S around cx, cy, in colour c (bg: the colour behind, for holes).
@@ -1098,6 +1108,8 @@ void drawPanel(float alpha) {
               withAlpha(accent & 0xFFFFFF00u, alpha), 12);
         rrect(hx, hy + 10 * s, 3.5f * s, hh - 16 * s, 1.75f * s, withAlpha(accent, alpha));
     }
+    bool pageIcons = false;
+    for (const Item& it : m.items) pageIcons = pageIcons || iconOfRow(it) != I_NONE;
     for (int r = 0; r < l.rows && fr.top + r < n; ++r) {
         const int i = fr.top + r;
         Item& it = m.items[size_t(i)];
@@ -1157,9 +1169,10 @@ void drawPanel(float alpha) {
             text(b, right - bw / 2, cy, 10.f * s, withAlpha(it.badge == ui::Badge::Exp ? C_WARN : C_MUTED, alpha), 1, F_HEAD);
             right -= bw + 10 * s;
         }
-        // an icon for a page that has one
+        // an icon for a page that has one (and for a few actions); on a page with icons, a row without one lines up with them
         float lx = x + 24 * s;
-        const Icon ic = it.type == Type::Link && it.target >= 0 && it.target < ui::menuCount() ? iconOfPage(ui::get(it.target).image) : I_NONE;
+        const Icon ic = iconOfRow(it);
+        if (ic == I_NONE && pageIcons) lx += 26 * s + 12 * s;
         if (ic != I_NONE) {
             const float ts = 26 * s;
             const uint32_t tile = sel ? accent : 0xFFFFFF0F;
