@@ -1,0 +1,25 @@
+# Posts the FAQ (scripts/post_faq.py, pictures in media/faq) in the Discord FAQ channel with the bot. Run by hand only
+# (Actions > Post the FAQ in Discord > Run workflow). With a message id it edits that FAQ message instead of posting again.
+name: Post the FAQ in Discord
+on:
+  workflow_dispatch:
+    inputs:
+      message_id:
+        description: "Edit this FAQ message instead of posting a new one (leave empty to post)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  faq:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the FAQ
+        run: python3 scripts/post_faq.py --test
+      - name: Post it (no pings)
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          FAQ_CHANNEL_ID: "1584066082556092477"
+          FAQ_MESSAGE_ID: ${{ inputs.message_id }}
+        run: python3 scripts/post_faq.py

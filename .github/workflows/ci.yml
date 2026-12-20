@@ -16,6 +16,7 @@ jobs:
       - run: python -m py_compile app/outfit_manager.py scripts/announce_discord.py
       - name: The Discord release post (no network)
         run: python scripts/announce_discord.py --test
+      - run: python scripts/post_faq.py --test
       - name: The app's windows (on a virtual screen)
         run: |
           sudo apt-get install -y xvfb >/dev/null
