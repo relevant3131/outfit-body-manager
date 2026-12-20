@@ -11,9 +11,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Clone Nearest Person** (Face Swap, Body Swap, and Copy Someone's Outfit): the person in front of you, all of them,
   on you: face, body, skin tone, body shape, hair and its colour, and their clothes. Something to work from: Undo puts
   your face and body back, Put My Outfit Back your clothes.
-- **Preview While Browsing** (Wardrobe): rest on a piece in a list for a moment and it goes on the character for a look.
-  Move on and it comes off, leave the list and what they wore is back; select a piece to keep it. A switch at the top of
-  each list turns it off.
+- **Preview While Browsing** (Wardrobe): rest on a piece in a list for a moment and it goes on the character, and the
+  camera turns to show it from the front, framed on where it's worn (the head for hats and glasses, the feet for shoes),
+  as a clothing store does. Move on and it comes off, leave the list and what they wore is back and the camera with it;
+  select a piece to keep it. A switch at the top of each list turns it off.
 - **The Wardrobe says "Wearing" only for what's on the character now**, read off them. It used to go by the game's
   wardrobe record, which a swap, a look or an outfit put on piece by piece leaves behind: clothes and hair showed as worn
   when they weren't.

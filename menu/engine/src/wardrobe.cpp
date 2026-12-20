@@ -431,6 +431,8 @@ bool g_prevActive = false, g_prevBusy = false;
 int g_prevRow = -1;
 double g_prevSince = 0;
 void previewCommit(uint32_t id);
+int g_prevCam = -1;                             // the camera that faces the character while a preview is on
+int g_prevPart = 0;                             // where it looks: 0 the whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands
 // #75: the outfit's live-look pieces on the story character, checked after the wardrobe's build has landed (dressStoryLive).
 struct LiveResult { int put = 0, off = 0, rounds = 0; std::vector<uint32_t> missing; };
 LiveResult dressStoryLive(const Ped& p, const std::vector<uint32_t>& live, const std::string& who, double builtAt);
@@ -4686,8 +4688,9 @@ int buildMenu() {
         if (g_cat < 0 || g_cat >= kCatCount) return;
         reload();
         m.title = catTitle(g_cat, g_male == 1);
-        m.toggle("Preview While Browsing", &g_preview, "Rest on a piece for a moment and it goes on the character for a look: "
-                 "move on and it comes off, leave the list and what they wore is back. Select a piece to keep it.");
+        m.toggle("Preview While Browsing", &g_preview, "Rest on a piece for a moment and it goes on the character, and the camera "
+                 "turns to show it from the front: move on and it comes off, leave the list and what they wore is back. "
+                 "Select a piece to keep it.");
         m.action(util::fmt("Search in %s", i18n::tr(m.title).c_str()), "Filter by name or colour.", [] { search(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         const std::string f = util::lower(m.filter);
@@ -4941,7 +4944,57 @@ void previewUndo(const Ped& p) {
     putBackFree(p, g_prevBefore);
     g_prevItem = g_prevCat = 0;
 }
+// The preview camera (1.1.4): in front of the character, framed on the part the piece is for, as a clothing store
+// shows it, so the piece can be seen with the menu open. It follows the character; gone when the preview ends.
+int previewPart(uint32_t item) {
+    const CatItem* c = catalog(item);
+    if (!c) return 0;
+    const std::string n = kCats[c->cat].name;
+    auto is = [&](const char* k) { return n.find(k) != std::string::npos; };
+    if (is("Hat") || is("Helmet") || is("Mask") || is("Glasses") || is("Headphones") || is("Hair") || is("Eyebrows") ||
+        is("Makeup") || is("Piercings") || is("Grills"))
+        return 1;
+    if (is("Shoes") || is("Socks")) return 4;
+    if (is("Pants") || is("Shorts") || is("Skirts") || is("Bottoms") || is("Leggings")) return 3;
+    if (is("Watches") || is("Bracelets") || is("Rings") || is("Gloves") || is("Nails")) return 5;
+    if (is("Outfits") || is("Coveralls") || is("Dresses") || is("Bodysuits") || is("Other")) return 0;
+    return 2;
+}
+void previewCamPlace(const Ped& p) {
+    if (g_prevCam < 0 || !alive(p)) return;
+    static const float kZ[6] = {0.0f, 0.62f, 0.25f, -0.45f, -0.85f, 0.05f}, kD[6] = {2.6f, 0.95f, 1.45f, 1.6f, 1.25f, 1.3f};
+    const int k = g_prevPart >= 0 && g_prevPart < 6 ? g_prevPart : 0;
+    const Vector3 at = game::coords(p), f = ENTITY::GET_ENTITY_FORWARD_VECTOR(p);
+    const Vector3 target{at.x, at.y, at.z + kZ[k]};
+    const Vector3 cam{at.x + f.x * kD[k] - f.y * 0.25f, at.y + f.y * kD[k] + f.x * 0.25f, at.z + kZ[k] + (k == 4 ? 0.25f : 0.08f)};
+    CAM::SET_CAM_COORD(g_prevCam, cam, FALSE);
+    CAM::POINT_CAM_AT_COORD(g_prevCam, target);
+}
+void previewCamOn(const Ped& p, int part) {
+    g_prevPart = part;
+    if (g_prevCam < 0) {
+        if (freecam::active() || !game::nativeOk(0x15B993B9A8320786ull)) return;
+        util::Ini ini;
+        ini.load(util::dataDir() + L"settings.ini");
+        uint32_t h = uint32_t(strtoul(ini.get("freecam_cam_hash", "0").c_str(), nullptr, 0));
+        if (!h) h = util::joaat("DEFAULT_SCRIPTED_CAMERA");
+        g_prevCam = CAM::CREATE_CAMERA(h, FALSE);
+        if (g_prevCam < 0) { util::log("wardrobe: preview camera 0x%08X wasn't made", h); return; }
+        CAM::SET_CAM_FOV(g_prevCam, 40.f);
+    }
+    previewCamPlace(p);
+    CAM::SET_CAM_ACTIVE(g_prevCam, TRUE);
+    CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+}
+void previewCamOff() {
+    if (g_prevCam < 0) return;
+    CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+    CAM::SET_CAM_ACTIVE(g_prevCam, FALSE);
+    CAM::DESTROY_CAM(g_prevCam, FALSE);
+    g_prevCam = -1;
+}
 void previewEnd() {
+    previewCamOff();
     if (!g_prevActive || g_prevBusy) return;
     g_prevBusy = true;
     jobs::post("Putting your clothes back", [] {
@@ -4971,6 +5024,8 @@ void previewTick(double now) {
         return;
     }
     const int row = ui::selected();
+    static double camAt = 0;
+    if (g_prevCam >= 0 && now - camAt > 0.2) camAt = now, previewCamPlace(persPed());  // it follows them
     if (row != g_prevRow) { g_prevRow = row, g_prevSince = now; return; }
     if (now - g_prevSince < 0.7 || g_prevBusy || jobs::busy()) return;
     const uint32_t item = row >= 0 && row < int(g_rowItem.size()) ? g_rowItem[size_t(row)] : 0;
@@ -4989,6 +5044,7 @@ void previewTick(double now) {
             if (wearOnPed(p, whoLabel(), item, name, true)) {
                 for (const metaped::Worn& x : everyPiece(p)) if (x.item == item) cat = x.cat;
                 g_prevItem = item, g_prevCat = cat;
+                previewCamOn(p, previewPart(item));
             }
         }
         g_prevBusy = false;
