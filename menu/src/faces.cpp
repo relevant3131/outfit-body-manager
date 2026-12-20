@@ -139,6 +139,7 @@ struct Part {
     std::vector<Worn> skin;  // their keyed skin tone, if any (for a match)
     std::string shape;       // their body controls (bodyStr of a PedBody): every body swap takes them on as Body Shape values
     std::string prev;        // a body swap: your Body Shape sliders from before (back with your own body)
+    bool inferred = false;   // 1.1.1: read back from an outfit + body's clothes list (not saved): skipped when it's already on
     bool on() const { return model != 0; }
 };
 struct State { Part part[2]; };
@@ -1135,6 +1136,7 @@ bool partFrom(int w, int k, const json::Value* v, Part* out) {
     p.shape = v->s("shape");
     p.byLook = v->flag("bylook");
     p.matched = v->flag("matched");
+    p.inferred = v->flag("inferred");
     if (p.pieces.empty() && !p.byLook && !p.matched) return false;
     if (sexOf(p.model) >= 0 && sexOf(p.model) != sexOfLead(w)) return false;
     const int g = metaped::bodyGender(game::me());
@@ -1143,6 +1145,55 @@ bool partFrom(int w, int k, const json::Value* v, Part* out) {
     (void)k;
     *out = p;
     return true;
+}
+// 1.1.1: an outfit + body that holds no face or body swap (saved before they were recorded, or while wearing someone's
+// look) still has that person's face and body pieces, by key, in its clothes list ("=item:category:key:..."), and a
+// "wear:<model>:<look>" when it was saved in their look. Those go into SHAPE as the face and body to put on (and the
+// clothes then go on over them, without the face and body pieces the wardrobe can't put on: "except 22 pieces the game
+// wouldn't change"). false: the list has no face or body of anyone.
+bool partsFromOutfit(const std::string& list, json::Value* shape) {
+    std::vector<Worn> pieces;
+    uint64_t model = 0;
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.rfind("wear:", 0) == 0) {
+            const std::vector<std::string> f = util::split(t.substr(5), ':');
+            if (!f.empty()) model = strtoull(f[0].c_str(), nullptr, 16);
+            continue;
+        }
+        if (t.size() < 2 || t[0] != '=') continue;
+        const std::vector<std::string> f = util::split(t.substr(1), ':');
+        if (f.size() < 5) continue;  // only pieces with their key can go on as a face or body
+        Worn x;
+        x.item = uint32_t(strtoul(f[0].c_str(), nullptr, 16));
+        x.cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
+        x.key.lo = strtoull(f[2].c_str(), nullptr, 16);
+        x.key.hi = uint32_t(strtoul(f[3].c_str(), nullptr, 16));
+        x.key.gender = atoi(f[4].c_str());
+        x.keyAt = x.key.lo ? 0 : -1;
+        if (x.item && keyed(x) && (isFace(x.cat) || isBody(x.cat))) pieces.push_back(x);
+    }
+    const Donor d = ownDonor(pieces);
+    const models::Model* m = model ? models::find(models::PEDS, model) : nullptr;
+    if (!model) model = 0xFFFFFFFF00000001ull;  // nobody's model is known: the pieces are what's put on
+    bool any = false;
+    for (int k = 0; k < 2; ++k) {
+        Part p;
+        p.model = model, p.id = m ? m->name : "", p.name = m ? personName(m->name) : "the saved person";
+        p.pieces = directPart(k, d);
+        if (p.pieces.empty()) continue;
+        if (k == FACE)
+            for (const Worn& x : pieces)
+                if (x.cat == kSkin && !hasItem(p.pieces, x.item)) p.pieces.push_back(x);
+        json::Value v = partJson(p);
+        v.set("inferred", json::Value::boolean(true));
+        shape->set(k == FACE ? "face_of" : "body_of", json::Value::string(!p.id.empty() ? p.id : modelText(p.model)));
+        shape->set(k == FACE ? "face_part" : "body_part", std::move(v));
+        any = true;
+    }
+    util::log("faces: the clothes list holds %zu face and body pieces by key%s: %s", pieces.size(),
+              m ? util::fmt(" (in %s's look)", personName(m->name).c_str()).c_str() : "", any ? "they go on as the face and body" : "no whole face or body");
+    return any;
 }
 void toShape(json::Value* shape) {
     const int w = game::lead();
@@ -1247,6 +1298,15 @@ void fromShape(const json::Value& shape) {
             }
             changed = true;
             if (!models[k]) { s.part[k] = Part{}; util::log("faces: %s: back to their own", thing(k)); continue; }
+            if (ready[k] && given[k].inferred) {  // read back from the clothes list: only when it isn't what's on now
+                std::vector<Worn> on;
+                metaped::worn(game::me(), &on, nullptr);
+                const bool allOn = std::all_of(given[k].pieces.begin(), given[k].pieces.end(), [&on](const Worn& x) { return hasItem(on, x.item); });
+                if (allOn) {
+                    util::log("faces: %s: the saved %s pieces are the ones on now: nothing to swap", thing(k), thing(k));
+                    continue;
+                }
+            }
             if (ready[k]) {  // as it was saved: nobody has to be made
                 s.part[k] = given[k];
                 util::log("faces: %s: %s from the code (%d pieces%s%s)", thing(k), given[k].name.c_str(), int(given[k].pieces.size()),

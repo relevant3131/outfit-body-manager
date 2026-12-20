@@ -286,6 +286,9 @@ void putOn(int k, const Entry& e) {
     // 1.1.0: with a swapped face or body (now, or the one the save brings), the clothes go on over it with no fresh build
     // of the character, and without the look, face and body pieces an outfit saved while swapped carries: a fresh build
     // put the old look and head back and undid the swap a second later (build 8).
+    // 1.1.1: an outfit + body saved with no face or body swap in it (saved before they were recorded, or in someone's
+    // look) has that person's face and body in its clothes list: they go on as the swap, the clothes over them.
+    if (k == BOTH && shape.s("face_of").empty() && shape.s("body_of").empty()) faces::partsFromOutfit(e.data, &shape);
     const bool saveSwapped = k == OUTFITS ? !e.faceOf.empty() || !e.bodyOf.empty() : !shape.s("face_of").empty() || !shape.s("body_of").empty();
     const bool over = saveSwapped || faces::swappedNow();
     const std::string list = over ? faces::cleanOutfit(e.data) : e.data;

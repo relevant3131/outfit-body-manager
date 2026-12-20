@@ -17,6 +17,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   earlier swap the game had since undone, or one paused after the game kept undoing it), 1.1.0 did nothing at all and
   only an outfit + body's clothes went on. Now the face and body go on again every time. A body type put on while
   another swap is still going on waits its turn instead of being refused. Every step is written to ViceHook.log.
+- **Older outfit + body saves and codes put the face and body on too**: one saved before the swapped face and body were
+  recorded (or saved while wearing someone's look) still holds that person's face and body pieces in its clothes list.
+  They now go on as the face and body, and the clothes go on over them. Before, the wardrobe tried to put those pieces
+  on as clothes and said "except 22 pieces the game wouldn't change", and the face stayed Lucia's.
 - A body type that uses someone this game doesn't have still puts on the rest (body, hair, make-up), with a notice.
 - Outfit codes keep whose face and body the outfit was saved on (for the heads-up when it may not fit).
 - **Updates always reach the game**: installing or updating while the game is running no longer leaves the old in-game
