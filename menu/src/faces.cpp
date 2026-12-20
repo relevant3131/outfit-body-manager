@@ -344,6 +344,13 @@ void step(const std::string& what) {
 }
 // Every piece of `want` that isn't on yet goes on: all asked for at once, each put on the frame it's loaded (up to 5 s
 // in all). A piece with no key of its own gets one built for this body (clothes from the catalog). How many didn't.
+// 1.2.0: a key that asks for every LOD of the piece, as the game's own StreamAndEquipItem does (key byte 10). Without
+// it a head went on in its lowest detail first and its real shape streamed in by itself, about 30 s later (Nate: the
+// face looked like the person only after half a minute).
+metaped::PieceKey everyLod(metaped::PieceKey k) {
+    k.hi = (k.hi & ~0x00FF0000u) | 0x000F0000u;
+    return k;
+}
 int wearBatch(const Ped& me, std::vector<Worn> want) {
     std::vector<Worn> on;
     metaped::worn(me, &on, nullptr);
@@ -360,6 +367,7 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
             }
             x.key = k, x.keyAt = 0;
         }
+        x.key = everyLod(x.key);
         todo.push_back(x);
     }
     for (const Worn& x : todo) metaped::requestPiece(x.key, nullptr);
@@ -1117,7 +1125,8 @@ void prefetch(double now) {
             Donor d;
             const std::string was = g_title;
             g_title.clear();  // no card for a read ahead
-            donor(key, &d, true);
+            if (donor(key, &d, true))  // 1.2.0: their face and body asked for already, so a pick goes on at once
+                for (const Worn& x : d.pieces) metaped::requestPiece(everyLod(x.key), nullptr);
             g_title = was;
             g_prefetching = false;
         }))

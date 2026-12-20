@@ -41,8 +41,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   game keeps dressing Lucia" came up). It leaves a swapped character alone now.
 - **Back to My Own Face / Body** puts that part back exactly as the game makes it: every eye, tooth and lash of someone
   else's off, and your own skin tone back.
-- **Face swaps are quicker**: no wait for clothes when only the face changes, and less waiting for pieces the game is
-  slow to load.
+- **Face swaps are quicker and look right at once**: the face went on in its lowest detail and only took the person's
+  real shape about 30 seconds later; it's asked for in full detail now, and read ahead while you rest on a name in the
+  list. No wait for clothes when only the face changes either.
 - **Restore Lucia / Jason (First Good Point)** is on every main page now (home, the three libraries, the Wardrobe, Face &
   Body, Body Shape), with Undo. A restore forgets a face or body swap, so the swap isn't put back over it.
 - **Face Swap > Apply Their Skin Tone is off by default**: the face's skin tone didn't match the body.
