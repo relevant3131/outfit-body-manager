@@ -2,6 +2,26 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.1.4 - not released yet (test build)
+
+- **Nearest Person takes the person in front of you, exactly as they are**: the one you look at (within about 15 m),
+  not just the nearest one, who could be behind you. Their own face and body are read off them, keyed by the game for
+  their body when the game keeps no key; before, the swap could take a fresh ped of their model instead, which gave a
+  random face or build. When their own face or body can't be read, it now says so and changes nothing.
+- **Clone Nearest Person** (Face Swap, Body Swap, and Copy Someone's Outfit): the person in front of you, all of them,
+  on you: face, body, skin tone, body shape, hair and its colour, and their clothes. Something to work from: Undo puts
+  your face and body back, Put My Outfit Back your clothes.
+- **Preview While Browsing** (Wardrobe): rest on a piece in a list for a moment and it goes on the character for a look.
+  Move on and it comes off, leave the list and what they wore is back; select a piece to keep it. A switch at the top of
+  each list turns it off.
+- **The Wardrobe says "Wearing" only for what's on the character now**, read off them. It used to go by the game's
+  wardrobe record, which a swap, a look or an outfit put on piece by piece leaves behind: clothes and hair showed as worn
+  when they weren't.
+- **Body Shape no longer grows a body part as you walk**: clothes fit, bounce, face shape and standing height took the
+  value they had written for the game's own when the game handed it back a hair different, and added their change on
+  top again, frame after frame (a player's thighs kept growing while walking). Their own values are now told apart
+  within a margin, and kept near the bone's resting place.
+
 ## 1.1.3 - 2026-12-20
 
 - **The install asks for your mods folder first**: Setup's first page, before anything is installed, asks for the mods

@@ -31,7 +31,7 @@ PLACEHOLDER_HINT = "The folder your emulator runs from (the one with the mods fo
 try:
     from version import VERSION
 except ImportError:
-    VERSION = "1.1.3"
+    VERSION = "1.1.4"
 
 # ---- look -----------------------------------------------------------------------------------------------------------
 BG = "#0b0d12"         # the window

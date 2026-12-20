@@ -395,15 +395,30 @@ bool donor(uint64_t model, Donor* out, bool needBody = false) {
     *out = d;
     return true;
 }
-// Worker: what a ped in the world has on them, exactly as they are (Nearest Person).
-bool liveDonor(const Ped& p, Donor* out) {
+// Worker: what a ped in the world has on them, exactly as they are (Nearest Person). 1.1.4: a piece whose record holds
+// no key gets one from the game's key builder for that ped's own body, so their own face and body are what's taken (an
+// ambient ped's pieces often have no key on record, and the swap then took a fresh ped of the model instead: a random
+// face and build, not theirs). HAIR: their hair, its colour and strands, by key, when asked for.
+bool liveDonor(const Ped& p, Donor* out, std::vector<Worn>* hair = nullptr) {
     *out = Donor{};
     std::vector<Worn> v;
     if (!game::exists(p) || !metaped::worn(p, &v, nullptr)) return false;
     out->read = true;
-    for (const Worn& x : v)
-        if ((isFace(x.cat) || isBody(x.cat)) && keyed(x)) out->pieces.push_back(x);
+    int built = 0, none = 0;
+    for (Worn x : v) {
+        const bool part = isFace(x.cat) || isBody(x.cat);
+        if (!x.item || !(part || (hair && hairish(x.cat)))) continue;
+        if (!keyed(x)) {
+            metaped::PieceKey pk;
+            if (!metaped::pieceKey(p, x.item, &pk, nullptr)) { ++none; continue; }
+            x.key = pk, x.keyAt = 0, ++built;
+        }
+        if (part) out->pieces.push_back(x);
+        else hair->push_back(x);
+    }
     out->bodyRead = bodyshape::readPedBody(p, &out->body);
+    util::log("swap: read a ped as they are: %zu face and body pieces (%d keyed by the game's key builder, %d with no key)%s",
+              out->pieces.size(), built, none, hair ? util::fmt(", %zu hair pieces", hair->size()).c_str() : "");
     return true;
 }
 // A part of a person by key, when the game keeps keys for it: the face needs its head, the body a body layer.
@@ -827,10 +842,13 @@ bool change(int w, State s) {
 bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr) {
     const models::Model* m = models::find(models::PEDS, model);
     const std::string name = m ? personName(m->name) : "them";
-    if (sexOf(model) != sexOfLead(w))
+    if (!live && sexOf(model) != sexOfLead(w))
         return util::notify("%s's %s is made for another body, so it can't go on %s.", name.c_str(), thing(k), whoName(w)), false;
     Donor d;
     if (live && !directPart(k, *live).empty()) d = *live;
+    else if (live)  // 1.1.4: never a fresh ped of their model in their place: that's someone else's face and build
+        return util::notify("Couldn't read this person's own %s exactly, so nothing changed. Try someone else, or pick them by "
+                            "name in the list.", thing(k)), false;
     else if (!donor(model, &d, k == BODY)) return util::notify("Couldn't read %s's %s: the game didn't make them. Try again.", name.c_str(), thing(k)), false;
     if (live && live->bodyRead && (!live->body.controls.empty() || live->body.size > 0)) d.body = live->body, d.bodyRead = true;
     Part p;
@@ -900,14 +918,20 @@ void choose(int k, uint64_t model) {
         if (change(w, s)) saidDone(w, k);
     });
 }
-// ---- Nearest Person: the one you aim at, else the nearest adult of your character's sex within 25 m ----
+// ---- Nearest Person: the one you aim at, else the one in front of you, else the nearest of your character's sex ----
 struct Near { Ped ped; uint64_t model = 0; float dist = 0; bool valid() const { return model != 0; } };
 Near g_near;
 double g_nearAt = -1;
 bool fits(const Ped& p, int sex) {
     if (!game::exists(p) || ENTITY::IS_ENTITY_DEAD(p) || p == game::me()) return false;
     const uint64_t model = game::modelOf(p);
-    return model && game::leadOfModel(model) < 0 && sexOf(model) == sex && models::find(models::PEDS, model);
+    if (!model || game::leadOfModel(model) >= 0) return false;
+    // 1.1.4: anyone of the character's sex, also a model the list doesn't know (they were skipped, and someone further
+    // away was picked); the sex by their body's key gender when the list can't tell
+    const int s = sexOf(model);
+    if (s >= 0) return s == sex;
+    const int g = metaped::bodyGender(p), mine = metaped::bodyGender(game::me());
+    return g >= 0 && mine >= 0 && g == mine;
 }
 Near nearest() {
     if (g_nearAt >= 0 && util::now() - g_nearAt < 0.5 && (!g_near.valid() || game::exists(g_near.ped))) return g_near;
@@ -919,9 +943,26 @@ Near nearest() {
     int how = 0;
     Ped pick = game::aimedPed(&how, false);
     if (!fits(pick, sex) || game::dist(game::coords(pick), game::coords(me)) > 40.f) {
+        // 1.1.4: the person in front of you (where the camera looks, within 15 m), not just the nearest: the nearest
+        // could be behind you or across the street. The nearest within 25 m only when nobody is in front.
         pick = Ped{};
-        for (const Ped& p : game::nearbyPeds(25.f, 24))  // nearest first
-            if (fits(p, sex)) { pick = p; break; }
+        const Vector3 cam = CAM::GET_GAMEPLAY_CAM_COORD(), fwd = game::rotToDir(CAM::GET_GAMEPLAY_CAM_ROT(2));
+        const Vector3 at = game::coords(me);
+        float best = 1e9f;
+        Ped nearestFit;
+        for (const Ped& p : game::nearbyPeds(25.f, 24)) {  // nearest first
+            if (!fits(p, sex)) continue;
+            if (!game::exists(nearestFit)) nearestFit = p;
+            const Vector3 c = game::coords(p);
+            const float d = game::dist(c, at);
+            const float dx = c.x - cam.x, dy = c.y - cam.y, dz = c.z - cam.z, l = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > 15.f || !(l > 0.1f)) continue;
+            const float cosA = (dx * fwd.x + dy * fwd.y + dz * fwd.z) / l;
+            if (cosA < 0.82f) continue;  // more than about 35 degrees off where you look
+            const float score = d * (2.f - cosA);  // near and straight ahead first
+            if (score < best) best = score, pick = p;
+        }
+        if (!game::exists(pick)) pick = nearestFit;
     }
     if (game::exists(pick)) g_near = Near{pick, game::modelOf(pick), game::dist(game::coords(pick), game::coords(me))};
     return g_near;
@@ -952,6 +993,46 @@ void chooseNearest(int k) {
         s.part[k] = p;
         if (!goAhead(w, k, s)) return;
         if (change(w, s)) saidDone(w, k);
+    });
+}
+std::string g_outfitBefore;  // what you wore before the last copy (Put My Outfit Back)
+std::string g_outfitWho;
+// 1.1.4: the person in front of you (or the one you aim at) exactly as they are, on you: their face, body, skin tone,
+// body shape, hair and its colour, and their clothes. Something to work from: change any of it after, Undo puts your
+// face and body back, Put My Outfit Back your clothes.
+void cloneNearest() {
+    g_nearAt = -1;
+    const Near n = nearest();
+    if (!n.valid())
+        return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and select Clone Nearest Person again.");
+    if (leadNow() < 0) return;
+    std::string who0, outfit, why;
+    if (wardrobe::serviceCurrent(&who0, &outfit, &why)) g_outfitBefore = outfit, g_outfitWho = who0;
+    const Ped ped = n.ped;
+    const uint64_t model = n.model;
+    const models::Model* m = models::find(models::PEDS, model);
+    const std::string name = m ? personName(m->name) : "them";
+    run("Cloning someone", util::fmt("Cloning %s", name.c_str()), [ped, model, name](int w) {
+        if (!game::exists(ped)) return util::notify("They walked off before the clone started. Walk up to someone and try again.");
+        step("Reading them as they are");
+        Donor live;
+        std::vector<Worn> hair;
+        if (!liveDonor(ped, &live, &hair)) return util::notify("Couldn't read them. Walk up to someone else and try again.");
+        State s = g_lead[w].now;
+        Part face, body;
+        if (!partOf(w, FACE, model, &face, &live) || !partOf(w, BODY, model, &body, &live)) return;
+        s.part[FACE] = face, s.part[BODY] = body;
+        if (!goAhead(w, FACE, s)) return;
+        if (!change(w, s)) return;
+        if (!hair.empty()) applyStyle(w, hair);
+        step("Putting their clothes on");
+        std::string label;
+        const int left = wardrobe::copyOutfitOf(ped, &label);
+        if (left >= 0 && (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook)) metaped::worn(game::me(), &g_lead[w].mine, nullptr);
+        if (left > 0)
+            util::toast("%s is a clone of %s, except %d piece%s of their clothes that didn't fit.", whoName(w), name.c_str(), left, left == 1 ? "" : "s");
+        else
+            util::toast("%s is a clone of %s: face, body, skin, hair and clothes. Undo puts your face and body back.", whoName(w), name.c_str());
     });
 }
 void backToOwn(int k) {
@@ -1072,9 +1153,12 @@ void swapPage(ui::Menu& m, int k) {
             const Part& q = g_lead[w].now.part[k];
             return q.on() ? q.name + (q.matched ? " (matched)" : "") : std::string("Your own");
         });
-    m.action("Nearest Person", k == FACE ? "The person you aim at, else the one nearest you. Walk up to anyone in the world and take their face."
-                                         : "The person you aim at, else the one nearest you. Walk up to anyone in the world and take their body.",
+    m.action("Nearest Person", k == FACE ? "The person you aim at, else the one in front of you. Walk up to anyone in the world and take their face, exactly as it is."
+                                         : "The person you aim at, else the one in front of you. Walk up to anyone in the world and take their body, exactly as it is.",
              [k] { chooseNearest(k); })
+        .val([] { return nearText(); });
+    m.action("Clone Nearest Person", "Their face, body, skin, hair and clothes, all on you, exactly as they are, to work from.",
+             [] { cloneNearest(); })
         .val([] { return nearText(); });
     if (k == FACE)
         m.toggle("Apply Their Skin Tone", &g_faceSkin, "On: the face you pick brings that person's skin tone, so face and body match. "
@@ -1700,8 +1784,6 @@ void backToDefault() {
 }
 
 // ---- Copy Someone's Outfit (Wardrobe): the clothes of the person you aim at, else the nearest ----
-std::string g_outfitBefore;  // what you wore before the last copy (Put My Outfit Back)
-std::string g_outfitWho;
 void copyNearestOutfit() {
     g_nearAt = -1;
     const Near n = nearest();
@@ -1735,6 +1817,9 @@ void copyNearestOutfit() {
 void outfitRows(ui::Menu& m) {
     m.action("Copy Nearest Person", "Walk up to anyone (or aim at them) and select: their clothes and accessories go on you. "
              "Your face, body and hair stay.", [] { copyNearestOutfit(); })
+        .val([] { return nearText(); });
+    m.action("Clone Nearest Person", "The person in front of you (or the one you aim at), exactly as they are: their face, body, "
+             "skin, hair and clothes, all on you, to work from. Undo puts your face and body back.", [] { cloneNearest(); })
         .val([] { return nearText(); });
     if (!g_outfitBefore.empty())
         m.action("Put My Outfit Back", "What you wore before the last copy.", [] {

@@ -421,6 +421,16 @@ std::set<uint32_t> g_giveRefused;  // asked once per session: the give wait is 2
 // Outfit then dressed the character in the gloves.
 std::set<uint32_t> g_given;
 bool g_bakeHold = false;  // 0.13.1: a batch of changes to a look from Wear Their Look: one build of the look at the end, not one per piece
+// Outfit & Body Manager 1.1.4: Preview While Browsing. Rest on a piece in a Wardrobe list for a moment and it goes on the
+// character for a look; move on and it comes off again, leave the list and what they wore is back. Select it to keep it.
+bool g_preview = true;
+std::vector<uint32_t> g_rowItem;               // the item each row of the category page stands for (0: none, or worn)
+std::vector<metaped::Worn> g_prevBefore;        // what they wore before the first preview on this page
+uint32_t g_prevItem = 0, g_prevCat = 0;         // the piece on for a look now
+bool g_prevActive = false, g_prevBusy = false;
+int g_prevRow = -1;
+double g_prevSince = 0;
+void previewCommit(uint32_t id);
 // #75: the outfit's live-look pieces on the story character, checked after the wardrobe's build has landed (dressStoryLive).
 struct LiveResult { int put = 0, off = 0, rounds = 0; std::vector<uint32_t> missing; };
 LiveResult dressStoryLive(const Ped& p, const std::vector<uint32_t>& live, const std::string& who, double builtAt);
@@ -4676,11 +4686,21 @@ int buildMenu() {
         if (g_cat < 0 || g_cat >= kCatCount) return;
         reload();
         m.title = catTitle(g_cat, g_male == 1);
+        m.toggle("Preview While Browsing", &g_preview, "Rest on a piece for a moment and it goes on the character for a look: "
+                 "move on and it comes off, leave the list and what they wore is back. Select a piece to keep it.");
         m.action(util::fmt("Search in %s", i18n::tr(m.title).c_str()), "Filter by name or colour.", [] { search(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         const std::string f = util::lower(m.filter);
         const std::string catName = kCats[g_cat].name;
+        g_rowItem.clear();
         std::vector<std::pair<uint32_t, uint32_t>> live = storyLivePieces();  // on the live look, not in the wardrobe (0.10.0)
+        // Outfit & Body Manager 1.1.4: "Wearing" is what's on the character right now, read off them once for the page.
+        // Before, it was the game's wardrobe record (and the pieces the engine remembered putting on), which a swap, a
+        // look or an outfit put on piece by piece leaves behind: a player saw "Wearing" on clothes and hair she didn't
+        // have on. The record is the fallback only when the character can't be read.
+        std::vector<metaped::Worn> onNow;
+        const Ped sp = persPed();
+        const bool onKnown = game::exists(sp) && metaped::worn(sp, &onNow, nullptr);
         for (int i = 0; i < kItemCount; ++i) {
             const CatItem& c = kItems[i];
             if (std::string(kCats[c.cat].name) != catName || kCats[c.cat].group != kCats[g_cat].group) continue;
@@ -4688,6 +4708,7 @@ int buildMenu() {
             uint32_t liveCat = 0;
             bool onLive = false;
             for (const auto& [it, ct] : live) if (it == c.id) onLive = true, liveCat = ct;
+            if (onLive && onKnown && !wearsPiece(onNow, c.id)) onLive = false;  // remembered, but not on them now
             const Owned* o = owned(c.id);
             // A piece of the other gender is listed only with Both Genders on, unless it's on the character: what's
             // worn can always be found and taken off.
@@ -4705,15 +4726,18 @@ int buildMenu() {
             std::string l = label(c) + genderTag(c, g_allGenders || !fits(c));
             if (!f.empty() && util::lower(l).find(f) == std::string::npos) continue;
             const uint32_t idv = c.id;
-            const bool worn = o && o->worn;
+            const bool worn = onKnown ? wearsPiece(onNow, c.id) : (o && o->worn);
             const bool has = o != nullptr;
             m.action(l,
                      util::fmt("%s. Item 0x%08X.%s", i18n::tr(worn ? "Wearing it now (select to take it off)" : has ? "Select to put it on"
                                                                                                                     : "Not in the wardrobe yet: select to add it and put it on").c_str(),
                                idv, i18n::tr(c.gender == 1 ? " Men's." : c.gender == 2 ? " Women's." : "").c_str()) + flagNote(c),
-                     [idv, l, worn] { setPiece(idv, l, !worn); })
+                     [idv, l, worn] { previewCommit(idv); setPiece(idv, l, !worn); })
                 .val([worn, has] { return i18n::tr(worn ? "Wearing" : has ? "Owned" : "Add"); });
+            g_rowItem.resize(m.items.size(), 0);
+            if (!worn) g_rowItem.back() = idv;
         }
+        g_rowItem.resize(m.items.size(), 0);
     };
 
     ui::get(g_wearingMenu).rebuild = [](ui::Menu& m) {
@@ -4907,9 +4931,75 @@ int buildMenu() {
 
 // Stay Undressed: UI fiber, no waiting. A look is a few pointer reads under SEH; a removal is only made when clothes are
 // really on the character, and never while a wardrobe job is running.
+// ---- Preview While Browsing (1.1.4) ---------------------------------------------------------------------------
+namespace {  // the same unnamed namespace as their declarations at the top
+// Worker fiber: the piece on for a look comes off, and what it took the place of goes back on.
+void previewUndo(const Ped& p) {
+    if (!g_prevItem || !alive(p)) return;
+    const std::string who = whoLabel();
+    if (wearsPiece(everyPiece(p), g_prevItem)) takeOffPed(p, who, g_prevItem, g_prevCat, pieceName(g_prevItem, g_prevCat), true);
+    putBackFree(p, g_prevBefore);
+    g_prevItem = g_prevCat = 0;
+}
+void previewEnd() {
+    if (!g_prevActive || g_prevBusy) return;
+    g_prevBusy = true;
+    jobs::post("Putting your clothes back", [] {
+        previewUndo(persPed());
+        g_prevBefore.clear();
+        g_prevActive = false;
+        g_prevBusy = false;
+        util::log("wardrobe: preview over: back as they were");
+    });
+}
+// A row was selected: a piece on for a look that is this one stays (it's theirs now); another one comes off first.
+void previewCommit(uint32_t id) {
+    if (!g_prevActive) return;
+    if (g_prevItem == id) {
+        g_prevItem = g_prevCat = 0;
+        g_prevBefore.clear();
+        g_prevActive = false;
+        return;
+    }
+    previewEnd();
+}
+void previewTick(double now) {
+    const bool here = g_preview && ui::isOpen() && ui::currentMenu() == g_catMenu && !wearlook::active();
+    if (!here) {
+        g_prevRow = -1;
+        if (g_prevActive) previewEnd();
+        return;
+    }
+    const int row = ui::selected();
+    if (row != g_prevRow) { g_prevRow = row, g_prevSince = now; return; }
+    if (now - g_prevSince < 0.7 || g_prevBusy || jobs::busy()) return;
+    const uint32_t item = row >= 0 && row < int(g_rowItem.size()) ? g_rowItem[size_t(row)] : 0;
+    if (item == g_prevItem) return;
+    if (!item && !g_prevActive) return;
+    g_prevBusy = true;
+    jobs::post("Previewing", [item] {
+        const Ped p = persPed();
+        if (!alive(p)) { g_prevBusy = false; return; }
+        if (!g_prevActive) g_prevBefore = everyPiece(p), g_prevActive = true;
+        else previewUndo(p);
+        if (item) {
+            const CatItem* c = catalog(item);
+            uint32_t cat = 0;
+            const std::string name = c ? label(*c) : util::fmt("%08X", item);
+            if (wearOnPed(p, whoLabel(), item, name, true)) {
+                for (const metaped::Worn& x : everyPiece(p)) if (x.item == item) cat = x.cat;
+                g_prevItem = item, g_prevCat = cat;
+            }
+        }
+        g_prevBusy = false;
+    });
+}
+}  // namespace
+
 void tick(double now) {
     pinTick(now);
     liveTick(now);
+    previewTick(now);
     if (!g_keep || now < g_keepNext) return;
     g_keepNext = now + kKeepEvery;
     if (jobs::busy()) return;

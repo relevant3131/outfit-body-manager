@@ -825,8 +825,25 @@ template <class T> struct Ring {
     T* fresh() { T* s = &sets[next]; next = (next + 1) % 3; *s = T{}; return s; }
 };
 
+// Outfit & Body Manager 1.1.4: is the bone's value still the one we wrote? Within a hair, not to the last bit: the game
+// can hand back what we wrote rounded (or nudged by its own pass over the pose), and an exact compare then took our
+// value for the game's own and added the offset on top of it again, frame after frame. Walking, a player's thighs (the
+// clothes fit around them) kept growing. A value the game really wrote anew is far from ours.
+inline bool stillOurs(const float* d, const float* last, float tol) {
+    return std::fabs(d[0] - last[0]) <= tol && std::fabs(d[1] - last[1]) <= tol && std::fabs(d[2] - last[2]) <= tol;
+}
+// The game's own value taken as the base, kept near the bone's rest (the value first seen, before anything of ours): a
+// base that has wandered further than any pose moves the bone is ours coming back, and goes back to the rest.
+inline void takeBase(float* bt, const float* d, float* rest, bool& restSeen, float spread) {
+    bt[0] = d[0], bt[1] = d[1], bt[2] = d[2];
+    if (!restSeen) { memcpy(rest, bt, 12); restSeen = true; return; }
+    const float dx = bt[0] - rest[0], dy = bt[1] - rest[1], dz = bt[2] - rest[2];
+    const float r = std::sqrt(rest[0] * rest[0] + rest[1] * rest[1] + rest[2] * rest[2]);
+    if (std::sqrt(dx * dx + dy * dy + dz * dz) > spread + r * 0.25f) memcpy(bt, rest, 12);
+}
+
 // ---- face shape -----------------------------------------------------------------------------
-struct FaceEnt { int slot = -1, bone = -1; float t[3] = {0, 0, 0}, s[3] = {1, 1, 1}, lt[3] = {}, bt[3] = {}, ls[3] = {}, bs[3] = {1, 1, 1}; bool seen = false; };
+struct FaceEnt { int slot = -1, bone = -1; float t[3] = {0, 0, 0}, s[3] = {1, 1, 1}, lt[3] = {}, bt[3] = {}, ls[3] = {}, bs[3] = {1, 1, 1}, rt[3] = {}, rs[3] = {1, 1, 1}; bool seen = false, rtSeen = false, rsSeen = false; };
 struct FaceSet { uintptr_t skel = 0; int n = 0, slots = 0; FaceEnt e[40]; };
 Ring<FaceSet> g_face;
 void facePose(uintptr_t skel) {
@@ -839,8 +856,13 @@ void facePose(uintptr_t skel) {
         FaceEnt& e = S->e[i];
         if (e.slot < 0 || e.slot >= n) continue;
         float* d = reinterpret_cast<float*>(buf + size_t(e.slot) * 48);
-        if (!e.seen || d[4] != e.lt[0] || d[5] != e.lt[1] || d[6] != e.lt[2]) e.bt[0] = d[4], e.bt[1] = d[5], e.bt[2] = d[6];  // the game's own value
-        if (!e.seen || d[8] != e.ls[0] || d[9] != e.ls[1] || d[10] != e.ls[2]) e.bs[0] = d[8], e.bs[1] = d[9], e.bs[2] = d[10];
+        if (!e.seen || !stillOurs(d + 4, e.lt, 2e-4f)) takeBase(e.bt, d + 4, e.rt, e.rtSeen, 0.02f);  // the game's own value
+        if (!e.seen || !stillOurs(d + 8, e.ls, 1e-4f)) {
+            e.bs[0] = d[8], e.bs[1] = d[9], e.bs[2] = d[10];
+            if (!e.rsSeen) memcpy(e.rs, e.bs, 12), e.rsSeen = true;
+            for (int a = 0; a < 3; ++a)  // a scale that has grown or shrunk past any of the game's own is ours: from the rest
+                if (!(e.bs[a] > e.rs[a] * 0.75f && e.bs[a] < e.rs[a] * 1.33f)) memcpy(e.bs, e.rs, 12);
+        }
         const float nt[3] = {e.bt[0] + e.t[0], e.bt[1] + e.t[1], e.bt[2] + e.t[2]};
         const float ns[3] = {e.bs[0] * e.s[0], e.bs[1] * e.s[1], e.bs[2] * e.s[2]};
         if (!std::isfinite(nt[0] + nt[1] + nt[2] + ns[0] + ns[1] + ns[2])) continue;
@@ -892,6 +914,8 @@ bool faceBind(uintptr_t ped, const Shape& sh) {
             for (int i = 0; i < live->n; ++i)
                 if (live->e[i].slot == slot && live->e[i].seen) {
                     memcpy(e.lt, live->e[i].lt, 12), memcpy(e.bt, live->e[i].bt, 12), memcpy(e.ls, live->e[i].ls, 12), memcpy(e.bs, live->e[i].bs, 12);
+                    memcpy(e.rt, live->e[i].rt, 12), memcpy(e.rs, live->e[i].rs, 12);
+                    e.rtSeen = live->e[i].rtSeen, e.rsSeen = live->e[i].rsSeen;
                     e.seen = true;
                 }
         return &e;
@@ -937,7 +961,7 @@ bool faceBind(uintptr_t ped, const Shape& sh) {
 }
 
 // ---- bounce -----------------------------------------------------------------------------------
-struct BounceEnt { int slot = -1, pslot = -1, grp = 0, side = 0; float bt[3] = {}, lt[3] = {}, x[3] = {}, v[3] = {}; bool seen = false, init = false; };
+struct BounceEnt { int slot = -1, pslot = -1, grp = 0, side = 0; float bt[3] = {}, lt[3] = {}, rt[3] = {}, x[3] = {}, v[3] = {}; bool seen = false, init = false, rtSeen = false; };
 struct BounceSet { uintptr_t skel = 0; int n = 0, slots = 0; float amt[2] = {}, k = 0, c = 0; int64_t last = 0; BounceEnt e[4]; };
 Ring<BounceSet> g_bounce;
 constexpr float kBounceMax = 0.05f;  // metres a bone may leave its place
@@ -975,7 +999,7 @@ void bouncePose(uintptr_t skel) {
         if (e.slot < 0 || e.slot >= n || e.pslot < 0 || e.pslot >= n) continue;
         float* d = reinterpret_cast<float*>(buf + size_t(e.slot) * 48);
         const float* P = reinterpret_cast<const float*>(buf + size_t(n + 1 + e.pslot) * 48);
-        if (!e.seen || d[4] != e.lt[0] || d[5] != e.lt[1] || d[6] != e.lt[2]) e.bt[0] = d[4], e.bt[1] = d[5], e.bt[2] = d[6];
+        if (!e.seen || !stillOurs(d + 4, e.lt, 2e-4f)) takeBase(e.bt, d + 4, e.rt, e.rtSeen, 0.03f);
         const float sv[3] = {e.bt[0] * P[8], e.bt[1] * P[9], e.bt[2] * P[10]};
         float r[3];
         qrot(P, sv, r);
@@ -1041,7 +1065,7 @@ bool bounceBind(uintptr_t ped, const Shape& sh) {
 }
 
 // ---- clothes fit ------------------------------------------------------------------------------
-struct FitEnt { int slot = -1, grp = 0, pslot = -1, follow = -1; float fw = 0, bt[3] = {}, lt[3] = {}; bool seen = false; };
+struct FitEnt { int slot = -1, grp = 0, pslot = -1, follow = -1; float fw = 0, bt[3] = {}, lt[3] = {}, rt[3] = {}; bool seen = false, rtSeen = false; };
 struct FitSet { uintptr_t skel = 0; int n = 0, slots = 0; float off[NFIT] = {}; FitEnt e[NFB]; };
 Ring<FitSet> g_fit;
 // Which bounce spring a garment bone lies over (0/1 breasts, 2/3 butt; -1 none), and how much of its swing it takes.
@@ -1080,7 +1104,7 @@ void fitPose(uintptr_t skel) {
             if (!std::isfinite(jl[0] + jl[1] + jl[2])) jl[0] = jl[1] = jl[2] = 0;
         }
         float* d = reinterpret_cast<float*>(buf + size_t(e.slot) * 48);
-        if (!e.seen || d[4] != e.lt[0] || d[5] != e.lt[1] || d[6] != e.lt[2]) e.bt[0] = d[4], e.bt[1] = d[5], e.bt[2] = d[6];
+        if (!e.seen || !stillOurs(d + 4, e.lt, 2e-4f)) takeBase(e.bt, d + 4, e.rt, e.rtSeen, 0.03f);
         if (e.grp >= kFitAxial) {  // longer along its own line; the arm length is shared by upper arm and forearm
             const float al = vlen(e.bt);
             const float ao = std::max(0.f, S->off[e.grp]) * (e.grp == 7 ? 0.5f : 1.f);
@@ -1292,7 +1316,7 @@ void hipPose(uintptr_t skel) {
             pre = hlFrGet(frame, v);
         }
         if (!(pre > 0 && std::fabs(d[6] - v) < 1e-4f)) pre = 0;
-    } else if (g_hlSeen && d[4] == g_hlLast[0] && d[5] == g_hlLast[1] && d[6] == g_hlLast[2]) {
+    } else if (g_hlSeen && stillOurs(d + 4, g_hlLast, 2e-4f)) {
         liftOut = g_hlNow.load(std::memory_order_relaxed);
         return;  // still our own pose: the game hasn't written a new one
     }
