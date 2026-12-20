@@ -5928,6 +5928,28 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 // Outfit & Body Manager (1.1.0, Face & Skin): these pieces on the character you control and what they don't have off
 // (never the person, hair or beards), recorded over a worn look and the look built again once (copyClothes). Worker.
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) { return copyClothes(me, pieces, what); }
+bool isClothingCat(uint32_t cat) { return metaped::listable(cat) && !metaped::hair(cat) && !metaped::bodyPart(cat); }
+int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was) {
+    const std::string who = pedLabel(me);
+    int failed = 0, on = 0, off = 0;
+    g_bakeHold = true;
+    for (const metaped::Worn& x : was) {
+        if (!alive(me) || !isClothingCat(x.cat) || wearsPiece(everyPiece(me), x.item)) continue;
+        const uint32_t pack = catalog(x.item) || x.keyAt < 0 ? 0 : uint32_t(x.key.lo >> 32);
+        if (wearOnPed(me, who, x.item, pieceName(x.item, x.cat), true, pack)) ++on;
+        else ++failed, util::log("undo: %08X (%s) didn't go back on %s", x.item, metaped::name(x.cat).c_str(), who.c_str());
+    }
+    if (!failed)
+        for (const metaped::Worn& x : everyPiece(me)) {
+            if (!alive(me) || !isClothingCat(x.cat) || wearsPiece(was, x.item)) continue;
+            if (takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true)) ++off;
+        }
+    g_bakeHold = false;
+    if (wearlook::lookOn(me) && (on || off) && alive(me)) wearlook::bake(me);
+    util::log("undo: clothes back on %s: %d on, %d off, %d didn't go back%s", who.c_str(), on, off, failed, failed ? " (nothing taken off)" : "");
+    ui::refresh();
+    return failed;
+}
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why) {
     if (outfit.empty() || outfit.size() > 64 * 1024 || outfit.find_first_of("\r\n") != std::string::npos) {
         *why = "that isn't an outfit";

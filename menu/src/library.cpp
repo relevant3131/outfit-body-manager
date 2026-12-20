@@ -544,46 +544,51 @@ void buildPages() {
 
 // Every frame: while one of our pages is open, the folder is looked at once a second (the app may have imported or
 // renamed something), and the page follows.
-// ---- 1.2.0: Undo for any change ---------------------------------------------------------------------------------------
+// ---- 1.2.0: Undo, one step at a time ----------------------------------------------------------------------------------
 // Nate: "let players do what they want. and if they fuck up theres the undo button. put the undo button everywhere."
-// What the character you play has on (clothes, hair, body shape, the face and body swapped in) is read once it has stayed
-// the same for a moment after a change, whatever made the change (a piece tried on, an outfit, a body type, a swap, a
-// clone, a slider). Undo puts the one before back, exactly the way an Outfit + Body share code goes on (putOn, BOTH),
-// so it's the path codes have always used. Up to 30 steps for each of Jason and Lucia.
+// Each step is one kind of change, undone the way that kind is done, never the whole character dressed again (that
+// looped and left Lucia undressed, test build e53f545):
+//   a swap (face, body, clone, Reset): the swap before it back (faces::undoSwap), and for a clone the clothes too
+//   the clothes: what was on before, back on piece by piece; what's new only comes off once all of it is back
+//   the body shape: the sliders before it
+// Clothes and the body shape are read once they've stayed the same for a moment after a change, whatever made it (a
+// piece tried on, an outfit, a body type, a slider). Up to 30 steps for each of Jason and Lucia.
 namespace {
 namespace undo_ {
-struct Snap { std::string who, outfit, shape; };
-std::vector<Snap> g_stack[2];
-Snap g_cur;
-bool g_haveCur = false;
-uint64_t g_sig = 0, g_curSig = 0;
-double g_sigSince = 0, g_next = 0, g_restoreUntil = 0;
+enum Kind { SWAP = 0, CLOTHES = 1, SHAPE = 2 };
+struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes; std::string shape; bool withClothes = false; };
+std::vector<Step> g_stack[2];
+std::vector<metaped::Worn> g_clothes;  // what's on now (the last steady read)
+std::string g_shape;
+uint64_t g_clothesSig = 0, g_shapeSig = 0, g_sig = 0;
+bool g_have = false, g_rebase = false;
+double g_sigSince = 0, g_next = 0;
 Ped g_ped;
 int g_lead = -2;
-bool g_restoring = false;  // an Undo is going on: what it ends on is the current step, not a new one
 uint64_t mix(uint64_t h, uint64_t v) { h ^= v; h *= 1099511628211ull; return h; }
-uint64_t sigNow(int w) {
+bool clothesNow(std::vector<metaped::Worn>* out, uint64_t* sig) {
     std::vector<metaped::Worn> on;
-    if (!metaped::worn(game::me(), &on, nullptr) || on.empty()) return 0;
-    std::vector<uint64_t> v;
-    for (const metaped::Worn& x : on) v.push_back((uint64_t(x.item) << 32) ^ x.key.lo ^ x.key.hi);
-    std::sort(v.begin(), v.end());
-    uint64_t h = 1469598103934665603ull ^ uint64_t(w + 7);
-    for (uint64_t x : v) h = mix(h, x);
+    if (!metaped::worn(game::me(), &on, nullptr) || on.empty()) return false;
+    out->clear();
+    std::vector<uint32_t> items;
+    for (const metaped::Worn& x : on)
+        if (wardrobe::isClothingCat(x.cat)) out->push_back(x), items.push_back(x.item);
+    std::sort(items.begin(), items.end());
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t i : items) h = mix(h, i);
+    *sig = h ? h : 1;
+    return true;
+}
+uint64_t shapeSigNow() {
+    uint64_t h = 1469598103934665603ull;
     for (char c : bodyshape::bodyText()) h = mix(h, uint8_t(c));
-    std::string f, b;
-    faces::swapIds(&f, &b);
-    for (char c : f + "|" + b) h = mix(h, uint8_t(c));
     return h ? h : 1;
 }
-bool read(Snap* s) {
+bool shapeNow(std::string* out) {
+    json::Value v;
     std::string why;
-    if (!wardrobe::serviceCurrent(&s->who, &s->outfit, &why)) return false;
-    if (faces::swappedNow()) s->outfit = faces::cleanOutfit(s->outfit);
-    json::Value shape;
-    if (!bodyshape::serviceGet("", &shape, &why)) return false;
-    faces::toShape(&shape);
-    s->shape = json::write(shape, false);
+    if (!bodyshape::serviceGet("", &v, &why)) return false;
+    *out = json::write(v, false);
     return true;
 }
 bool quiet() {  // not now: nothing to read, or something is still changing them
@@ -597,6 +602,10 @@ bool quiet() {  // not now: nothing to read, or something is still changing them
     double since = 0;
     return wardrobe::previewNow(&item, &who, &part, &since);  // a piece shown while browsing isn't a change yet
 }
+void push(int w, Step st) {
+    g_stack[w].push_back(std::move(st));
+    if (g_stack[w].size() > 30) g_stack[w].erase(g_stack[w].begin());
+}
 void tick(double now) {
     if (now < g_next) return;
     g_next = now + 0.75;
@@ -604,26 +613,46 @@ void tick(double now) {
     const int w = game::lead();
     if (!(me == g_ped) || w != g_lead) {  // a load or the other lead: no step across it
         g_ped = me, g_lead = w;
-        g_haveCur = false, g_sig = 0, g_restoring = false;
+        g_have = false, g_sig = 0;
     }
     if (quiet()) { g_sigSince = now; return; }
-    const uint64_t sig = sigNow(w);
-    if (!sig) return;
+    std::vector<metaped::Worn> clothes;
+    uint64_t cs = 0;
+    if (!clothesNow(&clothes, &cs)) return;
+    const uint64_t ss = shapeSigNow(), sig = mix(cs, ss);
     if (sig != g_sig) { g_sig = sig, g_sigSince = now; return; }
-    if (now - g_sigSince < 1.5 || (g_haveCur && sig == g_curSig)) return;
-    Snap s;
-    if (!read(&s)) return;
-    if (g_restoring && now > g_restoreUntil) g_restoring = false;
-    if (g_haveCur && !g_restoring) {
-        g_stack[w].push_back(g_cur);
-        if (g_stack[w].size() > 30) g_stack[w].erase(g_stack[w].begin());
-        util::log("undo: a change kept as step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+    if (now - g_sigSince < 1.5) return;
+    if (g_have && !g_rebase && cs == g_clothesSig && ss == g_shapeSig) return;
+    std::string shape = g_shape;
+    if ((!g_have || g_rebase || ss != g_shapeSig) && !shapeNow(&shape)) return;
+    if (g_have && !g_rebase) {
+        if (cs != g_clothesSig) {
+            Step st;
+            st.kind = CLOTHES, st.clothes = g_clothes;
+            push(w, st);
+            util::log("undo: clothes changed: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+        }
+        if (ss != g_shapeSig && !g_shape.empty()) {
+            Step st;
+            st.kind = SHAPE, st.shape = g_shape;
+            push(w, st);
+            util::log("undo: body shape changed: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+        }
     }
-    g_cur = s, g_curSig = sig, g_haveCur = true, g_restoring = false;
+    g_clothes = clothes, g_clothesSig = cs, g_shape = shape, g_shapeSig = ss, g_have = true, g_rebase = false;
 }
 }  // namespace undo_
 }  // namespace
 
+void noteSwap(int w, bool withClothes) {
+    using namespace undo_;
+    if (w != 0 && w != 1) return;
+    Step st;
+    st.kind = SWAP, st.clothes = g_clothes, st.withClothes = withClothes && g_have;
+    push(w, st);
+    g_rebase = true;  // what the swap changed (a body's sliders, a clone's clothes) is part of this step
+    util::log("undo: a swap: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+}
 size_t undoSteps() {
     const int w = game::lead();
     return w < 0 ? 0 : undo_::g_stack[w].size();
@@ -634,14 +663,26 @@ void undoLast() {
     if (w < 0) return util::toast("Undo works as Jason or Lucia.");
     if (g_stack[w].empty()) return util::toast("Nothing to undo yet.");
     if (jobs::busy() || omui::workingShown()) return util::toast("Still changing: press Undo again in a moment.");
-    const Snap s = g_stack[w].back();
+    const Step st = g_stack[w].back();
     g_stack[w].pop_back();
-    g_cur = s, g_curSig = 0, g_haveCur = true;  // where it ends is this step again, not a new one
-    g_restoring = true, g_restoreUntil = util::now() + 60.0;
-    util::log("undo: back one step for %s (%zu left)", w == 1 ? "Jason" : "Lucia", g_stack[w].size());
-    Entry e;
-    e.name = "your look from before", e.who = s.who, e.data = s.outfit, e.shape = s.shape;
-    putOn(BOTH, e);
+    g_rebase = true;  // where it ends is the current state, not a new step
+    util::log("undo: back one step for %s (%s, %zu left)", w == 1 ? "Jason" : "Lucia",
+              st.kind == SWAP ? "a swap" : st.kind == CLOTHES ? "clothes" : "body shape", g_stack[w].size());
+    if (st.kind == SWAP) return faces::undoSwap(st.withClothes ? st.clothes : std::vector<metaped::Worn>{});
+    if (st.kind == SHAPE) {
+        json::Value v;
+        std::string why;
+        if (!json::parse(st.shape, &v) || !bodyshape::serviceSet("", v, &why)) return util::toast("Couldn't put the body shape back.");
+        return util::toast("Undone: the body shape before.");
+    }
+    const std::vector<metaped::Worn> was = st.clothes;
+    jobs::post("Undo", [was] {
+        const Ped me = game::me();
+        if (!game::exists(me)) return;
+        const int left = wardrobe::clothesBack(me, was);
+        if (left > 0) util::toast("Undone, except %d piece%s that didn't go back on.", left, left == 1 ? "" : "s");
+        else util::toast("Undone: the clothes before.");
+    });
 }
 
 void tick(double now) {

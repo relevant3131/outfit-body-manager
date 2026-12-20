@@ -500,6 +500,9 @@ void testReset();
 // The restore failsafe's side (failsafe.cpp, 0.12.0).
 int lookLeft(const Ped& p);                           // 1: a look (or a piece of the last one) is on p, 0 none, -1 not Jason or Lucia
 void standDown();                                     // both leads' looks off and the guard's pause and counts cleared (a restore runs)
+// Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), the way-back guard leaves them alone: it
+// took a swapped body for a look's leftovers and rebuilt the lead, and the swap went back on, over and over (Nate).
+void setGuardHold(bool (*hold)());
 int onMask();                                         // 0.13.1: the leads with a look saved on: bit 0 Lucia, bit 1 Jason
 void resume(int mask);                                // 0.13.1: those looks on again after a repair (the watcher puts them back)
 void adopt(int w, const std::vector<metaped::Worn>& pieces);  // lead w (1 Jason, 0 Lucia) is this now: their clean state (_before, _self)
@@ -1236,6 +1239,11 @@ void setLiveWhen(bool (*liveOnly)());
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  // who: "jason" / "lucia"; outfit: 1:1 list
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
+// Outfit & Body Manager 1.2.0, Undo: the clothes and accessories in `was` back on me, one by one, with no build. What
+// isn't in `was` only comes off once every piece of it is back on (so a piece that won't go back never leaves them bare);
+// never the person, hair or beards. Worker. How many pieces didn't go back on.
+int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was);
+bool isClothingCat(uint32_t cat);  // what clothesBack puts back and takes off: clothes and accessories (not hair or the body)
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
 // Outfit & Body Manager 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on
 // whom, the part its camera is on (0 whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands) and when it went on; false

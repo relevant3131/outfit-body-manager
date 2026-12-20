@@ -862,13 +862,14 @@ void resolveMix(int w, State& s) {
     else b.prev.clear();
 }
 // Worker: lead w to `s`, with an Undo step. true: done.
-bool change(int w, State s) {
+bool change(int w, State s, bool withClothes = false) {
     Lead& L = g_lead[w];
     const State was = L.now;
     resolveMix(w, s);
     if (!compose(w, s)) return false;  // 1.2.0: a part that only partly went on stays as it is: an Undo step like any change
     L.undo.push_back(was);
     if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
+    library::noteSwap(w, withClothes);  // 1.2.0: one Undo step (a clone's clothes in it too)
     return true;
 }
 // Worker: a person's face or body as a part (direct, or through their look). `live`: a ped in the world, exactly as they
@@ -1023,7 +1024,7 @@ void cloneNearest() {
         Part face, body;
         if (!partOf(w, FACE, model, &face, &live) || !partOf(w, BODY, model, &body, &live)) return;
         s.part[FACE] = face, s.part[BODY] = body;
-        if (!change(w, s)) return;
+        if (!change(w, s, true)) return;
         if (!hair.empty()) applyStyle(w, hair);
         step("Putting their clothes on");
         std::string label;
@@ -1033,16 +1034,70 @@ void cloneNearest() {
         util::toast("%s is a clone of %s. Undo puts you back.", whoName(w), name.c_str());
     });
 }
+// 1.2.0: after Back to My Own Face / Body, that part exactly as the game makes it: their own pieces from a fresh ped of
+// their model, by key, every piece of someone else's in that part off (Nate: the eyes stayed wrong), and their own skin
+// tone unless a swapped body (with Apply Their Skin Tone) still brings one (it didn't change back).
+void ownPartExactly(int w, int k) {
+    Lead& L = g_lead[w];
+    const Ped me = game::me();
+    if (!gameOwn(w, me, nullptr)) return;
+    step(k == FACE ? "Putting their own eyes, teeth and skin back" : "Putting their own body and skin back");
+    std::vector<Worn> want = L.own[k];
+    const Part& body = L.now.part[BODY];
+    const bool theirSkin = body.on() && g_bodySkin;
+    want.erase(std::remove_if(want.begin(), want.end(), [](const Worn& x) { return x.cat == kSkin; }), want.end());
+    if (!theirSkin)
+        for (const Worn& x : L.own[BODY])
+            if (x.cat == kSkin) want.push_back(x);
+    wearBatch(me, want);
+    WAIT(0);
+    std::vector<Worn> on;
+    metaped::worn(me, &on, nullptr);
+    const bool partOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) {
+        return (k == FACE ? isHead(x.cat) : place(x.cat) == "body") && hasItem(on, x.item);
+    });
+    const bool skinOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return x.cat == kSkin && hasItem(on, x.item); });
+    int gone = 0;
+    for (const Worn& y : on) {
+        if (hasItem(want, y.item)) continue;
+        const bool other = y.cat == kSkin ? skinOn : partOn && ofKind(k, y.cat);
+        if (other) metaped::removeItem(me, y.item, nullptr), ++gone;
+    }
+    util::log("swap: %s's own %s as the game makes it: %zu pieces, %d of someone else's off", whoName(w), thing(k), want.size(), gone);
+}
 void backToOwn(int k) {
     const int w0 = game::lead();
     run(k == FACE ? "Back to your own face" : "Back to your own body", util::fmt("Giving %s their own %s back", whoName(w0), thing(k)), [k](int w) {
         State s = g_lead[w].now;
         if (!s.part[k].on()) return util::toast("%s already has their own %s.", whoName(w), thing(k));
         s.part[k] = Part{};
-        if (change(w, s)) util::toast("%s's own %s is back.", whoName(w), thing(k));
+        if (!change(w, s)) return;
+        if (!s.part[BODY].byLook && !s.part[FACE].byLook) ownPartExactly(w, k);  // over a look, the look's own stays
+        util::toast("%s's own %s is back.", whoName(w), thing(k));
     });
 }
 void undo() { library::undoLast(); }  // 1.2.0: one Undo for every change (library.cpp)
+}  // namespace
+// 1.2.0: the swap step library::undoLast came to: the face and body before it (the 1.1.x Undo), and for a clone the
+// clothes before it too
+void undoSwap(const std::vector<metaped::Worn>& clothes) {
+    run("Undo", "Undoing the last swap", [clothes](int w) {
+        Lead& L = g_lead[w];
+        if (!L.undo.empty()) {
+            const State s = L.undo.back();
+            if (!compose(w, s)) return util::toast("Couldn't undo the swap. Reset to Original Lucia / Jason puts your own back.");
+            L.undo.pop_back();
+        } else {
+            util::log("undo: no swap step kept for %s (Reset to Original or a load cleared it)", whoName(w));
+        }
+        if (!clothes.empty()) {
+            step("Putting your clothes back");
+            wardrobe::clothesBack(game::me(), clothes);
+        }
+        util::toast("Undone.");
+    });
+}
+namespace {
 // UI fiber, every frame: the person under the people page's selection is read ahead once you stay on them a moment
 // (0.6 s), so picking them is quick. One at a time, and not while anything else runs.
 void prefetch(double now) {

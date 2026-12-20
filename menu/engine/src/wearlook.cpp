@@ -1603,6 +1603,7 @@ bool sameItems(const std::vector<metaped::Worn>& a, const std::vector<metaped::W
 // of the inventory) is only read when a piece of the look is really on them. The same pieces back after kSameAgain fixes
 // are left alone for good (settled: the game, or the lead's own record, keeps them), and more than kGuardMost fixes in
 // five minutes pause it until your own Restore, Revert or the next look (kept in wear_look.ini); both are said.
+bool (*g_guardHold)() = nullptr;  // Outfit & Body Manager 1.2.0 (setGuardHold)
 void backTick(double now) {
     if (now < g_backNext) return;
     g_backNext = now + kGuardEvery;
@@ -1615,6 +1616,10 @@ void backTick(double now) {
     const Ped me = game::me();
     const int w = who(me);
     if (w < 0 || g_st[w].on || !g_back[w].guard || g_back[w].paused || g_applying || jobs::busy()) return;
+    if (g_guardHold && g_guardHold()) {  // Outfit & Body Manager 1.2.0: a swap is on: its pieces are wanted (setGuardHold)
+        g_back[w].bad = 0;
+        return;
+    }
     if (now - g_controlSince < kAfterControl || CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
     Back& b = g_back[w];
     {   // A look of the lead's own model (Jason in one of Jason's looks): its pieces are their own head and body, nothing of
@@ -1803,6 +1808,7 @@ int lookLeft(const Ped& p) {
     std::vector<metaped::Worn> left;
     return leftOver(w, p, &left, false, true) > 0 ? 1 : 0;
 }
+void setGuardHold(bool (*hold)()) { g_guardHold = hold; }
 void standDown() {
     load();
     for (int i = 0; i < 2; ++i) {

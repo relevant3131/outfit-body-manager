@@ -249,6 +249,7 @@ void buildMenus() {
     // face swap keeps their own body, so the repair still looks after them then, as in 1.1.x
     failsafe::setHold([] { return faces::bodySwappedNow(); });
     wardrobe::setLiveWhen([] { return faces::swappedNow(); });  // 1.2.0: Wardrobe picks over a swap, with no build
+    wearlook::setGuardHold([] { return faces::swappedNow(); });  // 1.2.0: the way-back guard doesn't fight a swap
     failsafe::setOnRestore(faces::forgetSwaps);             // 1.2.0: a restore forgets the swap (it isn't put back over it)
 }
 

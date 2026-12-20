@@ -20,10 +20,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   nothing says "didn't fit" or "made for another body", and nothing is put back by itself: trying on clothes over a
   swapped body no longer puts the swap back over them (that wrecked the character), and Repair Automatically leaves a
   swapped character alone. When something looks wrong, Undo. The first time the menu opens it says so.
-- **Undo for any change, everywhere**: clothes, hair, a piece tried on, an outfit, a body type, a slider, a face or body
-  swap, a clone. Up to 30 steps for each of Jason and Lucia, put back the same way an Outfit + Body share code goes on.
-  Undo is **Ctrl+Z** and **R3 + d-pad Down** anywhere, menu open or not, **X (Square)** in the menu, and Undo Last
-  Change on the home page and Face & Body. The footer shows it on every page; Settings > Controls changes the keys.
+- **Undo, everywhere, one step at a time**: a face or body swap (a clone with its clothes), the clothes, or the body
+  shape, each undone the way it was done, up to 30 steps for each of Jason and Lucia. Clothes come back piece by piece,
+  and what's new only comes off once all of them are back, so Undo never leaves anyone undressed. Undo is **Ctrl+Z** and
+  **R3 + d-pad Down** anywhere, menu open or not, **X (Square)** in the menu, and a row on every main page. Settings >
+  Controls changes the keys.
 - **When the game says no to a piece but puts it on anyway** (it does on a swapped body), it's on, and nothing is said.
   A piece that really doesn't go on puts back what it took off.
 - **Body Swap > Apply Their Skin Tone**: on (as before), the body brings its skin tone; off, the skin follows your face,
@@ -35,6 +36,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   what went on is kept on now. And a Wardrobe pick over a face or body swap goes on the character as they are, the way an
   outfit from My Outfits does: a build of their look from the wardrobe gave Lucia her own head back over the swap.
   Repair Automatically still looks after a face swap (only a swapped body is left alone).
+- **No more repair loops over a swap**: after a body from someone near you, the game's guard for a look's leftovers took
+  the body for leftovers and built Lucia again (she dropped from a few feet in another outfit, over and over, and "The
+  game keeps dressing Lucia" came up). It leaves a swapped character alone now.
+- **Back to My Own Face / Body** puts that part back exactly as the game makes it: every eye, tooth and lash of someone
+  else's off, and your own skin tone back.
 - **Face swaps are quicker**: no wait for clothes when only the face changes, and less waiting for pieces the game is
   slow to load.
 - **Restore Lucia / Jason (First Good Point)** is on every main page now (home, the three libraries, the Wardrobe, Face &
