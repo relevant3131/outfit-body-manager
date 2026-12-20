@@ -4,6 +4,18 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.2.0 - not released yet (test build)
 
+- **A new look for the in-game menu**: an icon for every section, a header with the logo and a soft light in your
+  accent colour, a highlight that slides to the row you pick, value pills, switches that slide, a description panel
+  with an info mark, and the controls drawn as keys or pad buttons (A, B or Cross, Circle). Notifications are cards
+  with a tick, or a ! for a warning.
+- **Character Editor in the desktop app**: every body and face slider of the in-game Body Shape (size, chest, belly,
+  hips and butt, legs, arms, back and neck, head, jaw and chin, cheeks, eyes, ears, teeth and neck, clothes fit,
+  bounce), for Jason or Lucia, with a preview from the front and the side that follows the sliders. With **Live in
+  game** on, your character changes in the game as you move them (the menu's Settings > Live Edits From the App, on by
+  default). **Load from game** brings in what's on now; **Save as body type** keeps it in My Body Types; **Open a body
+  type** or **Edit body** on a saved one starts from it. Double-click a slider to put it back.
+- **The app has a side bar**: Library, Character Editor and Import a Code, with the Discord, Quick start and About
+  under them.
 - **Clothing pictures**: in the Wardrobe lists, a card beside the menu shows the highlighted piece on its own, cut out on
   black, so you can see what it is before it loads on your character. The game has no pictures of its clothes, so each
   one is made on your PC the first time you rest on a piece with Preview While Browsing on (a split second: the picture
