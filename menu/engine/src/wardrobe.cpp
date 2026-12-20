@@ -2204,6 +2204,7 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
             if (g_neverLoaded.count(keyId(tries[i]))) mode[i] = 1, ++remembered;
     metaped::PieceKey key = tries[0];
     std::vector<uint32_t> off;
+    std::vector<metaped::Worn> offWorn;
     std::vector<metaped::Component> before, after;
     bool shows = false, anyLoaded = false, anyTaken = false, worn = false, offDone = false, timedOut = false;
     size_t tried = 0;
@@ -2234,6 +2235,7 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
             ++tried;
             if (!offDone) {
                 off = coveredBy(p, id, storyPedNow(p));
+                if (!off.empty()) metaped::worn(p, &offWorn, nullptr);  // OBM 1.2.0: to put them back if nothing goes on
                 if (!off.empty() && metaped::remove(p, off, &why))
                     for (int i = 0; i < 3; ++i) WAIT(0);
                 offDone = true;
@@ -2280,15 +2282,32 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
         if (before0) return say(util::fmt(i18n::tr("%s: the game didn't load %s earlier, so it isn't waited for again").c_str(), who.c_str(), name.c_str()));
         return say(util::fmt(i18n::tr("%s: the game didn't load %s").c_str(), who.c_str(), name.c_str()));
     }
-    if (!anyTaken)
-        // Outfit & Body Manager 1.2.0: it's nearly always the body, not the distance: a piece is made for a body, and someone
-        // else's body (a swap, a clone) can't take it. Said so, with the way back.
-        return say(util::fmt(i18n::tr("%s: the game wouldn't put %s on this body. If they have someone else's face or body on, "
-                                      "Restore Character > Reset to Original puts their own back, then it goes on.").c_str(),
-                             who.c_str(), name.c_str()));
+    if (!anyTaken) {
+        // Outfit & Body Manager 1.2.0: the game said no, but on a swapped body it can say no and put it on anyway (Nate: "the
+        // clothing piece fit on the body and it said it didnt"). Looked for a moment: on is on.
+        std::vector<metaped::Worn> nowOn;
+        for (int i = 0; i < 10 && !anyTaken; ++i) {
+            WAIT(100);
+            if (!metaped::worn(p, &nowOn, nullptr)) continue;
+            for (const metaped::PieceKey& t : tries)
+                for (const metaped::Worn& x : nowOn)
+                    if (x.item && x.item == uint32_t(t.lo)) anyTaken = worn = shows = true, key = t;
+        }
+        if (anyTaken) {
+            util::log("wardrobe: %s on %s: the game said no, but it's on", name.c_str(), who.c_str());
+        } else {
+            // really not on: what came off for it goes back on, and nothing is said (no limits: try anything, Undo is there)
+            int back = 0;
+            for (const metaped::Worn& x : offWorn)
+                if (std::find(off.begin(), off.end(), x.item) != off.end() && x.keyAt >= 0 && x.key.lo) back += metaped::wearPiece(p, x.key) ? 1 : 0;
+            util::log("wardrobe: %s on %s: the game wouldn't put it on this body (%d piece%s it took off put back)", name.c_str(), who.c_str(),
+                      back, back == 1 ? "" : "s");
+            return false;
+        }
+    }
     if (!worn) {  // every item taken and taken off again, nothing shown by any
         util::log("wardrobe: %s on %s: none of its %zu loaded items changed anything on screen", name.c_str(), who.c_str(), tried);
-        return say(util::fmt(i18n::tr("%s: %s was put on, but nothing changed on screen (it may not fit this body)").c_str(), who.c_str(), name.c_str()));
+        return false;  // Outfit & Body Manager 1.2.0: nothing said (no limits: try anything)
     }
     const uint32_t wornId = uint32_t(key.lo);  // the item it went on by (an NPC kit piece's other item, maybe)
     if (xi && xi->kind != kExtraPhone && shows) {

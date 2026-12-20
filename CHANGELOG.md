@@ -16,13 +16,18 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   keys, and every piece of someone else's face or body taken off, in any place (a clone's eyes were left on, and Default
   Lucia didn't clear them), every Body Shape slider at its start, and the swap forgotten, so it doesn't come back on
   load.
-- **A face or body that only half goes on is put back at once**: the game refused a clone's face but took its eyes, so
-  they stood out of Lucia's own head, and nothing could undo it (it was never recorded as a step). Now you're put back
-  as you were and told the game wouldn't put it on.
-- **Undo after Clone Someone Near You puts everything back**: your face, body, hair and clothes (it only did the face and
-  body).
-- **"The game wouldn't put ... on"** now says why: the piece is made for a body, and someone else's body can't take it;
-  Restore Character > Reset to Original puts your own back. It used to say the person might be too far away.
+- **No limits**: try anything on anyone. Any face or body on Jason or Lucia, any piece on any body. Nothing refuses,
+  nothing says "didn't fit" or "made for another body", and nothing is put back by itself: trying on clothes over a
+  swapped body no longer puts the swap back over them (that wrecked the character), and Repair Automatically leaves a
+  swapped character alone. When something looks wrong, Undo. The first time the menu opens it says so.
+- **Undo for any change, everywhere**: clothes, hair, a piece tried on, an outfit, a body type, a slider, a face or body
+  swap, a clone. Up to 30 steps for each of Jason and Lucia, put back the same way an Outfit + Body share code goes on.
+  Undo is **Ctrl+Z** and **R3 + d-pad Down** anywhere, menu open or not, **X (Square)** in the menu, and Undo Last
+  Change on the home page and Face & Body. The footer shows it on every page; Settings > Controls changes the keys.
+- **When the game says no to a piece but puts it on anyway** (it does on a swapped body), it's on, and nothing is said.
+  A piece that really doesn't go on puts back what it took off.
+- **Body Swap > Apply Their Skin Tone**: on (as before), the body brings its skin tone; off, the skin follows your face,
+  for when your neck and body don't match. A second skin tone left over from a swap is taken off.
 - **The app has a side bar** with the library, the Discord, Quick start and About.
 
 - **Nearest Person takes the person in front of you, exactly as they are**: the one you look at (within about 15 m),

@@ -16,6 +16,7 @@
 #include "omui.h"
 #include "omversion.h"
 
+#include <algorithm>
 #include <ctime>
 
 namespace library {
@@ -543,7 +544,108 @@ void buildPages() {
 
 // Every frame: while one of our pages is open, the folder is looked at once a second (the app may have imported or
 // renamed something), and the page follows.
+// ---- 1.2.0: Undo for any change ---------------------------------------------------------------------------------------
+// Nate: "let players do what they want. and if they fuck up theres the undo button. put the undo button everywhere."
+// What the character you play has on (clothes, hair, body shape, the face and body swapped in) is read once it has stayed
+// the same for a moment after a change, whatever made the change (a piece tried on, an outfit, a body type, a swap, a
+// clone, a slider). Undo puts the one before back, exactly the way an Outfit + Body share code goes on (putOn, BOTH),
+// so it's the path codes have always used. Up to 30 steps for each of Jason and Lucia.
+namespace {
+namespace undo_ {
+struct Snap { std::string who, outfit, shape; };
+std::vector<Snap> g_stack[2];
+Snap g_cur;
+bool g_haveCur = false;
+uint64_t g_sig = 0, g_curSig = 0;
+double g_sigSince = 0, g_next = 0, g_restoreUntil = 0;
+Ped g_ped;
+int g_lead = -2;
+bool g_restoring = false;  // an Undo is going on: what it ends on is the current step, not a new one
+uint64_t mix(uint64_t h, uint64_t v) { h ^= v; h *= 1099511628211ull; return h; }
+uint64_t sigNow(int w) {
+    std::vector<metaped::Worn> on;
+    if (!metaped::worn(game::me(), &on, nullptr) || on.empty()) return 0;
+    std::vector<uint64_t> v;
+    for (const metaped::Worn& x : on) v.push_back((uint64_t(x.item) << 32) ^ x.key.lo ^ x.key.hi);
+    std::sort(v.begin(), v.end());
+    uint64_t h = 1469598103934665603ull ^ uint64_t(w + 7);
+    for (uint64_t x : v) h = mix(h, x);
+    for (char c : bodyshape::bodyText()) h = mix(h, uint8_t(c));
+    std::string f, b;
+    faces::swapIds(&f, &b);
+    for (char c : f + "|" + b) h = mix(h, uint8_t(c));
+    return h ? h : 1;
+}
+bool read(Snap* s) {
+    std::string why;
+    if (!wardrobe::serviceCurrent(&s->who, &s->outfit, &why)) return false;
+    if (faces::swappedNow()) s->outfit = faces::cleanOutfit(s->outfit);
+    json::Value shape;
+    if (!bodyshape::serviceGet("", &shape, &why)) return false;
+    faces::toShape(&shape);
+    s->shape = json::write(shape, false);
+    return true;
+}
+bool quiet() {  // not now: nothing to read, or something is still changing them
+    const Ped me = game::me();
+    if (game::lead() < 0 || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return true;
+    if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return true;
+    if (jobs::busy() || omui::workingShown() || wearlook::applying()) return true;
+    uint32_t item = 0;
+    Ped who;
+    int part = 0;
+    double since = 0;
+    return wardrobe::previewNow(&item, &who, &part, &since);  // a piece shown while browsing isn't a change yet
+}
 void tick(double now) {
+    if (now < g_next) return;
+    g_next = now + 0.75;
+    const Ped me = game::me();
+    const int w = game::lead();
+    if (!(me == g_ped) || w != g_lead) {  // a load or the other lead: no step across it
+        g_ped = me, g_lead = w;
+        g_haveCur = false, g_sig = 0, g_restoring = false;
+    }
+    if (quiet()) { g_sigSince = now; return; }
+    const uint64_t sig = sigNow(w);
+    if (!sig) return;
+    if (sig != g_sig) { g_sig = sig, g_sigSince = now; return; }
+    if (now - g_sigSince < 1.5 || (g_haveCur && sig == g_curSig)) return;
+    Snap s;
+    if (!read(&s)) return;
+    if (g_restoring && now > g_restoreUntil) g_restoring = false;
+    if (g_haveCur && !g_restoring) {
+        g_stack[w].push_back(g_cur);
+        if (g_stack[w].size() > 30) g_stack[w].erase(g_stack[w].begin());
+        util::log("undo: a change kept as step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+    }
+    g_cur = s, g_curSig = sig, g_haveCur = true, g_restoring = false;
+}
+}  // namespace undo_
+}  // namespace
+
+size_t undoSteps() {
+    const int w = game::lead();
+    return w < 0 ? 0 : undo_::g_stack[w].size();
+}
+void undoLast() {
+    using namespace undo_;
+    const int w = game::lead();
+    if (w < 0) return util::toast("Undo works as Jason or Lucia.");
+    if (g_stack[w].empty()) return util::toast("Nothing to undo yet.");
+    if (jobs::busy() || omui::workingShown()) return util::toast("Still changing: press Undo again in a moment.");
+    const Snap s = g_stack[w].back();
+    g_stack[w].pop_back();
+    g_cur = s, g_curSig = 0, g_haveCur = true;  // where it ends is this step again, not a new one
+    g_restoring = true, g_restoreUntil = util::now() + 60.0;
+    util::log("undo: back one step for %s (%zu left)", w == 1 ? "Jason" : "Lucia", g_stack[w].size());
+    Entry e;
+    e.name = "your look from before", e.who = s.who, e.data = s.outfit, e.shape = s.shape;
+    putOn(BOTH, e);
+}
+
+void tick(double now) {
+    undo_::tick(now);
     if (now - g_scanAt < 1.0) return;
     g_scanAt = now;
     const int cur = ui::currentMenu();

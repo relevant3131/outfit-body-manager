@@ -986,6 +986,9 @@ void testHoldModel(bool on);              // the simulator: Hold Saves While a M
 void saveCurrent();                       // Save Current As Restore Point
 int buildMenu();                          // the page (made once; Model Changer and the Wardrobe link to it)
 void testReset();                         // the simulator: a new session
+// Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), Repair Automatically leaves the
+// character as it is (a swapped body read as "no body" and the restore point went on over it, mid try-on).
+void setHold(bool (*holdRepair)());
 }  // namespace failsafe
 // Body Shape (bodyshape.cpp, 0.10.0, Wardrobe > Body Shape): Jason's and Lucia's body sliders, size, face shape, clothes
 // fit and bounce. From the Modmee Character Editor by Modmee (with its author's permission), built on the research of

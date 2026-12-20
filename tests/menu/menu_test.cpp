@@ -515,6 +515,45 @@ int main() {
     key(VK_ESCAPE);
     CHECK(!ui::isOpen(), "Esc on the home page closes it");
 
+    printf("== Undo, anywhere (1.2.0)\n");
+    auto undoSaid = [] { return drawn("Undo works as Jason or Lucia") || drawn("Nothing to undo yet"); };
+    g_padNow.buttons = 0x0080;
+    frame();
+    g_padNow.buttons = 0x0080 | 0x0002;
+    frame();
+    g_padNow.buttons = 0;
+    frames(3);
+    CHECK(!ui::isOpen() && undoSaid(), "R3 + d-pad Down is Undo with the menu closed");
+    frames(200);  // the notification gone
+    ui::onKeyboard(DWORD(VK_CONTROL), 1, 0, FALSE, FALSE, FALSE, FALSE);
+    key('Z');
+    ui::onKeyboard(DWORD(VK_CONTROL), 1, 0, FALSE, FALSE, TRUE, TRUE);
+    frames(3);
+    CHECK(!ui::isOpen() && undoSaid(), "Ctrl+Z is Undo");
+    frames(200);
+    key('Z');
+    frames(3);
+    CHECK(!undoSaid(), "Z alone isn't");
+    key(VK_F3);
+    frames(3);
+    CHECK(ui::isOpen() && drawn("Undo") && rowOf("Undo Last Change") >= 0 && rowOf("Undo Last Change") == rowOf("Settings") - 1,
+          "the footer shows Undo on every page, and home has Undo Last Change before Settings");
+    g_padNow.buttons = 0x4000;
+    frame();
+    g_padNow.buttons = 0;
+    frames(3);
+    CHECK(ui::isOpen() && undoSaid(), "X in the menu is Undo");
+    goTo("Settings");
+    key(VK_RETURN);
+    goTo("Controls");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(rowOf("Undo Pad Combo") >= 0 && rowOf("Undo Keyboard Key") >= 0, "Controls has Undo's pad combo and key");
+    capture("4d-controls");
+    key(VK_ESCAPE);
+    key(VK_ESCAPE);
+    key(VK_ESCAPE);
+
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

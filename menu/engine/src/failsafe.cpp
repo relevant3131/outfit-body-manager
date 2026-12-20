@@ -102,6 +102,8 @@ bool g_auto = true;
 #else
 bool g_auto = false;  // the simulator: on where a test asks (testAuto), so the other runs' made-up looks are left alone
 #endif
+bool (*g_holdRepair)() = nullptr;  // Outfit & Body Manager 1.2.0 (setHold)
+bool g_repairHeldSaid = false;
 double g_autoNext = 0, g_autoPedSince = 0;
 Ped g_autoPed;
 std::vector<metaped::Component> g_autoLook;  // the lead's look when last read whole or broken (nothing read while it's the same)
@@ -575,6 +577,13 @@ void autoTick(double now) {
         }
     }
     if (g_brokenSince[w] < 0 || !g_auto || now - g_brokenSince[w] < kAutoAfter) return;
+    if (g_holdRepair && g_holdRepair()) {  // Outfit & Body Manager 1.2.0: not over a face or body swap (Undo is there)
+        if (!g_repairHeldSaid) util::log("failsafe: %s has %s, but a face or body swap is on: left as it is", whoName(w), g_brokenWhat[w].c_str());
+        g_repairHeldSaid = true;
+        g_brokenSince[w] = -1;
+        return;
+    }
+    g_repairHeldSaid = false;
     if (weatherfix::missionNow() == 1) return;  // a mission's or activity's outfit isn't ours to undo: in free roam
     if (now - g_autoWin[w] > kAutoWindow) g_autoWin[w] = now, g_autoDone[w] = 0;
     if (g_autoDone[w] >= kAutoMost) {
@@ -761,6 +770,7 @@ void beforeChange(const char* what) {
     keep(w, s, false);
 }
 
+void setHold(bool (*holdRepair)()) { g_holdRepair = holdRepair; }
 bool* repairAuto() { load(); return &g_auto; }
 bool savesHeld() { return g_holding || g_saveStep == 1; }
 void testHoldModel(bool on) { load(); g_holdModel = on; }

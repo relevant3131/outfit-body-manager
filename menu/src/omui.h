@@ -28,6 +28,10 @@ struct Keys {
     int key = 0x72;            // F3 (VK_F3); 0: no keyboard key
     int padHold = 0x0080;      // R3 (XINPUT_GAMEPAD_RIGHT_THUMB)
     int padPress = 0x0004;     // d-pad Left (XINPUT_GAMEPAD_DPAD_LEFT)
+    // 1.2.0: Undo, anywhere: Ctrl + this key (0: none), and a pad combo (with the menu open, X / Square too)
+    int undoKey = 'Z';
+    int undoPadHold = 0x0080;  // R3
+    int undoPadPress = 0x0002; // d-pad Down (XINPUT_GAMEPAD_DPAD_DOWN)
 };
 Keys& keys();
 struct PadCombo { const char* name; int hold, press; };
@@ -35,6 +39,10 @@ const std::vector<PadCombo>& padCombos();  // the combos Settings offers; index 
 int padComboIndex();                       // keys() as an index into padCombos(), -1 if it's another
 std::string keyName(int vk);               // "F3", "Insert"; "None" for 0
 std::string openKeysText();                // "R3 + d-pad Left, or F3" (for messages)
+const std::vector<PadCombo>& undoCombos(); // 1.2.0: the Undo combos Settings offers; index 0 is the default (R3 + d-pad Down)
+int undoComboIndex();
+std::string undoKeysText();                // "Ctrl+Z, R3 + d-pad Down, or X in the menu"
+void setUndo(void (*undo)());              // what the Undo key and combo do
 
 void loadSettings();
 void saveSettings();

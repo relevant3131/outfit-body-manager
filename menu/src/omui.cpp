@@ -184,6 +184,7 @@ namespace omui {
 namespace {
 Look g_look;
 Keys g_keys;
+void (*g_undo)() = nullptr;  // 1.2.0: what Undo's key, combo and X do (setUndo)
 int g_home = 0;
 std::string g_brand = "OUTFIT & BODY MANAGER";
 
@@ -422,6 +423,22 @@ const std::vector<PadCombo>& padCombos() {
     };
     return v;
 }
+const std::vector<PadCombo>& undoCombos() {
+    static const std::vector<PadCombo> v = {
+        {"R3 + d-pad Down", XINPUT_GAMEPAD_RIGHT_THUMB, XINPUT_GAMEPAD_DPAD_DOWN},
+        {"R3 + d-pad Up", XINPUT_GAMEPAD_RIGHT_THUMB, XINPUT_GAMEPAD_DPAD_UP},
+        {"L3 + d-pad Down", XINPUT_GAMEPAD_LEFT_THUMB, XINPUT_GAMEPAD_DPAD_DOWN},
+        {"View + d-pad Down", XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_DPAD_DOWN},
+        {"None (X in the menu only)", 0, 0},
+    };
+    return v;
+}
+int undoComboIndex() {
+    const auto& v = undoCombos();
+    for (size_t i = 0; i < v.size(); ++i)
+        if (v[i].hold == g_keys.undoPadHold && v[i].press == g_keys.undoPadPress) return int(i);
+    return -1;
+}
 int padComboIndex() {
     const auto& v = padCombos();
     for (size_t i = 0; i < v.size(); ++i)
@@ -457,6 +474,14 @@ std::string openKeysText() {
     if (!pad.empty() && !key.empty()) return pad + ", or " + key;
     return !pad.empty() ? pad : !key.empty() ? key : "Settings";
 }
+std::string undoKeysText() {
+    const int i = undoComboIndex();
+    std::string out = g_keys.undoKey ? "Ctrl+" + keyName(g_keys.undoKey) : "";
+    const std::string pad = g_keys.undoPadHold && g_keys.undoPadPress ? (i >= 0 ? undoCombos()[size_t(i)].name : "your Undo combo") : "";
+    if (!pad.empty()) out += (out.empty() ? "" : ", ") + pad;
+    out += std::string(out.empty() ? "" : ", or ") + "X (Square) in the menu";
+    return out;
+}
 void loadSettings() {
     util::Ini ini;
     ini.load(util::dataDir() + L"settings.ini");
@@ -469,6 +494,9 @@ void loadSettings() {
     g_keys.key = ini.geti("open_key", g_keys.key);
     g_keys.padHold = ini.geti("open_pad_hold", g_keys.padHold);
     g_keys.padPress = ini.geti("open_pad_press", g_keys.padPress);
+    g_keys.undoKey = ini.geti("undo_key", g_keys.undoKey);
+    g_keys.undoPadHold = ini.geti("undo_pad_hold", g_keys.undoPadHold);
+    g_keys.undoPadPress = ini.geti("undo_pad_press", g_keys.undoPadPress);
     ui::settings.warnings = g_look.warnings;
     ui::settings.experimental = true;
 }
@@ -484,11 +512,15 @@ void saveSettings() {
     ini.seti("open_key", g_keys.key);
     ini.seti("open_pad_hold", g_keys.padHold);
     ini.seti("open_pad_press", g_keys.padPress);
+    ini.seti("undo_key", g_keys.undoKey);
+    ini.seti("undo_pad_hold", g_keys.undoPadHold);
+    ini.seti("undo_pad_press", g_keys.undoPadPress);
     ui::settings.warnings = g_look.warnings;
     ini.saveSoon(util::dataDir() + L"settings.ini", "# Outfit & Body Manager settings (the menu: Settings)\n");
 }
 
 void setHome(int menuId) { g_home = menuId; }
+void setUndo(void (*undo)()) { g_undo = undo; }
 void setTitle(const std::string& brand) { g_brand = brand; }
 bool padInUse() { return g_usingPad; }
 void captureKey(void (*done)(int vk)) {
@@ -745,27 +777,43 @@ bool keyEvent(int vk, bool allowRepeat = false) {
 }
 
 // ---- The open key and pad combo ---------------------------------------------------------------------------------------
-double g_comboStart = -1;  // the hold button went down (its press to the game held back a moment)
-bool g_comboUsed = false;
+// One pad combo's state (1.2.0: the menu's and Undo's; they can share the hold button).
+struct Combo { double start = -1; bool used = false; };
+Combo g_openCombo, g_undoCombo;
+// What a combo keeps from the game this frame (hide / pass / passMs, for pads::guardPad); true when it was pressed.
+bool comboCheck(Combo& c, int hold, int press, uint32_t* hide, uint32_t* pass, uint32_t* passMs) {
+    if (!hold || !press || !g_havePad) return false;
+    const bool holdDown = (g_pad.buttons & hold) != 0;
+    if (holdDown && !(g_padPrev.buttons & hold)) c.start = g_now, c.used = false;
+    if (!holdDown) c.start = -1;
+    if (!holdDown) return false;
+    // While the hold button is down the game doesn't get the second one; for its first 0.15 s it doesn't get the hold
+    // button either (a quick tap of R3 that turns out not to be the combo is handed on after it).
+    const bool early = c.start >= 0 && g_now - c.start < 0.15 && !c.used;
+    *hide |= uint32_t(press) | (early ? uint32_t(hold) : 0u);
+    if (!early && !c.used) *pass |= uint32_t(hold), *passMs = 250u;
+    if (padPressed(press)) {
+        c.used = true;
+        return true;
+    }
+    return false;
+}
+bool g_undoHit = false;  // the Undo combo or key this frame
 bool openPressed() {
     bool hit = false;
     if (g_keys.key > 0 && g_modal != Modal::Text && g_modal != Modal::Key && keyEvent(g_keys.key)) hit = true;
-    const int hold = g_keys.padHold, press = g_keys.padPress;
-    if (hold && press && g_havePad) {
-        const bool holdDown = (g_pad.buttons & hold) != 0;
-        if (holdDown && !(g_padPrev.buttons & hold)) g_comboStart = g_now, g_comboUsed = false;
-        if (!holdDown) g_comboStart = -1;
-        if (holdDown) {
-            // While the hold button is down the game doesn't get the second one; for its first 0.15 s it doesn't get the
-            // hold button either (a quick tap of R3 that turns out not to be the combo is handed on after it).
-            const bool early = g_comboStart >= 0 && g_now - g_comboStart < 0.15 && !g_comboUsed;
-            pads::guardPad(uint32_t(press) | (early ? uint32_t(hold) : 0u), early ? 0u : (g_comboUsed ? 0u : uint32_t(hold)), early ? 0u : 250u);
-            if (padPressed(press)) {
-                g_comboUsed = true;
-                hit = true;
-            }
-        }
+    uint32_t hide = 0, pass = 0, passMs = 0;
+    const bool undoSame = g_keys.undoPadHold == g_keys.padHold;
+    if (comboCheck(g_openCombo, g_keys.padHold, g_keys.padPress, &hide, &pass, &passMs)) hit = true;
+    // 1.2.0: Undo's combo (not while the menu is open: there d-pad Down moves, and X is Undo)
+    g_undoHit = false;
+    if (!ui::g_open && comboCheck(g_undoCombo, g_keys.undoPadHold, g_keys.undoPadPress, &hide, &pass, &passMs)) g_undoHit = true;
+    if (undoSame && (g_openCombo.used || g_undoCombo.used)) {  // the same hold button: once either combo is used, it isn't handed on
+        g_openCombo.used = g_undoCombo.used = true;
+        pass &= ~uint32_t(g_keys.padHold);
     }
+    if (hide || pass) pads::guardPad(hide, pass, pass ? passMs : 0u);
+    if (g_keys.undoKey > 0 && g_modal != Modal::Text && g_modal != Modal::Key && keyEvent(g_keys.undoKey) && ui::keyDown(VK_CONTROL)) g_undoHit = true;
     return hit;
 }
 
@@ -867,7 +915,7 @@ Icon iconOfRow(const ui::Item& it) {
     if (it.type != Type::Action) return I_NONE;
     auto starts = [&](const char* p) { return it.label.rfind(p, 0) == 0; };
     if (starts("Clone ")) return I_COPY;
-    if (starts("Undo")) return I_RESTORE;
+    if (it.label == "Undo Last Change" || it.label == "Undo") return I_RESTORE;
     if (starts("Reset to ")) return I_HOME;
     return I_NONE;
 }
@@ -995,9 +1043,9 @@ float drawControl(float x, float cy, const std::string& key, const std::string& 
     const float fs = 11.5f * s;
     if (pad) {
         uint32_t c = 0x6E7790FF;
-        if (family == 1) c = key == "Cross" ? 0x5B8CFFFF : key == "Circle" ? 0xFF6B6BFF : 0x9AA3B5FF;
+        if (family == 1) c = key == "Cross" ? 0x5B8CFFFF : key == "Circle" ? 0xFF6B6BFF : key == "Square" ? 0xE58AD8FF : 0x9AA3B5FF;
         else c = key == "A" ? 0x3ECF8EFF : key == "B" ? 0xFF6B6BFF : key == "X" ? 0x5B8CFFFF : key == "Y" ? 0xF5B02EFF : 0x9AA3B5FF;
-        const bool round = key.size() <= 1 || key == "Cross" || key == "Circle";
+        const bool round = key.size() <= 1 || key == "Cross" || key == "Circle" || key == "Square";
         if (round) {
             circle(x + 9 * s, cy, 9 * s, withAlpha((c & 0xFFFFFF00u) | 0x30, alpha));
             ring(x + 9 * s, cy, 9 * s, 1.2f * s, withAlpha(c, alpha), 0.f, 6.2831853f, 16);
@@ -1006,6 +1054,12 @@ float drawControl(float x, float cy, const std::string& key, const std::string& 
                 lineP(x + 12.5f * s, cy - 3.5f * s, x + 5.5f * s, cy + 3.5f * s, 1.6f * s, withAlpha(c, alpha));
             } else if (key == "Circle") {
                 ring(x + 9 * s, cy, 4 * s, 1.6f * s, withAlpha(c, alpha), 0.f, 6.2831853f, 12);
+            } else if (key == "Square") {
+                const float h = 3.6f * s, cx = x + 9 * s;
+                lineP(cx - h, cy - h, cx + h, cy - h, 1.5f * s, withAlpha(c, alpha));
+                lineP(cx + h, cy - h, cx + h, cy + h, 1.5f * s, withAlpha(c, alpha));
+                lineP(cx + h, cy + h, cx - h, cy + h, 1.5f * s, withAlpha(c, alpha));
+                lineP(cx - h, cy + h, cx - h, cy - h, 1.5f * s, withAlpha(c, alpha));
             } else {
                 text(key, x + 9 * s, cy, 10.5f * s, withAlpha(c, alpha), 1, F_HEAD);
             }
@@ -1214,11 +1268,13 @@ void drawPanel(float alpha) {
     if (g_usingPad) {
         fx = drawControl(fx, fy, ps ? "Cross" : "A", "Select", s, alpha, true, fam);
         fx = drawControl(fx, fy, ps ? "Circle" : "B", "Back", s, alpha, true, fam);
+        fx = drawControl(fx, fy, ps ? "Square" : "X", "Undo", s, alpha, true, fam);
         if (canAdjust) drawControl(fx, fy, "\xE2\x97\x80 \xE2\x96\xB6", "Change", s, alpha, true, fam);
         else if (cur && cur->onRight) drawControl(fx, fy, "\xE2\x96\xB6", cur->rightHint, s, alpha, true, fam);
     } else {
         fx = drawControl(fx, fy, "Enter", "Select", s, alpha, false, fam);
         fx = drawControl(fx, fy, "Backspace", "Back", s, alpha, false, fam);
+        if (g_keys.undoKey) fx = drawControl(fx, fy, "Ctrl+" + keyName(g_keys.undoKey), "Undo", s, alpha, false, fam);
         if (canAdjust) drawControl(fx, fy, "\xE2\x86\x90 \xE2\x86\x92", "Change", s, alpha, false, fam);
         else if (cur && cur->onRight) drawControl(fx, fy, "\xE2\x86\x92", cur->rightHint, s, alpha, false, fam);
     }
@@ -1489,6 +1545,7 @@ void handleMenu(float dt) {
     if (right && n > 0) return sideways(fr.sel, +1);
     if ((keyEvent(VK_RETURN) || padPressed(XINPUT_GAMEPAD_A)) && n > 0) return activate(fr.sel);
     if (keyEvent(VK_BACK) || keyEvent(VK_ESCAPE) || padPressed(XINPUT_GAMEPAD_B)) return ui::pop();
+    if (padPressed(XINPUT_GAMEPAD_X) && g_undo) return g_undo();  // 1.2.0: Undo on every page
 }
 }  // namespace
 
@@ -1503,6 +1560,7 @@ void tick(double now, float dt) {
         if (ui::g_open) ui::close();
         else ui::open();
     }
+    if (g_undoHit && g_undo && g_modal != Modal::Text && g_modal != Modal::Key) g_undo();  // 1.2.0: Undo, menu open or not
     if (ui::g_open) {
         // The menu's keys and the d-pad, A and B stay out of the game while it's open (WASD still walks); every key
         // while a name is typed.

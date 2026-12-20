@@ -32,13 +32,15 @@ int findPage(const char* image) {
 }
 
 // ---- Settings ----------------------------------------------------------------------------------------------------------
-int g_accent = 0, g_side = 1, g_scale = 100, g_combo = 0;
+int g_accent = 0, g_side = 1, g_scale = 100, g_combo = 0, g_undoCombo = 0;
 bool g_blur = true, g_warnings = true;
 void pullSettings() {
     const omui::Look& l = omui::look();
     g_accent = l.accent, g_side = l.side, g_scale = l.scale, g_blur = l.blur, g_warnings = l.warnings;
     g_combo = omui::padComboIndex();
     if (g_combo < 0) g_combo = 0;
+    g_undoCombo = omui::undoComboIndex();
+    if (g_undoCombo < 0) g_undoCombo = 0;
 }
 void pushSettings() {
     omui::Look& l = omui::look();
@@ -46,6 +48,9 @@ void pushSettings() {
     const auto& combos = omui::padCombos();
     if (g_combo >= 0 && g_combo < int(combos.size()))
         omui::keys().padHold = combos[size_t(g_combo)].hold, omui::keys().padPress = combos[size_t(g_combo)].press;
+    const auto& undos = omui::undoCombos();
+    if (g_undoCombo >= 0 && g_undoCombo < int(undos.size()))
+        omui::keys().undoPadHold = undos[size_t(g_undoCombo)].hold, omui::keys().undoPadPress = undos[size_t(g_undoCombo)].press;
     omui::saveSettings();
 }
 void onKeyPicked(int vk) {
@@ -54,6 +59,13 @@ void onKeyPicked(int vk) {
     util::toast(vk ? "The menu now opens with %s" : "No keyboard key opens the menu now%s", vk ? omui::keyName(vk).c_str() : "");
     ui::refresh();
 }
+void onUndoKeyPicked(int vk) {
+    omui::keys().undoKey = vk;
+    omui::saveSettings();
+    util::toast(vk ? "Undo is now Ctrl+%s" : "No keyboard key for Undo now%s", vk ? omui::keyName(vk).c_str() : "");
+    ui::refresh();
+}
+void undoNow() { library::undoLast(); }
 void onResetYes(void*) {
     omui::look() = omui::Look();
     omui::keys() = omui::Keys();
@@ -77,8 +89,16 @@ int buildSettings() {
             .noWrap();
         m.action("Keyboard Key", "Select, then press the key that should open the menu. Esc: none.", [] { omui::captureKey(onKeyPicked); })
             .val([] { return omui::keyName(omui::keys().key); });
+        std::vector<std::string> undoNames;
+        for (const auto& c : omui::undoCombos()) undoNames.emplace_back(c.name);
+        m.list("Undo Pad Combo", &g_undoCombo, undoNames, "Undo, anywhere, menu open or not: hold the first button and press the "
+               "second. In the menu X (Square) is Undo too.", [] { pushSettings(); })
+            .noWrap();
+        m.action("Undo Keyboard Key", "Undo is Ctrl and this key, anywhere, menu open or not. Select, then press the key. Esc: none.",
+                 [] { omui::captureKey(onUndoKeyPicked); })
+            .val([] { return omui::keys().undoKey ? "Ctrl+" + omui::keyName(omui::keys().undoKey) : std::string("None"); });
         m.info("In the Menu", "Up and Down on the d-pad move (the left stick still walks), A or Enter selects, B or Backspace goes back, "
-               "Left and Right change a value. LB and RB jump a page. The mouse works too.");
+               "Left and Right change a value, X (Square) is Undo. LB and RB jump a page. The mouse works too.");
     };
     ui::get(look).rebuild = [](ui::Menu& m) {
         pullSettings();
@@ -105,7 +125,7 @@ int buildSettings() {
     ui::get(page).rebuild = [=](ui::Menu& m) {
         m.toggle("Keep My Swaps on Load", faces::keepOnLoad(), "On: the face and body you swapped come back on Jason and Lucia "
                  "every time the game loads, until you change them. Off: they load as themselves.", [] { faces::saveSettings(); });
-        m.link("Controls", controls, "The pad combo and the keyboard key that open the menu.")
+        m.link("Controls", controls, "The pad combo and the keyboard key that open the menu, and the ones for Undo.")
             .val([] { return omui::openKeysText(); });
         m.link("Appearance", look, "Accent colour, side, size, blur and warnings.");
         m.link("About", about, "Version, credits and where your files are.");
@@ -192,9 +212,12 @@ void buildMenus() {
             .val([] { const std::string p = faces::personNow(); return p; });
         m.link("Restore Character", failsafeM, "When something went wrong: Reset to the original Jason or Lucia, or back to the "
                "restore point taken this session (head, body and every piece).");
+        faces::undoRow(m);  // 1.2.0: Undo everywhere
         m.link("Settings", settingsM, "Open key and pad combo, the menu's colour, side and size.");
     };
     omui::setHome(home);
+    omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere
+    failsafe::setHold([] { return faces::swappedNow(); });  // 1.2.0: no automatic repair over a swap (Undo is there)
 }
 
 void uiMain() {
@@ -249,6 +272,12 @@ void uiMain() {
         omui::tick(now, dt);   // input, the menu, notifications
         library::tick(now);
         faces::tick(now);          // a face or skin you picked put back when the game builds the character again
+        static bool saidNoLimits = false;  // 1.2.0, once a session, the first time the menu opens
+        if (!saidNoLimits && ui::isOpen()) {
+            saidNoLimits = true;
+            util::toast("There are no limits: try anything you want. If something breaks, press Undo (%s) and report it in the Discord.",
+                        omui::undoKeysText().c_str());
+        }
         models::validateSome(40);
         game::learnRotationUnits();
         wardrobe::tick(now);
