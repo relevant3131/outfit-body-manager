@@ -164,7 +164,7 @@ void buildMenus() {
     const int wardrobeM = wardrobe::buildMenu();  // also makes Body Shape and Restore Character
     {  // 1.1.0: the Wardrobe is clothes only, kept simple: what you use most, in this order, and the rest under More
        // Options. Copy Someone's Outfit sits in it too.
-        static const std::vector<std::string> kMain = {"Clothing", "Hair & Body", "Copy Someone's Outfit", "Wearing Now",
+        static const std::vector<std::string> kMain = {"Clothing", "Hair & Body", "Copy Someone's Outfit", "Ready-Made Outfits", "Wearing Now",
                                                        "Take Off Everything", "Put Clothes Back", "Character Looks", "Restore Story Outfit"};
         auto own = ui::get(wardrobeM).rebuild;
         const int more = ui::create("More Options", "wardrobe_more");
@@ -180,6 +180,8 @@ void buildMenus() {
             if (own) own(m);
             m.link("Copy Someone's Outfit", faces::outfitPage(), "Walk up to anyone in the world and wear what they're wearing. "
                    "Your face, body and hair stay.");
+            m.link("Ready-Made Outfits", faces::readyPage(), "Every outfit of everyone in the game: uniforms, costumes, workwear, "
+                   "the story characters' clothes. Pick a person, then one of their outfits. Your face, body and hair stay.");
             std::vector<ui::Item> kept;
             for (const std::string& label : kMain)
                 for (const ui::Item& it : m.items)
@@ -207,6 +209,7 @@ void buildMenus() {
             m.link("Body Shape", shapeM, "Every slider: fat and muscle per body part, chest, hips, size, face shape, clothes fit and "
                    "bounce. Save it in My Body Types.")
                 .exp();
+        m.link("Makeup", wardrobe::makeupPage(), "Makeup, brows, facial hair and their colours. Select one to put it on.");
         faces::undoRow(m);
         faces::resetRow(m);
         restoreRow(m);

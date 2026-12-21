@@ -382,6 +382,13 @@ int main() {
     CHECK(page().title == "Copy Someone's Outfit" && rowOf("Copy Nearest Person") == 0, "Copy Someone's Outfit opens on Copy Nearest Person");
     capture("4c-copy-outfit");
     key(VK_BACK);
+    CHECK(rowOf("Ready-Made Outfits") == 3, "1.3.0: Ready-Made Outfits sits after Copy Someone's Outfit");
+    goTo("Ready-Made Outfits");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(page().title == "Ready-Made Outfits", "Ready-Made Outfits opens");
+    capture("4c-ready-outfits");
+    key(VK_BACK);
     goTo("More Options");
     key(VK_RETURN);
     frames(2);
@@ -400,9 +407,15 @@ int main() {
     key(VK_RETURN);
     frames(2);
     CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1 && rowOf("Clone Someone Near You") == 2 && rowOf("Body Shape") == 3 &&
-              rowOf("Undo Last Change") == 4 && rowOf("Reset to My Own") == 5,
-          "Face & Body: Face Swap, Body Swap, Clone Someone Near You, Body Shape, Undo Last Change, Reset");
+              rowOf("Makeup") == 4 && rowOf("Undo Last Change") == 5 && rowOf("Reset to My Own") == 6,
+          "Face & Body: Face Swap, Body Swap, Clone Someone Near You, Body Shape, Makeup, Undo Last Change, Reset");
     capture("4c-face-body");
+    goTo("Makeup");  // 1.3.0
+    key(VK_RETURN);
+    frames(2);
+    CHECK(page().title == "Makeup" && !page().items.empty(), "Face & Body > Makeup opens (the Wardrobe's makeup and brow pages)");
+    capture("4c-makeup");
+    key(VK_BACK);
     goTo("Body Shape");
     key(VK_RETURN);
     frames(2);

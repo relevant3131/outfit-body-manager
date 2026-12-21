@@ -2,6 +2,15 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.0 - unreleased
+
+- **Ready-Made Outfits** in the Wardrobe, after Copy Someone's Outfit: every outfit of everyone in the game (uniforms,
+  costumes, workwear, the story characters' clothes). Pick a group and a person, then As They Come or one of their
+  outfits: only the clothes and accessories go on, your face, body and hair stay. Search by name; Show Everyone's
+  Outfits lists the other body's outfits too. Undo and Put My Outfit Back take it off again.
+- **Makeup** on Face & Body: makeup, brows, facial hair and their colours, each the Wardrobe's own page.
+- **More groups in Extra Pieces**: Crop Tops, Towels, Belts & Holsters, and Badges & Patches, found across every category.
+
 ## 1.2.1 - 2026-12-21
 
 - **The game's own wardrobe works over a face from someone's whole look**: Jason's story faces (Pooch, Dwnplay, Raymond

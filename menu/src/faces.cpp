@@ -1961,6 +1961,154 @@ void outfitRows(ui::Menu& m) {
             keepAfterOutfit();
         });
 }
+// ---- Ready-Made Outfits (1.3.0, Wardrobe): every look of everyone in the game, clothes only, on you ----
+// A person's looks are their outfits (uniforms, costumes, a story character's mission clothes...). One is read off a
+// hidden ped of theirs, as Face Swap reads a face, and only its clothes and accessories go on: your face, body and hair stay.
+int g_rmPage = -1, g_rmList = -1, g_rmLooks = -1;
+std::string g_rmCat, g_rmSearch, g_rmName;
+bool g_rmEveryone = false;  // men's and women's outfits both listed (they may not fit)
+uint64_t g_rmModel = 0;
+std::map<uint64_t, int> g_rmCount;  // looks per person, read once (-1 unreadable, -2 being read)
+bool rmFits(uint64_t key, int sex) { return g_rmEveryone || sexOf(key) == sex; }
+void readyPick(ui::Menu& m) {
+    m.title = "Ready-Made Outfits";
+    const int sex = sexOfLead(game::lead());
+    if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
+    m.action("Search by Name...", "Type part of a name: police, chef, Cal, lifeguard...", [] {
+        ui::textInput("Search outfits:", g_rmSearch, [](const std::string& s) {
+            g_rmSearch = util::trim(s);
+            g_rmCat.clear();
+            if (!g_rmSearch.empty()) ui::push(g_rmList);
+        });
+    });
+    m.toggle("Show Everyone's Outfits", &g_rmEveryone, sex == 1 ? "On: men's outfits are listed too. They're made for a man's body, so some pieces may not fit Lucia."
+                                                                : "On: women's outfits are listed too. They're made for a woman's body, so some pieces may not fit Jason.");
+    std::vector<std::string> cats;
+    for (const models::Category& c : models::categories(models::PEDS)) {
+        if (!listedCategory(c.name)) continue;
+        for (int i : c.items) {
+            const models::Model& md = models::list(models::PEDS)[size_t(i)];
+            if (md.state >= 0 && rmFits(md.key, sex)) { cats.push_back(c.name); break; }
+        }
+    }
+    std::stable_sort(cats.begin(), cats.end(), [](const std::string& a, const std::string& b) {
+        auto rank = [](const std::string& n) { return n == "Story Characters" ? 0 : n == "Celebrities & Cameos" ? 1 : n == "Story Missions" ? 2 : 3; };
+        return rank(a) != rank(b) ? rank(a) < rank(b) : a < b;
+    });
+    for (const std::string& c : cats) m.link(c, g_rmList, "Everyone in this group, with their outfits.", [c] { g_rmCat = c, g_rmSearch.clear(); });
+}
+void readyCount(uint64_t model) {
+    if (g_rmCount.count(model)) return;
+    g_rmCount[model] = -2;
+    if (!jobs::post("Reading their outfits", [model] {
+            std::string why;
+            const int n = looks::countOf(game::me(), model, &why);
+            g_rmCount[model] = n;
+            if (n < 0) util::log("ready-made outfits: 0x%016llX's looks couldn't be read: %s", (unsigned long long)model, why.c_str());
+            ui::refresh();
+        }))
+        g_rmCount.erase(model);
+}
+void readyList(ui::Menu& m) {
+    m.title = g_rmSearch.empty() ? g_rmCat : "\"" + g_rmSearch + "\"";
+    const int sex = sexOfLead(game::lead());
+    if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
+    const std::string q = util::lower(g_rmSearch);
+    std::vector<std::pair<std::string, uint64_t>> rows;
+    for (const models::Category& c : models::categories(models::PEDS)) {
+        if ((q.empty() && c.name != g_rmCat) || !listedCategory(c.name)) continue;
+        for (int i : c.items) {
+            const models::Model& md = models::list(models::PEDS)[size_t(i)];
+            if (md.state < 0 || !rmFits(md.key, sex)) continue;
+            const std::string shown = personName(md.name);
+            if (!q.empty() && util::lower(shown).find(q) == std::string::npos && util::lower(md.name).find(q) == std::string::npos) continue;
+            if (std::none_of(rows.begin(), rows.end(), [&md](const std::pair<std::string, uint64_t>& r) { return r.second == md.key; }))
+                rows.emplace_back(shown, md.key);
+        }
+    }
+    std::sort(rows.begin(), rows.end());
+    for (const auto& r : rows) {
+        const uint64_t key = r.second;
+        const std::string name = r.first;
+        m.link(name, g_rmLooks, "Their outfits. Only the clothes and accessories go on you.", [key, name] {
+            g_rmModel = key, g_rmName = name;
+            readyCount(key);
+        });
+    }
+    if (rows.empty()) m.info("Nobody found", q.empty() ? "No one here fits your character." : "Try part of the name.");
+}
+void wearReady(uint64_t model, int look, const std::string& name) {
+    if (leadNow() < 0) return;
+    std::string who, outfit, why;
+    if (wardrobe::serviceCurrent(&who, &outfit, &why)) g_outfitBefore = outfit, g_outfitWho = who;
+    g_working = true;
+    omui::working(util::fmt("Putting on %s", name.c_str()), "Its clothes and accessories, on you");
+    if (!jobs::post("Putting on a ready-made outfit", [model, look, name] {
+            const int w = game::lead();
+            const Ped me = game::me();
+            std::vector<Worn> v, pieces;
+            if (w < 0 || !game::exists(me)) {
+            } else if (!wearlook::piecesOfModel(model, look, &v)) {
+                util::notify("%s couldn't be read just now. Try it again in a moment.", name.c_str());
+            } else {
+                for (const Worn& x : v)
+                    if (metaped::listable(x.cat) && !metaped::hair(x.cat)) pieces.push_back(x);
+                if (pieces.empty()) util::notify("%s has no clothes to put on.", name.c_str());
+                else {
+                    g_title = util::fmt("Putting on %s", name.c_str());
+                    const int left = wardrobe::copyOnto(me, pieces, name);
+                    g_title.clear();
+                    if (left < 0) util::notify("%s didn't go on. Try it again in a moment.", name.c_str());
+                    else {
+                        util::toast("You're wearing %s. Save it in My Outfits to keep it; Undo or Put My Outfit Back undoes it.", name.c_str());
+                        if (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook)
+                            metaped::worn(me, &g_lead[w].mine, nullptr);  // the clothes over a swap's look are these now
+                    }
+                    util::log("ready-made outfits: %s (0x%016llX, look %d): %zu pieces, %d didn't go on", name.c_str(),
+                              (unsigned long long)model, look, pieces.size(), left);
+                }
+            }
+            omui::working("");
+            g_working = false;
+            ui::refresh();
+        }))
+        g_working = false, omui::working("");
+}
+void readyLooks(ui::Menu& m) {
+    m.title = g_rmName.empty() ? "Outfits" : g_rmName + "'s Outfits";
+    const uint64_t model = g_rmModel;
+    const std::string who = g_rmName.empty() ? "Their" : g_rmName + "'s";
+    m.action("As They Come", "The outfit " + (g_rmName.empty() ? std::string("they") : g_rmName) + " wears when they show up in the world.",
+             [model, who] { wearReady(model, -1, who + " outfit"); });
+    const auto it = g_rmCount.find(model);
+    const int n = it == g_rmCount.end() ? -2 : it->second;
+    if (n == -2) m.info("Reading their outfits...", "A moment: the list fills in by itself.");
+    else if (n < 0) m.info("Their other outfits couldn't be read", "As They Come still works. Back out and in to try again.");
+    for (int i = 0; i < n; ++i)
+        m.action(util::fmt("Outfit %d", i + 1), "Select: its clothes and accessories go on you. Your face, body and hair stay.",
+                 [model, i, who] { wearReady(model, i, util::fmt("%s outfit %d", who.c_str(), i + 1)); });
+    if (!g_outfitBefore.empty())
+        m.action("Put My Outfit Back", "What you wore before the last outfit you put on here or copied.", [] {
+            std::string why;
+            if (!wardrobe::serviceWear(g_outfitWho, g_outfitBefore, "your outfit", &why)) return util::notify("Couldn't put it back: %s", why.c_str());
+            keepAfterOutfit();
+        });
+}
+int readyPage() {
+    if (g_rmPage < 0) {
+        g_rmPage = ui::create("Ready-Made Outfits", "ready_outfits");
+        g_rmList = ui::create("People", "ready_outfits_list");
+        g_rmLooks = ui::create("Outfits", "ready_outfits_looks");
+        ui::get(g_rmList).remember = ui::get(g_rmLooks).remember = false;
+        ui::get(g_rmPage).rebuild = [](ui::Menu& m) { readyPick(m); };
+        ui::get(g_rmList).rebuild = [](ui::Menu& m) { readyList(m); };
+        ui::get(g_rmLooks).rebuild = [](ui::Menu& m) {
+            if (g_rmCount.count(g_rmModel) && g_rmCount[g_rmModel] == -1) g_rmCount.erase(g_rmModel), readyCount(g_rmModel);
+            readyLooks(m);
+        };
+    }
+    return g_rmPage;
+}
 void saveSettings() { save(); }
 // 1.2.0: Face & Body's own rows: the whole person near you, Undo, and back to your own (Restore Character has the last too).
 void stopHairWatch() {

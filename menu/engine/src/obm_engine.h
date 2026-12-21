@@ -1247,6 +1247,7 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was);
 // (a face or body swap that comes with someone's whole look): `on` goes onto the look, `off` comes off it, both kept with
 // the look, and the look built again once, so the outfit the game holds for them is the new one. Worker.
 void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off);
+int makeupPage();  // Outfit & Body Manager 1.3.0: Face & Body > Makeup (makeup, brows, facial hair, their colours)
 bool isClothingCat(uint32_t cat);  // what clothesBack puts back and takes off: clothes and accessories (not hair or the body)
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
 // Outfit & Body Manager 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on

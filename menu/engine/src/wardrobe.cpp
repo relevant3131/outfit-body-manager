@@ -1660,6 +1660,37 @@ void addCategories(ui::Menu& m, int group) {
     }
 }
 
+// Outfit & Body Manager 1.3.0: Face & Body > Makeup: the Wardrobe's face pages (makeup, brows, facial hair and its
+// colour) in one place, each the Wardrobe's own category page.
+int makeupPageOf() {
+    static int id = -1;
+    if (id >= 0) return id;
+    id = ui::create("Makeup", "face_makeup");
+    ui::get(id).rebuild = [](ui::Menu& m) {
+        reload();
+        static const char* const kFace[] = {"Makeup", "Eyebrows", "Facial Hair", "Facial Hair & Brow Color"};
+        for (const char* name : kFace) {
+            if (g_male != 1 && std::string(name) == "Facial Hair") continue;
+            for (int c = 0; c < kCatCount; ++c) {
+                if (kCats[c].group != 1 || std::string(kCats[c].name) != name) continue;
+                int n = 0;
+                for (int i = 0; i < kItemCount; ++i)
+                    if (kItems[i].cat == c && fits(kItems[i])) ++n;
+                if (!n) break;
+                const int ci = c;
+                const std::string worn = wornIn(c);
+                m.link(catTitle(c, g_male == 1), g_catMenu,
+                       util::fmt("%d to choose from. Wearing: %s", n, worn.empty() ? i18n::tr("nothing").c_str() : worn.c_str()),
+                       [ci] { g_cat = ci; ui::get(g_catMenu).filter.clear(); })
+                    .val([n] { return util::fmt("%d", n); });
+                break;
+            }
+        }
+        if (m.items.empty()) m.info("Play as Jason or Lucia", "Makeup is listed for the character you play.");
+    };
+    return id;
+}
+
 // ---- One wardrobe for any ped (0.10.0, GitHub issue #1) -------------------------------------------------------------
 // Jason and Lucia dress from their wardrobe (above). Every other ped (an NPC, a ped you spawned, a model you became in
 // Peds) has no wardrobe: its look is a list of MetaPed pieces, so this side works on that list directly, through the
@@ -3547,6 +3578,39 @@ void wearExtra(uint32_t id, uint32_t pack, std::string l) {
 }
 // Whether a group piece (kThemeItems) is listed for this body: an extra piece by its gender, a catalog piece as its
 // category pages list it (key: the body's key gender, for untagged pieces).
+// Outfit & Body Manager 1.3.0: a few more groups across categories, found by name (crop tops, towels, belts and
+// holsters, badges and patches), listed with the groups above. Clothing only: tattoos and facial hair named "patch" stay out.
+const char* const kNamed[] = {"Crop Tops", "Towels", "Belts & Holsters", "Badges & Patches"};
+const int kNamedCount = int(sizeof(kNamed) / sizeof(kNamed[0]));
+const std::vector<ThemeItem>& namedItems() {
+    static std::vector<ThemeItem> v;
+    static bool made = false;
+    if (made) return v;
+    made = true;
+    auto group = [](const std::string& n, int cat) -> int {
+        if (cat >= 0 && kCats[cat].group != 0) return -1;
+        const std::string c = cat >= 0 ? kCats[cat].name : "";
+        const bool bottoms = c == "Pants" || c == "Shorts" || c == "Skirts" || c == "Leggings" || c == "Bikini Bottoms & Leggings";
+        if (!bottoms && (n.find("crop top") != std::string::npos || n.find("cropped") != std::string::npos)) return 0;
+        if (n.find("towel") != std::string::npos) return 1;
+        if (n.find("belt") != std::string::npos || n.find("holster") != std::string::npos || n.find("harness") != std::string::npos) return 2;
+        if (n.find("badge") != std::string::npos || n.find("patches") != std::string::npos || n.find("patch detail") != std::string::npos) return 3;
+        return -1;
+    };
+    for (int i = 0; i < kItemCount; ++i) {
+        const int g = group(util::lower(label(kItems[i])), kItems[i].cat);
+        if (g >= 0 && !isBody(kItems[i].id)) v.push_back(ThemeItem{kItems[i].id, 0, uint8_t(kThemeCount + g), 0});
+    }
+    for (int i = 0; i < kExtraCount; ++i) {
+        if (kExtras[i].kind == kExtraPhone) continue;
+        const int g = group(util::lower(xlabel(kExtras[i])), kExtras[i].cat);
+        if (g >= 0) v.push_back(ThemeItem{kExtras[i].item, kExtras[i].pack, uint8_t(kThemeCount + g), 1});
+    }
+    return v;
+}
+// A group's piece by its row: kThemeItems first, then the named groups' (1.3.0).
+const ThemeItem& themeItemAt(int i) { return i < kThemeItemCount ? kThemeItems[i] : namedItems()[size_t(i - kThemeItemCount)]; }
+const char* themeTitle(int t) { return t < kThemeCount ? kThemes[t] : kNamed[t - kThemeCount]; }
 bool themeFits(const ThemeItem& t, bool male, bool both, int key) {
     if (t.extra) {
         const ExtraItem* x = extra(t.item, t.pack);
@@ -3577,9 +3641,11 @@ const ExtraLists& extraLists(bool story, bool male, bool both, int key) {
         if (!both && x.gender != (male ? 1 : 2)) continue;
         l.rows[x.kind == kExtraPhone ? -3 : x.kind == kExtraStory ? -2 : x.cat].push_back(i);
     }
-    l.themes.assign(size_t(kThemeCount), {});
+    l.themes.assign(size_t(kThemeCount + kNamedCount), {});
     for (int i = 0; i < kThemeItemCount; ++i)
         if (kThemeItems[i].theme < kThemeCount && themeFits(kThemeItems[i], male, both, key)) l.themes[kThemeItems[i].theme].push_back(i);
+    for (size_t i = 0; i < namedItems().size(); ++i)  // 1.3.0
+        if (themeFits(namedItems()[i], male, both, key)) l.themes[namedItems()[i].theme].push_back(kThemeItemCount + int(i));
     return l;
 }
 // An extra piece's row name (kept: the long pages ask for thousands), and in lower case for the search.
@@ -3606,7 +3672,7 @@ void extraSearchRows(ui::Menu& m, size_t n) {
 // A group's page: its catalog pieces go on as on their category pages (Jason's / Lucia's wardrobe, or the live look),
 // its extra pieces by key.
 void themeRows(ui::Menu& m, int t, bool male, bool both) {
-    m.title = i18n::tr(kThemes[t]);
+    m.title = i18n::tr(themeTitle(t));
     const int key = g_extraStory ? g_storyKey : liveBody().key;
     const std::vector<int>& rows = extraLists(g_extraStory, male, both, key).themes[size_t(t)];
     extraSearchRows(m, rows.size());
@@ -3615,7 +3681,7 @@ void themeRows(ui::Menu& m, int t, bool male, bool both) {
     const std::string men = i18n::tr(" Men's."), women = i18n::tr(" Women's.");
     m.items.reserve(m.items.size() + rows.size());
     for (int i : rows) {
-        const ThemeItem& ti = kThemeItems[i];
+        const ThemeItem& ti = themeItemAt(i);
         const uint32_t id = ti.item, pack = ti.pack;
         if (ti.extra) {
             const ExtraItem* x = extra(id, pack);
@@ -3668,11 +3734,11 @@ void buildLiveMenus() {
                "Some may not fit or show on this body (a notification says so)."));
         // The groups across categories first (the catalog's pieces among them stay in their own categories too).
         const std::string items = i18n::tr("%d items. Select one to put it on.");
-        for (int t = 0; t < kThemeCount; ++t) {
+        for (int t = 0; t < kThemeCount + kNamedCount; ++t) {
             const int cnt = int(lists.themes[size_t(t)].size());
             if (!cnt) continue;
             const int gv = -100 - t;
-            m.link(i18n::tr(kThemes[t]), g_extraCat, util::fmt(items.c_str(), cnt), [gv] { g_extraGroup = gv; ui::get(g_extraCat).filter.clear(); })
+            m.link(i18n::tr(themeTitle(t)), g_extraCat, util::fmt(items.c_str(), cnt), [gv] { g_extraGroup = gv; ui::get(g_extraCat).filter.clear(); })
                 .val([cnt] { return util::fmt("%d", cnt); });
         }
         m.info("NPC kit pieces", i18n::tr("Every piece the game puts on NPCs that the catalog doesn't have (vests, "
@@ -5976,6 +6042,7 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 // Outfit & Body Manager (1.1.0, Face & Skin): these pieces on the character you control and what they don't have off
 // (never the person, hair or beards), recorded over a worn look and the look built again once (copyClothes). Worker.
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) { return copyClothes(me, pieces, what); }
+int makeupPage() { return makeupPageOf(); }
 bool isClothingCat(uint32_t cat) { return metaped::listable(cat) && !metaped::hair(cat) && !metaped::bodyPart(cat); }
 void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off) {
     if (!alive(me)) return;

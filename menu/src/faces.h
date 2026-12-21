@@ -24,6 +24,7 @@ void saveSettings();
 void keepAfterOutfit();      // an outfit went on from the library: the swapped face and body go back on over it
 void backToDefault();        // Default Jason / Lucia: own face and body, Body Shape at its start
 int outfitPage();            // Wardrobe > Copy Someone's Outfit (made once)
+int readyPage();             // 1.3.0: Wardrobe > Ready-Made Outfits: everyone's looks, clothes only, on you (made once)
 void swapIds(std::string* face, std::string* body);  // whose face and body the character you play has now ("" their own)
 std::string personNow();     // who they look like now ("Valentina": the body's person, else the face's; "" themselves)
 std::string nameOfId(const std::string& id);  // "cs_valentina" -> "Valentina"
