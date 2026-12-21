@@ -472,6 +472,18 @@ Result wearFrom(const Ped& p, uint64_t donor, int index, std::string* why) {
     if (r != Result::Done) return r;
     return wearTarget(p, t, donor, index, why);
 }
+int keepIn(const Ped& p, uint64_t donor, int index, std::string* why) {
+    if (!gameCheck(why) || !game::exists(p)) return -1;
+    Target t;
+    if (gameTargetFor(p, donor, &t, why) != Result::Done) return -1;
+    Held h{};
+    h.ped = p;
+    h.index = index;
+    h.donor = donor;
+    if (gameKey(t, index, h.key) <= 0) { if (why) *why = "its key couldn't be read"; return -1; }
+    if (gameRequest(h, why) < 0) return -1;
+    return gameResident(h);
+}
 int countOf(const Ped& p, uint64_t donor, std::string* why) {
     if (!gameCheck(why) || !game::exists(p)) return -1;
     Target t;

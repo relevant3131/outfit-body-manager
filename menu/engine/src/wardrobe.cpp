@@ -2234,6 +2234,7 @@ bool extraKey(const Ped& p, uint32_t id, uint32_t pack, metaped::PieceKey* k) {
 // the game refused every piece, Lucia's and Jason's own clothes too, while over others (Valentina, Raymond) all went on.
 // A key carries a body's gender (byte 8: (gender << 4) | 1, from the lead's own model); the look on them may be one built
 // for the other value. When the game refuses a piece, the same piece is tried with the other value (wearOnPed, below).
+bool g_unjamFailed = false;  // 1.3.1: unjamLook tried in this batch and it didn't help: not again (each try is 2 s)
 bool g_lastRefused = false;  // the last wearOnPedOnce: the game refused a loaded piece
 int g_refusals = 0;          // every refusal this session (copyOnto: did the game refuse any of them)
 int g_forceGender = -1;      // >= 0: wearOnPedOnce builds its key for this gender
@@ -2368,7 +2369,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
             }
             before.clear();
             metaped::look(p, &before, nullptr);
-            if (!metaped::wearPiece(p, key)) {
+            if (!metaped::wearPiece(p, key) && !unjamLook(p, &key, name)) {
                 g_lastRefused = true;
                 ++g_refusals;
                 util::log("wardrobe: %s on %s: the game refused it (key %016llX %08X, gender %d; the body's %d)", name.c_str(), who.c_str(),
@@ -2414,7 +2415,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         // Outfit & Body Manager 1.2.0: the game said no, but on a swapped body it can say no and put it on anyway (Nate: "the
         // clothing piece fit on the body and it said it didnt"). Looked for a moment: on is on.
         std::vector<metaped::Worn> nowOn;
-        for (int i = 0; i < 10 && !anyTaken; ++i) {
+        for (int i = 0; i < (g_unjamFailed ? 2 : 10) && !anyTaken; ++i) {
             WAIT(100);
             if (!metaped::worn(p, &nowOn, nullptr)) continue;
             for (const metaped::PieceKey& t : tries)
@@ -3353,8 +3354,8 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
         if (g_stopAtRefusal && g_refusals != refusedBefore) {
             g_stoppedAtRefusal = true;
             g_bakeHold = false;
-            util::log("wardrobe: %s on %s: the game refused a piece: stopped there to try another way", what.c_str(), who.c_str());
-            return int(theirs.size());
+            util::log("wardrobe: %s on %s: the game refuses pieces over this look: stopped after %d on (the rest would be refused too)", what.c_str(), who.c_str(), on);
+            return int(theirs.size()) - on;
         }
     }
     for (const metaped::Worn& x : everyPiece(me)) {  // what they don't have, off
@@ -6125,86 +6126,54 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 // when the look went on stay on under it (Nate's log: Lucia's own top and shorts under Mandy's look). So when the game
 // refuses pieces over a look, the look comes off for a moment (only the look: no way back to their own clothes), the
 // clothes go on the lead as themselves, and the same look goes back on over them.
-// 1.3.1, worker: dress(ped) run on the lead while their look is off for a moment, then the same look back on over what
-// it put on. Two ways, the light one first:
-//  1. the lead in a look of their own model (the game's own dressing, which is what the game's wardrobe does over a look:
-//     #238), dressed, and the look back: no fresh build of the lead, a second or so;
-//  2. when the game refuses pieces in that too: the look off the way an outfit takes it off, dressed, the look back.
-// What dress put on and is still on afterwards is kept with the look. -1: the look couldn't come off or go back on.
-int underLook(const Ped& me, const std::string& what, const std::function<int(const Ped&)>& dress, const std::vector<uint32_t>& wanted) {
-    if (!alive(me) || !wearlook::lookOn(me)) return -1;
+// 1.3.1 (Nate's logs, 21:18 and 21:30): once Mandy's look has been asked for on Lucia, the game takes nothing more for
+// her: no piece, no other look (even her own: "the ped may be too far away to change"), until she's built afresh; then
+// her hair went on at once, and after Mandy's look was asked for again, nothing did. Over Valentina's look everything
+// goes on. What a look asks the game for is dressed through the same equip as a piece (DirectEquipItem, looks.cpp),
+// and that refuses while the game is busy (its equip queue): the guess is that the part of Mandy's look the game can't
+// finish on Lucia keeps it busy. So at a refusal over a look its files are asked for again and its model's kit kept
+// registered (what the hidden ped that read it registered), the piece tried again every quarter second for 2 s.
+// True when the piece went on. Logged either way.
+bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& name) {
+    if (!alive(p) || !wearlook::lookOn(p) || g_unjamFailed) return false;
     const uint64_t model = wearlook::model();
     const int look = wearlook::look();
-    if (!model) return -1;
+    if (!model) return false;
     const double t0 = util::now();
-    int left = -1;
+    int resident = -2, pinned = -2;
     std::string why;
-    // 1. their own model's look 0, then dressed
-    const looks::Result r = looks::wear(me, 0, &why);
-    util::log("wardrobe: %s: %s's own look 0 for a moment (the look of %016llX off): %s%s%s", what.c_str(), pedLabel(me).c_str(),
-              (unsigned long long)model, looks::text(r), why.empty() ? "" : ": ", why.c_str());
-    if (r == looks::Result::Done) {
-        for (int i = 0; i < 5; ++i) WAIT(0);
-        const Ped me1 = game::me();
-        const int refusedBefore = g_refusals;
-        g_stopAtRefusal = true;
-        left = dress(me1);
-        g_stopAtRefusal = false;
-        if (g_refusals == refusedBefore) {
-            util::log("wardrobe: %s: in their own look: %d didn't go on, nothing refused (%.1f s)", what.c_str(), left, util::now() - t0);
-        } else {
-            util::log("wardrobe: %s: the game refused pieces in their own look too: the look off the long way", what.c_str());
-            left = -1;
+    for (int i = 0; util::now() - t0 < 2.0; ++i) {
+        if (i % 4 == 0) {
+            resident = looks::keepIn(p, model, look, &why);
+            pinned = looks::pinKit(model, nullptr);
+        }
+        WAIT(250);
+        if (!alive(p)) return false;
+        if (key && metaped::wearPiece(p, *key)) {
+            util::log("wardrobe: %s went on after the look's files were asked for again (%.2f s, the look's files %s, its kit %s)", name.c_str(),
+                      util::now() - t0, resident == 1 ? "in" : resident == 0 ? "not in" : "unknown", pinned == 1 ? "asked for" : "not asked for");
+            return true;
         }
     }
-    // 2. the look off the long way
-    if (left < 0) {
-        if (wearlook::takeOff(nullptr, true) < 0) {
-            util::log("wardrobe: %s: the look didn't come off", what.c_str());
-            std::string w2;
-            wearlook::wearQuiet(model, look, &w2);
-            return -1;
-        }
-        for (int i = 0; i < 10; ++i) WAIT(0);
-        const Ped me2 = game::me();
-        if (!alive(me2)) return -1;
-        const int refusedBefore = g_refusals;
-        left = dress(me2);
-        util::log("wardrobe: %s: with the look off: %d didn't go on, %d refused (%.1f s)", what.c_str(), left, g_refusals - refusedBefore, util::now() - t0);
+    if (key && metaped::wearPieceAs(p, *key, false)) {
+        util::log("wardrobe: %s went on with the equip's last flag off", name.c_str());
+        return true;
     }
-    if (!wearlook::wearQuiet(model, look, &why)) {
-        util::log("wardrobe: %s: the look didn't go back on: %s", what.c_str(), why.c_str());
-        return left;
-    }
-    const Ped me3 = game::me();
-    int stayed = 0;
-    std::string lost;
-    const std::vector<metaped::Worn> now = everyPiece(me3);
-    for (const metaped::Worn& x : now)  // kept with the look: on again whenever the look goes on
-        if (std::find(wanted.begin(), wanted.end(), x.item) != wanted.end() && !metaped::bodyPart(x.cat)) wearlook::pieceOn(me3, x), ++stayed;
-    for (uint32_t it : wanted)
-        if (!wearsPiece(now, it)) lost += util::fmt(" %08X", it);
-    util::log("wardrobe: %s: the look back on over them: %d of %zu stayed on%s%s (%.1f s in all)", what.c_str(), stayed, wanted.size(),
-              lost.empty() ? "" : ", not on:", lost.c_str(), util::now() - t0);
-    return int(wanted.size()) - stayed;
+    util::log("wardrobe: %s still refused after the look's files were asked for again for 2 s (the look's files %s%s%s, its kit %s)", name.c_str(),
+              resident == 1 ? "in" : resident == 0 ? "not in" : "unknown", why.empty() ? "" : ": ", why.c_str(), pinned == 1 ? "asked for" : "not asked for");
+    if (key && g_stopAtRefusal) g_unjamFailed = true;  // the rest of this batch isn't held up 2 s apiece
+    return false;
 }
-// 1.3.1 (Nate's logs: the Nastydimez Baelux code, Mandy's face on Lucia): over some looks (Mandy's, Dwnply's) the game
-// refuses every piece put on the lead, even their own clothes, while over others (Valentina's, Raymond's) everything goes
-// on. Clothes that were on when the look went on stay on under it, and the game's own wardrobe works over a look by
-// dressing the lead as themselves first (#238). So the first piece the game refuses over a look stops the batch at once
-// (each refusal costs a second), and the clothes go on under the look (underLook).
+// 1.3.1: over a look, the first piece the game refuses (after unjamLook) stops the batch: the rest would each be refused
+// too, a second apiece (a 40-piece code took a minute and a half).
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) {
     const bool inLook = alive(me) && wearlook::lookOn(me);
+    g_unjamFailed = false;
     g_stopAtRefusal = inLook;
-    int left = copyClothes(me, pieces, what);
+    const int left = copyClothes(me, pieces, what);
     g_stopAtRefusal = false;
-    if (!inLook || !g_stoppedAtRefusal || !alive(me)) return left;
-    std::vector<uint32_t> wanted;
-    for (const metaped::Worn& x : pieces) wanted.push_back(x.item);
-    g_noBake = true;
-    const int r = underLook(me, what, [&pieces, &what](const Ped& p) { return copyClothes(p, pieces, what); }, wanted);
-    g_noBake = false;
-    return r < 0 ? left : r;
+    g_unjamFailed = false;
+    return left;
 }
 void countRefusal() { ++g_refusals; }
 int makeupPage() { return makeupPageOf(); }

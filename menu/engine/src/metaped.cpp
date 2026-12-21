@@ -980,6 +980,10 @@ bool wearPiece(const Ped& p, const PieceKey& k) {
     if (!k.lo || !game::exists(p)) return false;
     return vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, TRUE) != FALSE;
 }
+bool wearPieceAs(const Ped& p, const PieceKey& k, bool last) {
+    if (!k.lo || !game::exists(p)) return false;
+    return vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, last ? TRUE : FALSE) != FALSE;
+}
 void removePiece(const Ped& p, uint32_t item) {
     if (item && game::exists(p)) vh::invoke<void>(kTakeOffNative, p, item);
 }

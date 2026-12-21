@@ -793,18 +793,9 @@ int applyStyle(int w, const std::vector<Worn>& style) {
     if (want.empty()) return 0;
     step("Putting on the hair, make-up and the rest");
     int failed = wearBatch(me, want);
-    if (failed > 0 && wearlook::lookOn(me)) {
-        // 1.3.1: over some looks (Mandy's) the game refuses every piece: they go on under the look, with what they wear now
-        std::vector<Worn> all = want, on0;
-        metaped::worn(me, &on0, nullptr);
-        for (const Worn& y : on0)
-            if (wardrobe::isClothingCat(y.cat) && !hasItem(all, y.item)) all.push_back(y);
-        std::vector<uint32_t> items;
-        for (const Worn& x : want) items.push_back(x.item);
-        util::log("swap: %d of the body type's pieces refused over the look: on under it", failed);
-        const int r = wardrobe::underLook(me, "the body type's hair and make-up", [all](const Ped& p) { return wearBatch(p, all); }, items);
-        if (r >= 0) failed = r;
-        me = game::me();
+    if (failed > 0 && wearlook::lookOn(me)) {  // 1.3.1: the look's files asked for again, then once more
+        wardrobe::unjamLook(me, nullptr, "the body type's hair and make-up");
+        failed = wearBatch(me, want);
     }
     WAIT(0);
     std::vector<Worn> on;
