@@ -419,6 +419,8 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, con
     const bool made = game::createHelperPed(model, pos, game::heading(me), &h);
     game::releaseModel(model);
     if (!made || !game::exists(h)) { util::log("way back: no hidden ped of 0x%016llX could be made", (unsigned long long)model); return false; }
+    util::log("way back: hidden ped of 0x%016llX made: its body's key gender %d (the lead's %d)", (unsigned long long)model,
+              metaped::bodyGender(h), metaped::bodyGender(me));  // 1.3.1: which looks carry the other gender (see wardrobe.cpp)
     ENTITY::SET_ENTITY_AS_MISSION_ENTITY(h, TRUE, TRUE);
     ENTITY::SET_ENTITY_VISIBLE(h, FALSE);
     ENTITY::SET_ENTITY_COLLISION(h, FALSE, FALSE, FALSE);

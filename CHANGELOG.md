@@ -4,6 +4,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.1 - unreleased
 
+- **Clothes over some characters' faces** (Mandy on Lucia, Dwnply on Jason): the game refused every piece, even
+  Lucia's and Jason's own clothes, while over others (Valentina, Raymond) everything went on. A refused piece is now tried
+  again built for the other body gender value, which the look on them may carry. The log says which one went on.
 - **The app is packed as a folder** (the exe beside an _internal folder), not one exe that unpacks itself: Windows
   Defender took the 1.3.1 test build's Setup.exe for a trojan, and a self-unpacking app is what it most often guesses wrong
   about. Nothing else in the installer changed.

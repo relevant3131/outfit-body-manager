@@ -2229,7 +2229,14 @@ bool extraKey(const Ped& p, uint32_t id, uint32_t pack, metaped::PieceKey* k) {
     k->gender = g;
     return true;
 }
-bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack) {
+// Outfit & Body Manager 1.3.1 (Nate's and Twizz's logs): over some characters' looks (Mandy on Lucia, Dwnply on Jason)
+// the game refused every piece, Lucia's and Jason's own clothes too, while over others (Valentina, Raymond) all went on.
+// A key carries a body's gender (byte 8: (gender << 4) | 1, from the lead's own model); the look on them may be one built
+// for the other value. When the game refuses a piece, the same piece is tried with the other value (wearOnPed, below).
+bool g_lastRefused = false;  // the last wearOnPedOnce: the game refused a loaded piece
+int g_forceGender = -1;      // >= 0: wearOnPedOnce builds its key for this gender
+bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack) {
+    g_lastRefused = false;
     // Every way out but success says why (unless quiet) and is false.
     auto say = [quiet](const std::string& text) { if (!quiet) util::notify("%s", text.c_str()); return false; };
     std::string why;
@@ -2257,6 +2264,10 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
     if (!keyed) {
         util::log("wardrobe: %s on %s: no key: %s", name.c_str(), who.c_str(), why.c_str());
         return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
+    }
+    if (g_forceGender >= 0) {  // 1.3.1: the other gender's key (see wearOnPed)
+        k.hi = (k.hi & ~0xFFu) | uint32_t((g_forceGender << 4) | 1);
+        k.gender = g_forceGender;
     }
     // 0.12.0 (Vodka log, 2026-12-13): an NPC kit piece can be put on by more than one item (the look's record holders,
     // kKitAlts). When one loads nothing (a tag variant with no record of its own) or the game takes it and shows nothing
@@ -2356,8 +2367,9 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
             before.clear();
             metaped::look(p, &before, nullptr);
             if (!metaped::wearPiece(p, key)) {
-                util::log("wardrobe: %s on %s: the game refused it (key %016llX %08X, gender %d)", name.c_str(), who.c_str(),
-                          (unsigned long long)key.lo, key.hi, key.gender);
+                g_lastRefused = true;
+                util::log("wardrobe: %s on %s: the game refused it (key %016llX %08X, gender %d; the body's %d)", name.c_str(), who.c_str(),
+                          (unsigned long long)key.lo, key.hi, key.gender, metaped::bodyGender(p));
                 continue;
             }
             anyTaken = worn = true;
@@ -2497,6 +2509,23 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
     // Extra Pieces' pages don't change with what's worn: not rebuilt (Footwear has 2,048 rows) after each piece (0.12.0)
     if (ui::currentMenu() != g_extraCat && ui::currentMenu() != g_extraMenu) ui::refresh();
     return true;
+}
+bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack) {
+    if (wearOnPedOnce(p, who, id, name, quiet, pack)) return true;
+    if (!g_lastRefused || !alive(p)) return false;
+    const int own = metaped::bodyGender(p);
+    for (int g = 0; g <= 1; ++g) {
+        if (g == own) continue;
+        g_forceGender = g;
+        const bool ok = wearOnPedOnce(p, who, id, name, true, pack);
+        g_forceGender = -1;
+        if (ok) {
+            util::log("wardrobe: %s on %s: refused for this body's gender, on with gender %d's key", name.c_str(), who.c_str(), g);
+            if (!quiet) util::notify("%s: %s", who.c_str(), name.c_str());
+            return true;
+        }
+    }
+    return false;
 }
 
 // Worker fiber: one piece off p, by its item; if the game kept it, by its category when nothing else is in it.
