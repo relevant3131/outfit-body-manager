@@ -6076,7 +6076,7 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) { return copyClothes(me, pieces, what); }
 int makeupPage() { return makeupPageOf(); }
 bool isClothingCat(uint32_t cat) { return metaped::listable(cat) && !metaped::hair(cat) && !metaped::bodyPart(cat); }
-void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off) {
+void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off, const std::vector<uint32_t>& all) {
     if (!alive(me)) return;
     const std::string who = pedLabel(me);
     int put = 0, gone = 0, failed = 0, kept = 0;
@@ -6096,6 +6096,26 @@ void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const s
         if (already) continue;
         if (wearOnPed(me, who, it, pieceName(it, 0), true)) ++put;
         else ++failed;
+    }
+    // 1.3.1 (Twizz, still on 1.3.0: "when u swap u cant change in ur warehouse"): the wardrobe's whole outfit is what they
+    // wear, the look's own clothes and any earlier ones gone. `all`: every item the wardrobe says they wear now.
+    if (!all.empty() && !on.empty()) {
+        std::vector<uint32_t> want;
+        for (uint32_t it : all) {
+            const CatItem* c = catalog(it);
+            if (c && kCats[c->cat].group == 0 && !isBody(it)) want.push_back(it);
+        }
+        if (!want.empty()) {
+            for (const metaped::Worn& x : everyPiece(me))
+                if (isClothingCat(x.cat) && std::find(want.begin(), want.end(), x.item) == want.end() &&
+                    takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true)) ++gone;
+            for (uint32_t it : want) {
+                if (wearsPiece(everyPiece(me), it)) continue;
+                if (wearOnPed(me, who, it, pieceName(it, 0), true)) ++put;
+                else ++failed;
+            }
+            wearlook::keepOnly(me, want);
+        }
     }
     g_bakeHold = false;
     if ((put || gone || kept) && alive(me) && wearlook::lookOn(me)) wearlook::bake(me);

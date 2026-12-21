@@ -1653,7 +1653,7 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
         return;
     }
     util::log("swap: %s's own wardrobe changed over the look: %zu on, %zu off: put on the look", whoName(w), on.size(), off.size());
-    post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off] { wardrobe::lookFollowsWardrobe(game::me(), on, off); });
+    post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off, items] { wardrobe::lookFollowsWardrobe(game::me(), on, off, items); });
 }
 void tick(double now) {
     prefetch(now);

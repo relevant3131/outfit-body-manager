@@ -508,6 +508,7 @@ void resume(int mask);                                // 0.13.1: those looks on 
 void adopt(int w, const std::vector<metaped::Worn>& pieces);  // lead w (1 Jason, 0 Lucia) is this now: their clean state (_before, _self)
 // 0.13.1: the Wardrobe changes a look (worker fiber): kept with it and put back on whenever it goes on again.
 void pieceOn(const Ped& p, const metaped::Worn& piece);       // a piece put on p over their look (item: the one picked; key: as it went on)
+void keepOnly(const Ped& p, const std::vector<uint32_t>& clothes);  // OBM 1.3.1: only these clothes stay kept with the look
 void pieceOff(const Ped& p, uint32_t item);                   // a piece taken off p (one put on over the look, or the look's own)
 bool customized();                                            // the lead you are wears a look you changed
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
@@ -1246,7 +1247,7 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was);
 // Outfit & Body Manager 1.2.1: the game's own wardrobe (at a safehouse) changed what the lead wears while they wear a look
 // (a face or body swap that comes with someone's whole look): `on` goes onto the look, `off` comes off it, both kept with
 // the look, and the look built again once, so the outfit the game holds for them is the new one. Worker.
-void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off);
+void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off, const std::vector<uint32_t>& all = {});
 int makeupPage();  // Outfit & Body Manager 1.3.0: Face & Body > Makeup (makeup, brows, facial hair, their colours)
 bool isClothingCat(uint32_t cat);  // what clothesBack puts back and takes off: clothes and accessories (not hair or the body)
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing

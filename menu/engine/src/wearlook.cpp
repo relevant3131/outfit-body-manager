@@ -1870,6 +1870,20 @@ void pieceOn(const Ped& p, const metaped::Worn& x) {
     save();
     util::log("wear look: %s: %08X put on over %s's look (kept with it: %zu on, %zu off)", whoName(w), x.item, modelLabel(g_st[w].model).c_str(), c.add.size(), c.off.size());
 }
+// Outfit & Body Manager 1.3.1: the game's own wardrobe dressed the lead in a whole outfit over their look: of the
+// clothes kept with the look, only `clothes` stay (the rest would come back on the next build).
+void keepOnly(const Ped& p, const std::vector<uint32_t>& clothes) {
+    load();
+    const int w = who(p);
+    if (w < 0 || !g_st[w].on) return;
+    Custom& c = g_custom[w];
+    const size_t had = c.add.size();
+    c.add.erase(std::remove_if(c.add.begin(), c.add.end(), [&clothes](const metaped::Worn& y) {
+                    return wardrobe::isClothingCat(y.cat) && std::find(clothes.begin(), clothes.end(), y.item) == clothes.end();
+                }), c.add.end());
+    save();
+    util::log("wear look: %s: %zu kept clothes dropped for the wardrobe's outfit (%zu kept with the look now)", whoName(w), had - c.add.size(), c.add.size());
+}
 void pieceOff(const Ped& p, uint32_t item) {
     load();
     const int w = who(p);
