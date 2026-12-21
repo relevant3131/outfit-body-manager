@@ -43,6 +43,7 @@ const std::vector<PadCombo>& undoCombos(); // 1.2.0: the Undo combos Settings of
 int undoComboIndex();
 std::string undoKeysText();                // "Ctrl+Z, R3 + d-pad Down, or X in the menu"
 void setUndo(void (*undo)());              // what the Undo key and combo do
+void setOnAction(void (*onAction)());      // 1.2.0: called whenever a row is selected or Undo pressed (the player acts)
 
 void loadSettings();
 void saveSettings();

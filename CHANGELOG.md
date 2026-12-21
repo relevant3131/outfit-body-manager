@@ -44,6 +44,16 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Face swaps are quicker and look right at once**: the face went on in its lowest detail and only took the person's
   real shape about 30 seconds later; it's asked for in full detail now, and read ahead while you rest on a name in the
   list. No wait for clothes when only the face changes either.
+- **Take Off Everything works as anyone**: with Vicki's, Mandy's or Valentina's face or body on (their whole look),
+  it took off only the accessories. The clothes come off too now, and the look is built again once so no part of the
+  body goes missing.
+- **Copy Someone's Outfit takes all their jewellery**, also pieces in categories the menu has no name for.
+- **A code with someone's face and body goes on over a character look too**: the look is taken off first, where the
+  swap used to refuse ("take off the character look first") and only the clothes went on.
+- **Hair stays as you set it**: a hair you pick right after a swap isn't put back to the old one any more, and Undo of a
+  swap, a clone or a code puts the hair from before back. Going back to your own face keeps the make-up and brows you
+  picked.
+- **Preview While Browsing is off until you turn it on** (the switch at the top of each Wardrobe list).
 - **Restore Lucia / Jason (First Good Point)** is on every main page now (home, the three libraries, the Wardrobe, Face &
   Body, Body Shape), with Undo. A restore forgets a face or body swap, so the swap isn't put back over it.
 - **Face Swap > Apply Their Skin Tone is off by default**: the face's skin tone didn't match the body.

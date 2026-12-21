@@ -34,7 +34,8 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
 bool listHasHair(const std::string& list);
 void cloneRow(ui::Menu& m);   // 1.2.0, Face & Body: Clone Someone Near You
 void undoRow(ui::Menu& m);    // Undo Last Change (a swap or a clone)
-void undoSwap(const std::vector<metaped::Worn>& clothes);  // 1.2.0: Undo's swap step (library.cpp): the swap before, and these clothes when not empty
+void undoSwap(const std::vector<metaped::Worn>& clothes, const std::vector<metaped::Worn>& hair);
+void stopHairWatch();        // 1.2.0: the player changed something: the hair held after a swap isn't put back over it  // 1.2.0: Undo's swap step (library.cpp): the swap before, and these clothes when not empty
 void forgetSwaps(int w);      // 1.2.0: lead w's swap forgotten as it is (a restore put their own back): not put back
 void resetRow(ui::Menu& m);   // Reset to Original Jason / Lucia (Face & Body, Restore Character)  // an outfit's 1:1 list names the hair it was saved with
 }  // namespace faces

@@ -673,7 +673,8 @@ bool compose(int w, const State& s) {
         if ((face && keep[FACE]) || (bdy && keep[BODY])) continue;
         const std::string pl = place(y.cat);
         const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); });
-        const bool stray = (face && ownOn[FACE]) || (bdy && ownOn[BODY]);
+        // (the head, eyes, teeth, lashes and eyecaps: make-up and brows they picked stay)
+        const bool stray = (face && ownOn[FACE] && (isHead(y.cat) || in(kFaceShape, y.cat))) || (bdy && ownOn[BODY]);
         if (replaced || stray || (lookWanted && !face && !bdy)) off.push_back(y.item);
     }
     for (uint32_t it : off) metaped::removeItem(me, it, nullptr);
@@ -820,9 +821,8 @@ int leadNow(bool waitTurn = false) {
     const int w = game::lead();
     if (w < 0 || !game::exists(me)) return util::notify("Face and Body Swap work on Jason or Lucia. Go back to your story character first."), -1;
     if (game::leadOfModel(game::modelOf(me)) != w) return util::notify("Face and Body Swap work on %s in their own body.", whoName(w)), -1;
-    const Lead& L = g_lead[w];
-    if (wearlook::lookOn(me) && !L.now.part[FACE].byLook && !L.now.part[BODY].byLook)
-        return util::notify("Take off the character look first (Wardrobe > Character Looks), then swap."), -1;
+    // 1.2.0: a character look on them (not one of ours) no longer stops a swap or a code's face and body: it's taken off
+    // first (run), so the code just works
     if (g_working && !waitTurn) return util::notify("One moment: the last swap is still going on."), -1;  // other jobs: it waits its turn
     return w;
 }
@@ -838,7 +838,13 @@ void run(const char* label, const std::string& title, std::function<void(int w)>
             g_title = title;
             if (game::exists(me) && game::lead() == w) {
                 failsafe::beforeChange("Face & Body Swap");
-                knowOwn(w, me);
+                const Lead& L = g_lead[w];
+                if (wearlook::lookOn(me) && !L.now.part[FACE].byLook && !L.now.part[BODY].byLook) {  // 1.2.0 (leadNow)
+                    step("Taking the character look off");
+                    wearlook::takeOff(nullptr, false);
+                    util::log("faces: a character look was on: taken off first");
+                }
+                knowOwn(w, game::me());
                 fn(w);
             } else {
                 util::log("faces: \"%s\" skipped: the character changed before it started", what.c_str());
@@ -877,7 +883,7 @@ bool change(int w, State s, bool withClothes = false) {
     if (!compose(w, s)) return false;  // 1.2.0: a part that only partly went on stays as it is: an Undo step like any change
     L.undo.push_back(was);
     if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
-    library::noteSwap(w, withClothes);  // 1.2.0: one Undo step (a clone's clothes in it too)
+    library::noteSwap(w, withClothes, L.hairWant);  // the hair held through the change: the hair from before it  // 1.2.0: one Undo step (a clone's clothes in it too)
     return true;
 }
 // Worker: a person's face or body as a part (direct, or through their look). `live`: a ped in the world, exactly as they
@@ -1050,7 +1056,9 @@ void ownPartExactly(int w, int k) {
     const Ped me = game::me();
     if (!gameOwn(w, me, nullptr)) return;
     step(k == FACE ? "Putting their own eyes, teeth and skin back" : "Putting their own body and skin back");
-    std::vector<Worn> want = L.own[k];
+    std::vector<Worn> want;
+    for (const Worn& x : L.own[k])  // the face's head, eyes, teeth, lashes and eyecaps (make-up and brows they picked stay)
+        if (k == BODY || isHead(x.cat) || in(kFaceShape, x.cat) || x.cat == kSkin) want.push_back(x);
     const Part& body = L.now.part[BODY];
     const bool theirSkin = body.on() && g_bodySkin;
     want.erase(std::remove_if(want.begin(), want.end(), [](const Worn& x) { return x.cat == kSkin; }), want.end());
@@ -1068,7 +1076,8 @@ void ownPartExactly(int w, int k) {
     int gone = 0;
     for (const Worn& y : on) {
         if (hasItem(want, y.item)) continue;
-        const bool other = y.cat == kSkin ? skinOn : partOn && ofKind(k, y.cat);
+        const bool shapePart = k == FACE ? isHead(y.cat) || in(kFaceShape, y.cat) : isBody(y.cat);  // make-up and brows stay
+        const bool other = y.cat == kSkin ? skinOn : partOn && shapePart;
         if (other) metaped::removeItem(me, y.item, nullptr), ++gone;
     }
     util::log("swap: %s's own %s as the game makes it: %zu pieces, %d of someone else's off", whoName(w), thing(k), want.size(), gone);
@@ -1088,8 +1097,8 @@ void undo() { library::undoLast(); }  // 1.2.0: one Undo for every change (libra
 }  // namespace
 // 1.2.0: the swap step library::undoLast came to: the face and body before it (the 1.1.x Undo), and for a clone the
 // clothes before it too
-void undoSwap(const std::vector<metaped::Worn>& clothes) {
-    run("Undo", "Undoing the last swap", [clothes](int w) {
+void undoSwap(const std::vector<metaped::Worn>& clothes, const std::vector<metaped::Worn>& hair) {
+    run("Undo", "Undoing the last swap", [clothes, hair](int w) {
         Lead& L = g_lead[w];
         if (!L.undo.empty()) {
             const State s = L.undo.back();
@@ -1097,6 +1106,13 @@ void undoSwap(const std::vector<metaped::Worn>& clothes) {
             L.undo.pop_back();
         } else {
             util::log("undo: no swap step kept for %s (Reset to Original or a load cleared it)", whoName(w));
+        }
+        if (!hair.empty()) {  // 1.2.0: the hair from before the swap (a clone's or a code's hair went on after it)
+            step("Putting your hair back");
+            fixHair(game::me(), hair, "undo");
+            L.hairWant = hair;
+            L.hairUntil = util::now() + 8.0;
+            L.hairFixes = 0;
         }
         if (!clothes.empty()) {
             step("Putting your clothes back");
@@ -1898,6 +1914,9 @@ void outfitRows(ui::Menu& m) {
 }
 void saveSettings() { save(); }
 // 1.2.0: Face & Body's own rows: the whole person near you, Undo, and back to your own (Restore Character has the last too).
+void stopHairWatch() {
+    for (Lead& L : g_lead) L.hairUntil = 0;
+}
 void forgetSwaps(int w) {
     if (w != 0 && w != 1) return;
     Lead& L = g_lead[w];

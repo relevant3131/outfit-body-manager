@@ -556,7 +556,7 @@ void buildPages() {
 namespace {
 namespace undo_ {
 enum Kind { SWAP = 0, CLOTHES = 1, SHAPE = 2 };
-struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes; std::string shape; bool withClothes = false; };
+struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std::string shape; bool withClothes = false; };
 std::vector<Step> g_stack[2];
 std::vector<metaped::Worn> g_clothes;  // what's on now (the last steady read)
 std::string g_shape;
@@ -644,11 +644,11 @@ void tick(double now) {
 }  // namespace undo_
 }  // namespace
 
-void noteSwap(int w, bool withClothes) {
+void noteSwap(int w, bool withClothes, const std::vector<metaped::Worn>& hair) {
     using namespace undo_;
     if (w != 0 && w != 1) return;
     Step st;
-    st.kind = SWAP, st.clothes = g_clothes, st.withClothes = withClothes && g_have;
+    st.kind = SWAP, st.clothes = g_clothes, st.withClothes = withClothes && g_have, st.hair = hair;
     push(w, st);
     g_rebase = true;  // what the swap changed (a body's sliders, a clone's clothes) is part of this step
     util::log("undo: a swap: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
@@ -668,7 +668,7 @@ void undoLast() {
     g_rebase = true;  // where it ends is the current state, not a new step
     util::log("undo: back one step for %s (%s, %zu left)", w == 1 ? "Jason" : "Lucia",
               st.kind == SWAP ? "a swap" : st.kind == CLOTHES ? "clothes" : "body shape", g_stack[w].size());
-    if (st.kind == SWAP) return faces::undoSwap(st.withClothes ? st.clothes : std::vector<metaped::Worn>{});
+    if (st.kind == SWAP) return faces::undoSwap(st.withClothes ? st.clothes : std::vector<metaped::Worn>{}, st.hair);
     if (st.kind == SHAPE) {
         json::Value v;
         std::string why;

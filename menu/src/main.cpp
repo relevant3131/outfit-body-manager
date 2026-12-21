@@ -65,7 +65,7 @@ void onUndoKeyPicked(int vk) {
     util::toast(vk ? "Undo is now Ctrl+%s" : "No keyboard key for Undo now%s", vk ? omui::keyName(vk).c_str() : "");
     ui::refresh();
 }
-void undoNow() { library::undoLast(); }
+void undoNow() { faces::stopHairWatch(); library::undoLast(); }
 void onResetYes(void*) {
     omui::look() = omui::Look();
     omui::keys() = omui::Keys();
@@ -244,6 +244,7 @@ void buildMenus() {
     };
     for (int page : {library::outfitsPage(), library::bodiesPage(), library::bothPage(), wardrobeM, shapeM}) withRestoreRow(page);
     omui::setHome(home);
+    omui::setOnAction(faces::stopHairWatch);  // 1.2.0: a hair picked in the Wardrobe isn't put back by the hair watch
     omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere
     // 1.2.0: no automatic repair over a swapped body (it was read as "no body" and the restore point went on over it); a
     // face swap keeps their own body, so the repair still looks after them then, as in 1.1.x

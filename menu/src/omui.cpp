@@ -184,6 +184,7 @@ namespace omui {
 namespace {
 Look g_look;
 Keys g_keys;
+void (*g_onAction)() = nullptr;  // 1.2.0 (setOnAction)
 void (*g_undo)() = nullptr;  // 1.2.0: what Undo's key, combo and X do (setUndo)
 int g_home = 0;
 std::string g_brand = "OUTFIT & BODY MANAGER";
@@ -521,6 +522,7 @@ void saveSettings() {
 
 void setHome(int menuId) { g_home = menuId; }
 void setUndo(void (*undo)()) { g_undo = undo; }
+void setOnAction(void (*onAction)()) { g_onAction = onAction; }
 void setTitle(const std::string& brand) { g_brand = brand; }
 bool padInUse() { return g_usingPad; }
 void captureKey(void (*done)(int vk)) {
@@ -679,6 +681,7 @@ bool adjust(Item& it, int dir) {
 // Enter / A / a click on row `index` of the page on top. Whatever runs may rebuild the page, push or pop: the row is
 // copied first, and nothing of it is touched afterwards.
 void activate(int index) {
+    if (g_onAction) g_onAction();
     if (ui::g_stack.empty()) return;
     ui::Menu& m = ui::get(ui::g_stack.back().id);
     if (index < 0 || index >= int(m.items.size())) return;

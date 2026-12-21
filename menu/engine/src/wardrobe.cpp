@@ -423,7 +423,7 @@ std::set<uint32_t> g_given;
 bool g_bakeHold = false;  // 0.13.1: a batch of changes to a look from Wear Their Look: one build of the look at the end, not one per piece
 // Outfit & Body Manager 1.1.4: Preview While Browsing. Rest on a piece in a Wardrobe list for a moment and it goes on the
 // character for a look; move on and it comes off again, leave the list and what they wore is back. Select it to keep it.
-bool g_preview = true;
+bool g_preview = false;  // OBM 1.2.0: off until turned on (it took picked pieces back off in a test build)
 std::vector<uint32_t> g_rowItem;               // the item each row of the category page stands for (0: none, or worn)
 std::vector<metaped::Worn> g_prevBefore;        // what they wore before the first preview on this page
 uint32_t g_prevItem = 0, g_prevCat = 0;         // the piece on for a look now
@@ -1307,11 +1307,15 @@ void takeAll() {
     const std::string who = controlledName(target);
     jobs::post(i18n::tr("Taking clothes off").c_str(), [target, model, who] {
         if (game::me() != target || game::modelOf(target) != model) return util::notify(i18n::tr("You changed character before the clothes came off").c_str());
-        if (wearlook::lookOn(target)) {  // 0.13.1: on a look, its accessories only (its clothes are what its body was built for)
+        if (wearlook::lookOn(target)) {
+            // On a look (Wear Their Look, or a face or body from someone's whole look): Outfit & Body Manager 1.2.0, no
+            // limits: the clothes come off too, not only the accessories (Nate: Take Off Everything did nothing as Vicki,
+            // Mandy or Valentina). Kept off the look, and the look built again once with them off, as an outfit over a
+            // look is (copyClothes), so no part of the body goes missing. Undo puts them back.
             std::vector<uint32_t> cats, acc;
             if (!metaped::read(target, &cats, nullptr)) return util::notify(i18n::tr("Couldn't take %s's clothes off: %s").c_str(), i18n::tr(who).c_str(), "");
             for (uint32_t c : cats)
-                if (metaped::listable(c) && !metaped::covers(c) && !metaped::hair(c) && std::find(acc.begin(), acc.end(), c) == acc.end()) acc.push_back(c);
+                if (metaped::listable(c) && !metaped::hair(c) && !metaped::bodyPart(c) && std::find(acc.begin(), acc.end(), c) == acc.end()) acc.push_back(c);
             const std::vector<metaped::Worn> was = everyPiece(target);
             if (!acc.empty()) metaped::remove(target, acc, nullptr);
             WAIT(300);
@@ -1322,9 +1326,9 @@ void takeAll() {
                     ++off;
                     wearlook::pieceOff(target, x.item);
                 }
-            util::log("wardrobe: take off everything on %s in a look: accessories only [%s], %d off", who.c_str(), metaped::list(acc).c_str(), off);
-            util::notify(i18n::tr("%s: %d accessor%s off. On a look from Wear Their Look its clothes stay: its body was built for them").c_str(),
-                         i18n::tr(who).c_str(), off, off == 1 ? "y" : "ies");
+            if (off && alive(target) && !wearlook::applying()) wearlook::bake(target);
+            util::log("wardrobe: take off everything on %s in a look: [%s], %d off", who.c_str(), metaped::list(acc).c_str(), off);
+            util::notify(i18n::tr("%s: %d piece%s off").c_str(), i18n::tr(who).c_str(), off, i18n::plural(off));
             return ui::refresh();
         }
         const bool story = who == "Jason" || who == "Lucia";  // their body comes from the wardrobe
@@ -2145,7 +2149,9 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
     std::string why;
     if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
     metaped::PieceKey k;
-    if (pack ? !extraKey(p, id, pack, &k) : !metaped::pieceKey(p, id, &k, &why) && !(catalog(id) == nullptr && extraKey(p, id, 0, &k))) {
+    // OBM 1.2.0: a piece in no table of ours (a copied person's jewellery) by the game's key builder with its own pack
+    if (pack ? !extraKey(p, id, pack, &k) && !metaped::pieceKey(p, id, &k, &why, pack)
+             : !metaped::pieceKey(p, id, &k, &why) && !(catalog(id) == nullptr && extraKey(p, id, 0, &k))) {
         util::log("wardrobe: %s on %s: no key: %s", name.c_str(), who.c_str(), why.c_str());
         return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
     }
@@ -3190,7 +3196,9 @@ std::vector<metaped::Worn> theirClothes(const Ped& from) {
     std::vector<metaped::Worn> out;
     for (const metaped::Worn& x : everyPiece(from)) {
         if (!x.item || metaped::bodyPart(x.cat)) continue;
-        if (!(metaped::listable(x.cat) || catalog(x.item))) continue;  // built into their body: not something that comes off
+        // Outfit & Body Manager 1.2.0: every piece of jewellery and anything else they wear on top, also in a category the
+        // tables don't name (Nate: the jewellery didn't come with a copied outfit), as long as it carries its own key
+        if (!(metaped::listable(x.cat) || catalog(x.item) || (x.keyAt >= 0 && x.key.lo && !metaped::hair(x.cat)))) continue;
         out.push_back(x);
     }
     return out;
