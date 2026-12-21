@@ -11,8 +11,7 @@
 // Speed (Nate, 21 Dec: the game at one frame every other second with all 6,829 natives watched): every watched native
 // a game script calls goes through ViceHook's watcher, and the per-frame natives (peds, tasks, cameras, drawing, sound)
 // are called many thousands of times a frame. So those families are never watched; the rest are watched in order of
-// how likely they are to hold an outfit save, ten a frame, and no more are added once the frame time grows by half or
-// passes 50 ms. A native called more than kSat times is only checked, never counted again (no shared write), and every
+// how likely they are to hold an outfit save, ten a frame, and no more are added once the frame time grows by half. A native called more than kSat times is only checked, never counted again (no shared write), and every
 // such one is written to research_skip.txt and left out of the next recording, so each recording gets further.
 #include "obm_engine.h"
 
@@ -85,8 +84,9 @@ bool hot(const char* name) {
 // The order natives are watched in: inventory, items, characters, the outfit natives already known, the player, then the
 // unnamed ones.
 int rank(const char* name, uint64_t id) {
-    static const uint64_t kKnown[] = {0xFE3B247C095DE5E5ull, 0x191BF9A5317725A0ull, 0xF3C87E2F9F2FF6B1ull, 0xC4A66B60B1AB2291ull,
-                                      0x01905CE10F8F2159ull, 0x8D7FC24751107432ull};
+    // (F3C87E2F, a new look, and 8D7FC247, its release, are left out: the game calls them hundreds of times a minute,
+    // Nate's third recording)
+    static const uint64_t kKnown[] = {0xFE3B247C095DE5E5ull, 0x191BF9A5317725A0ull, 0xC4A66B60B1AB2291ull, 0x01905CE10F8F2159ull};
     for (uint64_t k : kKnown)
         if (k == id) return 0;
     // the game's outfit natives found so far are all unnamed (Nate's recording, 21 Dec: the save is FE3B247C into
@@ -185,7 +185,9 @@ void tick(double now) {
     if (g_order.empty() && g_on) {
         const std::set<uint64_t> skip = readSkip();
         for (int i = 0; i < kN; ++i)
-            if (!hot(kNatives[i].name) && !skip.count(kNatives[i].id)) g_order.push_back(i);
+            if (!hot(kNatives[i].name) && !skip.count(kNatives[i].id) && kNatives[i].id != 0xF3C87E2F9F2FF6B1ull &&
+                kNatives[i].id != 0x8D7FC24751107432ull && kNatives[i].id != 0x0067EE82A39D21CFull)  // known busy ones
+                g_order.push_back(i);
         util::log("research: %zu natives to watch (%zu left out as hot by earlier recordings)", g_order.size(), skip.size());
         std::stable_sort(g_order.begin(), g_order.end(), [](int a, int b) { return rank(kNatives[a].name, kNatives[a].id) < rank(kNatives[b].name, kNatives[b].id); });
     }
@@ -193,7 +195,7 @@ void tick(double now) {
     if (settle > 0) --settle;
     if (g_was && !g_capped && g_at < g_order.size() && g_frames > 30 && settle == 0) {  // registered once per session, spread over frames
         if (g_frameBase <= 0) g_frameBase = g_frameAvg;
-        if (g_frameAvg > g_frameBase * 1.5 + 0.005 || g_frameAvg > 0.05) {
+        if (g_frameAvg > g_frameBase * 1.5 + 0.008) {  // relative only: Nate's game runs at 36 ms a frame to begin with
             g_capped = true;
             util::log("research: frames went from %.1f to %.1f ms: no more natives watched (%d of %zu); the last ten added:", g_frameBase * 1000,
                       g_frameAvg * 1000, g_registered, g_order.size());
