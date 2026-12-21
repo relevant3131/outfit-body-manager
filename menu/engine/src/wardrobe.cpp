@@ -2236,8 +2236,25 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
     if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
     metaped::PieceKey k;
     // OBM 1.2.0: a piece in no table of ours (a copied person's jewellery) by the game's key builder with its own pack
-    if (pack ? !extraKey(p, id, pack, &k) && !metaped::pieceKey(p, id, &k, &why, pack)
-             : !metaped::pieceKey(p, id, &k, &why) && !(catalog(id) == nullptr && extraKey(p, id, 0, &k))) {
+    bool keyed = pack ? extraKey(p, id, pack, &k) || metaped::pieceKey(p, id, &k, &why, pack)
+                      : metaped::pieceKey(p, id, &k, &why) || (catalog(id) == nullptr && extraKey(p, id, 0, &k));
+    // 1.3.0 (Nate: makeup "can't go on: the game has no such piece for this body"): a catalog piece the game has no key for
+    // in the default pack may be in another one (a story pack's makeup): every pack the extra pieces come in is tried.
+    if (!keyed && !pack && catalog(id)) {
+        static std::vector<uint32_t> packs;
+        if (packs.empty())
+            for (int i = 0; i < kExtraCount; ++i)
+                if (kExtras[i].pack && kExtras[i].pack != 0x44E21C90u && std::find(packs.begin(), packs.end(), kExtras[i].pack) == packs.end())
+                    packs.push_back(kExtras[i].pack);
+        std::string ignored;
+        for (uint32_t pk : packs)
+            if (metaped::pieceKey(p, id, &k, &ignored, pk)) {
+                keyed = true;
+                util::log("wardrobe: %s on %s: no key in the default pack, found in pack %08X", name.c_str(), who.c_str(), pk);
+                break;
+            }
+    }
+    if (!keyed) {
         util::log("wardrobe: %s on %s: no key: %s", name.c_str(), who.c_str(), why.c_str());
         return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
     }
