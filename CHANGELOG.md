@@ -10,6 +10,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   Outfits lists the other body's outfits too. Undo and Put My Outfit Back take it off again.
 - **Makeup** on Face & Body: makeup, brows, facial hair and their colours, each the Wardrobe's own page.
 - **More groups in Extra Pieces**: Crop Tops, Towels, Belts & Holsters, and Badges & Patches, found across every category.
+- **Jason's safehouse wardrobe over a story face works straight away**, with no save and load first: the clothes the
+  game's wardrobe took off came back with the look (Twizz's log).
+- **Makeup, brow gel, nails and tattoos over a face or body swap**: one the game had "no such piece for this body" for
+  goes on the Wardrobe's own way, and the swap goes back on over it.
 
 ## 1.2.1 - 2026-12-21
 
