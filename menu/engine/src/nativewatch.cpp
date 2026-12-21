@@ -11,12 +11,14 @@
 // Speed (Nate, 21 Dec: the game at one frame every other second with all 6,829 natives watched): every watched native
 // a game script calls goes through ViceHook's watcher, and the per-frame natives (peds, tasks, cameras, drawing, sound)
 // are called many thousands of times a frame. So those families are never watched; the rest are watched in order of
-// how likely they are to hold an outfit save (inventory, items, characters, then the unnamed ones), a few dozen a
-// frame, and no more are added once the frame time grows by half or passes 50 ms.
+// how likely they are to hold an outfit save, ten a frame, and no more are added once the frame time grows by half or
+// passes 50 ms. A native called more than kSat times is only checked, never counted again (no shared write), and every
+// such one is written to research_skip.txt and left out of the next recording, so each recording gets further.
 #include "obm_engine.h"
 
 #include <atomic>
 #include <cstring>
+#include <set>
 
 namespace research {
 namespace {
@@ -28,6 +30,7 @@ constexpr int kN = int(sizeof kNatives / sizeof kNatives[0]);
 constexpr int kKeep = 6;       // calls kept per native (arguments and results)
 constexpr int kCells = 8;      // argument cells kept per call
 constexpr uint32_t kRare = 40; // a native called this often or less in the window is logged
+constexpr uint32_t kSat = 300; // a native called this often: hot (no more counting; skipped next time)
 struct Call { double at; int argc; uint64_t args[kCells]; uint64_t ret; bool hasRet; };
 struct Slot { std::atomic<uint32_t> count{0}; Call calls[kKeep]; };
 Slot* g_slots = nullptr;
@@ -53,6 +56,7 @@ void watcher(uint64_t id, const uint64_t* args, int argc, const uint64_t* ret) {
     const int i = indexOf(id);
     if (i < 0) return;
     Slot& s = g_slots[i];
+    if (s.count.load(std::memory_order_relaxed) >= kSat) return;  // hot: read only, so threads don't fight over the line
     const uint32_t n = s.count.fetch_add(1, std::memory_order_relaxed);
     if (n >= uint32_t(kKeep)) return;
     Call& c = s.calls[n];
@@ -85,11 +89,13 @@ int rank(const char* name, uint64_t id) {
                                       0x01905CE10F8F2159ull, 0x8D7FC24751107432ull};
     for (uint64_t k : kKnown)
         if (k == id) return 0;
-    static const char* const kFirst[] = {"INVENTORY::", "ITEMDATABASE::", "PERSCHAR::", "ITEMSET::", "UNLOCK::", "DATABINDING::", "STATS::"};
-    for (const char* f : kFirst)
-        if (strncmp(name, f, strlen(f)) == 0) return 1;
-    if (strncmp(name, "PLAYER::", 8) == 0) return 2;
-    if (strncmp(name, "_UNNAMED::", 10) == 0) return 3;
+    // the game's outfit natives found so far are all unnamed (Nate's recording, 21 Dec: the save is FE3B247C into
+    // slot FD375F91; how it names and deletes an outfit is still to be found)
+    if (strncmp(name, "_UNNAMED::", 10) == 0) return 1;
+    static const char* const kNext[] = {"PERSCHAR::", "ITEMSET::", "UNLOCK::", "DATABINDING::", "STATS::", "INVENTORY::", "ITEMDATABASE::"};
+    for (const char* f : kNext)
+        if (strncmp(name, f, strlen(f)) == 0) return 2;
+    if (strncmp(name, "PLAYER::", 8) == 0) return 3;
     return 4;
 }
 std::vector<int> g_order;      // indices into kNatives, in the order they're watched
@@ -97,8 +103,28 @@ size_t g_at = 0;               // how many of g_order are registered
 double g_frameBase = 0, g_frameAvg = 0, g_lastFrame = 0;
 int g_frames = 0;
 bool g_capped = false;
+std::wstring skipPath() { return util::dataDir() + L"research_skip.txt"; }
+std::set<uint64_t> readSkip() {
+    std::set<uint64_t> out;
+    for (const std::string& l : util::readLines(skipPath()))
+        if (!l.empty() && l[0] != '#') out.insert(strtoull(l.c_str(), nullptr, 16));
+    return out;
+}
 void report() {
     const double len = clockNow() - g_t0.load();
+    // hot ones: logged, and left out next time
+    std::set<uint64_t> skip = readSkip();
+    int hotNew = 0;
+    for (int i = 0; i < kN; ++i)
+        if (g_slots[i].count.load() >= kSat) {
+            util::log("research: hot (called %u+ times, left out next time): %s 0x%016llX", kSat, kNatives[i].name, (unsigned long long)kNatives[i].id);
+            if (skip.insert(kNatives[i].id).second) ++hotNew;
+        }
+    if (hotNew) {
+        std::string text = "# natives the recorder leaves out (called too often to watch)\n";
+        for (uint64_t id : skip) text += util::fmt("%016llX\n", (unsigned long long)id);
+        util::writeFile(skipPath(), text);
+    }
     struct Row { int i; uint32_t n; double first; };
     std::vector<Row> rows;
     for (int i = 0; i < kN; ++i) {
@@ -156,20 +182,27 @@ void tick(double now) {
         ++g_frames;
     }
     g_lastFrame = now;
-    if (g_order.empty()) {
+    if (g_order.empty() && g_on) {
+        const std::set<uint64_t> skip = readSkip();
         for (int i = 0; i < kN; ++i)
-            if (!hot(kNatives[i].name)) g_order.push_back(i);
+            if (!hot(kNatives[i].name) && !skip.count(kNatives[i].id)) g_order.push_back(i);
+        util::log("research: %zu natives to watch (%zu left out as hot by earlier recordings)", g_order.size(), skip.size());
         std::stable_sort(g_order.begin(), g_order.end(), [](int a, int b) { return rank(kNatives[a].name, kNatives[a].id) < rank(kNatives[b].name, kNatives[b].id); });
     }
-    if (g_was && !g_capped && g_at < g_order.size() && g_frames > 30) {  // registered once per session, spread over frames
+    static int settle = 0;  // frames to let the average catch up after a batch
+    if (settle > 0) --settle;
+    if (g_was && !g_capped && g_at < g_order.size() && g_frames > 30 && settle == 0) {  // registered once per session, spread over frames
         if (g_frameBase <= 0) g_frameBase = g_frameAvg;
         if (g_frameAvg > g_frameBase * 1.5 + 0.005 || g_frameAvg > 0.05) {
             g_capped = true;
-            util::log("research: frames went from %.1f to %.1f ms: no more natives watched (%d of %zu)", g_frameBase * 1000, g_frameAvg * 1000,
-                      g_registered, g_order.size());
+            util::log("research: frames went from %.1f to %.1f ms: no more natives watched (%d of %zu); the last ten added:", g_frameBase * 1000,
+                      g_frameAvg * 1000, g_registered, g_order.size());
+            for (size_t j = g_at >= 10 ? g_at - 10 : 0; j < g_at; ++j)
+                util::log("research:   %s 0x%016llX", kNatives[g_order[j]].name, (unsigned long long)kNatives[g_order[j]].id);
         } else {
             WatchFn f = watchFn();
-            for (int k = 0; k < 40 && g_at < g_order.size(); ++k, ++g_at) {
+            settle = 6;
+            for (int k = 0; k < 10 && g_at < g_order.size(); ++k, ++g_at) {
                 if (f(kNatives[g_order[g_at]].id, watcher)) ++g_registered;
                 else ++g_refused;
             }
