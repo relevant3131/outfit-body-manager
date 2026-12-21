@@ -555,6 +555,9 @@ void autoTick(double now) {
     if (now - g_autoPedSince < kAfterControl) return;  // too soon
     if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() ||
         game::transformed() || game::restorable()) {
+        // 1.3.1 (Nate's logs: Lucia loaded with no head or body and was never repaired): the look is read again once this
+        // passes (a load's fade-in), else an unchanged broken look was never looked at again
+        if (g_brokenSince[w] >= 0) g_autoLook.clear();
         g_brokenSince[w] = -1;
         return;
     }

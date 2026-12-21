@@ -6179,26 +6179,50 @@ bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& na
     util::log("wardrobe: %s still refused after the look's files were asked for again for 2 s (the look's files %s%s%s, its kit %s, the lead's build %s)", name.c_str(),
               resident == 1 ? "in" : resident == 0 ? "not in" : "unknown", why.empty() ? "" : ": ", why.c_str(), pinned == 1 ? "asked for" : "not asked for",
               vh::invoke<BOOL>(0x273014C35F437051ull, p) ? "finished" : "NOT finished");
-    if (key && g_stopAtRefusal) g_unjamFailed = true;  // the rest of this batch isn't held up 2 s apiece
+    if (key && g_bakeHold) g_unjamFailed = true;  // the rest of this batch (copyClothes) isn't held up 2 s apiece
     return false;
 }
 // 1.3.1: over a look, the first piece the game refuses (after unjamLook) stops the batch: the rest would each be refused
 // too, a second apiece (a 40-piece code took a minute and a half).
+// 1.3.1 (Nate's log, 22:05: Jeans 41, a piece of another model's kit, refused right after its kit was registered, and
+// the glasses after it never tried): a refused piece doesn't stop the rest; the ones that didn't go on are tried once
+// more at the end, a second later (a kit just registered needs a moment). Hair colour goes on last, taken off first (the
+// same colour already listed on an earlier hair is refused, and doesn't show on the new hair).
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std::string& what) {
-    const bool inLook = alive(me) && wearlook::lookOn(me);
-    // 1.3.1: hair colour after the hair (put on first, the hair that came after it took its colour away)
     std::vector<metaped::Worn> pieces = pieces0;
     std::stable_partition(pieces.begin(), pieces.end(), [](const metaped::Worn& x) { return metaped::name(x.cat) != "haircolor"; });
     g_unjamFailed = false;
-    g_stopAtRefusal = inLook;
-    const int left = copyClothes(me, pieces, what);
-    g_stopAtRefusal = false;
+    int left = copyClothes(me, pieces, what);
+    if (left > 0 && alive(me)) {
+        std::vector<metaped::Worn> again;
+        const std::vector<metaped::Worn> now = everyPiece(me);
+        for (const metaped::Worn& x : pieces)
+            if (!wearsPiece(now, x.item) && !(x.keyAt >= 0 && wearsPiece(now, uint32_t(x.key.lo))) && metaped::name(x.cat) != "haircolor") again.push_back(x);
+        if (!again.empty()) {
+            WAIT(1000);
+            int on = 0;
+            const std::string who = pedLabel(me);
+            for (const metaped::Worn& x : again) {
+                if (!alive(me)) break;
+                const uint32_t pack = catalog(x.item) || x.keyAt < 0 ? 0 : uint32_t(x.key.lo >> 32);
+                if (wearOnPed(me, who, x.item, pieceName(x.item, x.cat), true, pack)) ++on;
+            }
+            util::log("wardrobe: %s: %zu pieces that didn't go on tried once more: %d on", what.c_str(), again.size(), on);
+            left = std::max(0, left - on);
+        }
+    }
     g_unjamFailed = false;
-    for (const metaped::Worn& x : pieces) {  // and once more, last
+    for (const metaped::Worn& x : pieces) {  // hair colour, last
         if (metaped::name(x.cat) != "haircolor" || !alive(me)) continue;
         metaped::PieceKey k = x.key;
         if (x.keyAt < 0 || !k.lo) { if (!metaped::pieceKey(me, x.item, &k, nullptr)) continue; }
-        util::log("wardrobe: %s: hair colour %08X put on again after the hair: %s", what.c_str(), x.item, metaped::wearPiece(me, k) ? "on" : "refused");
+        metaped::removeItem(me, x.item, nullptr);
+        for (int i = 0; i < 3; ++i) WAIT(0);
+        metaped::requestPiece(k, nullptr);
+        bool on = false;
+        for (int i = 0; i < 20 && !(on = metaped::wearPiece(me, k)); ++i) WAIT(100);
+        util::log("wardrobe: %s: hair colour %08X put on again after the hair: %s", what.c_str(), x.item, on ? "on" : "refused");
+        if (on && wearlook::lookOn(me)) wearlook::pieceOn(me, x);
     }
     return left;
 }
