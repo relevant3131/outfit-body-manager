@@ -15,6 +15,9 @@ rem  Already up to date? It still does step 3, so every install matches this fol
 rem  Downloads go to %TEMP% through curl.exe (part of Windows 10 1803 and newer). No admin rights.
 rem =================================================================================================================
 setlocal EnableExtensions DisableDelayedExpansion
+rem 1.3.1: run from a PowerShell 7 window, the Windows PowerShell these scripts start would look for its own modules
+rem in PowerShell 7's folders (Get-FileHash and Expand-Archive missing): its own folders only.
+set "PSModulePath=%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
 rem It replaces itself, so it runs from a copy in %TEMP%: a batch file changed while it runs goes wrong.
 if /i not "%~1"=="/from" (
   copy /y "%~f0" "%TEMP%\obm-update.bat" >nul || (echo Couldn't copy the updater to "%TEMP%". & pause & exit /b 1)

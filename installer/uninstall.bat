@@ -8,6 +8,9 @@ rem  Your outfits and body types are NOT deleted: they stay in each mods folder'
 rem  a reinstall finds them again.
 rem =================================================================================================================
 setlocal EnableExtensions DisableDelayedExpansion
+rem 1.3.1: run from a PowerShell 7 window, the Windows PowerShell these scripts start would look for its own modules
+rem in PowerShell 7's folders (Get-FileHash and Expand-Archive missing): its own folders only.
+set "PSModulePath=%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
 title Outfit ^& Body Manager - uninstall
 set "STATE=%LOCALAPPDATA%\OutfitBodyManager"
 echo.

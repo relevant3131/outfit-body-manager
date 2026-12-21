@@ -23,6 +23,9 @@ rem           install.bat /nopause    - don't wait for a key at the end
 rem           install.bat "D:\Games\vodka\target\release"  - the same as /mods (the runner's folder or its mods folder)
 rem =================================================================================================================
 setlocal EnableExtensions DisableDelayedExpansion
+rem 1.3.1: run from a PowerShell 7 window, the Windows PowerShell these scripts start would look for its own modules
+rem in PowerShell 7's folders (Get-FileHash and Expand-Archive missing): its own folders only.
+set "PSModulePath=%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
 cd /d "%~dp0"
 title Outfit ^& Body Manager - install
 set "HERE=%~dp0"
