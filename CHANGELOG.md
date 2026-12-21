@@ -4,6 +4,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.1 - unreleased
 
+- **The app is packed as a folder** (the exe beside an _internal folder), not one exe that unpacks itself: Windows
+  Defender took the 1.3.1 test build's Setup.exe for a trojan, and a self-unpacking app is what it most often guesses wrong
+  about. Nothing else in the installer changed.
+- **No "Revert it first"**: Character Looks puts a look's clothes on over a swapped face, and Body Layers work over a look
+  too (Twizz's log). Undo takes either back.
+- **Pieces the game refuses for a moment** (during a save, right after a face went on) are tried again, three times,
+  3 s apart: outfit + body codes, Ready-Made Outfits, Copy Someone's Outfit.
 - **Clothes over a face that brings a whole look are never taken off again**: with Valentina's face, an outfit that went
   on was taken back off a moment later with "these clothes can't be built into this look". The clothes stay, and the
   notice is gone.

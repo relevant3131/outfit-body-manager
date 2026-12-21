@@ -3371,7 +3371,24 @@ void liveOff(uint32_t item, uint32_t cat, std::string name) {
 
 // Character Looks: one of the ped's own model's looks (the menu side; the job is lookOnPed).
 void liveLook(int index) {
-    if (g_liveMode == Live::Story && wearingLook()) return;
+    // Outfit & Body Manager 1.3.1 (Twizz, as Jason with Dwnply's face: "Revert it first"): no limits. Over a face or look,
+    // the character look's clothes go on over it, the face and body staying.
+    if (g_liveMode == Live::Story && wearlook::active()) {
+        const Ped me = game::me();
+        const uint64_t model = game::modelOf(me);
+        const std::string who = whoLabel();
+        failsafe::beforeChange("Character Looks");
+        jobs::post((i18n::tr("Dressing") + " " + who).c_str(), [me, model, index, who] {
+            std::vector<metaped::Worn> v, pieces;
+            if (!wearlook::piecesOfModel(model, index, &v)) return util::notify(i18n::tr("%s: look %d couldn't be read just now. Try again in a moment").c_str(), who.c_str(), index);
+            for (const metaped::Worn& x : v)
+                if (isClothingCat(x.cat)) pieces.push_back(x);
+            const int left = copyOnto(me, pieces, util::fmt("look %d", index));
+            if (left >= 0) util::notify("%s: look %d", who.c_str(), index);
+            ui::refresh();
+        });
+        return;
+    }
     const Ped p = liveTarget();
     if (!alive(p)) return util::notify(i18n::tr(g_liveMode == Live::Npc ? "No ped to dress: select one first" : "No character to dress").c_str());
     std::string why;
@@ -4585,9 +4602,7 @@ void layerToggle(const Layer l) {
     // 0.13.1 (in game, 16 Dec: Lucia's face back on Sexyy Red's look after a load): a layer taken off a look from Wear
     // Their Look leaves its place empty, and the game fills the face from the lead's own record, so their own head came
     // back with it. Body Layers are for Jason's and Lucia's own body; on a look, the Wardrobe changes it.
-    if (l.on && wearlook::active())
-        return util::notify(i18n::tr("Body Layers change %s's own body: Revert the look first (Model Changer > Wear Their Look). To change the look, use the Wardrobe").c_str(),
-                            who.c_str());
+    // Outfit & Body Manager 1.3.1: no limits (Nate): a layer comes off a look too. Undo puts it back.
     if (l.on) return void(jobs::post((i18n::tr("Taking off") + " " + name).c_str(), [p, who, l, name] { layerOff(p, who, l, name); }));
     jobs::post((i18n::tr("Putting back") + " " + name).c_str(), [p, who, l, name] {
         if (!alive(p)) return util::notify(i18n::tr("%s is gone").c_str(), who.c_str());
@@ -6073,7 +6088,17 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 }
 // Outfit & Body Manager (1.1.0, Face & Skin): these pieces on the character you control and what they don't have off
 // (never the person, hair or beards), recorded over a worn look and the look built again once (copyClothes). Worker.
-int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) { return copyClothes(me, pieces, what); }
+// Outfit & Body Manager 1.3.1 (Twizz's and Nate's logs): for a while the game refuses every piece (during a save, right
+// after a look or face went on), then takes them all. What it refused is tried again, three times, 3 s apart.
+int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) {
+    int left = copyClothes(me, pieces, what);
+    for (int again = 0; again < 3 && left > 0 && alive(me); ++again) {
+        util::log("wardrobe: %s: %d pieces refused: tried again in 3 s", what.c_str(), left);
+        WAIT(3000);
+        left = copyClothes(me, pieces, what);
+    }
+    return left;
+}
 int makeupPage() { return makeupPageOf(); }
 bool isClothingCat(uint32_t cat) { return metaped::listable(cat) && !metaped::hair(cat) && !metaped::bodyPart(cat); }
 void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off, const std::vector<uint32_t>& all) {

@@ -51,9 +51,13 @@ VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[S
   StringStruct('ProductName', 'Outfit & Body Manager'), StringStruct('ProductVersion', '$Version')])]),
   VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 "@ | Set-Content -Encoding utf8 $vfile
-Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--windowed", "--name", "OutfitBodyManager",
+# 1.3.1: one folder (the exe beside its _internal folder), not one self-unpacking exe. Windows Defender took the 1.3.1
+# test build's Setup.exe for a trojan; a one-file app that unpacks itself to a temporary folder and runs from there is
+# what its guesses most often catch.
+Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed", "--name", "OutfitBodyManager",
              "--icon", (Resolve-Path "assets\icon.ico").Path, "--version-file", $vfile, "--workpath", "$Work\pyi",
-             "--specpath", "$Work\pyi", "--distpath", $Stage, "app\outfit_manager.py")
+             "--specpath", "$Work\pyi", "--distpath", "$Work\pyidist", "app\outfit_manager.py")
+Copy-Item "$Work\pyidist\OutfitBodyManager\*" $Stage -Recurse -Force
 
 Step "Scripts, docs and licences"
 foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt")) { Copy-Item "installer\$f" $Stage }

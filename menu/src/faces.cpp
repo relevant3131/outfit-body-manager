@@ -1829,15 +1829,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
             const Ped me = game::me();
             if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
-                int left = wardrobe::copyOnto(me, pieces, name);
-                // 1.3.1 (Nate's log, the Nastydimez Baelux code): right after the code's face went on, every piece was
-                // refused, then went on fine over a look half a minute later. The ones refused are tried again once the
-                // look has settled.
-                for (int again = 0; again < 2 && left > 0 && game::exists(me); ++again) {
-                    util::log("swap: %s: %d pieces refused: tried again in 3 s", name.c_str(), left);
-                    WAIT(3000);
-                    left = wardrobe::copyOnto(me, pieces, name);
-                }
+                const int left = wardrobe::copyOnto(me, pieces, name);  // 1.3.1: refused pieces tried again in there
                 Lead& L = g_lead[w];
                 if (withHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
                     std::vector<Worn> on;
