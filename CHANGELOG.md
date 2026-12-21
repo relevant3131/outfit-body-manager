@@ -48,7 +48,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Body Shape > Anatomy** (Nate): Jason's anatomy size and seven shape sliders, on a body that has them. Never set by
   Random Body.
 - **Settings > Record the Game's Natives (Research)**: for finding how the game does something (saving an outfit into a
-  wardrobe slot): what its own scripts call while it's on goes into ViceHook.log.
+  wardrobe slot): what its own scripts call while it's on goes into ViceHook.log. It never watches the families of
+  natives the game calls every frame, and stops adding more the moment the game gets slower (the first test build
+  watched all of them and the game fell to a frame every other second).
 - update.bat, install.bat and uninstall.bat work from a PowerShell 7 window too (update.bat said a good download didn't
   match its SHA-256 there and changed nothing).
 

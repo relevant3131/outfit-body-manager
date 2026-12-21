@@ -8,6 +8,11 @@
 // Safety: the watcher only counts and copies cells into fixed memory (no natives, no locks, no allocation). ViceHook
 // can't take a watcher away, so they stay registered (and do nothing while recording is off) until the plugins are
 // reloaded (Insert) or the game restarts; the menu says so.
+// Speed (Nate, 21 Dec: the game at one frame every other second with all 6,829 natives watched): every watched native
+// a game script calls goes through ViceHook's watcher, and the per-frame natives (peds, tasks, cameras, drawing, sound)
+// are called many thousands of times a frame. So those families are never watched; the rest are watched in order of
+// how likely they are to hold an outfit save (inventory, items, characters, then the unnamed ones), a few dozen a
+// frame, and no more are added once the frame time grows by half or passes 50 ms.
 #include "obm_engine.h"
 
 #include <atomic>
@@ -29,7 +34,7 @@ Slot* g_slots = nullptr;
 std::atomic<bool> g_recording{false};
 std::atomic<double> g_t0{0};
 bool g_on = false, g_was = false;
-int g_registered = 0, g_next = 0, g_refused = 0;
+int g_registered = 0, g_refused = 0;
 double g_startedAt = 0;
 
 int indexOf(uint64_t id) {
@@ -62,6 +67,36 @@ WatchFn watchFn() {
     static WatchFn f = reinterpret_cast<WatchFn>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "nativeWatch")));
     return f;
 }
+// Families whose natives game scripts call every frame: never watched (they hold nothing about outfits).
+bool hot(const char* name) {
+    static const char* const kHot[] = {"PED::", "ENTITY::", "TASK::", "VEHICLE::", "AUDIO::", "MISC::", "GRAPHICS::", "CAM::",
+                                       "OBJECT::", "WEAPON::", "NETWORK::", "STREAMING::", "PATHFIND::", "HUD::", "SCRIPT::",
+                                       "MAP::", "INTERIOR::", "VOLUME::", "CLOCK::", "FIRE::", "PAD::", "LAW::", "DECORATOR::",
+                                       "EVENT::", "AITRANSPORT::", "SHAPETEST::", "POPULATION::", "COLLECTABLE::", "PHYSICS::",
+                                       "DEBUG::", "PROPSET::", "BUILTIN::", "SYSTEM::", "ZONE::", "WATER::", "BRAIN::"};
+    for (const char* h : kHot)
+        if (strncmp(name, h, strlen(h)) == 0) return true;
+    return false;
+}
+// The order natives are watched in: inventory, items, characters, the outfit natives already known, the player, then the
+// unnamed ones.
+int rank(const char* name, uint64_t id) {
+    static const uint64_t kKnown[] = {0xFE3B247C095DE5E5ull, 0x191BF9A5317725A0ull, 0xF3C87E2F9F2FF6B1ull, 0xC4A66B60B1AB2291ull,
+                                      0x01905CE10F8F2159ull, 0x8D7FC24751107432ull};
+    for (uint64_t k : kKnown)
+        if (k == id) return 0;
+    static const char* const kFirst[] = {"INVENTORY::", "ITEMDATABASE::", "PERSCHAR::", "ITEMSET::", "UNLOCK::", "DATABINDING::", "STATS::"};
+    for (const char* f : kFirst)
+        if (strncmp(name, f, strlen(f)) == 0) return 1;
+    if (strncmp(name, "PLAYER::", 8) == 0) return 2;
+    if (strncmp(name, "_UNNAMED::", 10) == 0) return 3;
+    return 4;
+}
+std::vector<int> g_order;      // indices into kNatives, in the order they're watched
+size_t g_at = 0;               // how many of g_order are registered
+double g_frameBase = 0, g_frameAvg = 0, g_lastFrame = 0;
+int g_frames = 0;
+bool g_capped = false;
 void report() {
     const double len = clockNow() - g_t0.load();
     struct Row { int i; uint32_t n; double first; };
@@ -114,13 +149,34 @@ void tick(double now) {
         report();
         util::notify(i18n::tr("Recording saved in ViceHook.log. Press Insert (or restart the game) before playing on").c_str());
     }
-    if (g_was && g_next < kN) {  // registered once per session, spread over frames
-        WatchFn f = watchFn();
-        for (int k = 0; k < 400 && g_next < kN; ++k, ++g_next) {
-            if (f(kNatives[g_next].id, watcher)) ++g_registered;
-            else ++g_refused;
+    // the frame time, averaged (to stop adding watchers before the game slows down)
+    if (g_lastFrame > 0) {
+        const double dt = now - g_lastFrame;
+        g_frameAvg = g_frameAvg <= 0 ? dt : g_frameAvg * 0.9 + dt * 0.1;
+        ++g_frames;
+    }
+    g_lastFrame = now;
+    if (g_order.empty()) {
+        for (int i = 0; i < kN; ++i)
+            if (!hot(kNatives[i].name)) g_order.push_back(i);
+        std::stable_sort(g_order.begin(), g_order.end(), [](int a, int b) { return rank(kNatives[a].name, kNatives[a].id) < rank(kNatives[b].name, kNatives[b].id); });
+    }
+    if (g_was && !g_capped && g_at < g_order.size() && g_frames > 30) {  // registered once per session, spread over frames
+        if (g_frameBase <= 0) g_frameBase = g_frameAvg;
+        if (g_frameAvg > g_frameBase * 1.5 + 0.005 || g_frameAvg > 0.05) {
+            g_capped = true;
+            util::log("research: frames went from %.1f to %.1f ms: no more natives watched (%d of %zu)", g_frameBase * 1000, g_frameAvg * 1000,
+                      g_registered, g_order.size());
+        } else {
+            WatchFn f = watchFn();
+            for (int k = 0; k < 40 && g_at < g_order.size(); ++k, ++g_at) {
+                if (f(kNatives[g_order[g_at]].id, watcher)) ++g_registered;
+                else ++g_refused;
+            }
+            if (g_at >= g_order.size())
+                util::log("research: watching %d natives (%d refused); frames %.1f ms (%.1f before)", g_registered, g_refused,
+                          g_frameAvg * 1000, g_frameBase * 1000);
         }
-        if (g_next >= kN) util::log("research: watching %d natives (%d refused)", g_registered, g_refused);
     }
     if (g_was && now - g_startedAt > 600) {  // ten minutes at most
         g_on = false;
