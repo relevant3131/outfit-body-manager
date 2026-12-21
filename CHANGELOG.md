@@ -2,38 +2,37 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.1 - unreleased
-- A face from someone's look put on during play (Mandy's on Lucia) no longer leaves every piece after it refused: when the game refuses one, Lucia or Jason is built afresh with the look as the outfit the game keeps for them, the way loading a save builds them (a code worked every time it was pasted over a look that came in with a load), and the rest goes on. When the game refuses a code's clothes, what you have on stays on (before, your own clothes came off and you were left with nothing).
-- A piece of a code the game refuses no longer stops the pieces after it: they all go on, and the refused ones are tried once more a second later. The hair colour is taken off and put on again after the hair. Jason or Lucia loaded with no head or body is repaired again (Repair Automatically missed it after a load's fade-in).
-- After loading a save with a face from someone else's look on Jason or Lucia, they're no longer invisible (only clothes, eyes and mouth), bald, or empty in the game's character pictures: the files of the person whose face it is are loaded for each of them, played or not, as soon as the game is up.
-- A code's hair colour goes on after its hair (put on first, the hair took the colour away). Glasses that go on as another item of the same pair are no longer taken off again. After a code is put on over a face, the game's wardrobe listing those clothes as worn no longer makes the menu take the code's jeans and underwear off about 30 seconds later. After the game saves, what you wear over a face is written again as the outfit the game holds, so pieces put on after a save aren't refused.
-- Clothes, hair and make-up from a code over a face like Mandy's: when the game refuses a piece, the face's files are asked for again and the piece tried again for 2 seconds. If the game still refuses, the rest of the code isn't tried piece by piece (before, a long code took a minute and a half). Lucia's or Jason's look is never switched to do this (a test build that did left Lucia bald with her own face). The hidden copy of the person whose face it is, which brings that face's files in, now stays (invisible, under you) for as long as you wear the face: deleted at once, Mandy's face could stay half-built on Lucia, never showing, and the game then took nothing more for her.
-
-- **Clothes over some characters' faces** (Mandy on Lucia, Dwnply on Jason): the game refused every piece put on over
-  those looks, even Lucia's and Jason's own clothes, while over others (Valentina, Raymond) everything went on. Clothes
-  already on when a look goes on stay on under it, so when the game refuses pieces over a look, the look comes off for a
-  moment, the clothes go on, and the same look goes back on over them. Outfit + body codes, Ready-Made Outfits, Copy
-  Someone's Outfit, Character Looks and the safehouse wardrobe all go this way.
+## 1.3.1 - 2026-12-21
+- **Codes over some characters' faces** (Mandy on Lucia, Dwnply on Jason): the game refused every piece put on over those
+  faces, even Lucia's and Jason's own clothes, while over others (Valentina, Raymond) everything went on. Two causes, both
+  fixed. The hidden copy of the person whose face it is, which loads that face's files, was deleted as the face went on,
+  and the face could stay half-built; it now stays (invisible, under you) for as long as you wear the face. And a face
+  put on during play wasn't built the way a save load builds it: when the game refuses a piece, Lucia or Jason is now
+  built afresh with the face, as a load does, and the rest goes on. The Nastydimez Baelux outfit + body code goes on in
+  full.
+- **A refused piece doesn't stop the rest**: everything else in the code goes on, and the refused pieces are tried once
+  more a second later. If the game refuses a code's clothes, what you have on stays on (you were left with nothing).
+- **Hair colour** from a code goes on after its hair (the hair took the colour away). **Glasses** that go on as the other
+  item of the same pair are no longer taken off again.
+- **A code's jeans and underwear no longer come off about 30 seconds later**: the game's wardrobe listing the new
+  clothes as worn was taken for a change made at a safehouse.
+- **After loading a save** with someone's face on Jason or Lucia, they're no longer invisible (only clothes, eyes and
+  mouth), bald, or empty in the game's character pictures: that face's files are loaded for each of them, played or not.
+  Repair Automatically no longer misses a lead who loaded with no head or body.
+- **After the game saves**, what you wear over a face is written again as the outfit the game keeps, so pieces put on
+  after a save aren't refused.
 - **The app is packed as a folder** (the exe beside an _internal folder), not one exe that unpacks itself: Windows
-  Defender took the 1.3.1 test build's Setup.exe for a trojan, and a self-unpacking app is what it most often guesses wrong
-  about. Nothing else in the installer changed.
+  Defender took the 1.3.1 test build's Setup.exe for a trojan. Nothing else in the installer changed.
 - **No "Revert it first"**: Character Looks puts a look's clothes on over a swapped face, and Body Layers work over a look
-  too (Twizz's log). Undo takes either back.
-- **Pieces the game refuses for a moment** (during a save, right after a face went on) are tried again, three times,
-  3 s apart: outfit + body codes, Ready-Made Outfits, Copy Someone's Outfit.
-- **Clothes over a face that brings a whole look are never taken off again**: with Valentina's face, an outfit that went
-  on was taken back off a moment later with "these clothes can't be built into this look". The clothes stay, and the
-  notice is gone.
-- **Jason's safehouse wardrobe over a story face, again** (Twizz, on 1.3.0: still the same): an outfit picked there is
-  now the whole outfit, the look's own clothes and earlier ones taken off and dropped from the look, not only the pieces
-  that changed.
-- **The outfit revert's cause**: after an outfit from the menu went on, the game's wardrobe showed the old clothes as
-  taken off, and that was taken for a change made at a safehouse; the rebuild then lost the look's head. Only a change
-  that puts something on is taken as one now.
-- **Makeup From Someone** on Face & Body > Makeup: anyone's makeup on you (lipstick, eyeshadow, eyeliner, blush). The
-  game won't give its own makeup list to Lucia or Jason, so the list below still can't put those on.
-- **Outfit + body codes over a new face**: clothes the game refused right after the code's face went on are tried again
-  as the look settles.
+  too. Undo takes either back.
+- **Clothes over a face that brings a whole look are never taken off again** with "these clothes can't be built into this
+  look" (Valentina's face with a Camila Fuentes outfit).
+- **Jason's safehouse wardrobe over a story face**: an outfit picked there is the whole outfit.
+- **The outfit revert**: after an outfit from the menu went on, the game's wardrobe showed the old clothes as taken off,
+  and that was taken for a safehouse change; the rebuild lost the look's head. Only a change that puts something new on
+  counts now.
+- **Makeup From Someone** on Face & Body > Makeup: anyone's makeup on you. The game won't give its own makeup list to
+  Lucia or Jason, so that list still can't put those on.
 
 ## 1.3.0 - 2026-12-21
 

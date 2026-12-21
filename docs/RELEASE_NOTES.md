@@ -3,6 +3,17 @@ your runner loads mods from: everything goes in there. If you don't have [ViceHo
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.3.1:
+
+- **Every outfit + body code goes on in full**, including over faces the game used to refuse clothes on (Mandy on
+  Lucia, Dwnply on Jason). Paste it and play: the face, body, hair, hair colour, glasses and clothes all go on.
+- **No more invisible or bald characters after loading a save** with a swapped face, and no empty character pictures.
+- **Nothing undresses you**: if the game turns down a piece, what you have on stays on, and the rest of the code still
+  goes on.
+- **Makeup From Someone** on Face & Body > Makeup: anyone's makeup on you.
+- **Character Looks and Body Layers work over a swapped face**, and clothes over a face are never taken back off.
+- **The app is packed as a folder**, so Windows Defender no longer mistakes the installer for a virus.
+
 New in 1.3.0:
 
 - **Ready-Made Outfits** in the Wardrobe: every outfit of everyone in the game (uniforms, costumes, workwear, the
