@@ -769,6 +769,13 @@ const int& testAmount();                            // the simulator: the Amount
 // A story character's inventory, walked (inventory.cpp, 0.13.0): the weapons page and the Item Spawner.
 // Research (nativewatch.cpp, 1.3.2): Settings > Research > Record the Game's Natives: the natives game scripts call while it's
 // on, the rare ones written to ViceHook.log when it's switched off (how the game saves an outfit into a wardrobe slot).
+// Any Hair Colour (haircolour.cpp, 1.3.2): every colour set the game has, on any hair of Jason or Lucia (their own story
+// hair too), and the nearest one to a mixed colour. Wardrobe > Hair & Body.
+namespace haircolour {
+bool supported();
+void rows(ui::Menu& m);
+void tick(double now);  // UI fiber, every frame
+}  // namespace haircolour
 namespace research {
 bool* on();
 bool recording();
@@ -854,6 +861,10 @@ void clearHeldOutfit();             // the outfit the game holds for the lead yo
 // 0.13.1: what p shows now kept as the outfits the game holds for story character `character` (Jason 0x072B3FF4, Lucia
 // 0xD058819F), which it dresses them from after a load (#159's Keep In Save). Worker fiber; false: not kept (said in why).
 bool keepInSave(const Ped& p, uint32_t character, std::string* why = nullptr);
+// 1.3.2: what p (Jason or Lucia) wears now saved as one of the game's saved outfits, in wardrobe slot n (1 to 10, the
+// wardrobe's order); whatever that slot held is replaced. Worker fiber.
+bool saveToGameSlot(const Ped& p, int n, std::string* why = nullptr);
+uint32_t savedSlot(int n);
 int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // worker: 0.13.1, changes to a look on again
 uint32_t heldOutfitOf(uint32_t character);                   // _GET_PERSCHAR_OUTFIT: the outfit the game holds for them (0 none)
 void setHeldOutfitOf(uint32_t character, uint32_t outfit);   // _SET_PERSCHAR_OUTFIT

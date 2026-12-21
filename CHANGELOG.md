@@ -37,6 +37,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   Wardrobe pick, a look built again) the colour is put on again so the hair is drawn with it. Without a swap, a colour
   picked in the Wardrobe went into a build and came out "didn't go on" every time: it goes straight on the character now.
   (A colour still only shows on the Wardrobe's own hairstyles, not on Lucia's or Jason's story hair.)
+- **Save as an Outfit in the Game's Wardrobe** (Nate: a separate button for it): on a saved outfit's page, and My Outfits >
+  Save What I'm Wearing to the Game's Wardrobe. Pick one of the wardrobe's ten slots: the outfit is saved there the way
+  the safehouse wardrobe saves one (found by recording the game's own save), and replaces what that slot held.
+- **Any Hair Colour** (Nate, players: free hair colour, and colour on the characters' own hair): Wardrobe > Hair & Body has
+  every colour the game has for hair, on any hairstyle, Lucia's and Jason's own story hair included, and Red, Green and
+  Blue sliders that put on the game's colour nearest to the one you mix. The same for the beard, brows and chest hair.
+  Kept through clothes changes and loads; The Game's Own puts theirs back.
 - **Makeup works** (Nate: "the makeup doesnt work and never has worked"): the game had none of its makeup for Lucia's or
   Jason's body by key, and refused to give it. A makeup or nail pick is now booked into the wardrobe as a purchase and
   put on by the game's own dressing from the wardrobe, the way a safehouse wardrobe does it. The Makeup list is back in

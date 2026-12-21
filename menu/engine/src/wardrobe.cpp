@@ -5041,6 +5041,7 @@ int buildMenu() {
         header(m);
         addCategories(m, 1);
         hairPickerRows(m);  // 1.3.2
+        haircolour::rows(m);  // 1.3.2: any colour the game has, on any hair
     };
 
     ui::get(g_catMenu).rebuild = [](ui::Menu& m) {
@@ -5584,6 +5585,55 @@ bool keepInSave(const Ped& p, uint32_t character, std::string* why) {
     util::log("wardrobe: look kept as the outfits the game holds for %s: outfit %08X, filled %d / %d, kept %d / %d, last step %d%s",
               character == 0x072B3FF4u ? "Jason" : "Lucia", s.name, s.fill1, s.fill2, s.keep1, s.keep2, s.step,
               s.fault ? ", FAULT (switched off for this session)" : ok ? "" : ", NOT kept");
+    if (s.fault) g_lookSaveOff = true;
+    if (!ok && why) *why = s.fault ? "the game's outfit calls faulted" : "the game didn't take it";
+    return ok;
+}
+// 1.3.2 (Nate: "a separate button to save it as an outfit in the players wardrobe"): what the character wears now saved
+// as one of the game's own saved outfits. Nate's recordings of the safehouse wardrobe (21 Dec, three sessions) show its
+// save as two calls at the same moment every time: the look filled from the ped (C4A66B60B1AB2291) and kept as the
+// character's outfit in a saved-outfit slot (FE3B247C095DE5E5(character, look, slot), slot FD375F91). The game's eleven
+// slots are from Save Garage's research on the save (the wardrobe lists ten; A1205245 is never listed).
+const uint32_t kSavedSlots[10] = {0x563E915Au, 0x6D89BEDCu, 0x880274E1u, 0x9C0B9D3Bu, 0x9DC7A0B3u,
+                                   0xB8A05664u, 0xCA6379EAu, 0xE251A9C6u, 0xFD375F91u, 0xFEFD631Du};
+namespace {
+struct SlotSave { uint32_t character = 0, slot = 0; int look = 0, fill = -2, keep = -2, step = 0; bool fault = false; };
+void slotSaveSteps(const Ped* ped, SlotSave* s) {
+    s->look = vh::invoke<int>(0xF3C87E2F9F2FF6B1ull);
+    s->step = 1;
+    s->fill = vh::invoke<BOOL>(0xC4A66B60B1AB2291ull, *ped, s->look) ? 1 : 0;
+    s->step = 2;
+    if (s->fill) s->keep = vh::invoke<BOOL>(0xFE3B247C095DE5E5ull, s->character, s->look, s->slot) ? 1 : 0;
+    s->step = 3;
+    vh::invoke<void>(0x8D7FC24751107432ull, s->look);
+    s->step = 4;
+}
+#if defined(_WIN32) && defined(_MSC_VER)
+void guardedSlotSave(const Ped* ped, SlotSave* s) {
+    __try {
+        slotSaveSteps(ped, s);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        s->fault = true;
+    }
+}
+#else
+void guardedSlotSave(const Ped* ped, SlotSave* s) { slotSaveSteps(ped, s); }
+#endif
+}  // namespace
+uint32_t savedSlot(int n) { return n >= 1 && n <= 10 ? kSavedSlots[n - 1] : 0; }
+bool saveToGameSlot(const Ped& p, int n, std::string* why) {
+    if (g_lookSaveOff) { if (why) *why = "the game's outfit calls faulted earlier"; return false; }
+    if (!alive(p)) { if (why) *why = "the character isn't here"; return false; }
+    const int lead = game::leadOfPed(p);
+    if (lead != 0 && lead != 1) { if (why) *why = "only Jason and Lucia have saved outfits"; return false; }
+    if (n < 1 || n > 10) { if (why) *why = "no such slot"; return false; }
+    SlotSave s;
+    s.character = lead == 1 ? kJason : kLucia;
+    s.slot = kSavedSlots[n - 1];
+    guardedSlotSave(&p, &s);
+    const bool ok = !s.fault && s.keep == 1;
+    util::log("wardrobe: %s's outfit saved into the game's wardrobe slot %d (%08X): filled %d, kept %d, last step %d%s", lead == 1 ? "Jason" : "Lucia",
+              n, s.slot, s.fill, s.keep, s.step, s.fault ? ", FAULT (switched off for this session)" : ok ? "" : ", NOT kept");
     if (s.fault) g_lookSaveOff = true;
     if (!ok && why) *why = s.fault ? "the game's outfit calls faulted" : "the game didn't take it";
     return ok;
