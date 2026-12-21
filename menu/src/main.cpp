@@ -209,7 +209,7 @@ void buildMenus() {
             m.link("Body Shape", shapeM, "Every slider: fat and muscle per body part, chest, hips, size, face shape, clothes fit and "
                    "bounce. Save it in My Body Types.")
                 .exp();
-        m.link("Makeup", wardrobe::makeupPage(), "Makeup, brows, facial hair and their colours. Select one to put it on.");
+        m.link("Makeup", wardrobe::makeupPage(), "Makeup From Someone, then brows, facial hair and their colours.");
         faces::undoRow(m);
         faces::resetRow(m);
         restoreRow(m);
@@ -251,6 +251,15 @@ void buildMenus() {
     omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere
     // 1.2.0: no automatic repair over a swapped body (it was read as "no body" and the restore point went on over it); a
     // face swap keeps their own body, so the repair still looks after them then, as in 1.1.x
+    {  // 1.3.1: Makeup From Someone first on Face & Body > Makeup (the game won't give its catalog makeup to Lucia or Jason)
+        const int mk = wardrobe::makeupPage();
+        auto own = ui::get(mk).rebuild;
+        ui::get(mk).rebuild = [own](ui::Menu& m) {
+            m.link("Makeup From Someone", faces::makeupPeoplePage(), "Anyone's makeup on you: lipstick, eyeshadow, eyeliner, blush. "
+                   "Pick a person. Your face, hair and clothes stay.");
+            if (own) own(m);
+        };
+    }
     failsafe::setHold([] { return faces::bodySwappedNow(); });
     wardrobe::setLiveWhen([] { return faces::swappedNow(); });  // 1.2.0: Wardrobe picks over a swap, with no build
     wearlook::setGuardHold([] { return faces::swappedNow(); });  // 1.2.0: the way-back guard doesn't fight a swap

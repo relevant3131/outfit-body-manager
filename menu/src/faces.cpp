@@ -1646,6 +1646,12 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
     std::set_difference(items.begin(), items.end(), L.wardBase.begin(), L.wardBase.end(), std::back_inserter(on));
     std::set_difference(L.wardBase.begin(), L.wardBase.end(), items.begin(), items.end(), std::back_inserter(off));
     L.wardBase = items;
+    // 1.3.1 (Nate's log: a Camila Fuentes outfit from the menu, then "0 on, 5 off" and the look lost its head): a pick in
+    // the game's wardrobe always puts something on. Pieces only marked off are our own changes showing there: left alone.
+    if (on.empty()) {
+        util::log("swap: %s's wardrobe shows %zu pieces off and none on (a change of ours): left alone", whoName(w), off.size());
+        return;
+    }
     util::log("swap: %s's own wardrobe changed over the look: %zu on, %zu off: put on the look", whoName(w), on.size(), off.size());
     post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off] { wardrobe::lookFollowsWardrobe(game::me(), on, off); });
 }
@@ -1823,7 +1829,15 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
             const Ped me = game::me();
             if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
-                const int left = wardrobe::copyOnto(me, pieces, name);
+                int left = wardrobe::copyOnto(me, pieces, name);
+                // 1.3.1 (Nate's log, the Nastydimez Baelux code): right after the code's face went on, every piece was
+                // refused, then went on fine over a look half a minute later. The ones refused are tried again once the
+                // look has settled.
+                for (int again = 0; again < 2 && left > 0 && game::exists(me); ++again) {
+                    util::log("swap: %s: %d pieces refused: tried again in 3 s", name.c_str(), left);
+                    WAIT(3000);
+                    left = wardrobe::copyOnto(me, pieces, name);
+                }
                 Lead& L = g_lead[w];
                 if (withHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
                     std::vector<Worn> on;
@@ -1975,6 +1989,44 @@ bool g_rmEveryone = false;  // men's and women's outfits both listed (they may n
 uint64_t g_rmModel = 0;
 std::map<uint64_t, int> g_rmCount;  // looks per person, read once (-1 unreadable, -2 being read)
 bool rmFits(uint64_t key, int sex) { return g_rmEveryone || sexOf(key) == sex; }
+// 1.3.1, Face & Body > Makeup > Makeup From Someone: the People list picks a person whose makeup goes on you (their
+// lipstick, eyeshadow, eyeliner, blush...), not their outfits. The game won't give the catalog's makeup to Lucia or Jason
+// (Nate's log: "the game wouldn't add 80s Pop Shimmer to Lucia's wardrobe", and it has no piece of its own to put on).
+bool g_rmMakeup = false;
+int g_mkPick = -1;
+bool makeupCat(uint32_t cat) {
+    const std::string n = util::lower(metaped::name(cat));
+    return n.rfind("makeup", 0) == 0 || n.find("blush") != std::string::npos || n.find("lipstick") != std::string::npos ||
+           n.find("eyeshadow") != std::string::npos || n.find("eyeliner") != std::string::npos;
+}
+void wearMakeupOf(uint64_t model, const std::string& name) {
+    if (leadNow() < 0) return;
+    g_working = true;
+    omui::working(util::fmt("Putting on %s's makeup", name.c_str()), "Your face, hair and clothes stay");
+    if (!jobs::post("Putting on someone's makeup", [model, name] {
+            const Ped me = game::me();
+            std::vector<Worn> v, pieces;
+            if (game::exists(me)) {
+                if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
+                for (const Worn& x : v)
+                    if (makeupCat(x.cat) && keyed(x)) pieces.push_back(x);
+                if (v.empty()) util::notify("%s couldn't be read just now. Try again in a moment.", name.c_str());
+                else if (pieces.empty()) util::notify("%s wears no makeup. Try someone else.", name.c_str());
+                else {
+                    const int failed = wearBatch(me, pieces);
+                    if (wearlook::lookOn(me))
+                        for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look
+                    if (failed < int(pieces.size())) util::toast("You're wearing %s's makeup", name.c_str());
+                    else util::notify("%s's makeup didn't go on. Try someone else.", name.c_str());
+                    util::log("makeup: %s's makeup (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);
+                }
+            }
+            omui::working("");
+            g_working = false;
+            ui::refresh();
+        }))
+        g_working = false, omui::working("");
+}
 // What kind of extra a piece is, by its category's name: 0 clothes (always), 1 jewellery, 2 hats, glasses and masks,
 // 3 shoes, 4 bags and gear; hair (and its colour) by hairish().
 int rmKind(uint32_t cat) {
@@ -2013,6 +2065,7 @@ void readyPick(ui::Menu& m) {
         ui::textInput("Search outfits:", g_rmSearch, [](const std::string& s) {
             g_rmSearch = util::trim(s);
             g_rmCat.clear();
+            g_rmMakeup = false;
             if (!g_rmSearch.empty()) ui::push(g_rmList);
         });
     });
@@ -2030,7 +2083,22 @@ void readyPick(ui::Menu& m) {
         auto rank = [](const std::string& n) { return n == "Story Characters" ? 0 : n == "Celebrities & Cameos" ? 1 : n == "Story Missions" ? 2 : 3; };
         return rank(a) != rank(b) ? rank(a) < rank(b) : a < b;
     });
-    for (const std::string& c : cats) m.link(c, g_rmList, "Everyone in this group, with their outfits.", [c] { g_rmCat = c, g_rmSearch.clear(); });
+    for (const std::string& c : cats) m.link(c, g_rmList, "Everyone in this group, with their outfits.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = false; });
+}
+void makeupPick(ui::Menu& m) {
+    m.title = "Makeup From Someone";
+    const int sex = sexOfLead(game::lead());
+    if (sex < 0) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
+    m.action("Search by Name...", "Type part of a name: Valentina, Mandy, bartender...", [] {
+        ui::textInput("Search people:", g_rmSearch, [](const std::string& s) {
+            g_rmSearch = util::trim(s);
+            g_rmCat.clear();
+            g_rmMakeup = true;
+            if (!g_rmSearch.empty()) ui::push(g_rmList);
+        });
+    });
+    for (const std::string& c : categories(sex))
+        m.link(c, g_rmList, "Everyone in this group. Select one: their makeup goes on you.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = true; });
 }
 void readyCount(uint64_t model) {
     if (g_rmCount.count(model)) return;
@@ -2048,7 +2116,7 @@ void readyList(ui::Menu& m) {
     m.title = g_rmSearch.empty() ? g_rmCat : "\"" + g_rmSearch + "\"";
     const int sex = sexOfLead(game::lead());
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
-    readySwitches(m);
+    if (!g_rmMakeup) readySwitches(m);
     const std::string q = util::lower(g_rmSearch);
     std::vector<std::pair<std::string, uint64_t>> rows;
     for (const models::Category& c : models::categories(models::PEDS)) {
@@ -2066,6 +2134,10 @@ void readyList(ui::Menu& m) {
     for (const auto& r : rows) {
         const uint64_t key = r.second;
         const std::string name = r.first;
+        if (g_rmMakeup) {
+            m.action(name, "Select: their makeup goes on you. Your face, hair and clothes stay.", [key, name] { wearMakeupOf(key, name); });
+            continue;
+        }
         m.link(name, g_rmLooks, "Their outfits. Only the clothes and accessories go on you.", [key, name] {
             g_rmModel = key, g_rmName = name;
             readyCount(key);
@@ -2139,6 +2211,15 @@ void readyLooks(ui::Menu& m) {
             if (!wardrobe::serviceWear(g_outfitWho, g_outfitBefore, "your outfit", &why)) return util::notify("Couldn't put it back: %s", why.c_str());
             keepAfterOutfit();
         });
+}
+int readyPage();
+int makeupPeoplePage() {
+    readyPage();
+    if (g_mkPick < 0) {
+        g_mkPick = ui::create("Makeup From Someone", "makeup_people");
+        ui::get(g_mkPick).rebuild = [](ui::Menu& m) { makeupPick(m); };
+    }
+    return g_mkPick;
 }
 int readyPage() {
     if (g_rmPage < 0) {

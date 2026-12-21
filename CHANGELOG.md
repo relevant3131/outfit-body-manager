@@ -7,6 +7,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Clothes over a face that brings a whole look are never taken off again**: with Valentina's face, an outfit that went
   on was taken back off a moment later with "these clothes can't be built into this look". The clothes stay, and the
   notice is gone.
+- **The outfit revert's cause**: after an outfit from the menu went on, the game's wardrobe showed the old clothes as
+  taken off, and that was taken for a change made at a safehouse; the rebuild then lost the look's head. Only a change
+  that puts something on is taken as one now.
+- **Makeup From Someone** on Face & Body > Makeup: anyone's makeup on you (lipstick, eyeshadow, eyeliner, blush). The
+  game won't give its own makeup list to Lucia or Jason, so the list below still can't put those on.
+- **Outfit + body codes over a new face**: clothes the game refused right after the code's face went on are tried again
+  as the look settles.
 
 ## 1.3.0 - 2026-12-21
 
