@@ -650,6 +650,13 @@ void saveGuardTick(double now) {
             const bool back = wardrobe::heldOutfitOf(ch) == 0;  // the game didn't hold another one meanwhile
             if (back) wardrobe::setHeldOutfitOf(ch, g_heldWas[i]);
             util::log("failsafe: the save is written: %s's held outfit %08X %s", whoName(i), g_heldWas[i], back ? "back" : "left (the game holds another one now)");
+            // 1.3.1 (Nate's log, 21:52: after this, every piece was refused for Lucia): the lead you play, still in the look,
+            // has what they wear now written again as the outfit the game holds, so the game's outfit and theirs agree
+            const Ped me = game::me();
+            if (!back && game::exists(me) && wearlook::lookOn(me) && game::lead() == i) {
+                std::string kw;
+                util::log("failsafe: %s's look written again as the outfit the game holds: %s", whoName(i), wardrobe::keepInSave(me, ch, &kw) ? "ok" : kw.c_str());
+            }
             g_heldWas[i] = 0;
         }
         g_saveStep = 0;

@@ -415,6 +415,10 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
         }
         WAIT(0);
     }
+    // 1.3.1 (Nate: "still no hair color"): a hair colour put on before the hair it colours is lost when the hair goes on
+    // (the colour went on first in his log, the curls a frame later): every colour once more, after everything else.
+    for (size_t i = 0; i < todo.size(); ++i)
+        if (done[i] && metaped::name(todo[i].cat) == "haircolor" && hasItem(on, todo[i].item) == false) metaped::wearPiece(me, todo[i].key);
     return failed;
 }
 // Worker: a person's keyed face and body pieces and their body (read once off a hidden ped, then from faces.ini).
@@ -1658,6 +1662,19 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
     if (on.empty()) {
         util::log("swap: %s's wardrobe shows %zu pieces off and none on (a change of ours): left alone", whoName(w), off.size());
         return;
+    }
+    {   // 1.3.1 (Nate's log, 21:51: a code put on, then the wardrobe listed its pieces as worn, and the follower took its
+        // undies and jeans off as "not in the wardrobe's outfit"): when every piece the wardrobe now shows on is on them
+        // already, the wardrobe is only catching up with what was put on: left alone.
+        std::vector<Worn> worn;
+        metaped::worn(me, &worn, nullptr);
+        const bool caughtUp = std::all_of(on.begin(), on.end(), [&worn](uint32_t it) {
+            return std::any_of(worn.begin(), worn.end(), [it](const Worn& x) { return x.item == it || uint32_t(x.key.lo) == it; });
+        });
+        if (caughtUp) {
+            util::log("swap: %s's wardrobe shows %zu pieces on that are on already, %zu off (it caught up with a change of ours): left alone", whoName(w), on.size(), off.size());
+            return;
+        }
     }
     util::log("swap: %s's own wardrobe changed over the look: %zu on, %zu off: put on the look", whoName(w), on.size(), off.size());
     post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off, items] { wardrobe::lookFollowsWardrobe(game::me(), on, off, items); });
