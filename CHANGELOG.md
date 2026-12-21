@@ -2,6 +2,10 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## Unreleased
+- update.bat, install.bat and uninstall.bat work from a PowerShell 7 window too (update.bat said a good download didn't
+  match its SHA-256 there and changed nothing).
+
 ## 1.3.1 - 2026-12-21
 - **Codes over some characters' faces** (Mandy on Lucia, Dwnply on Jason): the game refused every piece put on over those
   faces, even Lucia's and Jason's own clothes, while over others (Valentina, Raymond) everything went on. Two causes, both
