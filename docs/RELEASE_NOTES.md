@@ -3,6 +3,12 @@ your runner loads mods from: everything goes in there. If you don't have [ViceHo
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.2.1:
+
+- **The game's own wardrobe works over Jason's story faces**: a face like Pooch's or Raymond's comes with that person's
+  whole outfit, and the game kept putting it back over a change made at a safehouse wardrobe. A change made there now
+  stays on.
+
 New in 1.2.0:
 
 - **No limits**: try anything on anyone. Any face or body, any piece on any body, and nothing refuses or puts itself back.

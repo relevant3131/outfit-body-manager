@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.2.1 - unreleased
+## 1.2.1 - 2026-12-21
 
 - **The game's own wardrobe works over a face from someone's whole look**: Jason's story faces (Pooch, Dwnplay, Raymond
   and the like) come with that person's whole look, which the game holds as Jason's outfit, so an outfit picked at a
