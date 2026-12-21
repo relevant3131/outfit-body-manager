@@ -2234,6 +2234,7 @@ bool extraKey(const Ped& p, uint32_t id, uint32_t pack, metaped::PieceKey* k) {
 // A key carries a body's gender (byte 8: (gender << 4) | 1, from the lead's own model); the look on them may be one built
 // for the other value. When the game refuses a piece, the same piece is tried with the other value (wearOnPed, below).
 bool g_lastRefused = false;  // the last wearOnPedOnce: the game refused a loaded piece
+int g_refusals = 0;          // every refusal this session (copyOnto: did the game refuse any of them)
 int g_forceGender = -1;      // >= 0: wearOnPedOnce builds its key for this gender
 bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack) {
     g_lastRefused = false;
@@ -2368,6 +2369,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
             metaped::look(p, &before, nullptr);
             if (!metaped::wearPiece(p, key)) {
                 g_lastRefused = true;
+                ++g_refusals;
                 util::log("wardrobe: %s on %s: the game refused it (key %016llX %08X, gender %d; the body's %d)", name.c_str(), who.c_str(),
                           (unsigned long long)key.lo, key.hi, key.gender, metaped::bodyGender(p));
                 continue;
@@ -6117,15 +6119,33 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 }
 // Outfit & Body Manager (1.1.0, Face & Skin): these pieces on the character you control and what they don't have off
 // (never the person, hair or beards), recorded over a worn look and the look built again once (copyClothes). Worker.
-// Outfit & Body Manager 1.3.1 (Twizz's and Nate's logs): for a while the game refuses every piece (during a save, right
-// after a look or face went on), then takes them all. What it refused is tried again, three times, 3 s apart.
+// Outfit & Body Manager 1.3.1 (Nate's three logs and Twizz's): over some people's looks (Mandy's face on Lucia, Dwnply's
+// on Jason) the game refuses every piece put on by the engine, the lead's own clothes too, while over others (Valentina,
+// Raymond) all of them go on; the other body gender's key doesn't help either (42c667f). But clothes the lead already wore
+// when the look went on stay on under it (Nate's log: Lucia's own top and shorts under Mandy's look). So when the game
+// refuses pieces over a look, the look comes off for a moment (only the look: no way back to their own clothes), the
+// clothes go on the lead as themselves, and the same look goes back on over them.
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) {
+    const int refusedBefore = g_refusals;
     int left = copyClothes(me, pieces, what);
-    for (int again = 0; again < 3 && left > 0 && alive(me); ++again) {
-        util::log("wardrobe: %s: %d pieces refused: tried again in 3 s", what.c_str(), left);
-        WAIT(3000);
-        left = copyClothes(me, pieces, what);
+    if (left <= 0 || g_refusals == refusedBefore || !alive(me) || !wearlook::lookOn(me)) return left;
+    const uint64_t model = wearlook::model();
+    const int look = wearlook::look();
+    util::log("wardrobe: %s: the game refused %d pieces over the look: the look off, the clothes on, the look back on", what.c_str(), left);
+    if (wearlook::takeOff(nullptr, true) < 0) return left;
+    for (int i = 0; i < 10; ++i) WAIT(0);
+    const Ped me2 = game::me();
+    if (!alive(me2)) return left;
+    left = copyClothes(me2, pieces, what);
+    std::string why;
+    if (!wearlook::wearQuiet(model, look, &why)) {
+        util::log("wardrobe: %s: the look didn't go back on: %s", what.c_str(), why.c_str());
+        return left;
     }
+    const Ped me3 = game::me();
+    for (const metaped::Worn& x : everyPiece(me3))  // kept with the look: on again whenever the look goes on
+        if (isClothingCat(x.cat) && wearsPiece(pieces, x.item)) wearlook::pieceOn(me3, x);
+    util::log("wardrobe: %s: on under the look, the look back on: %d didn't go on", what.c_str(), left);
     return left;
 }
 int makeupPage() { return makeupPageOf(); }
@@ -6160,19 +6180,21 @@ void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const s
             if (c && kCats[c->cat].group == 0 && !isBody(it)) want.push_back(it);
         }
         if (!want.empty()) {
-            for (const metaped::Worn& x : everyPiece(me))
-                if (isClothingCat(x.cat) && std::find(want.begin(), want.end(), x.item) == want.end() &&
-                    takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true)) ++gone;
+            std::vector<metaped::Worn> pieces;
             for (uint32_t it : want) {
-                if (wearsPiece(everyPiece(me), it)) continue;
-                if (wearOnPed(me, who, it, pieceName(it, 0), true)) ++put;
-                else ++failed;
+                metaped::Worn x;
+                x.item = it;
+                pieces.push_back(x);
             }
-            wearlook::keepOnly(me, want);
+            g_bakeHold = false;
+            const int left = copyOnto(me, pieces, "the wardrobe's outfit");  // 1.3.1: also under a look the game refuses pieces over
+            failed += std::max(left, 0), put += int(pieces.size()) - std::max(left, 0);
+            wearlook::keepOnly(game::me(), want);
+            g_bakeHold = true;
         }
     }
     g_bakeHold = false;
-    if ((put || gone || kept) && alive(me) && wearlook::lookOn(me)) wearlook::bake(me);
+    if (const Ped now = game::me(); (put || gone || kept) && alive(now) && wearlook::lookOn(now)) wearlook::bake(now);
     util::log("wardrobe: the game's own wardrobe changed %s's clothes over their look: %d on, %d on already, %d off, %d didn't go on", who.c_str(), put, kept, gone, failed);
     ui::refresh();
 }

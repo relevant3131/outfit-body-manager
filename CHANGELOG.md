@@ -4,9 +4,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.1 - unreleased
 
-- **Clothes over some characters' faces** (Mandy on Lucia, Dwnply on Jason): the game refused every piece, even
-  Lucia's and Jason's own clothes, while over others (Valentina, Raymond) everything went on. A refused piece is now tried
-  again built for the other body gender value, which the look on them may carry. The log says which one went on.
+- **Clothes over some characters' faces** (Mandy on Lucia, Dwnply on Jason): the game refused every piece put on over
+  those looks, even Lucia's and Jason's own clothes, while over others (Valentina, Raymond) everything went on. Clothes
+  already on when a look goes on stay on under it, so when the game refuses pieces over a look, the look comes off for a
+  moment, the clothes go on, and the same look goes back on over them. Outfit + body codes, Ready-Made Outfits, Copy
+  Someone's Outfit, Character Looks and the safehouse wardrobe all go this way.
 - **The app is packed as a folder** (the exe beside an _internal folder), not one exe that unpacks itself: Windows
   Defender took the 1.3.1 test build's Setup.exe for a trojan, and a self-unpacking app is what it most often guesses wrong
   about. Nothing else in the installer changed.
