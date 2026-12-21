@@ -5,7 +5,7 @@
   with _internal beside it, and the app starts), and the menu in the mods folder is the newest one, byte for byte.
   LOCALAPPDATA and APPDATA point into the test folder, so nothing outside it is touched.
 #>
-param([string[]]$From = @("1.3.0", "1.2.1", "1.2.0", "1.1.3"))
+param([string[]]$From = @("1.3.0", "1.2.1", "1.2.0", "1.1.3"), [switch]$RepoScripts)
 $ErrorActionPreference = "Stop"
 $repo = "relevant3131/outfit-body-manager"
 $latest = ((Invoke-RestMethod -Headers @{ "User-Agent" = "obm-ci" } "https://api.github.com/repos/$repo/releases/latest").tag_name) -replace '^v',''
@@ -38,6 +38,7 @@ foreach ($v in $From) {
   New-Item -ItemType Directory -Force -Path $tool | Out-Null
   $old = Zip $v (Join-Path $root "zip")
   Copy-Item -Recurse -Force (Join-Path $old "*") $tool
+  if ($RepoScripts) { foreach ($f in "update.bat", "install.bat") { Copy-Item -Force (Join-Path "installer" $f) (Join-Path $tool $f) } }  # this branch's scripts
   [IO.File]::WriteAllText("$mods\ViceHook.dll", "vicehook")
   Copy-Item (Join-Path $old "OutfitBodyManager.asi") "$mods\OutfitBodyManager.asi"
   [IO.File]::WriteAllText("$mods\OtherMod.asi", "other-mod")
@@ -57,7 +58,7 @@ foreach ($v in $From) {
   Check "the tool folder is $latest now" ((Get-Content -Raw (Join-Path $tool "version.txt")).Trim() -eq $latest)
   Check "the app is there" (Test-Path (Join-Path $tool "OutfitBodyManager.exe"))
   Check "the app's _internal folder is there" (Test-Path (Join-Path $tool "_internal"))
-  Check "the newest update.bat is there" ((Get-FileHash (Join-Path $tool "update.bat")).Hash -eq (Get-FileHash (Join-Path $newest "update.bat")).Hash)
+  if (-not $RepoScripts) { Check "the newest update.bat is there" ((Get-FileHash (Join-Path $tool "update.bat")).Hash -eq (Get-FileHash (Join-Path $newest "update.bat")).Hash) }
   Check "the menu in the mods folder is $latest's" ((Get-FileHash "$mods\OutfitBodyManager.asi").Hash -eq $newAsi)
   Check "the player's saves stayed" (Test-Path "$mods\OutfitBodyManager\library\outfits\mine.json")
   Check "other mods stayed" ((Test-Path "$mods\OtherMod.asi") -and (Test-Path "$mods\ViceHook.dll"))
