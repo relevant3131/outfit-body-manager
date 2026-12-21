@@ -965,6 +965,25 @@ bool bakeInner(int w, const Ped& p, std::string* why) {
     for (const metaped::Component& c : now)
         if ((metaped::bodyPart(c.cat) || metaped::hair(c.cat)) && has(cats, c.cat) && std::find(g_expect[w].begin(), g_expect[w].end(), c.def) == g_expect[w].end())
             g_expect[w].push_back(c.def);
+    // 1.3.2: the build draws the hair after its colour (Nate: the colour lost after every change and load)
+    if (wardrobe::redrawHairColour(p) > 0) {  // its colour is a new piece now: watched as that
+        constexpr uint32_t kHairColour = 0x83BC550Au;
+        std::vector<metaped::Component> ids2;
+        if (ids(p, &ids2)) {
+            const bool watched = std::any_of(g_expect[w].begin(), g_expect[w].end(), [](uint64_t d) {
+                const auto it = g_defCat.find(d);
+                return it != g_defCat.end() && it->second == kHairColour;
+            });
+            g_expect[w].erase(std::remove_if(g_expect[w].begin(), g_expect[w].end(), [](uint64_t d) {
+                                  const auto it = g_defCat.find(d);
+                                  return it != g_defCat.end() && it->second == kHairColour;
+                              }), g_expect[w].end());
+            for (const metaped::Component& c : ids2) {
+                g_defCat[c.def] = c.cat;
+                if (watched && c.cat == kHairColour) g_expect[w].push_back(c.def);
+            }
+        }
+    }
     return true;
 }
 bool coversAny(const Custom& c) {

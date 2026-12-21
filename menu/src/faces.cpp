@@ -2173,11 +2173,27 @@ void wearMakeupOf(uint64_t model, const std::string& name) {
             std::vector<Worn> v, pieces;
             if (game::exists(me)) {
                 if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
-                for (const Worn& x : v)
-                    if (makeupCat(x.cat) && keyed(x)) pieces.push_back(x);
+                // 1.3.2 (Nate: "it says vicki doesnt wear any makeup ... which is not true"): a story character's own makeup
+                // has no key in its record, and was taken for none. It's counted now, and goes on by the key the game
+                // builds for your body when there is one.
+                int theirs = 0;
+                for (Worn x : v) {
+                    if (!makeupCat(x.cat)) continue;
+                    ++theirs;
+                    if (!keyed(x)) {
+                        metaped::PieceKey k;
+                        if (!metaped::pieceKey(me, x.item, &k, nullptr)) continue;
+                        x.key = k, x.keyAt = 0;
+                    }
+                    pieces.push_back(x);
+                }
                 if (v.empty()) util::notify("%s couldn't be read just now. Try again in a moment.", name.c_str());
-                else if (pieces.empty()) util::notify("%s wears no makeup. Try someone else.", name.c_str());
-                else {
+                else if (!theirs) util::notify("%s wears no makeup the game lists as makeup. Try someone else.", name.c_str());
+                else if (pieces.empty()) {
+                    util::notify("%s's makeup is part of their own face, so the game only shows it with their face: Face Swap > %s gives you it.",
+                                 name.c_str(), name.c_str());
+                    util::log("makeup: %s's %d makeup pieces have no key for your body", name.c_str(), theirs);
+                } else {
                     const int failed = wearBatch(me, pieces);
                     if (wearlook::lookOn(me))
                         for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look

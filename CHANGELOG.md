@@ -28,8 +28,17 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **My Outfits save clothes only** (Jamie: "save outfits as garment-only"; Nate: "the outfit saving should save just
   garment"): an outfit is saved without hairstyle, beard, colours, makeup or tattoos, and putting it on leaves those as
   they are. The Clothes Only switch on My Outfits turns it off. Outfit + Body sets still keep the hair.
-- **Add to the Game's Wardrobe** (Jamie: "Export to In-Game-Wardrobe"): on a saved outfit's page, puts its clothes in the
-  character's own wardrobe in the game, so they're there at a safehouse. Pieces outside the game's clothing list can't go in.
+- **Add Its Pieces to the Game's Wardrobe** (Jamie: "Export to In-Game-Wardrobe"): on a saved outfit's page, puts its
+  clothes in the character's own wardrobe in the game, one by one, so they can be picked at a safehouse. It doesn't make a
+  saved outfit there. Pieces the game won't take are left out.
+- **Hair colour after a load and after every change**: the colour a look's changes put back went on before the hair, and
+  the hair took it away (Nate's log after a load). Colours go on last now, and after any build of the character (a
+  Wardrobe pick, a look built again) the colour is put on again so the hair is drawn with it. Without a swap, a colour
+  picked in the Wardrobe went into a build and came out "didn't go on" every time: it goes straight on the character now.
+  (A colour still only shows on the Wardrobe's own hairstyles, not on Lucia's or Jason's story hair.)
+- **The Makeup list is gone** (Nate: "if it wont work at all just remove it"): the game has none of its listed makeup for
+  Lucia's or Jason's body. Makeup From Someone stays: a story character's makeup (Vicki's) was taken for none; it's
+  counted now, and when the game has no version of it for your body you're told it comes with their face (Face Swap).
 - update.bat, install.bat and uninstall.bat work from a PowerShell 7 window too (update.bat said a good download didn't
   match its SHA-256 there and changed nothing).
 

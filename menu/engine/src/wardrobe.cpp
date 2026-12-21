@@ -1113,6 +1113,13 @@ void setPieceByWardrobe(uint32_t id, std::string name, bool on) {
     const std::vector<metaped::Worn> was = alive(wasOn) ? everyPiece(wasOn) : std::vector<metaped::Worn>{};
     const std::vector<uint32_t> wasLook = alive(wasOn) ? shownLookItems(wasOn) : std::vector<uint32_t>{};  // replaced whole (#40)
     if (on) {
+        // 1.3.2 (Nate's log: every hair colour picked went into a build and came out "didn't go on"): the game never
+        // takes a colour into the wardrobe (each give is refused), so a colour goes straight on the character, drawn
+        // after the hair, and is kept as one of the pieces put on by hand (every build keeps those)
+        if (nc && (std::string(kCats[nc->cat].name) == "Hair Color" || std::string(kCats[nc->cat].name) == "Facial Hair & Brow Color")) {
+            g_giveRefused.insert(id);
+            return storyLiveWear(id, name);
+        }
         // 0.11.0: the piece goes on in one build of the whole look with it (composeStory): what they wear now, less
         // what it takes the place of, plus it. Pants glued onto a body built without any could show the body
         // through them; a build hides the body under the clothes the game's way.
@@ -1156,6 +1163,7 @@ void setPieceByWardrobe(uint32_t id, std::string name, bool on) {
             items.push_back(id);
             if (isLive) live.push_back(id);
             const Composed c = composeStory(sp, items, live);
+            if (c.built) redrawHairColour(sp);  // 1.3.2: the build draws the hair after its colour
             if (c.built) {
                 bool gone = std::find(c.missing.begin(), c.missing.end(), id) != c.missing.end();
                 if (std::find(c.skipped.begin(), c.skipped.end(), id) != c.skipped.end())  // the piece you picked: by hand
@@ -1672,6 +1680,10 @@ void addCategories(ui::Menu& m, int group) {
     }
     for (int c = 0; c < kCatCount; ++c) {
         if (kCats[c].group != group) continue;
+        // 1.3.2 (Nate: "the makeup doesnt work and never has worked. if it wont work at all just remove it"): the game has
+        // no piece of its makeup list for Lucia's or Jason's body (every one: "no such piece for this body", in all of its
+        // packs, and it won't put one in the wardrobe), so the list is gone. Makeup From Someone stays.
+        if (std::string(kCats[c].name) == "Makeup") continue;
         const int n = count[size_t(c)], own = have[size_t(c)];
         if (!n || (g_ownedOnly && !own)) continue;
         // Merge categories with the same name (two "Other" types).
@@ -1731,7 +1743,7 @@ int makeupPageOf() {
     id = ui::create("Makeup", "face_makeup");
     ui::get(id).rebuild = [](ui::Menu& m) {
         reload();
-        static const char* const kFace[] = {"Makeup", "Eyebrows", "Facial Hair", "Facial Hair & Brow Color"};
+        static const char* const kFace[] = {"Eyebrows", "Facial Hair", "Facial Hair & Brow Color"};  // 1.3.2: no Makeup list (see addCategories)
         for (const char* name : kFace) {
             if (g_male != 1 && std::string(name) == "Facial Hair") continue;
             for (int c = 0; c < kCatCount; ++c) {
@@ -5579,7 +5591,12 @@ int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std
         if (wearsPiece(on, it) && metaped::removeItem(p, it, nullptr)) ++n;
     if (n) for (int i = 0; i < 3; ++i) WAIT(0);
     const std::string who = pedLabel(p);
-    for (const metaped::Worn& x : add) {
+    // 1.3.2 (Nate's log after a load: "Intense Dark Brown ... haircolor", then "Cecilia Chop ... hair": the hair took the
+    // colour away): hair colours go on last
+    std::vector<metaped::Worn> ordered = add;
+    std::stable_partition(ordered.begin(), ordered.end(), [](const metaped::Worn& x) { return metaped::name(x.cat) != "haircolor"; });
+    const bool colour = std::any_of(ordered.begin(), ordered.end(), [](const metaped::Worn& x) { return metaped::name(x.cat) == "haircolor"; });
+    for (const metaped::Worn& x : ordered) {
         if (!alive(p)) break;
         const std::vector<metaped::Worn> now = everyPiece(p);
         if (wearsPiece(now, x.item) || (x.keyAt >= 0 && wearsPiece(now, uint32_t(x.key.lo)))) continue;
@@ -5588,6 +5605,7 @@ int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std
         else if (x.keyAt >= 0 && wearKeys(p, {x.key}, nullptr) > 0) ++n;  // by the key it went on with last time
         else util::log("wardrobe: %08X didn't go back on over %s's look", x.item, who.c_str());
     }
+    if (colour) redrawHairColour(p);
     return n;
 }
 bool dressFromWardrobe(bool keepStory) {
@@ -6352,6 +6370,27 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
 }
 void countRefusal() { ++g_refusals; }
 double hairChangedAt() { return g_hairChangedAt; }
+// 1.3.2 (Nate: "when i loaded in everything stayed but my hair color. its always the fucking hair color"): a hair colour
+// is drawn only when it goes on where no colour is, after the hair. So each one on p comes off and goes on again.
+int redrawHairColour(const Ped& p) {
+    if (!alive(p)) return 0;
+    std::vector<metaped::Worn> cols;
+    for (const metaped::Worn& x : everyPiece(p))
+        if (x.item && metaped::name(x.cat) == "haircolor") cols.push_back(x);
+    int n = 0;
+    for (const metaped::Worn& x : cols) {
+        metaped::PieceKey k = x.key;
+        if (x.keyAt < 0 || !k.lo) { if (!metaped::pieceKey(p, x.item, &k, nullptr)) continue; }
+        metaped::removeItem(p, x.item, nullptr);
+        for (int i = 0; i < 3; ++i) WAIT(0);
+        metaped::requestPiece(k, nullptr);
+        bool on = false;
+        for (int i = 0; i < 20 && alive(p) && !(on = metaped::wearPiece(p, k)); ++i) WAIT(100);
+        util::log("wardrobe: hair colour %08X on %s put on again so the hair is drawn with it: %s", x.item, pedLabel(p).c_str(), on ? "on" : "refused");
+        if (on) ++n;
+    }
+    return n;
+}
 
 // ---- 1.3.2: the person's own pieces (hair, beards, their colours, brows, makeup, nails, tattoos, chest hair) -------------
 namespace {

@@ -465,8 +465,8 @@ void itemPage(ui::Menu& m, int k) {
                  : "Saves the body shape now under this name.",
              [k, file] { replaceWithCurrent(k, file); });
     if (k != BODIES)  // 1.3.2 (Jamie: "Export to In-Game-Wardrobe")
-        m.action("Add to the Game's Wardrobe", "Adds its clothes to the character's own wardrobe in the game, so they're there at a safehouse "
-                 "too. Pieces from outside the game's clothing list (NPC gear, story pieces) can't be added.", [k, file] {
+        m.action("Add Its Pieces to the Game's Wardrobe", "Adds each of its clothes to the character's own wardrobe in the game, so they can be picked "
+                 "at a safehouse. It doesn't make a saved outfit there. Pieces the game won't take (outside its clothing list) are left out.", [k, file] {
             const Entry* x = byFile(k, file);
             if (!x) return;
             if (!x->who.empty() && x->who != (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : ""))
