@@ -184,6 +184,8 @@ bool g_keepOnLoad = true;
 // Face Swap > Apply Their Skin Tone: a swapped face brings its skin tone (else yours stays). 1.2.0: off by default: the
 // face's skin tone didn't match the body (Nate)
 bool g_faceSkin = false;
+// 1.3.0, Ready-Made Outfits' switches (on top of each of its pages): what comes with an outfit besides its clothes.
+bool g_rmHair = false, g_rmJewellery = true, g_rmHats = true, g_rmShoes = true, g_rmBags = true;
 // 1.2.0: Body Swap > Apply Their Skin Tone (on by default, as since 1.1.0): a swapped body brings its skin tone. Off,
 // the skin follows the face (yours, or a swapped face's), so the neck and the body match (Nate: they didn't).
 bool g_bodySkin = true;
@@ -292,6 +294,7 @@ void save() {
     if (!g_keepOnLoad) ini.set("keep_on_load", "0");
     ini.set("face_skin2", g_faceSkin ? "1" : "0");
     if (!g_bodySkin) ini.set("body_skin", "0");
+    ini.set("ready_with", util::fmt("%d%d%d%d%d", g_rmHair, g_rmJewellery, g_rmHats, g_rmShoes, g_rmBags));
     for (const auto& d : g_donor) {
         if (d.second.read) ini.set(util::fmt("person.%016llX", (unsigned long long)d.first), d.second.pieces.empty() ? "-" : piecesText(d.second.pieces));
         if (d.second.bodyRead) ini.set(util::fmt("personbody.%016llX", (unsigned long long)d.first), bodyStr(d.second.body));
@@ -306,6 +309,8 @@ void load() {
     g_keepOnLoad = ini.get("keep_on_load") != "0";
     g_faceSkin = ini.get("face_skin2") == "1";  // 1.2.0: a new key, so the new default (off) holds for everyone
     g_bodySkin = ini.get("body_skin") != "0";
+    if (const std::string r = ini.get("ready_with"); r.size() == 5)
+        g_rmHair = r[0] == '1', g_rmJewellery = r[1] == '1', g_rmHats = r[2] == '1', g_rmShoes = r[3] == '1', g_rmBags = r[4] == '1';
     for (int w = 0; w < 2; ++w) {
         const std::string p = w == 1 ? "jason." : "lucia.";
         Lead& L = g_lead[w];
@@ -1970,10 +1975,40 @@ bool g_rmEveryone = false;  // men's and women's outfits both listed (they may n
 uint64_t g_rmModel = 0;
 std::map<uint64_t, int> g_rmCount;  // looks per person, read once (-1 unreadable, -2 being read)
 bool rmFits(uint64_t key, int sex) { return g_rmEveryone || sexOf(key) == sex; }
+// What kind of extra a piece is, by its category's name: 0 clothes (always), 1 jewellery, 2 hats, glasses and masks,
+// 3 shoes, 4 bags and gear; hair (and its colour) by hairish().
+int rmKind(uint32_t cat) {
+    const std::string n = util::lower(metaped::name(cat));
+    auto has = [&n](std::initializer_list<const char*> w) { return std::any_of(w.begin(), w.end(), [&n](const char* x) { return n.find(x) != std::string::npos; }); };
+    if (has({"necklace", "earring", "bracelet", "ring", "watch", "piercing", "chain", "wrist", "anklet", "grill"})) return 1;
+    if (has({"hat", "helmet", "glasses", "eyewear", "mask", "cap", "headphone", "earbud"})) return 2;
+    if (has({"shoe", "boot", "sneaker", "sandal", "heel", "footwear"})) return 3;
+    if (has({"bag", "backpack", "sling", "holster", "belt", "pouch"})) return 4;
+    return 0;
+}
+bool rmWanted(const Worn& x) {
+    if (hairish(x.cat)) return g_rmHair;
+    if (!metaped::listable(x.cat)) return false;
+    switch (rmKind(x.cat)) {
+        case 1: return g_rmJewellery;
+        case 2: return g_rmHats;
+        case 3: return g_rmShoes;
+        case 4: return g_rmBags;
+        default: return true;
+    }
+}
+void readySwitches(ui::Menu& m) {
+    m.toggle("Apply Hairstyle & Hair Color", &g_rmHair, "On: their hairstyle and hair colour come with the outfit.", [] { save(); });
+    m.toggle("Apply Jewellery", &g_rmJewellery, "Necklaces, earrings, bracelets, rings, watches and piercings.", [] { save(); });
+    m.toggle("Apply Hats, Glasses & Masks", &g_rmHats, "Hats, helmets, glasses, masks and headphones.", [] { save(); });
+    m.toggle("Apply Shoes", &g_rmShoes, "Their shoes and boots.", [] { save(); });
+    m.toggle("Apply Bags & Gear", &g_rmBags, "Bags, backpacks, belts and holsters.", [] { save(); });
+}
 void readyPick(ui::Menu& m) {
     m.title = "Ready-Made Outfits";
     const int sex = sexOfLead(game::lead());
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
+    readySwitches(m);
     m.action("Search by Name...", "Type part of a name: police, chef, Cal, lifeguard...", [] {
         ui::textInput("Search outfits:", g_rmSearch, [](const std::string& s) {
             g_rmSearch = util::trim(s);
@@ -2013,6 +2048,7 @@ void readyList(ui::Menu& m) {
     m.title = g_rmSearch.empty() ? g_rmCat : "\"" + g_rmSearch + "\"";
     const int sex = sexOfLead(game::lead());
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
+    readySwitches(m);
     const std::string q = util::lower(g_rmSearch);
     std::vector<std::pair<std::string, uint64_t>> rows;
     for (const models::Category& c : models::categories(models::PEDS)) {
@@ -2052,7 +2088,7 @@ void wearReady(uint64_t model, int look, const std::string& name) {
                 util::notify("%s couldn't be read just now. Try it again in a moment.", name.c_str());
             } else {
                 for (const Worn& x : v)
-                    if (metaped::listable(x.cat) && !metaped::hair(x.cat)) pieces.push_back(x);
+                    if (rmWanted(x)) pieces.push_back(x);
                 if (pieces.empty()) util::notify("%s has no clothes to put on.", name.c_str());
                 else {
                     g_title = util::fmt("Putting on %s", name.c_str());
@@ -2060,6 +2096,15 @@ void wearReady(uint64_t model, int look, const std::string& name) {
                     g_title.clear();
                     if (left < 0) util::notify("%s didn't go on. Try it again in a moment.", name.c_str());
                     else {
+                        if (g_rmHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
+                            Lead& L = g_lead[w];
+                            std::vector<Worn> on;
+                            metaped::worn(me, &on, nullptr);
+                            learnHair(L, on);
+                            L.hairWant = hairOf(L, on);
+                            L.hairUntil = util::now() + 20.0;
+                            L.hairFixes = 0;
+                        }
                         util::toast("You're wearing %s. Save it in My Outfits to keep it; Undo or Put My Outfit Back undoes it.", name.c_str());
                         if (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook)
                             metaped::worn(me, &g_lead[w].mine, nullptr);  // the clothes over a swap's look are these now
@@ -2078,6 +2123,7 @@ void readyLooks(ui::Menu& m) {
     m.title = g_rmName.empty() ? "Outfits" : g_rmName + "'s Outfits";
     const uint64_t model = g_rmModel;
     const std::string who = g_rmName.empty() ? "Their" : g_rmName + "'s";
+    readySwitches(m);
     m.action("As They Come", "The outfit " + (g_rmName.empty() ? std::string("they") : g_rmName) + " wears when they show up in the world.",
              [model, who] { wearReady(model, -1, who + " outfit"); });
     const auto it = g_rmCount.find(model);

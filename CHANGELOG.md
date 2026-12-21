@@ -8,6 +8,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   costumes, workwear, the story characters' clothes). Pick a group and a person, then As They Come or one of their
   outfits: only the clothes and accessories go on, your face, body and hair stay. Search by name; Show Everyone's
   Outfits lists the other body's outfits too. Undo and Put My Outfit Back take it off again.
+  Switches on top of each of its pages choose what comes with an outfit: hairstyle and hair colour (off at first),
+  jewellery, hats, glasses and masks, shoes, and bags and gear.
 - **Makeup** on Face & Body: makeup, brows, facial hair and their colours, each the Wardrobe's own page.
 - **More groups in Extra Pieces**: Crop Tops, Towels, Belts & Holsters, and Badges & Patches, found across every category.
 - **Jason's safehouse wardrobe over a story face works straight away**, with no save and load first: the clothes the
