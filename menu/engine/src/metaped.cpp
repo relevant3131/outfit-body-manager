@@ -311,6 +311,30 @@ bool sameOrDetoured(const char* name, uint64_t rva, const uint8_t* sig, size_t n
     return sameLogged(name, rva, sig, n);
 }
 
+// Outfit & Body Manager 1.2.0: another mod or layer that hooks a routine (a jmp written over its first bytes) is fine: the
+// game's own callers go through the hook too, and so do we. A player's Take Off / Wardrobe said "the game's dressing
+// routines aren't where 1.0.2.1 has them" with another mod hooking them. Accepted: E9 rel32, FF 25 [rip] (with its 8-byte
+// address after it), or mov rax, imm64 / jmp rax; then any NOPs or INT3s; the rest of the signature must still match.
+bool sameOrHooked(const char* name, uint64_t rva, const uint8_t* sig, size_t n) {
+    if (same(rva, sig, n)) return true;
+    if (readable(g_base + rva, n + 16)) {
+        const uint8_t* p = reinterpret_cast<const uint8_t*>(g_base + rva);
+        size_t len = 0;
+        if (p[0] == 0xE9) len = 5;
+        else if (p[0] == 0xFF && p[1] == 0x25) len = (p[2] | p[3] | p[4] | p[5]) ? 6 : 14;
+        else if (p[0] == 0x48 && p[1] == 0xB8 && p[10] == 0xFF && p[11] == 0xE0) len = 12;
+        if (len) {
+            while (len < n + 16 && (p[len] == 0x90 || p[len] == 0xCC)) ++len;
+            if (len >= n || memcmp(p + len, sig + len, n - len) == 0) {
+                util::log("metaped: %s at game+0x%llX is hooked by another mod (%u bytes); the rest matches, accepted", name,
+                          (unsigned long long)rva, unsigned(len));
+                return true;
+            }
+        }
+    }
+    return sameLogged(name, rva, sig, n);
+}
+
 bool check() {
     if (g_faulted) { g_why = "switched off after a fault this session (ViceHook.log)"; return false; }
     if (g_state) return g_state > 0;
@@ -655,11 +679,14 @@ bool canDress(std::string* why) {
     if (!check()) { if (why) *why = g_why; return false; }
     static int ok = 0;  // the routines' first bytes, checked once
     if (!ok)
-        ok = same(kNewInvRva, kNewInvSig, sizeof kNewInvSig) && same(kAttachRva, kAttachSig, sizeof kAttachSig) &&
-                     same(kFillRva, kFillSig, sizeof kFillSig) && same(kBuildRva, kBuildSig, sizeof kBuildSig) &&
-                     same(kBuiltRva, kBuiltSig, sizeof kBuiltSig) && same(kCopy20Rva, kCopy20Sig, sizeof kCopy20Sig) &&
-                     same(kFailedRva, kFailedSig, sizeof kFailedSig) && same(kCopy4Rva, kCopy4Sig, sizeof kCopy4Sig) &&
-                     same(kNopRva, kNopSig, sizeof kNopSig) && readable(g_base + kPedPoolRva, 8)
+        ok = sameOrHooked("new inventory", kNewInvRva, kNewInvSig, sizeof kNewInvSig) &&
+                     sameOrHooked("attach", kAttachRva, kAttachSig, sizeof kAttachSig) &&
+                     sameOrHooked("fill", kFillRva, kFillSig, sizeof kFillSig) && sameOrHooked("build", kBuildRva, kBuildSig, sizeof kBuildSig) &&
+                     sameOrHooked("built", kBuiltRva, kBuiltSig, sizeof kBuiltSig) &&
+                     sameOrHooked("copy20", kCopy20Rva, kCopy20Sig, sizeof kCopy20Sig) &&
+                     sameOrHooked("failed", kFailedRva, kFailedSig, sizeof kFailedSig) &&
+                     sameOrHooked("copy4", kCopy4Rva, kCopy4Sig, sizeof kCopy4Sig) && sameOrHooked("nop", kNopRva, kNopSig, sizeof kNopSig) &&
+                     readable(g_base + kPedPoolRva, 8)
                  ? 1 : -1;
     if (ok < 0) {
         if (why) *why = "the game's dressing routines aren't where 1.0.2.1 has them";
@@ -741,8 +768,8 @@ bool canWear(std::string* why) {
     if (!check()) { if (why) *why = g_why; return false; }
     static int ok = 0;
     if (!ok)
-        ok = same(kKeyRva, kKeySig, sizeof kKeySig) && same(kResidentRva, kResidentSig, sizeof kResidentSig) &&
-                     same(kRequestRva, kRequestSig, sizeof kRequestSig) && same(kRemoveItemRva, kRemoveItemSig, sizeof kRemoveItemSig) &&
+        ok = sameOrHooked("key", kKeyRva, kKeySig, sizeof kKeySig) && sameOrHooked("resident", kResidentRva, kResidentSig, sizeof kResidentSig) &&
+                     sameOrHooked("request", kRequestRva, kRequestSig, sizeof kRequestSig) && sameOrHooked("removeitem", kRemoveItemRva, kRemoveItemSig, sizeof kRemoveItemSig) &&
                      game::nativeOk(kWearNative) && game::nativeOk(kTakeOffNative)
                  ? 1 : -1;
     if (ok < 0) {

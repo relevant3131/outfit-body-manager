@@ -356,8 +356,19 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
     metaped::worn(me, &on, nullptr);
     std::vector<Worn> todo;
     int failed = 0;
+    const int myGender = metaped::bodyGender(me);
     for (Worn x : want) {
         if (hasItem(on, x.item) || std::any_of(todo.begin(), todo.end(), [&x](const Worn& y) { return y.item == x.item; })) continue;
+        // 1.2.0: a piece keyed for another body (a person in the street: their head, eyes and teeth keyed for their own
+        // body) is keyed again for this one, as the Wardrobe keys a piece. Worn as it was, its eyes and teeth sat where
+        // their body has them, not Lucia's (Nate: "eyeballs out my head"); a story character's are keyed for hers already.
+        if (keyed(x) && myGender >= 0 && x.key.gender >= 0 && x.key.gender != myGender) {
+            metaped::PieceKey k;
+            if (metaped::pieceKey(me, x.item, &k, nullptr, uint32_t(x.key.lo >> 32)) || metaped::pieceKey(me, x.item, &k, nullptr)) {
+                util::log("swap: %08X (%s) keyed for this body (it was for body %d, this is %d)", x.item, metaped::name(x.cat).c_str(), x.key.gender, myGender);
+                x.key = k, x.keyAt = 0;
+            }
+        }
         if (!keyed(x)) {
             metaped::PieceKey k;
             if (metaped::buildPart(x.cat) || !metaped::pieceKey(me, x.item, &k, nullptr)) {
@@ -1065,6 +1076,13 @@ void ownPartExactly(int w, int k) {
     if (!theirSkin)
         for (const Worn& x : L.own[BODY])
             if (x.cat == kSkin) want.push_back(x);
+    {  // the same piece in someone else's version (keyed for their body) comes off first, so theirs goes on
+        std::vector<Worn> now;
+        metaped::worn(me, &now, nullptr);
+        for (const Worn& x : want)
+            for (const Worn& y : now)
+                if (y.item == x.item && keyed(x) && keyed(y) && !sameKey(x, y)) metaped::removeItem(me, y.item, nullptr);
+    }
     wearBatch(me, want);
     WAIT(0);
     std::vector<Worn> on;

@@ -49,6 +49,12 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   body goes missing.
 - **Put Clothes Back puts back exactly what Take Off Everything took off**, also as Vicki, Mandy or Valentina and over
   any swap, piece by piece. It used to put the person's own default clothes on (their look's), or rebuild the character.
+- **Face Swap > Nearest Person takes a person in the street's own face properly**: their head, eyes and teeth were keyed
+  for their body, so on Lucia the eyes sat out of her head. They're keyed for your body now, like a story character's.
+  Back to My Own Face also swaps a piece of the same name back to your own version.
+- **Works next to mods that hook the game's dressing code**: with such a mod, the Wardrobe said "the game's dressing
+  routines aren't where 1.0.2.1 has them" and nothing went on. A hooked routine is accepted now (the game goes through
+  the hook too), so nobody has to turn the other mod off.
 - **Copy Someone's Outfit takes all their jewellery**, also pieces in categories the menu has no name for.
 - **A code with someone's face and body goes on over a character look too**: the look is taken off first, where the
   swap used to refuse ("take off the character look first") and only the clothes went on.
