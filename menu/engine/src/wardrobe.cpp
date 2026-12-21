@@ -1079,6 +1079,8 @@ bool anyCovers(const std::vector<uint32_t>& cats) {
     return std::any_of(cats.begin(), cats.end(), [](uint32_t c) { return metaped::covers(c); });
 }
 bool (*g_liveWhen)() = nullptr;
+std::vector<metaped::Worn> g_lookStripped;  // OBM 1.2.0: what Take Off Everything took off a look (Put Clothes Back)
+Ped g_lookStrippedPed;
 void setPiece(uint32_t id, std::string name, bool on) {
     if (isBody(id)) return util::notify(i18n::tr("That's the body: it stays").c_str());
     failsafe::beforeChange("a Wardrobe change");  // 0.12.0: the restore point, before the first change of the session
@@ -1321,10 +1323,16 @@ void takeAll() {
             WAIT(300);
             const std::vector<metaped::Worn> now = everyPiece(target);
             int off = 0;
+            // OBM 1.2.0: what came off, kept for Put Clothes Back (it put the look's own clothes on, Nate: "completely
+            // reset the outfit back to the original character and their default clothes")
+            if (!(g_lookStrippedPed == target)) g_lookStripped.clear();
+            g_lookStrippedPed = target;
             for (const metaped::Worn& x : was)
                 if (x.item && std::none_of(now.begin(), now.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) {
                     ++off;
                     wearlook::pieceOff(target, x.item);
+                    if (std::none_of(g_lookStripped.begin(), g_lookStripped.end(), [&x](const metaped::Worn& y) { return y.item == x.item; }))
+                        g_lookStripped.push_back(x);
                 }
             if (off && alive(target) && !wearlook::applying()) wearlook::bake(target);
             util::log("wardrobe: take off everything on %s in a look: [%s], %d off", who.c_str(), metaped::list(acc).c_str(), off);
@@ -1426,6 +1434,24 @@ bool wearingLook() {
     return true;
 }
 void putBack() {
+    // OBM 1.2.0: on a look (a swap's, or Wear Their Look's) after Take Off Everything: exactly what came off goes back on
+    const Ped me0 = game::me();
+    if (wearlook::lookOn(me0) && !g_lookStripped.empty() && g_lookStrippedPed == me0) {
+        const std::vector<metaped::Worn> back = g_lookStripped;
+        g_lookStripped.clear();
+        keepOff("you asked for the clothes back");
+        return void(jobs::post(i18n::tr("Putting clothes back").c_str(), [me0, back] {
+            if (!alive(me0)) return;
+            std::vector<metaped::Worn> all = everyPiece(me0);  // what's on stays: only what came off goes back on
+            all.insert(all.end(), back.begin(), back.end());
+            const int failed = clothesBack(me0, all);
+            util::log("wardrobe: put clothes back on a look: %zu pieces, %d didn't go back", back.size(), failed);
+            util::notify(i18n::tr("%s: the clothes from before Take Off Everything").c_str(), whoLabel().c_str());
+        }));
+    }
+    // OBM 1.2.0: over a face or body swap, nothing to put back: never the look's own clothes (that reset the outfit)
+    if (g_liveWhen && g_liveWhen() && wearlook::lookOn(me0))
+        return util::notify(i18n::tr("Nothing was taken off to put back. Undo steps back through your changes").c_str());
     // 0.13.1: in a look from Wear Their Look, the clothes to put back are the look's own: your changes to it dropped
     if (wearlook::active()) return wearlook::resetLook();
     failsafe::beforeChange("Put Clothes Back");  // 0.12.0
@@ -1441,6 +1467,20 @@ void putBack() {
         // 0.14.0 (#83): after Take Off Everything, exactly what they wore then (the outfit kept, worn 1:1). A piece the game
         // wouldn't put back keeps the set for another press.
         Dressing& d = dressing(forWho);
+        if (!d.undressed.empty() && alive(persPed()) && g_liveWhen && g_liveWhen()) {
+            // OBM 1.2.0: over a face or body swap, piece by piece, with no build (a build put their own head back)
+            const Ped sp = persPed();
+            std::vector<metaped::Worn> all = everyPiece(sp);
+            all.insert(all.end(), d.set.begin(), d.set.end());
+            const int failed = clothesBack(sp, all);
+            util::log("wardrobe: %s: put clothes back over the swap: %zu pieces, %d didn't go back", who.c_str(), d.set.size(), failed);
+            if (!failed) d.undressed.clear(), d.set.clear();
+            d.off.clear();
+            saveDressing(forWho);
+            g_who = keepWho;
+            util::notify(i18n::tr("%s: %s").c_str(), i18n::tr(who).c_str(), i18n::tr("the clothes from before Take Off Everything").c_str());
+            return ui::refresh();
+        }
         if (!d.undressed.empty() && alive(persPed())) {
             const std::string list = d.undressed;
             wearOutfit(list, i18n::tr("the clothes from before Take Off Everything"), ++g_outfitPress);

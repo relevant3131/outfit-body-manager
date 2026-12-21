@@ -47,6 +47,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Take Off Everything works as anyone**: with Vicki's, Mandy's or Valentina's face or body on (their whole look),
   it took off only the accessories. The clothes come off too now, and the look is built again once so no part of the
   body goes missing.
+- **Put Clothes Back puts back exactly what Take Off Everything took off**, also as Vicki, Mandy or Valentina and over
+  any swap, piece by piece. It used to put the person's own default clothes on (their look's), or rebuild the character.
 - **Copy Someone's Outfit takes all their jewellery**, also pieces in categories the menu has no name for.
 - **A code with someone's face and body goes on over a character look too**: the look is taken off first, where the
   swap used to refuse ("take off the character look first") and only the clothes went on.
