@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.2.0 - not released yet (test build)
+## 1.2.0 - 2026-12-21
 
 - **A new look for the in-game menu**: an icon for every section, a header with the logo and a soft light in your
   accent colour, a highlight that slides to the row you pick, value pills, switches that slide, a description panel

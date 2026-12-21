@@ -3,6 +3,24 @@ your runner loads mods from: everything goes in there. If you don't have [ViceHo
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.2.0:
+
+- **No limits**: try anything on anyone. Any face or body, any piece on any body, and nothing refuses or puts itself back.
+- **Undo, everywhere**: **Ctrl+Z**, **R3 + d-pad Down**, or **X (Square)** in the menu steps back one change at a time:
+  a swap, a clone, your clothes or your body shape, up to 30 steps. It's on every main page too.
+- **A new in-game menu**: icons, a cleaner layout, and a **Face & Body** page with Face Swap, Body Swap, Clone Someone
+  Near You, Body Shape, Undo and Reset to Original Lucia / Jason. **Restore Lucia / Jason (First Good Point)** is on
+  every main page.
+- **Face swaps look right straight away**, a person in the street's face fits properly, and your skin tone stays yours
+  unless you turn on Apply Their Skin Tone.
+- **Take Off Everything and Put Clothes Back work as anyone** (Vicki, Mandy, Valentina, any swap), and Put Clothes Back
+  puts back exactly what came off.
+- **Copy Someone's Outfit takes all their jewellery**, and the Wardrobe works over a face or body swap.
+- **Works alongside mods that hook the game's dressing code**: no more "the game's dressing routines aren't where
+  1.0.2.1 has them".
+- **Codes**: an outfit + body code puts its face and body on even over a character look. Every older code still works.
+- The app has a side bar with the library, the Discord, Quick start and About.
+
 New in 1.1.3:
 
 - **The install asks for your mods folder first**, before anything is installed, and checks it. The menu, its folder
