@@ -170,6 +170,12 @@ struct Lead {
     // with Pooch's face: "u go to ur wardrobe u cant switch outfits"), so a change there is put on the look.
     std::vector<uint32_t> wardBase;
     uint64_t wardLook = 0;
+    // 1.3.2 (Abu: "i saved the game and load back. now the clothes and the hair color changed"): what they wore last
+    // (clothes, hair and its colour, makeup), seen while nothing was changing; put back after a load brings them back
+    // in something else. Kept in faces.ini.
+    std::vector<Worn> dressed;
+    bool reDress = false;
+    double reDressFrom = 0;
 };
 Lead g_lead[2];  // 0 Lucia, 1 Jason
 struct Donor {  // a person's keyed face and body pieces, and their body controls and size
@@ -289,6 +295,7 @@ void save() {
             if (!part.prev.empty()) ini.set(q + "prev", part.prev);
         }
         if (!L.mine.empty()) ini.set(p + "mine", piecesText(L.mine));
+        if (!L.dressed.empty()) ini.set(p + "dressed", piecesText(L.dressed));
         std::vector<Worn> hair;
         for (const auto& h : L.hairKeys) hair.push_back(h.second);
         if (!hair.empty()) ini.set(p + "hair", piecesText(hair));
@@ -337,6 +344,7 @@ void load() {
             if (!part.model || (part.pieces.empty() && !part.byLook && !part.matched)) part = Part{};
         }
         L.mine = piecesFrom(ini.get(p + "mine"));
+        L.dressed = piecesFrom(ini.get(p + "dressed"));
         for (const Worn& x : piecesFrom(ini.get(p + "hair"))) L.hairKeys[x.item] = x;
     }
     for (const auto& kv : ini.kv)
@@ -931,25 +939,39 @@ bool change(int w, State s, bool withClothes = false) {
 // are (Nearest Person). false: said why.
 // 1.3.1: the look of `model` a ped in the world wears (the look whose head is the one on them), -1 not found. Only looks
 // whose files are in are tried (the one they wear is among them), each read off a hidden ped (a second or so).
-std::map<uint64_t, int> g_liveLookSeen;  // by model ^ head item: found before this session
-int lookOfLive(const Ped& ped, uint64_t model, const Donor& live) {
+std::map<uint64_t, int> g_liveLookSeen;  // by model ^ head item ^ part: found before this session
+// 1.3.2: for a body too (Hannah's log: a body put on by key from a person in the street, then shirts with "no torso
+// underneath or broken textures"), and the look picked by the most pieces in common (their head first for a face, their
+// body layers for a body), from up to 12 of the looks whose files are in.
+int lookOfLive(const Ped& ped, uint64_t model, const Donor& live, int k = FACE) {
     uint32_t head = 0;
-    for (const Worn& x : live.pieces)
+    std::vector<uint32_t> body;
+    for (const Worn& x : live.pieces) {
         if (isHead(x.cat)) head = x.item;
-    if (!head || !game::exists(ped)) return -1;
-    const uint64_t key = model ^ (uint64_t(head) << 1);
+        else if (isBody(x.cat) && x.cat != kSkin) body.push_back(x.item);
+    }
+    if ((k == FACE && !head) || (k == BODY && body.empty() && !head) || !game::exists(ped)) return -1;
+    const uint64_t key = model ^ (uint64_t(head) << 1) ^ (uint64_t(k) << 63) ^ (body.empty() ? 0 : uint64_t(body[0]) << 17);
     if (const auto it = g_liveLookSeen.find(key); it != g_liveLookSeen.end()) return it->second;
     std::vector<int> idx;
     if (!looks::loaded(ped, &idx) || idx.empty()) return -1;
     step("Finding the look they wear");
-    int tried = 0;
+    int tried = 0, best = -1, bestScore = 0;
     for (int i : idx) {
-        if (++tried > 8) break;
+        if (++tried > 12) break;
         std::vector<Worn> v;
         if (!wearlook::piecesOfModel(model, i, &v)) continue;
-        if (hasItem(v, head)) return g_liveLookSeen[key] = i;
+        const bool headHit = head && hasItem(v, head);
+        int bodyHits = 0;
+        for (uint32_t b : body) bodyHits += hasItem(v, b) ? 1 : 0;
+        const bool allBody = !body.empty() && bodyHits == int(body.size());
+        if (headHit && (k == FACE || allBody || body.empty())) return g_liveLookSeen[key] = i;
+        const int score = (headHit ? 100 : 0) + bodyHits * 10;
+        if (score > bestScore) bestScore = score, best = i;
     }
-    return -1;
+    // a face: only the look with their head; a body: the one with most of their body layers
+    const int found = k == FACE ? (bestScore >= 100 ? best : -1) : (bestScore >= 10 ? best : -1);
+    return g_liveLookSeen[key] = found;
 }
 const Ped* liveLookPed = nullptr;  // set while partOf reads a ped in the world (lookOfLive)
 bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr) {
@@ -976,11 +998,16 @@ bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr
     // face. some faces makes the eyes like pop out"): a person in the street's head put on by its key is drawn with the
     // lead's own face on it. Their whole look, put on the way a story character's face is, is drawn as theirs: the look
     // of their model they wear is found (the one whose head is theirs) and that goes on.
-    if (live && liveLookPed && k == FACE) {
-        const int idx = lookOfLive(*liveLookPed, model, *live);
+    if (live && liveLookPed) {
+        const int idx = lookOfLive(*liveLookPed, model, *live, k);
         if (idx >= 0) {
             p.byLook = true, p.look = idx, p.pieces.clear();
             util::log("swap: %s wears look %d of their model: their %s goes on with that look", name.c_str(), idx, thing(k));
+        } else if (k == BODY) {
+            // 1.3.2: their body layers on yours by key drew clothes with no torso under them: matched on your own body
+            // instead (their shape by the sliders, their skin tone)
+            p.matched = true, p.byLook = false, p.pieces = p.skin;
+            util::log("swap: %s's look couldn't be found among their model's: their body is matched on yours (shape and skin)", name.c_str());
         } else util::log("swap: %s's look couldn't be found among their model's: their %s goes on by key", name.c_str(), thing(k));
     }
     *out = p;
@@ -1730,18 +1757,76 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
     util::log("swap: %s's own wardrobe changed over the look: %zu on, %zu off: put on the look", whoName(w), on.size(), off.size());
     post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off, items] { wardrobe::lookFollowsWardrobe(game::me(), on, off, items); });
 }
+// 1.3.2: what lead w wears that a load can lose (clothes, hair and its colour, makeup), or a swap's face parts aside.
+std::vector<Worn> dressOf(const std::vector<Worn>& on) {
+    std::vector<Worn> v;
+    for (const Worn& x : on) {
+        if (!x.item || metaped::buildPart(x.cat) || isFace(x.cat) || isBody(x.cat)) continue;
+        const std::string n = metaped::name(x.cat);
+        if (metaped::listable(x.cat) || hairish(x.cat) || n.rfind("makeup", 0) == 0 || n == "browscolor") v.push_back(x);
+    }
+    return v;
+}
+bool sameItems(const std::vector<Worn>& a, const std::vector<Worn>& b) {
+    if (a.size() != b.size()) return false;
+    for (const Worn& x : a) if (!hasItem(b, x.item)) return false;
+    return true;
+}
+// Keeps what lead w wears (every 5 s while nothing changes), and after a load puts it back if the game dressed them in
+// something else. true: a job was posted (the tick stops here).
+template <class Post>
+bool dressTick(int w, const Ped& me, double now, bool swapped, Post post) {
+    Lead& L = g_lead[w];
+    if (!g_keepOnLoad || wearlook::lookOn(me) || weatherfix::missionNow() == 1) { L.reDress = false; return false; }
+    if (L.reDress) {
+        if (now - L.reDressFrom < 6.0) return false;  // the game, the swap and the restore failsafe first
+        L.reDress = false;
+        if (failsafe::broken()) return false;
+        std::vector<Worn> on;
+        if (!metaped::worn(me, &on, nullptr) || on.empty()) return false;
+        const std::vector<Worn> now0 = dressOf(on);
+        if (sameItems(now0, L.dressed)) return false;
+        const std::vector<Worn> want = L.dressed;
+        util::log("swap: %s came back from a load in other clothes (%zu pieces, %zu before): what they wore put back", whoName(w), now0.size(), want.size());
+        post("Your outfit back", util::fmt("Putting %s's outfit back on", whoName(w)), [w, want] {
+            const Ped me = game::me();
+            if (!game::exists(me)) return;
+            const int left = wardrobe::copyOnto(me, want, "the outfit from before the load");
+            util::log("swap: %s's outfit from before the load: %zu pieces, %d didn't go on", whoName(w), want.size(), left);
+        });
+        return true;
+    }
+    static double nextAt = 0;
+    if (now < nextAt || now < g_fastUntil) return false;
+    nextAt = now + 5.0;
+    if (failsafe::broken()) return false;
+    std::vector<Worn> on;
+    if (!metaped::worn(me, &on, nullptr) || on.empty()) return false;
+    std::vector<Worn> d = dressOf(on);
+    if (d.empty() || sameItems(d, L.dressed)) return false;
+    L.dressed = std::move(d);
+    save();
+    return false;
+}
 void tick(double now) {
     prefetch(now);
+    // 1.3.2: a load fades the screen out and gives the lead a new ped while nothing of ours runs
+    static double fadeAt = -100, busyAt = -100;
+    if (CAM::IS_SCREEN_FADED_OUT()) fadeAt = now;
+    if (jobs::busy() || g_working) busyAt = now;
     // Another ped played (the game loaded, a switch to the other lead, a reload): looked at every half second for a
     // while, so their swap is back on as quickly as the game allows.
     const Ped meNow = game::me();
     const int leadNowIs = game::lead();
     if (!(meNow == g_lastPed) || leadNowIs != g_lastLead) {  // the game can give both leads the same ped
+        const bool newPed = !(meNow == g_lastPed);
         g_lastPed = meNow;
         g_lastLead = leadNowIs;
         g_fastUntil = now + 30.0;
         g_nextLook = std::min(g_nextLook, now + 0.5);
         g_winCount = 0;
+        if (newPed && leadNowIs >= 0 && now - fadeAt < 60.0 && now - busyAt > 3.0 && !g_lead[leadNowIs].dressed.empty() && g_keepOnLoad)
+            g_lead[leadNowIs].reDress = true, g_lead[leadNowIs].reDressFrom = now;
     }
     if (now < g_nextLook) return;
     const int w = game::lead();
@@ -1782,6 +1867,18 @@ void tick(double now) {
             util::log("swap: %s loaded as themselves (Keep My Swaps on Load is off)", whoName(w));
         });
     }
+    // 1.3.2 (Hannah's log: an outfit + body's hair colour put on, then taken off a second later as "the game changed it
+    // after the swap"): a hair or colour the player picked, or an outfit put on, is the hair held from then on
+    static double hairSeen = 0;
+    if (wardrobe::hairChangedAt() > hairSeen) {
+        hairSeen = wardrobe::hairChangedAt();
+        std::vector<Worn> on;
+        if (hairWatch && metaped::worn(me, &on, nullptr) && !on.empty()) {
+            learnHair(L, on);
+            L.hairWant = hairOf(L, on);
+            util::log("swap: %s's hair changed by a pick or an outfit: that's the hair held now", whoName(w));
+        }
+    }
     if (hairWatch && !L.hairWant.empty() && L.hairFixes < 4) {  // the game built their hair again after the swap
         std::vector<Worn> on;
         bool differs = false;
@@ -1799,6 +1896,7 @@ void tick(double now) {
             });
         }
     }
+    if (dressTick(w, me, now, swapped, post)) return;
     if (!swapped) return;
     const bool byLook = L.now.part[FACE].byLook || L.now.part[BODY].byLook;
     if (byLook) {  // the look keeps itself on (also after a load); taken off some other way (Restore Character...): themselves again

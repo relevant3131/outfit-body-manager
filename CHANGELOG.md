@@ -7,6 +7,28 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   came out as Lucia's face reshaped to look a bit like them, with the eyes popping out on some faces. The look of their
   model they wear is found now (the one with their head) and their face goes on with it, the way a story character's
   face does: their real face. Codes keep which look it was. A person whose look can't be found still goes on by key.
+- **Body Swap and Clone with a person in the street** (HannahMalviaFX: shirts and pants with "no torso underneath or
+  broken textures"): their body went on in pieces by key and clothes over it lost the torso. It goes on in the look they
+  wear now; when that look can't be found, their body is matched on yours (shape and skin) instead.
+- **Hair colour shows the moment you pick it** (Hannah: "hair color also does not change", and makeup changing the hair
+  to the colour picked before; Abu: the colour preview didn't work). The colour was on but the hair was drawn with the
+  old one until something else on the head changed. Over a swap, a hair or colour you pick is no longer put back to the
+  old one a second later.
+- **Makeup list no longer drops the game to 2 fps**: a makeup the game has no piece for on your body was looked for in
+  all 629 of the game's packs in one frame, and Preview While Browsing asked again every second. The answer is kept now,
+  the search lets frames through, and the preview doesn't try a piece again while you stay on it.
+- **Clothes, hair, hair colour and makeup come back after loading a save** (Abu: "i saved the game and load back. now the
+  clothes and the hair color changed"): what Jason and Lucia wore is kept and put back when a load brings them in
+  something else (Settings > Keep My Swaps on Load; off, they load as the save has them). Not during missions.
+- **Hair Color Picker** (Jamie Cross: a hair colour changer): Wardrobe > Hair & Body steps through every hair colour of
+  the game's in colour order with Left and Right, and puts each on a moment after you stop; the same for facial hair and
+  brow colour. The game has no free colour mix for hair, so these are all its colours.
+- **Character Looks: Keep My Hair, Keep My Facial Hair, Keep My Tattoos, Keep My Makeup** (Jamie: a look changed Jason's
+  haircut): switches on the page; on, a look leaves those as they are.
+- **My Outfits: Clothes Only** (Jamie: "save outfits as garment-only"): on, an outfit is saved without hairstyle, beard,
+  colours, makeup or tattoos, and putting it on leaves those as they are.
+- **Add to the Game's Wardrobe** (Jamie: "Export to In-Game-Wardrobe"): on a saved outfit's page, puts its clothes in the
+  character's own wardrobe in the game, so they're there at a safehouse. Pieces outside the game's clothing list can't go in.
 - update.bat, install.bat and uninstall.bat work from a PowerShell 7 window too (update.bat said a good download didn't
   match its SHA-256 there and changed nothing).
 

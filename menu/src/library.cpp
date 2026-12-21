@@ -36,6 +36,8 @@ std::wstring g_dir[KINDS];
 std::vector<Entry> g_lib[KINDS];
 std::vector<std::pair<std::wstring, unsigned long long>> g_seen[KINDS];  // the folder as last read: name, write time ^ size
 int g_page[KINDS] = {-1, -1, -1}, g_itemPage[KINDS] = {-1, -1, -1};
+// 1.3.2 (Jamie: "save outfits as garment-only and not include hairstyles, beard etc."): My Outfits' Clothes Only switch
+bool g_clothesOnly = false;
 std::string g_open[KINDS];  // the file the item page shows
 double g_scanAt = 0;
 
@@ -208,6 +210,7 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         return false;
     }
     if (k != BODIES && faces::swappedNow()) *data = faces::cleanOutfit(*data);  // 1.1.0: the clothes, not the swapped person
+    if (k == OUTFITS && g_clothesOnly) *data = wardrobe::clothesOnly(*data);  // 1.3.2
     if (k == OUTFITS) return true;
     json::Value shape;
     if (!bodyshape::serviceGet("", &shape, &why)) {
@@ -314,7 +317,9 @@ void replaceWithCurrent(int k, const std::string& file) {
     const Entry* old = byFile(k, file);
     if (!old) return;
     Entry e = *old;
+    const bool only = k == OUTFITS && wardrobe::isClothesOnly(old->data);
     if (!capture(k, &e.who, &e.data, &e.shape)) return;
+    if (only && !wardrobe::isClothesOnly(e.data)) e.data = wardrobe::clothesOnly(e.data);  // 1.3.2: it stays clothes only
     if (k == OUTFITS) faces::swapIds(&e.faceOf, &e.bodyOf);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
     util::toast("\"%s\" now holds what you have on", e.name.c_str());
@@ -397,6 +402,9 @@ void listPage(ui::Menu& m, int k) {
              : b ? "Saves what the character wears now and their whole body shape together, under the next free name (Lucia Look 2)."
                  : "Saves the character's whole body shape (Body Shape's sliders) under the next free name.",
              [k] { saveNew(k, ""); });
+    if (o)
+        m.toggle("Clothes Only", &g_clothesOnly, "On: outfits are saved with their clothes and accessories only, no hairstyle, beard, "
+                 "hair colour, makeup or tattoos, and putting one on leaves those as they are.").markNew("1.3.2");
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
              [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this outfit + body", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
@@ -456,6 +464,23 @@ void itemPage(ui::Menu& m, int k) {
              : b ? "Saves what the character wears now and their body shape under this name."
                  : "Saves the body shape now under this name.",
              [k, file] { replaceWithCurrent(k, file); });
+    if (k != BODIES)  // 1.3.2 (Jamie: "Export to In-Game-Wardrobe")
+        m.action("Add to the Game's Wardrobe", "Adds its clothes to the character's own wardrobe in the game, so they're there at a safehouse "
+                 "too. Pieces from outside the game's clothing list (NPC gear, story pieces) can't be added.", [k, file] {
+            const Entry* x = byFile(k, file);
+            if (!x) return;
+            if (!x->who.empty() && x->who != (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : ""))
+                return util::notify("\"%s\" is %s's: play as %s to add it to their wardrobe.", x->name.c_str(), whoName(x->who).c_str(), whoName(x->who).c_str());
+            const std::string list = x->data, name = x->name;
+            jobs::post("Adding to the game's wardrobe", [list, name] {
+                int no = 0;
+                const int n = wardrobe::addToGameWardrobe(list, &no);
+                if (!n && !no) return util::notify("\"%s\" has no pieces the game's wardrobe can hold.", name.c_str());
+                if (no) util::notify("\"%s\": %d pieces are in your wardrobe now; %d can't go in it (not in the game's clothing list).", name.c_str(), n, no);
+                else util::toast("\"%s\": all %d pieces are in your wardrobe now.", name.c_str(), n);
+            });
+        }).markNew("1.3.2");
+    if (k == OUTFITS && wardrobe::isClothesOnly(e->data)) m.info("Clothes Only", "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
     m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
                                                           : "Keeps it at the top of the list, in game and in the desktop app.",
              [k, file] { togglePin(k, file); });

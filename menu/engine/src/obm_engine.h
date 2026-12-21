@@ -1249,6 +1249,24 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std:
 // null: only the asking). True when it went on.
 bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& name);
 void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
+double hairChangedAt();  // 1.3.2: when a hair piece or colour last went on or came off by a pick or an outfit (util::now())
+// 1.3.2: Character Looks' switches (Jamie: "Locking the hairstyles, tattoos, makeup etc when applying a character look"):
+// what of the lead's own stays when a look goes on. Saved with the Wardrobe's settings.
+bool* lookKeepHair();
+bool* lookKeepFacialHair();
+bool* lookKeepTattoos();
+bool* lookKeepMakeup();
+// 1.3.2, worker: an outfit's pieces added to the game's own wardrobe for the lead you play (`list`: an outfit's 1:1 list),
+// so they're there at a safehouse. How many were added (or already there); *notAdded: the ones the game wouldn't take.
+int addToGameWardrobe(const std::string& list, int* notAdded);
+// 1.3.2 (Jamie: "save outfits as garment-only"): the outfit list without hair, beards, their colours, brows, makeup,
+// nails, tattoos or chest hair, marked so that putting it on leaves those as they are.
+std::string clothesOnly(const std::string& list);
+bool isClothesOnly(const std::string& list);
+// 1.3.2: every hair colour (or facial hair & brow colour) the lead you play can wear, in colour order, with names; and
+// one put on by its index there (the Hair Color Picker row).
+std::vector<std::pair<uint32_t, std::string>> hairColours(bool facial);
+void wearHairColour(uint32_t item, const std::string& name);
 // Outfit & Body Manager 1.2.0, Undo: the clothes and accessories in `was` back on me, one by one, with no build. What
 // isn't in `was` only comes off once every piece of it is back on (so a piece that won't go back never leaves them bare);
 // never the person, hair or beards. Worker. How many pieces didn't go back on.

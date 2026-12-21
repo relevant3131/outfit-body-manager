@@ -567,6 +567,17 @@ int main() {
     key(VK_ESCAPE);
     key(VK_ESCAPE);
 
+    // 1.3.2: clothes-only outfits (Jamie): hair colour (Bleach Blonde), a hairstyle's 1:1 piece, a look of Wear Their Look
+    // and a makeup piece left out; clothes, their 1:1 pieces and a Character Look kept; the mark first
+    {
+        const std::string l = "5A25A67E,F9EB6D74,live:F9EB6D74,=F9EB6D74:83BC550A:44E21C90F9EB6D74:FF0F0401:0,"
+                              "=5A25A67E:12345678:44E21C905A25A67E:FF0F0401:0,=0729C39E:378AD10C,=11112222:9F7CE58F,look:2,wear:0123456789ABCDEF:0";
+        const std::string c = wardrobe::clothesOnly(l);
+        CHECK(c == "only:clothes,5A25A67E,=5A25A67E:12345678:44E21C905A25A67E:FF0F0401:0,look:2", "clothes only: %s", c.c_str());
+        CHECK(wardrobe::isClothesOnly(c) && !wardrobe::isClothesOnly(l), "clothes only is marked");
+        CHECK(wardrobe::clothesOnly(c) == c, "clothes only twice is the same");
+    }
+
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
