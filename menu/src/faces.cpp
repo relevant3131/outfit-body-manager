@@ -32,6 +32,7 @@
 #include "omui.h"
 
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <map>
 
