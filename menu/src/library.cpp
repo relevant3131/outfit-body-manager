@@ -37,7 +37,7 @@ std::vector<Entry> g_lib[KINDS];
 std::vector<std::pair<std::wstring, unsigned long long>> g_seen[KINDS];  // the folder as last read: name, write time ^ size
 int g_page[KINDS] = {-1, -1, -1}, g_itemPage[KINDS] = {-1, -1, -1};
 // 1.3.2 (Jamie: "save outfits as garment-only and not include hairstyles, beard etc."): My Outfits' Clothes Only switch
-bool g_clothesOnly = false;
+bool g_clothesOnly = true;  // Nate: "the outfit saving should save just garment" (on unless turned off)
 std::string g_open[KINDS];  // the file the item page shows
 double g_scanAt = 0;
 

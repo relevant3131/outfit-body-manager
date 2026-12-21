@@ -25,8 +25,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   brow colour. The game has no free colour mix for hair, so these are all its colours.
 - **Character Looks: Keep My Hair, Keep My Facial Hair, Keep My Tattoos, Keep My Makeup** (Jamie: a look changed Jason's
   haircut): switches on the page; on, a look leaves those as they are.
-- **My Outfits: Clothes Only** (Jamie: "save outfits as garment-only"): on, an outfit is saved without hairstyle, beard,
-  colours, makeup or tattoos, and putting it on leaves those as they are.
+- **My Outfits save clothes only** (Jamie: "save outfits as garment-only"; Nate: "the outfit saving should save just
+  garment"): an outfit is saved without hairstyle, beard, colours, makeup or tattoos, and putting it on leaves those as
+  they are. The Clothes Only switch on My Outfits turns it off. Outfit + Body sets still keep the hair.
 - **Add to the Game's Wardrobe** (Jamie: "Export to In-Game-Wardrobe"): on a saved outfit's page, puts its clothes in the
   character's own wardrobe in the game, so they're there at a safehouse. Pieces outside the game's clothing list can't go in.
 - update.bat, install.bat and uninstall.bat work from a PowerShell 7 window too (update.bat said a good download didn't
