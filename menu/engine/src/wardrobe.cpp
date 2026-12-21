@@ -5977,6 +5977,30 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 // (never the person, hair or beards), recorded over a worn look and the look built again once (copyClothes). Worker.
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what) { return copyClothes(me, pieces, what); }
 bool isClothingCat(uint32_t cat) { return metaped::listable(cat) && !metaped::hair(cat) && !metaped::bodyPart(cat); }
+void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off) {
+    if (!alive(me)) return;
+    const std::string who = pedLabel(me);
+    int put = 0, gone = 0, failed = 0, kept = 0;
+    g_bakeHold = true;
+    for (uint32_t it : off) {
+        uint32_t cat = 0;
+        for (const metaped::Worn& x : everyPiece(me))
+            if (x.item == it) cat = x.cat;
+        if (cat && takeOffPed(me, who, it, cat, pieceName(it, cat), true)) ++gone;
+    }
+    for (uint32_t it : on) {
+        bool already = false;
+        for (const metaped::Worn& x : everyPiece(me))
+            if (x.item == it) wearlook::pieceOn(me, x), already = true, ++kept;  // on already (the game put it on): kept with the look
+        if (already) continue;
+        if (wearOnPed(me, who, it, pieceName(it, 0), true)) ++put;
+        else ++failed;
+    }
+    g_bakeHold = false;
+    if ((put || gone || kept) && alive(me) && wearlook::lookOn(me)) wearlook::bake(me);
+    util::log("wardrobe: the game's own wardrobe changed %s's clothes over their look: %d on, %d off, %d didn't go on", who.c_str(), put, gone, failed);
+    ui::refresh();
+}
 int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was) {
     const std::string who = pedLabel(me);
     int failed = 0, on = 0, off = 0;

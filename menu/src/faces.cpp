@@ -163,6 +163,11 @@ struct Lead {
     // over and every Wardrobe change waited behind it (Nate: Valentina's face, then nothing worked). Empty: not put on
     // this session yet (after a load), so every piece counts.
     std::vector<uint32_t> placed;
+    // 1.2.1: with a face or body that comes with someone's whole look on, what the game's own wardrobe (at a safehouse) says
+    // they wear, as last seen. The game kept dressing them in the look's outfit over a change made there (Twizz, as Jason
+    // with Pooch's face: "u go to ur wardrobe u cant switch outfits"), so a change there is put on the look.
+    std::vector<uint32_t> wardBase;
+    uint64_t wardLook = 0;
 };
 Lead g_lead[2];  // 0 Lucia, 1 Jason
 struct Donor {  // a person's keyed face and body pieces, and their body controls and size
@@ -1615,6 +1620,29 @@ void fromShape(const json::Value& shape) {
 // UI fiber, every frame: every 4 s, the face and body you swapped still on? The game builds Jason and Lucia again at times
 // (a cutscene, a shop, a reload); a swap by key is then put back (one through a look is kept by the look itself). At most
 // 6 times a minute, then paused until the next change.
+// 1.2.1: the game's own wardrobe changed what a lead in a look wears (see Lead::wardBase): the change put on the look.
+void followWardrobe(int w, const Ped& me, double now, const std::function<void(const char*, const std::string&, std::function<void()>)>& post) {
+    Lead& L = g_lead[w];
+    static double next[2] = {0, 0};
+    if (now < next[w & 1]) return;
+    next[w & 1] = now + 2.0;
+    bool ok = false;
+    std::vector<uint32_t> items = wardrobe::wornItems(&ok);
+    if (!ok) return;
+    std::sort(items.begin(), items.end());
+    const uint64_t look = wearlook::lookModel(me);
+    if (look != L.wardLook || L.wardBase.empty()) {  // the first look at this look: what it holds now is the start
+        L.wardBase = items, L.wardLook = look;
+        return;
+    }
+    if (items == L.wardBase) return;
+    std::vector<uint32_t> on, off;
+    std::set_difference(items.begin(), items.end(), L.wardBase.begin(), L.wardBase.end(), std::back_inserter(on));
+    std::set_difference(L.wardBase.begin(), L.wardBase.end(), items.begin(), items.end(), std::back_inserter(off));
+    L.wardBase = items;
+    util::log("swap: %s's own wardrobe changed over the look: %zu on, %zu off: put on the look", whoName(w), on.size(), off.size());
+    post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off] { wardrobe::lookFollowsWardrobe(game::me(), on, off); });
+}
 void tick(double now) {
     prefetch(now);
     // Another ped played (the game loaded, a switch to the other lead, a reload): looked at every half second for a
@@ -1693,7 +1721,9 @@ void tick(double now) {
             L.mine.clear();
             save();
             util::log("swap: %s's look came off another way: face and body are their own again", whoName(w));
+            return;
         }
+        followWardrobe(w, me, now, post);
         return;
     }
     std::vector<Worn> on;
