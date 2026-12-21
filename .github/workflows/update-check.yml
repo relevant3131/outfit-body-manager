@@ -11,3 +11,9 @@ jobs:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: ./scripts/test_update_real.ps1
+  debug:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: scripts\debug_sums.bat
