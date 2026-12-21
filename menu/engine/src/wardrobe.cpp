@@ -6159,8 +6159,9 @@ bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& na
         util::log("wardrobe: %s went on with the equip's last flag off", name.c_str());
         return true;
     }
-    util::log("wardrobe: %s still refused after the look's files were asked for again for 2 s (the look's files %s%s%s, its kit %s)", name.c_str(),
-              resident == 1 ? "in" : resident == 0 ? "not in" : "unknown", why.empty() ? "" : ": ", why.c_str(), pinned == 1 ? "asked for" : "not asked for");
+    util::log("wardrobe: %s still refused after the look's files were asked for again for 2 s (the look's files %s%s%s, its kit %s, the lead's build %s)", name.c_str(),
+              resident == 1 ? "in" : resident == 0 ? "not in" : "unknown", why.empty() ? "" : ": ", why.c_str(), pinned == 1 ? "asked for" : "not asked for",
+              vh::invoke<BOOL>(0x273014C35F437051ull, p) ? "finished" : "NOT finished");
     if (key && g_stopAtRefusal) g_unjamFailed = true;  // the rest of this batch isn't held up 2 s apiece
     return false;
 }

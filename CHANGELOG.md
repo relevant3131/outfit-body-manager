@@ -3,7 +3,7 @@
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
 ## 1.3.1 - unreleased
-- Clothes, hair and make-up from a code over a face like Mandy's: when the game refuses a piece, the face's files are asked for again and the piece tried again for 2 seconds. If the game still refuses, the rest of the code isn't tried piece by piece (before, a long code took a minute and a half). Lucia's or Jason's look is never switched to do this (a test build that did left Lucia bald with her own face).
+- Clothes, hair and make-up from a code over a face like Mandy's: when the game refuses a piece, the face's files are asked for again and the piece tried again for 2 seconds. If the game still refuses, the rest of the code isn't tried piece by piece (before, a long code took a minute and a half). Lucia's or Jason's look is never switched to do this (a test build that did left Lucia bald with her own face). The hidden copy of the person whose face it is, which brings that face's files in, now stays (invisible, under you) for as long as you wear the face: deleted at once, Mandy's face could stay half-built on Lucia, never showing, and the game then took nothing more for her.
 
 - **Clothes over some characters' faces** (Mandy on Lucia, Dwnply on Jason): the game refused every piece put on over
   those looks, even Lucia's and Jason's own clothes, while over others (Valentina, Raymond) everything went on. Clothes

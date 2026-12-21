@@ -409,7 +409,23 @@ std::string named(const std::vector<metaped::Worn>& v) {
 }
 // Worker fiber: every piece a hidden ped of `model` wears in look `look` (-1: as the game makes it): made 25 m under you,
 // invisible, frozen, without collision, deleted again. The way Saved NPCs learns a model's looks (wardrobe.cpp).
-bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, const std::function<void(const Ped&)>* also = nullptr) {
+// 1.3.1 (Nate's log, 21:43: Lucia "in Cs Mandy's look 0, 16 of 16 pieces on", and on screen still herself, her own
+// face, hair and clothes; from then on the game refused every piece for her): the look was put on her the same frame the
+// hidden ped of Mandy that brought its files in was deleted, and her build never finished. So the hidden ped of the look
+// she wears stays (the anchor: invisible, frozen, under her) for as long as she wears it, and its files with it.
+Ped g_anchor;
+uint64_t g_anchorModel = 0;
+bool g_hasAnchor = false;
+double g_anchorMoved = 0;
+void dropAnchor(const char* why) {
+    if (!g_hasAnchor) return;
+    g_hasAnchor = false;
+    Ped gone = g_anchor;
+    if (game::exists(gone)) game::deleteEntity(gone);
+    util::log("wear look: the hidden ped of 0x%016llX kept for the look deleted (%s)", (unsigned long long)g_anchorModel, why);
+    g_anchorModel = 0;
+}
+bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, const std::function<void(const Ped&)>* also = nullptr, bool keep = false) {
     out->clear();
     const Ped me = game::me();
     Vector3 pos = game::coords(me);
@@ -447,6 +463,12 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, con
     for (int i = 0; i < 40 && game::exists(h) && !vh::invoke<BOOL>(0x273014C35F437051ull, h); ++i) WAIT(50);
     if (ok && also && *also && game::exists(h)) (*also)(h);  // 1.1.0: Face & Body Swap reads its body too
     WAIT(100);
+    if (keep && ok && game::exists(h)) {
+        dropAnchor("another look's kept now");
+        g_anchor = h, g_anchorModel = model, g_hasAnchor = true, g_anchorMoved = util::now();
+        util::log("way back: the hidden ped of 0x%016llX (look %d) read and kept while the look is worn", (unsigned long long)model, look);
+        return !out->empty();
+    }
     Ped gone = h;
     game::deleteEntity(gone);
     util::log("way back: the hidden ped of 0x%016llX (look %d) read and deleted", (unsigned long long)model, look);
@@ -1113,7 +1135,7 @@ const OwnLook& ownLook(int w, const State& st) {
     if (o.tried) return o;
     o.tried = true;
     std::vector<metaped::Worn> v;
-    if (!hiddenPieces(st.model, st.look, &v)) {
+    if (!hiddenPieces(st.model, st.look, &v, nullptr, true)) {
         util::log("wear look: %s's look %d: its own pieces couldn't be read (no hidden ped)", modelLabel(st.model).c_str(), st.look);
         return o;
     }
@@ -1220,9 +1242,18 @@ bool apply(int w, const Ped& p, bool quiet) {
 #if OBM_RECORD_ON
     const OwnLook& ownRec = ownLook(w, st);  // 0.14.0: once a session per look (a hidden ped)
 #endif
+    if (!(g_hasAnchor && g_anchorModel == st.model && game::exists(g_anchor))) {  // 1.3.1: its files held by a ped of its model
+        std::vector<metaped::Worn> tmp;
+        hiddenPieces(st.model, st.look, &tmp, nullptr, true);
+    }
     const looks::Result r = looks::wearFrom(p, st.model, st.look, &why);
     g_lastApply = util::now();
     if (r == looks::Result::Done) {
+        // 1.3.1: her build finished? (IS_PED_READY_TO_RENDER, up to 3 s): logged, so a look that never shows is seen
+        const double r0 = util::now();
+        bool ready = false;
+        for (int i = 0; i < 60 && !(ready = vh::invoke<BOOL>(0x273014C35F437051ull, p) != FALSE); ++i) WAIT(50);
+        util::log("wear look: %s's build with %s's look %s after %.2f s", whoName(w), modelLabel(st.model).c_str(), ready ? "finished" : "NOT finished", util::now() - r0);
 #if OBM_RECORD_ON
         holdInRecord(w, p, st, ownRec, quiet ? 2 : 3);  // the game's next fill is the look, not the lead's own
 #endif
@@ -1743,6 +1774,16 @@ void tick(double now) {
     if (me != g_lastMe) { g_lastMe = me; g_controlSince = now; }  // a new ped (a load, a switch): give the game a moment
     const bool timed = perflog::on();
     double t0 = timed ? util::now() : 0;
+    if (g_hasAnchor) {  // 1.3.1: the look's hidden ped: gone with the look, kept under you while it's on
+        const bool wanted = w >= 0 && g_st[w].on && g_st[w].model == g_anchorModel;
+        if (!wanted && !g_applying && !jobs::busy()) dropAnchor("the look is off");
+        else if (wanted && now - g_anchorMoved > 5.0 && game::exists(g_anchor)) {
+            g_anchorMoved = now;
+            Vector3 pos = game::coords(me);
+            pos.z -= 25.f;
+            game::teleport(g_anchor, pos);
+        }
+    }
     backTick(now);  // the way back: a lead who wears no look kept in their own
     if (timed) perflog::add("wearlook: the way back", (util::now() - t0) * 1000.0);
     if (w < 0 || !g_st[w].on || !g_keep || g_paused[w] || g_applying || jobs::busy()) return;
