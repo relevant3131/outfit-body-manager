@@ -797,9 +797,12 @@ int applyStyle(int w, const std::vector<Worn>& style) {
     if (want.empty()) return 0;
     step("Putting on the hair, make-up and the rest");
     int failed = wearBatch(me, want);
-    if (failed > 0 && wearlook::lookOn(me)) {  // 1.3.1: the look's files asked for again, then once more
-        wardrobe::unjamLook(me, nullptr, "the body type's hair and make-up");
-        failed = wearBatch(me, want);
+    if (failed > 0 && wearlook::lookOn(me)) {  // 1.3.1: refused over a look put on in this session: built afresh in it, as a load does
+        std::string why;
+        if (wearlook::rebuildInLook(&why)) {
+            me = game::me();
+            failed = wearBatch(me, want);
+        } else util::log("swap: not built afresh in the look: %s", why.c_str());
     }
     WAIT(0);
     std::vector<Worn> on;

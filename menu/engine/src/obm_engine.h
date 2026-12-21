@@ -517,6 +517,7 @@ bool lookOn(const Ped& p);                                    // lead p wears a 
 // their keys; the ped is made 25 m under you, invisible, and deleted again. Worker fiber.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also = {});  // also: the hidden ped, once built
 int wearQuiet(uint64_t model, int index, std::string* why);  // worker: look `index` of model on you, no notices; 1 on, 0 not (why)
+bool rebuildInLook(std::string* why = nullptr);  // 1.3.1, worker: the lead built afresh with their look as the outfit kept for them (as a load does)
 void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // kept with the look
 uint64_t lookModel(const Ped& p);  // the model whose look lead p wears (0 none)
 void recordBack(int w);                                       // 0.14.0: lead w's own head and body written back into what the game keeps for them (worker fiber)

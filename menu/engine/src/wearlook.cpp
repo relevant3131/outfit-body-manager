@@ -2061,6 +2061,46 @@ int wearQuiet(uint64_t model, int index, std::string* why) {
     save();
     return 1;
 }
+// Outfit & Body Manager 1.3.1 (Nate's logs, 20:19 to 22:17): Lucia took clothes over Mandy's look only when she had
+// been built by the game with Mandy's look already the outfit it keeps for her (loaded from a save that held it); put on
+// in a session, over her own build, the look showed and every piece after it was refused. So, worker: the lead built
+// afresh from their story record with the look written as the outfits the game keeps for them (the build a load does),
+// its hidden ped holding its files; the look put on again if the build didn't bring it. True when they're in the look.
+bool rebuildInLook(std::string* why) {
+    load();
+    const Ped me = game::me();
+    const int w = who(me);
+    if (w < 0 || !g_st[w].on) { if (why) *why = "no look of Wear Their Look on"; return false; }
+    if (weatherfix::missionNow() == 1) { if (why) *why = "a mission runs"; return false; }
+    const State st = g_st[w];
+    const uint32_t lead = w == 1 ? kJason : kLucia;
+    const double t0 = util::now();
+    g_applying = true;
+    if (!anchored(w, st.model)) {
+        std::vector<metaped::Worn> tmp;
+        hiddenPieces(st.model, st.look, &tmp, nullptr, w);
+    }
+    std::string kw;
+    const bool kept = wardrobe::keepInSave(me, lead, &kw);
+    const bool built = kept && game::rebuildStoryCharacter(lead);
+    Ped p = game::me();
+    for (int i = 0; i < 40 && !(game::exists(p) && vh::invoke<BOOL>(0x273014C35F437051ull, p)); ++i) { WAIT(50); p = game::me(); }
+    const OwnLook& o = ownLook(w, st);
+    bool head = false;
+    int n = o.read ? ownOn(p, o, &head) : -1;
+    if (built && o.read && (!head || n < std::max(3, int(o.items.size()) - 2))) {
+        std::string wf;
+        looks::wearFrom(p, st.model, st.look, &wf);
+        for (int i = 0; i < 20; ++i) { WAIT(50); n = ownOn(p, o, &head); if (head) break; }
+        wardrobe::keepInSave(p, lead);
+    }
+    g_lastApply = util::now();
+    g_applying = false;
+    util::log("wear look: %s built afresh with %s's look as the outfit the game keeps for them (as a load does): written %s, built %s, the look's head %s, %d of its pieces on (%.2f s)",
+              whoName(w), modelLabel(st.model).c_str(), kept ? "ok" : kw.c_str(), built ? "ok" : "FAILED", head ? "on" : "NOT on", n, util::now() - t0);
+    if (!built && why) *why = kept ? "the game didn't build them afresh" : kw;
+    return built && head;
+}
 void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off) {
     load();
     const int w = who(p);

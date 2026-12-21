@@ -3360,6 +3360,11 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
             return int(theirs.size()) - on;
         }
     }
+    if (g_stoppedAtRefusal || (failed > 0 && on == 0)) {  // 1.3.1 (Nate: left naked): nothing of theirs went on, so nothing of yours comes off
+        g_bakeHold = false;
+        util::log("wardrobe: %s %s %s: %d on, %d the game wouldn't put on: what's on now stays on", what.c_str(), inLook ? "over the look of" : "on", who.c_str(), on, failed);
+        return failed;
+    }
     for (const metaped::Worn& x : everyPiece(me)) {  // what they don't have, off
         if (!alive(me)) break;
         if (metaped::bodyPart(x.cat) || !(metaped::listable(x.cat) || catalog(x.item)) || metaped::hair(x.cat) || wearsPiece(theirs, x.item)) continue;
@@ -6192,20 +6197,33 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
     std::vector<metaped::Worn> pieces = pieces0;
     std::stable_partition(pieces.begin(), pieces.end(), [](const metaped::Worn& x) { return metaped::name(x.cat) != "haircolor"; });
     g_unjamFailed = false;
+    Ped who0 = me;
+    const bool inLook = alive(me) && wearlook::lookOn(me);
+    g_stopAtRefusal = inLook;
     int left = copyClothes(me, pieces, what);
-    if (left > 0 && alive(me)) {
+    g_stopAtRefusal = false;
+    if (inLook && g_stoppedAtRefusal) {  // 1.3.1: built afresh in the look (as a load does), then the whole list again
+        std::string why;
+        if (wearlook::rebuildInLook(&why)) {
+            who0 = game::me();
+            g_unjamFailed = true;  // no 2 s waits on this pass
+            left = copyClothes(who0, pieces, what);
+        } else util::log("wardrobe: %s: not built afresh in the look: %s", what.c_str(), why.c_str());
+    }
+    const Ped& me2 = who0;
+    if (left > 0 && alive(me2)) {
         std::vector<metaped::Worn> again;
-        const std::vector<metaped::Worn> now = everyPiece(me);
+        const std::vector<metaped::Worn> now = everyPiece(me2);
         for (const metaped::Worn& x : pieces)
             if (!wearsPiece(now, x.item) && !(x.keyAt >= 0 && wearsPiece(now, uint32_t(x.key.lo))) && metaped::name(x.cat) != "haircolor") again.push_back(x);
         if (!again.empty()) {
             WAIT(1000);
             int on = 0;
-            const std::string who = pedLabel(me);
+            const std::string who = pedLabel(me2);
             for (const metaped::Worn& x : again) {
-                if (!alive(me)) break;
+                if (!alive(me2)) break;
                 const uint32_t pack = catalog(x.item) || x.keyAt < 0 ? 0 : uint32_t(x.key.lo >> 32);
-                if (wearOnPed(me, who, x.item, pieceName(x.item, x.cat), true, pack)) ++on;
+                if (wearOnPed(me2, who, x.item, pieceName(x.item, x.cat), true, pack)) ++on;
             }
             util::log("wardrobe: %s: %zu pieces that didn't go on tried once more: %d on", what.c_str(), again.size(), on);
             left = std::max(0, left - on);
@@ -6213,16 +6231,16 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
     }
     g_unjamFailed = false;
     for (const metaped::Worn& x : pieces) {  // hair colour, last
-        if (metaped::name(x.cat) != "haircolor" || !alive(me)) continue;
+        if (metaped::name(x.cat) != "haircolor" || !alive(me2)) continue;
         metaped::PieceKey k = x.key;
-        if (x.keyAt < 0 || !k.lo) { if (!metaped::pieceKey(me, x.item, &k, nullptr)) continue; }
-        metaped::removeItem(me, x.item, nullptr);
+        if (x.keyAt < 0 || !k.lo) { if (!metaped::pieceKey(me2, x.item, &k, nullptr)) continue; }
+        metaped::removeItem(me2, x.item, nullptr);
         for (int i = 0; i < 3; ++i) WAIT(0);
         metaped::requestPiece(k, nullptr);
         bool on = false;
-        for (int i = 0; i < 20 && !(on = metaped::wearPiece(me, k)); ++i) WAIT(100);
+        for (int i = 0; i < 20 && !(on = metaped::wearPiece(me2, k)); ++i) WAIT(100);
         util::log("wardrobe: %s: hair colour %08X put on again after the hair: %s", what.c_str(), x.item, on ? "on" : "refused");
-        if (on && wearlook::lookOn(me)) wearlook::pieceOn(me, x);
+        if (on && wearlook::lookOn(me2)) wearlook::pieceOn(me2, x);
     }
     return left;
 }
