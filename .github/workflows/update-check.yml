@@ -1,0 +1,13 @@
+name: Update check
+on:
+  push:
+    branches: ['update-check']
+  workflow_dispatch:
+jobs:
+  update:
+    name: update.bat from released versions to the newest (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./scripts/test_update_real.ps1
