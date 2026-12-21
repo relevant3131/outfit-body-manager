@@ -940,12 +940,6 @@ bool bakeInner(int w, const Ped& p, std::string* why) {
 bool coversAny(const Custom& c) {
     return std::any_of(c.add.begin(), c.add.end(), [](const metaped::Worn& x) { return x.cat && metaped::covers(x.cat); });
 }
-// A change the build couldn't hold: the look goes back as the game makes it, with what doesn't cover the body kept.
-void dropClothes(int w) {
-    Custom& c = g_custom[w];
-    c.add.erase(std::remove_if(c.add.begin(), c.add.end(), [](const metaped::Worn& x) { return x.cat && metaped::covers(x.cat); }), c.add.end());
-    c.off.clear();
-}
 // Worker fiber: put character w's look on p. quiet: the watcher's put-backs (logged, not announced).
 // 0.13.1 (#238 by xFireFox27): a mask, glasses or hat picked on the game's weapon wheel, or clothes from the game's own
 // wardrobe, while a look is on. The game dresses the lead in their own outfit for it, with the piece picked, and the look
@@ -1284,12 +1278,12 @@ bool apply(int w, const Ped& p, bool quiet) {
         if (coversAny(g_custom[w]) || !g_custom[w].off.empty()) {
             std::string bw;
             if (!bakeInner(w, p, &bw)) {
-                util::log("wear look: %s: the look wouldn't build with your clothes (%s): the look as the game makes it, clothes dropped", whoName(w), bw.c_str());
-                dropClothes(w);
+                // Outfit & Body Manager 1.3.1 (Nate: "i said no restrictions why did it revert my entire outfit ... it
+                // literally worked"): the clothes are never dropped. The look goes on again with them, piece by piece.
+                util::log("wear look: %s: the look wouldn't build with your clothes as a whole (%s): they stay on, piece by piece", whoName(w), bw.c_str());
                 looks::wearFrom(p, st.model, st.look, &why);
-                wardrobe::dressOverLook(p, g_custom[w].add, {});
+                wardrobe::dressOverLook(p, g_custom[w].add, g_custom[w].off);
                 save();
-                util::notify("%s", i18n::tr("Wear Their Look: these clothes can't be built into this look. The look is back as it was (accessories and hair are kept)").c_str());
             }
         }
         g_back[w].guard = true;  // the look's own pieces are read when it's taken off (know)
@@ -1897,14 +1891,14 @@ bool bake(const Ped& p) {
     std::string why;
     const bool ok = bakeInner(w, p, &why);
     if (!ok) {
-        util::log("wear look: %s: the look wouldn't build with that change (%s): the look as the game makes it, clothes dropped", whoName(w), why.c_str());
-        dropClothes(w);
+        // Outfit & Body Manager 1.3.1 (Nate, a Camila Fuentes outfit over Valentina's face: "it literally worked"): the
+        // clothes are never dropped and nothing is said. The look goes on again with every change, piece by piece.
+        util::log("wear look: %s: the look wouldn't build with that change as a whole (%s): the clothes stay on, piece by piece", whoName(w), why.c_str());
         const State st = g_st[w];
         std::string wf;
         looks::wearFrom(p, st.model, st.look, &wf);
-        wardrobe::dressOverLook(p, g_custom[w].add, {});
+        wardrobe::dressOverLook(p, g_custom[w].add, g_custom[w].off);
         save();
-        util::notify("%s", i18n::tr("Wear Their Look: these clothes can't be built into this look. The look is back as it was (accessories and hair are kept)").c_str());
     }
     g_lastApply = util::now();
     g_applying = false;

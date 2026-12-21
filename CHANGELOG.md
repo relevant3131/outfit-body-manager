@@ -2,6 +2,12 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.1 - unreleased
+
+- **Clothes over a face that brings a whole look are never taken off again**: with Valentina's face, an outfit that went
+  on was taken back off a moment later with "these clothes can't be built into this look". The clothes stay, and the
+  notice is gone.
+
 ## 1.3.0 - 2026-12-21
 
 - **Ready-Made Outfits** in the Wardrobe, after Copy Someone's Outfit: every outfit of everyone in the game (uniforms,
