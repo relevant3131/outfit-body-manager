@@ -64,15 +64,16 @@ namespace {
 // ============================================================================================
 //  What the sliders are
 // ============================================================================================
-enum Group { G_CHEST, G_BELLY, G_HIPS, G_LEGS, G_ARMS, G_BACK, G_COUNT };
-const char* const kGroupName[G_COUNT] = {"Chest", "Belly & Waist", "Hips & Butt", "Legs", "Arms & Shoulders", "Back & Neck"};
+enum Group { G_CHEST, G_BELLY, G_HIPS, G_LEGS, G_ARMS, G_BACK, G_ANATOMY, G_COUNT };
+const char* const kGroupName[G_COUNT] = {"Chest", "Belly & Waist", "Hips & Butt", "Legs", "Arms & Shoulders", "Back & Neck", "Anatomy"};
 const char* const kGroupDesc[G_COUNT] = {
     "Chest fat and muscle, breast size, height, spacing and roundness, cleavage, chest height.",
     "Belly fat, muscle and roundness, love handles.",
     "Hip fat, muscle, width and height; butt fat, muscle and size.",
     "Thigh and calf fat and muscle.",
     "Shoulder, upper arm and forearm fat and muscle, biceps, triceps.",
-    "Back fat and muscle, neck fat and muscle."};
+    "Back fat and muscle, neck fat and muscle.",
+    "Jason's anatomy: size and seven shape controls. Shows only on a body that has them."};
 
 // kind 0: a shape control; 1: fat (Body Fat moves it with the rest); 2: muscle (Body Muscle moves it with the rest).
 // more / less: the game's control ids for values above and below the character's own (less 0: one input only).
@@ -114,7 +115,24 @@ const Control kControls[] = {
     {"back_muscle", "Back Muscle", G_BACK, 0x083E8443u, 0, 2},
     {"neck_fat", "Neck Fat", G_BACK, 0x334633C1u, 0xEFC4DBFFu, 1},
     {"neck_muscle", "Neck Muscle", G_BACK, 0x97D111CFu, 0, 2},
+    // 1.3.2 (Nate: "if a dude wants to change his characters penis size we will do the research to make that happen"):
+    // the eight body controls of the male anatomy piece Jason wears, each a more and a less input; the first is the size.
+    // The ids are from Z-ROX's rig research as the Modmee Character Editor uses them (credit KLVS and Z-ROX, GPL-3.0).
+    {"anatomy_size", "Size", G_ANATOMY, 0x3CE12C84u, 0x2C8C653Fu, 0},
+    {"anatomy_shape2", "Shape 2", G_ANATOMY, 0x6114497Cu, 0x2D61D570u, 0},
+    {"anatomy_shape3", "Shape 3", G_ANATOMY, 0x8CE8BD3Fu, 0x127E6F81u, 0},
+    {"anatomy_shape4", "Shape 4", G_ANATOMY, 0xB5A7726Au, 0x066A10A8u, 0},
+    {"anatomy_shape5", "Shape 5", G_ANATOMY, 0x49C09002u, 0xD6DF4831u, 0},
+    {"anatomy_shape6", "Shape 6", G_ANATOMY, 0xBF5C9A93u, 0xF384A7C2u, 0},
+    {"anatomy_shape7", "Shape 7", G_ANATOMY, 0x839AE970u, 0xC8FCC966u, 0},
+    {"anatomy_shape8", "Shape 8", G_ANATOMY, 0x73510232u, 0xA47AC4DAu, 0},
 };
+// The anatomy controls may not be filed as body controls in the store: they're read and written by id all the same.
+bool anatomyControl(uint32_t id) {
+    for (const Control& c : kControls)
+        if (c.group == G_ANATOMY && (c.more == id || c.less == id)) return true;
+    return false;
+}
 constexpr int NC = int(sizeof kControls / sizeof kControls[0]);
 constexpr float kCtlMin = -0.5f, kCtlMax = 1.5f;    // a control's value is kept inside this
 constexpr float kMaxSize = 1.25f;                   // the largest body size (the floor is the character's own)
@@ -489,7 +507,7 @@ void dofsOf(uintptr_t s, std::vector<Dof>& out) {
         uint32_t id = 0, ty = 0;
         uint16_t slot = 0;
         if (!rd(list + k * 12, id) || !rd(list + k * 12 + 4, ty) || !rd(list + k * 12 + 0xA, slot)) break;
-        if (ty != kBodyDof) continue;
+        if (ty != kBodyDof && !anatomyControl(id)) continue;
         Dof d{id, 0.f, false};
         if (frame) d.has = rd(frame + size_t(slot) * 4, d.value) && std::isfinite(d.value);
         out.push_back(d);
@@ -1914,6 +1932,7 @@ void randomBody(Shape& s) {
     const float fat = rnd(-45.f, 70.f), mus = rnd(-10.f, 60.f);
     for (int i = 0; i < NC; ++i) {
         const Control& c = kControls[i];
+        if (c.group == G_ANATOMY) continue;  // never at random
         if (c.kind == 1) s.body[i] = snap(fat + rnd(-15.f, 15.f), 5.f);
         else if (c.kind == 2) s.body[i] = snap(mus + rnd(-12.f, 12.f), 5.f);
         else s.body[i] = snap(c.less ? rnd(-40.f, 45.f) : rnd(-15.f, 50.f), 5.f);
@@ -1936,7 +1955,9 @@ void groupPage(ui::Menu& m, int g) {
                          : c.kind == 2 ? "Muscle here: right is more. Body Muscle moves it with the rest."
                          : pair ? "Right is more, left is less than the character's own."
                                 : "Right is more than the character's own.";
-        m.real(c.label, &s.body[i], pair ? -100.f : -50.f, 150.f, 5.f, "%+.0f%%", desc, [] { g_bodyDirty = true; touch(); }).exp();
+        if (c.group == G_ANATOMY) desc = std::string(c.key) == "anatomy_size" ? "Right is bigger, left smaller than his own." : "Right and left move this shape either way from his own.";
+        const float lo = std::string(c.key) == "anatomy_size" ? -25.f : pair ? -100.f : -50.f;
+        m.real(c.label, &s.body[i], lo, 150.f, 5.f, "%+.0f%%", desc, [] { g_bodyDirty = true; touch(); }).exp();
     }
     m.action("Reset This Page", "Every slider on this page back to the character's own.", [g] {
         Shape& s = cur();
@@ -2034,7 +2055,11 @@ int buildMenu() {
                [] { g_bodyDirty = true; touch(); }).exp();
         m.toggle("Stand Straight When Taller", &s.stand, "A taller body stands on bent knees in this game. This "
                  "raises the hips and straightens the legs so the feet stay on the ground.", [] { g_bodyDirty = true; touch(); }).exp();
-        for (int g = 0; g < G_COUNT; ++g) m.link(kGroupName[g], g_groupMenu[g], kGroupDesc[g]);
+        const std::set<uint32_t> have = presentControls();
+        for (int g = 0; g < G_COUNT; ++g) {
+            if (g == G_ANATOMY && !have.empty() && !have.count(0x3CE12C84u)) continue;  // only on a body that has them
+            m.link(kGroupName[g], g_groupMenu[g], kGroupDesc[g]);
+        }
         m.link("Face Shape", g_faceMenu, "Head, jaw, chin, cheeks, eyes, ears, teeth and neck.");
         m.link("Clothes Fit", g_fitMenu, "Clothes further from the body or closer, in centimetres; shoulder width and arm length.");
         m.link("Bounce", g_bounceMenu, "Breast and butt bounce, softness and settling.");

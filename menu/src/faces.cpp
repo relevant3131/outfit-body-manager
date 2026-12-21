@@ -550,13 +550,29 @@ int fixHair(const Ped& me, const std::vector<Worn>& want, const char* when) {
 // off the character, who can be wearing someone else's face or look: players got Mandy or Valentina back from Default
 // Lucia). Kept as their own. HAIR: their own hair and its colour, by key. false: the game didn't make the ped.
 bool gameOwn(int w, const Ped& me, std::vector<Worn>* hair) {
-    std::vector<Worn> v;
-    if (!game::exists(me) || !wearlook::piecesOfModel(game::modelOf(me), -1, &v)) return false;
-    const std::vector<Worn> f = keyedOf(FACE, v), b = keyedOf(BODY, v);
-    if (directPart(FACE, ownDonor(f)).empty() || directPart(BODY, ownDonor(b)).empty()) {
-        util::log("swap: %s's own face and body couldn't be read off a fresh ped (%zu pieces)", whoName(w), v.size());
-        return false;
+    std::vector<Worn> v, f, b;
+    if (!game::exists(me)) return false;
+    // 1.3.2 (Nate's log, 02:18: Valentina's face put on by her look, and Lucia's own body never went back over it, so the
+    // Baddie Zipped Hoodie showed Valentina's body piece, which has no belly under clothes): a fresh ped as the game makes
+    // it holds no keys for its pieces (30 pieces, none keyed). The model's look 0 does (the way back reads it that way),
+    // and a piece still without one gets the key the game builds for this body.
+    bool read = false;
+    for (int look : {-1, 0}) {
+        v.clear();
+        if (!wearlook::piecesOfModel(game::modelOf(me), look, &v)) continue;
+        read = true;
+        for (Worn& x : v)
+            if (!keyed(x) && (isFace(x.cat) || isBody(x.cat) || hairish(x.cat))) {
+                metaped::PieceKey k;
+                if (metaped::pieceKey(me, x.item, &k, nullptr)) x.key = k, x.keyAt = 0;
+            }
+        f = keyedOf(FACE, v), b = keyedOf(BODY, v);
+        if (!directPart(FACE, ownDonor(f)).empty() && !directPart(BODY, ownDonor(b)).empty()) break;
+        util::log("swap: %s's own face and body couldn't be read off a fresh ped in look %d (%zu pieces)", whoName(w), look, v.size());
+        f.clear(), b.clear();
     }
+    if (!read) return false;
+    if (f.empty() || b.empty()) return false;
     Lead& L = g_lead[w];
     // A player an older version gave someone else's head or body as "their own" (Default Lucia came back as Mandy or
     // Valentina) is told once that it was a bug and it's fixed (1.1.x only).

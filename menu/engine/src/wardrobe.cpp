@@ -855,6 +855,21 @@ bool ensureOwned(uint32_t id) {
         if (owned(id)) return true;
     }
     util::log("wardrobe: give %08X -> %d %s", id, ok ? 1 : 0, why.c_str());
+    // 1.3.2: the give answers "status 5" and drops a piece the game sells in no shop (Nate's Add to Wardrobe: 3 of 5
+    // kept) and every makeup piece; booked as a shop books a purchase (purchase.cpp), the game keeps it. After the give,
+    // not before: a shop piece booked this way first was refused by the give after it (Kerosene's notes, 20 Dec).
+    int kept = 0, refused = 0;
+    const int r = wallet::addItems(storyPed(), &id, 1, &kept, &refused);
+    if (r == 0 && kept > 0)
+        for (int i = 0; i < 20; ++i) {
+            WAIT(i ? 50 : 0);
+            reload();
+            if (owned(id)) {
+                util::log("wardrobe: %08X booked as a purchase", id);
+                return true;
+            }
+        }
+    util::log("wardrobe: %08X: purchase answered %d (%d booked, %d no slot): not in the wardrobe", id, r, kept, refused);
     return false;
 }
 bool waitWorn(uint32_t id, bool on) {
@@ -1127,6 +1142,10 @@ void setPieceByWardrobe(uint32_t id, std::string name, bool on) {
         // Not over something a build can't make again: a Character Look (a mission or cutscene outfit), or any piece
         // of clothing that isn't in the catalog (it would be lost): there the piece goes on over it, as before.
         bool rebuildable = alive(sp) && metaped::canDress(nullptr) && !g_keep && !lookShowing(sp, lastLook(sp));
+        // 1.3.2: makeup and nails have no key the engine can build with on Lucia's or Jason's body (Nate's log: every one
+        // "no such piece for this body"), so they go into the wardrobe as a purchase and on through the game's own
+        // dressing from the wardrobe (finishLook), the way the safehouse wardrobe puts them on.
+        if (nc && (std::string(kCats[nc->cat].name) == "Makeup" || std::string(kCats[nc->cat].name) == "Nails")) rebuildable = false;
         const std::vector<uint32_t> itsParts = partsOf(id);
         if (rebuildable)
             for (const Piece& q : piecesOn(sp))
@@ -1680,10 +1699,6 @@ void addCategories(ui::Menu& m, int group) {
     }
     for (int c = 0; c < kCatCount; ++c) {
         if (kCats[c].group != group) continue;
-        // 1.3.2 (Nate: "the makeup doesnt work and never has worked. if it wont work at all just remove it"): the game has
-        // no piece of its makeup list for Lucia's or Jason's body (every one: "no such piece for this body", in all of its
-        // packs, and it won't put one in the wardrobe), so the list is gone. Makeup From Someone stays.
-        if (std::string(kCats[c].name) == "Makeup") continue;
         const int n = count[size_t(c)], own = have[size_t(c)];
         if (!n || (g_ownedOnly && !own)) continue;
         // Merge categories with the same name (two "Other" types).
@@ -1743,7 +1758,7 @@ int makeupPageOf() {
     id = ui::create("Makeup", "face_makeup");
     ui::get(id).rebuild = [](ui::Menu& m) {
         reload();
-        static const char* const kFace[] = {"Eyebrows", "Facial Hair", "Facial Hair & Brow Color"};  // 1.3.2: no Makeup list (see addCategories)
+        static const char* const kFace[] = {"Makeup", "Eyebrows", "Facial Hair", "Facial Hair & Brow Color"};
         for (const char* name : kFace) {
             if (g_male != 1 && std::string(name) == "Facial Hair") continue;
             for (int c = 0; c < kCatCount; ++c) {
@@ -6507,6 +6522,11 @@ int addToGameWardrobe(const std::string& list, int* notAdded) {
     for (uint32_t id : items) {
         const CatItem* c = catalog(id);
         if (c && !fits(*c) && !g_allGenders) { ++refused; continue; }  // the other gender's: the game's wardrobe won't list it
+        // hairstyles and hair colours have no place in the game's wardrobe (Kerosene's research: no slot offered): not tried
+        if (c) {
+            const std::string cn = kCats[c->cat].name;
+            if (cn == "Hairstyles" || cn == "Hair Color" || cn == "Facial Hair" || cn == "Facial Hair & Brow Color") continue;
+        }
         if (ensureOwned(id)) ++added;
         else ++refused;
     }

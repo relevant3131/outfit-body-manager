@@ -119,6 +119,7 @@ int buildSettings() {
                [] { return util::fmt("%06X", getHookVersion()); });
         m.info("Discord", "Shared outfits, body types and creations: discord.gg/kd5SGZCt8M");
         m.info("Credits", "Wardrobe, Body Shape and Restore Character engine by ACDevkit and contributors (MIT License). "
+               "Body Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. "
                "ViceHook by Ethan Aldrich (MIT). Licences in the tool's licenses folder.");
         m.info("Files", "Outfits, body types and settings: mods\\OutfitBodyManager. The log: ViceHook.log in the mods folder.");
     };
@@ -130,6 +131,10 @@ int buildSettings() {
             .val([] { return omui::openKeysText(); });
         m.link("Appearance", look, "Accent colour, side, size, blur and warnings.");
         m.link("About", about, "Version, credits and where your files are.");
+        m.toggle("Record the Game's Natives (Research)", research::on(), "For a bug report or research only. On: what the game's "
+                 "own scripts do is recorded (a wardrobe save, a barber's chair, a makeup pick). Do the thing, then switch this "
+                 "off: the record goes into ViceHook.log. Press Insert (or restart the game) afterwards: the recorder stays "
+                 "hooked in until then and can cost a little speed.");
     };
     return page;
 }
@@ -332,6 +337,7 @@ void uiMain() {
         failsafe::tick(now);       // each lead's restore point, once a session
         game::transformTick(now);
         bodyshape::tick(now);      // holds the body shape you set (nothing when nothing is set)
+        research::tick(now);       // Settings > Record the Game's Natives (1.3.2)
         wine::frame(now, omui::drewThisFrame());  // under Gamescope: the overlay's last picture cleared
         WAIT(0);
     }

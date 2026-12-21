@@ -767,6 +767,13 @@ extern std::function<bool(uint32_t item, int count, std::string* why)> simGive; 
 const int& testAmount();                            // the simulator: the Amount row's value
 }
 // A story character's inventory, walked (inventory.cpp, 0.13.0): the weapons page and the Item Spawner.
+// Research (nativewatch.cpp, 1.3.2): Settings > Research > Record the Game's Natives: the natives game scripts call while it's
+// on, the rare ones written to ViceHook.log when it's switched off (how the game saves an outfit into a wardrobe slot).
+namespace research {
+bool* on();
+bool recording();
+void tick(double now);  // UI fiber, every frame
+}  // namespace research
 namespace inv {
 struct PartRec {
     alignas(16) uint8_t b[128] = {};

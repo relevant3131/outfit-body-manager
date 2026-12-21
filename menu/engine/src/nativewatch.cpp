@@ -1,0 +1,131 @@
+// Engine - Record the Game's Natives (Research), 1.3.2. Settings > Research: while it's on, every call a game script makes
+// to a native the ViceHook SDK names is counted (ViceHook's nativeWatch), with the arguments and results of its first
+// calls. When it's switched off, ViceHook.log gets the natives that were called only a few times in that window (a
+// wardrobe save, a barber's chair, a makeup pick: the steps a script takes once), oldest first, each with its calls.
+// Natives called every frame are left out by count. This is how the game's own way of saving an outfit into a wardrobe
+// slot is found, without guessing (Nate offered to do any function in game for a log).
+//
+// Safety: the watcher only counts and copies cells into fixed memory (no natives, no locks, no allocation). ViceHook
+// can't take a watcher away, so they stay registered (and do nothing while recording is off) until the plugins are
+// reloaded (Insert) or the game restarts; the menu says so.
+#include "obm_engine.h"
+
+#include <atomic>
+#include <cstring>
+
+namespace research {
+namespace {
+struct Named { uint64_t id; const char* name; };
+const Named kNatives[] = {
+#include "native_ids.inc"
+};
+constexpr int kN = int(sizeof kNatives / sizeof kNatives[0]);
+constexpr int kKeep = 6;       // calls kept per native (arguments and results)
+constexpr int kCells = 8;      // argument cells kept per call
+constexpr uint32_t kRare = 40; // a native called this often or less in the window is logged
+struct Call { double at; int argc; uint64_t args[kCells]; uint64_t ret; bool hasRet; };
+struct Slot { std::atomic<uint32_t> count{0}; Call calls[kKeep]; };
+Slot* g_slots = nullptr;
+std::atomic<bool> g_recording{false};
+std::atomic<double> g_t0{0};
+bool g_on = false, g_was = false;
+int g_registered = 0, g_next = 0, g_refused = 0;
+double g_startedAt = 0;
+
+int indexOf(uint64_t id) {
+    int lo = 0, hi = kN - 1;
+    while (lo <= hi) {
+        const int mid = (lo + hi) / 2;
+        if (kNatives[mid].id == id) return mid;
+        if (kNatives[mid].id < id) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return -1;
+}
+double clockNow() { return double(GetTickCount64()) / 1000.0; }
+void watcher(uint64_t id, const uint64_t* args, int argc, const uint64_t* ret) {
+    if (!g_recording.load(std::memory_order_relaxed) || !g_slots) return;
+    const int i = indexOf(id);
+    if (i < 0) return;
+    Slot& s = g_slots[i];
+    const uint32_t n = s.count.fetch_add(1, std::memory_order_relaxed);
+    if (n >= uint32_t(kKeep)) return;
+    Call& c = s.calls[n];
+    c.at = clockNow() - g_t0.load(std::memory_order_relaxed);
+    c.argc = argc;
+    for (int k = 0; k < kCells; ++k) c.args[k] = k < argc && args ? args[k] : 0;
+    c.hasRet = ret != nullptr;
+    c.ret = ret ? ret[0] : 0;
+}
+using WatchFn = BOOL (*)(uint64_t, NativeWatcher);
+WatchFn watchFn() {
+    static WatchFn f = reinterpret_cast<WatchFn>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "nativeWatch")));
+    return f;
+}
+void report() {
+    const double len = clockNow() - g_t0.load();
+    struct Row { int i; uint32_t n; double first; };
+    std::vector<Row> rows;
+    for (int i = 0; i < kN; ++i) {
+        const uint32_t n = g_slots[i].count.load();
+        if (n == 0 || n > kRare) continue;
+        rows.push_back({i, n, g_slots[i].calls[0].at});
+    }
+    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.first < b.first; });
+    util::log("research: recorded %.1f s, %d natives watched (%d refused by ViceHook); %zu called %u times or fewer, oldest first:",
+              len, g_registered, g_refused, rows.size(), kRare);
+    for (const Row& r : rows) {
+        util::log("research: %7.2fs %s 0x%016llX x%u", r.first, kNatives[r.i].name, (unsigned long long)kNatives[r.i].id, r.n);
+        const int shown = int(std::min<uint32_t>(r.n, kKeep));
+        for (int k = 0; k < shown; ++k) {
+            const Call& c = g_slots[r.i].calls[k];
+            std::string a;
+            for (int j = 0; j < std::min(c.argc, kCells); ++j) a += util::fmt("%s%llX", j ? " " : "", (unsigned long long)c.args[j]);
+            if (c.argc > kCells) a += " ...";
+            util::log("research:     at %.2fs (%s)%s", c.at, a.c_str(), c.hasRet ? util::fmt(" -> %llX", (unsigned long long)c.ret).c_str() : "");
+        }
+    }
+    util::log("research: end of the recording");
+}
+}  // namespace
+
+bool* on() { return &g_on; }
+bool recording() { return g_recording.load(); }
+
+// UI fiber, every frame: registers the watchers a few hundred a frame, starts and ends the recording with the switch.
+void tick(double now) {
+    if (g_on && !g_was) {
+        g_was = true;
+        if (!watchFn()) {
+            g_on = g_was = false;
+            util::notify(i18n::tr("Recording needs a newer ViceHook (0.10.0 or later)").c_str());
+            return;
+        }
+        if (!g_slots) g_slots = new Slot[kN];
+        for (int i = 0; i < kN; ++i) g_slots[i].count.store(0);
+        g_t0 = clockNow();
+        g_startedAt = now;
+        g_recording = true;
+        util::log("research: recording the game's natives (%d known)", kN);
+        util::notify(i18n::tr("Recording. Do the thing in the game, then switch this off").c_str());
+    } else if (!g_on && g_was) {
+        g_was = false;
+        g_recording = false;
+        report();
+        util::notify(i18n::tr("Recording saved in ViceHook.log. Press Insert (or restart the game) before playing on").c_str());
+    }
+    if (g_was && g_next < kN) {  // registered once per session, spread over frames
+        WatchFn f = watchFn();
+        for (int k = 0; k < 400 && g_next < kN; ++k, ++g_next) {
+            if (f(kNatives[g_next].id, watcher)) ++g_registered;
+            else ++g_refused;
+        }
+        if (g_next >= kN) util::log("research: watching %d natives (%d refused)", g_registered, g_refused);
+    }
+    if (g_was && now - g_startedAt > 600) {  // ten minutes at most
+        g_on = false;
+        util::log("research: stopped after ten minutes");
+    }
+}
+
+}  // namespace research

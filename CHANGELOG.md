@@ -29,16 +29,26 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   garment"): an outfit is saved without hairstyle, beard, colours, makeup or tattoos, and putting it on leaves those as
   they are. The Clothes Only switch on My Outfits turns it off. Outfit + Body sets still keep the hair.
 - **Add Its Pieces to the Game's Wardrobe** (Jamie: "Export to In-Game-Wardrobe"): on a saved outfit's page, puts its
-  clothes in the character's own wardrobe in the game, one by one, so they can be picked at a safehouse. It doesn't make a
-  saved outfit there. Pieces the game won't take are left out.
+  clothes in the character's own wardrobe in the game, so they can be picked at a safehouse. Pieces the game's give
+  drops (Nate: 3 of 5 went in) are booked the way a shop books a purchase, so the game keeps them. Hairstyles and hair
+  colours stay out: the game's wardrobe has no place for them. Saving it as one of the wardrobe's own outfits comes next.
 - **Hair colour after a load and after every change**: the colour a look's changes put back went on before the hair, and
   the hair took it away (Nate's log after a load). Colours go on last now, and after any build of the character (a
   Wardrobe pick, a look built again) the colour is put on again so the hair is drawn with it. Without a swap, a colour
   picked in the Wardrobe went into a build and came out "didn't go on" every time: it goes straight on the character now.
   (A colour still only shows on the Wardrobe's own hairstyles, not on Lucia's or Jason's story hair.)
-- **The Makeup list is gone** (Nate: "if it wont work at all just remove it"): the game has none of its listed makeup for
-  Lucia's or Jason's body. Makeup From Someone stays: a story character's makeup (Vicki's) was taken for none; it's
-  counted now, and when the game has no version of it for your body you're told it comes with their face (Face Swap).
+- **Makeup works** (Nate: "the makeup doesnt work and never has worked"): the game had none of its makeup for Lucia's or
+  Jason's body by key, and refused to give it. A makeup or nail pick is now booked into the wardrobe as a purchase and
+  put on by the game's own dressing from the wardrobe, the way a safehouse wardrobe does it. The Makeup list is back in
+  Hair & Body and Face & Body. Makeup From Someone counts a story character's makeup (Vicki's).
+- **A face swap no longer brings the person's body** (Nate: the Baddie Zipped Hoodie showed no belly over Valentina's
+  face): a story character's face goes on with their whole look, and your own body is put back over it. Your own body
+  couldn't be read off the game (no keys), so the look's body stayed, and clothes over it showed through. It's read from
+  your model's own look now. This also makes Apply Their Skin Tone (off) put your own skin tone back.
+- **Body Shape > Anatomy** (Nate): Jason's anatomy size and seven shape sliders, on a body that has them. Never set by
+  Random Body.
+- **Settings > Record the Game's Natives (Research)**: for finding how the game does something (saving an outfit into a
+  wardrobe slot): what its own scripts call while it's on goes into ViceHook.log.
 - update.bat, install.bat and uninstall.bat work from a PowerShell 7 window too (update.bat said a good download didn't
   match its SHA-256 there and changed nothing).
 
