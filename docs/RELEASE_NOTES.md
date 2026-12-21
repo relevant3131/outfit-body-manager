@@ -3,6 +3,19 @@ your runner loads mods from: everything goes in there. If you don't have [ViceHo
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.3.0:
+
+- **Ready-Made Outfits** in the Wardrobe: every outfit of everyone in the game (uniforms, costumes, workwear, the
+  story characters' clothes). Pick a person and one of their outfits: only the clothes go on, your face, body and hair
+  stay. Switches on top choose whether their hairstyle and hair colour, jewellery, hats and glasses, shoes, and bags
+  come with it.
+- **Makeup** on Face & Body: makeup, brows, facial hair and their colours in one place.
+- **More groups in Extra Pieces**: Crop Tops, Towels, Belts & Holsters, and Badges & Patches.
+- **Jason's safehouse wardrobe works straight away** over a story face like Pooch's or Raymond's, with no save and
+  load first.
+- **Makeup over a face or body swap**: makeup the game had "no such piece for this body" for is tried in every pack,
+  then the Wardrobe's own way.
+
 New in 1.2.1:
 
 - **The game's own wardrobe works over Jason's story faces**: a face like Pooch's or Raymond's comes with that person's

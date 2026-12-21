@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.0 - unreleased
+## 1.3.0 - 2026-12-21
 
 - **Ready-Made Outfits** in the Wardrobe, after Copy Someone's Outfit: every outfit of everyone in the game (uniforms,
   costumes, workwear, the story characters' clothes). Pick a group and a person, then As They Come or one of their
@@ -15,7 +15,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Jason's safehouse wardrobe over a story face works straight away**, with no save and load first: the clothes the
   game's wardrobe took off came back with the look (Twizz's log).
 - **Makeup, brow gel, nails and tattoos over a face or body swap**: one the game had "no such piece for this body" for
-  goes on the Wardrobe's own way, and the swap goes back on over it.
+  is looked for in every pack the game's pieces come in, then goes on the Wardrobe's own way, and the swap goes back on
+  over it.
 
 ## 1.2.1 - 2026-12-21
 
