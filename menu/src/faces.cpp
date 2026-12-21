@@ -402,7 +402,10 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
             if (done[i]) continue;
             if (metaped::pieceLoaded(todo[i].key) == 0 && !last) continue;
             done[i] = true, --left;
-            if (!metaped::wearPiece(me, todo[i].key)) ++failed, util::log("swap: %08X (%s) didn't go on", todo[i].item, metaped::name(todo[i].cat).c_str());
+            if (!metaped::wearPiece(me, todo[i].key)) {
+                ++failed, wardrobe::countRefusal();
+                util::log("swap: %08X (%s) didn't go on", todo[i].item, metaped::name(todo[i].cat).c_str());
+            }
         }
         if (!left) break;
         if (util::now() > nextAsk) {  // asked again once a second, in case a request was dropped
@@ -781,7 +784,7 @@ bool compose(int w, const State& s) {
 // Pieces made for the other body (Jason's beard on Lucia) are left out. How many went on.
 int applyStyle(int w, const std::vector<Worn>& style) {
     Lead& L = g_lead[w];
-    const Ped me = game::me();
+    Ped me = game::me();
     const int g = metaped::bodyGender(me);
     std::vector<Worn> want;
     for (const Worn& x : style)
@@ -789,7 +792,20 @@ int applyStyle(int w, const std::vector<Worn>& style) {
         else util::log("swap: %08X (%s) of the body type is made for the other body: left out", x.item, metaped::name(x.cat).c_str());
     if (want.empty()) return 0;
     step("Putting on the hair, make-up and the rest");
-    const int failed = wearBatch(me, want);
+    int failed = wearBatch(me, want);
+    if (failed > 0 && wearlook::lookOn(me)) {
+        // 1.3.1: over some looks (Mandy's) the game refuses every piece: they go on under the look, with what they wear now
+        std::vector<Worn> all = want, on0;
+        metaped::worn(me, &on0, nullptr);
+        for (const Worn& y : on0)
+            if (wardrobe::isClothingCat(y.cat) && !hasItem(all, y.item)) all.push_back(y);
+        std::vector<uint32_t> items;
+        for (const Worn& x : want) items.push_back(x.item);
+        util::log("swap: %d of the body type's pieces refused over the look: on under it", failed);
+        const int r = wardrobe::underLook(me, "the body type's hair and make-up", [all](const Ped& p) { return wearBatch(p, all); }, items);
+        if (r >= 0) failed = r;
+        me = game::me();
+    }
     WAIT(0);
     std::vector<Worn> on;
     metaped::worn(me, &on, nullptr);

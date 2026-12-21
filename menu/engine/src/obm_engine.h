@@ -37,6 +37,7 @@
 //   main.cpp       DllMain, the two script fibers, the frame loop
 #pragma once
 
+#include <functional>
 #include "core.h"
 #include <cstring>
 #include <set>
@@ -1240,6 +1241,10 @@ void setLiveWhen(bool (*liveOnly)());
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  // who: "jason" / "lucia"; outfit: 1:1 list
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
+// 1.3.1, worker: dress(ped) with the lead's look off for a moment, the same look back on after; what of `wanted` stayed on
+// is kept with the look. How many of `wanted` aren't on after; -1 the look couldn't come off.
+void countRefusal();  // 1.3.1: a piece the game refused (underLook tells its two ways apart by these)
+int underLook(const Ped& me, const std::string& what, const std::function<int(const Ped&)>& dress, const std::vector<uint32_t>& wanted);
 // Outfit & Body Manager 1.2.0, Undo: the clothes and accessories in `was` back on me, one by one, with no build. What
 // isn't in `was` only comes off once every piece of it is back on (so a piece that won't go back never leaves them bare);
 // never the person, hair or beards. Worker. How many pieces didn't go back on.
