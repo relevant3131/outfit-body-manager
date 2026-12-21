@@ -2,7 +2,11 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## Unreleased
+## 1.3.2 - unreleased
+- **Face Swap and Clone with a person in the street** (HannahMalviaFX): their face was put on Lucia's head by key and
+  came out as Lucia's face reshaped to look a bit like them, with the eyes popping out on some faces. The look of their
+  model they wear is found now (the one with their head) and their face goes on with it, the way a story character's
+  face does: their real face. Codes keep which look it was. A person whose look can't be found still goes on by key.
 - update.bat, install.bat and uninstall.bat work from a PowerShell 7 window too (update.bat said a good download didn't
   match its SHA-256 there and changed nothing).
 

@@ -138,6 +138,7 @@ struct Part {
     std::string id, name;    // the model's name ("cs_vicki", for codes) and how it's shown ("Vicki")
     std::vector<Worn> pieces;
     bool byLook = false;     // it came with their whole look (no keys for it)
+    int look = 0;            // 1.3.1: which of their model's looks (a person in the street wears one of many)
     bool matched = false;    // a body matched on your own body (Body Shape's sliders) with their skin tone: pieces
     std::vector<Worn> skin;  // their keyed skin tone, if any (for a match)
     std::string shape;       // their body controls (bodyStr of a PedBody): every body swap takes them on as Body Shape values
@@ -281,6 +282,7 @@ void save() {
             ini.set(q + "name", part.name);
             ini.set(q + "pieces", piecesText(part.pieces));
             if (part.byLook) ini.set(q + "bylook", "1");
+            if (part.look > 0) ini.set(q + "look", std::to_string(part.look));
             if (part.matched) ini.set(q + "matched", "1");
             if (!part.skin.empty()) ini.set(q + "skin", piecesText(part.skin));
             if (!part.shape.empty()) ini.set(q + "shape", part.shape);
@@ -327,6 +329,7 @@ void load() {
             part.name = ini.get(q + "name");
             part.pieces = piecesFrom(ini.get(q + "pieces"));
             part.byLook = ini.get(q + "bylook") == "1";
+            part.look = std::max(0, atoi(ini.get(q + "look").c_str()));
             part.matched = ini.get(q + "matched") == "1";
             part.skin = piecesFrom(ini.get(q + "skin"));
             part.shape = ini.get(q + "shape");
@@ -610,8 +613,10 @@ bool compose(int w, const State& s) {
     if (face.byLook && body.byLook && face.model != body.model)
         return util::notify("%s's face and %s's body can't both go on: each only comes with their whole look.", face.name.c_str(), body.name.c_str()), false;
     const uint64_t lookWanted = face.byLook ? face.model : body.byLook ? body.model : 0;
+    const int lookIndex = face.byLook ? face.look : body.byLook ? body.look : 0;
     const bool oursWas = (L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me);
     const uint64_t lookNow = oursWas ? wearlook::lookModel(me) : 0;
+    const int lookIndexNow = oursWas ? wearlook::look() : 0;
     // What's the character's apart from any look of ours: their clothes, hair, accessories, own face and body.
     std::vector<Worn> mine = L.mine;
     if (!oursWas) {
@@ -625,12 +630,12 @@ bool compose(int w, const State& s) {
         }
     const std::vector<Worn> hairWant = hairOf(L, mine);  // held as it is now, colour and all
     std::string why;
-    if (lookWanted != lookNow) {
+    if (lookWanted != lookNow || (lookWanted && lookIndex != lookIndexNow)) {
         if (oursWas && wearlook::takeOff(nullptr, false) < 0) return false;  // it said why
         if (lookWanted) {
             const Part& via = face.byLook ? face : body;
             step(util::fmt("Putting on %s's %s", via.name.c_str(), face.byLook ? "face" : "body"));
-            if (wearlook::wearQuiet(lookWanted, 0, &why) != 1) {
+            if (wearlook::wearQuiet(lookWanted, lookIndex, &why) != 1) {
                 util::notify("Couldn't put on %s's %s: %s.", via.name.c_str(), face.byLook ? "face" : "body", why.c_str());
                 if (oursWas) L.now = State{}, L.mine.clear(), save();  // back to themselves (the look came off)
                 return false;
@@ -924,6 +929,29 @@ bool change(int w, State s, bool withClothes = false) {
 }
 // Worker: a person's face or body as a part (direct, or through their look). `live`: a ped in the world, exactly as they
 // are (Nearest Person). false: said why.
+// 1.3.1: the look of `model` a ped in the world wears (the look whose head is the one on them), -1 not found. Only looks
+// whose files are in are tried (the one they wear is among them), each read off a hidden ped (a second or so).
+std::map<uint64_t, int> g_liveLookSeen;  // by model ^ head item: found before this session
+int lookOfLive(const Ped& ped, uint64_t model, const Donor& live) {
+    uint32_t head = 0;
+    for (const Worn& x : live.pieces)
+        if (isHead(x.cat)) head = x.item;
+    if (!head || !game::exists(ped)) return -1;
+    const uint64_t key = model ^ (uint64_t(head) << 1);
+    if (const auto it = g_liveLookSeen.find(key); it != g_liveLookSeen.end()) return it->second;
+    std::vector<int> idx;
+    if (!looks::loaded(ped, &idx) || idx.empty()) return -1;
+    step("Finding the look they wear");
+    int tried = 0;
+    for (int i : idx) {
+        if (++tried > 8) break;
+        std::vector<Worn> v;
+        if (!wearlook::piecesOfModel(model, i, &v)) continue;
+        if (hasItem(v, head)) return g_liveLookSeen[key] = i;
+    }
+    return -1;
+}
+const Ped* liveLookPed = nullptr;  // set while partOf reads a ped in the world (lookOfLive)
 bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr) {
     const models::Model* m = models::find(models::PEDS, model);
     const std::string name = m ? personName(m->name) : "them";
@@ -944,6 +972,17 @@ bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr
         if (x.cat == kSkin && keyed(x)) p.skin.push_back(x);
     if (k == FACE && !p.pieces.empty()) p.pieces.insert(p.pieces.end(), p.skin.begin(), p.skin.end());  // their skin tone with their face
     if (k == BODY && d.bodyRead && !d.body.controls.empty()) p.shape = bodyStr(d.body);
+    // 1.3.1 (HannahMalviaFX: "when i clone the face it just changes the shape to look somewhat like them but on lucias
+    // face. some faces makes the eyes like pop out"): a person in the street's head put on by its key is drawn with the
+    // lead's own face on it. Their whole look, put on the way a story character's face is, is drawn as theirs: the look
+    // of their model they wear is found (the one whose head is theirs) and that goes on.
+    if (live && liveLookPed && k == FACE) {
+        const int idx = lookOfLive(*liveLookPed, model, *live);
+        if (idx >= 0) {
+            p.byLook = true, p.look = idx, p.pieces.clear();
+            util::log("swap: %s wears look %d of their model: their %s goes on with that look", name.c_str(), idx, thing(k));
+        } else util::log("swap: %s's look couldn't be found among their model's: their %s goes on by key", name.c_str(), thing(k));
+    }
     *out = p;
     return true;
 }
@@ -1042,7 +1081,10 @@ void chooseNearest(int k) {
         if (!liveDonor(ped, &live)) return util::notify("Couldn't read them. Walk up to someone else and try again.");
         State s = g_lead[w].now;
         Part p;
-        if (!partOf(w, k, model, &p, &live)) return;
+        liveLookPed = &ped;
+        const bool got = partOf(w, k, model, &p, &live);
+        liveLookPed = nullptr;
+        if (!got) return;
         s.part[k] = p;
         if (change(w, s)) saidDone(w, k);
     });
@@ -1072,7 +1114,11 @@ void cloneNearest() {
         if (!liveDonor(ped, &live, &hair)) return util::notify("Couldn't read them. Walk up to someone else and try again.");
         State s = g_lead[w].now;
         Part face, body;
-        if (!partOf(w, FACE, model, &face, &live) || !partOf(w, BODY, model, &body, &live)) return;
+        liveLookPed = &ped;
+        const bool got = partOf(w, FACE, model, &face, &live) && partOf(w, BODY, model, &body, &live);
+        liveLookPed = nullptr;
+        if (!got) return;
+        if (face.byLook) body.byLook = true, body.look = face.look, body.pieces.clear();  // 1.3.1: all of them, in their look
         s.part[FACE] = face, s.part[BODY] = body;
         if (!change(w, s, true)) return;
         if (!hair.empty()) applyStyle(w, hair);
@@ -1382,6 +1428,7 @@ json::Value partJson(const Part& p) {
     if (!p.skin.empty()) v.set("skin", json::Value::string(piecesText(p.skin)));
     if (!p.shape.empty()) v.set("shape", json::Value::string(p.shape));
     if (p.byLook) v.set("bylook", json::Value::boolean(true));
+    if (p.byLook && p.look > 0) v.set("look", json::Value::number(p.look));  // 1.3.1 (older versions read look 0)
     if (p.matched) v.set("matched", json::Value::boolean(true));
     return v;
 }
@@ -1399,6 +1446,7 @@ bool partFrom(int w, int k, const json::Value* v, Part* out) {
     p.skin = piecesFrom(v->s("skin"));
     p.shape = v->s("shape");
     p.byLook = v->flag("bylook");
+    p.look = std::max(0, std::min(255, int(v->n("look", 0))));
     p.matched = v->flag("matched");
     p.inferred = v->flag("inferred");
     if (p.pieces.empty() && !p.byLook && !p.matched) return false;
