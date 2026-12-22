@@ -268,46 +268,82 @@ def build(frames, shots, out):
         img.resize((640, 360), Image.LANCZOS).save(out / "thumb" / f"{name}.jpg", quality=88)
         made.append(name)
 
-    # 1. the hero: home, with the face swap card
+    ver = (Path(__file__).resolve().parent.parent.parent / "VERSION").read_text().strip()
+    NEW = f"NEW IN {ver}"
+
+    # 1. the hero: Home, and Pose Live's card
     img = artwork(1780, 3)
-    words(img, "OUTFIT & BODY MANAGER 1.1.0", "Be anyone.\nWear anything.",
-          "Face Swap, Body Swap, saved outfits and body types,\nall in one in-game menu for Jason and Lucia.",
-          ["R3 + d-pad Left", "F3", "Free"], FOOT)
-    place(img, cut["home"][0], 1150, 170, S)
-    place(img, cut["face-swap"][1], 1210, 760, S * 0.92)
+    words(img, f"OUTFIT & BODY MANAGER {ver}", "Be anyone.\nWear anything.\nDirect any scene.",
+          "Face Swap, Body Swap, every slider, saved looks,\nthe Wardrobe and the Director, in one in-game menu.",
+          ["F3", "R3 + d-pad Left", "Free"], FOOT)
+    place(img, cut["home"][0], 1150, 150, S)
+    place(img, cut["pose-live"][0], 110, 800, S * 0.8)
     save("1-hero", img)
 
-    # 2. Face Swap: the page, and the people to pick from
+    # 2. Face Swap: Face & Body, and Face Swap
     img = artwork(1800, 11)
-    words(img, "NEW IN 1.1.0", "Face Swap", "Anyone's face on Lucia or Jason: pick from\neveryone in the game, or the person next to you.\nYour body, hair and clothes stay yours.",
+    words(img, "FACE & BODY", "Face Swap", "Anyone's face on Lucia or Jason: pick from\neveryone in the game, or the person next to you.\nBody hair, makeup and clones too.",
           ["Nearest Person", "Skin tone", "Undo"], FOOT)
-    place(img, cut["face-swap"][0], 905, 150, S2)
-    place(img, cut["choose-a-face"][0], 1405, 300, S2)
+    place(img, cut["face-body"][0], 905, 120, S2)
+    place(img, cut["face-swap"][0], 1405, 330, S2)
     save("2-face-swap", img)
 
     # 3. Body Swap and Body Shape
     img = artwork(1790, 21)
-    words(img, "NEW IN 1.1.0", "Body Swap\n& Body Shape", "Take anyone's body, then shape every part:\nchest, hips, legs, arms, face, fit and bounce.",
+    words(img, "FACE & BODY", "Body Swap\n& Body Shape", "Take anyone's body, then shape every part:\nchest, hips, legs, arms, anatomy, fit and bounce.",
           ["Their shape", "Their skin", "Sliders"], FOOT)
-    place(img, cut["body-shape"][0], 905, 110, S2)
-    place(img, cut["body-swap"][0], 1405, 360, S2)
+    place(img, cut["body-shape-2"][0], 905, 110, S2)
+    place(img, cut["body-swap"][0], 1405, 380, S2)
     save("3-body-swap", img)
 
-    # 4. saving: My Outfits and My Body Types
+    # 4. saving: My Outfits and the game's own wardrobe
     img = artwork(1800, 31)
-    words(img, "YOUR LIBRARY", "Save every look", "Outfits, body types, or both together.\nHair, make-up and tattoos go with your body type.\nPin, rename, duplicate, share as a code.",
-          ["My Outfits", "My Body Types", "Default Lucia & Jason"], FOOT)
+    words(img, "YOUR LIBRARY", "Save every look", "Outfits, body types, or both together, shared as codes\nthat never expire. Save an outfit straight into\nthe game's own wardrobe too.",
+          ["My Outfits", "My Body Types", "Game wardrobe"], FOOT)
     place(img, cut["my-outfits"][0], 905, 140, S2)
-    place(img, cut["my-body-types"][0], 1405, 330, S2)
+    place(img, cut["save-to-game"][0], 1405, 420, S2)
     save("4-library", img)
 
-    # 5. the Wardrobe and Copy Someone's Outfit
+    # 5. the Wardrobe and Ready-Made Outfits
     img = artwork(1800, 41)
-    words(img, "WARDROBE", "Copy anyone's\noutfit", "Walk up to someone and wear what they're wearing.\nEvery piece of clothing in the game, owned or not.",
-          ["Copy Nearest Person", "Wearing Now", "Story outfit"], FOOT)
+    words(img, "WARDROBE", "Wear anything", "Every piece in the game, owned or not.\nCopy the person next to you, or wear\nanyone's look from Ready-Made Outfits.",
+          ["Ready-Made Outfits", "Copy Someone", "Extra Pieces"], FOOT)
     place(img, cut["wardrobe"][0], 905, 120, S2)
-    place(img, cut["copy-outfit"][0], 1405, 420, S2)
+    place(img, cut["ready-made"][0], 1405, 300, S2)
     save("5-wardrobe", img)
+
+    # 7. the Director
+    img = artwork(1790, 61)
+    words(img, "DIRECTOR", "Set any scene", "Add anyone in the game, dress them, play the game's\nanimations on them, and place them exactly:\nsit them at the bar, lean them on a wall.",
+          ["Add a Person", "Animations", "Everyone at once"], FOOT)
+    place(img, cut["director"][0], 905, 120, S2)
+    place(img, cut["director-anims"][0], 1405, 330, S2)
+    save("7-director", img)
+
+    # 8. posing
+    img = artwork(1800, 71)
+    words(img, NEW, "Pose anyone", "Bend the head, back, arms, hands, legs and feet\non top of their animation, live with the pad\nor keyboard. Save poses, put them on anyone.",
+          ["Pose Live", "Move Live", "My Poses"], FOOT)
+    place(img, cut["director-pose"][0], 905, 110, S2)
+    place(img, cut["director-place"][0], 1405, 260, S2)
+    place(img, cut["pose-live"][0], 110, 760, S2)
+    save("8-pose", img)
+
+    # 9. detail: Face Shape and Body Part Sizes
+    img = artwork(1790, 81)
+    words(img, NEW, "Every detail", "Face Shape: head, jaw, chin, cheeks, eyes, ears.\nBody Part Sizes: the length and thickness of\nevery limb, on you or anyone in your scene.",
+          ["Face Shape", "Body Part Sizes", "On anyone"], FOOT)
+    place(img, cut["face-shape"][0], 905, 120, S2)
+    place(img, cut["body-part-sizes"][0], 1405, 360, S2)
+    save("9-every-detail", img)
+
+    # 10. hair and makeup
+    img = artwork(1800, 91)
+    words(img, "HAIR & MAKEUP", "Any colour", "Every hair colour on any hairstyle, beards and\nbrows too. Anyone's makeup or body hair,\nor take your makeup off.",
+          ["Any Hair Colour", "Makeup", "Body Hair"], FOOT)
+    place(img, cut["hair-colour"][0], 905, 140, S2)
+    place(img, cut["makeup"][0], 1405, 380, S2)
+    save("10-hair-makeup", img)
 
     # 6. the desktop app
     img = artwork(1790, 51)

@@ -471,7 +471,7 @@ void posePage(ui::Menu& m) {
     const Ped p = poseTarget();
     // 1.3.3 (Nate: "set the pose and work from there"): the animation stays; the turns go on top of it
     m.info("Posing", util::fmt("Play an animation on %s first (sit, lean, dance) and build on it: every turn goes on top of "
-           "it, and moving them keeps it. Or Stop Animation for a standing start.", selectedName().c_str()),
+           "it, and moving keeps it. Or Stop Animation for a standing start.", g_sel <= 0 ? "yourself" : selectedName().c_str()),
            [] { return selectedName(); });
     m.action("Pose Live (Pad or Keyboard)", "The easy way: the menu closes and you pose them directly. Pick a part with Left / Right, "
              "bend it with the left stick (W A S D), twist with LB / RB (Q / E), LT / RT (- / =) for slower or faster. "
@@ -556,8 +556,8 @@ void sizesPage(ui::Menu& m) {
     prune();
     if (many()) return void(m.info("Pick One Person", "Sizes work on one person at a time: pick them in Who on the Director page."));
     const Ped p = poseTarget();
-    m.info("Body Part Sizes", util::fmt("Make %s's parts longer or shorter, thicker or slimmer, one at a time. They stay while "
-           "you play (not saved in body types yet).", selectedName().c_str()), [] { return selectedName(); });
+    m.info("Body Part Sizes", util::fmt("Make %s parts longer or shorter, thicker or slimmer, one at a time. They stay while "
+           "you play (not saved in body types yet).", g_sel <= 0 ? "your" : (selectedName() + "'s").c_str()), [] { return selectedName(); });
     std::vector<std::string> names;
     for (const SizePart& x : kSizeParts) names.push_back(x.name);
     m.list("Body Part", &g_sizePart, names, "The part the rows below change.", [] { loadSize(); ui::refresh(); }).noSave()
@@ -664,21 +664,25 @@ void liveHint() {
     const auto it = pose.find(g_part);
     const Turn t = it == pose.end() ? Turn{} : it->second;
     const bool pad = omui::padInUse();
-    std::string title = g_liveMove ? util::fmt("Moving %s   speed %.2gx", selectedName().c_str(), g_moveSpeed)
-                                   : util::fmt("Posing %s: %s (%d of %d)   speed %.2gx", selectedName().c_str(), kParts[g_part].name,
-                                               g_part + 1, kPartCount, g_poseSpeed);
+    // 1.3.3: short lines (the card is 420 wide): which part, its numbers and the speed first
+    std::string title = g_liveMove ? util::fmt("Moving %s", selectedName().c_str())
+                                   : util::fmt("Posing %s: %s", selectedName().c_str(), kParts[g_part].name);
     std::vector<std::string> lines;
     if (g_liveMove) {
-        lines.push_back(pad ? "Left stick: move   LB / RB: turn   LT / RT: down / up" : "W A S D: move   Q / E: turn   Page Down / Up: down / up");
+        lines.push_back(util::fmt("Speed %.2gx", g_moveSpeed));
+        lines.push_back(pad ? "Left stick: move   LB / RB: turn" : "W A S D: move   Q / E: turn");
+        lines.push_back(pad ? "LT / RT: down / up" : "Page Down / Up: down / up");
         lines.push_back(pad ? "D-pad Left / Right: slower / faster" : "- / =: slower / faster");
+        lines.push_back(pad ? "Y: pose them   D-pad Up / Down: person" : "Tab: pose them   Up / Down: person");
     } else {
-        lines.push_back(util::fmt("Bend %.0f   Twist %.0f   Tilt %.0f", t.x, t.y, t.z));
-        lines.push_back(pad ? "D-pad Left / Right: body part   Left stick: bend and tilt" : "Left / Right: body part   W A S D: bend and tilt");
-        lines.push_back(pad ? "LB / RB: twist   X: put back   View: mirror   LT / RT: slower / faster"
-                            : "Q / E: twist   R: put back   M: mirror   - / =: slower / faster");
+        lines.push_back(util::fmt("Part %d of %d   Bend %.0f  Twist %.0f  Tilt %.0f   Speed %.2gx", g_part + 1, kPartCount, t.x, t.y, t.z, g_poseSpeed));
+        lines.push_back(pad ? "D-pad Left / Right: body part" : "Left / Right: body part");
+        lines.push_back(pad ? "Left stick: bend and tilt   LB / RB: twist" : "W A S D: bend and tilt   Q / E: twist");
+        lines.push_back(pad ? "X: put back   View: mirror" : "R: put back   M: mirror");
+        lines.push_back(pad ? "LT / RT: slower / faster" : "- / =: slower / faster");
+        lines.push_back(pad ? "Y: move them   D-pad Up / Down: person" : "Tab: move them   Up / Down: person");
     }
-    lines.push_back(pad ? "Y: switch to " + std::string(g_liveMove ? "Pose" : "Move") + "   D-pad Up / Down: person   L3: fine   B: done"
-                        : "Tab: switch to " + std::string(g_liveMove ? "Pose" : "Move") + "   Up / Down: person   Shift: fine   Enter: done");
+    lines.push_back(pad ? "L3 held: fine   B: done" : "Shift held: fine   Enter: done");
     std::string key = title;
     for (const std::string& l : lines) key += l;
     if (key == g_liveShown) return;

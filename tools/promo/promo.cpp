@@ -8,6 +8,7 @@
 #define main menu_test_main
 #include "../../tests/menu/menu_test.cpp"
 #undef main
+#include "director.h"
 
 static void saveFile(const std::string& path, const std::string& text) {
     FILE* f = fopen(path.c_str(), "wb");
@@ -106,18 +107,82 @@ int main() {
                  "Your face, body and hair stay.", [] {}).val([] { return std::string("Valentina, 3 m"); });
         m.action("Put My Outfit Back", "What you wore before the last copy.", [] {});
     });
-    int home = -1, wardrobe = -1, outfits = -1, bodies = -1;
+    // 1.3.3: pages the stand-in game can't fill (it has no body controls, hair colours or people's outfits), with the same
+    // rows as the real ones and example values
+    static float faceVals[8] = {4, -6, 10, 0, 8, -4, 12, 0};
+    const int faceShape = page("Face Shape", [](ui::Menu& m) {
+        static const char* const kRows[8] = {"Head Size", "Jaw Width", "Chin Forward", "Cheekbones", "Eye Size", "Eye Spacing", "Iris Size", "Ear Size"};
+        for (int i = 0; i < 8; ++i)
+            m.real(kRows[i], &faceVals[i], -100.f, 100.f, 2.f, "%.0f", "Slide it: the face changes as you go. Saved in My Body Types and codes.", [] {});
+    });
+    static float shapeVals[6] = {20, -15, 30, 10, 25, -10};
+    const int hips = page("Hips & Butt", [](ui::Menu& m) {
+        static const char* const kRows[6] = {"Hip Fat", "Hip Muscle", "Hip Width", "Butt Fat", "Butt Muscle", "Butt Size"};
+        for (int i = 0; i < 6; ++i) m.real(kRows[i], &shapeVals[i], -100.f, 100.f, 2.f, "%.0f", "Fat, muscle and shape, a slider each.", [] {});
+    });
+    const int shape2 = page("Body Shape", [hips, faceShape](ui::Menu& m) {
+        for (const char* g : {"Chest", "Belly & Waist", "Hips & Butt", "Legs", "Arms & Shoulders", "Back & Neck"})
+            m.link(g, hips, "Fat, muscle and shape, a slider each.");
+        m.link("Face Shape", faceShape, "Head, jaw and chin, cheeks, eyes, ears and neck.");
+        m.link("Clothes Fit", hips, "Loose or tight, piece by piece.");
+        m.link("Bounce", hips, "Chest and butt move as you do.");
+    });
+    static int hairIdx = 37, beardIdx = 12;
+    const int sub = page("Hairstyles", [](ui::Menu& m) { m.info("Hairstyles", "Every hairstyle in the game."); });
+    const int hair = page("Hair & Body", [sub](ui::Menu& m) {
+        std::vector<std::string> opts = {"The Game's Own"};
+        for (int i = 1; i <= 60; ++i) opts.push_back(util::fmt("Colour %d", i));
+        opts[37] = "Colour 37 (#B5452A)", opts[12] = "Colour 12 (#3A2A20)";
+        m.list("Any Hair Colour", &hairIdx, opts, "Every hair colour the game has, on any hairstyle, Lucia's and Jason's own hair included.", [] {});
+        m.items.back().rawOpts = true;
+        m.items.back().swatch = [] { return 0xB5452AFFu; };
+        m.list("Any Facial Hair & Brow Colour", &beardIdx, opts, "Every hair colour the game has, on the beard, brows and chest hair.", [] {});
+        m.items.back().rawOpts = true;
+        m.items.back().swatch = [] { return 0x3A2A20FFu; };
+        m.link("Hairstyles", sub, "Every hairstyle in the game.");
+        m.link("Beards", sub, "Every beard and moustache.");
+        m.link("Makeup", sub, "Eyes, lips, blush, nails.");
+        m.link("Tattoos", sub, "Every tattoo, placed as the game places them.");
+    });
+    static bool rmHair = false, rmJewel = true, rmHats = true, rmShoes = true, rmBags = false, rmAll = false;
+    const int ready = page("Ready-Made Outfits", [people](ui::Menu& m) {
+        m.toggle("Bring Their Hair", &rmHair, "On: their hairstyle comes with the outfit.", [] {});
+        m.toggle("Jewellery", &rmJewel, "On: their jewellery comes with it.", [] {});
+        m.toggle("Hats & Glasses", &rmHats, "On: hats and glasses come with it.", [] {});
+        m.toggle("Shoes", &rmShoes, "On: their shoes come with it.", [] {});
+        m.toggle("Bags", &rmBags, "On: bags come with it.", [] {});
+        m.action("Search by Name...", "Type part of a name: police, chef, Cal, lifeguard...", [] {});
+        m.toggle("Show Everyone's Outfits", &rmAll, "On: men's outfits are listed too.", [] {});
+        for (const char* c : {"Story Characters", "Celebrities & Cameos", "Story Missions", "Beach", "Nightlife"})
+            m.link(c, people, "Everyone in this group, with their outfits.");
+    });
+    int home = -1, wardrobe = -1, outfits = -1, bodies = -1, faceBody = -1, makeup = -1, slots = -1;
     for (int id = 0; id < ui::menuCount(); ++id) {
-        const std::string t = ui::get(id).title;
+        const std::string t = ui::get(id).title, im = ui::get(id).image;
         if (t == "Home" && home < 0) home = id;
         if (t == "Wardrobe" && wardrobe < 0) wardrobe = id;
         if (t == "My Outfits" && outfits < 0) outfits = id;
         if (t == "My Body Types" && bodies < 0) bodies = id;
+        if (im == "face_body" && faceBody < 0) faceBody = id;
+        if (im == "face_makeup" && makeup < 0) makeup = id;
+        if (t == "Save to the Game's Wardrobe" && slots < 0) slots = id;
     }
-    shot({}, 4, "home");
+    const int dir = director::page(), sizes = director::sizesPage();
+    int anims = -1, pose = -1, place = -1;
+    for (int id = 0; id < ui::menuCount(); ++id) {
+        const std::string im = ui::get(id).image;
+        if (im == "director_anims") anims = id;
+        if (im == "director_pose") pose = id;
+        if (im == "director_place") place = id;
+    }
+    shot({}, 6, "home");
     shot({outfits}, 2, "my-outfits");
     shot({bodies}, 2, "my-body-types");
+    shot({outfits, slots}, 0, "save-to-game");
     shot({shape}, 0, "body-shape");
+    shot({shape2}, 6, "body-shape-2");
+    shot({shape2, faceShape}, 4, "face-shape");
+    shot({faceBody}, 0, "face-body");
     omui::working("Giving Lucia Vicki's face", "Putting on Vicki's face");
     shot({shape, face}, 0, "face-swap");
     omui::working("");
@@ -126,6 +191,23 @@ int main() {
     shot({shape, bodySwap}, 0, "body-swap");
     shot({wardrobe}, 2, "wardrobe");
     shot({wardrobe, copy}, 0, "copy-outfit");
+    shot({wardrobe, ready}, 0, "ready-made");
+    shot({wardrobe, hair}, 0, "hair-colour");
+    if (makeup >= 0) shot({faceBody, makeup}, 0, "makeup");
+    shot({dir}, 3, "director");
+    shot({dir, anims}, 1, "director-anims");
+    shot({dir, place}, 0, "director-place");
+    shot({dir, pose}, 4, "director-pose");
+    shot({dir, sizes}, 4, "body-part-sizes");
+    // Pose Live's card, as it shows over the game while you pose someone
+    ui::close();
+    frames(4);
+    omui::hint("Posing Valentina: Right Forearm",
+               {"Part 14 of 21   Bend 45  Twist 0  Tilt -20   Speed 1x", "D-pad Left / Right: body part",
+                "Left stick: bend and tilt   LB / RB: twist", "X: put back   View: mirror", "LT / RT: slower / faster",
+                "Y: move them   D-pad Up / Down: person", "L3 held: fine   B: done"});
+    capture("pose-live");
+    omui::hint("");
     printf("promo frames kept\n");
     return 0;
 }

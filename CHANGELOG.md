@@ -17,13 +17,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Speed** (Nate: "allow the player to adjust the sensitivity of the movement"): Pose Speed and Move Speed on the Pose
   page, and live with LT / RT while posing, d-pad Left / Right while moving, or - / = on the keyboard. Kept for next time.
 - **Easier Director**: Animation, Pose, Place Them, Body Part Sizes at the top; the step-by-step Move rows moved to
-  **Place Them** behind Move Live. The live card shows which part (5 of 21), its numbers and the speed. Rows are named
+  **Place Them** behind Move Live. The live card shows which part (5 of 21), its numbers and the speed, in short lines that fit the card. Rows are named
   Bend, Twist and Tilt. **Save This Pose** and **My Poses** put a saved pose on anyone (Right deletes one).
 - **Body Part Sizes** (Director, and Face & Body for you): length and thickness of the head (a little), neck, chest,
   belly, shoulders, upper arms, forearms, hands, thighs, lower legs and feet, both sides or one, on anyone. Each part on
   its own (a longer upper arm doesn't stretch the hand). Needs ViceHook 0.28.1 or newer. Not saved in body types yet.
 - **Icons on every option** (Nate: "give everything an icon except for clothes and bulk stuff"): play, stop, move,
-  turn, save, delete, add, search, lock, switch, slider, list and more. Long lists (clothes, people, animations, saved
+  turn, save, delete, add, search, lock, switch, slider, list, pose and more. Long lists (clothes, people, animations, saved
   entries) keep their entries plain; only the option rows on them have icons.
 - **Face & Body > Face Shape**: the face sliders (head, jaw and chin, cheeks, eyes with iris and pupil, ears, neck)
   were three pages down in Body Shape; now they have their own row on Face & Body. Saved in My Body Types and codes.

@@ -902,7 +902,7 @@ void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent
 enum Icon { I_NONE, I_HANGER, I_PERSON, I_SPARKLE, I_SHIRT, I_SLIDERS, I_RESTORE, I_GEAR, I_PAD, I_PALETTE, I_INFO,
             I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME, I_SWAP, I_CLAP,
             // 1.3.3 (Nate: "give everything an icon except for clothes and bulk stuff. only options")
-            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE };
+            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE, I_POSE };
 Icon iconOfPage(const std::string& image) {
     static const std::pair<const char*, Icon> kMap[] = {
         {"home", I_HOME}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
@@ -913,7 +913,7 @@ Icon iconOfPage(const std::string& image) {
         {"wardrobe_wearing", I_HANGER}, {"wardrobe_live_wearing", I_HANGER}, {"wardrobe_live_looks", I_SPARKLE},
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
         {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}, {"director", I_CLAP}, {"director_people", I_PERSON},
-        {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_PERSON},
+        {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_POSE},
         {"director_place", I_MOVE}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
     for (const auto& k : kMap)
         if (image == k.first) return k.second;
@@ -980,7 +980,7 @@ Icon iconOfRow(const ui::Item& it, bool bulk) {
         if (has({"cloth", "wear by", "piece"})) return I_SHIRT;
         if (has({"anim", "look"})) return I_SPARKLE;
         if (has({"part size", "bone", "limb"})) return I_BONE;
-        if (has({"pose"})) return I_PERSON;
+        if (has({"pose"})) return I_POSE;
         if (has({"people", "person", "someone", "swap"})) return I_PERSON;
         if (has({"bounce", "fit", "shape", "body", "slider"})) return I_SLIDERS;
         if (has({"setting", "option", "advanced"})) return I_GEAR;
@@ -1188,6 +1188,15 @@ void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
         circle(cx - 0.18f * S, cy - 0.18f * S, 0.07f * S, bg);
         circle(cx, cy, 0.07f * S, bg);
         circle(cx + 0.18f * S, cy + 0.18f * S, 0.07f * S, bg);
+        break;
+    case I_POSE:  // a figure with an arm up and a knee bent
+        circle(cx + 0.02f * S, cy - 0.36f * S, 0.11f * S, c);
+        lineP(cx, cy - 0.22f * S, cx - 0.04f * S, cy + 0.1f * S, t * 1.2f, c);
+        lineP(cx, cy - 0.16f * S, cx + 0.3f * S, cy - 0.44f * S, t, c);
+        lineP(cx, cy - 0.16f * S, cx - 0.32f * S, cy - 0.02f * S, t, c);
+        lineP(cx - 0.04f * S, cy + 0.1f * S, cx - 0.26f * S, cy + 0.44f * S, t, c);
+        lineP(cx - 0.04f * S, cy + 0.1f * S, cx + 0.24f * S, cy + 0.16f * S, t, c);
+        lineP(cx + 0.24f * S, cy + 0.16f * S, cx + 0.22f * S, cy + 0.46f * S, t, c);
         break;
     case I_BONE:  // a bone
         lineP(cx - 0.26f * S, cy + 0.26f * S, cx + 0.26f * S, cy - 0.26f * S, t * 1.6f, c);
