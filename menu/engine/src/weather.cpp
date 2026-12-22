@@ -756,122 +756,172 @@ void snowTest1(bool on) {  // Test A (and B's first half)
 }
 
 // The two rows: A alone, or B (A and the copies, once the search is done).
-// ---- 1.3.3: the snow's distances set before the game makes its buffers (Nate on 403480b: Tests A and B changed the
-// buffers' data and nothing showed, so the draw reads a copy on the card made once, when the buffers are made at boot,
-// 0x5782540, from the renderer's items). A thread from the plugin's load watches for the renderer (image+0x92E32C8) and
-// sets its items' fades to start at your feet (0 to 0.5 m) the moment it's there, before the buffers are made, if it gets
-// there first. Snow on the ground only draws with our type 2 (the game's types 0 and 1 need a fade past 512 m), so with
-// snow off nothing changes. What it found is logged once the game runs: when the renderer showed up, whether the buffers
-// were already made, and the fades the buffers were made with. And the game code around it is logged as bytes, so a
-// next build can do it exactly.
-struct BootWatch {
-    std::atomic<int> state{0};  // 0 watching, 1 renderer found, 2 done, -1 gave up
-    double foundAfter = 0, buffersAfter = 0;
-    uint64_t obj = 0;
-    bool buffersFirst = false;  // the buffers were there when the renderer showed up (too late)
-    int itemsSet = 0;
-    float before[8][2] = {}, after[3][4] = {};
-    int polls = 0;
-} g_boot;
-
+// ---- 1.3.3: snow from your feet, made where the game makes its own (Nate on 9d3036c: "Still a circle"; the game code
+// logged in that build, read with a disassembler):
+//   0x5778780 makes the snow renderer: allocates it, stores it at image+0x92E32C8, then jumps to its set-up 0x5780C90.
+//   The set-up reads fallensnow.xml into the items, sorts them by season, then calls 0x5782540, which packs each
+//   season's terrain and props items into static data (image+0x9165040 winter, +0x9165120 spring, +0x91650B0 the third
+//   set; 13 floats each, the fade as scale 1/(end-start) at +4 and bias -start/(end-start) at +8, props at +0x34), and
+//   then makes the three buffers from that data with 0xAD0AD0 (2 elements of 0x34 bytes, flags 0x108, 0x2D), into
+//   renderer +0x2A0, +0x2A8, +0x2B0. The card gets the data then and never again: changing it later shows nothing
+//   (Tests A and B), while putting another buffer in the slot shows at once (Snow Cover's switch).
+// So: a hook on 0x5782540 (put in as the plugin loads, the bytes there checked first). After the game's own packing, two
+// more buffers are made the game's way from a copy of winter's and the third set's data with scale 0 and bias 1: snow
+// from your feet. The game's own buffers are made as always. Snow Around You picks: Fill In puts ours in the slot the
+// draw reads, the Game's Way the game's. If the renderer was already made when the hook went in, ours are made the
+// same way the first time Fill In needs them.
+constexpr uint32_t kPackRva = 0x05782540, kMakeCbRva = 0x00AD0AD0;
+constexpr uint32_t kPackedRva[3] = {0x09165040, 0x09165120, 0x091650B0};  // the data of +0x2A0, +0x2A8, +0x2B0
+const uint8_t kPackHead[16] = {0x48, 0x8B, 0x0D, 0x41, 0x2C, 0x9E, 0x03, 0x48, 0x85, 0xC9, 0x0F, 0x84, 0x49, 0x01, 0x00, 0x00};
+const CodeSig kFeetCode[] = {
+    {0x05780D5C, 5, {0xE8, 0xDF, 0x17, 0x00, 0x00}},  // the set-up's call of the packing
+    {0x05780DB9, 5, {0xE8, 0x12, 0xFD, 0x34, 0xFB}},  // and of the buffers' making (0xAD0AD0)
+    {0x05780D82, 10, {0xB9, 0x02, 0x00, 0x00, 0x00, 0xBA, 0x34, 0x00, 0x00, 0x00}},  // mov ecx, 2; mov edx, 0x34
+    {0x057787A5, 7, {0x48, 0x89, 0x35, 0x1C, 0xAB, 0xB6, 0x03}},  // the renderer stored, before its set-up
+};
+struct Feet {
+    std::atomic<int> hook{0};    // 0 not yet, 1 in, -1 not (why says)
+    std::atomic<int> fired{0};   // times the game's packing ran through the hook
+    std::atomic<bool> tooLate{false};
+    double hookAfter = 0;
+    uint64_t buf[3] = {};        // ours: [0] winter's, [2] the third set's, from your feet
+    float was[3][4] = {};        // the game's scale and bias (terrain, props) they were made from
+    int faults = 0;
+    bool liveTried = false;
+    char why[160] = {};
+} g_feet;
+alignas(16) uint8_t g_feetData[3][0x70];
+alignas(16) uint8_t g_feetDesc[3][0x40];
 #if defined(_WIN32) && defined(_MSC_VER)
-DWORD WINAPI bootWatchMain(LPVOID) {
-    const uint64_t base = uint64_t(GetModuleHandleW(nullptr));
-    const ULONGLONG t0 = GetTickCount64();
-    uint64_t obj = 0;
-    // the renderer: looked at as often as the system lets this thread run, for up to 5 minutes
-    while (GetTickCount64() - t0 < 300000) {
-        ++g_boot.polls;
-        if (rpm(base + kSnowObjRva, &obj, 8) && obj) break;
-        obj = 0;
-        if ((g_boot.polls & 0xFFF) == 0) Sleep(1); else SwitchToThread();
+using PackFn = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t);
+using MakeCbFn = void* (*)(int, int, uint64_t, void*, uint32_t, uint8_t, uint8_t, uint8_t, uint64_t);
+PackFn g_packOrig = nullptr;
+
+// One buffer from your feet, made from buffer b's packed data, as the set-up makes the game's (no C++ objects here: the
+// fault guard around it).
+void* makeFeetRaw(int b, uint64_t base) {
+    memcpy(g_feetData[b], reinterpret_cast<const void*>(base + kPackedRva[b]), 0x68);
+    float* f = reinterpret_cast<float*>(g_feetData[b]);
+    g_feet.was[b][0] = f[1], g_feet.was[b][1] = f[2], g_feet.was[b][2] = f[14], g_feet.was[b][3] = f[15];
+    for (int item = 0; item < 2; ++item) {
+        const int k = item * 13 + 1;
+        if (f[k] > 0.f && f[k + 1] > -1000.f) f[k] = 0.f, f[k + 1] = 1.f;
     }
-    if (!obj) { g_boot.state = -1; return 0; }
-    g_boot.obj = obj;
-    g_boot.foundAfter = double(GetTickCount64() - t0) / 1000.0;
-    uint64_t bufs[3] = {};
-    rpm(obj + kBufOff, bufs, sizeof bufs);
-    g_boot.buffersFirst = bufs[0] || bufs[1] || bufs[2];
-    // the items, once there (they may come a moment after the renderer)
-    for (int tries = 0; tries < 200000; ++tries) {
-        uint64_t items = 0;
-        uint16_t count = 0;
-        FallenItem it[8];
-        if (rpm(obj + kItemsOff, &items, 8) && items && rpm(obj + kCountOff, &count, 2) && count == 8 && rpm(items, it, sizeof it) &&
-            fallenShape(it)) {
-            for (int i = 0; i < 8; ++i) {
-                g_boot.before[i][0] = it[i].fadeStart, g_boot.before[i][1] = it[i].fadeEnd;
-                if (it[i].fadeEnd > 1000.f) continue;  // a set that never snows (spring's) stays as it is
-                const float feet[2] = {0.01f, 0.5f};
-                if (wpm(items + i * sizeof(FallenItem) + offsetof(FallenItem, fadeStart), feet, 8)) ++g_boot.itemsSet;
-            }
-            break;
+    memset(g_feetDesc[b], 0, sizeof g_feetDesc[b]);
+    void* data = g_feetData[b];
+    const uint64_t size = 0x68;
+    memcpy(g_feetDesc[b], &data, 8);
+    memcpy(g_feetDesc[b] + 8, &size, 8);
+    return reinterpret_cast<MakeCbFn>(base + kMakeCbRva)(2, 0x34, 0, g_feetDesc[b], 0x108, 0, 0x2D, 0, 0);
+}
+bool makeFeet(uint64_t base) {
+    bool ok = true;
+    for (int b : {0, 2}) {
+        void* r = nullptr;
+        __try {
+            r = makeFeetRaw(b, base);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            r = nullptr;
+            ++g_feet.faults;
         }
-        uint64_t b0 = 0;
-        if (rpm(obj + kBufOff, &b0, 8) && b0) { g_boot.buffersFirst = true; break; }
-        SwitchToThread();
+        g_feet.buf[b] = uint64_t(r);
+        ok = ok && r;
     }
-    g_boot.state = 1;
-    // the buffers, once made: the fades they were made with (scale, bias of terrain and props)
-    while (GetTickCount64() - t0 < 300000) {
-        if (rpm(obj + kBufOff, bufs, sizeof bufs) && bufs[0] && bufs[2]) break;
+    return ok;
+}
+uint64_t packDetour(uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    const uint64_t r = g_packOrig(a, b, c, d);
+    makeFeet(uint64_t(getGameImage(nullptr)));
+    ++g_feet.fired;
+    return r;
+}
+
+DWORD WINAPI feetHookMain(LPVOID) {
+    const ULONGLONG t0 = GetTickCount64();
+    uint64_t base = 0;
+    while (GetTickCount64() - t0 < 120000) {  // the game image and ViceHook, up to 2 minutes
+        base = uint64_t(getGameImage(nullptr));
+        if (base) break;
         Sleep(5);
     }
-    g_boot.buffersAfter = double(GetTickCount64() - t0) / 1000.0;
-    for (int b = 0; b < 3; ++b) {
-        uint64_t data = 0;
-        float v[16] = {};
-        if (bufs[b] && rpm(bufs[b] + 0x18, &data, 8) && data && rpm(data, v, sizeof v))
-            g_boot.after[b][0] = v[1], g_boot.after[b][1] = v[2], g_boot.after[b][2] = v[14], g_boot.after[b][3] = v[15];
+    if (!base) { snprintf(g_feet.why, sizeof g_feet.why, "the game image never showed up"); g_feet.hook = -1; return 0; }
+    for (const CodeSig& c : kFeetCode) {
+        uint8_t got[24] = {};
+        if (!rpm(base + c.rva, got, c.n) || memcmp(got, c.b, c.n) != 0) {
+            snprintf(g_feet.why, sizeof g_feet.why, "the code at 0x%X isn't what 1.0.2.1 has", c.rva);
+            g_feet.hook = -1;
+            return 0;
+        }
     }
-    g_boot.state = 2;
+    HMODULE me = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&feetHookMain), &me);
+    while (GetTickCount64() - t0 < 120000) {
+        uint64_t obj = 0;
+        rpm(base + kSnowObjRva, &obj, 8);
+        const int id = hookInstall(me, reinterpret_cast<void*>(base + kPackRva), reinterpret_cast<void*>(&packDetour),
+                                   reinterpret_cast<void**>(&g_packOrig), kPackHead, sizeof kPackHead);
+        if (id > 0) {
+            uint64_t objNow = 0;
+            rpm(base + kSnowObjRva, &objNow, 8);
+            g_feet.tooLate = obj != 0 || (objNow != 0 && g_feet.fired == 0);
+            g_feet.hookAfter = double(GetTickCount64() - t0) / 1000.0;
+            g_feet.hook = 1;
+            return 0;
+        }
+        Sleep(2);  // ViceHook may not have started yet
+    }
+    snprintf(g_feet.why, sizeof g_feet.why, "ViceHook didn't take the hook in 2 minutes");
+    g_feet.hook = -1;
     return 0;
 }
+#else  // the simulator
+bool makeFeet(uint64_t) { return false; }
 #endif
 
 void bootWatchStart() {
 #if defined(_WIN32) && defined(_MSC_VER)
-    if (HANDLE h = CreateThread(nullptr, 0, bootWatchMain, nullptr, 0, nullptr)) {
-        SetThreadPriority(h, THREAD_PRIORITY_HIGHEST);
-        CloseHandle(h);
-    }
+    if (HANDLE h = CreateThread(nullptr, 0, feetHookMain, nullptr, 0, nullptr)) CloseHandle(h);
 #endif
 }
 
-// Once the game runs: what the watch found, and the game code around the buffers' making, for the log.
-void bootReport() {
-    static bool said = false, codeSaid = false;
-    if (!said && (g_boot.state == 2 || g_boot.state == -1)) {
-        said = true;
-        if (g_boot.state < 0) {
-            util::log("weather: snow at boot: the renderer never showed up in 5 minutes");
-        } else {
-            util::log("weather: snow at boot: renderer %llX found %.3f s after the plugin loaded (%d looks); buffers %s; items set to start "
-                      "at your feet: %d; buffers made by %.3f s", (unsigned long long)g_boot.obj, g_boot.foundAfter, g_boot.polls,
-                      g_boot.buffersFirst ? "ALREADY MADE (too late)" : "not made yet", g_boot.itemsSet, g_boot.buffersAfter);
-            for (int i = 0; i < 8; ++i)
-                util::log("weather: snow at boot: item %d's fade was %.1f-%.1f", i, double(g_boot.before[i][0]), double(g_boot.before[i][1]));
-            for (int b = 0; b < 3; ++b)
-                util::log("weather: snow at boot: buffer %d made with terrain scale %g bias %g, props scale %g bias %g%s", b,
-                          double(g_boot.after[b][0]), double(g_boot.after[b][1]), double(g_boot.after[b][2]), double(g_boot.after[b][3]),
-                          g_boot.after[b][1] == 0.f && g_boot.after[b][0] > 1.f ? " (from your feet: the edit came first)" : "");
-        }
+// Ours, when the hook came too late (the renderer made before it): made the first time Fill In needs them, on the
+// script thread, from the packed data the game left (checked to still be its fades first).
+void feetLive() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (g_feet.liveTried || g_feet.buf[0] || g_feet.buf[2] || g_feet.hook != 1 || !g_feet.tooLate) return;
+    g_feet.liveTried = true;
+    const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
+    float w[3] = {};
+    if (!rpm(base + kPackedRva[0], w, sizeof w) || !(w[1] > 0.001f && w[1] < 10.f && w[2] < 0.f && w[2] > -1000.f)) {
+        util::log("weather: snow from your feet: the game's packed data isn't its fades now (%g %g %g): not made", double(w[0]), double(w[1]),
+                  double(w[2]));
+        return;
     }
-    if (!codeSaid && snowOk()) {
-        codeSaid = true;
-        const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
-        const struct { uint32_t rva, n; const char* what; } spots[] = {
-            {0x05778780, 0x60, "the renderer's making"}, {0x05780C90, 0x300, "the renderer's set-up"},
-            {0x05782540, 0x500, "the buffers' making"}, {0x03A07860, 0x380, "the draw"}};
-        for (const auto& sp : spots) {
-            for (uint32_t off = 0; off < sp.n; off += 64) {
-                uint8_t b[64];
-                if (!rpm(base + sp.rva + off, b, 64)) break;
-                std::string hex;
-                for (uint8_t x : b) hex += util::fmt("%02X", x);
-                util::log("weather: code %s %X+%03X %s", sp.what, sp.rva, off, hex.c_str());
-            }
-        }
+    util::log("weather: snow from your feet: the game made its snow before the hook went in: making ours now");
+    const bool ok = makeFeet(base);
+    util::log("weather: snow from your feet: made now: %s (winter's %llX, the third set's %llX, %d faults)", ok ? "ok" : "NOT made",
+              (unsigned long long)g_feet.buf[0], (unsigned long long)g_feet.buf[2], g_feet.faults);
+#endif
+}
+
+// What the hook did, once the game runs.
+void bootReport() {
+    static bool saidHook = false;
+    static int saidFired = 0;
+    if (!saidHook && g_feet.hook != 0) {
+        saidHook = true;
+        if (g_feet.hook < 0) util::log("weather: snow from your feet: no hook (%s)", g_feet.why);
+        else util::log("weather: snow from your feet: hook on the game's packing in, %.3f s after the plugin loaded%s", g_feet.hookAfter,
+                       g_feet.tooLate ? " (the renderer was already made: ours will be made when Fill In needs them)" : "");
+    }
+    if (g_feet.fired != saidFired) {
+        saidFired = g_feet.fired;
+        util::log("weather: snow from your feet: the game packed its snow (%d): ours made: winter's %llX (from its scale %g bias %g, props "
+                  "%g %g), the third set's %llX (from %g %g, %g %g), %d faults", saidFired, (unsigned long long)g_feet.buf[0],
+                  double(g_feet.was[0][0]), double(g_feet.was[0][1]), double(g_feet.was[0][2]), double(g_feet.was[0][3]),
+                  (unsigned long long)g_feet.buf[2], double(g_feet.was[2][0]), double(g_feet.was[2][1]), double(g_feet.was[2][2]),
+                  double(g_feet.was[2][3]), g_feet.faults);
     }
 }
 
@@ -952,6 +1002,11 @@ void coverKeep(bool want, double now) {
         uint64_t winter = 0, want2 = g_cover.buf2, have2 = 0;
         memcpy(&winter, probe + 0x2A0, 8);
         if (g_coverLook >= 1 && winter) want2 = winter;
+        if (g_snowNear == 0) {  // Fill In: our buffers from your feet, the same look
+            feetLive();
+            const uint64_t mine = g_coverLook >= 1 ? g_feet.buf[0] : g_feet.buf[2];
+            if (mine) want2 = mine;
+        }
         memcpy(&have2, probe + 0x2B0, 8);
         if (want2 && have2 != want2) memcpy(reinterpret_cast<void*>(obj + 0x2B0), &want2, 8);
         const float nearWant = g_snowNear == 0 ? 0.f : g_cover.nearR;
@@ -965,8 +1020,8 @@ void coverKeep(bool want, double now) {
         if (probe[0x808] != layer) memcpy(reinterpret_cast<void*>(obj + 0x808), &layer, 1);
         if (g_cover.lookNow != g_coverLook) {
             if (g_cover.on) coverRecheck(obj);
-            util::log("weather: snow on the ground: look %s (buffer %llX in the xmas slot, the game's %llX, winter's %llX; built-up layer %u)",
-                      g_coverLook == 0 ? "Light" : "Full", (unsigned long long)want2,
+            util::log("weather: snow on the ground: look %s%s (buffer %llX in the xmas slot, the game's %llX, winter's %llX; built-up layer %u)",
+                      g_coverLook == 0 ? "Light" : "Full", want2 == g_feet.buf[0] || want2 == g_feet.buf[2] ? ", from your feet" : "", (unsigned long long)want2,
                       (unsigned long long)g_cover.buf2, (unsigned long long)winter, unsigned(layer));
             g_cover.lookNow = g_coverLook;
         }
