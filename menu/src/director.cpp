@@ -951,12 +951,15 @@ void leadSizesTick(double now) {
     leadSizesRead();
     if (g_leadSize[w].empty()) return;
     static double again = 0;
+    static int lastRefused = 0;
     const bool newPed = pk(me) != last;
-    if (!newPed && now < again) return;
+    // the 15 s check only while every bone took its size (a body without one of the bones would log it every time)
+    if (!newPed && (now < again || lastRefused > 0)) return;
     again = now + 15.0;
     last = pk(me);
     g_size[pk(me)] = g_leadSize[w];
     const int refused = applySizes(me);
+    lastRefused = refused;
     if (newPed) util::log("director: sizes: %s's Body Part Sizes put back on their ped (%zu bones, %d refused)", w ? "Jason" : "Lucia", g_leadSize[w].size(), refused);
 }
 json::Value sceneNow() {
