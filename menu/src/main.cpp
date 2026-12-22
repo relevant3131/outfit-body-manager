@@ -125,7 +125,8 @@ int buildSettings() {
                [] { return util::fmt("%06X", getHookVersion()); });
         m.info("Discord", "Shared outfits, body types and creations: discord.gg/kd5SGZCt8M");
         m.info("Credits", "Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT License). "
-               "Body Shape, Face Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. "
+               "Body Shape, Face Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. Snow on the Ground "
+               "research: Dynamic Weather & Seasons by lagman-kgierek. "
                "ViceHook by Ethan Aldrich (MIT). Licences in the tool's licenses folder.");
         m.info("Files", "Outfits, body types and settings: mods\\OutfitBodyManager. The log: ViceHook.log in the mods folder.");
     };
@@ -265,6 +266,9 @@ void buildMenus() {
                "restore point taken this session (head, body and every piece).");
         m.link("Director", director::page(), "Set a scene: add anyone in the game, dress, place, pose and size them, play "
                "animations, set the weather, and save the scene to share as a code (Jason and someone drinking at the bar).").markNew("1.3.2");
+        // 1.3.3 (Nate: "weather should also be a tab outside of director tab"): the same page, on Home too
+        m.link("Weather", director::weatherPage(), "Every weather the game has, kept as long as you like: sun, clouds, fog, rain, "
+               "storms, falling snow and lightning.").markNew("1.3.3");
         faces::undoRow(m);  // 1.2.0: Undo everywhere
         restoreRow(m);
         m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");

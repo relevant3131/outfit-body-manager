@@ -73,7 +73,7 @@ const char* const kGroupDesc[G_COUNT] = {
     "Thigh and calf fat and muscle.",
     "Shoulder, upper arm and forearm fat and muscle, biceps, triceps.",
     "Back fat and muscle, neck fat and muscle.",
-    "Jason's anatomy: size and seven shape controls. Shows only on a body that has them."};
+    "Jason's anatomy: shaft, glans, scrotum and testicles. Shows only on a body that has them."};
 
 // kind 0: a shape control; 1: fat (Body Fat moves it with the rest); 2: muscle (Body Muscle moves it with the rest).
 // more / less: the game's control ids for values above and below the character's own (less 0: one input only).
@@ -118,14 +118,16 @@ const Control kControls[] = {
     // 1.3.2 (Nate: "if a dude wants to change his characters penis size we will do the research to make that happen"):
     // the eight body controls of the male anatomy piece Jason wears, each a more and a less input; the first is the size.
     // The ids are from Z-ROX's rig research as the Modmee Character Editor uses them (credit KLVS and Z-ROX, GPL-3.0).
-    {"anatomy_size", "Size", G_ANATOMY, 0x3CE12C84u, 0x2C8C653Fu, 0},
-    {"anatomy_shape2", "Shape 2", G_ANATOMY, 0x6114497Cu, 0x2D61D570u, 0},
-    {"anatomy_shape3", "Shape 3", G_ANATOMY, 0x8CE8BD3Fu, 0x127E6F81u, 0},
-    {"anatomy_shape4", "Shape 4", G_ANATOMY, 0xB5A7726Au, 0x066A10A8u, 0},
-    {"anatomy_shape5", "Shape 5", G_ANATOMY, 0x49C09002u, 0xD6DF4831u, 0},
-    {"anatomy_shape6", "Shape 6", G_ANATOMY, 0xBF5C9A93u, 0xF384A7C2u, 0},
-    {"anatomy_shape7", "Shape 7", G_ANATOMY, 0x839AE970u, 0xC8FCC966u, 0},
-    {"anatomy_shape8", "Shape 8", G_ANATOMY, 0x73510232u, 0xA47AC4DAu, 0},
+    // 1.3.3 (Jamie Cross mapped each one in game): named for what it moves and in groups, shaft, glans, scrotum and
+    // testicles. The keys stay as they were, so every saved body type and code keeps its values.
+    {"anatomy_shape7", "Shaft Length", G_ANATOMY, 0x839AE970u, 0xC8FCC966u, 0},
+    {"anatomy_shape5", "Shaft Girth", G_ANATOMY, 0x49C09002u, 0xD6DF4831u, 0},
+    {"anatomy_shape4", "Shaft Lean (Left / Right)", G_ANATOMY, 0xB5A7726Au, 0x066A10A8u, 0},
+    {"anatomy_shape3", "Glans Size", G_ANATOMY, 0x8CE8BD3Fu, 0x127E6F81u, 0},
+    {"anatomy_shape6", "Scrotum Size", G_ANATOMY, 0xBF5C9A93u, 0xF384A7C2u, 0},
+    {"anatomy_size", "Scrotum Length", G_ANATOMY, 0x3CE12C84u, 0x2C8C653Fu, 0},
+    {"anatomy_shape8", "Left Testicle Size", G_ANATOMY, 0x73510232u, 0xA47AC4DAu, 0},
+    {"anatomy_shape2", "Right Testicle Height", G_ANATOMY, 0x6114497Cu, 0x2D61D570u, 0},
 };
 // The anatomy controls may not be filed as body controls in the store: they're read and written by id all the same.
 bool anatomyControl(uint32_t id) {
@@ -411,14 +413,22 @@ bool sigOk(const Sig& s) {
 // Another mod already hooked the routine the same way (jmp [rip+0] to its stub, the rest nops): its jump is position
 // independent, so our trampoline can run it in place of the routine's first bytes. Our stub then goes in front of
 // theirs and both mods' callbacks run, so neither has to be switched off.
-bool foreignJump(const Sig& s) {
+// Another mod's hook already at the routine's start, in one of the ways hooks are written: jmp [rip+0] with the address
+// after it, jmp rel32 (MinHook's, as ViceHook's own bone poses use since 0.28: Nate's log, 22 Dec: "bone poses: ready"
+// on this same routine, and then Body Shape's face, fit and bounce refused to run), or mov rax, imm64; jmp rax. Only the
+// first instruction runs (it leaves), so what follows it doesn't matter; ours goes in front of it and calls it.
+bool foreignJump(const Sig& s, uint64_t* toOut = nullptr) {
     uint8_t now[24] = {};
     if (!g_base || s.n < 14 || !peek(g_base + s.rva, now, s.n)) return false;
-    if (now[0] != 0xFF || now[1] != 0x25 || now[2] || now[3] || now[4] || now[5]) return false;
-    for (size_t i = 14; i < s.n; ++i)
-        if (now[i] != 0x90) return false;
     uint64_t to = 0;
-    memcpy(&to, now + 6, 8);
+    if (now[0] == 0xFF && now[1] == 0x25 && !now[2] && !now[3] && !now[4] && !now[5]) memcpy(&to, now + 6, 8);
+    else if (now[0] == 0xE9) {
+        int32_t rel = 0;
+        memcpy(&rel, now + 1, 4);
+        to = g_base + s.rva + 5 + int64_t(rel);
+    } else if (now[0] == 0x48 && now[1] == 0xB8 && now[10] == 0xFF && now[11] == 0xE0) memcpy(&to, now + 2, 8);
+    else return false;
+    if (toOut) *toOut = to;
     return to >= 0x10000 && readable(to, 16);
 }
 bool writeFloat(uintptr_t a, float v) {
@@ -596,8 +606,17 @@ void buildHook(Hook* h, uintptr_t target, size_t patch, uint64_t magic) {
     h->target = target;
     memcpy(h->saved, reinterpret_cast<const void*>(target), patch);
     uint8_t* t = h->trampCode;
-    memcpy(t, h->saved, patch);
-    t += patch;
+    if (h->saved[0] == 0xE9) {  // 1.3.3: another hook's jmp rel32 first: the trampoline jumps where it goes, by address
+        int32_t rel = 0;
+        memcpy(&rel, h->saved + 1, 4);
+        const uint64_t to = target + 5 + int64_t(rel);
+        emit(t, {0xFF, 0x25, 0, 0, 0, 0});
+        memcpy(t, &to, 8);
+        t += 8;
+    } else {
+        memcpy(t, h->saved, patch);
+        t += patch;
+    }
     emit(t, {0xFF, 0x25, 0, 0, 0, 0});
     const uint64_t back = target + patch;
     memcpy(t, &back, 8);
@@ -1608,7 +1627,7 @@ void readBase(uintptr_t store, Shape& sh, int who) {
 }
 
 // Every frame while there's something to hold: the body controls, put back when the game resets them.
-void applyBody(uintptr_t ped, const Shape& sh, double now) {
+void applyBody(uintptr_t ped, Shape& sh, double now) {
     const uintptr_t store = storeOf(ped);
     if (!store) return;
     dofsOf(store, g_dofs);
@@ -1637,6 +1656,15 @@ void applyBody(uintptr_t ped, const Shape& sh, double now) {
             g_letGo.insert(w.first);
             util::log("bodyshape: the game keeps setting control %08X back (%d times in %.1f s): left to the game", w.first, f.first, now - f.second);
             continue;
+        }
+        // 1.3.3 (Jamie Cross: "resetting the anatomy doesn't fully reset it, it's still enlarged"): the character's own
+        // values are read once, when the first slider moves; a control that wasn't on the body then (the anatomy piece
+        // under clothes) had no own value to go back to, so a reset left ours on. The value it has before our first
+        // write is its own: kept now, so a reset puts it back.
+        if (!sh.base.count(w.first) && !g_written.count(w.first) && d->has) {
+            sh.base[w.first] = std::min(kCtlMax, std::max(kCtlMin, d->value));
+            util::log("bodyshape: control %08X's own value %.3f kept (it wasn't on the body when the rest were read)", w.first, d->value);
+            touch();
         }
         if (guardedSet(store, w.first, w.second)) g_written[w.first] = w.second;
     }
@@ -1671,7 +1699,7 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
             }
             g_poseWhy = why;
             util::log("bodyshape: face, fit, bounce and standing can't run: %s", why.c_str());
-            util::toast("Body Shape: face, fit and bounce aren't available: %s", i18n::tr(why).c_str());
+            util::notify("Face Shape, Clothes Fit and Bounce can't run this session: %s.", i18n::tr(why).c_str());
             return;
         }
         attach(H_POSE, &poseCallback);
@@ -1967,7 +1995,8 @@ void groupPage(ui::Menu& m, int g) {
                          : c.kind == 2 ? "Muscle here: right is more. Body Muscle moves it with the rest."
                          : pair ? "Right is more, left is less than the character's own."
                                 : "Right is more than the character's own.";
-        if (c.group == G_ANATOMY) desc = std::string(c.key) == "anatomy_size" ? "Right is bigger, left smaller than his own." : "Right and left move this shape either way from his own.";
+        if (c.group == G_ANATOMY) desc = std::string(c.key) == "anatomy_shape4" ? "Right leans it one way, left the other, from his own."
+                                         : "Right is more, left is less than his own.";
         const float lo = std::string(c.key) == "anatomy_size" ? -25.f : pair ? -100.f : -50.f;
         m.real(c.label, &s.body[i], lo, 150.f, 5.f, "%+.0f%%", desc, [] { g_bodyDirty = true; touch(); }).exp();
     }

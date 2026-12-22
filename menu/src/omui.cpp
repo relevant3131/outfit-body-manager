@@ -268,11 +268,19 @@ void circle(float x, float y, float r, uint32_t c) {
     }
     drawPoly(pts, 20, c);
 }
+// 1.3.3: the rest of a theme (applyTheme): the second accent (0: worked out from the accent), the selection's colour and
+// words, the panel's edge, the styles, the header's light, the top line, the size and weight of the words
+uint32_t g_acc2 = 0, C_SEL = 0, C_SELTEXT = 0xFFFFFFFF, C_EDGE = 0xFFFFFF16;
+int g_selStyle = 0, g_headerStyle = 0, g_iconStyle = 0, g_bodyFont = 0;
+bool g_topLine = true;
+float g_glowK = 1.f, g_textScale = 1.f;
 enum Font { F_BODY = 0, F_HEAD = 3, F_LIGHT = 4 };
 std::unordered_map<std::string, float> g_widths;
 float g_widthsFor = 0.f;
+int bodyFont(int font) { return font == F_BODY ? g_bodyFont : font; }  // 1.3.3: a theme's lettering
 float textW(const std::string& s, float size, int font = F_BODY) {
     if (s.empty()) return 0.f;
+    size *= g_textScale, font = bodyFont(font);
     if (g_widthsFor != g_winW * 10000.f + g_winH) g_widths.clear(), g_widthsFor = g_winW * 10000.f + g_winH;
     std::string key = s;
     key += '\x01';
@@ -289,6 +297,7 @@ float textW(const std::string& s, float size, int font = F_BODY) {
 // Text with its capital letters centred on cy (as the overlay's Segoe UI sits: 0.74 of the size above the centre).
 void text(const std::string& s, float x, float cy, float size, uint32_t c, int align = 0, int font = F_BODY) {
     if (s.empty() || !(c & 0xFF)) return;
+    size *= g_textScale, font = bodyFont(font);
     drawTextFont(s.c_str(), x / g_winW, (cy - size * 0.74f) / g_winH, size / g_winH, c, align, font);
 }
 std::string fit(const std::string& s, float maxW, float size, int font = F_BODY) {
@@ -430,6 +439,8 @@ void applyTheme() {
     if (!t.custom) {
         C_PANEL = 0x0A0E16E8, C_PANEL_SOLID = 0x0A0E16F6, C_HEADER = 0x0F1522F4, C_TEXT = 0xEEF1F7FF, C_DIM = 0xA4ADBFFF, C_MUTED = 0x6E7790FF;
         g_round = 1.f;
+        g_acc2 = 0, C_SEL = 0, C_SELTEXT = 0xFFFFFFFF, C_EDGE = 0xFFFFFF16;
+        g_selStyle = g_headerStyle = g_iconStyle = g_bodyFont = 0, g_topLine = true, g_glowK = 1.f, g_textScale = 1.f;
         return;
     }
     const int op = std::max(40, std::min(100, t.opacity));
@@ -450,6 +461,52 @@ void applyTheme() {
     C_DIM = (mixRgb(text, panel, 0.33f) & 0xFFFFFF00u) | 0xFF;
     C_MUTED = (mixRgb(text, panel, 0.55f) & 0xFFFFFF00u) | 0xFF;
     g_round = std::max(0.f, std::min(1.5f, float(t.round) / 100.f));
+    // 1.3.3: the rest of the look
+    if (t.subtext & 0xFFFFFF00u) {
+        const uint32_t sub = t.subtext & 0xFFFFFF00u;
+        C_DIM = (contrast(sub, panel) >= 2.2f ? sub : (mixRgb(text, panel, 0.33f) & 0xFFFFFF00u)) | 0xFF;
+        C_MUTED = (mixRgb(C_DIM & 0xFFFFFF00u, panel, 0.3f) & 0xFFFFFF00u) | 0xFF;
+    }
+    g_acc2 = (t.accent2 & 0xFFFFFF00u) ? ((t.accent2 & 0xFFFFFF00u) | 0xFF) : 0;
+    C_SEL = (t.select & 0xFFFFFF00u) ? ((t.select & 0xFFFFFF00u) | 0xFF) : 0;
+    {   // the selected row's words: readable on what's behind them (the solid highlight, or the panel)
+        const uint32_t behind = t.selStyle == 1 ? (C_SEL ? C_SEL : ((t.accent & 0xFFFFFF00u) | 0xFF)) & 0xFFFFFF00u : panel;
+        uint32_t st = (t.selText & 0xFFFFFF00u) ? (t.selText & 0xFFFFFF00u) : (t.selStyle == 1 ? 0xFFFFFF00u : text);
+        if (t.selStyle != 1 && !(t.selText & 0xFFFFFF00u) && contrast(0xFFFFFF00u, panel) >= 4.5f) st = 0xFFFFFF00u;  // the standard: white
+        if (contrast(st, behind) < 3.f) st = contrast(0xFFFFFF00u, behind) >= contrast(0x10141C00u, behind) ? 0xFFFFFF00u : 0x10141C00u;
+        C_SELTEXT = st | 0xFF;
+    }
+    const uint32_t edge = (t.outlineCol & 0xFFFFFF00u) ? (t.outlineCol & 0xFFFFFF00u) : 0xFFFFFF00u;
+    C_EDGE = edge | uint32_t(std::lround(std::max(0, std::min(100, t.outline)) * ((t.outlineCol & 0xFFFFFF00u) ? 2.2f : 0.44f)));
+    g_selStyle = std::max(0, std::min(3, t.selStyle));
+    g_headerStyle = std::max(0, std::min(2, t.headerStyle));
+    g_iconStyle = std::max(0, std::min(2, t.iconStyle));
+    g_topLine = t.topLine != 0;
+    g_glowK = float(std::max(0, std::min(100, t.glow))) / 100.f;
+    g_textScale = float(std::max(90, std::min(115, t.textSize))) / 100.f;
+    g_bodyFont = t.font == 1 ? F_LIGHT : t.font == 2 ? F_HEAD : F_BODY;
+}
+// 1.3.3: the themes that come with the menu (and with the desktop app's theme maker, the same ones)
+const std::vector<std::pair<std::string, Theme>>& readyThemes() {
+    static std::vector<std::pair<std::string, Theme>> v;
+    if (!v.empty()) return v;
+    auto make = [](uint32_t panel, uint32_t text, uint32_t accent, uint32_t accent2, int op, int rd, int sel, int head, int icons, int glow) {
+        Theme t;
+        t.custom = true, t.panel = (panel << 8) | 0xFF, t.text = (text << 8) | 0xFF, t.accent = (accent << 8) | 0xFF;
+        t.accent2 = accent2 ? ((accent2 << 8) | 0xFF) : 0, t.opacity = op, t.round = rd, t.selStyle = sel, t.headerStyle = head;
+        t.iconStyle = icons, t.glow = glow;
+        return t;
+    };
+    v.push_back({"Vice Pink", make(0x1E0F26, 0xFFE0EE, 0xFF3EA5, 0x8B6CFF, 92, 120, 0, 0, 0, 100)});
+    v.push_back({"Sunset Strip", make(0x2A0F1E, 0xFFF1DC, 0xFF7A59, 0xFF3EA5, 90, 100, 1, 2, 0, 80)});
+    v.push_back({"Ocean Drive", make(0x062026, 0xDDFFF0, 0x22C7D6, 0x3D8BFF, 88, 100, 0, 0, 0, 100)});
+    v.push_back({"Midnight Gold", make(0x0B0B10, 0xFFF1DC, 0xE8C04A, 0xFFA928, 96, 60, 2, 1, 1, 40)});
+    v.push_back({"Clean Slate", make(0x1A2230, 0xEEF1F7, 0x9BB3D9, 0x6E87B5, 100, 40, 3, 1, 1, 0)});
+    v.push_back({"Toxic", make(0x0C1A12, 0xDDFFF0, 0x9BE22D, 0x2FD08C, 90, 100, 1, 0, 0, 100)});
+    v.push_back({"Blood Moon", make(0x160608, 0xFFE0E0, 0xFF3B3B, 0x8B1E3F, 94, 80, 0, 2, 0, 70)});
+    v.push_back({"Paper", make(0xF2F0EA, 0x1B1F27, 0x3D63DD, 0x7A4FD8, 98, 90, 1, 1, 1, 0)});
+    v.push_back({"Square Mono", make(0x111111, 0xF0F0F0, 0xE6E9F0, 0x9AA0AA, 100, 0, 2, 1, 2, 0)});
+    return v;
 }
 void saveTheme() {
     util::Ini ini;
@@ -459,6 +516,11 @@ void saveTheme() {
     ini.set("accent", util::fmt("%06X", t.accent >> 8)), ini.set("panel", util::fmt("%06X", t.panel >> 8));
     ini.set("header", util::fmt("%06X", t.header >> 8)), ini.set("text", util::fmt("%06X", t.text >> 8));
     ini.seti("opacity", t.opacity), ini.seti("round", t.round);
+    for (const auto& c : {std::make_pair("accent2", t.accent2), std::make_pair("subtext", t.subtext), std::make_pair("select", t.select),
+                          std::make_pair("select_text", t.selText), std::make_pair("outline_color", t.outlineCol)})
+        ini.set(c.first, (c.second & 0xFFFFFF00u) ? util::fmt("%06X", c.second >> 8) : std::string());
+    ini.seti("outline", t.outline), ini.seti("glow", t.glow), ini.seti("select_style", t.selStyle), ini.seti("header_style", t.headerStyle);
+    ini.seti("icons", t.iconStyle), ini.seti("top_line", t.topLine), ini.seti("text_size", t.textSize), ini.seti("font", t.font);
     ini.saveSoon(util::dataDir() + L"theme.ini", "; Outfit & Body Manager: the menu's theme");
 }
 void loadTheme() {
@@ -474,6 +536,12 @@ void loadTheme() {
     t.accent = hex("accent", t.accent), t.panel = hex("panel", t.panel), t.header = hex("header", 0), t.text = hex("text", t.text);
     t.opacity = std::max(40, std::min(100, ini.geti("opacity", t.opacity)));
     t.round = std::max(0, std::min(150, ini.geti("round", t.round)));
+    t.accent2 = hex("accent2", 0), t.subtext = hex("subtext", 0), t.select = hex("select", 0), t.selText = hex("select_text", 0);
+    t.outlineCol = hex("outline_color", 0);
+    auto clampI = [&ini](const char* k, int def, int lo, int hi) { return std::max(lo, std::min(hi, ini.geti(k, def))); };
+    t.outline = clampI("outline", 50, 0, 100), t.glow = clampI("glow", 100, 0, 100), t.selStyle = clampI("select_style", 0, 0, 3);
+    t.headerStyle = clampI("header_style", 0, 0, 2), t.iconStyle = clampI("icons", 0, 0, 2), t.topLine = clampI("top_line", 1, 0, 1);
+    t.textSize = clampI("text_size", 100, 90, 115), t.font = clampI("font", 0, 0, 2);
     g_theme = t;
     applyTheme();
 }
@@ -641,7 +709,9 @@ void notice(const std::string& text, bool warn) {
             t.shown = omui::g_now;
             return;
         }
-    const float life = std::min(10.f, 4.5f + float(text.size()) * 0.035f);
+    // 1.3.3 (Nate: a message about a version was gone before he could read it): long enough to read at an easy pace,
+    // and a warning a little longer (up to 20 s)
+    const float life = std::min(20.f, 5.f + float(text.size()) / 14.f + (warn ? 3.f : 0.f));
     omui::g_toasts.push_back(omui::Toast{text, warn, omui::g_now, life});
     if (omui::g_toasts.size() > 4) omui::g_toasts.erase(omui::g_toasts.begin());
 }
@@ -932,6 +1002,15 @@ void hgrad(float x, float y, float w, float h, uint32_t c0, uint32_t c1, int ste
     const float sw = w / float(steps);
     for (int i = 0; i < steps; ++i) rect(x + sw * float(i), y, sw + 0.6f, h, mix(c0, c1, (float(i) + 0.5f) / float(steps)));
 }
+// 1.3.3: the same for see-through colours: strips that meet on whole pixels and never overlap (an overlap shows as a line)
+void hgradSoft(float x, float y, float w, float h, uint32_t c0, uint32_t c1, int steps = 16) {
+    float prev = std::round(x);
+    for (int i = 0; i < steps; ++i) {
+        const float next = std::round(x + w * float(i + 1) / float(steps));
+        if (next > prev) rect(prev, y, next - prev, h, mix(c0, c1, (float(i) + 0.5f) / float(steps)));
+        prev = next;
+    }
+}
 // A soft shadow: rounded rectangles growing outward, each fainter.
 void softShadow(float x, float y, float w, float h, float r, float s, float alpha) {
     for (int i = 5; i >= 1; --i) {
@@ -943,8 +1022,8 @@ void softShadow(float x, float y, float w, float h, float r, float s, float alph
 void glow(float cx, float cy, float r, uint32_t c, float alpha) {
     for (int i = 8; i >= 1; --i) circle(cx, cy, r * float(i) / 8.f, withAlpha((c & 0xFFFFFF00u) | 0x07, alpha));
 }
-uint32_t violetOf(uint32_t accent) {  // the second colour of the gradients: the accent turned toward violet
-    return mix(accent, 0xA06BFFFF, 0.55f);
+uint32_t violetOf(uint32_t accent) {  // the second colour of the gradients: the accent turned toward violet (a theme's own)
+    return g_acc2 ? g_acc2 : mix(accent, 0xA06BFFFF, 0.55f);
 }
 
 void drawSwitch(float x, float cy, float on, float s, uint32_t accent, float alpha) {
@@ -958,7 +1037,7 @@ void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent
     frac = std::max(0.f, std::min(1.f, frac));
     const float h = 5.f * s;
     rrect(x, cy - h / 2, w, h, h / 2, withAlpha(0xFFFFFF1C, alpha));
-    if (frac > 0.f) hgrad(x, cy - h / 2, w * frac, h, withAlpha(mix(accent, 0xA06BFFFF, 0.55f), alpha), withAlpha(accent, alpha), 10);
+    if (frac > 0.f) hgrad(x, cy - h / 2, w * frac, h, withAlpha(violetOf(accent), alpha), withAlpha(accent, alpha), 10);
     if (sel) circle(x + w * frac, cy, 10.f * s, withAlpha((accent & 0xFFFFFF00u) | 0x30, alpha));
     circle(x + w * frac, cy, 7.f * s, withAlpha(0xFFFFFFFF, alpha));
 }
@@ -976,8 +1055,8 @@ Icon iconOfPage(const std::string& image) {
         {"wardrobe_wearing", I_HANGER}, {"wardrobe_live_wearing", I_HANGER}, {"wardrobe_live_looks", I_SPARKLE},
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
         {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}, {"director", I_CLAP}, {"director_people", I_PERSON},
-        {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_POSE},
-        {"director_place", I_MOVE}, {"director_dress", I_SHIRT}, {"settings_theme", I_PALETTE}, {"settings_themes", I_SAVE}, {"weather", I_SUN}, {"director_scenes", I_CLAP}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
+        {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_POSE}, {"director_pose_step", I_SLIDERS}, {"game_slots", I_HANGER},
+        {"director_place", I_MOVE}, {"director_dress", I_SHIRT}, {"settings_theme", I_PALETTE}, {"settings_themes", I_SAVE}, {"settings_themes_ready", I_SPARKLE}, {"settings_theme_colours", I_PALETTE}, {"settings_theme_style", I_SLIDERS}, {"weather", I_SUN}, {"director_scenes", I_CLAP}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
     for (const auto& k : kMap)
         if (image == k.first) return k.second;
     return I_NONE;
@@ -1348,15 +1427,31 @@ void drawPanel(float alpha) {
     softShadow(x, y, l.w, l.totalH, 20.f * s, s, alpha);
     if (g_look.blur)
         if (DrawBlurFn blur = blurFn()) blur(x / g_winW, y / g_winH, l.w / g_winW, l.totalH / g_winH, 0.012f, 0);
-    rrect(x - 1, y - 1, l.w + 2, l.totalH + 2, 19.f * s, withAlpha(0xFFFFFF16, alpha));
+    if (C_EDGE & 0xFF) rrect(x - 1, y - 1, l.w + 2, l.totalH + 2, 18.f * s * g_round + 1.f, withAlpha(C_EDGE, alpha));
     rrect(x, y, l.w, l.totalH, 18.f * s * g_round, withAlpha(g_look.blur && blurFn() ? C_PANEL : C_PANEL_SOLID, alpha));
 
     // header: an accent light, the logo, the brand, the page's icon and title, where you are, and the count
     rrect(x, y, l.w, l.headH, 18.f * s * g_round, withAlpha(C_HEADER, alpha));
     rect(x, y + l.headH - 18.f * s * g_round, l.w, 18.f * s * g_round, withAlpha(C_HEADER, alpha));
-    glow(x + l.w - 74 * s, y + 52 * s, 50 * s, accent2, alpha);
-    glow(x + l.w - 150 * s, y + 46 * s, 34 * s, accent, alpha * 0.8f);
-    hgrad(x + 18 * s, y, l.w - 36 * s, 2.5f * s, withAlpha(accent, alpha), withAlpha(accent2, alpha), 24);
+    // 1.3.3: the header's style (a theme's): the glow, flat, or a band of the two accents across it
+    if (g_headerStyle == 2) {  // a band from the accent to the second accent, inside the rounded corners: one wash, then
+        // layers of the second accent from further and further right (no strips side by side, so no seams between them)
+        const float r = 18.f * s * g_round * 0.7f;
+        auto band = [&](float bx, float by, float bw, float bh) {
+            rect(bx, by, bw, bh, withAlpha((accent & 0xFFFFFF00u) | 0x26, alpha));
+            for (int i = 1; i <= 12; ++i) {
+                const float x0 = bx + bw * float(i) / 13.f;
+                rect(x0, by, bx + bw - x0, bh, withAlpha((accent2 & 0xFFFFFF00u) | 0x07, alpha));
+            }
+        };
+        if (r > 0) band(x + r, y + 1, l.w - 2 * r, r);
+        band(x + 1, y + 1 + r, l.w - 2, l.headH - 2 - r);
+    }
+    if (g_headerStyle == 0 && g_glowK > 0.f) {
+        glow(x + l.w - 74 * s, y + 52 * s, 50 * s, accent2, alpha * g_glowK);
+        glow(x + l.w - 150 * s, y + 46 * s, 34 * s, accent, alpha * 0.8f * g_glowK);
+    }
+    if (g_topLine) hgrad(x + 18 * s, y, l.w - 36 * s, 2.5f * s, withAlpha(accent, alpha), withAlpha(accent2, alpha), 24);
     // the logo: a rounded square in the accent's gradient with a hanger in it
     const float lg = 22 * s, lx0 = x + 20 * s, ly0 = y + 16 * s;
     rrect(lx0, ly0, lg, lg, 6.5f * s, withAlpha(accent, alpha));
@@ -1400,11 +1495,20 @@ void drawPanel(float alpha) {
     if (std::fabs(targetY - g_selY) < 0.5f) g_selY = targetY;
     if (n > 0 && fr.sel >= 0 && fr.sel < n) {
         const float hy = std::max(l.listY, std::min(l.listY + float(l.rows - 1) * l.rowH, g_selY));
-        const float hx = x + 10 * s, hw = l.w - 20 * s, hh = l.rowH - 4 * s;
-        rrect(hx, hy + 2 * s, hw, hh, 11.f * s, withAlpha((accent & 0xFFFFFF00u) | 0x22, alpha));
-        hgrad(hx + 6 * s, hy + 2 * s + hh - 1.5f * s, hw * 0.55f, 1.5f * s, withAlpha((accent & 0xFFFFFF00u) | 0x90, alpha),
-              withAlpha(accent & 0xFFFFFF00u, alpha), 12);
-        rrect(hx, hy + 10 * s, 3.5f * s, hh - 16 * s, 1.75f * s, withAlpha(accent, alpha));
+        const float hx = x + 10 * s, hw = l.w - 20 * s, hh = l.rowH - 4 * s, hr = 11.f * s * std::max(0.25f, g_round);
+        const uint32_t selC = C_SEL ? C_SEL : accent;
+        // 1.3.3: the selection's style (a theme's): soft (the standard), solid, outline, or the bar alone
+        if (g_selStyle == 0) {
+            rrect(hx, hy + 2 * s, hw, hh, hr, withAlpha((selC & 0xFFFFFF00u) | 0x22, alpha));
+            hgrad(hx + 6 * s, hy + 2 * s + hh - 1.5f * s, hw * 0.55f, 1.5f * s, withAlpha((selC & 0xFFFFFF00u) | 0x90, alpha),
+                  withAlpha(selC & 0xFFFFFF00u, alpha), 12);
+        } else if (g_selStyle == 1) {
+            rrect(hx, hy + 2 * s, hw, hh, hr, withAlpha((selC & 0xFFFFFF00u) | 0xE6, alpha));
+        } else if (g_selStyle == 2) {
+            rrect(hx, hy + 2 * s, hw, hh, hr, withAlpha((selC & 0xFFFFFF00u) | 0xD0, alpha));
+            rrect(hx + 1.6f * s, hy + 3.6f * s, hw - 3.2f * s, hh - 3.2f * s, std::max(0.f, hr - 1.6f * s), withAlpha(C_PANEL_SOLID | 0xFF, alpha));
+        }
+        if (g_selStyle != 1) rrect(hx, hy + 10 * s, 3.5f * s, hh - 16 * s, 1.75f * s, withAlpha(selC, alpha));
     }
     bool pageIcons = false;
     const bool bulk = bulkPage(m);
@@ -1416,7 +1520,7 @@ void drawPanel(float alpha) {
         const bool sel = i == fr.sel;
         const bool na = it.badge == ui::Badge::NA;
         if (!sel && i == g_hoverRow) rrect(x + 10 * s, ry + 2 * s, l.w - 20 * s, l.rowH - 4 * s, 11.f * s, withAlpha(C_ROWHOVER, alpha));
-        const uint32_t tc = na ? C_MUTED : it.type == Type::Info ? C_DIM : sel ? 0xFFFFFFFF : C_TEXT;
+        const uint32_t tc = na ? C_MUTED : it.type == Type::Info ? C_DIM : sel ? C_SELTEXT : C_TEXT;
         // right side first: what it leaves for the label
         float right = x + l.w - 26 * s;
         const std::string v = itemValue(it);
@@ -1424,7 +1528,7 @@ void drawPanel(float alpha) {
             const std::string vv = fit(t, 130 * s, 12.5f * s);
             const float pw = textW(vv, 12.5f * s) + 16 * s;
             rrect(right - pw, cy - 10.5f * s, pw, 21 * s, 10.5f * s, withAlpha(bright ? ((accent & 0xFFFFFF00u) | 0x30) : 0xFFFFFF0D, alpha));
-            text(vv, right - pw / 2, cy, 12.5f * s, withAlpha(bright ? 0xFFFFFFFF : C_DIM, alpha), 1);
+            text(vv, right - pw / 2, cy, 12.5f * s, withAlpha(bright ? C_SELTEXT : C_DIM, alpha), 1);
             right -= pw + 10 * s;
         };
         if (it.type == Type::Toggle) {
@@ -1435,14 +1539,14 @@ void drawPanel(float alpha) {
             drawSwitch(right, cy, k, s, accent, alpha);
             right -= 52 * s;
         } else if (it.type == Type::Link) {
-            drawChevron(right, cy, s, withAlpha(sel ? 0xFFFFFFFF : C_MUTED, alpha));
+            drawChevron(right, cy, s, withAlpha(sel ? C_SELTEXT : C_MUTED, alpha));
             right -= 18 * s;
             if (!v.empty()) pill(v, false);
         } else if (it.type == Type::Int || it.type == Type::Float) {
             float frac = 0.f;
             if (it.type == Type::Int && it.i && it.imax > it.imin) frac = float(*it.i - it.imin) / float(it.imax - it.imin);
             if (it.type == Type::Float && it.f && it.fmax > it.fmin) frac = (*it.f - it.fmin) / (it.fmax - it.fmin);
-            text(v, right, cy, 13.f * s, withAlpha(sel ? 0xFFFFFFFF : C_DIM, alpha), 2);
+            text(v, right, cy, 13.f * s, withAlpha(sel ? C_SELTEXT : C_DIM, alpha), 2);
             right -= 58 * s;
             drawSlider(right - 96 * s, cy, 96 * s, frac, s, accent, alpha, sel);
             right -= 108 * s;
@@ -1450,7 +1554,7 @@ void drawPanel(float alpha) {
             const std::string vv = fit(v, 150 * s, 13.f * s);
             const float vw = textW(vv, 13.f * s);
             if (sel) drawChevron(right, cy, s, withAlpha(accent, alpha));
-            text(vv, right - 14 * s, cy, 13.f * s, withAlpha(sel ? 0xFFFFFFFF : C_DIM, alpha), 2);
+            text(vv, right - 14 * s, cy, 13.f * s, withAlpha(sel ? C_SELTEXT : C_DIM, alpha), 2);
             if (sel) drawChevron(right - 26 * s - vw, cy, s, withAlpha(accent, alpha), true);
             right -= vw + 40 * s;
         } else if (!v.empty()) {
@@ -1470,13 +1574,17 @@ void drawPanel(float alpha) {
         }
         // an icon for a page that has one (and for a few actions); on a page with icons, a row without one lines up with them
         float lx = x + 24 * s;
-        const Icon ic = iconOfRow(it, bulk);
-        if (ic == I_NONE && pageIcons) lx += 26 * s + 12 * s;
-        if (ic != I_NONE) {
+        const Icon ic = g_iconStyle == 2 ? I_NONE : iconOfRow(it, bulk);  // 1.3.3: a theme can leave the icons out
+        if (ic == I_NONE && pageIcons && g_iconStyle != 2) lx += 26 * s + 12 * s;
+        if (ic != I_NONE && g_iconStyle == 1) {  // plain icons, no tiles
+            const float ts = 26 * s;
+            drawIcon(ic, lx + ts / 2, cy, 17 * s, withAlpha(sel ? (C_SEL ? C_SEL : accent) | 0xFF : C_DIM, alpha), withAlpha(C_PANEL_SOLID | 0xFF, alpha));
+            lx += ts + 12 * s;
+        } else if (ic != I_NONE) {
             const float ts = 26 * s;
             const uint32_t tile = sel ? accent : 0xFFFFFF0F;
-            rrect(lx, cy - ts / 2, ts, ts, 8 * s, withAlpha(tile, alpha));
-            drawIcon(ic, lx + ts / 2, cy, 15 * s, withAlpha(sel ? 0xFFFFFFFF : C_DIM, alpha), withAlpha(sel ? accent : 0x1A1F2BFF, alpha));
+            rrect(lx, cy - ts / 2, ts, ts, 8 * s * std::max(0.25f, g_round), withAlpha(tile, alpha));
+            drawIcon(ic, lx + ts / 2, cy, 15 * s, withAlpha(sel ? C_SELTEXT : C_DIM, alpha), withAlpha(sel ? accent : 0x1A1F2BFF, alpha));
             lx += ts + 12 * s;
         }
         text(fit(it.label, std::max(40 * s, right - lx), 15.f * s), lx, cy, 15.f * s, withAlpha(tc, alpha), 0, sel ? F_HEAD : F_BODY);

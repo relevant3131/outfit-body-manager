@@ -301,7 +301,10 @@ void putOn(int k, const Entry& e) {
     // still says whose: "Valentina Look 1", "Valentina Body 1" (a save made before Face Swap has no swap keys either, but
     // the menu never named those after anyone).
     if (k != OUTFITS && !shape.get("face_of") && !shape.get("body_of") && !shape.get("style")) faces::partsFromName(e.name, &shape);
-    if (k == BOTH && faces::listHasHair(e.data)) shape.set("hair_of", json::Value::string(""));  // its own hair, as saved, goes on with the clothes
+    if (k == BOTH && faces::listHasHair(e.data)) {
+        shape.set("hair_of", json::Value::string(""));  // its own hair, as saved, goes on with the clothes
+        haircolour::gameOwn(game::lead());              // 1.3.3: and its own hair colour, not one picked in Any Hair Colour
+    }
     const bool saveSwapped = k == OUTFITS ? !e.faceOf.empty() || !e.bodyOf.empty() : !shape.s("face_of").empty() || !shape.s("body_of").empty();
     const bool over = saveSwapped || faces::swappedNow();
     const std::string list = over ? faces::cleanOutfit(e.data) : e.data;
@@ -431,6 +434,84 @@ void onNewYes(void*) {
         else util::notify("Couldn't save it in the game's wardrobe: %s.", why.c_str());
     });
 }
+// 1.3.3 (Jamie Cross: "out of wardrobe space now but I still have empty slots"): the game's saved-outfit slots as the
+// game holds them, and the ones its wardrobe can't show given back. Outfits the wardrobe shows are never touched here.
+int g_gameSlotsPage = -1;
+std::vector<wardrobe::GameSlot> g_gameSlots;
+std::string g_gameSlotsWhy;
+bool g_gameSlotsRead = false;
+void readGameSlots() {
+    jobs::post("Reading the game's saved outfits", [] {
+        g_gameSlots = wardrobe::gameSlots(game::me(), &g_gameSlotsWhy);
+        g_gameSlotsRead = true;
+        ui::refresh();
+    });
+}
+const char* slotState(const wardrobe::GameSlot& g) {
+    switch (g.state) {
+        case 0: return "Empty";
+        case 1: return "Shown";
+        case 2: return "Named, no clothes";
+        case 3: return "Clothes, no name";
+        default: return "In the hidden slot";
+    }
+}
+void clearSlots(std::vector<uint32_t> keys) {
+    jobs::post("Giving back saved-outfit slots", [keys] {
+        int ok = 0;
+        std::string why;
+        for (uint32_t k : keys)
+            if (wardrobe::clearGameSlot(game::me(), k, &why)) ++ok;
+        if (ok == int(keys.size())) util::toast("%d %s given back. Save as a New Outfit can use %s now.", ok, ok == 1 ? "slot" : "slots", ok == 1 ? "it" : "them");
+        else util::notify("%d of %zu slots given back (%s).", ok, keys.size(), why.c_str());
+        g_gameSlots = wardrobe::gameSlots(game::me(), &g_gameSlotsWhy);
+        ui::refresh();
+    });
+}
+void onClearOneYes(void* p) {
+    const uint32_t key = uint32_t(reinterpret_cast<uintptr_t>(p));
+    clearSlots({key});
+}
+void onClearAllYes(void*) {
+    std::vector<uint32_t> keys;
+    for (const auto& g : g_gameSlots)
+        if (g.state >= 2 && !g.worn) keys.push_back(g.key);
+    if (!keys.empty()) clearSlots(keys);
+}
+void gameSlotsPage(ui::Menu& m) {
+    if (!g_gameSlotsRead) {
+        m.info("Reading", "The game's saved outfits are being read.");
+        return;
+    }
+    if (g_gameSlots.empty()) {
+        m.info("Couldn't read them", g_gameSlotsWhy.empty() ? "Try again in a moment." : g_gameSlotsWhy);
+        m.action("Read Again", "Reads the game's saved outfits again.", [] { g_gameSlotsRead = false; readGameSlots(); ui::refresh(); });
+        return;
+    }
+    int hidden = 0, used = 0;
+    for (const auto& g : g_gameSlots) hidden += g.state >= 2 && !g.worn, used += g.state != 0;
+    m.info("Saved Outfit Slots", "The game keeps eleven and its wardrobe lists ten. A slot with a name but no clothes, clothes but no name, "
+           "or anything in the hidden slot takes room the wardrobe can't show.", [used] { return util::fmt("%d of 11 used", used); });
+    if (hidden)
+        m.action(util::fmt("Give Back %d %s Not Shown", hidden, hidden == 1 ? "Slot" : "Slots"), "Empties every slot the wardrobe can't "
+                 "show, so new outfits can go there. Outfits the wardrobe shows and the one you wear stay as they are.", [hidden] {
+            omui::confirm(util::fmt("Empty %d saved-outfit %s the game's wardrobe can't show? Outfits it shows stay.", hidden,
+                                    hidden == 1 ? "slot" : "slots"), "Give Back", onClearAllYes, nullptr);
+        });
+    for (const auto& g : g_gameSlots) {
+        std::string label = g.hidden ? "Slot 6 (hidden)" : util::fmt("Slot %d", g.n);
+        std::string desc = std::string(slotState(g)) + (g.pieces ? util::fmt(", %d pieces", g.pieces) : std::string()) +
+                           (g.ours ? ", saved by this menu" : "") + (g.worn ? ", worn now" : "") + ".";
+        if (g.state >= 2 && !g.worn) {
+            m.action(label, desc + " The wardrobe can't show it. Select to empty it.", [key = g.key, n = g.n] {
+                omui::confirm(util::fmt("Empty saved-outfit slot %d? The wardrobe can't show what's in it.", n), "Empty", onClearOneYes,
+                              reinterpret_cast<void*>(uintptr_t(key)));
+            }).val([st = slotState(g)] { return std::string(st); });
+        } else {
+            m.info(label, desc, [st = slotState(g)] { return std::string(st); });
+        }
+    }
+}
 void slotPage(ui::Menu& m) {
     m.title = "Save to the Game's Wardrobe";
     g_slotHash = wardrobe::wornSavedSlot(game::me());
@@ -444,8 +525,10 @@ void slotPage(ui::Menu& m) {
             omui::confirm("Replace the game-saved outfit the character has on now? Its clothes are replaced; its name stays.", "Replace",
                           onSlotYes, nullptr);
         });
-    m.info("Good to Know", "The game holds ten saved outfits for each character. When all ten are taken, delete one at a safehouse "
-           "wardrobe, or put one on and use Replace. Hair and makeup aren't part of a saved outfit in the game.");
+    m.link("Wardrobe Slots", g_gameSlotsPage, "Which of the game's saved-outfit slots are taken, and the ones its wardrobe can't show "
+           "given back (after an outfit the game dropped).", [] { g_gameSlotsRead = false; readGameSlots(); }).markNew("1.3.3");
+    m.info("Good to Know", "The game holds ten saved outfits for each character. Only the character's own clothes can go in one: "
+           "someone else's pieces make the game drop the outfit. Hair and makeup aren't part of a saved outfit in the game.");
 }
 void listPage(ui::Menu& m, int k) {
     rescan(k);
@@ -634,6 +717,9 @@ void buildPages() {
         ui::get(g_page[k]).rebuild = [k](ui::Menu& m) { listPage(m, k); };
         ui::get(g_itemPage[k]).rebuild = [k](ui::Menu& m) { itemPage(m, k); };
     }
+    g_gameSlotsPage = ui::create("Wardrobe Slots", "game_slots");
+    ui::get(g_gameSlotsPage).remember = false;
+    ui::get(g_gameSlotsPage).rebuild = [](ui::Menu& m) { gameSlotsPage(m); };
     g_slotPage = ui::create("Save to the Game's Wardrobe");
     ui::get(g_slotPage).rebuild = [](ui::Menu& m) { slotPage(m); };
 }

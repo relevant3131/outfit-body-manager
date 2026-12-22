@@ -231,6 +231,38 @@ int main() {
     fclose(f);
     simGetPadState() = reinterpret_cast<FARPROC>(&fakePadState);
 
+    {   // 1.3.3: snow on the ground: the renderer's coverage type, "no temperature" and the white coverage, then the
+        // game's own back (an image as big as the game's, untouched pages never allocated)
+        printf("== snow on the ground\n");
+        const size_t imgSize = 0x09F36200;
+        uint8_t* img = static_cast<uint8_t*>(calloc(1, imgSize));
+        alignas(16) static uint8_t rend[0x850] = {};
+        const uint64_t white = 0x77770000, black = 0xB1AC0000, rp = reinterpret_cast<uint64_t>(rend);
+        memcpy(img + 0x092E32C8, &rp, 8);
+        memcpy(img + 0x09F361D0, &white, 8);
+        memcpy(img + 0x09165038, &black, 8);
+        float spot = 5.f;
+        memcpy(rend + 0x3F0, &spot, 4);
+        weather::testSnowImage(img);
+        weather::testCover(true, 1.0);
+        int32_t type = 0; uint64_t slot = 0; float spotNow = 0.f;
+        memcpy(&type, rend + 0x220, 4); memcpy(&slot, img + 0x09165038, 8); memcpy(&spotNow, rend + 0x3F0, 4);
+        CHECK(type == 2 && rend[0x810] == 1 && slot == white && spotNow > 100.f, "snow on the ground: xmas cover, no temperature, white coverage, re-check");
+        weather::testCover(true, 1.5);  // not built yet: no second re-check inside the second
+        float spot2 = 0.f; memcpy(&spot2, rend + 0x3F0, 4);
+        weather::testCover(true, 2.1);
+        float spot3 = 0.f; memcpy(&spot3, rend + 0x3F0, 4);
+        CHECK(spot2 == spotNow && spot3 > spot2, "re-checked once a second until the cover is built");
+        rend[0x218] = 1;
+        weather::testCover(true, 3.2);
+        float spot4 = 0.f; memcpy(&spot4, rend + 0x3F0, 4);
+        CHECK(spot4 == spot3, "no re-checks once it's built");
+        weather::testCover(false, 4.0);
+        memcpy(&type, rend + 0x220, 4); memcpy(&slot, img + 0x09165038, 8);
+        CHECK(type == 0 && rend[0x810] == 0 && slot == black, "off: the game's own coverage type, temperature and texture back");
+        weather::testSnowImage(nullptr);
+        free(img);
+    }
     printf("== start\n");
     omui::loadSettings();
     i18n::load();
@@ -542,13 +574,13 @@ int main() {
     g_padNow.buttons = 0;
     frames(3);
     CHECK(!ui::isOpen() && undoSaid(), "R3 + d-pad Down is Undo with the menu closed");
-    frames(200);  // the notification gone
+    frames(700);  // the notification gone (1.3.3: notices stay longer)
     ui::onKeyboard(DWORD(VK_CONTROL), 1, 0, FALSE, FALSE, FALSE, FALSE);
     key('Z');
     ui::onKeyboard(DWORD(VK_CONTROL), 1, 0, FALSE, FALSE, TRUE, TRUE);
     frames(3);
     CHECK(!ui::isOpen() && undoSaid(), "Ctrl+Z is Undo");
-    frames(200);
+    frames(700);
     key('Z');
     frames(3);
     CHECK(!undoSaid(), "Z alone isn't");

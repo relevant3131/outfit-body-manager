@@ -5744,6 +5744,48 @@ bool readSlot(uint32_t ch, uint32_t key, SlotInfo* s) {
     return s->pieces >= 0;
 }
 }  // namespace
+// 1.3.3 (Jamie Cross on 1.3.2: outfits "exported but don't show up in the in-game wardrobe. in fact, it tells me I'm
+// out of wardrobe space now but I still have empty slots"). Save Garage's research (GPL-3.0; facts only): at a load the
+// game drops every garment of a saved outfit it rejects (one of the other character's, an unknown piece) and keeps the
+// record with its name and no garments; a name with no garments isn't listed in the wardrobe, yet it still takes a
+// slot. A saved outfit holding someone else's pieces (a ready-made outfit, a copied outfit, a face swap's look) ends that
+// way. So only an outfit the game can keep is saved: each piece of clothing must be the character's own (in their
+// inventory, or one of their catalogue pieces, which is put in their inventory first, as Add Its Pieces does).
+// Worker fiber. -1 not savable (why says which pieces), else how many pieces were added to the inventory.
+int readyForGameSave(const Ped& p, std::string* why) {
+    reload();
+    int bad = 0, given = 0;
+    std::string example;
+    for (const metaped::Worn& x : everyPiece(p)) {
+        if (!isClothingCat(x.cat) || owned(x.item)) continue;
+        const CatItem* c = catalog(x.item);
+        if (c && genderFits(*c, g_male == 1, g_storyKey) && ensureOwned(x.item)) { ++given; continue; }
+        ++bad;
+        if (example.empty()) example = c ? label(*c) : metaped::name(x.cat);
+    }
+    util::log("wardrobe: outfit checked for the game's wardrobe: %d pieces not %s's own%s%s, %d added to the inventory", bad, whoName(),
+              bad ? ", first: " : "", example.c_str(), given);
+    if (bad && why)
+        *why = util::fmt("%d %s on %s %s someone else's (%s): the game would drop a saved outfit like that, and its slot would "
+                         "stay taken. Take %s off first, or keep this one in My Outfits", bad, bad == 1 ? "piece" : "pieces", whoName(),
+                         bad == 1 ? "is" : "are", example.c_str(), bad == 1 ? "it" : "them");
+    return bad ? -1 : given;
+}
+namespace {
+std::wstring ourSlotsPath() { return util::dataDir() + L"game_slots.ini"; }
+void rememberOurSlot(uint32_t ch, uint32_t key, bool on) {
+    util::Ini ini;
+    ini.load(ourSlotsPath());
+    const std::string k = util::fmt("%08X_%08X", ch, key);
+    if (on) ini.seti(k, 1);
+    else ini.seti(k, 0);
+    ini.saveSoon(ourSlotsPath(), "; Outfit & Body Manager: the game's saved-outfit slots this menu wrote");
+}
+bool ourSlot(uint32_t ch, uint32_t key) {
+    util::Ini ini;
+    return ini.load(ourSlotsPath()) && ini.geti(util::fmt("%08X_%08X", ch, key), 0) != 0;
+}
+}  // namespace
 int saveAsNewOutfit(const Ped& p, std::string* why) {
     auto no = [why](const char* w) { if (why) *why = w; return -1; };
     if (g_lookSaveOff) return no("the game's outfit calls faulted earlier");
@@ -5751,6 +5793,7 @@ int saveAsNewOutfit(const Ped& p, std::string* why) {
     const int lead = game::leadOfPed(p);
     if (lead != 0 && lead != 1) return no("only Jason and Lucia have saved outfits");
     const uint32_t ch = lead == 1 ? kJason : kLucia;
+    if (readyForGameSave(p, why) < 0) return -1;  // 1.3.3: only what the game can keep (Jamie Cross)
     const uint32_t active = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, FALSE));
     const uint32_t other = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, TRUE));
     SlotInfo slots[10];
@@ -5767,7 +5810,13 @@ int saveAsNewOutfit(const Ped& p, std::string* why) {
         for (int k = 0; k < 10; ++k) shared |= k != i && s.handle != 0xFFFFFFFFu && slots[k].handle == s.handle;
         if (!shared) freeAt = i;
     }
-    if (freeAt < 0) return no("all ten of the wardrobe's saved outfits are taken: delete one at a safehouse wardrobe first");
+    if (freeAt < 0) {
+        for (int i = 0; i < 10; ++i)  // 1.3.3 (Jamie Cross's log: "all ten taken" while his wardrobe showed empty ones)
+            util::log("wardrobe: saved-outfit slot %08X: name %08X, number %u, %d pieces%s", kSavedSlots[i], slots[i].label, slots[i].number,
+                      slots[i].pieces, kSavedSlots[i] == active || kSavedSlots[i] == other ? ", worn" : "");
+        return no("all ten of the game's saved outfits are taken. Wardrobe Slots (on this page) shows which the wardrobe can't "
+                  "show and gives them back");
+    }
     uint32_t number = 0;
     while (number < 11 && used[number]) ++number;
     const uint32_t key = kSavedSlots[freeAt];
@@ -5787,6 +5836,7 @@ int saveAsNewOutfit(const Ped& p, std::string* why) {
               lead == 1 ? "Jason" : "Lucia", freeAt + 1, key, number, after.pieces, sv.fill, sv.keep,
               sv.fault ? ", FAULT (switched off for this session)" : ok ? ", named and read back" : ", NOT verified");
     if (!ok) return no(sv.fault ? "the game's outfit calls faulted" : "the game didn't keep it (it may need a moment: check the wardrobe)");
+    rememberOurSlot(ch, key, true);
     return int(number);
 }
 bool saveToGameSlot(const Ped& p, int n, std::string* why) { return saveIntoSlot(p, n >= 1 && n <= 10 ? kSavedSlots[n - 1] : 0, why); }
@@ -5797,6 +5847,7 @@ bool saveIntoSlot(const Ped& p, uint32_t slot, std::string* why) {
     if (lead != 0 && lead != 1) { if (why) *why = "only Jason and Lucia have saved outfits"; return false; }
     if (!isSavedSlot(slot)) { if (why) *why = "no such slot"; return false; }
     const int n = int(std::find(std::begin(kSavedSlots), std::end(kSavedSlots), slot) - std::begin(kSavedSlots)) + 1;
+    if (readyForGameSave(p, why) < 0) return false;  // 1.3.3: only what the game can keep (Jamie Cross)
     SlotSave s;
     s.character = lead == 1 ? kJason : kLucia;
     s.slot = slot;
@@ -5807,6 +5858,83 @@ bool saveIntoSlot(const Ped& p, uint32_t slot, std::string* why) {
     if (s.fault) g_lookSaveOff = true;
     if (!ok && why) *why = s.fault ? "the game's outfit calls faulted" : "the game didn't take it";
     return ok;
+}
+namespace {
+void clearSteps(SlotSave* s) {
+    s->look = vh::invoke<int>(0xF3C87E2F9F2FF6B1ull);
+    s->step = 1;
+    s->keep = vh::invoke<BOOL>(0xFE3B247C095DE5E5ull, s->character, s->look, s->slot) ? 1 : 0;
+    s->step = 2;
+    vh::invoke<void>(0x8D7FC24751107432ull, s->look);
+    s->step = 3;
+    vh::invoke<void>(0x5DEA1F1A979DE4FBull, s->character, s->slot, 0u);
+    vh::invoke<void>(0xF33E27C8D1F03DC0ull, s->character, s->slot, 0u);
+    s->step = 4;
+}
+#if defined(_WIN32) && defined(_MSC_VER)
+void guardedClear(SlotSave* s) {
+    __try {
+        clearSteps(s);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        s->fault = true;
+    }
+}
+#else
+void guardedClear(SlotSave* s) { clearSteps(s); }
+#endif
+}  // namespace
+// 1.3.3 (Jamie Cross: "out of wardrobe space now but I still have empty slots"): the character's saved-outfit slots as
+// the game holds them, and a way to give back the ones the wardrobe can't show (a name with no clothes, clothes with no
+// name, anything in the slot the wardrobe never lists). An outfit the wardrobe shows is never cleared here, nor the one
+// the character wears. Worker fiber.
+std::vector<GameSlot> gameSlots(const Ped& p, std::string* why) {
+    std::vector<GameSlot> out;
+    const int lead = game::leadOfPed(p);
+    if (lead != 0 && lead != 1) { if (why) *why = "only Jason and Lucia have saved outfits"; return out; }
+    const uint32_t ch = lead == 1 ? kJason : kLucia;
+    const uint32_t active = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, FALSE));
+    const uint32_t other = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, TRUE));
+    static const uint32_t kAll[11] = {0x563E915Au, 0x6D89BEDCu, 0x880274E1u, 0x9C0B9D3Bu, 0x9DC7A0B3u, 0xA1205245u,
+                                      0xB8A05664u, 0xCA6379EAu, 0xE251A9C6u, 0xFD375F91u, 0xFEFD631Du};
+    for (int i = 0; i < 11; ++i) {
+        GameSlot g;
+        g.n = i + 1, g.key = kAll[i], g.hidden = kAll[i] == 0xA1205245u, g.worn = kAll[i] == active || kAll[i] == other;
+        SlotInfo si;
+        if (!readSlot(ch, g.key, &si)) { if (why) *why = "the game's saved outfits couldn't be read just now"; return {}; }
+        g.label = si.label, g.number = si.number, g.pieces = si.pieces, g.ours = ourSlot(ch, g.key);
+        g.state = !si.label && !si.number && !si.pieces ? 0 : g.hidden ? 4 : si.label && si.pieces ? 1 : si.label ? 2 : 3;
+        out.push_back(g);
+    }
+    return out;
+}
+bool clearGameSlot(const Ped& p, uint32_t key, std::string* why) {
+    auto no = [why](const char* w) { if (why) *why = w; return false; };
+    if (g_lookSaveOff) return no("the game's outfit calls faulted earlier");
+    const int lead = game::leadOfPed(p);
+    if (lead != 0 && lead != 1) return no("only Jason and Lucia have saved outfits");
+    const uint32_t ch = lead == 1 ? kJason : kLucia;
+    std::string w;
+    GameSlot g;
+    bool found = false;
+    for (const GameSlot& x : gameSlots(p, &w))
+        if (x.key == key) g = x, found = true;
+    if (!found) return no(w.empty() ? "no such slot" : w.c_str());
+    if (g.worn) return no("the character wears that one now");
+    if (g.state == 1) return no("the wardrobe shows that outfit: delete it at a safehouse wardrobe instead");
+    if (g.state == 0) return true;
+    // an empty look written over it (the garments gone), then no number and no name: the game's own empty record
+    SlotSave sv;
+    sv.character = ch, sv.slot = key;
+    guardedClear(&sv);
+    if (sv.fault) g_lookSaveOff = true;
+    SlotInfo after;
+    const bool ok = !sv.fault && readSlot(ch, key, &after) && !after.label && !after.number && !after.pieces;
+    util::log("wardrobe: %s's saved-outfit slot %d (%08X) cleared: was name %08X, number %u, %d pieces; now name %08X, number %u, %d pieces%s",
+              lead == 1 ? "Jason" : "Lucia", g.n, key, g.label, g.number, g.pieces, after.label, after.number, after.pieces,
+              sv.fault ? ", FAULT (switched off for this session)" : ok ? "" : ", NOT empty");
+    if (ok) rememberOurSlot(ch, key, false);
+    if (!ok) return no(sv.fault ? "the game's outfit calls faulted" : "the game didn't empty it");
+    return true;
 }
 uint32_t heldOutfitOf(uint32_t character) { return uint32_t(vh::invoke<int>(kGetOutfit, character)); }
 void setHeldOutfitOf(uint32_t character, uint32_t outfit) { vh::invoke<void>(kSetOutfit, character, outfit); }

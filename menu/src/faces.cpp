@@ -32,6 +32,7 @@
 #include "omui.h"
 
 #include <algorithm>
+#include <set>
 #include <iterator>
 #include <cmath>
 #include <map>
@@ -1774,10 +1775,11 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
     post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off, items] { wardrobe::lookFollowsWardrobe(game::me(), on, off, items); });
 }
 // 1.3.2: what lead w wears that a load can lose (clothes, hair and its colour, makeup), or a swap's face parts aside.
+bool bodyHairCat(uint32_t cat);  // below
 std::vector<Worn> dressOf(const std::vector<Worn>& on) {
     std::vector<Worn> v;
     for (const Worn& x : on) {
-        if (!x.item || metaped::buildPart(x.cat) || isFace(x.cat) || isBody(x.cat)) continue;
+        if (!x.item || metaped::buildPart(x.cat) || isFace(x.cat) || isBody(x.cat) || bodyHairCat(x.cat)) continue;  // 1.3.3: body hair is the body's
         const std::string n = metaped::name(x.cat);
         if (metaped::listable(x.cat) || hairish(x.cat) || n.rfind("makeup", 0) == 0 || n == "browscolor") v.push_back(x);
     }
@@ -1802,13 +1804,21 @@ bool dressTick(int w, const Ped& me, double now, bool swapped, Post post) {
         if (!metaped::worn(me, &on, nullptr) || on.empty()) return false;
         const std::vector<Worn> now0 = dressOf(on);
         if (sameItems(now0, L.dressed)) return false;
-        const std::vector<Worn> want = L.dressed;
-        util::log("swap: %s came back from a load in other clothes (%zu pieces, %zu before): what they wore put back", whoName(w), now0.size(), want.size());
-        post("Your outfit back", util::fmt("Putting %s's outfit back on", whoName(w)), [w, want] {
+        // 1.3.3 (Jamie Cross's log, 21:51:29: after a load Jason was stripped of 8 pieces, his chest hair among them, to
+        // the 3 he had on when another mod's scene had undressed him): only what a load lost goes back on. Nothing the
+        // game put on is taken off, so a look kept from a moment someone undressed them can't strip them.
+        std::vector<Worn> lost, colours;
+        for (const Worn& x : L.dressed)
+            if (!hasItem(now0, x.item)) (metaped::name(x.cat) == "haircolor" ? colours : lost).push_back(x);
+        if (lost.empty() && colours.empty()) return false;
+        util::log("swap: %s came back from a load with %zu pieces they wore missing (%zu on now, %zu before): those put back", whoName(w),
+                  lost.size() + colours.size(), now0.size(), L.dressed.size());
+        post("Your outfit back", util::fmt("Putting %s's outfit back on", whoName(w)), [w, lost, colours] {
             const Ped me = game::me();
             if (!game::exists(me)) return;
-            const int left = wardrobe::copyOnto(me, want, "the outfit from before the load");
-            util::log("swap: %s's outfit from before the load: %zu pieces, %d didn't go on", whoName(w), want.size(), left);
+            int failed = lost.empty() ? 0 : wearBatch(me, lost);
+            if (!colours.empty()) failed += wearBatch(me, colours);  // hair colour after the hair
+            util::log("swap: %s's pieces from before the load: %zu put back, %d didn't go on", whoName(w), lost.size() + colours.size(), failed);
         });
         return true;
     }
@@ -1988,6 +1998,8 @@ bool listHasHair(const std::string& list) {
 // The clothes of a saved outfit (its 1:1 list) on the character you play as they are now: swapped face and body, their
 // look and all stay; only clothing and accessories change. No fresh build of the character, so nothing of the swap is
 // undone. false: the outfit has no 1:1 list (saved before 0.11.0), so it goes on the usual way.
+int rmKind(uint32_t cat);  // below
+bool makeupCat(uint32_t cat);  // below
 bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair) {
     std::vector<Worn> pieces;
     for (const std::string& raw : util::split(list, ',')) {
@@ -2020,6 +2032,36 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 g_title = util::fmt("Putting on %s", name.c_str());
                 const int left = wardrobe::copyOnto(me, pieces, name);  // 1.3.1: refused pieces tried again in there
                 Lead& L = g_lead[w];
+                // 1.3.3 (Hanna: "Unwanted Piercings and various other jewelry ... when spawning a saved outfit + body"): an
+                // outfit + body is a whole look, so jewellery, piercings, hats, glasses and masks it doesn't have (left from
+                // before, or brought by the face's look) come off. Clothes, shoes and bags it lacks stay (nobody is left bare).
+                if (withHair && left >= 0 && game::exists(me)) {
+                    std::set<uint32_t> cats;
+                    for (const Worn& x : pieces) cats.insert(x.cat);
+                    std::vector<Worn> on;
+                    int off = 0;
+                    if (metaped::worn(me, &on, nullptr))
+                        for (const Worn& x : on) {
+                            if (!x.item || cats.count(x.cat) || !metaped::listable(x.cat) || hairish(x.cat) || isFace(x.cat) || isBody(x.cat) ||
+                                makeupCat(x.cat) || bodyHairCat(x.cat))
+                                continue;
+                            const int kind = rmKind(x.cat);
+                            if (kind != 1 && kind != 2) continue;
+                            if (metaped::removeItem(me, x.item, nullptr)) ++off;
+                            util::log("swap: %s: %08X (%s) isn't in it: taken off", name.c_str(), x.item, metaped::name(x.cat).c_str());
+                        }
+                    // 1.3.3 (Hanna: hair "only change color/refresh when you remove all clothing"; "some torsos do not show in
+                    // sweaters"): what Take Off Everything did that this didn't: the look built again as a whole (the game hides
+                    // the body under the clothes, and draws the hair with its colour, when it builds a look)
+                    std::string why;
+                    if (wearlook::lookOn(me)) wearlook::bake(me);
+                    else if (metaped::rebuild(me, &why)) {
+                        for (int i = 0; i < 12 && game::exists(me); ++i) WAIT(100);
+                        util::log("swap: %s: %s built again as a whole", name.c_str(), whoName(w));
+                    } else util::log("swap: %s: not built again as a whole: %s", name.c_str(), why.c_str());
+                    if (game::exists(me)) wardrobe::redrawHairColour(me);
+                    if (off) util::log("swap: %s: %d accessories it doesn't have taken off", name.c_str(), off);
+                }
                 if (withHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
                     std::vector<Worn> on;
                     metaped::worn(me, &on, nullptr);
@@ -2522,6 +2564,51 @@ int makeupPeoplePage() {
         ui::get(g_mkPick).rebuild = [](ui::Menu& m) { makeupPick(m); };
     }
     return g_mkPick;
+}
+// 1.3.3 (Jamie Cross: "if you spawn a male npc and remove all clothing, they have the ken-doll effect, is there a way to
+// enable their parts?"). A try, for an adult man in the Director's scene only: the body layers a nudist man of the
+// street has and he lacks (not clothing, hair, head, eyes, teeth, makeup or body hair, and not the body itself), put on
+// him keyed for his body. Which layer holds the anatomy isn't known yet; the log lists what was found and what went on,
+// so a log tells us. Takes nothing off him.
+int anatomyOn(const Ped& p, const std::string& who, std::string* why) {
+    auto no = [why](const char* w) { if (why) *why = w; return -1; };
+    if (!game::exists(p) || p == game::me()) return no("pick a man in your scene");
+    const char b = wearlook::bodyOf(game::modelOf(p));
+    if (b != 'm' && b != 'M' && b != 'b') return no("this is for grown men's bodies only");
+    uint64_t src = 0;
+    std::string srcName;
+    for (const models::Model& md : models::list(models::PEDS))
+        if (md.state >= 0 && md.name.rfind("a_m_", 0) == 0 && md.name.find("_nudist_nude_") != std::string::npos) { src = md.key, srcName = md.name; break; }
+    if (!src) return no("no nudist man found in the game's people list");
+    std::vector<Worn> v, on;
+    if (!wearlook::piecesOfModel(src, 0, &v) && !wearlook::piecesOfModel(src, -1, &v)) return no("couldn't read a nudist man just now");
+    metaped::worn(p, &on, nullptr);
+    auto skip = [](uint32_t cat) {
+        if (metaped::listable(cat) || metaped::buildPart(cat) || hairish(cat) || makeupCat(cat) || bodyHairCat(cat)) return true;
+        const std::string n = util::lower(metaped::name(cat));
+        for (const char* w : {"head", "eye", "teeth", "lash", "brow", "nail", "tattoo"})
+            if (n.find(w) != std::string::npos) return true;
+        return false;
+    };
+    std::string theirs, his, added;
+    for (const Worn& x : v) theirs += " " + metaped::name(x.cat);
+    for (const Worn& x : on) his += " " + metaped::name(x.cat);
+    std::vector<Worn> pieces;
+    for (Worn x : v) {
+        if (skip(x.cat)) continue;
+        if (std::any_of(on.begin(), on.end(), [&x](const Worn& y) { return y.cat == x.cat || y.item == x.item; })) continue;
+        metaped::PieceKey k;
+        if (!metaped::pieceKey(p, x.item, &k, nullptr)) continue;
+        x.key = k, x.keyAt = 0;
+        pieces.push_back(x);
+        added += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+    }
+    util::log("anatomy: %s (body %c); %s's places:%s; his:%s; to add:%s", who.c_str(), b, srcName.c_str(), theirs.c_str(), his.c_str(),
+              added.empty() ? " none" : added.c_str());
+    if (pieces.empty()) return no("nothing a nudist man has is missing on him (the log lists both)");
+    const int failed = wearBatch(p, pieces);
+    util::log("anatomy: %s: %zu layers tried, %d didn't go on", who.c_str(), pieces.size(), failed);
+    return int(pieces.size()) - failed;
 }
 int bodyHairPeoplePage() {
     readyPage();

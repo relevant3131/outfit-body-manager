@@ -269,6 +269,99 @@ class Item:
 HEX_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
 
 
+# 1.3.3 (Nate: "players can redo the entire look of the menu"): every part of a theme. The menu reads the same keys
+# (menu/src/themes.cpp); a colour left out is worked out from the three main ones, a number left out is the standard look.
+THEME_EXTRA_COLOURS = ("header", "subtext", "accent2", "select", "select_text", "outline_color")
+THEME_NUMBERS = {  # key: (lowest, highest, standard)
+    "opacity": (40, 100, 91), "round": (0, 150, 100), "outline": (0, 100, 50), "glow": (0, 100, 100),
+    "select_style": (0, 3, 0), "header_style": (0, 2, 0), "icons": (0, 2, 0), "top_line": (0, 1, 1),
+    "text_size": (90, 115, 100), "font": (0, 2, 0),
+}
+SELECT_STYLES = ("Soft", "Solid", "Outline", "Bar only")
+HEADER_STYLES = ("Glow", "Flat", "Band")
+ICON_STYLES = ("Tiles", "Plain", "None")
+FONTS = ("Standard", "Light", "Bold")
+
+
+def _ready(panel, text, accent, accent2, opacity, rnd, sel, head, icons, glow):
+    return {"v": 1, "panel": panel, "text": text, "accent": accent, "accent2": accent2, "opacity": opacity, "round": rnd,
+            "select_style": sel, "header_style": head, "icons": icons, "glow": glow}
+
+
+# the themes that come with the menu (omui.cpp readyThemes), the same in the app's theme maker
+READY_THEMES = [
+    ("Vice Pink", _ready("#1E0F26", "#FFE0EE", "#FF3EA5", "#8B6CFF", 92, 120, 0, 0, 0, 100)),
+    ("Sunset Strip", _ready("#2A0F1E", "#FFF1DC", "#FF7A59", "#FF3EA5", 90, 100, 1, 2, 0, 80)),
+    ("Ocean Drive", _ready("#062026", "#DDFFF0", "#22C7D6", "#3D8BFF", 88, 100, 0, 0, 0, 100)),
+    ("Midnight Gold", _ready("#0B0B10", "#FFF1DC", "#E8C04A", "#FFA928", 96, 60, 2, 1, 1, 40)),
+    ("Clean Slate", _ready("#1A2230", "#EEF1F7", "#9BB3D9", "#6E87B5", 100, 40, 3, 1, 1, 0)),
+    ("Toxic", _ready("#0C1A12", "#DDFFF0", "#9BE22D", "#2FD08C", 90, 100, 1, 0, 0, 100)),
+    ("Blood Moon", _ready("#160608", "#FFE0E0", "#FF3B3B", "#8B1E3F", 94, 80, 0, 2, 0, 70)),
+    ("Paper", _ready("#F2F0EA", "#1B1F27", "#3D63DD", "#7A4FD8", 98, 90, 1, 1, 1, 0)),
+    ("Square Mono", _ready("#111111", "#F0F0F0", "#E6E9F0", "#9AA0AA", 100, 0, 2, 1, 2, 0)),
+]
+STANDARD_THEME = {"v": 1, "panel": "#0A0E16", "text": "#EEF1F7", "accent": "#3D8BFF"}
+
+
+def _rgb(h):
+    h = str(h or "").lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) if len(h) == 6 else None
+
+
+def _hex(c):
+    return "#%02X%02X%02X" % tuple(max(0, min(255, int(round(v)))) for v in c)
+
+
+def mix(a, b, t):
+    """a moved toward b by t (0..1), as the menu's mixRgb."""
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def _lum(c):
+    def ch(v):
+        f = v / 255
+        return f / 12.92 if f <= 0.03928 else ((f + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2])
+
+
+def contrast(a, b):
+    la, lb = _lum(a), _lum(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def theme_look(d):
+    """The colours and styles the menu draws for theme d, worked out the way the menu's applyTheme does (unreadable words
+    are fixed the same way). Every colour as '#RRGGBB'."""
+    num = {k: int(d.get(k, dv)) if _num(d.get(k, dv), lo, hi) else dv for k, (lo, hi, dv) in THEME_NUMBERS.items()}
+    panel = _rgb(d.get("panel")) or (10, 14, 22)
+    text = _rgb(d.get("text")) or (238, 241, 247)
+    accent = _rgb(d.get("accent")) or (61, 139, 255)
+    white, dark = (255, 255, 255), (16, 20, 28)
+    if contrast(text, panel) < 3:
+        text = white if contrast(white, panel) >= contrast(dark, panel) else dark
+    header = _rgb(d.get("header")) or mix(panel, white, 0.035)
+    dim, muted = mix(text, panel, 0.33), mix(text, panel, 0.55)
+    sub = _rgb(d.get("subtext"))
+    if sub:
+        dim = sub if contrast(sub, panel) >= 2.2 else mix(text, panel, 0.33)
+        muted = mix(dim, panel, 0.3)
+    accent2 = _rgb(d.get("accent2")) or mix(accent, (139, 108, 255), 0.55)
+    select = _rgb(d.get("select")) or accent
+    behind = select if num["select_style"] == 1 else panel
+    st = _rgb(d.get("select_text")) or (white if num["select_style"] == 1 else text)
+    if num["select_style"] != 1 and not _rgb(d.get("select_text")) and contrast(white, panel) >= 4.5:
+        st = white
+    if contrast(st, behind) < 3:
+        st = white if contrast(white, behind) >= contrast(dark, behind) else dark
+    edge = _rgb(d.get("outline_color"))
+    edge_alpha = num["outline"] * (2.2 if edge else 0.44) / 255
+    edge = mix(panel, edge or white, min(1.0, edge_alpha))
+    out = {"panel": _hex(panel), "header": _hex(header), "text": _hex(text), "subtext": _hex(dim), "muted": _hex(muted),
+           "accent": _hex(accent), "accent2": _hex(accent2), "select": _hex(select), "select_text": _hex(st), "edge": _hex(edge)}
+    out.update(num)
+    return out
+
+
 def _num(v, lo, hi):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and lo <= v <= hi
 
@@ -284,10 +377,12 @@ def clean_data(kind, d):
         for k in ("accent", "panel", "text"):
             if not isinstance(d.get(k), str) or not HEX_RE.match(d[k]):
                 raise CodeError("that theme's colours are damaged")
-        if "header" in d and (not isinstance(d["header"], str) or not HEX_RE.match(d["header"])):
-            raise CodeError("that theme's colours are damaged")
-        if not _num(d.get("opacity", 91), 40, 100) or not _num(d.get("round", 100), 0, 150):
-            raise CodeError("that theme's numbers are out of range")
+        for k in THEME_EXTRA_COLOURS:
+            if k in d and (not isinstance(d[k], str) or not (d[k] == "" or HEX_RE.match(d[k]))):
+                raise CodeError("that theme's colours are damaged")
+        for k, (lo, hi, _dv) in THEME_NUMBERS.items():
+            if k in d and not _num(d[k], lo, hi):
+                raise CodeError("that theme's numbers are out of range")
     elif kind == POSES:
         if not isinstance(d.get("pose"), str) or not d["pose"] or len(d["pose"]) > 4000:
             raise CodeError("that pose is damaged")
@@ -964,6 +1059,23 @@ if __name__ == "__main__":
         try:
             validate(Item(kind=THEMES, name="x", data=bad))
             raise AssertionError("a broken theme was taken")
+        except CodeError:
+            pass
+    # 1.3.3: a theme with every part of the look, and the ready-made ones, make codes that come back the same
+    full = dict(READY_THEMES[1][1], subtext="#C9B8A0", select="#FF7A59", select_text="#101010", outline_color="#FFFFFF",
+                header="#33121F", outline=70, top_line=0, text_size=110, font=2)
+    assert decode(encode(Item(kind=THEMES, name="Full", data=full))).data == full
+    for name, d in READY_THEMES:
+        assert decode(encode(Item(kind=THEMES, name=name, data=d))).data == d
+        look = theme_look(d)
+        assert contrast(_rgb(look["text"]), _rgb(look["panel"])) >= 3 and contrast(_rgb(look["select_text"]),
+            _rgb(look["select"] if look["select_style"] == 1 else look["panel"])) >= 3, name
+    assert theme_look({"panel": "#000000", "text": "#050505", "accent": "#FFFFFF"})["text"] == "#FFFFFF"  # words stay readable
+    assert theme_look(decode(CODES_1_3_3["theme"]).data)["select_style"] == 0  # a 1.3.3 code keeps the standard style
+    for bad in ({"select_style": 9}, {"text_size": 50}, {"subtext": "red"}, {"glow": "lots"}):
+        try:
+            validate(Item(kind=THEMES, name="x", data=dict(STANDARD_THEME, **bad)))
+            raise AssertionError(f"a broken theme was taken: {bad}")
         except CodeError:
             pass
     try:

@@ -226,15 +226,39 @@ int main() {
         omui::applyTheme();
         shot({themes::page()}, 0, "theme");
         shot({dir}, 6, "director-themed");
+        int ready = -1, colours = -1, style = -1;
+        for (int id = 0; id < ui::menuCount(); ++id) {
+            const std::string im = ui::get(id).image;
+            if (im == "settings_themes_ready") ready = id;
+            if (im == "settings_theme_colours") colours = id;
+            if (im == "settings_theme_style") style = id;
+        }
+        if (ready >= 0) shot({themes::page(), ready}, 1, "theme-ready");
+        if (colours >= 0) shot({themes::page(), colours}, 2, "theme-colours");
+        if (style >= 0) shot({themes::page(), style}, 0, "theme-style");
+        // 1.3.3: each ready-made theme on the Director page
+        int n = 0;
+        for (const auto& rt : omui::readyThemes()) {
+            omui::theme() = rt.second;
+            omui::theme().name = rt.first;
+            omui::applyTheme();
+            shot({dir}, 4, util::fmt("ready-%d", n++).c_str());
+        }
         omui::theme() = omui::Theme{};
         omui::applyTheme();
+    }
+    {
+        int step = -1;
+        for (int id = 0; id < ui::menuCount(); ++id)
+            if (ui::get(id).image == "director_pose_step") step = id;
+        if (step >= 0) shot({dir, pose, step}, 1, "pose-step");
     }
     // Pose Live's card, as it shows over the game while you pose someone
     ui::close();
     frames(4);
     omui::hint("Posing Valentina: Right Forearm",
-               {"Part 14 of 21   Bend 45  Twist 0  Tilt -20   Speed 1x", "D-pad Left / Right: body part",
-                "Left stick: bend and tilt   LB / RB: twist", "X: put back   View: mirror", "LT / RT: slower / faster",
+               {"Part 14 of 21   Speed 1x", "D-pad Left / Right: body part",
+                "Left stick: move it the way you push   LB / RB: twist", "X: put back   View: mirror", "LT / RT: slower / faster",
                 "Y: move them   D-pad Up / Down: person", "L3 held: fine   B: done"});
     capture("pose-live");
     omui::hint("");

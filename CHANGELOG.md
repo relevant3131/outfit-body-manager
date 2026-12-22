@@ -41,9 +41,39 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   as `THEME1-` codes.
 - **The desktop app has six kinds**: Outfits, Bodies, Both, and a second row of tabs for Poses, Scenes and Themes, each
   with its own code. Codes made by every earlier version still import.
-- **Weather** (Director > Weather): every weather type the game has (classic, seasonal and mission ones), kept as long as
-  you like, rain, wind, falling snow, Snow Day and lightning. Saved with scenes. Snow lying on the ground isn't in it:
-  the game's ground-snow settings were found and set by others, and nothing showed on the ground.
+- **Weather** (Home > Weather, and Director > Weather; Nate: "weather should also be a tab outside of director tab"):
+  every weather type the game has (classic, seasonal and mission ones), kept as long as you like, rain, wind, falling
+  snow, Snow Day, White Christmas and lightning. Saved with scenes.
+- **Snow on the Ground** (Nate: "i was expecting snow on the ground"): the game's own snow cover on the ground, roofs and
+  cars, with the falling snow (With the Snow), on any weather (Always) or Never. It settles over a few seconds. Facts
+  from Dynamic Weather & Seasons by lagman-kgierek; our own code.
+- **Pose Live moves a part the way you push the stick** (Nate: "it was rotating in weird directions"): push right and the
+  part goes right on screen, up and it goes up, the same for every part and both sides of the body; LB / RB twist it.
+  The rows for one part (Bend, Twist, Tilt, Reset, Mirror) moved to Pose > Step by Step, so the Pose page is shorter.
+- **Themes for every part of the menu** (Nate: "players can redo the entire look of the menu"): Settings > Appearance >
+  Theme has nine ready-made themes, a Colours page (background, words, accent, second accent, header, descriptions,
+  selected row and its words, edge) and a Style page (how the selected row and the header look, header light, top line,
+  icons as tiles, plain or none, edge strength, see-through, corners, text size, lettering). All of it goes in theme codes;
+  older theme codes still import.
+- **The app's theme maker** (Nate: "WAY better ... give them a test menu to look at as it updates"): every colour and
+  style, the ready-made themes to start from, and the menu drawn live beside it. **Change** opens a saved theme in it.
+- **Save as a New Outfit fixed** (Jamie Cross: it didn't show and the game said the wardrobe was out of space): the game
+  drops a saved outfit holding someone else's pieces and keeps its slot taken. Now only the character's own clothes go
+  in (pieces that can be owned are added to the wardrobe first), and **Wardrobe Slots** (on Save to the Game's Wardrobe)
+  lists the game's eleven saved-outfit slots and gives back the ones its wardrobe can't show. Outfits it shows, and the
+  one you wear, are never touched.
+- **Anatomy** (Jamie Cross): the sliders are named Shaft Length, Shaft Girth, Shaft Lean, Glans Size, Scrotum Size,
+  Scrotum Length, Left Testicle Size and Right Testicle Height, and Reset puts each fully back. Director > Dress Them has
+  **His Anatomy (Try)** for an undressed grown man the game made.
+- **After a load nothing is taken off any more** (Jamie Cross's log: chest hair and seven other pieces taken off at a
+  load): pieces missing since before the load are put back, and nothing is removed.
+- **Nose Width and the other face sliders work with ViceHook's bone poses** (Nate saw a message naming the game version
+  while changing the nose): both hook the same game routine, and ours now goes in front of ViceHook's. On Vodka the new
+  shape now shows at once.
+- **Outfit + Body over a face or body swap** (Hanna): jewellery, piercings, hats, glasses and masks it doesn't have come
+  off; the look is built again as a whole afterwards, so the hair shows its colour and the body shows under sweaters
+  without Take Off Everything; and its own hair colour goes on, not one picked in Any Hair Colour.
+- **Notices stay up longer** (long ones up to 20 seconds), so they can be read.
 - **ViceHook comes with the download**: the install puts in the newest official ViceHook from the package (checked when
   the package was built), and install.bat and update.bat offer it in place of a ViceHook older than 0.28.1 (Body Part
   Sizes needs 0.28.1). A ViceHook the running game holds is renamed aside and replaced for the next start.

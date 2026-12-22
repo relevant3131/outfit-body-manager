@@ -280,7 +280,7 @@ constexpr int kPartCount = int(sizeof(kParts) / sizeof(kParts[0]));
 struct Turn { float x = 0, y = 0, z = 0; };
 std::map<std::pair<uint64_t, uint64_t>, std::map<int, Turn>> g_pose;  // ped -> part index -> its turn
 std::pair<uint64_t, uint64_t> pk(const Ped& p) { return {p.a, p.b}; }
-int g_part = 0, g_poseMenu = -1, g_placeMenu = -1;
+int g_part = 0, g_poseMenu = -1, g_placeMenu = -1, g_poseStepMenu = -1;
 float g_rot[3] = {0, 0, 0};
 using BoneSetFn = BOOL (*)(Ped, int, float, float, float);
 using BoneClearFn = void (*)(Ped, int);
@@ -324,6 +324,126 @@ void applyPart() {
         return util::notify("%s couldn't be turned on them (that body may not have it, or 64 parts are turned already).", kParts[g_part].name);
     }
     pose[g_part] = Turn{g_rot[0], g_rot[1], g_rot[2]};
+}
+// ---- 1.3.3 (Nate: "the joystick rotation can be reworked to not be so damn confusing ... it was rotating in weird
+// directions"): Pose Live turns a part the way the stick is pushed on screen. Push right and the part's end goes right
+// on screen, up and it goes up, the same for every part and both sides; LB / RB twist it about itself. Each frame the
+// part's own axes are read from the game (its bone's position with an offset along each axis), the push is made a turn
+// about a world axis (the part's direction crossed with the push), and that turn is put into the part's own X, Y, Z
+// turn (ViceHook turns X, then Y, then Z about the bone's own axes, on top of the animation). Where the axes can't be
+// read, the stick turns the part's own axes as 1.3.2 did.
+struct V3 { float x, y, z; };
+V3 v3(const Vector3& v) { return {v.x, v.y, v.z}; }
+V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V3 operator*(V3 a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+float len(V3 a) { return std::sqrt(dot(a, a)); }
+V3 unit(V3 a) { const float l = len(a); return l > 1e-6f ? a * (1.f / l) : V3{0, 0, 0}; }
+struct M3 { float m[3][3]; };
+M3 mul(const M3& a, const M3& b) {
+    M3 r{};
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) r.m[i][j] = a.m[i][0] * b.m[0][j] + a.m[i][1] * b.m[1][j] + a.m[i][2] * b.m[2][j];
+    return r;
+}
+M3 axisAngle(V3 u, float rad) {  // about unit axis u
+    const float c = std::cos(rad), s = std::sin(rad), t = 1 - c;
+    return M3{{{t * u.x * u.x + c, t * u.x * u.y - s * u.z, t * u.x * u.z + s * u.y},
+               {t * u.x * u.y + s * u.z, t * u.y * u.y + c, t * u.y * u.z - s * u.x},
+               {t * u.x * u.z - s * u.y, t * u.y * u.z + s * u.x, t * u.z * u.z + c}}};
+}
+constexpr float kDeg = 3.14159265f / 180.f;
+M3 eulerXYZ(float x, float y, float z) {  // X, then Y, then Z about the turning axes: Rx * Ry * Rz
+    return mul(mul(axisAngle({1, 0, 0}, x * kDeg), axisAngle({0, 1, 0}, y * kDeg)), axisAngle({0, 0, 1}, z * kDeg));
+}
+void toEulerXYZ(const M3& r, float* out) {
+    const float sb = std::max(-1.f, std::min(1.f, r.m[0][2]));
+    out[1] = std::asin(sb) / kDeg;
+    if (std::fabs(sb) < 0.9999f) {
+        out[0] = std::atan2(-r.m[1][2], r.m[2][2]) / kDeg;
+        out[2] = std::atan2(-r.m[0][1], r.m[0][0]) / kDeg;
+    } else {  // straight up or down: the Z turn folded into X
+        out[0] = std::atan2(r.m[2][1], r.m[1][1]) / kDeg;
+        out[2] = 0.f;
+    }
+}
+// Each part's end: the bone it points at (0: it carries on from the bone before it, BASE)
+struct Tip { const char* tip; const char* base; };
+const Tip kTips[] = {
+    {nullptr, "SKEL_Neck1"}, {"SKEL_Head", nullptr}, {"SKEL_Neck1", nullptr}, {"SKEL_Spine5", nullptr}, {"SKEL_Spine3", nullptr},
+    {"SKEL_Spine1", nullptr}, {"SKEL_Spine0", nullptr},
+    {"SKEL_L_UpperArm", nullptr}, {"SKEL_L_Forearm", nullptr}, {"SKEL_L_Hand", nullptr}, {nullptr, "SKEL_L_Forearm"},
+    {"SKEL_R_UpperArm", nullptr}, {"SKEL_R_Forearm", nullptr}, {"SKEL_R_Hand", nullptr}, {nullptr, "SKEL_R_Forearm"},
+    {"SKEL_L_Calf", nullptr}, {"SKEL_L_Foot", nullptr}, {"SKEL_L_Toe0", "SKEL_L_Calf"},
+    {"SKEL_R_Calf", nullptr}, {"SKEL_R_Foot", nullptr}, {"SKEL_R_Toe0", "SKEL_R_Calf"},
+};
+static_assert(sizeof(kTips) / sizeof(kTips[0]) == sizeof(kParts) / sizeof(kParts[0]), "a tip for each part");
+bool boneAt(const Ped& p, int tag, V3 off, V3* out) {
+    if (!tag) return false;
+    const Vector3 r = PED::GET_PED_BONE_COORDS(p, tag, Vector3{off.x, off.y, off.z});
+    const V3 v = v3(r);
+    if (!std::isfinite(v.x + v.y + v.z) || (v.x == 0 && v.y == 0 && v.z == 0)) return false;
+    *out = v;
+    return true;
+}
+int g_screenState = 0;   // 1.3.3: 1 the stick works on screen, -1 the axes couldn't be read (the old way), 0 not tried
+std::string g_screenWhy;
+// The turn a push of (sx, sy) on screen and a twist tw make, put into g_rot. False: do it the old way.
+bool turnOnScreen(const Ped& p, float sx, float sy, float tw, float degrees) {
+    const PosePart& part = kParts[g_part];
+    int tag = part.tag;
+    V3 o{}, ex{}, ey{}, ez{};
+    if (!boneAt(p, tag, {0, 0, 0}, &o) && !(part.alt && boneAt(p, tag = part.alt, {0, 0, 0}, &o))) {
+        g_screenWhy = util::fmt("%s's bone can't be read", part.name);
+        return false;
+    }
+    if (!boneAt(p, tag, {0.1f, 0, 0}, &ex) || !boneAt(p, tag, {0, 0.1f, 0}, &ey) || !boneAt(p, tag, {0, 0, 0.1f}, &ez)) {
+        g_screenWhy = "the bone's axes can't be read";
+        return false;
+    }
+    ex = (ex - o) * 10.f, ey = (ey - o) * 10.f, ez = (ez - o) * 10.f;  // the bone's own axes in the world
+    if (std::fabs(len(ex) - 1.f) > 0.2f || std::fabs(len(ey) - 1.f) > 0.2f || std::fabs(dot(ex, ey)) > 0.2f || std::fabs(dot(ex, ez)) > 0.2f) {
+        g_screenWhy = util::fmt("the axes read back wrong (%.2f %.2f %.2f, %.2f)", len(ex), len(ey), len(ez), dot(ex, ey));
+        return false;
+    }
+    if (std::fabs(ez.z) > 0.9995f && std::fabs(ex.z) < 0.001f && std::fabs(ey.z) < 0.001f) {  // upright to the hair: the
+        g_screenWhy = "the offsets come back in the world's axes, not the bone's";                // game read them as world ones
+        return false;
+    }
+    ex = unit(ex), ey = unit(cross(ez, ex)), ez = unit(cross(ex, ey));
+    // where the part points
+    const Tip& t = kTips[g_part];
+    V3 end{}, dir{};
+    if (t.tip && boneAt(p, boneTag(t.tip), {0, 0, 0}, &end) && len(end - o) > 0.02f) dir = unit(end - o);
+    else if (t.base && boneAt(p, boneTag(t.base), {0, 0, 0}, &end) && len(o - end) > 0.02f) dir = unit(o - end);
+    else dir = ex;
+    // the screen's right and up
+    const V3 fwd = unit(v3(game::rotToDir(CAM::GET_FINAL_RENDERED_CAM_ROT(2))));
+    V3 right = unit(V3{fwd.y, -fwd.x, 0.f});
+    if (len(right) < 0.5f) right = {1, 0, 0};
+    const V3 up = unit(cross(right, fwd));
+    M3 turn{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    bool any = false;
+    const V3 push = right * sx + up * sy;
+    if (len(push) > 0.01f) {
+        const V3 axis = cross(dir, unit(push));
+        if (len(axis) > 0.15f) {  // a push along the part itself moves nothing
+            const V3 a = unit(axis);
+            const V3 local{dot(a, ex), dot(a, ey), dot(a, ez)};  // the world axis in the bone's own axes
+            turn = mul(turn, axisAngle(unit(local), degrees * std::min(1.f, len(push)) * kDeg));
+            any = true;
+        }
+    }
+    if (tw != 0.f) {
+        const V3 local{dot(dir, ex), dot(dir, ey), dot(dir, ez)};
+        turn = mul(turn, axisAngle(unit(local), -tw * degrees * kDeg));  // RB turns it clockwise as you look along it
+        any = true;
+    }
+    if (!any) return true;
+    toEulerXYZ(mul(eulerXYZ(g_rot[0], g_rot[1], g_rot[2]), turn), g_rot);
+    return true;
 }
 void clearPose(const Ped& p) {
     if (boneClear() && game::exists(p)) boneClear()(p, 0);
@@ -566,27 +686,13 @@ void posePage(ui::Menu& m) {
     m.info("Posing", util::fmt("Play an animation on %s first (sit, lean, dance) and build on it: every turn goes on top of "
            "it, and moving keeps it. Or Stop Animation for a standing start.", g_sel <= 0 ? "yourself" : selectedName().c_str()),
            [] { return selectedName(); });
-    m.action("Pose Live (Pad or Keyboard)", "The easy way: the menu closes and you pose them directly. Pick a part with Left / Right, "
-             "bend it with the left stick (W A S D), twist with LB / RB (Q / E), LT / RT (- / =) for slower or faster. "
-             "B (Enter) when you're done.", [] { liveStart(false); });
-    std::vector<std::string> names;
-    for (const PosePart& x : kParts) names.push_back(x.name);
-    m.list("Body Part", &g_part, names, "The part the rows below turn. Parts you've turned keep their turn.", [] { loadPart(); ui::refresh(); })
-        .noSave()
-        .val([p] { return g_pose[pk(p)].count(g_part) ? std::string("turned") : std::string(); });
-    m.items.back().rawOpts = true;
-    static const char* const kAxis[3] = {"Bend (X)", "Twist (Y)", "Tilt (Z)"};
-    for (int a = 0; a < 3; ++a)
-        m.real(kAxis[a], &g_rot[a], -180.f, 180.f, 5.f, "%.0f deg", "Turns the part about one of its own axes, in steps of 5 degrees. The "
-               "axes point different ways on different parts: try each. The parts under it go with it.", [] { applyPart(); }).noSave();
-    m.action("Reset This Part", "This part back to how the animation has it.", [] {
-        g_rot[0] = g_rot[1] = g_rot[2] = 0;
-        applyPart();
-        ui::refresh();
-    });
-    m.action("Mirror to the Other Side", "The same turn on the other side (left to right or right to left).", [] { mirrorPart(); ui::refresh(); });
-    m.real("Pose Speed", &g_poseSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Pose Live bends a part (1x: a quarter turn a second; "
+    m.action("Pose Live (Pad or Keyboard)", "The menu closes and you pose them directly: pick a part with Left / Right and push "
+             "the stick (W A S D) the way you want it to go. LB / RB (Q / E) twist it. B (Enter) when you're done.",
+             [] { liveStart(false); });
+    m.real("Pose Speed", &g_poseSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Pose Live moves a part (1x: a quarter turn a second; "
            "LT / RT or - / = change it while you pose too). Kept for next time.", [] { saveSpeeds(); }).noSave();
+    m.link("Step by Step", g_poseStepMenu, "One part at a time with rows: bend, twist and tilt in steps of 5 degrees, reset it, or "
+           "mirror it to the other side.", [] { loadPart(); });
     m.action("Save This Pose...", "Keeps every turned part under a name, to put on anyone later (My Poses). The desktop app "
              "shares it as a code.", [p] {
         if (g_pose[pk(p)].empty()) return util::notify("Turn a part first: this pose has nothing turned yet.");
@@ -618,6 +724,28 @@ void posePage(ui::Menu& m) {
         ui::refresh();
     });
     m.action("Stop Animation", "They stop what they're doing and stand (your turns stay).", [] { stopAnim(); });
+}
+// 1.3.3 (Nate: "make sure director mode is simple to use and it looks simple"): the rows for one part, off the Pose page
+void poseStepPage(ui::Menu& m) {
+    prune();
+    if (many()) return void(m.info("Pick One Person", "Posing works on one person at a time: pick them in Who on the Director page."));
+    const Ped p = poseTarget();
+    std::vector<std::string> names;
+    for (const PosePart& x : kParts) names.push_back(x.name);
+    m.list("Body Part", &g_part, names, "The part the rows below turn. Parts you've turned keep their turn.", [] { loadPart(); ui::refresh(); })
+        .noSave()
+        .val([p] { return g_pose[pk(p)].count(g_part) ? std::string("turned") : std::string(); });
+    m.items.back().rawOpts = true;
+    static const char* const kAxis[3] = {"Bend (X)", "Twist (Y)", "Tilt (Z)"};
+    for (int a = 0; a < 3; ++a)
+        m.real(kAxis[a], &g_rot[a], -180.f, 180.f, 5.f, "%.0f deg", "Turns the part about one of its own axes, in steps of 5 degrees. The "
+               "axes point different ways on different parts: try each. The parts under it go with it.", [] { applyPart(); }).noSave();
+    m.action("Reset This Part", "This part back to how the animation has it.", [] {
+        g_rot[0] = g_rot[1] = g_rot[2] = 0;
+        applyPart();
+        ui::refresh();
+    });
+    m.action("Mirror to the Other Side", "The same turn on the other side (left to right or right to left).", [] { mirrorPart(); ui::refresh(); });
 }
 void posesPage(ui::Menu& m) {
     const auto list = listLib(L"poses", "pose");
@@ -942,9 +1070,11 @@ void liveHint() {
         lines.push_back(pad ? "D-pad Left / Right: slower / faster" : "- / =: slower / faster");
         lines.push_back(pad ? "Y: pose them   D-pad Up / Down: person" : "Tab: pose them   Up / Down: person");
     } else {
-        lines.push_back(util::fmt("Part %d of %d   Bend %.0f  Twist %.0f  Tilt %.0f   Speed %.2gx", g_part + 1, kPartCount, t.x, t.y, t.z, g_poseSpeed));
+        (void)t;
+        lines.push_back(util::fmt("Part %d of %d   Speed %.2gx", g_part + 1, kPartCount, g_poseSpeed));
         lines.push_back(pad ? "D-pad Left / Right: body part" : "Left / Right: body part");
-        lines.push_back(pad ? "Left stick: bend and tilt   LB / RB: twist" : "W A S D: bend and tilt   Q / E: twist");
+        lines.push_back(g_screenState < 0 ? (pad ? "Left stick: bend and tilt   LB / RB: twist" : "W A S D: bend and tilt   Q / E: twist")
+                                          : (pad ? "Left stick: move it the way you push   LB / RB: twist" : "W A S D: move it that way   Q / E: twist"));
         lines.push_back(pad ? "X: put back   View: mirror" : "R: put back   M: mirror");
         lines.push_back(pad ? "LT / RT: slower / faster" : "- / =: slower / faster");
         lines.push_back(pad ? "Y: move them   D-pad Up / Down: person" : "Tab: move them   Up / Down: person");
@@ -1075,10 +1205,18 @@ void tick(double now) {
         if ((pressed & 0x0020) || keyPressedNow('M')) mirrorPart();  // as the row does
         if (sx != 0 || sy != 0 || tw != 0) {
             const float rate = 90.f * k * g_poseSpeed * dt;
-            auto wrap = [](float a) { return a > 180.f ? a - 360.f : a < -180.f ? a + 360.f : a; };
-            g_rot[0] = wrap(g_rot[0] + sy * rate);
-            g_rot[1] = wrap(g_rot[1] + tw * rate);
-            g_rot[2] = wrap(g_rot[2] + sx * rate);
+            const bool onScreen = g_screenState >= 0 && turnOnScreen(q, sx, sy, tw, rate);
+            if (g_screenState == 0) {
+                g_screenState = onScreen ? 1 : -1;
+                util::log("director: pose live: the stick turns parts %s%s%s", onScreen ? "as pushed on screen" : "about their own axes (",
+                          onScreen ? "" : g_screenWhy.c_str(), onScreen ? "" : ")");
+            }
+            if (!onScreen) {  // 1.3.2's way: the part's own axes
+                auto wrap = [](float a) { return a > 180.f ? a - 360.f : a < -180.f ? a + 360.f : a; };
+                g_rot[0] = wrap(g_rot[0] + sy * rate);
+                g_rot[1] = wrap(g_rot[1] + tw * rate);
+                g_rot[2] = wrap(g_rot[2] + sx * rate);
+            }
             applyPart();
         }
     }
@@ -1127,6 +1265,19 @@ void dressPage(ui::Menu& m) {
         wardrobe::pedClothingFor(p, selectedName());
         ui::push(wardrobe::pedClothingMenu());
     }).markNew("1.3.2");
+    // 1.3.3 (Jamie Cross: an undressed man in the scene has "the ken-doll effect"): a try, for grown men only
+    if (g_sel > 0 && !many() && sexOf(selected()) == 'm')
+        m.action("His Anatomy (Try)", "Undressed men the game makes have no anatomy. This tries the body layers a nudist man "
+                 "has and he lacks. Grown men only. If nothing shows, the game log says what was tried.", [] {
+            const Ped p = selected();
+            const std::string who = selectedName();
+            jobs::post("Trying his anatomy", [p, who] {
+                std::string why;
+                const int n = faces::anatomyOn(p, who, &why);
+                if (n > 0) util::toast("%s: %d body %s put on", who.c_str(), n, n == 1 ? "layer" : "layers");
+                else util::notify("%s: nothing went on (%s).", who.c_str(), why.empty() ? "the game didn't take them" : why.c_str());
+            });
+        }).markNew("1.3.3");
     m.link("Dress in a Saved Outfit", g_outfits, "One of My Outfits on them: its clothes and accessories (their face, body and hair stay).");
     m.action("Next Look", "Their own next outfit, as the game dresses them.", [] {
         if (g_sel <= 0) return util::notify("Pick someone in the scene first.");
@@ -1221,6 +1372,9 @@ int page() {
     g_anims = ui::create("Animation", "director_anims");
     g_animList = ui::create("Animations", "director_anim_list");
     g_outfits = ui::create("Dress in a Saved Outfit", "director_outfits");
+    g_poseStepMenu = ui::create("Step by Step", "director_pose_step");
+    ui::get(g_poseStepMenu).remember = false;
+    ui::get(g_poseStepMenu).rebuild = [](ui::Menu& m) { poseStepPage(m); };
     g_poseMenu = ui::create("Pose", "director_pose");
     ui::get(g_poseMenu).remember = false;
     ui::get(g_poseMenu).rebuild = [](ui::Menu& m) { posePage(m); };
@@ -1256,6 +1410,7 @@ int page() {
 }
 
 int sizesPage() { return page(), g_sizeMenu; }
+int weatherPage() { return page(), g_weatherMenu; }
 void pickMe() { g_sel = 0, loadSize(); }
 
 void shutdown() {

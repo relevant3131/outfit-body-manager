@@ -177,7 +177,7 @@ is checked strictly before anything is saved.
 ## Credits
 
 - Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT). Body Shape and Face
-  Shape research by Modmee, KLVS and Z-ROX. [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT). Licences and full credits
+  Shape research by Modmee, KLVS and Z-ROX. Snow on the Ground research from Dynamic Weather & Seasons by lagman-kgierek. [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT). Licences and full credits
   are in [NOTICE.md](NOTICE.md) and in `licenses\` in the release.
 - Outfit & Body Manager is MIT licensed: see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
 

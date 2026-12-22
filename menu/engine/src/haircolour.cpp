@@ -259,6 +259,21 @@ void choose(int w, int t, int i, bool now) {
 
 bool supported() { return check(); }
 
+// 1.3.3 (Hanna: "incorrect hair color ... spawning on saved peds"): a colour picked in Any Hair Colour stays on through
+// clothes changes, so an outfit + body put on with its own hair showed the picked colour, not its own. It goes back to
+// the game's own for that lead when one is put on.
+bool gameOwn(int lead) {
+    if (lead != 0 && lead != 1) return false;
+    load();
+    bool any = false;
+    for (int t = 0; t < 2; ++t) {
+        const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
+        if (cur >= 0) any = true, choose(lead, t, -1, true);
+    }
+    if (any) util::log("hair colour: %s's Any Hair Colour back to the game's own (an outfit + body with its own hair went on)", lead ? "Jason" : "Lucia");
+    return any;
+}
+
 // UI fiber, every frame: the colour picked written on the played lead's hair (again when the game puts its own back).
 void tick(double now) {
     bool waiting = false;

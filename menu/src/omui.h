@@ -27,7 +27,24 @@ struct Theme {
     uint32_t accent = 0x3D8BFFFF, panel = 0x0A0E16FF, header = 0, text = 0xEEF1F7FF;  // header 0: a shade lighter than the panel
     int opacity = 91;           // % (40 .. 100)
     int round = 100;            // % of the standard corners (0 .. 150)
+    // 1.3.3 (Nate: "players can redo the entire look of the menu"): every other part of the look. A colour of 0 is the
+    // standard one worked out from the colours above; the numbers' defaults are the standard look.
+    uint32_t accent2 = 0;       // the second colour of the gradients (glow, top line, sliders)
+    uint32_t subtext = 0;       // descriptions, values and the path
+    uint32_t select = 0;        // the selected row's highlight
+    uint32_t selText = 0;       // the selected row's words
+    uint32_t outlineCol = 0;    // the panel's edge
+    int outline = 50;           // how strong the edge is (0 .. 100)
+    int glow = 100;             // the header's light (0 .. 100)
+    int selStyle = 0;           // 0 soft, 1 solid, 2 outline, 3 bar only
+    int headerStyle = 0;        // 0 glow, 1 flat, 2 band (a gradient across the header)
+    int iconStyle = 0;          // 0 tiles, 1 plain icons, 2 no icons
+    int topLine = 1;            // the gradient line along the top
+    int textSize = 100;         // % (90 .. 115)
+    int font = 0;               // 0 standard, 1 light, 2 bold
 };
+// The standard theme as a whole, the ones that come with the menu, and the look on screen as a theme (to save it).
+const std::vector<std::pair<std::string, Theme>>& readyThemes();
 Theme& theme();
 void applyTheme();  // after a change to theme()
 void saveTheme();

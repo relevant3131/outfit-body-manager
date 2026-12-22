@@ -20,7 +20,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POSES, RELEASES_API, REPO, SCENES, THEMES, CodeError,
-                    GameDir, Item, Library, decode, encode, migrate_old_library, person_name, update_offer)
+                    FONTS, HEADER_STYLES, ICON_STYLES, READY_THEMES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, GameDir, Item,
+                    Library, decode, encode, migrate_old_library, person_name, theme_look, update_offer)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
@@ -510,6 +511,42 @@ class Segmented(tk.Canvas):
             self._draw()
 
 
+class Slider(tk.Canvas):
+    """1.3.3: a slider in the app's look (track, filled part, round knob, the value at the right); drag or click."""
+
+    def __init__(self, parent, lo, hi, value, command, unit="%"):
+        super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, height=28, cursor="hand2")
+        self.lo, self.hi, self.value, self.command, self.unit = lo, hi, value, command, unit
+        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Button-1>", self._at)
+        self.bind("<B1-Motion>", self._at)
+
+    def _span(self):
+        w = max(self.winfo_width(), 120)
+        return 10, w - 60
+
+    def _at(self, e):
+        a, b = self._span()
+        v = round(self.lo + (self.hi - self.lo) * min(1, max(0, (e.x - a) / max(1, b - a))))
+        if v != self.value:
+            self.value = v
+            self._draw()
+            self.command(v)
+
+    def set(self, v):
+        self.value = int(v)
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        a, b = self._span()
+        x = a + (b - a) * (self.value - self.lo) / max(1, self.hi - self.lo)
+        round_rect(self, a, 12, b, 16, 2, fill=CARD2, outline="")
+        round_rect(self, a, 12, max(a + 4, x), 16, 2, fill=ACCENT, outline="")
+        self.create_oval(x - 8, 6, x + 8, 22, fill="#ffffff", outline="")
+        self.create_text(b + 50, 14, anchor="e", text=f"{self.value}{self.unit}", fill=TEXT2, font=(FONT, 9))
+
+
 class Field(tk.Frame):
     """A text box with a hint and a soft border that turns blue while you type in it."""
 
@@ -718,22 +755,95 @@ def extra_summary(item):
     return f"{d.get('opacity', 91)}% solid"
 
 
-def draw_theme(c, d):
-    """A little picture of the menu in this theme."""
-    w = max(c.winfo_width(), 360)
-    panel, text, accent = d.get("panel", "#0a0e16"), d.get("text", "#eef1f7"), d.get("accent", "#3d8bff")
-    if not panel.startswith("#"):
-        panel, text, accent = "#" + panel, "#" + text.lstrip("#"), "#" + accent.lstrip("#")
-    r = max(2, int(18 * d.get("round", 100) / 100))
-    x0, y0, x1 = 10, 8, min(w - 10, 330)
-    round_rect(c, x0, y0, x1, y0 + 196, r, fill=panel, outline="")
-    c.create_rectangle(x0 + 16, y0 + 16, x0 + 40, y0 + 19, fill=accent, outline="")
-    c.create_text(x0 + 16, y0 + 36, anchor="w", text="Home", fill=text, font=semi(14))
-    for i, label in enumerate(("My Outfits", "Wardrobe", "Director", "Settings")):
-        y = y0 + 66 + i * 30
-        if i == 2:
-            round_rect(c, x0 + 8, y - 12, x1 - 8, y + 12, max(2, r // 2), fill=accent, outline="")
-        c.create_text(x0 + 22, y, anchor="w", text=label, fill="#ffffff" if i == 2 else text, font=(FONT, 10))
+def draw_theme(c, d, x0=10, y0=8, width=330, rows=None):
+    """1.3.3: the in-game menu in theme d, drawn the way the menu draws it: header, rows with their icons, the selected
+    row, a slider and a switch, and the description. The theme maker redraws it on every change."""
+    L = theme_look(d)
+    k = L["text_size"] / 100
+    weight = {0: "normal", 1: "normal", 2: "bold"}[L["font"]]
+    body = (FONT, max(7, round(10 * k)), weight)
+    small = (FONT, max(6, round(8 * k)))
+    backdrop_top, backdrop_bot = "#2a1745", "#0d1830"
+    w = width
+    rows = rows or [("Wardrobe", "hanger", None), ("Face & Body", "face", None), ("Director", "camera", None),
+                    ("Weather", "sun", None), ("Move Speed", "slider", 0.62), ("Show Hints", "toggle", True),
+                    ("Settings", "gear", None)]
+    h = 92 + len(rows) * 34 + 70
+    # what's behind the menu (the game), so see-through shows
+    for i in range(0, h + 20, 4):
+        c.create_rectangle(x0 - 10, y0 - 8 + i, x0 + w + 10, y0 - 4 + i, fill=mix(backdrop_top, backdrop_bot, i / (h + 20)), outline="")
+    behind = mix(backdrop_top, backdrop_bot, 0.5)
+    see = 1 - L["opacity"] / 100
+    panel = mix(L["panel"], behind, see)
+    r = max(0, int(14 * L["round"] / 100))
+    round_rect(c, x0, y0, x0 + w, y0 + h, r, fill=panel, outline=L["edge"] if L["outline"] else "", width=1)
+    # header
+    hh = 70
+    head = mix(L["header"], behind, see * 0.9)
+    if L["header_style"] == 2:  # band: accent to second accent across the header
+        for i in range(0, w - 2, 3):
+            t = i / max(1, w)
+            col = mix(mix(L["accent"], L["accent2"], t), head, 0.55)
+            c.create_rectangle(x0 + 1 + i, y0 + 1 + (r if i < r or i > w - r else 0) * 0, x0 + 4 + i, y0 + hh, fill=col, outline="")
+    else:
+        round_rect(c, x0 + 1, y0 + 1, x0 + w - 1, y0 + hh + r, r, fill=head, outline="")
+        c.create_rectangle(x0 + 1, y0 + hh, x0 + w - 1, y0 + hh + r + 1, fill=panel, outline="")
+        if L["header_style"] == 0 and L["glow"]:  # glow: soft light from the accent in the corner
+            for i in range(6, 0, -1):
+                rad = 18 + i * 10
+                col = mix(head, L["accent"], 0.07 * L["glow"] / 100 * (7 - i))
+                c.create_oval(x0 + 40 - rad, y0 + 10 - rad / 2, x0 + 40 + rad, y0 + 10 + rad / 2, fill=col, outline="")
+    if L["top_line"]:
+        for i in range(0, w - 2 * r - 2, 3):
+            c.create_rectangle(x0 + r + 1 + i, y0 + 1, x0 + r + 4 + i, y0 + 3,
+                               fill=mix(L["accent"], L["accent2"], i / max(1, w - 2 * r)), outline="")
+    c.create_text(x0 + 18, y0 + 30, anchor="w", text="Outfit & Body Manager", fill=L["text"], font=(FONT, max(8, round(13 * k)), "bold"))
+    c.create_text(x0 + 18, y0 + 52, anchor="w", text="Home", fill=L["subtext"], font=small)
+    # rows
+    sel = 2
+    for i, (label, icon, val) in enumerate(rows):
+        y = y0 + hh + 20 + i * 34
+        if i == sel:
+            st = L["select_style"]
+            if st == 0:
+                round_rect(c, x0 + 8, y - 14, x0 + w - 8, y + 14, max(2, r // 2), fill=mix(panel, L["select"], 0.28), outline="")
+                c.create_rectangle(x0 + 8, y - 9, x0 + 11, y + 9, fill=L["select"], outline="")
+            elif st == 1:
+                round_rect(c, x0 + 8, y - 14, x0 + w - 8, y + 14, max(2, r // 2), fill=L["select"], outline="")
+            elif st == 2:
+                round_rect(c, x0 + 8, y - 14, x0 + w - 8, y + 14, max(2, r // 2), fill=panel, outline=L["select"], width=2)
+            else:
+                c.create_rectangle(x0 + 8, y - 11, x0 + 12, y + 11, fill=L["select"], outline="")
+        fg = L["select_text"] if i == sel else L["text"]
+        tx = x0 + 22
+        if L["icons"] != 2:
+            col = L["select_text"] if i == sel and L["select_style"] == 1 else L["accent"]
+            if L["icons"] == 0:
+                tile = mix(panel, L["accent"], 0.18) if not (i == sel and L["select_style"] == 1) else mix(L["select"], "#ffffff", 0.18)
+                round_rect(c, tx, y - 10, tx + 20, y + 10, max(2, int(6 * L["round"] / 100)), fill=tile, outline="")
+            c.create_oval(tx + 6, y - 4, tx + 14, y + 4, outline=col, width=2)
+            tx += 30
+        c.create_text(tx, y, anchor="w", text=label, fill=fg, font=body)
+        right = x0 + w - 20
+        if icon == "slider":
+            a, b2 = right - 90, right - 34
+            c.create_rectangle(a, y - 2, b2, y + 2, fill=mix(panel, L["text"], 0.18), outline="")
+            m = a + (b2 - a) * val
+            for j in range(int(a), int(m), 2):
+                c.create_rectangle(j, y - 2, j + 2, y + 2, fill=mix(L["accent"], L["accent2"], (j - a) / max(1, b2 - a)), outline="")
+            c.create_oval(m - 5, y - 5, m + 5, y + 5, fill=L["text"], outline="")
+            c.create_text(right, y, anchor="e", text=f"{int(val * 100)}%", fill=L["subtext"], font=small)
+        elif icon == "toggle":
+            round_rect(c, right - 30, y - 8, right, y + 8, 8, fill=L["accent"] if val else mix(panel, L["text"], 0.2), outline="")
+            c.create_oval(right - 14 if val else right - 28, y - 6, right - 2 if val else right - 16, y + 6, fill="#ffffff", outline="")
+        else:
+            c.create_text(right, y, anchor="e", text="›", fill=fg if i == sel else L["muted"], font=(FONT, max(8, round(12 * k))))
+    # the description of the selected row
+    dy = y0 + h - 56
+    c.create_line(x0 + 14, dy, x0 + w - 14, dy, fill=mix(panel, L["text"], 0.12))
+    c.create_text(x0 + 18, dy + 22, anchor="w", width=w - 36, fill=L["subtext"], font=small,
+                  text="Add people, dress them, place them and pose them.")
+    return h
 
 
 def draw_scene(c, d):
@@ -751,58 +861,172 @@ def draw_scene(c, d):
         c.create_text(x, y - 13, text=str(p.get("name", ""))[:18], fill=TEXT2, font=(FONT, 8))
 
 
-def ask_theme(parent):
-    """1.3.3: a theme in any colours (Nate: "people can make themes out of code"). -> Item or None."""
+def ask_theme(parent, item=None):
+    """1.3.3: the theme maker (Nate: "WAY better ... way more in depth and give them a test menu to look at as it
+    updates"): every colour and style the menu has, the ready-made themes to start from, and the menu drawn live on the
+    right. item: a theme to change (saved over it), or None for a new one. -> Item or None."""
     from tkinter import colorchooser
-    d = Dialog(parent, "Make a theme", 520)
+    start = dict(item.data) if item else dict(READY_THEMES[0][1])
+    vals = {k: v for k, v in start.items()}
+    d = Dialog(parent, "Change a theme" if item else "Make a theme", 1000)
     box = tk.Frame(d, bg=BG)
     box.pack(fill="both", expand=True, padx=26, pady=(22, 24))
-    d.heading(box, "Make a theme for the in-game menu", "Pick any colours. Save it, put it on in game (Settings \u203a Appearance "
-              "\u203a Theme \u203a My Themes), and share it as a code.")
-    vals = {"panel": "#1E0F26", "text": "#FFE0EE", "accent": "#FF3EA5"}
-    swatches = {}
-    for key, label in (("panel", "BACKGROUND"), ("text", "TEXT"), ("accent", "ACCENT")):
-        row = tk.Frame(box, bg=BG)
-        row.pack(fill="x", pady=(10, 0))
-        tk.Label(row, text=label, bg=BG, fg=MUTED, font=semi(8), width=12, anchor="w").pack(side="left")
-        sw = tk.Label(row, text="      ", bg=vals[key], width=6)
-        sw.pack(side="left", padx=(0, 10), ipady=4)
-        swatches[key] = sw
+    d.heading(box, "Change this theme" if item else "Make a theme for the in-game menu",
+              "Every part of the menu's look. The menu on the right shows it as you go. Save it, put it on in game "
+              "(Settings \u203a Appearance \u203a Theme \u203a My Themes) and share it as a code.")
+    body = tk.Frame(box, bg=BG)
+    body.pack(fill="both", expand=True, pady=(16, 0))
+    left = tk.Frame(body, bg=BG, width=560)
+    left.pack(side="left", fill="both", expand=True)
+    right = tk.Frame(body, bg=CARD)
+    right.pack(side="right", fill="y", padx=(20, 0))
+    tk.Label(right, text="PREVIEW", bg=CARD, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", padx=16, pady=(14, 6))
+    prev = tk.Canvas(right, bg=CARD, width=380, height=440, highlightthickness=0, bd=0)
+    prev.pack(padx=16, pady=(0, 16))
+    widgets = {}
 
-        def pick(k=key):
-            got = colorchooser.askcolor(color=vals[k], parent=d, title=f"Theme {k}")
+    def redraw():
+        prev.delete("all")
+        draw_theme(prev, vals, x0=24, y0=18, width=332)
+
+    # ready-made themes to start from
+    tk.Label(left, text="START FROM", bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x")
+    ready_row = tk.Frame(left, bg=BG)
+    ready_row.pack(fill="x", pady=(6, 0))
+    names = [n for n, _ in READY_THEMES] + ["Standard look"]
+    ready = ttk.Combobox(ready_row, values=names, state="readonly", font=(FONT, 10), style="App.TCombobox", width=24)
+    ready.set("Pick a ready-made theme...")
+    ready.pack(side="left", ipady=4)
+
+    def use_ready(_=None):
+        n = ready.get()
+        base = dict(STANDARD_THEME) if n == "Standard look" else dict(next(t for x, t in READY_THEMES if x == n))
+        vals.clear()
+        vals.update(base)
+        sync()
+    ready.bind("<<ComboboxSelected>>", use_ready)
+    tabs_holder = tk.Frame(left, bg=BG)
+    tabs_holder.pack(fill="x", pady=(16, 0))
+    holder = tk.Frame(left, bg=BG)  # the three pages in one cell: it's as tall as the tallest, so nothing moves
+    holder.pack(fill="both", expand=True, pady=(12, 0))
+    holder.columnconfigure(0, weight=1)
+    pages = {k: tk.Frame(holder, bg=BG) for k in ("colours", "style", "size")}
+    for f in pages.values():
+        f.grid(row=0, column=0, sticky="nsew")
+
+    def show(key):
+        pages[key].tkraise()
+        if tabs.sel != key:
+            tabs.select(key, animate=False)
+    tabs = Segmented(tabs_holder, [("colours", "Colours"), ("style", "Style"), ("size", "Shape & Size")], show, show_counts=False)
+    tabs.pack(fill="x")
+
+    # colours: the three main ones, then the rest (each can go back to the standard one worked out from the three)
+    colour_rows = (("panel", "Background", False), ("text", "Words", False), ("accent", "Accent", False),
+                   ("accent2", "Second accent (glow, top line, sliders)", True), ("header", "Header", True),
+                   ("subtext", "Descriptions and values", True), ("select", "Selected row", True),
+                   ("select_text", "Selected row's words", True), ("outline_color", "Edge", True))
+    grid = pages["colours"]
+    for i, (key, label, optional) in enumerate(colour_rows):
+        row = tk.Frame(grid, bg=BG)
+        row.pack(fill="x", pady=(0, 6))
+        sw = tk.Canvas(row, width=34, height=24, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
+        sw.pack(side="left", padx=(0, 12))
+        tk.Label(row, text=label, bg=BG, fg=TEXT, font=(FONT, 10), anchor="w").pack(side="left")
+        auto = tk.Label(row, text="", bg=BG, fg=MUTED, font=(FONT, 9))
+        auto.pack(side="left", padx=(8, 0))
+
+        def pick(k=key, lab=label):
+            cur = vals.get(k) or theme_look(vals).get({"outline_color": "edge"}.get(k, k), "#888888")
+            got = colorchooser.askcolor(color=cur if cur.startswith("#") else "#" + cur, parent=d, title=lab)
             if got and got[1]:
                 vals[k] = got[1].upper()
-                swatches[k].configure(bg=vals[k])
-        Button(row, "Choose...", pick, "secondary", size="sm").pack(side="left")
-    nums = {}
-    for key, label, lo, hi, dv in (("opacity", "SOLID %", 40, 100, 90), ("round", "CORNERS %", 0, 150, 100)):
-        row = tk.Frame(box, bg=BG)
-        row.pack(fill="x", pady=(12, 0))
-        tk.Label(row, text=label, bg=BG, fg=MUTED, font=semi(8), width=12, anchor="w").pack(side="left")
-        sc = tk.Scale(row, from_=lo, to=hi, orient="horizontal", bg=BG, fg=TEXT, troughcolor=CARD2, highlightthickness=0, bd=0)
-        sc.set(dv)
-        sc.pack(side="left", fill="x", expand=True)
-        nums[key] = sc
-    tk.Label(box, text="NAME", bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", pady=(16, 6))
+                sync()
+
+        def clear(k=key):
+            vals.pop(k, None)
+            sync()
+        sw.bind("<Button-1>", lambda e, f=pick: f())
+        std = Button(row, "Standard", clear, "ghost", size="sm")
+        if optional:
+            std.pack(side="right")
+        else:  # the same room, so every Choose... lines up
+            tk.Frame(row, bg=BG, width=std.w, height=1).pack(side="right")
+            std.destroy()
+        Button(row, "Choose...", pick, "secondary", size="sm").pack(side="right", padx=(0, 6))
+        widgets[key] = (sw, auto, optional)
+
+    # style: how the selection, header, icons and words look
+    st = pages["style"]
+    choices = (("select_style", "SELECTED ROW", SELECT_STYLES), ("header_style", "HEADER", HEADER_STYLES),
+               ("icons", "ICONS", ICON_STYLES), ("font", "LETTERING", FONTS), ("top_line", "TOP LINE", ("Off", "On")))
+    segs = {}
+    for key, label, opts in choices:
+        tk.Label(st, text=label, bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", pady=(0, 4))
+        seg = Segmented(st, [(str(n), o) for n, o in enumerate(opts)],
+                        lambda v, k=key: (vals.__setitem__(k, int(v)), sync(False)), show_counts=False)
+        seg.pack(fill="x", pady=(0, 12))
+        segs[key] = seg
+
+    # shape and size: the numbers
+    sz = pages["size"]
+    sliders = {}
+    for key, label in (("opacity", "SOLID (less is see-through)"), ("round", "CORNERS"), ("text_size", "TEXT SIZE"),
+                       ("outline", "EDGE STRENGTH"), ("glow", "HEADER LIGHT (the Glow header)")):
+        lo, hi, dv = THEME_NUMBERS[key]
+        tk.Label(sz, text=label, bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x")
+        sc = Slider(sz, lo, hi, dv, lambda v, k=key: (vals.__setitem__(k, int(v)), redraw()))
+        sc.pack(fill="x", pady=(2, 14))
+        sliders[key] = sc
+
+    def sync(set_controls=True):
+        look = theme_look(vals)
+        for key, (sw, auto, optional) in widgets.items():
+            have = vals.get(key)
+            col = have if have else look.get({"outline_color": "edge"}.get(key, key), "#888888")
+            if col and not col.startswith("#"):
+                col = "#" + col
+            sw.delete("all")
+            round_rect(sw, 1, 1, 33, 23, 7, fill=col, outline=LINE)
+            auto.configure(text="" if have or not optional else "standard")
+        if set_controls:
+            for key, seg in segs.items():
+                seg.select(str(look[key]), animate=False)
+            for key, sc in sliders.items():
+                sc.set(look[key])
+        redraw()
+
+    tk.Label(box, text="NAME", bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", pady=(14, 6))
     name_f = Field(box, "My Theme")
-    name_f.pack(fill="x", pady=(0, 20))
+    if item:
+        name_f.set(item.name)
+    name_f.pack(fill="x", pady=(0, 16))
     out = {}
 
     def ok(_=None):
-        data = {"v": 1, "panel": vals["panel"], "text": vals["text"], "accent": vals["accent"],
-                "opacity": int(nums["opacity"].get()), "round": int(nums["round"].get())}
+        data = {"v": 1}
+        for k, v in vals.items():
+            if k in ("v",) or v is None or v == "":
+                continue
+            data[k] = v
         try:
-            out["v"] = Item(kind=THEMES, name=name_f.value() or "My Theme", data=data)
-        except CodeError:
+            it = Item(kind=THEMES, name=name_f.value() or "My Theme", data=data)
+            if item:
+                it.file, it.created, it.pinned, it.saved_by = item.file, item.created, item.pinned, item.saved_by
+            out["v"] = it
+        except CodeError as e:
+            messagebox.showerror("Theme", f"That theme can't be saved: {e}", parent=d)
             return
         d.destroy()
 
     row = tk.Frame(box, bg=BG)
     row.pack(fill="x")
-    Button(row, "Save", ok, "primary").pack(side="right")
+    Button(row, "Save changes" if item else "Save", ok, "primary").pack(side="right")
     Button(row, "Cancel", d.destroy, "ghost").pack(side="right", padx=(0, 6))
+    show("colours")
+    d.theme = {"vals": vals, "sync": sync, "ok": ok, "ready": ready, "use_ready": use_ready, "show": show, "preview": prev}  # tests
     d.present()
+    d.after(30, sync)
     d.wait_window()
     return out.get("v")
 
@@ -1184,6 +1408,7 @@ class App(tk.Tk):
         acts = tk.Frame(head, bg=CARD)  # packed first: a long name never pushes the buttons out
         acts.pack(side="right", anchor="n", padx=(12, 0))
         Button(acts, "Share", self.share, "primary", size="sm").pack(side="left")
+        self.edit_btn = Button(acts, "Change", self.edit_theme, "secondary", size="sm")  # 1.3.3: themes only
         self.pin_btn = Button(acts, "Pin", self.toggle_pin, "secondary", size="sm")
         self.pin_btn.pack(side="left", padx=(6, 0))
         Button(acts, "Duplicate", self.duplicate, "secondary", size="sm").pack(side="left", padx=(6, 0))
@@ -1470,6 +1695,10 @@ class App(tk.Tk):
         self.detail.pack(fill="both", expand=True)
         self.pv_name.configure(text=item.name)
         self.pin_btn.set_text("Unpin" if item.pinned else "Pin")
+        if item.kind == THEMES:
+            self.edit_btn.pack(side="left", padx=(6, 0), before=self.pin_btn)
+        else:
+            self.edit_btn.pack_forget()
         for w in self.chips.winfo_children():
             w.destroy()
         if item.kind in EXTRAS:
@@ -1673,6 +1902,22 @@ class App(tk.Tk):
         self.refresh(select_file=item.file)
         self.say(f"Saved \u201c{item.name}\u201d. In game: Settings \u203a Appearance \u203a Theme \u203a My Themes.", "ok")
 
+    def edit_theme(self):
+        """1.3.3: the theme maker on a saved theme; saved over it (its code changes with it)."""
+        if not self.cur or self.cur.kind != THEMES or not self.need_lib():
+            return
+        item = ask_theme(self, self.cur)
+        if not item:
+            return
+        try:
+            if item.name.lower() != self.cur.name.lower() and item.name.lower() in self.lib.names(THEMES):
+                item.name = self.lib.unique_name(THEMES, item.name)
+            item = self.lib.write(item)
+        except (CodeError, OSError) as e:
+            return self.say(f"Couldn't save it: {e}", "err")
+        self.refresh(select_file=item.file)
+        self.say(f"Saved \u201c{item.name}\u201d. Put it on again in game to see the change.", "ok")
+
 
     def combine(self):
         if not self.need_lib():
@@ -1702,7 +1947,8 @@ class App(tk.Tk):
             "This app and the game share one library:\n"
             f"{self.lib.root if self.lib else '(pick your game folder)'}\n\n"
             "Credits: the wardrobe, body shape and weather engine by ACDevkit and contributors (MIT License); Body Shape and "
-            "Face Shape research by Modmee, KLVS and Z-ROX; ViceHook by Ethan Aldrich (MIT License). The licences are in the licenses folder.\n\n"
+            "Face Shape research by Modmee, KLVS and Z-ROX; Snow on the Ground research from Dynamic Weather & Seasons by "
+            "lagman-kgierek; ViceHook by Ethan Aldrich (MIT License). The licences are in the licenses folder.\n\n"
             "Outfits, body types and full looks from other players are in our Discord.", parent=self)
 
     def open_discord(self):

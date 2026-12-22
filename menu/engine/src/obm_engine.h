@@ -546,7 +546,8 @@ namespace weather   { void addItems(int menu); void apply(int i); bool applyName
                       std::string current();  // 1.3.3: the weather picked (its id), "" the game's own
                       void fallenLab(); void fallenSetLab(const std::string& which, const std::string& field, float v);
                       void groundLab(int g); void shutdown();
-                      void testFallen(void* items); void testSnowImage(void* image); int testGroundState(); float testSnowLevelNow(); }
+                      void testFallen(void* items); void testSnowImage(void* image); int testGroundState(); float testSnowLevelNow();
+                      void testCover(bool want, double now); }
 // Fix Game Weather (weatherfix.cpp, 0.13.0, EXP): the game's own weather on 1.0.2.1, unstuck (season from the story,
 // weather left behind let go, timed weather ending properly). World > Time & Weather > Fix Game Weather.
 namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();
@@ -783,6 +784,7 @@ namespace haircolour {
 bool supported();
 void rows(ui::Menu& m);
 void tick(double now);  // UI fiber, every frame
+bool gameOwn(int lead);  // 1.3.3: Any Hair Colour back to the game's own for lead 0 Lucia / 1 Jason (true: one was on)
 }  // namespace haircolour
 namespace research {
 bool* on();
@@ -877,7 +879,15 @@ bool saveIntoSlot(const Ped& p, uint32_t slot, std::string* why = nullptr);  // 
 uint32_t wornSavedSlot(const Ped& p);
 // 1.3.2: p's clothes as a new saved outfit in the game's wardrobe, in its first free slot, named "Outfit" and numbered
 // the way the game numbers its own. The number given (0 the first), -1 when not saved (why says why). Worker fiber.
-int saveAsNewOutfit(const Ped& p, std::string* why = nullptr);  // 1.3.2: the game's saved outfit p wears now (its slot), 0 none
+int saveAsNewOutfit(const Ped& p, std::string* why = nullptr);
+// 1.3.3 (Jamie Cross): -1 when p wears pieces that aren't the character's own (the game would drop the saved outfit and
+// keep its slot taken; why says which), else how many catalogue pieces were put in their inventory first. Worker fiber.
+int readyForGameSave(const Ped& p, std::string* why = nullptr);
+// 1.3.3: the 11 saved-outfit slots (n 1-11, 6 the one the wardrobe never lists). state: 0 empty, 1 an outfit the wardrobe
+// shows, 2 a name with no clothes, 3 clothes with no name, 4 something in the never-listed slot. ours: this menu saved it.
+struct GameSlot { int n = 0; uint32_t key = 0, label = 0, number = 0; int pieces = 0, state = 0; bool worn = false, hidden = false, ours = false; };
+std::vector<GameSlot> gameSlots(const Ped& p, std::string* why = nullptr);  // worker fiber; empty: not read
+bool clearGameSlot(const Ped& p, uint32_t key, std::string* why = nullptr);  // worker: a slot the wardrobe can't show, emptied  // 1.3.2: the game's saved outfit p wears now (its slot), 0 none
 int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // worker: 0.13.1, changes to a look on again
 uint32_t heldOutfitOf(uint32_t character);                   // _GET_PERSCHAR_OUTFIT: the outfit the game holds for them (0 none)
 void setHeldOutfitOf(uint32_t character, uint32_t outfit);   // _SET_PERSCHAR_OUTFIT

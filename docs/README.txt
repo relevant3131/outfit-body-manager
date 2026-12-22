@@ -98,5 +98,6 @@ for setup help, and for update news first: https://discord.gg/kd5SGZCt8M
 
 
 Credits: wardrobe, body shape and weather engine by ACDevkit and contributors (MIT License); Body Shape and Face Shape
-research by Modmee, KLVS and Z-ROX; ViceHook by Ethan Aldrich (MIT License). See the licenses folder.
+research by Modmee, KLVS and Z-ROX; Snow on the Ground research from Dynamic Weather & Seasons by lagman-kgierek;
+ViceHook by Ethan Aldrich (MIT License). See the licenses folder.
 Story mode only. It never touches online play.

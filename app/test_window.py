@@ -170,6 +170,39 @@ def main():
     assert app.empty_lib.winfo_ismapped(), "no empty state"
     shot(app, shots, "empty")
 
+    # 1.3.3: the theme maker: a ready-made start, every style, the live preview, saved; then changed again
+    seen = {}
+
+    def drive_maker():
+        dlg = [w for w in app.winfo_children() if isinstance(w, outfit_manager.Dialog) and hasattr(w, "theme")][-1]
+        t = dlg.theme
+        t["ready"].set("Sunset Strip")
+        t["use_ready"]()
+        pump(app, 0.3)
+        assert t["vals"]["accent"] == "#FF7A59"
+        drawn = len(t["preview"].find_all())
+        for key, n in (("select_style", 3), ("header_style", 2), ("icons", 1), ("font", 2), ("text_size", 115)):
+            t["vals"][key] = n
+            t["sync"]()
+            pump(app, 0.05)
+        t["vals"]["subtext"] = "#C9B8A0"
+        t["sync"]()
+        for page in ("style", "size", "colours"):
+            t["show"](page)
+            pump(app, 0.2)
+            shot(app, shots, f"theme_maker_{page}")
+        seen["drawn"] = drawn
+        t["ok"]()
+    app.set_kind(omcore.THEMES)
+    pump(app, 0.3)
+    app.after(500, drive_maker)
+    app.make_theme()
+    pump(app, 0.5)
+    made = [i for i in Library(lib.root).items(omcore.THEMES) if i.data.get("select_style") == 3]
+    assert made and made[0].data["text_size"] == 115 and made[0].data["subtext"] == "#C9B8A0", "the theme maker didn't save"
+    assert seen["drawn"] > 40, "the preview drew nothing"
+    assert omcore.decode(omcore.encode(made[0])).data == made[0].data
+
     q = outfit_manager.QuickStart(app)
     pump(app, 0.5)
     shot(app, shots, "quickstart")

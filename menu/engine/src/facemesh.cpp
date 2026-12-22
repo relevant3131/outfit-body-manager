@@ -232,21 +232,121 @@ int callVersion(VersionFn f) {
 int callRefresh(RefreshFn f, uintptr_t at, size_t n) {
     __try { return f(size_t(at), n) ? 1 : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
+// ---- 1.3.3: Vodka (Nate's log, 22 Dec: "this renderer has no refresh by name", and the nose didn't change) ----------
+// Facts from the Modmee Character Editor's face display notes and Villain-Wear's port of them (both GPL-3.0; facts only,
+// this code is our own): under Vodka the game's fill 0 (game+0x9B1CC0, build 1.0.2.1) is detoured to the runner's
+// vertex-copy callback (a jmp rel32 there, to it or to a "jmp [rip+0]" relay). The callback reads the renderer's memory
+// window from three globals (holding game+0x9E1DAC0, +0x9E1DAC8, +0x9E1DAD0: the CPU side, the size, the GPU side) into
+// a triplet on its stack and calls the range update with (&triplet, memory, length). Calling that update with a range we
+// rewrote copies it to the graphics card again. Only used when every one of those checks holds; a fault switches it off
+// for the session (it may leave the runner's lock held).
+constexpr uintptr_t kFill0 = 0x9B1CC0, kWinA = 0x9E1DAC0, kWinSize = 0x9E1DAC8, kWinB = 0x9E1DAD0;
+struct Win3 { uint64_t cpu, size, gpu; };
+using FilledFn = void(__fastcall*)(const Win3*, uint64_t, uint64_t);
+FilledFn g_filled = nullptr;
+uintptr_t g_gameBase = 0;
+// a in the runner's own image (the exe), code or data as asked
+bool inExe(uintptr_t a, size_t n, bool code) {
+    MEMORY_BASIC_INFORMATION m{};
+    if (!VirtualQuery(reinterpret_cast<const void*>(a), &m, sizeof m) || m.AllocationBase != GetModuleHandleW(nullptr) || m.State != MEM_COMMIT ||
+        m.Type != MEM_IMAGE || (m.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+        return false;
+    const DWORD acc = m.Protect & 0xFF;
+    const bool exec = acc == PAGE_EXECUTE_READ || acc == PAGE_EXECUTE || acc == PAGE_EXECUTE_WRITECOPY || acc == PAGE_EXECUTE_READWRITE;
+    return exec == code && a + n <= uintptr_t(m.BaseAddress) + m.RegionSize;
+}
+uintptr_t rel32At(uintptr_t at, const uint8_t* b, size_t off) {
+    int32_t r = 0;
+    memcpy(&r, b + off, 4);
+    return at + off + 4 + int64_t(r);
+}
+// "" when the runner's range update was found (g_filled), else why not
+std::string findVodkaUpdate() {
+    g_gameBase = uintptr_t(getGameBase());
+    if (!g_gameBase) return "the game's memory isn't known";
+    uint8_t j[5] = {};
+    if (!rd(g_gameBase + kFill0, j, 5) || j[0] != 0xE9) return "the game's fill 0 isn't detoured";
+    uintptr_t hook = rel32At(g_gameBase + kFill0, j, 1);
+    if (!inExe(hook, 0x100, true)) {
+        uint8_t r[14] = {};
+        if (!rd(hook, r, 14) || r[0] != 0xFF || r[1] != 0x25 || r[2] || r[3] || r[4] || r[5]) return "no vertex-copy callback behind fill 0";
+        memcpy(&hook, r + 6, 8);
+        if (!inExe(hook, 0x100, true)) return "the vertex-copy callback isn't the runner's";
+    }
+    uint8_t v[0x100] = {};
+    if (!rd(hook, v, sizeof v)) return "the vertex-copy callback can't be read";
+    // mov rax,[g]; mov rax,[rax]; mov rcx,[g+8]; mov rcx,[rcx]; mov r9,[g+16]; mov r9,[r9]; then the triplet stored and
+    // lea rcx,[rbp-x]; call update
+    for (size_t i = 0; i + 0x40 < sizeof v; ++i) {
+        if (!(v[i] == 0x48 && v[i + 1] == 0x8B && v[i + 2] == 0x05 && v[i + 7] == 0x48 && v[i + 8] == 0x8B && v[i + 9] == 0x00 &&
+              v[i + 10] == 0x48 && v[i + 11] == 0x8B && v[i + 12] == 0x0D && v[i + 17] == 0x48 && v[i + 18] == 0x8B && v[i + 19] == 0x09 &&
+              v[i + 20] == 0x4C && v[i + 21] == 0x8B && v[i + 22] == 0x0D && v[i + 27] == 0x4D && v[i + 28] == 0x8B && v[i + 29] == 0x09))
+            continue;
+        const uintptr_t g = rel32At(hook, v, i + 3);
+        if (rel32At(hook, v, i + 13) != g + 8 || rel32At(hook, v, i + 23) != g + 16 || !inExe(g, 24, false)) return "the renderer's window layout differs";
+        uint64_t w[3] = {};
+        if (!rd(g, w, sizeof w) || w[0] != g_gameBase + kWinA || w[1] != g_gameBase + kWinSize || w[2] != g_gameBase + kWinB)
+            return "the renderer's window globals aren't the game's (yet)";
+        // the stores, then lea rcx,[rbp+disp8]; call rel32
+        size_t k = i + 30;
+        if (!(v[k] == 0x48 && v[k + 1] == 0x89 && v[k + 2] == 0x45 && v[k + 4] == 0x48 && v[k + 5] == 0x89 && v[k + 6] == 0x4D &&
+              v[k + 8] == 0x4C && v[k + 9] == 0x89 && v[k + 10] == 0x4D && v[k + 12] == 0x48 && v[k + 13] == 0x8D && v[k + 14] == 0x4D &&
+              v[k + 16] == 0xE8))
+            return "the vertex-copy callback calls its update another way";
+        const uintptr_t upd = rel32At(hook, v, k + 17);
+        uint8_t u[0x60] = {};
+        if (!inExe(upd, sizeof u, true) || !rd(upd, u, sizeof u) || u[0] != 0x55) return "the range update isn't where it should be";
+        // its first lines check the memory (rdx) and the length (r8) for null, as (window, memory, length) takes them
+        bool rdx = false, r8 = false;
+        for (size_t q = 0; q + 5 <= sizeof u; ++q) {
+            rdx = rdx || (u[q] == 0x48 && u[q + 1] == 0x85 && u[q + 2] == 0xD2 && u[q + 3] == 0x0F && u[q + 4] == 0x84);
+            r8 = r8 || (u[q] == 0x4D && u[q + 1] == 0x85 && u[q + 2] == 0xC0 && u[q + 3] == 0x0F && u[q + 4] == 0x84);
+        }
+        if (!rdx || !r8) return "the range update takes other arguments";
+        g_filled = reinterpret_cast<FilledFn>(upd);
+        return "";
+    }
+    return "the vertex-copy callback reads no renderer window";
+}
+int callFilled(FilledFn f, const Win3* w, uintptr_t at, size_t n) {
+    __try { f(w, at, n); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+double g_vodkaAgain = 0;
 void refresh(const Head& hd) {
-    if (g_refreshState == 0) {
+    if (g_refreshState == 0 || (g_refreshState == -1 && !g_filled && util::now() >= g_vodkaAgain && g_vodkaAgain > 0)) {
+        const bool first = g_refreshState == 0;
         g_refreshState = -1;
         const HMODULE exe = GetModuleHandleW(nullptr);
         auto fn = reinterpret_cast<RefreshFn>(reinterpret_cast<void*>(GetProcAddress(exe, "larp_refresh")));
         auto ver = reinterpret_cast<VersionFn>(reinterpret_cast<void*>(GetProcAddress(exe, "larp_refresh_version")));
         if (fn && ver && callVersion(ver) == 1) g_refresh = fn, g_refreshState = 1;
-        util::log("facemesh: %s", g_refreshState == 1 ? "the renderer's refresh is there: changes show at once"
-                                                       : "this renderer has no refresh by name: the reshaped head may show only after the game loads it again");
+        std::string why;
+        if (g_refreshState != 1) {
+            why = findVodkaUpdate();
+            if (why.empty()) g_refreshState = 3;
+            else g_vodkaAgain = why.find("(yet)") != std::string::npos ? util::now() + 2.0 : 0;  // the globals may come later
+        }
+        if (first && g_refreshState == -1)
+            util::notify("Nose, Lips & Brows: this game runner can't show the new shape straight away. It shows once the game loads "
+                         "the head again (after a restart, or a Face Swap and back).");
+        if (first || g_refreshState == 3)
+            util::log("facemesh: %s", g_refreshState == 1 ? "the renderer's refresh is there: changes show at once"
+                                      : g_refreshState == 3 ? "the runner's vertex copy found (Vodka's way): changes show at once"
+                                                            : ("no way to refresh this renderer (" + why + "): the reshaped head may show only after the game loads it again").c_str());
     }
-    if (g_refreshState != 1) return;
-    const int r = callRefresh(g_refresh, hd.h.at, 0x80 + size_t(hd.h.n) * 8);
-    if (r < 0) {
-        g_refreshState = -2;
-        util::log("facemesh: the renderer's refresh faulted: not called again this session");
+    if (g_refreshState == 1) {
+        const int r = callRefresh(g_refresh, hd.h.at, 0x80 + size_t(hd.h.n) * 8);
+        if (r < 0) {
+            g_refreshState = -2;
+            util::log("facemesh: the renderer's refresh faulted: not called again this session");
+        }
+    } else if (g_refreshState == 3 && g_filled) {
+        Win3 w{};
+        if (!rd(g_gameBase + kWinA, &w.cpu, 8) || !rd(g_gameBase + kWinSize, &w.size, 8) || !rd(g_gameBase + kWinB, &w.gpu, 8) || !w.size) return;
+        if (callFilled(g_filled, &w, hd.h.at, 0x80 + size_t(hd.h.n) * 8) < 0) {
+            g_refreshState = -2, g_filled = nullptr;
+            util::log("facemesh: the runner's vertex copy faulted: not called again this session");
+        }
     }
 }
 // The blob still holds this head (same header) and exactly WORDS.

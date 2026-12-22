@@ -427,6 +427,127 @@ void fallenApply(int g) {
     g_fallenChanged = true;
 }
 
+// ---- snow on the ground, 1.3.3 (Nate: "i was expecting snow on the ground") ----
+// The way that works (facts from Dynamic Weather & Seasons by lagman-kgierek, GPL-3.0; this is our own code, see
+// THIRD-PARTY.txt): on the fallen snow renderer (image+0x92E32C8), the xmas coverage type (+0x220 = 2) and "no
+// temperature" (+0x810 = 1), and in the coverage slot (image+0x9165038) the game's white texture kept at
+// image+0x9F361D0 (not the 1x1 white at 0x9DD6F30 the lab tried in 0.13.0, and the eight items and +0x808 left as the
+// game has them). The renderer re-reads its draw limit (+0x3E8: 512 m with no snow, 0 with it) only once the camera is
+// more than 1 m from the spot it keeps at +0x3F0, so moving that spot has it look again on the next frame; until the
+// cover is built (+0x218 not 0) that's done again each second (2 minutes at most).
+constexpr uint32_t kCoverWhiteRva = 0x09F361D0;
+struct Cover {
+    bool on = false;          // ours is on the renderer
+    uint64_t obj = 0;         // the renderer it's on
+    int32_t type = 0;         // the game's values, put back when it's off
+    uint8_t temp = 0;
+    uint64_t tex = 0;
+    bool built = false;
+    int rechecks = 0;
+    double nextRecheck = 0;
+    int state = 0;            // 0 not looked, 1 ready, -1 not this build
+};
+Cover g_cover;
+int g_groundMode = 0;         // the Snow on the Ground row: 0 with the snow, 1 always, 2 never
+
+uint8_t* coverBase() { return g_testImage ? g_testImage : static_cast<uint8_t*>(getGameBase()); }
+
+bool coverCodeOk() {
+    if (g_cover.state) return g_cover.state > 0;
+    if (g_testImage) return (g_cover.state = 1), true;
+    if (!snowOk()) { g_cover.state = -1; return false; }
+    const uint8_t* base = static_cast<const uint8_t*>(getGameBase());
+    for (const CodeSig& c : kSnowCode) {
+        uint8_t got[24] = {};
+        if (!readMem(reinterpret_cast<uint64_t>(base) + c.rva, got, c.n) || memcmp(got, c.b, c.n) != 0) {
+            util::log("weather: snow on the ground off: code at 0x%X isn't what 1.0.2.1 has", c.rva);
+            g_cover.state = -1;
+            return false;
+        }
+    }
+    g_cover.state = 1;
+    return true;
+}
+
+void coverRecheck(uint64_t obj) {
+    float x = 0.f;
+    if (readMem(obj + 0x3F0, &x, 4) && x == x) {
+        x += 100.f;
+        memcpy(reinterpret_cast<void*>(obj + 0x3F0), &x, 4);
+    }
+}
+
+// On (want) or off, kept every half second by tick: a load or a new renderer is followed.
+void coverKeep(bool want, double now) {
+    if (!want && !g_cover.on) return;
+    if (!coverCodeOk()) return;
+    uint8_t* base = coverBase();
+    if (!base) return;
+    uint64_t obj = 0, white = 0;
+    uint8_t probe[0x850];
+    const bool ready = readMem(reinterpret_cast<uint64_t>(base) + kSnowObjRva, &obj, 8) && obj &&
+                       readMem(reinterpret_cast<uint64_t>(base) + kCoverWhiteRva, &white, 8) && white && readMem(obj, probe, sizeof probe);
+    const uint64_t slot = reinterpret_cast<uint64_t>(base) + kCoverRva;
+    if (!want) {  // the game's own back, where the renderer is still the one we changed
+        if (ready && obj == g_cover.obj) {
+            memcpy(reinterpret_cast<void*>(obj + 0x220), &g_cover.type, 4);
+            memcpy(reinterpret_cast<void*>(obj + 0x810), &g_cover.temp, 1);
+            coverRecheck(obj);
+        }
+        uint64_t cur = 0;
+        if (ready && readMem(slot, &cur, 8) && cur == white) memcpy(reinterpret_cast<void*>(slot), &g_cover.tex, 8);
+        g_cover.on = false;
+        g_cover.obj = 0;
+        util::log("weather: snow on the ground off (the game's own values back)");
+        return;
+    }
+    if (!ready) return;  // not in the world yet
+    if (obj != g_cover.obj) {  // the first time, or a new world: the game's values to put back later
+        memcpy(&g_cover.type, probe + 0x220, 4);
+        memcpy(&g_cover.temp, probe + 0x810, 1);
+        readMem(slot, &g_cover.tex, 8);
+        if (g_cover.tex == white) g_cover.tex = 0;
+        g_cover.obj = obj;
+        g_cover.built = false;
+        g_cover.rechecks = 0;
+        g_cover.nextRecheck = 0;
+        util::log("weather: snow on the ground: renderer %llX (type %d, temperature %u, coverage %llX -> white %llX)",
+                  (unsigned long long)obj, g_cover.type, unsigned(g_cover.temp), (unsigned long long)g_cover.tex,
+                  (unsigned long long)white);
+    }
+    const bool first = !g_cover.on;
+    int32_t type;
+    uint8_t temp;
+    uint64_t cur;
+    memcpy(&type, probe + 0x220, 4);
+    memcpy(&temp, probe + 0x810, 1);
+    if (type != 2) { type = 2; memcpy(reinterpret_cast<void*>(obj + 0x220), &type, 4); }
+    if (temp != 1) { temp = 1; memcpy(reinterpret_cast<void*>(obj + 0x810), &temp, 1); }
+    if (readMem(slot, &cur, 8) && cur != white) memcpy(reinterpret_cast<void*>(slot), &white, 8);
+    g_cover.on = true;
+    if (first) coverRecheck(obj);
+    uint32_t built = 0;
+    readMem(obj + 0x218, &built, 4);
+    if (built) {
+        if (!g_cover.built) util::log("weather: snow on the ground: cover built (%d re-checks)", g_cover.rechecks);
+        g_cover.built = true;
+        g_cover.rechecks = 0;
+    } else {
+        if (g_cover.built) { g_cover.built = false; g_cover.rechecks = 0; g_cover.nextRecheck = 0; }
+        if (g_cover.rechecks < 120 && now >= g_cover.nextRecheck) {
+            coverRecheck(obj);
+            ++g_cover.rechecks;
+            g_cover.nextRecheck = now + 1.0;
+            if (g_cover.rechecks == 120) util::log("weather: snow on the ground: the cover didn't build in 2 minutes");
+        }
+    }
+}
+
+bool coverWanted() {
+    if (kGroundBuiltIn) return false;  // lab builds have the 0.13.0 rows
+    return g_groundMode == 1 || (g_groundMode == 0 && g_snow > 0);
+}
+
 std::string nameOf(uint32_t h) {
     if (!h) return "-";
     for (const Type& t : kTypes)
@@ -511,10 +632,12 @@ int groundWanted() {
 }
 
 void groundUpdate() {
-    if (!kGroundBuiltIn) {  // a release build: the snow level as 0.12.1 set it, at once
+    if (!kGroundBuiltIn) {  // a release build: the snow level (snow on cars) at once, and the snow on the ground (tick)
         g_groundNow = 0;
-        g_levelNow = g_levelTarget = kSnowLevels[g_snow].level;
+        const bool cover = coverWanted();
+        g_levelNow = g_levelTarget = g_snow ? kSnowLevels[g_snow].level : cover ? 0.8f : -0.01f;
         setSnowLevel(g_levelNow);
+        coverKeep(cover, util::now());
         return;
     }
     const int g = groundWanted();
@@ -569,7 +692,7 @@ void setRain(int i) {
 
 void backToNormal() {
     if (g_snow) snowOff();
-    if (g_groundSel || g_groundNow) { g_groundSel = 0; groundUpdate(); }
+    if (g_groundSel || g_groundNow || g_groundMode == 1 || g_cover.on) { g_groundSel = 0; if (g_groundMode == 1) g_groundMode = 0; groundUpdate(); }
     tcClear();
     releaseWeather();
     g_rain = g_wind = 0;
@@ -652,7 +775,7 @@ bool owned() { return g_cur >= 0 || g_keep || g_snow; }
 std::string current() { return g_cur >= 0 && g_cur < kTypeCount ? kTypes[g_cur].id : std::string(); }
 
 void reset() {
-    if (g_cur >= 0 || g_keep || g_rain || g_wind || g_snow || g_tcHash || g_groundSel || g_groundNow) backToNormal();
+    if (g_cur >= 0 || g_keep || g_rain || g_wind || g_snow || g_tcHash || g_groundSel || g_groundNow || g_cover.on) backToNormal();
 }
 
 // Lab (0.13.0): the fallen snow settings, one field of them, and Snow on the Ground by number.
@@ -748,6 +871,7 @@ void testFallen(void* obj) {
 }
 void testSnowImage(void* image) { g_testImage = static_cast<uint8_t*>(image); g_coverSet = false; }
 int testGroundState() { return g_fallenState; }
+void testCover(bool want, double now) { coverKeep(want, now); }
 float testSnowLevelNow() { return g_levelNow; }
 
 // DllMain detach: the game's own fallen snow look and snow level back (memory only, no natives).
@@ -761,6 +885,7 @@ void shutdown() {
         coverApply(false);
     }
     g_fallenChanged = false;
+    if (g_cover.on) coverKeep(false, 0);
     if (g_snowState > 0 && g_snowLevel && g_levelNow >= 0.f) *g_snowLevel = -0.01f;
 }
 
@@ -806,13 +931,25 @@ void addItems(int menu) {
               [] { MISC::SET_WIND_SPEED(kWind[g_wind]); });
     ui::Menu& m = ui::get(menu);
     if (!kGroundBuiltIn) {  // a release build: Snow and Snow Day as 0.12.1 had them
+        static const std::vector<std::string> groundModes = {"With the Snow", "Always", "Never"};
         m.list("Snow", &g_snowSel, snowNames,
-               "GTA VI has no falling snow, so this uses its hail effect (white flakes) on a rainy sky, with snow on "
-               "cars and grass. Off restores the weather.",
+               "Falling snow (white flakes) with snow settling on the ground, roofs and cars. Off restores the weather.",
                [] { if (g_snowSel) snowOn(g_snowSel); else snowOff(); })
             .exp()
-            .action("Snow Day", "Heavy snow, straight away.", [] { snowOn(4); })
-            .exp();
+            .list("Snow on the Ground", &g_groundMode, groundModes,
+                  "The game's own snow cover. With the Snow: while Snow is on. Always: on any weather, even sunny. "
+                  "It can take a few seconds to settle.",
+                  [] { groundUpdate(); })
+            .exp()
+            .markNew("1.3.3")
+            .action("Snow Day", "Heavy snow, straight away, settling on everything.", [] { snowOn(4); })
+            .exp()
+            .action("White Christmas", "Light flurries with snow on the ground everywhere.", [] {
+                g_groundMode = 0;
+                snowOn(1);
+            })
+            .exp()
+            .markNew("1.3.3");
     } else {
     m.list("Snow", &g_snowSel, snowNames,
               "Falling snow (the game's white hail flakes) on a snowy sky, with snow on the ground and cars. "
@@ -863,6 +1000,10 @@ void tick(double now) {
         g_levelNow = std::min(g_levelTarget, g_levelNow + float(dt) * 0.12f);  // about 8 s to cover the ground
         if (g_levelNow > g_levelTarget) g_levelNow = g_levelTarget;
         *g_snowLevel = g_levelNow;
+    }
+    if (!kGroundBuiltIn && (g_cover.on || coverWanted()) && now >= g_groundCheck) {  // 1.3.3: kept twice a second
+        g_groundCheck = now + 0.5;
+        coverKeep(coverWanted(), now);
     }
     if (g_groundNow > 0 && now >= g_groundCheck) {
         g_groundCheck = now + 3.0;
