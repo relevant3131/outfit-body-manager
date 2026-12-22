@@ -367,6 +367,9 @@ std::mutex g_toastLock;
 std::vector<Toast> g_toasts;
 struct Working { std::string title, step; double since = 0; bool on = false; };
 Working g_work;  // under g_toastLock
+// 1.3.2: a hint card (the Director's live posing): a title and a few lines, no spinner, until taken away
+struct Hint { std::string title; std::vector<std::string> lines; bool on = false; };
+Hint g_hint;  // under g_toastLock
 
 // ---- The panel's layout, set each frame ------------------------------------------------------------------------------
 struct Layout {
@@ -908,7 +911,7 @@ Icon iconOfPage(const std::string& image) {
         {"wardrobe_wearing", I_HANGER}, {"wardrobe_live_wearing", I_HANGER}, {"wardrobe_live_looks", I_SPARKLE},
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
         {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}, {"director", I_CLAP}, {"director_people", I_PERSON},
-        {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}};
+        {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_PERSON}};
     for (const auto& k : kMap)
         if (image == k.first) return k.second;
     return I_NONE;
@@ -1398,7 +1401,7 @@ void drawModal(float alpha) {
 
 void drawToasts() {
     std::lock_guard<std::mutex> lock(g_toastLock);
-    if (g_toasts.empty() && !g_work.on) return;
+    if (g_toasts.empty() && !g_work.on && !g_hint.on) return;
     const float s = g_winH / 1080.f;
     const float w = 420 * s;
     // beside the open menu, else in the same column it opens in
@@ -1426,6 +1429,18 @@ void drawToasts() {
         if (!g_work.step.empty()) text(fit(g_work.step, tw, 13.5f * s), tx, y + 47 * s, 13.5f * s, withAlpha(C_DIM, a));
         const std::string hint = age > 8 ? util::fmt("Still working (%.0f s). It isn't stuck.", age) : std::string("This takes a few seconds. It isn't stuck.");
         text(fit(hint, tw, 12.5f * s), tx, y + 69 * s, 12.5f * s, withAlpha(C_MUTED, a));
+        y += h + 10 * s;
+    }
+    if (g_hint.on) {
+        const float h = (34.f + 20.f * float(g_hint.lines.size())) * s;
+        rrect(x, y, w, h, 12 * s, C_PANEL_SOLID);
+        rrect(x, y, 5 * s, h, 2.5f * s, accent);
+        text(fit(g_hint.title, w - 36 * s, 16.f * s, F_HEAD), x + 20 * s, y + 24 * s, 16.f * s, C_TEXT, 0, F_HEAD);
+        float ly = y + 46 * s;
+        for (const std::string& l : g_hint.lines) {
+            text(fit(l, w - 36 * s, 13.5f * s), x + 20 * s, ly, 13.5f * s, C_DIM);
+            ly += 20 * s;
+        }
         y += h + 10 * s;
     }
     for (auto it = g_toasts.begin(); it != g_toasts.end();) {
@@ -1622,7 +1637,7 @@ void tick(double now, float dt) {
     g_drew = g_openAnim > 0.f && !ui::g_stack.empty();
     {
         std::lock_guard<std::mutex> lock(g_toastLock);
-        g_drew = g_drew || !g_toasts.empty() || g_work.on;
+        g_drew = g_drew || !g_toasts.empty() || g_work.on || g_hint.on;
     }
     drawToasts();
 }
@@ -1640,6 +1655,10 @@ void working(const std::string& title, const std::string& step) {
     if (title.empty()) { g_work = Working{}; return; }
     if (!g_work.on || g_work.title != title) g_work.since = g_now;
     g_work.on = true, g_work.title = title, g_work.step = step;
+}
+void hint(const std::string& title, const std::vector<std::string>& lines) {
+    std::lock_guard<std::mutex> lock(g_toastLock);
+    g_hint.on = !title.empty(), g_hint.title = title, g_hint.lines = lines;
 }
 bool workingShown() {
     std::lock_guard<std::mutex> lock(g_toastLock);

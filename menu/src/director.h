@@ -3,4 +3,5 @@
 namespace director {
 int page();      // Home > Director (made once)
 void shutdown();
+void tick(double now);  // 1.3.2: live posing and moving (script thread, every frame)
 }  // namespace director

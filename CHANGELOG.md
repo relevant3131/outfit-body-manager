@@ -2,6 +2,15 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.3 - unreleased
+- **Director > Pose** (Nate: bend a person's legs and arms to sit them in a chair, "no posing mods ... we do it first"):
+  turn any of 21 parts (head, neck, back, hips, shoulders, arms, hands, thighs, knees, feet) on top of what they're
+  doing. **Pose Live** closes the menu and you pose with the pad or keyboard: pick a part with Left / Right, bend it with
+  the left stick (W A S D), twist it with LB / RB (Q / E), put it back with X (R), mirror it to the other side with View
+  (M). **Move Live** walks them into place the same way (and up onto a stool), **Bring to My Spot** puts them exactly
+  where you stand, Copy This Pose to Everyone, and a row per part for exact numbers. Uses ViceHook's bone turning
+  (a ViceHook that has it).
+
 ## 1.3.2 - 2026-12-22
 - **Face Swap and Clone with a person in the street** (HannahMalviaFX): their face was put on Lucia's head by key and
   came out as Lucia's face reshaped to look a bit like them, with the eyes popping out on some faces. The look of their
