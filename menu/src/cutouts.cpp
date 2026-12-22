@@ -41,10 +41,6 @@ namespace npc {
 void select(const Ped&) {}
 }  // namespace npc
 
-namespace weather {
-bool owned() { return false; }
-}  // namespace weather
-
 namespace player {
 State& state() {
     static State s;  // nothing of the engine's Player page is on (not invisible, no god mode)

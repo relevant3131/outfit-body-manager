@@ -20,6 +20,17 @@ struct Look {
     bool warnings = true;  // warnings and errors as notifications too (always in ViceHook.log)
 };
 Look& look();
+// 1.3.3: a theme (Settings > Appearance > Theme; shared as THEME1- codes by the desktop app). Colours 0xRRGGBBFF.
+struct Theme {
+    bool custom = false;        // off: the standard look
+    std::string name;
+    uint32_t accent = 0x3D8BFFFF, panel = 0x0A0E16FF, header = 0, text = 0xEEF1F7FF;  // header 0: a shade lighter than the panel
+    int opacity = 91;           // % (40 .. 100)
+    int round = 100;            // % of the standard corners (0 .. 150)
+};
+Theme& theme();
+void applyTheme();  // after a change to theme()
+void saveTheme();
 std::vector<std::string> accentNames();
 uint32_t accentColour();
 

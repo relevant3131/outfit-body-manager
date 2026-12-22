@@ -543,6 +543,7 @@ namespace npc       { int buildMenu(); void tick(double now); void drawHud(); vo
 namespace weather   { void addItems(int menu); void apply(int i); bool applyName(const std::string& name); void logState(const char* tag); void snowLab(float v); void snowLevelLab(float v); void dumpTypes();
                       void backToNormal(); void reset(); void tick(double now);
                       bool owned();  // 0.13.0: the engine's own weather (a pick, Keep or Snow) is in force
+                      std::string current();  // 1.3.3: the weather picked (its id), "" the game's own
                       void fallenLab(); void fallenSetLab(const std::string& which, const std::string& field, float v);
                       void groundLab(int g); void shutdown();
                       void testFallen(void* items); void testSnowImage(void* image); int testGroundState(); float testSnowLevelNow(); }

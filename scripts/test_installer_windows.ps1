@@ -72,6 +72,7 @@ Check "this tool's old menu file replaced" (-not (Test-Path "$mods\OutfitManager
 Check "the other mod left where it is" ((Text "$mods\OtherMenu.asi") -eq "other-mod")
 Check "the mod an earlier install moved out is back" (((Text "$mods\MovedMenu.asi") -eq "moved-mod") -and (-not (Test-Path "$bk\MovedMenu.asi")))
 Check "ViceHook left alone" ((Text "$mods\ViceHook.dll") -eq "vicehook")
+Check "an old ViceHook (no version) is offered an update (1.3.3)" ($out -match "Update ViceHook now")
 $installs = @((Text "$state\installs.txt") -split "`r?`n" | Where-Object { $_ })
 Check "installs.txt records the picked folder only" (($installs.Count -eq 1) -and ($installs[0] -eq $mods))
 $cfg = try { Text "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Json } catch { $null }
@@ -139,6 +140,10 @@ $out = Run "uninstall.bat" "Y"
 Check "uninstall removed OutfitBodyManager.asi" (-not (Test-Path "$mods\OutfitBodyManager.asi"))
 Check "uninstall left ViceHook and the other mods" ((Test-Path "$mods\ViceHook.dll") -and (Test-Path "$mods\OtherMenu.asi"))
 
+# 9b. 1.3.3: -CheckOnly on a ViceHook.dll with no version (too old to have one): older
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool "get_vicehook.ps1") -ModsFolder $mods -CheckOnly -Need 0.28.1 | Out-Null
+Check "a ViceHook with no version counts as older than 0.28.1" ($LASTEXITCODE -eq 2)
+
 # 10. get_vicehook.ps1 for real: ViceHook's newest release downloaded, checked against its SHA-256, and ViceHook.dll put
 #     into the folder given, only there (not into a runner's folder it would find), with no menu of its own.
 $vhMods = Join-Path $root "Vice (x86) & Hook\mods"
@@ -153,6 +158,8 @@ if ($vhOut -match "Couldn't get ViceHook" -and $vhOut -match "(403|rate limit|Un
   Check "get_vicehook.ps1 put ViceHook.dll into the folder given" (Test-Path (Join-Path $vhMods "ViceHook.dll"))
   Check "ViceHook was installed with no menu of its own" (-not (Test-Path (Join-Path $vhMods "ViceMenu.asi")))
   Check "ViceHook went nowhere else" (-not (Test-Path "$decoy\ViceHook.dll"))
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool "get_vicehook.ps1") -ModsFolder $vhMods -CheckOnly -Need 0.28.1 | Out-Null
+  Check "the newest ViceHook counts as new enough for 0.28.1 (1.3.3)" ($LASTEXITCODE -eq 0)
 }
 
 if ($fails) { Write-Host "$fails check(s) failed"; exit 1 }

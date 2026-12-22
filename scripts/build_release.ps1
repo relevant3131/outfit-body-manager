@@ -71,6 +71,13 @@ Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Engine-THIRD-PARTY.txt"
 Copy-Item menu\sdk\vicehook\LICENSE "$Stage\licenses\ViceHook-LICENSE.txt"
 Copy-Item menu\sdk\vicehook\LICENSE-nativedb "$Stage\licenses\NativeDB-LICENSE.txt"
 
+Step "ViceHook, in the download (1.3.3)"
+# Nate: "add an updated version of vicehook to our install/update". The newest official ViceHook, checked against its
+# published SHA-256, goes in the package's vicehook folder; install.bat and update.bat put it in from there (no download
+# on the player's PC). A ViceHook GitHub won't give is no reason to stop the build: the installer then downloads it.
+& powershell -NoProfile -ExecutionPolicy Bypass -File "installer\get_vicehook.ps1" -DownloadTo (Join-Path $Stage "vicehook")
+if ($LASTEXITCODE -ne 0) { Write-Host "  (ViceHook isn't in this package: the installer downloads it)" }
+
 Step "Packages"
 $zip = Join-Path $Dist "OutfitBodyManager-$Version-portable.zip"
 Compress-Archive -Path $Stage -DestinationPath $zip -CompressionLevel Optimal

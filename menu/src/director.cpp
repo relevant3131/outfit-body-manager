@@ -14,6 +14,8 @@
 #include "../engine/src/obm_engine.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <ctime>
 #include <map>
 
 namespace director {
@@ -23,9 +25,27 @@ struct AnimEntry { uint32_t hash; uint8_t group; const char* name; };
 const int kAnimCount = int(sizeof(kAnims) / sizeof(kAnims[0]));
 const int kGroupCount = int(sizeof(kGroups) / sizeof(kGroups[0]));
 
-struct Actor { Ped ped; uint64_t model = 0; std::string name; bool frozen = false; int look = 0; };
+// 1.3.3: what they're wearing and playing is kept too, for Save This Scene
+struct Actor {
+    Ped ped;
+    uint64_t model = 0;
+    std::string name;
+    bool frozen = false;
+    int look = 0;
+    std::string outfit;          // the saved outfit put on them ("" none)
+    uint32_t anim = 0;           // the animation they play (0 none)
+    std::string animName;
+    int animGroup = -1;
+};
+
 std::vector<Actor> g_cast;
+Actor* actorOf(const Ped& p) {
+    for (Actor& a : g_cast)
+        if (a.ped == p) return &a;
+    return nullptr;
+}
 int g_sel = 0;                  // 0 you, 1.. the cast
+int g_weatherMenu = -1;
 int g_root = -1, g_people = -1, g_peopleList = -1, g_anims = -1, g_animList = -1, g_outfits = -1;
 std::string g_peopleCat, g_search;
 int g_animGroup = 0;
@@ -193,6 +213,7 @@ void playOn(const Ped p, const std::string& who, uint32_t hash, const std::strin
             if (playing(p, hash)) {
                 util::log("director: %s plays %s (%08X), try %d (%s%s%s)", who.c_str(), name.c_str(), hash, t + 1,
                           tries[t][0] ? "where they stand" : "in place", tries[t][1] ? "" : ", no walk-in", tries[t][2] ? ", seated" : "");
+                if (Actor* a = actorOf(p)) a->anim = hash, a->animName = name, a->animGroup = seated ? 1 : 0;
                 return util::toast("%s: %s", who.c_str(), name.c_str());
             }
         }
@@ -209,6 +230,7 @@ void stopAnim() {
         if (!game::exists(t.ped)) continue;
         TASK::CLEAR_PED_TASKS(t.ped, TRUE, FALSE);
         if (t.ped != game::me()) TASK::TASK_STAND_STILL(t.ped, -1);
+        if (Actor* a = actorOf(t.ped)) a->anim = 0, a->animName.clear(), a->animGroup = -1;
     }
 }
 
@@ -321,20 +343,78 @@ void saveSpeeds() {
     ini.saveSoon(iniPath(), "; Outfit & Body Manager: the Director's Pose Live and Move Live speeds");
 }
 
-// ---- 1.3.3: My Poses: a pose saved by name and put on anyone (director_poses.ini: name=part:x,y,z;...) ----------------
-int g_posesMenu = -1;
-std::wstring posesPath() { return util::dataDir() + L"director_poses.ini"; }
+// ---- 1.3.3: My Poses and My Scenes, files of the library (library\poses, library\scenes) like the outfits, so the
+// desktop app shares them as codes (POSE1-, SCENE1-) and a code imported there shows here at once ------------------------
+int g_posesMenu = -1, g_scenesMenu = -1, g_sceneMenu = -1;
+std::wstring libDir(const wchar_t* sub) {
+    std::wstring d = util::dataDir() + L"library\\";
+    CreateDirectoryW(d.c_str(), nullptr);
+    d += sub;
+    d += L"\\";
+    CreateDirectoryW(d.c_str(), nullptr);
+    return d;
+}
+bool readJson(const std::wstring& path, json::Value* out) {
+    std::string text;
+    for (const std::string& l : util::readLines(path)) text += l + "\n";
+    return !text.empty() && json::parse(text, out) && out->type == json::Value::Object;
+}
+struct LibEntry { std::string name; std::wstring file; json::Value data; };
+// The library's entries of TYPE ("pose" or "scene"), by name.
+std::vector<LibEntry> listLib(const wchar_t* sub, const char* type) {
+    std::vector<LibEntry> out;
+    const std::wstring dir = libDir(sub);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"*.json").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        json::Value v;
+        if (!readJson(dir + fd.cFileName, &v) || v.s("type") != type) continue;
+        const json::Value* d = v.get("data");
+        if (!d || d->type != json::Value::Object) continue;
+        out.push_back(LibEntry{v.s("name"), fd.cFileName, *d});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    std::sort(out.begin(), out.end(), [](const LibEntry& a, const LibEntry& b) { return util::lower(a.name) < util::lower(b.name); });
+    return out;
+}
+bool writeLib(const wchar_t* sub, const char* type, const std::string& name, json::Value data) {
+    const std::wstring dir = libDir(sub);
+    std::string slug;
+    for (char c : util::lower(name)) slug += (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? c : '-';
+    while (slug.find("--") != std::string::npos) slug.erase(slug.find("--"), 1);
+    if (slug.empty() || slug == "-") slug = type;
+    std::wstring file = util::toWide(slug) + L".json";
+    for (int n = 2; util::fileExists(dir + file); ++n) file = util::toWide(slug + "-" + std::to_string(n)) + L".json";
+    json::Value v = json::Value::object();
+    v.set("type", json::Value::string(type));
+    v.set("format", json::Value::number(1));
+    v.set("name", json::Value::string(name));
+    v.set("data", std::move(data));
+    v.set("created", json::Value::number(double(std::time(nullptr))));
+    v.set("saved_by", json::Value::string("game"));
+    return util::writeFile(dir + file, json::write(v));
+}
+// A pose as text, part by name (names, not places in the list, so a later list keeps every pose)
 std::string poseText(const std::map<int, Turn>& pose) {
     std::string t;
-    for (const auto& kv : pose) t += util::fmt("%s%d:%.1f,%.1f,%.1f", t.empty() ? "" : ";", kv.first, kv.second.x, kv.second.y, kv.second.z);
+    for (const auto& kv : pose)
+        t += util::fmt("%s%s:%.1f,%.1f,%.1f", t.empty() ? "" : ";", kParts[kv.first].name, kv.second.x, kv.second.y, kv.second.z);
     return t;
 }
 std::map<int, Turn> poseOf(const std::string& text) {
     std::map<int, Turn> pose;
     for (const std::string& part : util::split(text, ';')) {
+        const size_t c = part.find(':');
+        if (c == std::string::npos) continue;
+        const std::string name = part.substr(0, c);
         Turn t;
-        int i = -1;
-        if (sscanf(part.c_str(), "%d:%f,%f,%f", &i, &t.x, &t.y, &t.z) == 4 && i >= 0 && i < kPartCount) pose[i] = t;
+        if (sscanf(part.c_str() + c + 1, "%f,%f,%f", &t.x, &t.y, &t.z) != 3) continue;
+        auto clamp = [](float v) { return std::isfinite(v) ? std::max(-180.f, std::min(180.f, v)) : 0.f; };
+        t.x = clamp(t.x), t.y = clamp(t.y), t.z = clamp(t.z);
+        for (int i = 0; i < kPartCount; ++i)
+            if (name == kParts[i].name) pose[i] = t;
     }
     return pose;
 }
@@ -435,7 +515,11 @@ void loadSize() {
 void applySize() {
     const Ped p = poseTarget();
     if (!game::exists(p) || g_sizePart < 0 || g_sizePart >= kSizePartCount) return;
-    if (!xfSet()) return util::notify("Body Part Sizes needs ViceHook 0.28.1 or newer: update ViceHook and try again.");
+    if (!xfSet()) {
+        const uint32_t v = getHookVersion();
+        return util::notify("Body Part Sizes needs ViceHook 0.28.1 or newer (yours is %u.%u.%u). Close the game and run update.bat "
+                            "in the Outfit & Body Manager folder: it puts in a new ViceHook.", (v >> 16) & 255, (v >> 8) & 255, v & 255);
+    }
     const SizePart& sp = kSizeParts[g_sizePart];
     g_len = std::max(sp.lenLo, std::min(sp.lenHi, g_len));
     g_thk = std::max(sp.thkLo, std::min(sp.thkHi, g_thk));
@@ -496,15 +580,16 @@ void posePage(ui::Menu& m) {
            "Kept for next time.", [] { saveSpeeds(); }).noSave();
     m.real("Move Speed", &g_moveSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Move Live moves and turns them. Kept for next time.",
            [] { saveSpeeds(); }).noSave();
-    m.action("Save This Pose...", "Keeps every turned part under a name, to put on anyone later (My Poses).", [p] {
+    m.action("Save This Pose...", "Keeps every turned part under a name, to put on anyone later (My Poses). The desktop app "
+             "shares it as a code.", [p] {
         if (g_pose[pk(p)].empty()) return util::notify("Turn a part first: this pose has nothing turned yet.");
         ui::textInput("Name this pose:", "", [p](const std::string& s) {
             const std::string name = util::trim(s);
-            if (name.empty() || name.find('=') != std::string::npos) return util::notify("Give it a name (without =).");
-            util::Ini ini;
-            ini.load(posesPath());
-            ini.set(name, poseText(g_pose[pk(p)]));
-            ini.saveSoon(posesPath(), "; Outfit & Body Manager: My Poses (part:bend,twist,tilt)");
+            if (name.empty()) return util::notify("Give it a name.");
+            json::Value d = json::Value::object();
+            d.set("v", json::Value::number(1));
+            d.set("pose", json::Value::string(poseText(g_pose[pk(p)])));
+            if (!writeLib(L"poses", "pose", name, std::move(d))) return util::notify("The pose couldn't be saved (the disk refused it).");
             util::toast("Pose \"%s\" saved", name.c_str());
         });
     });
@@ -528,24 +613,18 @@ void posePage(ui::Menu& m) {
     m.action("Stop Animation", "They stop what they're doing and stand (your turns stay).", [] { stopAnim(); });
 }
 void posesPage(ui::Menu& m) {
-    util::Ini ini;
-    ini.load(posesPath());
-    if (ini.kv.empty()) return void(m.info("No saved poses", "Pose someone, then Save This Pose."));
-    for (const auto& kv : ini.kv) {
-        m.action(kv.first, "Puts this pose on who you picked (Right: delete it).", [text = kv.second, name = kv.first] {
+    const auto list = listLib(L"poses", "pose");
+    if (list.empty()) return void(m.info("No saved poses", "Pose someone, then Save This Pose. Codes from friends go in with the desktop app."));
+    for (const LibEntry& e : list) {
+        m.action(e.name, "Puts this pose on who you picked (Right: delete it).", [text = e.data.s("pose"), name = e.name] {
             if (many()) return util::notify("Pick one person in Who first.");
             if (!boneSet()) return util::notify("Posing needs a newer ViceHook (one with bone turning): update ViceHook and try again.");
             putPose(poseTarget(), poseOf(text));
             loadPart();
             util::toast("%s: %s", selectedName().c_str(), name.c_str());
         });
-        m.items.back().onRight = [name = kv.first] {
-            util::Ini f;
-            f.load(posesPath());
-            util::Ini out;
-            for (const auto& x : f.kv)
-                if (x.first != name) out.kv.push_back(x);
-            out.saveSoon(posesPath(), "; Outfit & Body Manager: My Poses (part:bend,twist,tilt)");
+        m.items.back().onRight = [file = e.file, name = e.name] {
+            DeleteFileW((libDir(L"poses") + file).c_str());
             util::toast("Pose \"%s\" deleted", name.c_str());
             ui::refresh();
         };
@@ -568,8 +647,9 @@ void sizesPage(ui::Menu& m) {
         });
     m.items.back().rawOpts = true;
     m.list("Side", &g_sizeSide, {"Both", "Left", "Right"}, "Both sides alike, or one side only.", [] { loadSize(); ui::refresh(); }).noSave();
-    m.real("Length", &g_len, 0.5f, 1.5f, 0.02f, "%.2fx", "Longer or shorter (within adult proportions).", [] { applySize(); }).noSave();
-    m.real("Thickness", &g_thk, 0.5f, 2.0f, 0.02f, "%.2fx", "Thicker or slimmer (within adult proportions).", [] { applySize(); }).noSave();
+    const SizePart& sp = kSizeParts[std::max(0, std::min(kSizePartCount - 1, g_sizePart))];  // each part's own adult range
+    m.real("Length", &g_len, sp.lenLo, sp.lenHi, 0.02f, "%.2fx", "Longer or shorter (within adult proportions).", [] { applySize(); }).noSave();
+    m.real("Thickness", &g_thk, sp.thkLo, sp.thkHi, 0.02f, "%.2fx", "Thicker or slimmer (within adult proportions).", [] { applySize(); }).noSave();
     m.action("Reset This Part", "This part back to its own size.", [] {
         g_len = g_thk = 1.f;
         applySize();
@@ -645,6 +725,173 @@ void placePage(ui::Menu& m) {
     m.action("Move Down", "Down a step.", [] { move(0, 0, -g_step); });
     m.action("Turn Left", "15 degrees to the left.", [] { turn(15.f); });
     m.action("Turn Right", "15 degrees to the right.", [] { turn(-15.f); });
+}
+
+// ---- 1.3.3: Scenes (Nate: "say someone has 4 people drinking at a bar. they can import the code and load the scene or
+// spawn the scene infront of them"): everyone in the scene saved with who they are, where they stand (from where you
+// stood, turned with you), what they wear, play and how they're posed and sized. Load Here puts the scene in front of
+// you as it was around you; Go There takes you to the spot it was saved at and puts everyone exactly where they were.
+std::string sizesText(const std::map<std::string, Size2>& w) {
+    std::string t;
+    for (const auto& kv : w) t += util::fmt("%s%s:%.3f,%.3f", t.empty() ? "" : ";", kv.first.c_str(), kv.second.len, kv.second.thk);
+    return t;
+}
+std::map<std::string, Size2> sizesOf(const std::string& text) {
+    std::map<std::string, Size2> w;
+    for (const std::string& part : util::split(text, ';')) {
+        const size_t c = part.find(':');
+        if (c == std::string::npos) continue;
+        const std::string bone = part.substr(0, c);
+        Size2 v;
+        if (sscanf(part.c_str() + c + 1, "%f,%f", &v.len, &v.thk) != 2 || !std::isfinite(v.len) || !std::isfinite(v.thk)) continue;
+        for (const SizeBone& b : kSizeBones)
+            if (bone == b.name) {
+                // the same adult limits as the rows: a code can't go past them
+                for (const SizePart& sp : kSizeParts)
+                    if ((sp.left && bone == sp.left) || (sp.right && bone == sp.right))
+                        v.len = std::max(sp.lenLo, std::min(sp.lenHi, v.len)), v.thk = std::max(sp.thkLo, std::min(sp.thkHi, v.thk));
+                w[bone] = v;
+            }
+    }
+    return w;
+}
+json::Value sceneNow() {
+    const Ped me = game::me();
+    const Vector3 o = game::coords(me);
+    const float oh = game::heading(me), c = std::cos(-oh), sn = std::sin(-oh);
+    json::Value d = json::Value::object(), spot = json::Value::object(), people = json::Value::array();
+    d.set("v", json::Value::number(1));
+    spot.set("x", json::Value::number(o.x)), spot.set("y", json::Value::number(o.y)), spot.set("z", json::Value::number(o.z));
+    spot.set("h", json::Value::number(oh));
+    d.set("spot", std::move(spot));
+    for (const Actor& a : g_cast) {
+        if (!game::exists(a.ped)) continue;
+        const Vector3 p = game::coords(a.ped);
+        const float dx = p.x - o.x, dy = p.y - o.y;
+        json::Value x = json::Value::object();
+        x.set("model", json::Value::string(util::fmt("%016llX", (unsigned long long)a.model)));
+        x.set("name", json::Value::string(a.name));
+        x.set("x", json::Value::number(dx * c - dy * sn));  // in your frame: turned with you
+        x.set("y", json::Value::number(dx * sn + dy * c));
+        x.set("z", json::Value::number(p.z - o.z));
+        x.set("h", json::Value::number(game::heading(a.ped) - oh));
+        if (a.frozen) x.set("frozen", json::Value::boolean(true));
+        if (!a.outfit.empty()) x.set("outfit", json::Value::string(a.outfit));
+        else if (a.look) x.set("look", json::Value::number(a.look));
+        if (a.anim) {
+            x.set("anim", json::Value::string(util::fmt("%08X", a.anim)));
+            x.set("anim_name", json::Value::string(a.animName));
+            x.set("seated", json::Value::boolean(a.animGroup == 1));
+        }
+        const auto pit = g_pose.find(pk(a.ped));
+        if (pit != g_pose.end() && !pit->second.empty()) x.set("pose", json::Value::string(poseText(pit->second)));
+        const auto sit = g_size.find(pk(a.ped));
+        if (sit != g_size.end() && !sit->second.empty()) x.set("sizes", json::Value::string(sizesText(sit->second)));
+        people.arr.push_back(std::move(x));
+    }
+    d.set("people", std::move(people));
+    if (!weather::current().empty()) d.set("weather", json::Value::string(weather::current()));
+    return d;
+}
+void loadScene(const json::Value& d, const std::string& name, bool goThere) {
+    const auto& people = d.list("people");
+    if (people.empty()) return util::notify("\"%s\" has nobody in it.", name.c_str());
+    const json::Value* spot = d.get("spot");
+    if (goThere && !spot) return util::notify("\"%s\" has no place saved: use Load Here.", name.c_str());
+    removeAll();
+    jobs::post("Loading the scene", [d, name, goThere] {
+        const Ped me = game::me();
+        const json::Value* spot = d.get("spot");
+        Vector3 o = game::coords(me);
+        float oh = game::heading(me);
+        if (goThere) {
+            o.x = float(spot->n("x")), o.y = float(spot->n("y")), o.z = float(spot->n("z")), oh = float(spot->n("h"));
+            if (!std::isfinite(o.x) || !std::isfinite(o.y) || !std::isfinite(o.z)) return util::notify("\"%s\" has a broken place in it.", name.c_str());
+            place(me, o);
+            ENTITY::SET_ENTITY_HEADING(me, oh);
+            WAIT(1500);  // the place's world loads around you
+        } else {
+            // Here: the scene a step further in front of you, so nobody stands where you are
+            o.x -= std::sin(oh) * 1.5f, o.y += std::cos(oh) * 1.5f;
+        }
+        if (!d.s("weather").empty()) weather::applyName(d.s("weather"));
+        const float c = std::cos(oh), sn = std::sin(oh);
+        int made = 0, missing = 0;
+        for (const json::Value& x : d.list("people")) {
+            if (int(g_cast.size()) >= kMaxCast) break;
+            const uint64_t key = std::strtoull(x.s("model").c_str(), nullptr, 16);
+            const float lx = float(x.n("x")), ly = float(x.n("y")), lz = float(x.n("z")), lh = float(x.n("h"));
+            if (!key || !std::isfinite(lx + ly + lz + lh) || std::fabs(lx) > 200 || std::fabs(ly) > 200 || std::fabs(lz) > 50) { ++missing; continue; }
+            Vector3 pos{o.x + lx * c - ly * sn, o.y + lx * sn + ly * c, o.z + lz, 0.f};
+            Ped p;
+            if (!game::createPed(key, pos, oh + lh, &p)) { ++missing; continue; }
+            ENTITY::SET_ENTITY_AS_MISSION_ENTITY(p, TRUE, TRUE);
+            PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);
+            PED::SET_PED_KEEP_TASK(p, TRUE);
+            TASK::TASK_STAND_STILL(p, -1);
+            Actor a{p, key, x.s("name", "Someone")};
+            g_cast.push_back(a);
+            const std::string outfit = x.s("outfit");
+            if (!outfit.empty()) {
+                wardrobe::dressPed(p, outfit);
+                if (Actor* q = actorOf(p)) q->outfit = outfit;
+            } else if (const int look = int(x.n("look")); look > 0) {
+                std::string why;
+                const int n = looks::count(p, &why);
+                if (n > 0) looks::wear(p, look % n, &why);
+                if (Actor* q = actorOf(p)) q->look = look;
+            }
+            place(p, pos);
+            ENTITY::SET_ENTITY_HEADING(p, oh + lh);
+            if (boneSet()) putPose(p, poseOf(x.s("pose")));
+            const auto sizes = sizesOf(x.s("sizes"));
+            if (!sizes.empty()) g_size[pk(p)] = sizes, applySizes(p);
+            const uint32_t anim = uint32_t(std::strtoul(x.s("anim").c_str(), nullptr, 16));
+            if (anim) playOn(p, a.name, anim, x.s("anim_name", "the animation"), true, x.flag("seated"));
+            if (x.flag("frozen")) {
+                ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
+                if (Actor* q = actorOf(p)) q->frozen = true;
+            }
+            ++made;
+        }
+        g_sel = 0;
+        util::log("director: scene \"%s\" loaded %s: %d people, %d couldn't be made", name.c_str(), goThere ? "where it was saved" : "here", made, missing);
+        if (missing) util::notify("\"%s\": %d of the people couldn't be made here.", name.c_str(), missing);
+        else util::toast("\"%s\" is here: %d %s", name.c_str(), made, made == 1 ? "person" : "people");
+        ui::refresh();
+    });
+}
+LibEntry g_scene;  // the scene its page is about
+void scenesPage(ui::Menu& m) {
+    m.action("Save This Scene...", "Everyone in your scene (who, where, outfit, animation, pose and sizes) under a name. The desktop "
+             "app shares it as a code.", [] {
+        prune();
+        if (g_cast.empty()) return util::notify("Add someone to the scene first.");
+        ui::textInput("Name this scene:", "", [](const std::string& s) {
+            const std::string name = util::trim(s);
+            if (name.empty()) return util::notify("Give it a name.");
+            if (!writeLib(L"scenes", "scene", name, sceneNow())) return util::notify("The scene couldn't be saved (the disk refused it).");
+            util::toast("Scene \"%s\" saved", name.c_str());
+            ui::refresh();
+        });
+    });
+    const auto list = listLib(L"scenes", "scene");
+    if (list.empty()) return void(m.info("No saved scenes", "Set a scene, then Save This Scene. Codes from friends go in with the desktop app."));
+    for (const LibEntry& e : list)
+        m.link(e.name, g_sceneMenu, util::fmt("%zu %s. Load it here or go where it was made.", e.data.list("people").size(),
+               e.data.list("people").size() == 1 ? "person" : "people"), [e] { g_scene = e; });
+}
+void scenePage(ui::Menu& m) {
+    m.title = g_scene.name.empty() ? "Scene" : g_scene.name;
+    m.action("Load Here", "The scene in front of you, everyone placed around you as they were around whoever saved it. Your scene "
+             "now is cleared first.", [] { loadScene(g_scene.data, g_scene.name, false); });
+    m.action("Go There", "Takes you to where the scene was made and puts everyone exactly where they were. Your scene now is "
+             "cleared first.", [] { loadScene(g_scene.data, g_scene.name, true); });
+    m.action("Delete This Scene", "Takes it out of My Scenes (and the desktop app).", [] {
+        DeleteFileW((libDir(L"scenes") + g_scene.file).c_str());
+        util::toast("Scene \"%s\" deleted", g_scene.name.c_str());
+        ui::pop();
+    });
 }
 
 // ---- Live mode (1.3.2, Nate: "a more efficient and better way to do it rather than 5 sliders moving x y z"): the menu
@@ -839,9 +1086,6 @@ void rootPage(ui::Menu& m) {
            "step by step.").markNew("1.3.3");
     m.link("Body Part Sizes", g_sizeMenu, "Longer or shorter, thicker or slimmer: head, neck, chest, belly, shoulders, arms, hands, legs "
            "and feet, on anyone.", [] { loadSize(); }).markNew("1.3.3");
-    m.action("Stop Animation", "They stop and stand.", [] { stopAnim(); });
-    m.toggle("Play Where They Stand", &g_atPosition, "On: the animation plays exactly where they are. Off: the game may walk them a "
-             "step to fit it (to sit on a stool, lean on the bar).");
     // 1.3.2 (Nate: "add clothing stuff in director aswell that applys to whoevers selected. but it cant be all"): the
     // Wardrobe's pages on the one person picked (for you: your own Wardrobe). Not with everyone picked.
     m.action("Clothing", "Every piece of clothing, hair and accessory, put on the one person picked in Who (not everyone at once).", [] {
@@ -860,6 +1104,7 @@ void rootPage(ui::Menu& m) {
             Actor& a = g_cast[size_t(t.cast)];
             const Ped p = a.ped;
             const int idx = ++a.look;
+            a.outfit.clear();
             const bool quiet = many();
             jobs::post("Changing their look", [p, idx, quiet] {
                 std::string why;
@@ -869,6 +1114,10 @@ void rootPage(ui::Menu& m) {
             });
         }
     });
+    m.link("Weather", g_weatherMenu, "Every weather the game has, kept as long as you like: sun, clouds, fog, rain, storms, snow "
+           "falling. Saved with your scenes.").markNew("1.3.3");
+    m.link("My Scenes", g_scenesMenu, "Save this scene, or load one: here in front of you, or where it was made. Share them as "
+           "codes with the desktop app.").markNew("1.3.3");
     m.action("Remove This Person", "Takes them out of the scene (with everyone picked: everyone).", [] { removeSel(); });
     m.action("Remove Everyone", "Clears the scene.", [] { removeAll(); });
 }
@@ -904,6 +1153,10 @@ void peopleList(ui::Menu& m) {
     if (rows.empty()) m.info("Nobody found", "Try part of the name.");
 }
 void animsPage(ui::Menu& m) {
+    // 1.3.3: the animation's own options here, with the animations (the Director's first page stays short)
+    m.toggle("Play Where They Stand", &g_atPosition, "On: the animation plays exactly where they are. Off: the game may walk them a "
+             "step to fit it (to sit on a stool, lean on the bar).");
+    m.action("Stop Animation", "They stop and stand.", [] { stopAnim(); });
     for (int g = 0; g < kGroupCount; ++g)
         m.link(kGroups[g], g_animList, "The animations in this group.", [g] { g_animGroup = g; });
 }
@@ -925,6 +1178,7 @@ void outfitsPage(ui::Menu& m) {
             if (p == game::me()) { if (!many()) util::notify("For yourself, use My Outfits > %s > Wear.", name.c_str()); continue; }
             jobs::post("Dressing them", [p, name, data] {
                 const int left = wardrobe::dressPed(p, data);
+                if (Actor* a = actorOf(p)) a->outfit = data;
                 if (left == -2) util::notify("\"%s\" has no clothes to put on someone.", name.c_str());
                 else if (left > 0) util::notify("\"%s\" on them: %d pieces didn't fit their body.", name.c_str(), left);
                 else util::toast("They're wearing \"%s\"", name.c_str());
@@ -945,6 +1199,14 @@ int page() {
     g_poseMenu = ui::create("Pose", "director_pose");
     ui::get(g_poseMenu).remember = false;
     ui::get(g_poseMenu).rebuild = [](ui::Menu& m) { posePage(m); };
+    g_weatherMenu = ui::create("Weather", "weather");  // 1.3.3 (Nate: "add weather to our menu aswell")
+    weather::addItems(g_weatherMenu);
+    g_scenesMenu = ui::create("My Scenes", "director_scenes");
+    ui::get(g_scenesMenu).remember = false;
+    ui::get(g_scenesMenu).rebuild = [](ui::Menu& m) { scenesPage(m); };
+    g_sceneMenu = ui::create("Scene", "director_scene");
+    ui::get(g_sceneMenu).remember = false;
+    ui::get(g_sceneMenu).rebuild = [](ui::Menu& m) { scenePage(m); };
     g_posesMenu = ui::create("My Poses", "director_poses");
     ui::get(g_posesMenu).remember = false;
     ui::get(g_posesMenu).rebuild = [](ui::Menu& m) { posesPage(m); };

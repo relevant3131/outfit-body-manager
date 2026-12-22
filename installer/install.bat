@@ -31,6 +31,8 @@ title Outfit ^& Body Manager - install
 set "HERE=%~dp0"
 set "STATE=%LOCALAPPDATA%\OutfitBodyManager"
 set "VICEHOOK_URL=https://github.com/0x000NULL/vicehook/releases/latest"
+rem 1.3.3: the oldest ViceHook the menu's newest features need (Body Part Sizes: ViceHook's bone transforms, 0.28.1)
+set "VH_NEED=0.28.1"
 set "MODE="
 set "NOPAUSE="
 set "FROMSETUP="
@@ -95,21 +97,39 @@ if not defined M (
 )
 set "HADMENU=0"
 if exist "%M%\OutfitBodyManager.asi" set "HADMENU=1"
-if exist "%M%\ViceHook.dll" goto put_menu
+if exist "%M%\ViceHook.dll" goto vh_check
 
 :need_vicehook
 echo.
 echo  ---- ViceHook -------------------------------------------------------------------------------
 echo.
 echo  ViceHook isn't in that folder. It's the script hook that loads the in-game menu, so the menu can't load
-echo  without it. I can download the newest official ViceHook from its GitHub page, check it, and put ViceHook.dll
-echo  into "%M%" (with no menu of its own: Outfit ^& Body Manager is your menu^).
+echo  without it. I can put the official ViceHook that comes with this download (or the newest one from its GitHub
+echo  page, checked^) into "%M%" (with no menu of its own: Outfit ^& Body Manager is your menu^).
 echo.
-choice /c YN /n /m "  Download and install ViceHook now? [Y/N] "
+choice /c YN /n /m "  Install ViceHook now? [Y/N] "
 if errorlevel 2 goto vh_manual
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%get_vicehook.ps1" -ModsFolder "%M%"
 if errorlevel 1 goto vh_manual
+goto put_menu
+
+:vh_check
+rem 1.3.3: a ViceHook that's there but older than the menu needs is offered an update (Nate: the installer brings ViceHook)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%get_vicehook.ps1" -ModsFolder "%M%" -CheckOnly -Need %VH_NEED%
+if not errorlevel 2 goto put_menu
+echo.
+echo  Some of the menu's newest features (Body Part Sizes) need ViceHook %VH_NEED% or newer. I can put the official
+echo  ViceHook that comes with this download in place of the old ViceHook.dll in "%M%". Your mods stay as they are.
+echo.
+choice /c YN /n /m "  Update ViceHook now? [Y/N] "
+if errorlevel 2 goto put_menu
+echo.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%get_vicehook.ps1" -ModsFolder "%M%"
+if errorlevel 1 (
+  echo  ViceHook wasn't updated. The menu works without it; only Body Part Sizes waits for a newer ViceHook.
+  echo  To update it yourself: download it from %VICEHOOK_URL% and put ViceHook.dll into "%M%".
+)
 goto put_menu
 
 :vh_manual

@@ -14,6 +14,7 @@
 // in is ours (omui.cpp).
 #include "obm_engine.h"
 #include "director.h"
+#include "themes.h"
 #include "faces.h"
 #include "library.h"
 #include "omui.h"
@@ -103,7 +104,11 @@ int buildSettings() {
     };
     ui::get(look).rebuild = [](ui::Menu& m) {
         pullSettings();
-        m.list("Accent Colour", &g_accent, omui::accentNames(), "The colour of the selection, switches and sliders.", [] { pushSettings(); });
+        // 1.3.3: Theme first (colours, see-through, corners, saved and shared as codes); the accent alone stays below it
+        m.link("Theme", themes::page(), "Make the menu your own: background, text and accent colours, see-through, corners. Save "
+               "it and share it as a code.").markNew("1.3.3");
+        if (!omui::theme().custom)
+            m.list("Accent Colour", &g_accent, omui::accentNames(), "The colour of the selection, switches and sliders.", [] { pushSettings(); });
         static const std::vector<std::string> kSides = {"Left", "Right"};
         m.list("Menu Side", &g_side, kSides, "Which side of the screen the menu opens on.", [] { pushSettings(); }).noWrap();
         m.integer("Menu Size", &g_scale, 70, 150, 10, "%d%%", "How big the menu is drawn (100% at 1080p).", [] { pushSettings(); });
@@ -130,7 +135,7 @@ int buildSettings() {
                  "load as the save has them.", [] { faces::saveSettings(); });
         m.link("Controls", controls, "The pad combo and the keyboard key that open the menu, and the ones for Undo.")
             .val([] { return omui::openKeysText(); });
-        m.link("Appearance", look, "Accent colour, side, size, blur and warnings.");
+        m.link("Appearance", look, "Theme, accent colour, side, size, blur and warnings.");
         m.link("About", about, "Version, credits and where your files are.");
         m.toggle("Record the Game's Natives (Research)", research::on(), "For a bug report or research only. On: what the game's "
                  "own scripts do is recorded (a wardrobe save, a barber's chair, a makeup pick). Do the thing, then switch this "
@@ -351,8 +356,11 @@ void uiMain() {
         game::transformTick(now);
         bodyshape::tick(now);      // holds the body shape you set (nothing when nothing is set)
         research::tick(now);
+        static bool weatherHooked = false;
+        if (!weatherHooked) weatherHooked = true, util::onPluginUnload([] { weather::shutdown(); });  // the game's own snow look back
         director::tick(now);       // the Director's live posing and moving (1.3.2)
         facemesh::tick(now);       // 1.3.3: the nose, lips and brows sliders on the played character's own head model
+        weather::tick(now);        // 1.3.3: Director > Weather kept
         haircolour::tick(now);     // Any Hair Colour (1.3.2): the colour picked kept on the hair       // Settings > Record the Game's Natives (1.3.2)
         wine::frame(now, omui::drewThisFrame());  // under Gamescope: the overlay's last picture cleared
         WAIT(0);

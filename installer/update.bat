@@ -10,7 +10,7 @@ rem      doesn't match);
 rem   2. replaces this folder's files with the new ones (the app, OutfitBodyManager.asi, the scripts). Your outfits and
 rem      body types aren't here (they're in the game's mods folder), so they stay;
 rem   3. runs install.bat /update: the new OutfitBodyManager.asi into every mods folder installed into before (ViceHook
-rem      itself is updated by ViceHook's own installer).
+rem      itself is offered an update when it is older than the menu needs: install.bat, 1.3.3).
 rem  Already up to date? It still does step 3, so every install matches this folder (a repair).
 rem  Downloads go to %TEMP% through curl.exe (part of Windows 10 1803 and newer). No admin rights.
 rem =================================================================================================================

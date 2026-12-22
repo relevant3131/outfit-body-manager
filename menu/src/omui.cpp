@@ -332,9 +332,12 @@ const Accent kAccents[] = {
     {"Aero Blue", 0x3D8BFFFF}, {"Aqua", 0x22C7D6FF}, {"Mint", 0x2FD08CFF}, {"Violet", 0x8B6CFFFF},
     {"Rose", 0xFF4F7BFF},      {"Amber", 0xFFA928FF}, {"Pearl", 0xE6E9F0FF},
 };
-constexpr uint32_t C_PANEL = 0x0A0E16E8, C_PANEL_SOLID = 0x0A0E16F6, C_HEADER = 0x0F1522F4, C_LINE = 0xFFFFFF14,
-                   C_TEXT = 0xEEF1F7FF, C_DIM = 0xA4ADBFFF, C_MUTED = 0x6E7790FF, C_ROWHOVER = 0xFFFFFF0C,
-                   C_WARN = 0xFFB547FF, C_BAD = 0xFF6B6BFF, C_SHADOW = 0x00000060;
+// 1.3.3 (Nate: theme codes): the panel's colours come from the theme (the standard look unless a theme is on)
+uint32_t C_PANEL = 0x0A0E16E8, C_PANEL_SOLID = 0x0A0E16F6, C_HEADER = 0x0F1522F4, C_TEXT = 0xEEF1F7FF, C_DIM = 0xA4ADBFFF,
+         C_MUTED = 0x6E7790FF;
+float g_round = 1.f;  // corner roundness, 0 .. 1.5 of the standard
+constexpr uint32_t C_LINE = 0xFFFFFF14, C_ROWHOVER = 0xFFFFFF0C, C_WARN = 0xFFB547FF, C_BAD = 0xFF6B6BFF, C_SHADOW = 0x00000060;
+Theme g_theme;
 
 // ---- Input -----------------------------------------------------------------------------------------------------------
 struct KeyEvent { int vk; bool repeat; };
@@ -412,8 +415,58 @@ std::vector<std::string> accentNames() {
     return v;
 }
 uint32_t accentColour() {
+    if (g_theme.custom) return (g_theme.accent & 0xFFFFFF00u) | 0xFF;
     const int n = int(sizeof kAccents / sizeof kAccents[0]);
     return kAccents[std::max(0, std::min(g_look.accent, n - 1))].rgba;
+}
+// ---- 1.3.3: themes ----------------------------------------------------------------------------------------------------
+Theme& theme() { return g_theme; }
+uint32_t mixRgb(uint32_t a, uint32_t b, float t) {  // a toward b by t, colours as 0xRRGGBBAA (alpha from a)
+    auto ch = [&](int sh) { return uint32_t(std::lround(float((a >> sh) & 255) * (1 - t) + float((b >> sh) & 255) * t)) & 255; };
+    return (ch(24) << 24) | (ch(16) << 16) | (ch(8) << 8) | (a & 255);
+}
+void applyTheme() {
+    const Theme& t = g_theme;
+    if (!t.custom) {
+        C_PANEL = 0x0A0E16E8, C_PANEL_SOLID = 0x0A0E16F6, C_HEADER = 0x0F1522F4, C_TEXT = 0xEEF1F7FF, C_DIM = 0xA4ADBFFF, C_MUTED = 0x6E7790FF;
+        g_round = 1.f;
+        return;
+    }
+    const int op = std::max(40, std::min(100, t.opacity));
+    const uint32_t a = uint32_t(std::lround(op * 2.55f)), solid = std::min(255u, a + 14u);
+    const uint32_t panel = t.panel & 0xFFFFFF00u, text = t.text & 0xFFFFFF00u;
+    C_PANEL = panel | a, C_PANEL_SOLID = panel | solid;
+    C_HEADER = (mixRgb(panel, (t.header & 0xFFFFFF00u) ? t.header : 0xFFFFFF00u, (t.header & 0xFFFFFF00u) ? 1.f : 0.035f) & 0xFFFFFF00u) | std::min(255u, solid + 4u);
+    C_TEXT = text | 0xFF;
+    C_DIM = (mixRgb(text, panel, 0.33f) & 0xFFFFFF00u) | 0xFF;
+    C_MUTED = (mixRgb(text, panel, 0.55f) & 0xFFFFFF00u) | 0xFF;
+    g_round = std::max(0.f, std::min(1.5f, float(t.round) / 100.f));
+}
+void saveTheme() {
+    util::Ini ini;
+    const Theme& t = g_theme;
+    ini.seti("custom", t.custom ? 1 : 0);
+    ini.set("name", t.name);
+    ini.set("accent", util::fmt("%06X", t.accent >> 8)), ini.set("panel", util::fmt("%06X", t.panel >> 8));
+    ini.set("header", util::fmt("%06X", t.header >> 8)), ini.set("text", util::fmt("%06X", t.text >> 8));
+    ini.seti("opacity", t.opacity), ini.seti("round", t.round);
+    ini.saveSoon(util::dataDir() + L"theme.ini", "; Outfit & Body Manager: the menu's theme");
+}
+void loadTheme() {
+    util::Ini ini;
+    if (!ini.load(util::dataDir() + L"theme.ini")) return applyTheme();
+    auto hex = [&ini](const char* k, uint32_t def) {
+        const std::string v = ini.get(k);
+        return v.size() == 6 ? (uint32_t(std::strtoul(v.c_str(), nullptr, 16)) << 8) | 0xFF : def;
+    };
+    Theme t;
+    t.custom = ini.geti("custom", 0) != 0;
+    t.name = ini.get("name");
+    t.accent = hex("accent", t.accent), t.panel = hex("panel", t.panel), t.header = hex("header", 0), t.text = hex("text", t.text);
+    t.opacity = std::max(40, std::min(100, ini.geti("opacity", t.opacity)));
+    t.round = std::max(0, std::min(150, ini.geti("round", t.round)));
+    g_theme = t;
+    applyTheme();
 }
 const std::vector<PadCombo>& padCombos() {
     static const std::vector<PadCombo> v = {
@@ -487,6 +540,7 @@ std::string undoKeysText() {
     return out;
 }
 void loadSettings() {
+    loadTheme();
     util::Ini ini;
     ini.load(util::dataDir() + L"settings.ini");
     g_look.accent = ini.geti("accent", g_look.accent);
@@ -902,7 +956,7 @@ void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent
 enum Icon { I_NONE, I_HANGER, I_PERSON, I_SPARKLE, I_SHIRT, I_SLIDERS, I_RESTORE, I_GEAR, I_PAD, I_PALETTE, I_INFO,
             I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME, I_SWAP, I_CLAP,
             // 1.3.3 (Nate: "give everything an icon except for clothes and bulk stuff. only options")
-            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE, I_POSE };
+            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE, I_POSE, I_SUN };
 Icon iconOfPage(const std::string& image) {
     static const std::pair<const char*, Icon> kMap[] = {
         {"home", I_HOME}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
@@ -914,7 +968,7 @@ Icon iconOfPage(const std::string& image) {
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
         {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}, {"director", I_CLAP}, {"director_people", I_PERSON},
         {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_POSE},
-        {"director_place", I_MOVE}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
+        {"director_place", I_MOVE}, {"settings_theme", I_PALETTE}, {"settings_themes", I_SAVE}, {"weather", I_SUN}, {"director_scenes", I_CLAP}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
     for (const auto& k : kMap)
         if (image == k.first) return k.second;
     return I_NONE;
@@ -925,7 +979,7 @@ bool bulkPage(const ui::Menu& m) {
     static const char* const kBulk[] = {"director_anim_list", "director_people_list", "director_outfits", "ready_outfits_list",
         "ready_outfits_looks", "swap_list", "swap_pick", "makeup_people", "wardrobe_category", "wardrobe_live_category",
         "wardrobe_extra_group", "wardrobe_wearing", "wardrobe_live_wearing", "wardrobe_outfits", "wardrobe_live_outfits",
-        "wardrobe_live_looks", "director_poses", "wardrobe_outfit_delete", "wardrobe_outfits_delete", "wardrobe_ped", "my_outfits", "my_bodies",
+        "wardrobe_live_looks", "director_poses", "director_scenes", "settings_themes", "wardrobe_outfit_delete", "wardrobe_outfits_delete", "wardrobe_ped", "my_outfits", "my_bodies",
         "my_both"};
     for (const char* b : kBulk)
         if (m.image == b) return true;
@@ -1189,6 +1243,18 @@ void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
         circle(cx, cy, 0.07f * S, bg);
         circle(cx + 0.18f * S, cy + 0.18f * S, 0.07f * S, bg);
         break;
+    case I_SUN:  // a sun behind a cloud
+        circle(cx - 0.12f * S, cy - 0.12f * S, 0.24f * S, c);
+        for (int i = 0; i < 6; ++i) {
+            const float a = 3.6f + 0.42f * float(i);
+            lineP(cx - 0.12f * S + std::cos(a) * 0.32f * S, cy - 0.12f * S + std::sin(a) * 0.32f * S,
+                  cx - 0.12f * S + std::cos(a) * 0.44f * S, cy - 0.12f * S + std::sin(a) * 0.44f * S, t, c);
+        }
+        circle(cx + 0.06f * S, cy + 0.2f * S, 0.2f * S, bg);
+        circle(cx + 0.06f * S, cy + 0.2f * S, 0.16f * S, c);
+        circle(cx + 0.28f * S, cy + 0.24f * S, 0.14f * S, c);
+        rrect(cx - 0.12f * S, cy + 0.22f * S, 0.54f * S, 0.16f * S, 0.08f * S, c);
+        break;
     case I_POSE:  // a figure with an arm up and a knee bent
         circle(cx + 0.02f * S, cy - 0.36f * S, 0.11f * S, c);
         lineP(cx, cy - 0.22f * S, cx - 0.04f * S, cy + 0.1f * S, t * 1.2f, c);
@@ -1274,11 +1340,11 @@ void drawPanel(float alpha) {
     if (g_look.blur)
         if (DrawBlurFn blur = blurFn()) blur(x / g_winW, y / g_winH, l.w / g_winW, l.totalH / g_winH, 0.012f, 0);
     rrect(x - 1, y - 1, l.w + 2, l.totalH + 2, 19.f * s, withAlpha(0xFFFFFF16, alpha));
-    rrect(x, y, l.w, l.totalH, 18.f * s, withAlpha(g_look.blur && blurFn() ? C_PANEL : C_PANEL_SOLID, alpha));
+    rrect(x, y, l.w, l.totalH, 18.f * s * g_round, withAlpha(g_look.blur && blurFn() ? C_PANEL : C_PANEL_SOLID, alpha));
 
     // header: an accent light, the logo, the brand, the page's icon and title, where you are, and the count
-    rrect(x, y, l.w, l.headH, 18.f * s, withAlpha(C_HEADER, alpha));
-    rect(x, y + l.headH - 18.f * s, l.w, 18.f * s, withAlpha(C_HEADER, alpha));
+    rrect(x, y, l.w, l.headH, 18.f * s * g_round, withAlpha(C_HEADER, alpha));
+    rect(x, y + l.headH - 18.f * s * g_round, l.w, 18.f * s * g_round, withAlpha(C_HEADER, alpha));
     glow(x + l.w - 74 * s, y + 52 * s, 50 * s, accent2, alpha);
     glow(x + l.w - 150 * s, y + 46 * s, 34 * s, accent, alpha * 0.8f);
     hgrad(x + 18 * s, y, l.w - 36 * s, 2.5f * s, withAlpha(accent, alpha), withAlpha(accent2, alpha), 24);
