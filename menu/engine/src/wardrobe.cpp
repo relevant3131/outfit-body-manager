@@ -2416,6 +2416,11 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     }
     if (!keyed) {
         util::log("wardrobe: %s on %s: no key: %s", name.c_str(), who.c_str(), why.c_str());
+        // 1.3.3 (Hanna: makeup is "not for the body" of anyone but Lucia): the catalog's makeup is made for Jason's and
+        // Lucia's faces; say where makeup for someone else is
+        if (p != game::me() && util::lower(itemGroup(id)).find("makeup") != std::string::npos)
+            return say(util::fmt(i18n::tr("%s: %s is made for Lucia's and Jason's faces. Director > Dress Them > Makeup From Someone "
+                                          "puts another person's makeup on them.").c_str(), who.c_str(), name.c_str()));
         return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
     }
     if (g_forceGender >= 0) {  // 1.3.1: the other gender's key (see wearOnPed)
@@ -6966,7 +6971,16 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was) {
     for (const metaped::Worn& x : was) {
         if (!alive(me) || !isClothingCat(x.cat) || wearsPiece(everyPiece(me), x.item)) continue;
         const uint32_t pack = catalog(x.item) || x.keyAt < 0 ? 0 : uint32_t(x.key.lo >> 32);
-        if (wearOnPed(me, who, x.item, pieceName(x.item, x.cat), true, pack)) ++on;
+        if (wearOnPed(me, who, x.item, pieceName(x.item, x.cat), true, pack)) { ++on; continue; }
+        // 1.3.3 (Nate's log: piercings and bracelets of Valentina's look "no such piece for this body" at Undo): a piece
+        // of a look has no key the game builds for this body by its item; the key it was worn with goes on as it was
+        bool byKey = false;
+        if (x.keyAt >= 0 && x.key.lo && alive(me)) {
+            metaped::requestPiece(x.key, nullptr);
+            for (int i = 0; i < 20 && alive(me) && !(byKey = metaped::wearPiece(me, x.key)); ++i) WAIT(100);
+            if (byKey && wearlook::lookOn(me)) wearlook::pieceOn(me, x);
+        }
+        if (byKey) { ++on; util::log("undo: %08X (%s) back on %s by the key it was worn with", x.item, metaped::name(x.cat).c_str(), who.c_str()); }
         else ++failed, util::log("undo: %08X (%s) didn't go back on %s", x.item, metaped::name(x.cat).c_str(), who.c_str());
     }
     if (!failed)

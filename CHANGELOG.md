@@ -79,6 +79,18 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Outfit + Body over a face or body swap** (Hanna): jewellery, piercings, hats, glasses and masks it doesn't have come
   off; the look is built again as a whole afterwards, so the hair shows its colour and the body shows under sweaters
   without Take Off Everything; and its own hair colour goes on, not one picked in Any Hair Colour.
+- **Restore Lucia / Jason (First Good Point) asks first** (Nate: "it fucking reset my shit for NO reason"): the row sits
+  last on every main page, so a press that wrapped around from the top reset everything at once. It asks before
+  anything changes now, and the log says which page it was pressed on.
+- **Undo over a character's look** puts back pieces of the look (piercings, bracelets) by the key they were worn with,
+  where before the game said "no such piece for this body".
+- **Outfit + Body: no missing pants** (Hanna; a guess, her log never came): where the game refuses a piece of the
+  outfit on this body, what was there before stays, so no place is left empty.
+- **Outfit + Body keeps its Body Shape** (Hanna; a guess): a body swap puts the swapped body's own shape on the sliders,
+  which undid the saved ones. They go on again once the swap is done.
+- **Makeup on people in the Director** (Hanna): the Makeup pieces are made for Lucia's and Jason's faces. Dress Them >
+  Makeup From Someone puts another person's makeup on them, made for their face, and the Makeup pieces say so when they
+  can't go on.
 - **Notices stay up longer** (long ones up to 20 seconds), so they can be read.
 - **ViceHook comes with the download**: the install puts in the newest official ViceHook from the package (checked when
   the package was built), and install.bat and update.bat offer it in place of a ViceHook older than 0.28.1 (Body Part

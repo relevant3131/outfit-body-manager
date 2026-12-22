@@ -1278,6 +1278,14 @@ void dressPage(ui::Menu& m) {
                 else util::notify("%s: nothing went on (%s).", who.c_str(), why.empty() ? "the game didn't take them" : why.c_str());
             });
         }).markNew("1.3.3");
+    // 1.3.3 (Hanna: the Makeup page's pieces are "not for the body" of anyone but Lucia): the catalog's makeup is made for
+    // Jason's and Lucia's faces; this puts another person's makeup on them, made for their face
+    if (g_sel > 0 && !many() && game::exists(selected()))
+        m.link("Makeup From Someone", faces::makeupPeoplePage(), "Another person's makeup on them: lipstick, eyeshadow, eyeliner, "
+               "blush. Pick someone with a similar face (a woman for a woman).", [] {
+            const Ped p = selected();
+            faces::makeupPageFor(p, selectedName(), sexOf(p) == 'm' ? 0 : 1);
+        }).markNew("1.3.3");
     m.link("Dress in a Saved Outfit", g_outfits, "One of My Outfits on them: its clothes and accessories (their face, body and hair stay).");
     m.action("Next Look", "Their own next outfit, as the game dresses them.", [] {
         if (g_sel <= 0) return util::notify("Pick someone in the scene first.");

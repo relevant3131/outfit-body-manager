@@ -2030,8 +2030,28 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
             const Ped me = game::me();
             if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
+                std::vector<Worn> before;
+                metaped::worn(me, &before, nullptr);
                 const int left = wardrobe::copyOnto(me, pieces, name);  // 1.3.1: refused pieces tried again in there
                 Lead& L = g_lead[w];
+                // 1.3.3 (Hanna: "no pants on some saved peds"; her log never came, so this is the likely cause): a piece of
+                // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever
+                // was there before the outfit goes back in each place the outfit should have filled and didn't.
+                if (left > 0 && game::exists(me)) {
+                    std::vector<Worn> now, back;
+                    metaped::worn(me, &now, nullptr);
+                    auto filled = [&now](uint32_t cat) { return std::any_of(now.begin(), now.end(), [cat](const Worn& y) { return y.cat == cat && y.item; }); };
+                    for (const Worn& x : pieces) {
+                        if (filled(x.cat) || hairish(x.cat)) continue;
+                        for (const Worn& b : before)
+                            if (b.cat == x.cat && b.item && !hasItem(back, b.item)) back.push_back(b);
+                    }
+                    if (!back.empty()) {
+                        const int failed = wearBatch(me, back);
+                        util::log("swap: %s: %zu places the game left empty (pieces it refused on this body) given back what was there: %d didn't go on",
+                                  name.c_str(), back.size(), failed);
+                    }
+                }
                 // 1.3.3 (Hanna: "Unwanted Piercings and various other jewelry ... when spawning a saved outfit + body"): an
                 // outfit + body is a whole look, so jewellery, piercings, hats, glasses and masks it doesn't have (left from
                 // before, or brought by the face's look) come off. Clothes, shoes and bags it lacks stay (nobody is left bare).
@@ -2218,6 +2238,13 @@ bool rmFits(uint64_t key, int sex) { return g_rmEveryone || sexOf(key) == sex; }
 bool g_rmMakeup = false;
 bool g_rmBodyHair = false;  // 1.3.2: the People list picks whose body hair goes on you (with g_rmMakeup: a person, not outfits)
 int g_mkPick = -1, g_bhPick = -1;
+// 1.3.3 (Hanna: makeup "says they're not for the body selected for any npc not lucia"): the catalog's makeup is made for
+// Jason's and Lucia's faces. For someone in the Director's scene, Makeup From Someone puts another person's makeup on
+// them instead, made for their face by the game's key builder. game::exists(g_mkFor) is that person; else it's you.
+Ped g_mkFor;
+std::string g_mkForName;
+int g_mkForSex = -1;  // 0 male, 1 female
+bool mkForOther() { return game::exists(g_mkFor) && g_mkFor != game::me(); }
 // 1.3.2 (Jamie Cross: "body hair from Kenton, Naked John, Nate Bozer, Vinny Capsik ... and keep it"): a person's body hair
 // is the piece in the Chest Hair place (0x775184B7, the place Jason's own chest hair B2024167 fills).
 // 1.3.2 (Nate's log: body hair found on nobody but Naked John; the places other men's pieces fill): body hair has
@@ -2244,11 +2271,13 @@ bool makeupCat(uint32_t cat) {
            n.find("eyeshadow") != std::string::npos || n.find("eyeliner") != std::string::npos;
 }
 void wearMakeupOf(uint64_t model, const std::string& name) {
-    if (leadNow() < 0) return;
+    const bool other = mkForOther();
+    if (!other && leadNow() < 0) return;
+    const Ped target = other ? g_mkFor : Ped();
     g_working = true;
-    omui::working(util::fmt("Putting on %s's makeup", name.c_str()), "Your face, hair and clothes stay");
-    if (!jobs::post("Putting on someone's makeup", [model, name] {
-            const Ped me = game::me();
+    omui::working(util::fmt("Putting on %s's makeup", name.c_str()), other ? util::fmt("On %s", g_mkForName.c_str()) : "Your face, hair and clothes stay");
+    if (!jobs::post("Putting on someone's makeup", [model, name, other, target] {
+            const Ped me = other ? target : game::me();
             std::vector<Worn> v, pieces;
             if (game::exists(me)) {
                 if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
@@ -2274,9 +2303,12 @@ void wearMakeupOf(uint64_t model, const std::string& name) {
                     util::log("makeup: %s's %d makeup pieces have no key for your body", name.c_str(), theirs);
                 } else {
                     const int failed = wearBatch(me, pieces);
-                    if (wearlook::lookOn(me))
+                    if (!other && wearlook::lookOn(me))
                         for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look
-                    if (failed < int(pieces.size())) util::toast("You're wearing %s's makeup", name.c_str());
+                    if (failed < int(pieces.size())) {
+                        if (other) util::toast("%s is wearing %s's makeup", g_mkForName.c_str(), name.c_str());
+                        else util::toast("You're wearing %s's makeup", name.c_str());
+                    }
                     else util::notify("%s's makeup didn't go on. Try someone else.", name.c_str());
                     util::log("makeup: %s's makeup (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);
                 }
@@ -2412,7 +2444,8 @@ void readyPick(ui::Menu& m) {
 }
 void makeupPick(ui::Menu& m) {
     m.title = "Makeup From Someone";
-    const int sex = sexOfLead(game::lead());
+    if (!mkForOther()) g_mkFor = Ped();
+    const int sex = mkForOther() ? g_mkForSex : sexOfLead(game::lead());
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
     m.action("Search by Name...", "Type part of a name: Valentina, Mandy, bartender...", [] {
         ui::textInput("Search people:", g_rmSearch, [](const std::string& s) {
@@ -2454,7 +2487,7 @@ void readyCount(uint64_t model) {
 }
 void readyList(ui::Menu& m) {
     m.title = g_rmSearch.empty() ? g_rmCat : "\"" + g_rmSearch + "\"";
-    const int sex = sexOfLead(game::lead());
+    const int sex = g_rmMakeup && !g_rmBodyHair && mkForOther() ? g_mkForSex : sexOfLead(game::lead());
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
     if (!g_rmMakeup) readySwitches(m);
     const std::string q = util::lower(g_rmSearch);
@@ -2557,6 +2590,12 @@ void readyLooks(ui::Menu& m) {
         });
 }
 int readyPage();
+// 1.3.3: Makeup From Someone for P (someone in the Director's scene; sex 0 male, 1 female), or for you (makeupForMe)
+int makeupPageFor(const Ped& p, const std::string& name, int sex) {
+    g_mkFor = p, g_mkForName = name, g_mkForSex = sex;
+    return makeupPeoplePage();
+}
+void makeupForMe() { g_mkFor = Ped(); }
 int makeupPeoplePage() {
     readyPage();
     if (g_mkPick < 0) {

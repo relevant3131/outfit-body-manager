@@ -154,7 +154,21 @@ void restoreRow(ui::Menu& m) {
     m.action(w == 1 ? "Restore Jason (First Good Point)" : "Restore Lucia (First Good Point)",
              util::fmt("%s back to the first good look ever kept for %s: body, wardrobe and outfit exactly, with their own face "
                        "and body. Works even when they're invisible.", w == 1 ? "Jason" : "Lucia", w == 1 ? "him" : "her"),
-             [w] { failsafe::restore(w, true); })
+             [w] {
+                 // 1.3.3 (Nate: "it fucking reset my shit for NO reason"): this row sits last on every main page, so a press
+                 // that wrapped around from the top landed on it and reset everything at once. It asks first now.
+                 static int s_w = 0;
+                 s_w = w;
+                 util::log("restore: the Restore %s row was pressed (%s): asking first", w == 1 ? "Jason" : "Lucia",
+                           ui::isOpen() && ui::currentMenu() >= 0 ? ui::get(ui::currentMenu()).title.c_str() : "menu closed");
+                 omui::confirm(util::fmt("Reset %s to the first good look? Your face and body swap, outfit and body shape "
+                                         "changes since then are undone.", w == 1 ? "Jason" : "Lucia"),
+                               "Reset", [](void* p) {
+                                   const int lead = *static_cast<int*>(p);
+                                   util::log("restore: confirmed: %s back to the first good point", lead == 1 ? "Jason" : "Lucia");
+                                   failsafe::restore(lead, true);
+                               }, &s_w);
+             })
         .val([w] { return failsafe::goldenWhen(w); });
 }
 // The same row at the end of a page made elsewhere (the engine's, the library's)
@@ -284,7 +298,7 @@ void buildMenus() {
         auto own = ui::get(mk).rebuild;
         ui::get(mk).rebuild = [own](ui::Menu& m) {
             m.link("Makeup From Someone", faces::makeupPeoplePage(), "Anyone's makeup on you: lipstick, eyeshadow, eyeliner, blush. "
-                   "Pick a person. Your face, hair and clothes stay.");
+                   "Pick a person. Your face, hair and clothes stay.", [] { faces::makeupForMe(); });
             if (own) own(m);
         };
     }

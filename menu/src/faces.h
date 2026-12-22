@@ -29,6 +29,8 @@ std::string personLabel(const std::string& model);  // 1.3.2: a model's name as 
 int bodyHairPeoplePage();   // 1.3.2: Body Shape > Body Hair From Someone (made once)
 int anatomyOn(const Ped& p, const std::string& who, std::string* why);  // 1.3.3: a try at a spawned man's anatomy (Director); layers put on, -1 none
 int makeupPeoplePage();      // 1.3.1: Face & Body > Makeup > Makeup From Someone (made once)
+int makeupPageFor(const Ped& p, const std::string& name, int sex);  // 1.3.3: the same for someone in the scene (sex 0 male, 1 female)
+void makeupForMe();          // 1.3.3: back to you
 int readyPage();             // 1.3.0: Wardrobe > Ready-Made Outfits: everyone's looks, clothes only, on you (made once)
 void swapIds(std::string* face, std::string* body);  // whose face and body the character you play has now ("" their own)
 std::string personNow();     // who they look like now ("Valentina": the body's person, else the face's; "" themselves)

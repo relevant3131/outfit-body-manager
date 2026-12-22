@@ -282,9 +282,22 @@ void putOn(int k, const Entry& e) {
     json::Value shape;
     if (k != OUTFITS && !json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
     if (k == BODIES && !shape.get("face_of") && !shape.get("body_of") && !shape.get("style")) faces::partsFromName(e.name, &shape);
+    // 1.3.3 (Hanna: "body edits not saving on some peds"; her log never came, so this is the likely cause): a body swap
+    // puts the swapped body's own shape on the Body Shape sliders when it goes on (after the saved sliders went on), so a
+    // look saved with a swapped body and changed sliders came back with the body's own shape. The saved sliders go on
+    // again once the swap's work is done (the jobs run in order).
+    auto shapeAgain = [&shape, &e]() {
+        if (shape.s("body_of").empty() && !faces::bodySwappedNow()) return;
+        jobs::post("Your body shape", [shape, name = e.name] {
+            std::string why2;
+            if (bodyshape::serviceSet("", shape, &why2)) util::log("library: \"%s\": its Body Shape sliders put on again after the body swap", name.c_str());
+            else util::log("library: \"%s\": its Body Shape sliders didn't go on again: %s", name.c_str(), why2.c_str());
+        });
+    };
     if (k == BODIES) {
         if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);  // 1.1.0: and the face, body, hair and make-up it was saved with
+        shapeAgain();
         return util::toast("Body type \"%s\" applied", e.name.c_str());
     }
     if (!e.who.empty() && e.who != (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : ""))
@@ -312,9 +325,13 @@ void putOn(int k, const Entry& e) {
         if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);
     }
-    if (over && faces::wearOutfitOver(list, e.name, k == BOTH)) return;
+    if (over && faces::wearOutfitOver(list, e.name, k == BOTH)) {
+        if (k == BOTH) shapeAgain();
+        return;
+    }
     if (!wardrobe::serviceWear(e.who, list, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
     faces::keepAfterOutfit();  // the face and body you swapped stay on over it (the wardrobe says "Changing into ..." itself)
+    if (k == BOTH) shapeAgain();
 }
 void replaceWithCurrent(int k, const std::string& file) {
     const Entry* old = byFile(k, file);
