@@ -46,7 +46,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   snow, Snow Day, White Christmas and lightning. Saved with scenes.
 - **Snow on the Ground** (Nate: "i was expecting snow on the ground"): the game's own snow cover on the ground, roofs and
   cars, with the falling snow (With the Snow), on any weather (Always) or Never. **Snow Builds Up** (Nate: "make it an
-  option"): Gradually (about a minute, with a notice) or Instantly. **Snow Cover**: Light, Full or Deep. Facts from
+  option"): Gradually (about a minute, with a notice) or Instantly. **Snow Around You**: Fill In (snow up to your
+  feet) or the Game's Way (a clear circle around you). **Snow Cover**: Light, Full or Deep. These three are on Weather >
+  Snow Settings. Going past Never or Off on the way to another pick no longer clears what settled. Facts from
   Dynamic Weather & Seasons by lagman-kgierek; our own code.
 - **Pose Live moves a part the way you push the stick** (Nate: "it was rotating in weird directions"): push right and the
   part goes right on screen, up and it goes up, the same for every part and both sides of the body; LB / RB twist it.

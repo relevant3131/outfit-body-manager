@@ -1056,7 +1056,7 @@ Icon iconOfPage(const std::string& image) {
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
         {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}, {"director", I_CLAP}, {"director_people", I_PERSON},
         {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_POSE}, {"director_pose_step", I_SLIDERS}, {"game_slots", I_HANGER},
-        {"director_place", I_MOVE}, {"director_dress", I_SHIRT}, {"settings_theme", I_PALETTE}, {"settings_themes", I_SAVE}, {"settings_themes_ready", I_SPARKLE}, {"settings_theme_colours", I_PALETTE}, {"settings_theme_style", I_SLIDERS}, {"weather", I_SUN}, {"director_scenes", I_CLAP}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
+        {"director_place", I_MOVE}, {"director_dress", I_SHIRT}, {"settings_theme", I_PALETTE}, {"settings_themes", I_SAVE}, {"settings_themes_ready", I_SPARKLE}, {"settings_theme_colours", I_PALETTE}, {"settings_theme_style", I_SLIDERS}, {"weather", I_SUN}, {"weather_snow", I_SLIDERS}, {"director_scenes", I_CLAP}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
     for (const auto& k : kMap)
         if (image == k.first) return k.second;
     return I_NONE;

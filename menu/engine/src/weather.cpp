@@ -448,6 +448,7 @@ struct Cover {
     int state = 0;            // 0 not looked, 1 ready, -1 not this build
     uint64_t buf2 = 0;        // 1.3.3 (Nate's first try: nothing showed): the game's buffer in the xmas slot (+0x2B0)
     uint8_t layer = 0;        // and +0x808 (the built-up layer), put back when it's off
+    float nearR = 32.f;       // and +0x3EC (32 m: Nate's 09e752a, "a giant circle of no snow around me")
     int lookNow = -1;         // the look written now
     double nextLog = 0;
     int logs = 0;
@@ -461,6 +462,11 @@ int g_coverLook = 1;
 // 1.3.3 (Nate: "make it an option if the players want to wait ... if they want it instant thats fine aswell"): 0 the snow
 // builds up over about a minute (the snow level eased up, a notice says so), 1 it's there at once
 int g_snowBuild = 0;
+// 1.3.3 (Nate on 09e752a: snow on the ground, "but theres a giant circle of no snow around me"): the renderer keeps a
+// second distance of 32 m at +0x3EC beside its draw limit, and the log put the hole there. Fill In sets it to 0, so
+// the cover reaches your feet; the Game's Way keeps the 32 m. Logged both ways, to see which the hole follows.
+int g_snowNear = 0;
+double g_coverOffAt = 0;      // when the cover goes off, once it's stayed unwanted (0: not going off)
 bool g_buildSaid = false;
 
 uint8_t* coverBase() { return g_testImage ? g_testImage : static_cast<uint8_t*>(getGameBase()); }
@@ -507,6 +513,7 @@ void coverKeep(bool want, double now) {
             memcpy(reinterpret_cast<void*>(obj + 0x810), &g_cover.temp, 1);
             if (g_cover.buf2) memcpy(reinterpret_cast<void*>(obj + 0x2B0), &g_cover.buf2, 8);
             memcpy(reinterpret_cast<void*>(obj + 0x808), &g_cover.layer, 1);
+            memcpy(reinterpret_cast<void*>(obj + 0x3EC), &g_cover.nearR, 4);
             coverRecheck(obj);
         }
         g_cover.lookNow = -1;
@@ -523,6 +530,8 @@ void coverKeep(bool want, double now) {
         memcpy(&g_cover.temp, probe + 0x810, 1);
         memcpy(&g_cover.buf2, probe + 0x2B0, 8);
         memcpy(&g_cover.layer, probe + 0x808, 1);
+        memcpy(&g_cover.nearR, probe + 0x3EC, 4);
+        if (!(g_cover.nearR >= 0.f && g_cover.nearR < 10000.f)) g_cover.nearR = 32.f;
         g_cover.lookNow = -1;
         g_cover.logs = 0;
         g_cover.nextLog = 0;
@@ -551,6 +560,13 @@ void coverKeep(bool want, double now) {
         if (g_coverLook >= 1 && winter) want2 = winter;
         memcpy(&have2, probe + 0x2B0, 8);
         if (want2 && have2 != want2) memcpy(reinterpret_cast<void*>(obj + 0x2B0), &want2, 8);
+        const float nearWant = g_snowNear == 0 ? 0.f : g_cover.nearR;
+        float nearHave = 0.f;
+        memcpy(&nearHave, probe + 0x3EC, 4);
+        if (nearHave != nearWant) {
+            memcpy(reinterpret_cast<void*>(obj + 0x3EC), &nearWant, 4);
+            util::log("weather: snow on the ground: near distance %.1f -> %.1f (%s)", nearHave, nearWant, g_snowNear == 0 ? "Fill In" : "the Game's Way");
+        }
         const uint8_t layer = g_coverLook >= 2 ? 1 : g_cover.layer;
         if (probe[0x808] != layer) memcpy(reinterpret_cast<void*>(obj + 0x808), &layer, 1);
         if (g_cover.lookNow != g_coverLook) {
@@ -699,7 +715,10 @@ void groundUpdate() {
             util::toast("%s", i18n::tr("Snow is settling: it builds up over about a minute").c_str());
         }
         if (!cover) g_buildSaid = false;
-        coverKeep(cover, util::now());
+        // 1.3.3 (Nate's 09e752a log: the cover off and built again while he went through the rows): off only once it's
+        // stayed unwanted for 1.5 s (tick), so passing over Never or Off on the way to another pick keeps what settled
+        if (cover) { g_coverOffAt = 0; coverKeep(true, util::now()); }
+        else if (g_cover.on && !g_coverOffAt) g_coverOffAt = util::now() + 1.5;
         return;
     }
     const int g = groundWanted();
@@ -965,6 +984,7 @@ void addItems(int menu) {
         }
     }
     const int more = ui::create("More Weather Types");
+    const int snowSet = kGroundBuiltIn ? -1 : ui::create("Snow Settings", "weather_snow");  // 1.3.3: off the Weather page
     for (int g = 1; g <= 6; ++g) ui::get(more).link(kGroupNames[g], sub[g], kGroupDesc[g]);
 
     std::vector<std::string> names, snowNames;
@@ -1005,15 +1025,21 @@ void addItems(int menu) {
             .exp()
             .markNew("1.3.3");
         static const std::vector<std::string> builds = {"Gradually", "Instantly"};
-        m.list("Snow Builds Up", &g_snowBuild, builds,
-               "Gradually: the snow settles on the ground, roofs and cars over about a minute. Instantly: it's all there at once.",
-               [] { groundUpdate(); })
-            .exp();
+        static const std::vector<std::string> nearWays = {"Fill In", "Game's Way"};
         static const std::vector<std::string> coverLooks = {"Light", "Full", "Deep"};
-        m.list("Snow Cover", &g_coverLook, coverLooks,
-               "How thick the snow on the ground looks: Light is the game's own thin cover, Full its winter cover, Deep "
-               "adds the built-up layer.", [] { if (g_cover.on) coverKeep(true, util::now()); })
-            .exp()
+        ui::get(snowSet)
+            .list("Snow Builds Up", &g_snowBuild, builds,
+                  "Gradually: the snow settles on the ground, roofs and cars over about a minute. Instantly: it's all there at once.",
+                  [] { groundUpdate(); })
+            .list("Snow Around You", &g_snowNear, nearWays,
+                  "Fill In: snow right up to your feet. The Game's Way leaves a clear circle around you, as the game draws it.",
+                  [] { if (g_cover.on) coverKeep(true, util::now()); })
+            .list("Snow Cover", &g_coverLook, coverLooks,
+                  "How thick the snow on the ground looks: Light is the game's own thin cover, Full its winter cover, Deep "
+                  "adds the built-up layer.", [] { if (g_cover.on) coverKeep(true, util::now()); });
+        ui::Menu& m2 = ui::get(menu);
+        m2.link("Snow Settings", snowSet, "How the snow builds up, whether it reaches your feet, and how thick it looks.")
+            .markNew("1.3.3")
             .action("Snow Day", "Heavy snow, straight away, settling on everything.", [] { snowOn(4); })
             .exp()
             .action("White Christmas", "Light flurries with snow on the ground everywhere.", [] {
@@ -1079,7 +1105,12 @@ void tick(double now) {
     }
     if (!kGroundBuiltIn && (g_cover.on || coverWanted()) && now >= g_groundCheck) {  // 1.3.3: kept twice a second
         g_groundCheck = now + 0.5;
-        coverKeep(coverWanted(), now);
+        const bool want = coverWanted();
+        if (want) g_coverOffAt = 0;
+        if (want || (g_coverOffAt && now >= g_coverOffAt)) {
+            coverKeep(want, now);
+            if (!want) g_coverOffAt = 0;
+        }
     }
     if (g_groundNow > 0 && now >= g_groundCheck) {
         g_groundCheck = now + 3.0;
