@@ -658,7 +658,12 @@ void saveGuardTick(double now) {
             const Ped me = game::me();
             if (!back && game::exists(me) && wearlook::lookOn(me) && game::lead() == i) {
                 std::string kw;
-                util::log("failsafe: %s's look written again as the outfit the game holds: %s", whoName(i), wardrobe::keepInSave(me, ch, &kw) ? "ok" : kw.c_str());
+                const bool kept = wardrobe::keepInSave(me, ch, &kw);
+                // 1.3.4 (Ednight: "i think it was after a autosave"): "ok" only says the outfit was written; what they wear
+                // is checked too, and a missing head or body is repaired by Repair Automatically as at any other time
+                const int h = health(me, i);
+                util::log("failsafe: %s's look written again as the outfit the game holds: %s; head and body %s", whoName(i), kept ? "ok" : kw.c_str(),
+                          h == 1 ? "on" : h == 0 ? "MISSING (Repair Automatically sees to it)" : "not read");
             }
             g_heldWas[i] = 0;
         }

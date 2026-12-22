@@ -13,6 +13,12 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - A save held during a mission says it waits for the mission to end, not for "a head and body again".
 - Any Hair Colour draws the new colour right away (it only showed after Take Off Everything). Hanna's report.
 - Wearing Now on a person: their own tattoos and other pieces outside the lists can be tried off. Hanna's report.
+- Restore Character starts with **Fix Missing Body Parts**: builds your character again where you stand, everything kept
+  (swap, look, outfit, hair, tattoos, body shape). For a torso or arms not showing, or hair in the wrong colour.
+- Building a character again as a whole (after an outfit + body, a hair colour, a look swap) puts back the pieces the build
+  dropped, tattoos and makeup among them (Ednight: tattoos gone after an outfit + body).
+- Jason's and Lucia's Body Part Sizes are kept through loads, restores, respawns and restarts (Ednight: sizes reset).
+- After a save with a look on, the log says whether the head and body are really on, not just "ok".
 
 ## 1.3.3 - 2026-12-22
 - **Hanna's list**: folders for saved outfits, bodies and outfit + body looks (Right on one > Move to Folder; kept as

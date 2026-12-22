@@ -469,7 +469,8 @@ int main() {
     goTo("Restore Character");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Reset to My Own") == 0, "Restore Character starts with Reset");
+    CHECK(rowOf("Fix Missing Body Parts") == 0 && rowOf("Reset to My Own") == 1,
+          "Restore Character starts with Fix Missing Body Parts (1.3.4), then Reset");
     key(VK_BACK);
 
     printf("== the working card and Body Swap's match\n");

@@ -6775,6 +6775,38 @@ int redrawHairColour(const Ped& p) {
     return n;
 }
 
+// 1.3.4: p built again as a whole with what it wears now, everything kept (Nate: missing torso and arms should be easy to
+// fix; Ednight: tattoos gone after an outfit + body went on). The build decides again what the clothes hide (a torso or
+// arms left hidden after clothes changed piece by piece come back) and draws the hair in its colour; a piece the build
+// dropped (tattoos, makeup or anything put on by key) goes back on after it. Worker. How many went back on; -1 not built.
+int rebuildKeeping(const Ped& p, const char* what) {
+    if (!alive(p)) return -1;
+    std::vector<metaped::Worn> before, after;
+    metaped::worn(p, &before, nullptr);
+    std::string why;
+    bool built = false;
+    if (wearlook::lookOn(p)) built = wearlook::bake(p);
+    else if ((built = metaped::rebuild(p, &why)))
+        for (int i = 0; i < 12 && alive(p); ++i) WAIT(100);
+    if (!alive(p)) return -1;
+    metaped::worn(p, &after, nullptr);
+    int back = 0, tried = 0;
+    for (const metaped::Worn& x : before) {
+        if (!x.item || metaped::bodyPart(x.cat) || wearsPiece(after, x.item)) continue;
+        metaped::PieceKey k = x.key;
+        if (x.keyAt < 0 || !k.lo) {
+            if (!metaped::pieceKey(p, x.item, &k, nullptr)) continue;
+        }
+        ++tried;
+        if (wearKeys(p, {k}, nullptr) > 0) ++back;
+        else util::log("wardrobe: %s: %08X (%s) the build dropped didn't go back on", what, x.item, metaped::name(x.cat).c_str());
+    }
+    redrawHairColour(p);
+    util::log("wardrobe: %s: %s built again as a whole%s, %d pieces it dropped put back (%d tried)", what, pedLabel(p).c_str(),
+              built ? "" : (" (the game didn't build it: " + why + ")").c_str(), back, tried);
+    return built ? back : -1;
+}
+
 // ---- 1.3.2: the person's own pieces (hair, beards, their colours, brows, makeup, nails, tattoos, chest hair) -------------
 namespace {
 // 0 hair and its colour, 1 facial hair, its colour and chest hair, 2 tattoos, 3 makeup, brows and nails; -1 neither.

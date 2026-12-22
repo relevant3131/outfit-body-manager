@@ -749,8 +749,7 @@ bool compose(int w, const State& s) {
         // Not the build from the story record (a mission keeps that from running): this one runs in a mission too.
         if (!off.empty() || !add.empty()) {
             step("Building the look with your clothes");
-            if (!wearlook::bake(me)) util::log("swap: %s's look wouldn't build as a whole with these clothes: they stay on piece by piece", whoName(w));
-            else util::log("swap: %s's look built again as a whole with what's on now (the game hides the body under the clothes again)", whoName(w));
+            wardrobe::rebuildKeeping(me, util::fmt("%s's look after the swap", whoName(w)).c_str());
             me = game::me();
         }
     }
@@ -2133,13 +2132,9 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     // 1.3.3 (Hanna: hair "only change color/refresh when you remove all clothing"; "some torsos do not show in
                     // sweaters"): what Take Off Everything did that this didn't: the look built again as a whole (the game hides
                     // the body under the clothes, and draws the hair with its colour, when it builds a look)
-                    std::string why;
-                    if (wearlook::lookOn(me)) wearlook::bake(me);
-                    else if (metaped::rebuild(me, &why)) {
-                        for (int i = 0; i < 12 && game::exists(me); ++i) WAIT(100);
-                        util::log("swap: %s: %s built again as a whole", name.c_str(), whoName(w));
-                    } else util::log("swap: %s: not built again as a whole: %s", name.c_str(), why.c_str());
-                    if (game::exists(me)) wardrobe::redrawHairColour(me);
+                    // 1.3.4 (Ednight: "load the my outfit + body but tattoos are gone"): the build could drop pieces put on
+                    // by key (tattoos, makeup): they go back on after it
+                    wardrobe::rebuildKeeping(me, name.c_str());
                     if (off) util::log("swap: %s: %d accessories it doesn't have taken off", name.c_str(), off);
                 }
                 if (withHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
@@ -2824,6 +2819,27 @@ void cloneRow(ui::Menu& m) {
              "hair and clothes. Undo puts all of it back.", [] { cloneNearest(); })
         .val([] { return nearText(); })
         .testing();  // 1.3.4: it takes the face too
+}
+// 1.3.4 (Nate, on Ednight's torso and arms missing after a body type and a save: "we need to make it easier"): one press
+// that builds the character again as a whole where they stand, with everything kept (face and body swap, look, outfit,
+// hair and its colour, tattoos, body shape). No save to load, nothing reset.
+void fixRow(ui::Menu& m) {
+    m.action("Fix Missing Body Parts", "Torso, arms or legs not showing under clothes, or hair in the wrong colour? Builds your "
+             "character again where you stand. Everything stays: face and body swap, outfit, hair, tattoos and body shape.", [] {
+        const int w = game::lead();
+        if (w < 0) return util::notify("This is for Jason and Lucia: Restore Original Character first.");
+        jobs::post("Fixing your character", [w] {
+            const Ped me = game::me();
+            if (!game::exists(me) || game::lead() != w) return;
+            util::log("fix: Fix Missing Body Parts pressed for %s", whoName(w));
+            const int back = wardrobe::rebuildKeeping(me, "Fix Missing Body Parts");
+            if (failsafe::broken())
+                util::notify("%s's head or body itself is missing, which this can't put back: use Reset to Original %s below.", whoName(w), whoName(w));
+            else if (back < 0) util::notify("The game didn't build %s again just now. Try again in a moment, out of a car or cutscene.", whoName(w));
+            else util::notify("%s built again, with everything kept.", whoName(w));
+            ui::refresh();
+        });
+    });
 }
 void undoRow(ui::Menu& m) {
     m.action("Undo Last Change", "Steps back one change, any change: a swap, a clone, clothes, hair, body shape (up to 30). "

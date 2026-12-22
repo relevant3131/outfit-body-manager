@@ -1304,6 +1304,7 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std:
 // null: only the asking). True when it went on.
 bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& name);
 void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
+int rebuildKeeping(const Ped& p, const char* what);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it
 double hairChangedAt();  // 1.3.2: when a hair piece or colour last went on or came off by a pick or an outfit (util::now())
 // 1.3.2: Character Looks' switches (Jamie: "Locking the hairstyles, tattoos, makeup etc when applying a character look"):

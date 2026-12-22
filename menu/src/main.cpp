@@ -259,8 +259,9 @@ void buildMenus() {
         auto own = ui::get(failsafeM).rebuild;
         ui::get(failsafeM).rebuild = [own](ui::Menu& m) {
             if (own) own(m);
+            faces::fixRow(m);  // 1.3.4: first, the press that changes nothing but the drawing
             faces::resetRow(m);
-            std::rotate(m.items.begin(), m.items.end() - 1, m.items.end());
+            std::rotate(m.items.begin(), m.items.end() - 2, m.items.end());
         };
     }
     const int settingsM = buildSettings();
@@ -279,8 +280,8 @@ void buildMenus() {
         m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "
                "and back to your own.")
             .val([] { const std::string p = faces::personNow(); return p; });
-        m.link("Restore Character", failsafeM, "When something went wrong: Reset to the original Jason or Lucia, or back to the "
-               "restore point taken this session (head, body and every piece).");
+        m.link("Restore Character", failsafeM, "When something went wrong: Fix Missing Body Parts (everything kept), Reset to the "
+               "original Jason or Lucia, or back to the restore point taken this session.");
         m.link("Director", director::page(), "Set a scene: add anyone in the game, dress, place, pose and size them, play "
                "animations, set the weather, and save the scene to share as a code (Jason and someone drinking at the bar).").markNew("1.3.2");
         // 1.3.3 (Nate: "weather should also be a tab outside of director tab"): the same page, on Home too

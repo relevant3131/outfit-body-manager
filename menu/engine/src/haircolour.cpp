@@ -329,12 +329,7 @@ void tick(double now) {
         const Ped me = game::me();
         jobs::post("Drawing the hair in its new colour", [me] {
             if (!game::exists(me) || !(me == game::me())) return;
-            std::string why;
-            if (wearlook::lookOn(me)) wearlook::bake(me);
-            else if (metaped::rebuild(me, &why)) {
-                for (int i = 0; i < 12 && game::exists(me); ++i) WAIT(100);
-                util::log("hair colour: the look built again so the hair is drawn in its colour");
-            } else util::log("hair colour: the look wasn't built again (%s): the colour shows at the next change", why.c_str());
+            wardrobe::rebuildKeeping(me, "hair colour");
         });
     }
 #else

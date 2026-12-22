@@ -586,6 +586,7 @@ constexpr int kSizePartCount = int(sizeof(kSizeParts) / sizeof(kSizeParts[0]));
 struct Size2 { float len = 1.f, thk = 1.f; };
 std::map<std::pair<uint64_t, uint64_t>, std::map<std::string, Size2>> g_size;  // ped -> bone name -> its size
 int g_sizeMenu = -1, g_sizePart = 0, g_sizeSide = 0;  // side: 0 both, 1 left, 2 right
+void leadSizesKeep(const Ped& p);  // 1.3.4, below: the played lead's sizes kept for them (a load, a restore, a restart)
 float g_len = 1.f, g_thk = 1.f;
 using XfSetFn = BOOL (*)(Ped, int, float, float, float, float, float, float);
 using XfClearFn = void (*)(Ped, int);
@@ -629,6 +630,7 @@ int applySizes(const Ped& p) {
 void clearSizes(const Ped& p) {
     if (xfClear() && game::exists(p)) xfClear()(p, 0);
     g_size.erase(pk(p));
+    leadSizesKeep(p);
 }
 const char* sizeBoneOf(int part, int side) {
     const SizePart& sp = kSizeParts[part];
@@ -659,6 +661,7 @@ void applySize() {
         want[b] = Size2{g_len, g_thk};
     }
     if (applySizes(p) > 0) util::notify("Some of %s couldn't be changed on them (that body may not have it).", sp.name);
+    leadSizesKeep(p);
 }
 void liveStart(bool move);
 void mirrorPart() {
@@ -892,6 +895,51 @@ std::map<std::string, Size2> sizesOf(const std::string& text) {
     }
     return w;
 }
+// 1.3.4 (Ednight: "the body sizes resets too"): Jason's and Lucia's Body Part Sizes were kept only on the ped they were
+// set on, so a load, a restore that builds them afresh, a respawn or a restart lost them. They're kept per lead in
+// director.ini now and put back on whatever ped the lead has (on a new ped at once, and every 15 s in case the game
+// built theirs again).
+std::map<std::string, Size2> g_leadSize[2];
+bool g_leadSizeRead = false;
+const char* leadSizeKey(int w) { return w == 1 ? "sizes_jason" : "sizes_lucia"; }
+void leadSizesRead() {
+    if (g_leadSizeRead) return;
+    g_leadSizeRead = true;
+    util::Ini ini;
+    if (!ini.load(iniPath())) return;
+    for (int w = 0; w < 2; ++w) g_leadSize[w] = sizesOf(ini.get(leadSizeKey(w)));
+}
+void leadSizesKeep(const Ped& p) {
+    const int w = game::lead();
+    if ((w != 0 && w != 1) || !(p == game::me())) return;
+    leadSizesRead();
+    const auto it = g_size.find(pk(p));
+    g_leadSize[w] = it == g_size.end() ? std::map<std::string, Size2>{} : it->second;
+    util::Ini ini;
+    ini.load(iniPath());
+    ini.set(leadSizeKey(w), sizesText(g_leadSize[w]));
+    ini.saveSoon(iniPath(), "; Outfit & Body Manager: the Director's Pose Live and Move Live speeds, and Jason's and Lucia's Body Part Sizes");
+}
+void leadSizesTick(double now) {
+    static double next = 0;
+    static std::pair<uint64_t, uint64_t> last{0, 0};
+    if (now < next) return;
+    next = now + 1.0;
+    const int w = game::lead();
+    if ((w != 0 && w != 1) || !xfSet()) return;
+    const Ped me = game::me();
+    if (!game::exists(me)) return;
+    leadSizesRead();
+    if (g_leadSize[w].empty()) return;
+    static double again = 0;
+    const bool newPed = pk(me) != last;
+    if (!newPed && now < again) return;
+    again = now + 15.0;
+    last = pk(me);
+    g_size[pk(me)] = g_leadSize[w];
+    const int refused = applySizes(me);
+    if (newPed) util::log("director: sizes: %s's Body Part Sizes put back on their ped (%zu bones, %d refused)", w ? "Jason" : "Lucia", g_leadSize[w].size(), refused);
+}
 json::Value sceneNow() {
     const Ped me = game::me();
     const Vector3 o = game::coords(me);
@@ -1124,6 +1172,7 @@ void liveStart(bool move) {
 }  // namespace
 
 void tick(double now) {
+    leadSizesTick(now);  // 1.3.4
     if (!g_live) return;
     float u0 = 0, u1 = 0;
     if (omui::screenUsed(&u0, &u1)) return liveStop(false);  // the menu opened (its key): live mode ends
