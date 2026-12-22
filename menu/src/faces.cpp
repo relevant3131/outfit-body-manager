@@ -2242,6 +2242,26 @@ void wearBodyHairOf(uint64_t model, const std::string& name) {
             std::vector<Worn> v, pieces;
             if (game::exists(me)) {
                 if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
+                // 1.3.2 (Nate: "apparently nobody has body hair... which isnt true"): only their first look was read, and
+                // body hair may come only with another one (shirtless, swimwear). Up to six of their looks are read now,
+                // until one has it; the log lists the places their pieces fill, to find body hair kept elsewhere.
+                auto hasHair = [](const std::vector<Worn>& w) { return std::any_of(w.begin(), w.end(), [](const Worn& x) { return bodyHairCat(x.cat); }); };
+                if (!v.empty() && !hasHair(v)) {
+                    const int looks = std::min(6, looks::countOf(me, model));
+                    for (int l = 1; l < looks; ++l) {
+                        std::vector<Worn> w;
+                        if (wearlook::piecesOfModel(model, l, &w) && hasHair(w)) {
+                            util::log("body hair: %s's body hair is in their look %d", name.c_str(), l);
+                            v = w;
+                            break;
+                        }
+                    }
+                    if (!hasHair(v)) {
+                        std::string places;
+                        for (const Worn& x : v) places += " " + metaped::name(x.cat);
+                        util::log("body hair: none found on %s in %d looks; their first look's places:%s", name.c_str(), std::max(1, looks), places.c_str());
+                    }
+                }
                 int theirs = 0;
                 for (Worn x : v) {
                     if (!bodyHairCat(x.cat)) continue;

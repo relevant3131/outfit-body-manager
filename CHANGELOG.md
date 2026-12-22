@@ -54,9 +54,16 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   freezes them in place, and plays any of the game's animation sets on them or on you (sit, lean, drink, smoke, dance,
   work, phone...). An animation that doesn't start is tried two other ways, and if it still won't, you're told why it
   likely didn't (one made for the other body, or one that needs a seat, a wall, a bar or a prop where they stand), and
-  the log says so. The Director has its own icon (a clapperboard).
+  the log says so. The Director has its own icon (a clapperboard). Who has Everyone in the Scene and Everyone and Me
+  (Nate: "add all"), so an animation, a move, a turn or an outfit goes on all of them at once. Clothing puts any of the
+  Wardrobe's pieces on the one person picked (Nate: one at a time, not everyone).
 - **Body Hair From Someone** (Jamie Cross: Kenton's, Naked John's, Nate Bozer's, Vinny Capsik's body hair): Body Shape >
-  Body Hair From Someone puts anyone's body hair on you. Undo takes it off.
+  Body Hair From Someone puts anyone's body hair on you. Undo takes it off. Up to six of a person's looks are read for it
+  (Nate: it said nobody had body hair; only their first look was read).
+- **Beards, facial hair and makeup the game had no key for** (Nate as Jason: every beard "can't go on: the game has no
+  such piece for this body"): the key is built by hand the way the game builds one, and tried. **Remove My Makeup** on
+  Face & Body > Makeup takes every makeup piece off (Nate). Any Facial Hair & Brow Colour now reaches every strand of
+  facial and body hair, not only the places on our list (Nate: it didn't colour Jason's beard).
 - **Clothes made for other bodies go on** (Nanex: the Audacity outfit left him in only its gloves, mask and helmet): the
   game takes a piece only when the content tag it names is switched on, and it switches on only the tags of your own
   body's pieces. The engine switches on the tag each piece it puts on needs (off again when it unloads).

@@ -1787,6 +1787,31 @@ int makeupPageOf() {
             }
         }
         if (m.items.empty()) m.info("Play as Jason or Lucia", "Makeup is listed for the character you play.");
+        else
+            // 1.3.2 (Nate: "add a remove makeup option"): every makeup piece off (lipstick, blush, eyeshadow, liner, nails
+            // stay as they are). Undo puts it back.
+            m.action("Remove My Makeup", "Takes off every piece of makeup the character wears now. Undo puts it back.", [] {
+                jobs::post("Removing makeup", [] {
+                    const Ped p = game::me();
+                    if (!alive(p)) return;
+                    std::vector<metaped::Worn> on;
+                    metaped::worn(p, &on, nullptr);
+                    int n = 0;
+                    for (const metaped::Worn& x : on) {
+                        const CatItem* c = catalog(x.item);
+                        const std::string cn = c ? kCats[c->cat].name : "";
+                        const std::string mn = util::lower(metaped::name(x.cat));
+                        const bool makeup = cn == "Makeup" || mn.rfind("makeup", 0) == 0 || mn.find("blush") != std::string::npos ||
+                                            mn.find("lipstick") != std::string::npos || mn.find("eyeshadow") != std::string::npos ||
+                                            mn.find("eyeliner") != std::string::npos;
+                        if (makeup && metaped::removeItem(p, x.item, nullptr)) ++n;
+                    }
+                    util::log("wardrobe: Remove My Makeup: %d pieces off", n);
+                    if (n) util::toast("Makeup off (%d pieces)", n);
+                    else util::notify("No makeup the game lists as makeup is on right now.");
+                    ui::refresh();
+                });
+            }).markNew("1.3.2");
     };
     return id;
 }
@@ -2365,6 +2390,19 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                 util::log("wardrobe: %s on %s: no key in the default pack, found in pack %08X", name.c_str(), who.c_str(), hit);
             }
         }
+    }
+    // 1.3.2 (Nate as Jason: every beard "can't go on: the game has no such piece for this body", "its literally meant for
+    // jason"; makeup the same on Lucia): the game's key builder knows no key for some catalog pieces on a story lead's body
+    // in any pack. The key is built by hand the way the builder builds one (item, default pack, the body's gender, 0x04,
+    // every LOD), as for the pieces outside the catalog; if the game can't load it, the piece is refused as before.
+    if (!keyed && !pack && catalog(id)) {
+        int g = metaped::bodyGender(p);
+        if (g < 0) g = 0;
+        k.lo = uint64_t(id) | (uint64_t(0x44E21C90u) << 32);
+        k.hi = uint32_t((g << 4) | 1) | (0x04u << 8) | (0x0Fu << 16) | (0xFFu << 24);
+        k.gender = g;
+        keyed = true;
+        util::log("wardrobe: %s on %s: the game's key builder has none (%s): trying the key built by hand", name.c_str(), who.c_str(), why.c_str());
     }
     if (!keyed) {
         util::log("wardrobe: %s on %s: no key: %s", name.c_str(), who.c_str(), why.c_str());
@@ -4960,8 +4998,11 @@ void liveTick(double now) {
 }
 }  // namespace
 
+int g_rootMenu = -1;
+int menuId() { return g_rootMenu; }
 int buildMenu() {
     int id = ui::create("Wardrobe", "wardrobe");
+    g_rootMenu = id;
     int clothing = ui::create("Clothing", "wardrobe_clothing");
     int body = ui::create("Hair & Body", "wardrobe_body");
     g_catMenu = ui::create("Category", "wardrobe_category");

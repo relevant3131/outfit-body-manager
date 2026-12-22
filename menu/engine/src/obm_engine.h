@@ -889,6 +889,7 @@ void wearOn(const Ped& p, uint32_t id);   // one catalog piece onto any ped's li
 void testRemove(uint32_t id);  // the menu's take-off path (simulator)
 // Clothing for any ped (0.10.0, GitHub issue #1): the Ped Clothing page, and whose clothes it changes.
 int pedClothingMenu();
+int menuId();  // 1.3.2: the Wardrobe page buildMenu made (-1 before)
 void pedClothingFor(const Ped& p, const std::string& who);  // who: shown name ("" = the model's name)
 // The live pages' jobs on a given ped (lab, simulator): each posts a job, like the rows.
 void testPedWear(const Ped& p, uint32_t id);

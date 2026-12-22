@@ -32,20 +32,37 @@ float g_step = 0.25f;
 
 const int kMaxCast = 12;
 
+// 1.3.2 (Nate: "under the who option in director add all"): Who's last two choices are everyone in the scene, and
+// everyone and you. Every row then works on each of them.
+int everyoneIdx() { return int(g_cast.size()) + 1; }
+int everyoneAndMeIdx() { return int(g_cast.size()) + 2; }
+bool many() { return g_sel >= everyoneIdx(); }
 Ped selected() {
     if (g_sel <= 0 || g_sel > int(g_cast.size())) return game::me();
     return g_cast[size_t(g_sel - 1)].ped;
 }
 std::string selectedName() {
+    if (g_sel == everyoneIdx()) return "Everyone";
+    if (g_sel == everyoneAndMeIdx()) return "Everyone and you";
     if (g_sel <= 0 || g_sel > int(g_cast.size())) return "You";
     return g_cast[size_t(g_sel - 1)].name;
+}
+struct Target { Ped ped; std::string name; int cast; };  // cast: index into g_cast, -1 you
+std::vector<Target> targets() {
+    std::vector<Target> v;
+    if (many()) {
+        if (g_sel == everyoneAndMeIdx()) v.push_back({game::me(), "You", -1});
+        for (size_t i = 0; i < g_cast.size(); ++i) v.push_back({g_cast[i].ped, g_cast[i].name, int(i)});
+    } else if (g_sel <= 0 || g_sel > int(g_cast.size())) v.push_back({game::me(), "You", -1});
+    else v.push_back({g_cast[size_t(g_sel - 1)].ped, g_cast[size_t(g_sel - 1)].name, g_sel - 1});
+    return v;
 }
 void prune() {
     for (size_t i = 0; i < g_cast.size();) {
         if (!game::exists(g_cast[i].ped)) g_cast.erase(g_cast.begin() + long(i));
         else ++i;
     }
-    if (g_sel > int(g_cast.size())) g_sel = int(g_cast.size());
+    if (g_sel > everyoneAndMeIdx()) g_sel = int(g_cast.size());
 }
 // In front of you: `dist` metres ahead, facing you.
 void inFront(float dist, Vector3* pos, float* heading) {
@@ -59,8 +76,9 @@ void inFront(float dist, Vector3* pos, float* heading) {
     *heading = h + 3.14159265f;
 }
 void move(float fwd, float side, float up) {
-    const Ped p = selected();
-    if (!game::exists(p)) return;
+  for (const Target& t : targets()) {
+    const Ped p = t.ped;
+    if (!game::exists(p)) continue;
     Vector3 c = game::coords(p);
     const float h = game::heading(p);
     c.x += -std::sin(h) * fwd + std::cos(h) * side;
@@ -68,11 +86,11 @@ void move(float fwd, float side, float up) {
     c.z += up;
     game::teleport(p, c);
     ENTITY::SET_ENTITY_HEADING(p, h);
+  }
 }
 void turn(float degrees) {
-    const Ped p = selected();
-    if (!game::exists(p)) return;
-    ENTITY::SET_ENTITY_HEADING(p, game::heading(p) + degrees * 3.14159265f / 180.f);
+    for (const Target& t : targets())
+        if (game::exists(t.ped)) ENTITY::SET_ENTITY_HEADING(t.ped, game::heading(t.ped) + degrees * 3.14159265f / 180.f);
 }
 void add(uint64_t model, const std::string& name) {
     prune();
@@ -93,8 +111,10 @@ void add(uint64_t model, const std::string& name) {
         ui::refresh();
     });
 }
+void removeAll();
 void removeSel() {
     prune();
+    if (many()) return removeAll();
     if (g_sel <= 0) return util::notify("Pick someone in the scene first (Who: one of them, not You).");
     Actor a = g_cast[size_t(g_sel - 1)];
     game::deleteEntity(a.ped);
@@ -126,17 +146,20 @@ bool playing(const Ped& p, uint32_t hash) {
 // 1.3.2 (Nate: "some animations dont work"): each animation is checked a moment after it starts; one that didn't start is
 // tried the other way (where they stand / in place, then with no walk-in), and when nothing works you're told why it
 // likely didn't (made for the other body, or it needs a seat, a wall or a prop where they stand), and the log says so.
+void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet);
 void play(uint32_t hash, const std::string& name) {
-    const Ped p = selected();
+    for (const Target& t : targets()) playOn(t.ped, t.name, hash, name, many());
+}
+void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet) {
     if (!game::exists(p)) return;
     const char sex = sexOf(p);
     const bool onlyF = name.find("(Female)") != std::string::npos, onlyM = name.find("(Male)") != std::string::npos;
     if ((onlyF && sex == 'm') || (onlyM && sex == 'f')) {
         util::log("director: %s (%08X) is made for a %s's body; %s has a %s's", name.c_str(), hash, onlyF ? "woman" : "man",
-                  selectedName().c_str(), sex == 'm' ? "man" : "woman");
+                  who.c_str(), sex == 'm' ? "man" : "woman");
+        if (quiet) return;  // with everyone: the ones it's made for play it
         return util::notify("%s is only made for a %s. Pick one marked %s.", name.c_str(), onlyF ? "woman" : "man", sex == 'm' ? "(Male)" : "(Female)");
     }
-    const std::string who = selectedName();
     jobs::post("Starting an animation", [p, hash, name, who] {
         const bool tries[3][2] = {{g_atPosition, true}, {!g_atPosition, true}, {false, false}};  // {at position, walk in}
         for (int t = 0; t < 3; ++t) {
@@ -158,20 +181,23 @@ void play(uint32_t hash, const std::string& name) {
     });
 }
 void stopAnim() {
-    const Ped p = selected();
-    if (!game::exists(p)) return;
-    TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
-    if (p != game::me()) TASK::TASK_STAND_STILL(p, -1);
+    for (const Target& t : targets()) {
+        if (!game::exists(t.ped)) continue;
+        TASK::CLEAR_PED_TASKS(t.ped, TRUE, FALSE);
+        if (t.ped != game::me()) TASK::TASK_STAND_STILL(t.ped, -1);
+    }
 }
 
 void rootPage(ui::Menu& m) {
     prune();
     std::vector<std::string> who = {"You"};
     for (const Actor& a : g_cast) who.push_back(a.name);
+    who.push_back("Everyone in the Scene");
+    who.push_back("Everyone and Me");
     m.info("Scene", "The people you added. Each stays where you put them until you remove them or leave the area.",
            [] { return util::fmt("%zu", g_cast.size()); });
     m.link("Add a Person", g_people, "Anyone in the game: pick a group, then a person. They appear in front of you, facing you.");
-    m.list("Who", &g_sel, who, "Who the rows below work on: you, or someone in the scene.").noSave();
+    m.list("Who", &g_sel, who, "Who the rows below work on: you, someone in the scene, everyone in the scene, or everyone and you.").noSave();
     m.items.back().rawOpts = true;
     m.link("Animation", g_anims, "Play one of the game's animations on them: sit, lean, drink, smoke, dance, work, talk on the phone...");
     m.action("Stop Animation", "They stop and stand.", [] { stopAnim(); });
@@ -186,48 +212,72 @@ void rootPage(ui::Menu& m) {
     m.action("Move Down", "Down a step.", [] { move(0, 0, -g_step); });
     m.action("Turn Left", "15 degrees to the left.", [] { turn(15.f); });
     m.action("Turn Right", "15 degrees to the right.", [] { turn(-15.f); });
-    m.action("Bring In Front of Me", "Puts them two metres in front of you, facing you.", [] {
-        const Ped p = selected();
-        if (!game::exists(p) || p == game::me()) return;
-        Vector3 pos;
-        float h = 0;
-        inFront(2.0f, &pos, &h);
-        game::teleport(p, pos);
-        ENTITY::SET_ENTITY_HEADING(p, h);
+    m.action("Bring In Front of Me", "Puts them two metres in front of you, facing you (with everyone: side by side).", [] {
+        const Ped me = game::me();
+        int n = 0;
+        for (const Target& t : targets()) {
+            if (!game::exists(t.ped) || t.ped == me) continue;
+            Vector3 pos;
+            float h = 0;
+            inFront(2.0f, &pos, &h);
+            const float side = 0.8f * float((n + 1) / 2) * (n % 2 ? 1.f : -1.f);  // 0, right, left, further right...
+            pos.x += std::cos(h) * side, pos.y += std::sin(h) * side;
+            game::teleport(t.ped, pos);
+            ENTITY::SET_ENTITY_HEADING(t.ped, h);
+            ++n;
+        }
     });
     m.action("Face Me", "Turns them toward you.", [] {
-        const Ped p = selected(), me = game::me();
-        if (!game::exists(p) || p == me) return;
-        const Vector3 a = game::coords(p), b = game::coords(me);
-        ENTITY::SET_ENTITY_HEADING(p, std::atan2(-(b.x - a.x), b.y - a.y));
+        const Ped me = game::me();
+        for (const Target& t : targets()) {
+            if (!game::exists(t.ped) || t.ped == me) continue;
+            const Vector3 a = game::coords(t.ped), b = game::coords(me);
+            ENTITY::SET_ENTITY_HEADING(t.ped, std::atan2(-(b.x - a.x), b.y - a.y));
+        }
     });
     m.action("Face Where I Face", "Turns them the way you're facing.", [] {
-        const Ped p = selected();
-        if (game::exists(p)) ENTITY::SET_ENTITY_HEADING(p, game::heading(game::me()));
+        for (const Target& t : targets())
+            if (game::exists(t.ped)) ENTITY::SET_ENTITY_HEADING(t.ped, game::heading(game::me()));
     });
     m.action("Hold Still / Let Go", "Freezes them exactly where they are (again to let them move).", [] {
+        if (g_sel <= 0) return util::notify("You can't be frozen: pick someone in the scene.");
+        for (const Target& t : targets()) {
+            if (t.cast < 0 || !game::exists(t.ped)) continue;
+            Actor& a = g_cast[size_t(t.cast)];
+            a.frozen = !a.frozen;
+            ENTITY::FREEZE_ENTITY_POSITION(t.ped, a.frozen ? TRUE : FALSE);
+            if (!many()) util::toast("%s %s", a.name.c_str(), a.frozen ? "holds still" : "can move again");
+        }
+        if (many()) util::toast("Everyone in the scene held still or let go");
+    });
+    // 1.3.2 (Nate: "add clothing stuff in director aswell that applys to whoevers selected. but it cant be all"): the
+    // Wardrobe's pages on the one person picked (for you: your own Wardrobe). Not with everyone picked.
+    m.action("Clothing", "Every piece of clothing, hair and accessory, put on the one person picked in Who (not everyone at once).", [] {
+        if (many()) return util::notify("Clothing works on one person at a time: pick them in Who.");
         const Ped p = selected();
         if (!game::exists(p)) return;
-        if (g_sel <= 0) return util::notify("You can't be frozen: pick someone in the scene.");
-        Actor& a = g_cast[size_t(g_sel - 1)];
-        a.frozen = !a.frozen;
-        ENTITY::FREEZE_ENTITY_POSITION(p, a.frozen ? TRUE : FALSE);
-        util::toast("%s %s", a.name.c_str(), a.frozen ? "holds still" : "can move again");
-    });
+        if (p == game::me()) { if (wardrobe::menuId() >= 0) ui::push(wardrobe::menuId()); return; }
+        wardrobe::pedClothingFor(p, selectedName());
+        ui::push(wardrobe::pedClothingMenu());
+    }).markNew("1.3.2");
     m.link("Dress in a Saved Outfit", g_outfits, "One of My Outfits on them: its clothes and accessories (their face, body and hair stay).");
     m.action("Next Look", "Their own next outfit, as the game dresses them.", [] {
         if (g_sel <= 0) return util::notify("Pick someone in the scene first.");
-        Actor& a = g_cast[size_t(g_sel - 1)];
-        const Ped p = a.ped;
-        const int idx = ++a.look;
-        jobs::post("Changing their look", [p, idx] {
-            std::string why;
-            const int n = looks::count(p, &why);
-            if (n <= 0) return util::notify("They have no other looks.");
-            looks::wear(p, idx % n, &why);
-        });
+        for (const Target& t : targets()) {
+            if (t.cast < 0) continue;
+            Actor& a = g_cast[size_t(t.cast)];
+            const Ped p = a.ped;
+            const int idx = ++a.look;
+            const bool quiet = many();
+            jobs::post("Changing their look", [p, idx, quiet] {
+                std::string why;
+                const int n = looks::count(p, &why);
+                if (n <= 0) { if (!quiet) util::notify("They have no other looks."); return; }
+                looks::wear(p, idx % n, &why);
+            });
+        }
     });
-    m.action("Remove This Person", "Takes them out of the scene.", [] { removeSel(); });
+    m.action("Remove This Person", "Takes them out of the scene (with everyone picked: everyone).", [] { removeSel(); });
     m.action("Remove Everyone", "Clears the scene.", [] { removeAll(); });
 }
 void peoplePage(ui::Menu& m) {
@@ -277,15 +327,17 @@ void outfitsPage(ui::Menu& m) {
     if (list.empty()) return void(m.info("No saved outfits", "Save some in My Outfits first."));
     for (const auto& o : list)
         m.action(o.first, "Puts its clothes and accessories on who you picked.", [name = o.first, data = o.second] {
-            const Ped p = selected();
-            if (!game::exists(p)) return;
-            if (p == game::me()) return util::notify("For yourself, use My Outfits > %s > Wear.", name.c_str());
+          for (const Target& t : targets()) {
+            const Ped p = t.ped;
+            if (!game::exists(p)) continue;
+            if (p == game::me()) { if (!many()) util::notify("For yourself, use My Outfits > %s > Wear.", name.c_str()); continue; }
             jobs::post("Dressing them", [p, name, data] {
                 const int left = wardrobe::dressPed(p, data);
                 if (left == -2) util::notify("\"%s\" has no clothes to put on someone.", name.c_str());
                 else if (left > 0) util::notify("\"%s\" on them: %d pieces didn't fit their body.", name.c_str(), left);
                 else util::toast("They're wearing \"%s\"", name.c_str());
             });
+          }
         });
 }
 }  // namespace

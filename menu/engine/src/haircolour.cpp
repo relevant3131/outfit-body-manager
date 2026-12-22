@@ -43,7 +43,9 @@ int targetOf(uint32_t place) {
     case 0x864B03AEu: case 0x5438003Cu: case 0x83BC550Au: return 0;
     case 0x44D2709Fu: case 0x129C4311u: case 0x1A19EE85u: case 0x5A0F0F72u: case 0xF693CF81u: case 0x670E0AE9u:
     case 0x435C1AA9u: case 0x9B1A6338u: case 0x01FE84EEu: case 0xBD42380Eu: return 1;
-    default: return -1;
+    // 1.3.2 (Nate: facial hair colour "doesnt work" on Jason): his own beard may sit in a place not on this list. Every
+    // piece with strand hair (the hair pool's objects) that isn't the head's is taken for facial or body hair.
+    default: return 1;
     }
 }
 
