@@ -1287,10 +1287,10 @@ void addItems(int menu) {
 void tick(double now) {
     if (g_test2 && g_cover.on && !g_testImage) {  // Snow Test 2: the per-frame block's position held far away, every frame
         static int said = 0;
-        float far[2] = {100000.f, 100000.f}, was[2] = {};
+        float farAway[2] = {100000.f, 100000.f}, was[2] = {};
         const uint64_t at = reinterpret_cast<uint64_t>(getGameBase()) + 0x091651B8;
         if (readMem(at, was, 8) && memWritable(at)) {
-            memcpy(reinterpret_cast<void*>(at), far, 8);
+            memcpy(reinterpret_cast<void*>(at), farAway, 8);
             if (said < 3) ++said, util::log("weather: snow test 2: per-frame position %.1f %.1f -> far away", double(was[0]), double(was[1]));
         }
     }
