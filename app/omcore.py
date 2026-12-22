@@ -15,6 +15,7 @@ import base64
 import json
 import math
 import os
+import random
 import re
 import shutil
 import struct
@@ -38,12 +39,12 @@ EXTRAS = (POSES, SCENES, THEMES)
 KINDS = (OUTFITS, BODIES, BOTH) + EXTRAS
 TYPE_OF = {OUTFITS: "outfit", BODIES: "body", BOTH: "both", POSES: "pose", SCENES: "scene", THEMES: "theme"}
 PREFIX = {OUTFITS: "OUTFIT", BODIES: "BODY", BOTH: "BOTH", POSES: "POSE", SCENES: "SCENE", THEMES: "THEME"}
-MAX_DATA = 64 * 1024  # a pose, scene or theme as JSON
+MAX_DATA = 160 * 1024  # a pose, scene or theme as JSON (a scene: 12 people with their outfits)
 WHO = ("jason", "lucia", "")
 MAX_NAME = 48
 MAX_OUTFIT = 64 * 1024
-MAX_CODE = 16000
-MAX_DECODED = 128 * 1024
+MAX_CODE = 96000  # 1.3.3: a scene of 12 people, each in a full outfit, makes a long code
+MAX_DECODED = 256 * 1024
 
 # One piece of the wardrobe's 1:1 outfit list (what Save Current As writes and the menu's My Outfits keep), e.g.
 #   12510F45   live:5FBE6413   =ADB206B7:F87BA513[:key]   wear:<16 hex>:<n>   look:<n>
@@ -300,9 +301,14 @@ def clean_data(kind, d):
             for k, lim in (("x", 200), ("y", 200), ("z", 50), ("h", 1000)):
                 if not _num(p.get(k, 0), -lim, lim):
                     raise CodeError("a person in that scene is in a broken place")
-            for k in ("name", "outfit", "anim", "anim_name", "pose", "sizes"):
+            for k in ("name", "anim", "anim_name", "pose", "sizes"):
                 if k in p and (not isinstance(p[k], str) or len(p[k]) > 8000):
                     raise CodeError("a person in that scene is damaged")
+            if "outfit" in p:  # the same pieces an outfit code may carry
+                if not isinstance(p["outfit"], str):
+                    raise CodeError("a person in that scene is damaged")
+                if p["outfit"]:
+                    clean_outfit(p["outfit"])
         spot = d.get("spot")
         if spot is not None and (not isinstance(spot, dict) or not all(_num(spot.get(k, 0), -100000, 100000) for k in ("x", "y", "z", "h"))):
             raise CodeError("that scene's place is damaged")
@@ -963,6 +969,16 @@ if __name__ == "__main__":
     try:
         validate(Item(kind=SCENES, name="x", data={"people": [{"model": "ABC", "x": 1e9}]}))
         raise AssertionError("a scene person miles away was taken")
+    except CodeError:
+        pass
+    # a full scene (12 people, each in a long outfit) still makes a code that imports
+    rnd = random.Random(7)
+    big = [{"model": "%016X" % rnd.getrandbits(64), "name": f"P{i}", "x": float(i), "y": 1.0, "z": 0.0, "h": 0.0,
+            "outfit": ",".join("=%08X:%08X" % (rnd.getrandbits(32), rnd.getrandbits(32)) for _ in range(120))} for i in range(12)]
+    assert len(decode(encode(Item(kind=SCENES, name="Full", data={"v": 1, "people": big}))).data["people"]) == 12
+    try:
+        validate(Item(kind=SCENES, name="x", data={"people": [{"model": "ABC", "outfit": "rm -rf"}]}))
+        raise AssertionError("a scene outfit with pieces the menu doesn't know was taken")
     except CodeError:
         pass
     print("all tests passed")

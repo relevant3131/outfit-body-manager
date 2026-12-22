@@ -108,7 +108,7 @@
   </tr>
   <tr>
     <td align="center"><h3>2</h3></td>
-    <td>Close the game and run it. Its first page asks for the mods folder your runner loads mods from (the one with ViceHook.dll and your other mods), and everything goes there. No <b><a href="https://github.com/0x000NULL/vicehook">ViceHook</a></b> yet? It offers to download the official release, check it and put it in that folder for you.</td>
+    <td>Close the game and run it. Its first page asks for the mods folder your runner loads mods from (the one with ViceHook.dll and your other mods), and everything goes there. No <b><a href="https://github.com/0x000NULL/vicehook">ViceHook</a></b> yet, or an old one? It puts in the official ViceHook that comes with the download (checked against its published SHA-256), and update.bat keeps it new enough.</td>
   </tr>
   <tr>
     <td align="center"><h3>3</h3></td>
@@ -176,8 +176,8 @@ is checked strictly before anything is saved.
 
 ## Credits
 
-- Wardrobe, Body Shape and Restore Character engine by ACDevkit and contributors (MIT). Body Shape method by Modmee,
-  KLVS and Z-ROX. [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT). Licences and full credits
+- Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT). Body Shape and Face
+  Shape research by Modmee, KLVS and Z-ROX. [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT). Licences and full credits
   are in [NOTICE.md](NOTICE.md) and in `licenses\` in the release.
 - Outfit & Body Manager is MIT licensed: see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
 

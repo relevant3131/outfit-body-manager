@@ -3,13 +3,15 @@
 Outfit & Body Manager is MIT licensed ([LICENSE](LICENSE)). It builds on the projects below, each under its own
 licence; the licence texts are in the `licenses\` folder of every release.
 
-- **Wardrobe and body engine** (`menu/engine/`, built into `OutfitBodyManager.asi`): based on Kerosene by ACDevkit and
+- **Wardrobe, body and weather engine** (`menu/engine/`, built into `OutfitBodyManager.asi`): based on Kerosene by ACDevkit and
   contributors (https://github.com/ACDevkit/Kerosene), MIT License: `menu/engine/LICENSE`, shipped as
   `licenses\Engine-LICENSE.txt`. The material it uses, with its credits (among them the Body Shape method by Modmee,
   KLVS and Z-ROX), is in `menu/engine/THIRD-PARTY.txt` (`licenses\Engine-THIRD-PARTY.txt`). The test's stand-in
   `windows.h` (`tests/menu/shim/`) is from the same project, MIT too.
-- **ViceHook** (https://github.com/0x000NULL/vicehook), Copyright (c) 2026 Ethan Aldrich, MIT License. Not shipped:
-  install.bat offers to download the official release for the player. Its SDK (headers and export list,
+- **ViceHook** (https://github.com/0x000NULL/vicehook), Copyright (c) 2026 Ethan Aldrich, MIT License. Since 1.3.3 the
+  release carries its official Windows build, unchanged and checked against its published SHA-256 (the `vicehook\` folder,
+  with its licence as `ViceHook-LICENSE.txt`), which install.bat and update.bat put in when a player has none or an older
+  one. Its SDK (headers and export list,
   `menu/sdk/vicehook/`) is compiled against; its licence is `licenses\ViceHook-LICENSE.txt`.
 - **GTA VI NativeDB** names in ViceHook's SDK (`natives.h`), Creative Commons Attribution 4.0 (CC BY 4.0,
   https://creativecommons.org/licenses/by/4.0/): `licenses\NativeDB-LICENSE.txt`.

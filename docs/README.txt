@@ -20,8 +20,9 @@ INSTALL (1 minute)
    they are. Then the app gets a shortcut (it asks about the Desktop one).
 3. Start the game: hold R3 (press the right stick in) and press d-pad Left, or press F3.
 
-No ViceHook yet? install.bat offers to download the newest official ViceHook, checks it against its published
-SHA-256 and installs it (with no menu of its own), then puts this menu in. Say no and it tells you where to get it.
+No ViceHook yet, or an older one than the menu needs (0.28.1, for Body Part Sizes)? install.bat offers to put in the
+official ViceHook that comes in this folder (checked against its published SHA-256 when this release was made, with no
+menu of its own), then puts this menu in. Say no and it tells you where to get it.
 
 Rather do it yourself? Copy OutfitBodyManager.asi from this folder into your mods folder (the one with ViceHook.dll).
 
@@ -72,8 +73,8 @@ press "Update now".
 UPDATE
 ------
 Double-click update.bat. It downloads the newest release, checks it against the release's SHA-256 list, updates this
-folder, then the in-game menu in every install. Your outfits and body types are kept. (ViceHook is updated by its own
-installer.)
+folder, then the in-game menu in every install. Your outfits and body types are kept. A ViceHook older than the menu
+needs is offered an update too.
 
 
 UNINSTALL
@@ -96,6 +97,6 @@ Join our Discord for outfits, body types and full looks other players made (read
 for setup help, and for update news first: https://discord.gg/kd5SGZCt8M
 
 
-Credits: wardrobe and body shape engine by ACDevkit and contributors (MIT License); Body Shape method by Modmee, KLVS
-and Z-ROX; ViceHook by Ethan Aldrich (MIT License). See the licenses folder.
+Credits: wardrobe, body shape and weather engine by ACDevkit and contributors (MIT License); Body Shape and Face Shape
+research by Modmee, KLVS and Z-ROX; ViceHook by Ethan Aldrich (MIT License). See the licenses folder.
 Story mode only. It never touches online play.

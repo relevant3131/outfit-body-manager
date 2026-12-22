@@ -79,12 +79,21 @@ std::vector<Target> targets() {
     else v.push_back({g_cast[size_t(g_sel - 1)].ped, g_cast[size_t(g_sel - 1)].name, g_sel - 1});
     return v;
 }
+// 1.3.3: someone gone from the game (left behind, cleared by the game) leaves the scene; Who stays on the same person, or
+// on "everyone" / "everyone and you", rather than sliding onto someone else
 void prune() {
+    const int oldCount = int(g_cast.size());
+    const bool all = g_sel == oldCount + 1, allAndMe = g_sel == oldCount + 2;
     for (size_t i = 0; i < g_cast.size();) {
-        if (!game::exists(g_cast[i].ped)) g_cast.erase(g_cast.begin() + long(i));
-        else ++i;
+        if (!game::exists(g_cast[i].ped)) {
+            if (!all && !allAndMe && g_sel > int(i) + 1) --g_sel;          // someone before them went
+            else if (!all && !allAndMe && g_sel == int(i) + 1) g_sel = 0;  // they went: back to you
+            g_cast.erase(g_cast.begin() + long(i));
+        } else ++i;
     }
-    if (g_sel > everyoneAndMeIdx()) g_sel = int(g_cast.size());
+    if (all) g_sel = everyoneIdx();
+    else if (allAndMe) g_sel = everyoneAndMeIdx();
+    if (g_sel < 0 || g_sel > everyoneAndMeIdx()) g_sel = 0;
 }
 // In front of you: `dist` metres ahead, facing you.
 void inFront(float dist, Vector3* pos, float* heading) {
@@ -576,10 +585,8 @@ void posePage(ui::Menu& m) {
         ui::refresh();
     });
     m.action("Mirror to the Other Side", "The same turn on the other side (left to right or right to left).", [] { mirrorPart(); ui::refresh(); });
-    m.real("Pose Speed", &g_poseSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Pose Live bends a part (1x: a quarter turn a second). "
-           "Kept for next time.", [] { saveSpeeds(); }).noSave();
-    m.real("Move Speed", &g_moveSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Move Live moves and turns them. Kept for next time.",
-           [] { saveSpeeds(); }).noSave();
+    m.real("Pose Speed", &g_poseSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Pose Live bends a part (1x: a quarter turn a second; "
+           "LT / RT or - / = change it while you pose too). Kept for next time.", [] { saveSpeeds(); }).noSave();
     m.action("Save This Pose...", "Keeps every turned part under a name, to put on anyone later (My Poses). The desktop app "
              "shares it as a code.", [p] {
         if (g_pose[pk(p)].empty()) return util::notify("Turn a part first: this pose has nothing turned yet.");
@@ -665,6 +672,8 @@ void placePage(ui::Menu& m) {
     m.action("Move Live (Pad or Keyboard)", "The easy way: the menu closes and you walk them into place. Left stick (W A S D) moves "
              "them, LB / RB (Q / E) turns them, LT / RT (Page Down / Up) lowers and raises them: onto a stool, into a chair. "
              "Their animation keeps playing.", [] { liveStart(true); });
+    m.real("Move Speed", &g_moveSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Move Live moves and turns them (d-pad Left / Right or - / = "
+           "change it while you move them too). Kept for next time.", [] { saveSpeeds(); }).noSave();
     m.action("Bring to My Spot", "Puts them exactly where you stand, facing the way you face, and steps you aside. Walk to the bar "
              "stool or the chair, then press this.", [] {
         if (many()) return util::notify("Pick one person in Who first.");
@@ -817,6 +826,8 @@ void loadScene(const json::Value& d, const std::string& name, bool goThere) {
         if (!d.s("weather").empty()) weather::applyName(d.s("weather"));
         const float c = std::cos(oh), sn = std::sin(oh);
         int made = 0, missing = 0;
+        struct Later { Ped p; std::map<int, Turn> pose; std::map<std::string, Size2> sizes; };
+        std::vector<Later> later;
         for (const json::Value& x : d.list("people")) {
             if (int(g_cast.size()) >= kMaxCast) break;
             const uint64_t key = std::strtoull(x.s("model").c_str(), nullptr, 16);
@@ -852,7 +863,16 @@ void loadScene(const json::Value& d, const std::string& name, bool goThere) {
                 ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
                 if (Actor* q = actorOf(p)) q->frozen = true;
             }
+            later.push_back({p, poseOf(x.s("pose")), sizes});
             ++made;
+        }
+        // a person just made may not have every bone ready yet: the pose and sizes go on once more a moment later, so
+        // none of them is lost
+        WAIT(500);
+        for (const Later& l : later) {
+            if (!game::exists(l.p)) continue;
+            if (boneSet() && !l.pose.empty() && g_pose[pk(l.p)].size() < l.pose.size()) putPose(l.p, l.pose);
+            if (!l.sizes.empty()) applySizes(l.p);
         }
         g_sel = 0;
         util::log("director: scene \"%s\" loaded %s: %d people, %d couldn't be made", name.c_str(), goThere ? "where it was saved" : "here", made, missing);

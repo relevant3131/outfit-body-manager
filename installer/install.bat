@@ -197,7 +197,7 @@ if exist "%M%\..\OutfitBodyManager-backup\*.asi" for %%B in ("%M%\..\OutfitBodyM
   if /i not "%%~nxB"=="OutfitManager.asi" if not exist "%M%\%%~nxB" move /y "%%~fB" "%M%\%%~nxB" >nul 2>&1 && echo  %%~nxB, moved out by an earlier install, is back in the mods folder.
 )
 rem 1.1.3: the menu's own folder, there from the start (the menu fills it the first time the game loads it).
-for %%D in ("outfits" "bodies" "both") do if not exist "%M%\OutfitBodyManager\library\%%~D" mkdir "%M%\OutfitBodyManager\library\%%~D" >nul 2>&1
+for %%D in ("outfits" "bodies" "both" "poses" "scenes" "themes") do if not exist "%M%\OutfitBodyManager\library\%%~D" mkdir "%M%\OutfitBodyManager\library\%%~D" >nul 2>&1
 echo  Installed into "%M%"
 set /a N+=1
 if %N%==1 set "FIRST_MODS=%M%"

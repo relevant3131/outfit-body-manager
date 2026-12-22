@@ -124,8 +124,8 @@ int buildSettings() {
         m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads OutfitBodyManager.asi).",
                [] { return util::fmt("%06X", getHookVersion()); });
         m.info("Discord", "Shared outfits, body types and creations: discord.gg/kd5SGZCt8M");
-        m.info("Credits", "Wardrobe, Body Shape and Restore Character engine by ACDevkit and contributors (MIT License). "
-               "Body Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. "
+        m.info("Credits", "Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT License). "
+               "Body Shape, Face Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. "
                "ViceHook by Ethan Aldrich (MIT). Licences in the tool's licenses folder.");
         m.info("Files", "Outfits, body types and settings: mods\\OutfitBodyManager. The log: ViceHook.log in the mods folder.");
     };
@@ -263,11 +263,11 @@ void buildMenus() {
             .val([] { const std::string p = faces::personNow(); return p; });
         m.link("Restore Character", failsafeM, "When something went wrong: Reset to the original Jason or Lucia, or back to the "
                "restore point taken this session (head, body and every piece).");
-        m.link("Director", director::page(), "Set a scene: add anyone in the game, dress them in your saved outfits, put them "
-               "exactly where they go and play animations on them and on you (Jason and someone drinking at the bar).").markNew("1.3.2");
+        m.link("Director", director::page(), "Set a scene: add anyone in the game, dress, place, pose and size them, play "
+               "animations, set the weather, and save the scene to share as a code (Jason and someone drinking at the bar).").markNew("1.3.2");
         faces::undoRow(m);  // 1.2.0: Undo everywhere
         restoreRow(m);
-        m.link("Settings", settingsM, "Open key and pad combo, the menu's colour, side and size.");
+        m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");
     };
     for (int page : {library::outfitsPage(), library::bodiesPage(), library::bothPage(), wardrobeM, shapeM}) withRestoreRow(page);
     omui::setHome(home);

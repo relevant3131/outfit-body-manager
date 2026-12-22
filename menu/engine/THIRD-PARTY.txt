@@ -39,6 +39,12 @@ Wear Their Look and Match Body (research only, no code included)
   - VIper (GPL-3.0-or-later, https://github.com/viper-community/viper): the ped attribute list behind the attribute
     ranks that are copied.
 
+Face Shape: Nose, Lips & Mouth and Brows (1.3.3; research only, no code included) - Modmee Character Editor by Modmee,
+  built on the research of KLVS and Z-ROX (GPL-3.0-or-later). Facts about the game from its notes: the protagonists'
+  close-up head models in memory (their signature, stream table, position box and packing, the normals that tell
+  Jason's head from Lucia's), and that the renderer needs telling when the positions change. facemesh.cpp is our own
+  code. Credit: KLVS and Z-ROX.
+
 Body Layers (Wardrobe; research only) - worldsmith by worldsmithh (GPL-3.0-or-later)
   Every layer of the body that is not clothing, each switched off and on, and worldsmith's list of the 8 pubic hair
   items (core/src/outfit.rs), which names their rows. No worldsmith code is included.

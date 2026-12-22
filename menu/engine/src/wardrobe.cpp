@@ -857,7 +857,7 @@ bool ensureOwned(uint32_t id) {
     util::log("wardrobe: give %08X -> %d %s", id, ok ? 1 : 0, why.c_str());
     // 1.3.2: the give answers "status 5" and drops a piece the game sells in no shop (Nate's Add to Wardrobe: 3 of 5
     // kept) and every makeup piece; booked as a shop books a purchase (purchase.cpp), the game keeps it. After the give,
-    // not before: a shop piece booked this way first was refused by the give after it (Kerosene's notes, 20 Dec).
+    // not before: a shop piece booked this way first was refused by the give after it (the engine's notes, 20 Dec).
     int kept = 0, refused = 0;
     const int r = wallet::addItems(storyPed(), &id, 1, &kept, &refused);
     if (r == 0 && kept > 0)
@@ -6742,7 +6742,7 @@ int addToGameWardrobe(const std::string& list, int* notAdded) {
     for (uint32_t id : items) {
         const CatItem* c = catalog(id);
         if (c && !fits(*c) && !g_allGenders) { ++refused; continue; }  // the other gender's: the game's wardrobe won't list it
-        // hairstyles and hair colours have no place in the game's wardrobe (Kerosene's research: no slot offered): not tried
+        // hairstyles and hair colours have no place in the game's wardrobe (the engine's research: no slot offered): not tried
         if (c) {
             const std::string cn = kCats[c->cat].name;
             if (cn == "Hairstyles" || cn == "Hair Color" || cn == "Facial Hair" || cn == "Facial Hair & Brow Color") continue;

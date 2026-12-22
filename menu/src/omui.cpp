@@ -434,7 +434,16 @@ void applyTheme() {
     }
     const int op = std::max(40, std::min(100, t.opacity));
     const uint32_t a = uint32_t(std::lround(op * 2.55f)), solid = std::min(255u, a + 14u);
-    const uint32_t panel = t.panel & 0xFFFFFF00u, text = t.text & 0xFFFFFF00u;
+    const uint32_t panel = t.panel & 0xFFFFFF00u;
+    uint32_t text = t.text & 0xFFFFFF00u;
+    // a theme (from a code too) can't make the menu unreadable: words too close to the panel's colour become white or
+    // near-black, whichever reads better on it
+    auto lum = [](uint32_t c) {
+        auto ch = [](uint32_t v) { const float f = float(v & 255) / 255.f; return f <= 0.03928f ? f / 12.92f : std::pow((f + 0.055f) / 1.055f, 2.4f); };
+        return 0.2126f * ch(c >> 24) + 0.7152f * ch(c >> 16) + 0.0722f * ch(c >> 8);
+    };
+    auto contrast = [&lum](uint32_t x, uint32_t y) { const float a1 = lum(x), b1 = lum(y); return (std::max(a1, b1) + 0.05f) / (std::min(a1, b1) + 0.05f); };
+    if (contrast(text, panel) < 3.f) text = contrast(0xFFFFFF00u, panel) >= contrast(0x10141C00u, panel) ? 0xFFFFFF00u : 0x10141C00u;
     C_PANEL = panel | a, C_PANEL_SOLID = panel | solid;
     C_HEADER = (mixRgb(panel, (t.header & 0xFFFFFF00u) ? t.header : 0xFFFFFF00u, (t.header & 0xFFFFFF00u) ? 1.f : 0.035f) & 0xFFFFFF00u) | std::min(255u, solid + 4u);
     C_TEXT = text | 0xFF;

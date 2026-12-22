@@ -1701,8 +1701,8 @@ class App(tk.Tk):
             "In game it's its own menu (OutfitBodyManager.asi, a ViceHook plugin): hold R3 and press d-pad Left, or F3.\n"
             "This app and the game share one library:\n"
             f"{self.lib.root if self.lib else '(pick your game folder)'}\n\n"
-            "Credits: the wardrobe and body shape engine by ACDevkit and contributors (MIT License); Body Shape method by "
-            "Modmee, KLVS and Z-ROX; ViceHook by Ethan Aldrich (MIT License). The licences are in the licenses folder.\n\n"
+            "Credits: the wardrobe, body shape and weather engine by ACDevkit and contributors (MIT License); Body Shape and "
+            "Face Shape research by Modmee, KLVS and Z-ROX; ViceHook by Ethan Aldrich (MIT License). The licences are in the licenses folder.\n\n"
             "Outfits, body types and full looks from other players are in our Discord.", parent=self)
 
     def open_discord(self):

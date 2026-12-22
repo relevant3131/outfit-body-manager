@@ -14,8 +14,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   someone (Move Live, the Move rows, Bring to My Spot) no longer ends their animation, so you can sit them, then slide and
   bend them into place. They also don't rise and drop with each step any more. Pose's info no longer tells you to stop
   the animation first. The Neck and back parts use GTA VI's own bones (the old Neck one wasn't on its skeleton).
-- **Speed** (Nate: "allow the player to adjust the sensitivity of the movement"): Pose Speed and Move Speed on the Pose
-  page, and live with LT / RT while posing, d-pad Left / Right while moving, or - / = on the keyboard. Kept for next time.
+- **Speed** (Nate: "allow the player to adjust the sensitivity of the movement"): Pose Speed on the Pose page and Move
+  Speed on Place Them, and live with LT / RT while posing, d-pad Left / Right while moving, or - / = on the keyboard. Kept for next time.
 - **Easier Director**: Animation, Pose, Place Them, Body Part Sizes at the top; the step-by-step Move rows moved to
   **Place Them** behind Move Live. The live card shows which part (5 of 21), its numbers and the speed, in short lines that fit the card. Rows are named
   Bend, Twist and Tilt. **Save This Pose** and **My Poses** put a saved pose on anyone (Right deletes one).
@@ -49,6 +49,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   Sizes needs 0.28.1). A ViceHook the running game holds is renamed aside and replaced for the next start.
 - **Tidier Director**: Dress Them (Clothing, a saved outfit, Next Look) is one row; Stop Animation and Play Where They
   Stand moved to the Animation page; the first page fits without scrolling.
+- **Checked through before the test build**: a scene of 12 people in full outfits makes a code the app takes (longer
+  codes allowed, outfits in scenes checked like outfit codes); a theme can't make the menu unreadable (words too close
+  to the panel's colour turn white or near-black); a person the game cleared away no longer moves Who onto someone else;
+  a loaded scene puts poses and sizes on again a moment later, for anyone whose bones weren't ready; the library's poses,
+  scenes and themes folders are made at install; credits name the weather engine and the Face Shape research.
 - **Face & Body > Face Shape**: the face sliders (head, jaw and chin, cheeks, eyes with iris and pupil, ears, neck)
   were three pages down in Body Shape; now they have their own row on Face & Body. Saved in My Body Types and codes.
 
