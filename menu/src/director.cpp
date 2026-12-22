@@ -311,7 +311,9 @@ void loadPart() {
 void applyPart() {
     const Ped p = poseTarget();
     if (!game::exists(p) || g_part < 0 || g_part >= kPartCount) return;
-    if (!boneSet()) return util::notify("Posing needs a newer ViceHook (one with bone turning): update ViceHook and try again.");
+    if (!boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
+                                         "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
+                                         (getHookVersion() >> 8) & 255, getHookVersion() & 255);
     const int tag = kParts[g_part].tag, alt = kParts[g_part].alt;
     auto& pose = g_pose[pk(p)];
     if (g_rot[0] == 0 && g_rot[1] == 0 && g_rot[2] == 0) {
@@ -756,7 +758,9 @@ void posesPage(ui::Menu& m) {
     for (const LibEntry& e : list) {
         m.action(e.name, "Puts this pose on who you picked (Right: delete it).", [text = e.data.s("pose"), name = e.name] {
             if (many()) return util::notify("Pick one person in Who first.");
-            if (!boneSet()) return util::notify("Posing needs a newer ViceHook (one with bone turning): update ViceHook and try again.");
+            if (!boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
+                                         "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
+                                         (getHookVersion() >> 8) & 255, getHookVersion() & 255);
             putPose(poseTarget(), poseOf(text));
             loadPart();
             util::toast("%s: %s", selectedName().c_str(), name.c_str());
@@ -1184,7 +1188,9 @@ bool keyPressed(int vk) {
 void liveStart(bool move) {
     prune();
     if (many()) return util::notify("Pick one person in Who first: live posing works on one at a time.");
-    if (!move && !boneSet()) return util::notify("Posing needs a newer ViceHook (one with bone turning): update ViceHook and try again.");
+    if (!move && !boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
+                                         "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
+                                         (getHookVersion() >> 8) & 255, getHookVersion() & 255);
     g_live = true, g_liveMove = move, g_liveLast = util::now(), g_livePrev = 0xFFFF;
     for (int vk = 1; vk < 256; ++vk) g_keyWas[vk] = keyDown(vk);  // the Enter that chose this row isn't a press in live mode
     loadPart();

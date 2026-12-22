@@ -122,7 +122,7 @@ int buildSettings() {
     ui::get(about).rebuild = [](ui::Menu& m) {
         m.info("Version", "Outfit & Body Manager.", [] { return std::string(OM_VERSION); });
         m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads OutfitBodyManager.asi).",
-               [] { return util::fmt("%06X", getHookVersion()); });
+               [] { const uint32_t v = getHookVersion(); return util::fmt("%u.%u.%u", (v >> 16) & 255, (v >> 8) & 255, v & 255); });  // 1.3.4: was hex (001C01)
         m.info("Discord", "Shared outfits, body types and creations: discord.gg/kd5SGZCt8M");
         m.info("Credits", "Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT License). "
                "Body Shape, Face Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. Snow on the Ground "

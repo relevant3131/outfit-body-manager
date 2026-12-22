@@ -21,6 +21,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - Jason's and Lucia's Body Part Sizes are kept through loads, restores, respawns and restarts (Ednight: sizes reset).
 - After a save with a look on, when the game made its own outfit while the save was written, the look is built again once
   with everything kept (at most 3 times in 10 minutes) and the log checks that the head and body are really on.
+- Settings > About shows ViceHook's version as 0.28.1 (it showed 001C01), and Posing names the ViceHook it needs (0.20.0
+  or newer) and yours, as Body Part Sizes does (0.28.1).
 - Body types and outfit + body sets keep Body Part Sizes, and their share codes carry them. Old files and codes, which have
   none, leave the sizes you have as they are.
 
