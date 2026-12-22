@@ -79,6 +79,26 @@ $cfg = try { Text "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Js
 Check "app config points at the picked folder" ($cfg.game_folder -eq $mods)
 Check "a first install isn't told about the bug" ((-not (Test-Path "$state\install_fixed.txt")) -and ($out -notmatch "That was a bug"))
 
+# 3b. 1.3.3: the ViceHook a package carries (its vicehook folder), put in with no download, over an old one, and over
+#     one the running game holds (moved aside). A Windows DLL with a version stands in for the new ViceHook.
+$sysDll = Join-Path $env:WINDIR "System32\version.dll"
+$vhB = Join-Path $root "vh-bundle"
+New-Item -ItemType Directory -Force -Path "$tool\vicehook", $vhB | Out-Null
+Copy-Item -LiteralPath $sysDll -Destination "$tool\vicehook\ViceHook.dll"
+[IO.File]::WriteAllText("$vhB\ViceHook.dll", "vicehook")
+$vhOut = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool "get_vicehook.ps1") -ModsFolder $vhB 2>&1 | Out-String)
+Check "the carried ViceHook replaced the old one" ((Get-Item "$vhB\ViceHook.dll").Length -eq (Get-Item $sysDll).Length)
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool "get_vicehook.ps1") -ModsFolder $vhB -CheckOnly -Need 0.28.1 | Out-Null
+Check "the carried ViceHook then counts as new enough" ($LASTEXITCODE -eq 0)
+[IO.File]::WriteAllText("$vhB\ViceHook.dll", "vicehook")
+$lock = [IO.File]::Open("$vhB\ViceHook.dll", [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::Read -bor [IO.FileShare]::Delete))
+$vhOut = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool "get_vicehook.ps1") -ModsFolder $vhB 2>&1 | Out-String)
+$lock.Close()
+Check "a ViceHook the game holds is moved aside and replaced" (((Get-Item "$vhB\ViceHook.dll").Length -eq (Get-Item $sysDll).Length) -and (Test-Path "$vhB\ViceHook-old-*.bak"))
+Remove-Item -LiteralPath "$tool\vicehook" -Recurse -Force
+# From here the mods folder's ViceHook is new enough (a Windows DLL with a version), so no ViceHook question comes up.
+Copy-Item -LiteralPath $sysDll -Destination "$mods\ViceHook.dll" -Force
+
 # 4. The runner's own folder picked: its mods folder is used.
 $out = Run "install.bat /fromsetup /nopause /mods `"$runner`"" ""
 Check "the runner's folder means its mods folder" ($out -match ("Your mods folder: " + [regex]::Escape($mods)))
@@ -141,6 +161,7 @@ Check "uninstall removed OutfitBodyManager.asi" (-not (Test-Path "$mods\OutfitBo
 Check "uninstall left ViceHook and the other mods" ((Test-Path "$mods\ViceHook.dll") -and (Test-Path "$mods\OtherMenu.asi"))
 
 # 9b. 1.3.3: -CheckOnly on a ViceHook.dll with no version (too old to have one): older
+[IO.File]::WriteAllText("$mods\ViceHook.dll", "vicehook")
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool "get_vicehook.ps1") -ModsFolder $mods -CheckOnly -Need 0.28.1 | Out-Null
 Check "a ViceHook with no version counts as older than 0.28.1" ($LASTEXITCODE -eq 2)
 
