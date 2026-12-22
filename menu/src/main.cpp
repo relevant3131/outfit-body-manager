@@ -232,6 +232,8 @@ void buildMenus() {
                "Face, hair and clothes stay.")
             .val([] { const std::string v = faces::bodySummary(); return v.empty() ? std::string("Your own") : v; });
         // 1.3.2 (Jamie Cross: body hair in body customization; Nate: it was "just chillin at the bottom" of Body Shape)
+        m.link("Hairstyle From Someone", faces::hairStylePeoplePage(), "Anyone's hairstyle and its colour on you: pick a person. "
+               "Every hairstyle the game's people wear, not only the Wardrobe's. Undo takes it off again.").markNew("1.3.3");
         m.link("Body Hair From Someone", faces::bodyHairPeoplePage(), "Anyone's body hair on you (Kenton, Nate Bozer, Vinny "
                "Capsik...): pick a person. Undo takes it off again.").markNew("1.3.2");
         faces::cloneRow(m);

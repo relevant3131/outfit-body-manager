@@ -2,7 +2,15 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.3 - unreleased
+## 1.3.3 - 2026-12-22
+- **Hanna's list**: folders for saved outfits, bodies and outfit + body looks (Right on one > Move to Folder; kept as
+  "folder" in the file, so older versions and the app still list them all); pieces the game had no version of for the
+  body marked **Not for This Body** in the Wardrobe lists; **Hairstyle From Someone** on Face & Body (anyone's hairstyle
+  and its colour). Not in this release: the headband missing from Straight Lob & Wide Headband, and torsos not showing
+  in some sweaters (both need a log of it happening).
+- **Snow at Your Feet (Test)**, off by default: from the next start, the game's snow buffers are made a second time,
+  the game's own way, with the fade starting at your feet (a hook on 0x5782540, the bytes there checked first); Fill In
+  uses them. The bare circle around you is otherwise still there.
 - **Share codes pasted in Discord** (Nate's BOTH1 code wouldn't import): Discord turns _text_ before a '-' into
   italics, and copying it back loses both underscores. The app now puts them back (checked by the code's own CRC, so
   a wrong guess is never taken), and codes made from now on never have that pattern, so Discord can't break them.

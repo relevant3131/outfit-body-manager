@@ -3,6 +3,26 @@ your runner loads mods from: everything goes in there. If you don't have [ViceHo
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.3.3:
+
+- **Director, more of it**: **Pose** any of 21 body parts on anyone, live with the stick (the part moves the way you
+  push it), poses that stay while you move people, **Bring to My Spot**, and scenes and poses shared as codes.
+- **Weather** on Home: every weather type, plus **snow**. Snow falls and settles on the ground, roofs and cars
+  (Weather > Snow Settings: build up gradually or at once, Even or Thick Far Away). Honest note: the game leaves a bare
+  circle of ground around you (about 130 to 210 m across). **Snow at Your Feet (Test)** tries to fill it; it's off by
+  default, works from the next game start, and hasn't been tried in game yet.
+- **Menu themes**: ready-made looks or your own, made in the app with a live preview, shared as THEME1- codes.
+- **Face sliders**: nose, lips and brows shapes. **Hairstyle From Someone**: anyone's hairstyle in the game on you.
+- **Folders** for saved outfits and bodies (Right on one > Move to Folder). Pieces the game has no version of for your
+  body are marked **Not for This Body**.
+- **Wardrobe Slots**: see the game's saved-outfit slots and give back ones its wardrobe can't show.
+- **Fixes**: a crash when changing your nose after posing; share codes that Discord's formatting broke import again
+  (and new codes can't be broken that way); your swap or look comes back after you die; Restore Character asks before
+  it resets you; unwanted piercings and jewellery on a saved outfit + body; hair colour on saved looks; Clone and Body
+  Swap a little closer to the real person. Missing pants and body edits not saving on some saved looks are best-guess
+  fixes, not yet confirmed.
+- **ViceHook** comes with the installer and update.bat.
+
 New in 1.3.2:
 
 - **Director** (Home > Director): add anyone in the game to a scene, move and turn them, play any of the game's animations

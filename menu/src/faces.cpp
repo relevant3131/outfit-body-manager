@@ -2252,7 +2252,8 @@ bool rmFits(uint64_t key, int sex) { return g_rmEveryone || sexOf(key) == sex; }
 // (Nate's log: "the game wouldn't add 80s Pop Shimmer to Lucia's wardrobe", and it has no piece of its own to put on).
 bool g_rmMakeup = false;
 bool g_rmBodyHair = false;  // 1.3.2: the People list picks whose body hair goes on you (with g_rmMakeup: a person, not outfits)
-int g_mkPick = -1, g_bhPick = -1;
+int g_mkPick = -1, g_bhPick = -1, g_hsPick = -1;
+bool g_rmHairOnly = false;  // 1.3.3 (Hanna: "all hair styles in the games data base"): the People list picks whose hairstyle goes on you
 // 1.3.3 (Hanna: makeup "says they're not for the body selected for any npc not lucia"): the catalog's makeup is made for
 // Jason's and Lucia's faces. For someone in the Director's scene, Makeup From Someone puts another person's makeup on
 // them instead, made for their face by the game's key builder. game::exists(g_mkFor) is that person; else it's you.
@@ -2280,6 +2281,44 @@ bool bodyHairCat(uint32_t cat) {
            n.find("armhair") != std::string::npos || n.find("leghair") != std::string::npos;
 }
 void wearBodyHairOf(uint64_t model, const std::string& name);
+// 1.3.3: someone's hairstyle (and its colour) on you, as Ready-Made Outfits puts it on with Apply Hairstyle: any person in
+// the game, so every hairstyle the game's people wear, not only the Wardrobe's.
+void wearHairOf(uint64_t model, const std::string& name) {
+    if (leadNow() < 0) return;
+    g_working = true;
+    omui::working(util::fmt("Putting on %s's hairstyle", name.c_str()), "Your face, body and clothes stay");
+    if (!jobs::post("Putting on someone's hairstyle", [model, name] {
+            const int w = game::lead();
+            const Ped me = game::me();
+            std::vector<Worn> v, pieces;
+            if (w >= 0 && game::exists(me)) {
+                if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
+                for (const Worn& x : v)
+                    if (hairish(x.cat)) pieces.push_back(x);
+                if (v.empty()) util::notify("%s couldn't be read just now. Try again in a moment.", name.c_str());
+                else if (pieces.empty()) util::notify("%s has no hairstyle the game lists as hair. Try someone else.", name.c_str());
+                else {
+                    const int left = wardrobe::copyOnto(me, pieces, name);
+                    if (left < 0 || left >= int(pieces.size())) util::notify("%s's hairstyle didn't go on. Try someone else.", name.c_str());
+                    else {
+                        Lead& L = g_lead[w];
+                        std::vector<Worn> on;
+                        metaped::worn(me, &on, nullptr);
+                        learnHair(L, on);
+                        L.hairWant = hairOf(L, on);
+                        L.hairUntil = util::now() + 20.0;
+                        L.hairFixes = 0;
+                        util::toast("You have %s's hairstyle. Undo takes it off again.", name.c_str());
+                    }
+                    util::log("hairstyle: %s's (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), left);
+                }
+            }
+            omui::working("");
+            g_working = false;
+            ui::refresh();
+        }))
+        g_working = false, omui::working("");
+}
 bool makeupCat(uint32_t cat) {
     const std::string n = util::lower(metaped::name(cat));
     return n.rfind("makeup", 0) == 0 || n.find("blush") != std::string::npos || n.find("lipstick") != std::string::npos ||
@@ -2455,7 +2494,7 @@ void readyPick(ui::Menu& m) {
         auto rank = [](const std::string& n) { return n == "Story Characters" ? 0 : n == "Celebrities & Cameos" ? 1 : n == "Story Missions" ? 2 : 3; };
         return rank(a) != rank(b) ? rank(a) < rank(b) : a < b;
     });
-    for (const std::string& c : cats) m.link(c, g_rmList, "Everyone in this group, with their outfits.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = false, g_rmBodyHair = false; });
+    for (const std::string& c : cats) m.link(c, g_rmList, "Everyone in this group, with their outfits.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = false, g_rmBodyHair = false, g_rmHairOnly = false; });
 }
 void makeupPick(ui::Menu& m) {
     m.title = "Makeup From Someone";
@@ -2466,12 +2505,12 @@ void makeupPick(ui::Menu& m) {
         ui::textInput("Search people:", g_rmSearch, [](const std::string& s) {
             g_rmSearch = util::trim(s);
             g_rmCat.clear();
-            g_rmMakeup = true, g_rmBodyHair = false;
+            g_rmMakeup = true, g_rmBodyHair = false, g_rmHairOnly = false;
             if (!g_rmSearch.empty()) ui::push(g_rmList);
         });
     });
     for (const std::string& c : categories(sex))
-        m.link(c, g_rmList, "Everyone in this group. Select one: their makeup goes on you.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = true, g_rmBodyHair = false; });
+        m.link(c, g_rmList, "Everyone in this group. Select one: their makeup goes on you.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = true, g_rmBodyHair = false, g_rmHairOnly = false; });
 }
 void bodyHairPick(ui::Menu& m) {
     m.title = "Body Hair From Someone";
@@ -2481,12 +2520,28 @@ void bodyHairPick(ui::Menu& m) {
         ui::textInput("Search people:", g_rmSearch, [](const std::string& s) {
             g_rmSearch = util::trim(s);
             g_rmCat.clear();
-            g_rmMakeup = g_rmBodyHair = true;
+            g_rmMakeup = g_rmBodyHair = true, g_rmHairOnly = false;
             if (!g_rmSearch.empty()) ui::push(g_rmList);
         });
     });
     for (const std::string& c : categories(sex))
-        m.link(c, g_rmList, "Everyone in this group. Select one: their body hair goes on you.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = g_rmBodyHair = true; });
+        m.link(c, g_rmList, "Everyone in this group. Select one: their body hair goes on you.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = g_rmBodyHair = true, g_rmHairOnly = false; });
+}
+void hairStylePick(ui::Menu& m) {
+    m.title = "Hairstyle From Someone";
+    const int sex = sexOfLead(game::lead());
+    if (sex < 0) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
+    m.action("Search by Name...", "Type part of a name: Valentina, Mandy, bartender...", [] {
+        ui::textInput("Search people:", g_rmSearch, [](const std::string& s) {
+            g_rmSearch = util::trim(s);
+            g_rmCat.clear();
+            g_rmMakeup = true, g_rmBodyHair = false, g_rmHairOnly = true;
+            if (!g_rmSearch.empty()) ui::push(g_rmList);
+        });
+    });
+    for (const std::string& c : categories(sex))
+        m.link(c, g_rmList, "Everyone in this group. Select one: their hairstyle goes on you.",
+               [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = true, g_rmBodyHair = false, g_rmHairOnly = true; });
 }
 void readyCount(uint64_t model) {
     if (g_rmCount.count(model)) return;
@@ -2522,6 +2577,10 @@ void readyList(ui::Menu& m) {
     for (const auto& r : rows) {
         const uint64_t key = r.second;
         const std::string name = r.first;
+        if (g_rmMakeup && g_rmHairOnly) {
+            m.action(name, "Select: their hairstyle goes on you. Your face, body and clothes stay.", [key, name] { wearHairOf(key, name); });
+            continue;
+        }
         if (g_rmMakeup && g_rmBodyHair) {
             m.action(name, "Select: their body hair goes on you. Your face, hair and clothes stay.", [key, name] { wearBodyHairOf(key, name); });
             continue;
@@ -2663,6 +2722,13 @@ int anatomyOn(const Ped& p, const std::string& who, std::string* why) {
     const int failed = wearBatch(p, pieces);
     util::log("anatomy: %s: %zu layers tried, %d didn't go on", who.c_str(), pieces.size(), failed);
     return int(pieces.size()) - failed;
+}
+int hairStylePeoplePage() {
+    if (g_hsPick < 0) {
+        g_hsPick = ui::create("Hairstyle From Someone", "makeup_people");
+        ui::get(g_hsPick).rebuild = [](ui::Menu& m) { hairStylePick(m); };
+    }
+    return g_hsPick;
 }
 int bodyHairPeoplePage() {
     readyPage();

@@ -75,6 +75,42 @@
       The app tells you when there's an update and installs it in one click.
     </td>
   </tr>
+  <tr>
+    <td>
+      <h3>Director</h3>
+      Add anyone in the game to a scene, dress them, place them, play animations and set the weather, then share the
+      whole scene as a code.
+    </td>
+    <td width="56%"><img src="media/promo/7-director.png" alt="Director: people in a scene"></td>
+  </tr>
+  <tr>
+    <td width="56%"><img src="media/promo/8-pose.png" alt="Pose Live: bending a forearm with the stick"></td>
+    <td>
+      <h3>Pose anyone</h3>
+      Bend any of 21 body parts on top of what they're doing: the part moves the way you push the stick.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <h3>Every detail</h3>
+      Body sliders, body part sizes, nose, lips and brows, clothes fit and bounce.
+    </td>
+    <td width="56%"><img src="media/promo/9-every-detail.png" alt="Body Shape and Face Shape sliders"></td>
+  </tr>
+  <tr>
+    <td width="56%"><img src="media/promo/10-hair-makeup.png" alt="Hair colour and makeup"></td>
+    <td>
+      <h3>Hair and makeup</h3>
+      Any hair colour, anyone's hairstyle, makeup or body hair from someone else.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <h3>Your own menu look</h3>
+      Ready-made themes, or make your own in the app and share it as a <code>THEME1-</code> code.
+    </td>
+    <td width="56%"><img src="media/promo/11-themes.png" alt="Menu themes"></td>
+  </tr>
 </table>
 
 <p align="center"><sub>The menu and app are shown over drawn artwork.</sub></p>

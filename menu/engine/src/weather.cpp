@@ -1527,7 +1527,7 @@ void addItems(int menu) {
                   "Gradually: the snow settles on the ground, roofs and cars over about a minute. Instantly: it's all there at once.",
                   [] { groundUpdate(); })
             .list("Snow Around You", &g_snowNear, nearWays,
-                  "Fill In: snow right up to your feet. The Game's Way leaves a clear circle around you, as the game draws it.",
+                  "Fill In: with Snow at Your Feet (Test) on, snow right up to you. The Game's Way: the game's own, with a bare circle around you.",
                   [] { if (g_cover.on) coverKeep(true, util::now()); })
             .list("Snow Cover", &g_coverLook, coverLooks,
                   "Even: the game's own thin cover. Thick Far Away: its winter cover, thicker in the distance.", [] { if (g_cover.on) coverKeep(true, util::now()); })
