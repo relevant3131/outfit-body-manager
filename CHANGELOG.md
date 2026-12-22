@@ -7,8 +7,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - Body Swap with the person near you puts on just their body again, by its pieces, as in 1.3.1. Since 1.3.2 it put on their
   whole look, which brought their face along and read up to 12 of their looks first (slow). Asgar06's report.
 - Face Swap, Clone Someone Near You and Face Shape are marked TESTING in the menu: still being tested, not promised to work.
-- A body type, or a whole look, put on during a mission is built again as a whole with your clothes, so no part of the body
-  stays hidden where the look's own clothes were (Ednight: a shirt with no torso or arms under it).
+- A body type, or a whole look, put on during a mission is built again as a whole with your clothes (Ednight: a shirt with
+  no torso or arms under it). The log shows that "Boa" went on Jason in a mission with his shorts and shirt refused and no
+  rebuild; that the body stayed hidden where the look's own clothes were is our reading of it, not yet seen in game.
 - Undo or Restore for the lead you play no longer switches off the other lead's Wear Their Look.
 - A save held during a mission says it waits for the mission to end, not for "a head and body again".
 - Any Hair Colour draws the new colour right away (it only showed after Take Off Everything). Hanna's report.
@@ -18,7 +19,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - Building a character again as a whole (after an outfit + body, a hair colour, a look swap) puts back the pieces the build
   dropped, tattoos and makeup among them (Ednight: tattoos gone after an outfit + body).
 - Jason's and Lucia's Body Part Sizes are kept through loads, restores, respawns and restarts (Ednight: sizes reset).
-- After a save with a look on, the log says whether the head and body are really on, not just "ok".
+- After a save with a look on, when the game made its own outfit while the save was written, the look is built again once
+  with everything kept (at most 3 times in 10 minutes) and the log checks that the head and body are really on.
+- Body types and outfit + body sets keep Body Part Sizes, and their share codes carry them. Old files and codes, which have
+  none, leave the sizes you have as they are.
 
 ## 1.3.3 - 2026-12-22
 - **Hanna's list**: folders for saved outfits, bodies and outfit + body looks (Right on one > Move to Folder; kept as

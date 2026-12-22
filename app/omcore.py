@@ -1023,6 +1023,10 @@ if __name__ == "__main__":
                          shape={"who": "lucia", "body": {"hip_width": -40, "chest_fat": 5}, "size": 105, "face": {},
                                 "fit": {}, "bounce": {"breast": 0}, "stand": True}))
         assert lib.add(Item(kind=BODIES, name="athletic", shape={})).name == "athletic (2)"  # names are unique, any case
+        # 1.3.4: Body Part Sizes in a body type travel in its code, and a code without them still imports
+        sz = "SKEL_L_Thigh:1.100,1.200;SKEL_R_Thigh:1.100,1.200"
+        withSizes = Item(kind=BODIES, name="Tall", who="lucia", shape={**b.shape, "sizes": sz})
+        assert decode(encode(withSizes)).shape.get("sizes") == sz and "sizes" not in decode(encode(b)).shape
         # an outfit and a body together: who is required, both parts kept, its own folder
         bo = lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit=o.outfit, shape=b.shape))
         assert (Path(tmp) / "library" / "both" / "beach-look.json").is_file() and lib.items(BOTH)[0].shape["size"] == 105.0

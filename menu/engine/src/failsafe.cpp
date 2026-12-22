@@ -664,6 +664,22 @@ void saveGuardTick(double now) {
                 const int h = health(me, i);
                 util::log("failsafe: %s's look written again as the outfit the game holds: %s; head and body %s", whoName(i), kept ? "ok" : kw.c_str(),
                           h == 1 ? "on" : h == 0 ? "MISSING (Repair Automatically sees to it)" : "not read");
+                // 1.3.4 (Nate: make a missing torso "harder to happen"): the game made its own outfit for them while the save
+                // was written; the look is built again as a whole once, everything kept, so nothing the clothes hide stays
+                // hidden. At most 3 times in 10 minutes (a save that comes every minute doesn't rebuild them every minute).
+                static double s_from = -1e9;
+                static int s_count = 0;
+                if (now - s_from > 600.0) s_from = now, s_count = 0;
+                if (++s_count <= 3) {
+                    const int lead = i;
+                    jobs::post("Checking your character after the save", [lead] {
+                        const Ped p = game::me();
+                        if (game::lead() != lead || !game::exists(p)) return;
+                        const int back = wardrobe::rebuildKeeping(p, "after the save");
+                        util::log("failsafe: after the save: %s built again (%d pieces put back); head and body %s", whoName(lead), back,
+                                  health(p, lead) == 1 ? "on" : "MISSING (Repair Automatically sees to it)");
+                    });
+                } else util::log("failsafe: after the save: %s not built again (3 times in 10 minutes already)", whoName(i));
             }
             g_heldWas[i] = 0;
         }

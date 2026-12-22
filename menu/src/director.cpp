@@ -920,6 +920,25 @@ void leadSizesKeep(const Ped& p) {
     ini.set(leadSizeKey(w), sizesText(g_leadSize[w]));
     ini.saveSoon(iniPath(), "; Outfit & Body Manager: the Director's Pose Live and Move Live speeds, and Jason's and Lucia's Body Part Sizes");
 }
+std::string leadSizesTextNow() {
+    const int w = game::lead();
+    if (w != 0 && w != 1) return "";
+    const Ped me = game::me();
+    const auto it = g_size.find(pk(me));
+    if (it != g_size.end()) return sizesText(it->second);
+    leadSizesRead();
+    return sizesText(g_leadSize[w]);
+}
+void putLeadSizesNow(const std::string& text) {
+    const int w = game::lead();
+    const Ped me = game::me();
+    if ((w != 0 && w != 1) || !game::exists(me)) return;
+    g_size[pk(me)] = sizesOf(text);  // the same adult limits as the rows
+    const int refused = xfSet() ? applySizes(me) : -1;
+    leadSizesKeep(me);
+    util::log("director: sizes: a body type's Body Part Sizes on %s (%zu bones%s)", w ? "Jason" : "Lucia", g_size[pk(me)].size(),
+              refused < 0 ? ", ViceHook too old to show them" : "");
+}
 void leadSizesTick(double now) {
     static double next = 0;
     static std::pair<uint64_t, uint64_t> last{0, 0};
@@ -1469,6 +1488,8 @@ int page() {
 int sizesPage() { return page(), g_sizeMenu; }
 int weatherPage() { return page(), g_weatherMenu; }
 void pickMe() { g_sel = 0, loadSize(); }
+std::string leadSizesText() { return leadSizesTextNow(); }
+void putLeadSizes(const std::string& text) { putLeadSizesNow(text); }
 
 void shutdown() {
     // the scene's people are the game's mission entities: they're left to the game (it clears them when you leave)

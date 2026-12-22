@@ -11,6 +11,7 @@
 // What is worn and the body shape are read and put on by the engine (wardrobe::serviceCurrent / serviceWear,
 // bodyshape::serviceGet / serviceSet) in engine/.
 #include "obm_engine.h"
+#include "director.h"
 #include "faces.h"
 #include "library.h"
 #include "omui.h"
@@ -224,6 +225,9 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         return false;
     }
     faces::toShape(&shape);  // 1.1.0: the face and body you swapped are part of the body
+    // 1.3.4 (Ednight: "the body sizes resets too"): Body Part Sizes are part of the body type (older versions and the app
+    // pass the key on as it is; a body type without it leaves the sizes you have)
+    if (const std::string sz = director::leadSizesText(); !sz.empty()) shape.set("sizes", json::Value::string(sz));
     if (k == BODIES) {
         *who = shape.s("who");
         *data = json::write(shape, false);
@@ -303,6 +307,7 @@ void putOn(int k, const Entry& e) {
     if (k == BODIES) {
         if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);  // 1.1.0: and the face, body, hair and make-up it was saved with
+        if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
         shapeAgain();
         return util::toast("Body type \"%s\" applied", e.name.c_str());
     }
@@ -330,6 +335,7 @@ void putOn(int k, const Entry& e) {
     if (k == BOTH) {  // the body first (and its face and body swap), then the clothes over it
         if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);
+        if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
     }
     if (over && faces::wearOutfitOver(list, e.name, k == BOTH)) {
         if (k == BOTH) shapeAgain();
