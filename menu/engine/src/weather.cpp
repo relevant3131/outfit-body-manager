@@ -503,6 +503,16 @@ void coverRecheck(uint64_t obj) {
 // and off put them back. Every place found is logged, so the next log says whether the circle follows them.
 struct FadeHit { uint64_t at; float orig[2]; };
 FadeHit g_fadeHits[24];
+// 1.3.3 snow tests (Nate on 4884865: "still a giant circle around me that moves with me"; the items' fades, 180-210 m,
+// changed in memory and nothing changed on screen, so the draw doesn't read them there). Test 1: the fades in the draw's
+// own buffers (fade-sized numbers made a thousand times smaller). Test 2: the per-frame block's position (the circle's
+// middle?) held far away. Each one, on or off, is logged with what it changed.
+uint64_t g_cbArea[8] = {};
+int g_cbCount = 0;
+struct CbHit { uint64_t at; float was; };
+std::vector<CbHit> g_cbHits;
+bool g_test1 = false, g_test2 = false;
+bool g_test1On = false;
 int g_fadeCount = 0;
 uint64_t g_fadeObj = 0;
 bool g_fadeOn = false;
@@ -522,8 +532,10 @@ void fadeAdd(uint64_t at, const float* v) {
     ++g_fadeCount;
 }
 
+void snowTest1(bool on);
 void fadeProbe(uint64_t obj) {
     g_fadeCount = 0;
+    g_cbCount = 0;
     g_fadeOn = false;
     g_fadeObj = obj;
     uint64_t items = 0;
@@ -548,6 +560,22 @@ void fadeProbe(uint64_t obj) {
         util::log("weather: snow on the ground: buffer %d at %llX: %llX %llX %llX %llX %llX %llX %llX %llX", b, (unsigned long long)buf,
                   (unsigned long long)q[0], (unsigned long long)q[1], (unsigned long long)q[2], (unsigned long long)q[3],
                   (unsigned long long)q[4], (unsigned long long)q[5], (unsigned long long)q[6], (unsigned long long)q[7]);
+        // 1.3.3 test: what the draw's buffer holds (fields 3 and 4 look like its data: a copy in memory and maybe the
+        // GPU's own, written straight from here), logged as numbers, and kept for Snow Test 1
+        for (int f = 3; f <= 4; ++f) {
+            float v[32];
+            const uint64_t at = q[f];
+            if (at < 0x10000 || at > 0x7FFFFFFFFFFFull || !readMem(at, v, sizeof v)) {
+                util::log("weather: snow test: buffer %d field %d (%llX) can't be read", b, f, (unsigned long long)at);
+                continue;
+            }
+            std::string line;
+            for (float x : v) line += util::fmt(" %g", double(x));
+            util::log("weather: snow test: buffer %d field %d at %llX%s:%s", b, f, (unsigned long long)at, memWritable(at) ? "" : " (read-only)", line.c_str());
+            bool have = false;
+            for (int k = 0; k < g_cbCount; ++k) have = have || g_cbArea[k] == at;
+            if (!have && g_cbCount < 8) g_cbArea[g_cbCount++] = at;
+        }
         uint64_t look[17] = {buf};
         for (int k = 0; k < 16; ++k) look[k + 1] = q[k];
         for (uint64_t at : look) {
@@ -562,6 +590,8 @@ void fadeProbe(uint64_t obj) {
         }
     }
     util::log("weather: snow on the ground: fades found: %d in the items, %d in the draw's buffers", inItems, g_fadeCount - inItems);
+    if (g_test1On) { g_cbHits.clear(); g_test1On = false; }  // a new renderer: Snow Test 1 again on its buffers
+    if (g_test1) snowTest1(true);
     for (int i = inItems; i < g_fadeCount; ++i)
         util::log("weather: snow on the ground: fade in a buffer at %llX: %.1f-%.1f", (unsigned long long)g_fadeHits[i].at,
                   g_fadeHits[i].orig[0], g_fadeHits[i].orig[1]);
@@ -580,6 +610,39 @@ void fadeSet(uint64_t obj, bool on) {
     }
     g_fadeOn = on;
     util::log("weather: snow on the ground: fades %s (%d of %d places)", on ? "from your feet (Fill In)" : "the game's own back", done, g_fadeCount);
+}
+
+void snowTest1(bool on) {
+    if (on == g_test1On) return;
+    if (!on) {
+        int back = 0;
+        for (const CbHit& h : g_cbHits)
+            if (memWritable(h.at)) memcpy(reinterpret_cast<void*>(h.at), &h.was, 4), ++back;
+        util::log("weather: snow test 1 off: %d numbers put back", back);
+        g_cbHits.clear();
+        g_test1On = false;
+        return;
+    }
+    g_cbHits.clear();
+    for (int k = 0; k < g_cbCount; ++k) {
+        float v[32];
+        if (!readMem(g_cbArea[k], v, sizeof v)) continue;
+        for (int i = 0; i < 32; ++i) {
+            const float x = v[i];
+            float to = x;
+            if (x >= 100.f && x <= 260.f) to = x / 1000.f;              // a distance in metres: 180 -> 0.18
+            else if (x >= 1.0e4f && x <= 7.0e4f) to = x / 1.0e6f;       // a distance squared
+            if (to == x) continue;
+            const uint64_t at = g_cbArea[k] + 4 * i;
+            if (!memWritable(at)) continue;
+            g_cbHits.push_back({at, x});
+            memcpy(reinterpret_cast<void*>(at), &to, 4);
+            util::log("weather: snow test 1: %llX (area %d, number %d): %g -> %g", (unsigned long long)at, k, i, double(x), double(to));
+        }
+    }
+    util::log("weather: snow test 1 on: %zu numbers changed in %d areas", g_cbHits.size(), g_cbCount);
+    if (g_cbHits.empty()) util::notify("Snow Test 1 found nothing to change (it's in the log)");
+    g_test1On = true;
 }
 
 // On (want) or off, kept every half second by tick: a load or a new renderer is followed.
@@ -601,6 +664,8 @@ void coverKeep(bool want, double now) {
             memcpy(reinterpret_cast<void*>(obj + 0x808), &g_cover.layer, 1);
             memcpy(reinterpret_cast<void*>(obj + 0x3EC), &g_cover.nearR, 4);
             fadeSet(obj, false);
+            snowTest1(false);
+            g_test1 = g_test2 = false;
             coverRecheck(obj);
         }
         g_cover.lookNow = -1;
@@ -1163,7 +1228,12 @@ void addItems(int menu) {
                   "Even: the game's own thin cover. Thick Far Away: its winter cover, thicker in the distance.", [] { if (g_cover.on) coverKeep(true, util::now()); })
             .list("Falling Snow", &g_fallNative, fallWays,
                   "White Flakes: the hail effect, white day and night. The Game's Snowfall: its own snow particles (they can look "
-                  "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); });
+                  "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); })
+            .toggle("Snow Test 1", &g_test1, "A test for the clear circle around you: makes the distances in the snow's own "
+                    "drawing settings tiny. If snow reaches your feet with it on, this is the fix.", [] { snowTest1(g_test1); })
+            .toggle("Snow Test 2", &g_test2, "A test for the clear circle around you: moves the point the circle is drawn "
+                    "around far away. If the circle moves, flickers or goes, this is where it comes from.", [] {
+                        util::log("weather: snow test 2 %s", g_test2 ? "on" : "off"); });
         ui::Menu& m2 = ui::get(menu);
         m2.link("Snow Settings", snowSet, "How the snow builds up, whether it reaches your feet, and how thick it looks.")
             .markNew("1.3.3")
@@ -1215,6 +1285,15 @@ void addItems(int menu) {
 // World tick, every frame. Twice a second while Keep This Weather is on (two native reads), and every 2 s while a
 // Rain or Snow module is ours (one read): each puts back what the game or a script took away.
 void tick(double now) {
+    if (g_test2 && g_cover.on && !g_testImage) {  // Snow Test 2: the per-frame block's position held far away, every frame
+        static int said = 0;
+        float far[2] = {100000.f, 100000.f}, was[2] = {};
+        const uint64_t at = reinterpret_cast<uint64_t>(getGameBase()) + 0x091651B8;
+        if (readMem(at, was, 8) && memWritable(at)) {
+            memcpy(reinterpret_cast<void*>(at), far, 8);
+            if (said < 3) ++said, util::log("weather: snow test 2: per-frame position %.1f %.1f -> far away", double(was[0]), double(was[1]));
+        }
+    }
     // Snow on the Ground: the search's result, the snow level eased to its target (it builds up), the look kept.
     static double s_last = now;
     const double dt = std::min(0.25, std::max(0.0, now - s_last));
