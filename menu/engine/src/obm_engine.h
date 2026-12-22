@@ -1039,6 +1039,7 @@ std::string goldenWhen(int w);            // 1.2.0: lead w's first good point, a
 // KLVS and Z-ROX; the body controls' names from SixNG by holdmysocks. Build 1.0.2.1 only, every call guarded.
 namespace bodyshape {
 int buildMenu();                       // the Body Shape page (linked from the Wardrobe)
+int faceMenu();                        // 1.3.3: its Face Shape page (-1 before buildMenu)
 bool supported(std::string* why = nullptr);
 void tick(double now);                 // UI fiber, every frame: holds what is set (nothing when nothing is)
 void off();                            // Unload the engine: the character's own body back, settings saved

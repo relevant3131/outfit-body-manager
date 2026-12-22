@@ -1980,6 +1980,7 @@ void facePage(ui::Menu& m, int sect) {
 }
 }  // namespace
 
+int faceMenu() { return g_faceMenu; }
 int buildMenu() {
     load();
     const int firstPage = ui::menuCount();  // every page made here keeps its values in bodyshape.ini, not Remember Options

@@ -407,8 +407,9 @@ int main() {
     key(VK_RETURN);
     frames(2);
     CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1 && rowOf("Body Hair From Someone") == 2 && rowOf("Clone Someone Near You") == 3 &&
-              rowOf("Body Shape") == 4 && rowOf("Makeup") == 5 && rowOf("Undo Last Change") == 6 && rowOf("Reset to My Own") == 7,
-          "Face & Body: Face Swap, Body Swap, Body Hair, Clone Someone Near You, Body Shape, Makeup, Undo Last Change, Reset");
+              rowOf("Body Shape") == 4 && rowOf("Face Shape") == 5 && rowOf("Makeup") == 6 && rowOf("Undo Last Change") == 7 &&
+              rowOf("Reset to My Own") == 8,
+          "Face & Body: Face Swap, Body Swap, Body Hair, Clone Someone Near You, Body Shape, Face Shape, Makeup, Undo Last Change, Reset");
     capture("4c-face-body");
     goTo("Makeup");  // 1.3.0
     key(VK_RETURN);

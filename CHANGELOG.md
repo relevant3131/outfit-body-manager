@@ -10,6 +10,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   (M). **Move Live** walks them into place the same way (and up onto a stool), **Bring to My Spot** puts them exactly
   where you stand, Copy This Pose to Everyone, and a row per part for exact numbers. Uses ViceHook's bone turning
   (a ViceHook that has it).
+- **Face & Body > Face Shape**: the face sliders (head, jaw and chin, cheeks, eyes with iris and pupil, ears, neck)
+  were three pages down in Body Shape; now they have their own row on Face & Body. Saved in My Body Types and codes.
 
 ## 1.3.2 - 2026-12-22
 - **Face Swap and Clone with a person in the street** (HannahMalviaFX): their face was put on Lucia's head by key and

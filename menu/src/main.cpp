@@ -219,6 +219,10 @@ void buildMenus() {
             m.link("Body Shape", shapeM, "Every slider: fat and muscle per body part, chest, hips, size, face shape, clothes fit and "
                    "bounce. Save it in My Body Types.")
                 .exp();
+        // 1.3.3 (NYZADAYZ: face sliders like an RPG creator; the sliders were three pages down in Body Shape)
+        if (bodyshape::faceMenu() >= 0)
+            m.link("Face Shape", bodyshape::faceMenu(), "Sliders for the head, jaw and chin, cheeks, eyes (size, spacing, height, depth, "
+                   "iris, pupil), ears and neck. Saved in My Body Types and codes.").markNew("1.3.3");
         m.link("Makeup", wardrobe::makeupPage(), "Makeup From Someone, then brows, facial hair and their colours.");
         faces::undoRow(m);
         faces::resetRow(m);
