@@ -108,15 +108,54 @@ void removeAll() {
     g_sel = 0;
     ui::refresh();
 }
+// A man's or a woman's body (by the model's body), for the animations made for one only. 'm' / 'f', 0 not known.
+char sexOf(const Ped& p) {
+    const char b = wearlook::bodyOf(game::modelOf(p));
+    return b == 'm' || b == 'M' || b == 'b' ? 'm' : b == 'f' || b == 'F' ? 'f' : 0;
+}
+void startOn(const Ped& p, uint32_t hash, bool atPosition, bool enter) {
+    TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
+    if (atPosition)
+        TASK::TASK_START_SCENARIO_AT_POSITION(p, hash, game::coords(p), game::heading(p), -1, FALSE, TRUE, 0, -1.0f, FALSE);
+    else
+        TASK::TASK_START_SCENARIO_IN_PLACE_HASH(p, hash, -1, enter ? TRUE : FALSE, 0, -1.0f, FALSE);
+}
+bool playing(const Ped& p, uint32_t hash) {
+    return PED::IS_PED_USING_SCENARIO_HASH(p, hash) || TASK::IS_PED_ACTIVE_IN_SCENARIO(p, FALSE) || PED::IS_PED_USING_ANY_SCENARIO(p, FALSE);
+}
+// 1.3.2 (Nate: "some animations dont work"): each animation is checked a moment after it starts; one that didn't start is
+// tried the other way (where they stand / in place, then with no walk-in), and when nothing works you're told why it
+// likely didn't (made for the other body, or it needs a seat, a wall or a prop where they stand), and the log says so.
 void play(uint32_t hash, const std::string& name) {
     const Ped p = selected();
     if (!game::exists(p)) return;
-    TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
-    if (g_atPosition)
-        TASK::TASK_START_SCENARIO_AT_POSITION(p, hash, game::coords(p), game::heading(p), -1, FALSE, TRUE, 0, -1.0f, FALSE);
-    else
-        TASK::TASK_START_SCENARIO_IN_PLACE_HASH(p, hash, -1, TRUE, 0, -1.0f, FALSE);
-    util::toast("%s: %s", selectedName().c_str(), name.c_str());
+    const char sex = sexOf(p);
+    const bool onlyF = name.find("(Female)") != std::string::npos, onlyM = name.find("(Male)") != std::string::npos;
+    if ((onlyF && sex == 'm') || (onlyM && sex == 'f')) {
+        util::log("director: %s (%08X) is made for a %s's body; %s has a %s's", name.c_str(), hash, onlyF ? "woman" : "man",
+                  selectedName().c_str(), sex == 'm' ? "man" : "woman");
+        return util::notify("%s is only made for a %s. Pick one marked %s.", name.c_str(), onlyF ? "woman" : "man", sex == 'm' ? "(Male)" : "(Female)");
+    }
+    const std::string who = selectedName();
+    jobs::post("Starting an animation", [p, hash, name, who] {
+        const bool tries[3][2] = {{g_atPosition, true}, {!g_atPosition, true}, {false, false}};  // {at position, walk in}
+        for (int t = 0; t < 3; ++t) {
+            if (!game::exists(p)) return;
+            startOn(p, hash, tries[t][0], tries[t][1]);
+            for (int i = 0; i < 30 && !playing(p, hash); ++i) WAIT(50);
+            if (playing(p, hash)) {
+                util::log("director: %s plays %s (%08X), try %d (%s%s)", who.c_str(), name.c_str(), hash, t + 1,
+                          tries[t][0] ? "where they stand" : "in place", tries[t][1] ? "" : ", no walk-in");
+                return util::toast("%s: %s", who.c_str(), name.c_str());
+            }
+        }
+        const bool loaded = STREAMING::_HAS_SCENARIO_TYPE_LOADED(hash, FALSE) != FALSE;
+        util::log("director: %s didn't start on %s (%08X) after 3 tries; its files %s", name.c_str(), who.c_str(), hash,
+                  loaded ? "are loaded (it most likely needs a seat, a wall, a counter or a prop right where they are)" : "aren't loaded");
+        util::notify("%s didn't start on %s. It most likely needs something where they stand (a seat, a wall, a bar or a prop): "
+                     "move them next to one and try again.", name.c_str(), who.c_str());
+        if (p != game::me()) TASK::TASK_STAND_STILL(p, -1);
+    });
 }
 void stopAnim() {
     const Ped p = selected();

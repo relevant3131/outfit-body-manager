@@ -48,7 +48,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   front of you, dresses them in any of your saved outfits or their own next look, moves them a step at a time (forward,
   back, left, right, up, down), turns them, brings them in front of you, turns them to face you or the way you face,
   freezes them in place, and plays any of the game's animation sets on them or on you (sit, lean, drink, smoke, dance,
-  work, phone...).
+  work, phone...). An animation that doesn't start is tried two other ways, and if it still won't, you're told why it
+  likely didn't (one made for the other body, or one that needs a seat, a wall, a bar or a prop where they stand), and
+  the log says so. The Director has its own icon (a clapperboard).
 - **Body Hair From Someone** (Jamie Cross: Kenton's, Naked John's, Nate Bozer's, Vinny Capsik's body hair): Body Shape >
   Body Hair From Someone puts anyone's body hair on you. Undo takes it off.
 - **Clothes made for other bodies go on** (Nanex: the Audacity outfit left him in only its gloves, mask and helmet): the
