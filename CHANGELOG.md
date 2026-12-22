@@ -59,12 +59,15 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   Wardrobe's pieces on the one person picked (Nate: one at a time, not everyone).
 - **Body Hair From Someone** (Jamie Cross: Kenton's, Naked John's, Nate Bozer's, Vinny Capsik's body hair): Body Shape >
   Body Hair From Someone puts anyone's body hair on you. Undo takes it off. Up to six of a person's looks are read for it
-  (Nate: it said nobody had body hair; only their first look was read).
+  (Nate: it said nobody had body hair; only their first look was read). Body hair has places of its own besides chest
+  hair, body hair and leg hair with their colours (found from Nate's log of Nate Bozer's and Moses Watkins' pieces), and
+  those are read now too.
 - **Beards and makeup that had "no such piece for this body"** (Nate as Jason: every beard): a wardrobe piece is a kit,
   and a beard's kit is the beard and its stubble parts, pieces with other names than the catalog's (the Modmee Character
   Editor's research, which also credits KLVS and Z-ROX). The kit is now expanded the game's own way, in a scratch outfit
-  nobody wears, and its parts go on one by one. **Remove My Makeup** on Face & Body > Makeup takes every makeup piece
-  off (Nate). Any Facial Hair & Brow Colour now also colours eyebrows and chest hair (their places were missing).
+  nobody wears, and its parts go on one by one. **Remove My Makeup** on Face & Body > Makeup takes off the Wardrobe's
+  makeup pieces (Nate). It leaves a story character's own lip and eye colour alone: on Jason it took one off that was
+  part of his face, and the failsafe had to rebuild him (Nate's log). Any Facial Hair & Brow Colour now also colours eyebrows and chest hair (their places were missing).
 - **Clothes made for other bodies stay allowed**: a piece let on once is checked again every time, because the game
   refills its list of allowed pieces from the played body.
 - **Saved outfits the game keeps for special uses are left alone for Jason too**: only the everyday outfit (9D26590D,

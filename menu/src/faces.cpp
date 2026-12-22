@@ -2178,9 +2178,21 @@ bool g_rmBodyHair = false;  // 1.3.2: the People list picks whose body hair goes
 int g_mkPick = -1, g_bhPick = -1;
 // 1.3.2 (Jamie Cross: "body hair from Kenton, Naked John, Nate Bozer, Vinny Capsik ... and keep it"): a person's body hair
 // is the piece in the Chest Hair place (0x775184B7, the place Jason's own chest hair B2024167 fills).
+// 1.3.2 (Nate's log: body hair found on nobody but Naked John; the places other men's pieces fill): body hair has
+// categories of its own besides chest hair, found by hashing names against those places: bodyhair (A228CC57, on Nate
+// Bozer, Moses Watkins and Mx Organizer), leghair (904BB7CE) and their colours (1A6F9D53, 926F8865); each with its alt and
+// proxy copies. The engine's category names don't list them, so they're matched by hash here.
 bool bodyHairCat(uint32_t cat) {
+    static const uint32_t kHairOfBody[] = {
+        0x775184B7u, 0x49EE9212u, 0xFB4967A8u,  // chesthair (alt, proxy)
+        0xA228CC57u, 0x2B3F474Eu, 0x487DDE35u,  // bodyhair
+        0x1A6F9D53u, 0xE0CEB27Cu, 0xD766E162u,  // bodyhaircolor
+        0x904BB7CEu, 0x85960AFBu, 0xB3228FA4u,  // leghair
+        0x926F8865u, 0x6465BA80u, 0xD91CEEDFu,  // leghaircolor
+    };
+    if (std::find(std::begin(kHairOfBody), std::end(kHairOfBody), cat) != std::end(kHairOfBody)) return true;
     const std::string n = util::lower(metaped::name(cat));
-    return cat == 0x775184B7u || n.find("chesthair") != std::string::npos || n.find("bodyhair") != std::string::npos ||
+    return n.find("chesthair") != std::string::npos || n.find("bodyhair") != std::string::npos ||
            n.find("armhair") != std::string::npos || n.find("leghair") != std::string::npos;
 }
 void wearBodyHairOf(uint64_t model, const std::string& name);

@@ -1798,13 +1798,15 @@ int makeupPageOf() {
                     metaped::worn(p, &on, nullptr);
                     int n = 0;
                     for (const metaped::Worn& x : on) {
+                        // Only the Wardrobe's own makeup pieces (Nate's log: on Jason, a piece found by its category's
+                        // name came off and 18 s later the failsafe found him with no head: a story model's own lip and
+                        // eye colour are part of their face, as metaped.cpp's table says).
                         const CatItem* c = catalog(x.item);
-                        const std::string cn = c ? kCats[c->cat].name : "";
-                        const std::string mn = util::lower(metaped::name(x.cat));
-                        const bool makeup = cn == "Makeup" || mn.rfind("makeup", 0) == 0 || mn.find("blush") != std::string::npos ||
-                                            mn.find("lipstick") != std::string::npos || mn.find("eyeshadow") != std::string::npos ||
-                                            mn.find("eyeliner") != std::string::npos;
-                        if (makeup && metaped::removeItem(p, x.item, nullptr)) ++n;
+                        const bool makeup = c && std::string(kCats[c->cat].name) == "Makeup";
+                        if (makeup && metaped::removeItem(p, x.item, nullptr)) {
+                            ++n;
+                            util::log("wardrobe: Remove My Makeup: %s (%08X) off", itemName(x.item).c_str(), x.item);
+                        }
                     }
                     util::log("wardrobe: Remove My Makeup: %d pieces off", n);
                     if (n) util::toast("Makeup off (%d pieces)", n);
