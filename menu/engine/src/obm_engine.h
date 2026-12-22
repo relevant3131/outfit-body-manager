@@ -547,7 +547,7 @@ namespace weather   { void addItems(int menu); void apply(int i); bool applyName
                       void fallenLab(); void fallenSetLab(const std::string& which, const std::string& field, float v);
                       void groundLab(int g); void shutdown();
                       void testFallen(void* items); void testSnowImage(void* image); int testGroundState(); float testSnowLevelNow();
-                      void testCover(bool want, double now); }
+                      void testCover(bool want, double now); void bootWatch(); }
 // Fix Game Weather (weatherfix.cpp, 0.13.0, EXP): the game's own weather on 1.0.2.1, unstuck (season from the story,
 // weather left behind let go, timed weather ending properly). World > Time & Weather > Fix Game Weather.
 namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();

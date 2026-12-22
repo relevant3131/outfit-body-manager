@@ -404,6 +404,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     case DLL_PROCESS_ATTACH:
         g_module = module;
         DisableThreadLibraryCalls(module);
+        weather::bootWatch();  // 1.3.3: the snow's distances set before the game makes its buffers
         scriptRegister(module, uiMain);
         scriptRegister(module, jobs::workerMain);
         keyboardHandlerRegister(ui::onKeyboard);

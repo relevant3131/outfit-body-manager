@@ -756,6 +756,125 @@ void snowTest1(bool on) {  // Test A (and B's first half)
 }
 
 // The two rows: A alone, or B (A and the copies, once the search is done).
+// ---- 1.3.3: the snow's distances set before the game makes its buffers (Nate on 403480b: Tests A and B changed the
+// buffers' data and nothing showed, so the draw reads a copy on the card made once, when the buffers are made at boot,
+// 0x5782540, from the renderer's items). A thread from the plugin's load watches for the renderer (image+0x92E32C8) and
+// sets its items' fades to start at your feet (0 to 0.5 m) the moment it's there, before the buffers are made, if it gets
+// there first. Snow on the ground only draws with our type 2 (the game's types 0 and 1 need a fade past 512 m), so with
+// snow off nothing changes. What it found is logged once the game runs: when the renderer showed up, whether the buffers
+// were already made, and the fades the buffers were made with. And the game code around it is logged as bytes, so a
+// next build can do it exactly.
+struct BootWatch {
+    std::atomic<int> state{0};  // 0 watching, 1 renderer found, 2 done, -1 gave up
+    double foundAfter = 0, buffersAfter = 0;
+    uint64_t obj = 0;
+    bool buffersFirst = false;  // the buffers were there when the renderer showed up (too late)
+    int itemsSet = 0;
+    float before[8][2] = {}, after[3][4] = {};
+    int polls = 0;
+} g_boot;
+
+#if defined(_WIN32) && defined(_MSC_VER)
+DWORD WINAPI bootWatchMain(LPVOID) {
+    const uint64_t base = uint64_t(GetModuleHandleW(nullptr));
+    const ULONGLONG t0 = GetTickCount64();
+    uint64_t obj = 0;
+    // the renderer: looked at as often as the system lets this thread run, for up to 5 minutes
+    while (GetTickCount64() - t0 < 300000) {
+        ++g_boot.polls;
+        if (rpm(base + kSnowObjRva, &obj, 8) && obj) break;
+        obj = 0;
+        if ((g_boot.polls & 0xFFF) == 0) Sleep(1); else SwitchToThread();
+    }
+    if (!obj) { g_boot.state = -1; return 0; }
+    g_boot.obj = obj;
+    g_boot.foundAfter = double(GetTickCount64() - t0) / 1000.0;
+    uint64_t bufs[3] = {};
+    rpm(obj + kBufOff, bufs, sizeof bufs);
+    g_boot.buffersFirst = bufs[0] || bufs[1] || bufs[2];
+    // the items, once there (they may come a moment after the renderer)
+    for (int tries = 0; tries < 200000; ++tries) {
+        uint64_t items = 0;
+        uint16_t count = 0;
+        FallenItem it[8];
+        if (rpm(obj + kItemsOff, &items, 8) && items && rpm(obj + kCountOff, &count, 2) && count == 8 && rpm(items, it, sizeof it) &&
+            fallenShape(it)) {
+            for (int i = 0; i < 8; ++i) {
+                g_boot.before[i][0] = it[i].fadeStart, g_boot.before[i][1] = it[i].fadeEnd;
+                if (it[i].fadeEnd > 1000.f) continue;  // a set that never snows (spring's) stays as it is
+                const float feet[2] = {0.01f, 0.5f};
+                if (wpm(items + i * sizeof(FallenItem) + offsetof(FallenItem, fadeStart), feet, 8)) ++g_boot.itemsSet;
+            }
+            break;
+        }
+        uint64_t b0 = 0;
+        if (rpm(obj + kBufOff, &b0, 8) && b0) { g_boot.buffersFirst = true; break; }
+        SwitchToThread();
+    }
+    g_boot.state = 1;
+    // the buffers, once made: the fades they were made with (scale, bias of terrain and props)
+    while (GetTickCount64() - t0 < 300000) {
+        if (rpm(obj + kBufOff, bufs, sizeof bufs) && bufs[0] && bufs[2]) break;
+        Sleep(5);
+    }
+    g_boot.buffersAfter = double(GetTickCount64() - t0) / 1000.0;
+    for (int b = 0; b < 3; ++b) {
+        uint64_t data = 0;
+        float v[16] = {};
+        if (bufs[b] && rpm(bufs[b] + 0x18, &data, 8) && data && rpm(data, v, sizeof v))
+            g_boot.after[b][0] = v[1], g_boot.after[b][1] = v[2], g_boot.after[b][2] = v[14], g_boot.after[b][3] = v[15];
+    }
+    g_boot.state = 2;
+    return 0;
+}
+#endif
+
+void bootWatchStart() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (HANDLE h = CreateThread(nullptr, 0, bootWatchMain, nullptr, 0, nullptr)) {
+        SetThreadPriority(h, THREAD_PRIORITY_HIGHEST);
+        CloseHandle(h);
+    }
+#endif
+}
+
+// Once the game runs: what the watch found, and the game code around the buffers' making, for the log.
+void bootReport() {
+    static bool said = false, codeSaid = false;
+    if (!said && (g_boot.state == 2 || g_boot.state == -1)) {
+        said = true;
+        if (g_boot.state < 0) {
+            util::log("weather: snow at boot: the renderer never showed up in 5 minutes");
+        } else {
+            util::log("weather: snow at boot: renderer %llX found %.3f s after the plugin loaded (%d looks); buffers %s; items set to start "
+                      "at your feet: %d; buffers made by %.3f s", (unsigned long long)g_boot.obj, g_boot.foundAfter, g_boot.polls,
+                      g_boot.buffersFirst ? "ALREADY MADE (too late)" : "not made yet", g_boot.itemsSet, g_boot.buffersAfter);
+            for (int i = 0; i < 8; ++i)
+                util::log("weather: snow at boot: item %d's fade was %.1f-%.1f", i, double(g_boot.before[i][0]), double(g_boot.before[i][1]));
+            for (int b = 0; b < 3; ++b)
+                util::log("weather: snow at boot: buffer %d made with terrain scale %g bias %g, props scale %g bias %g%s", b,
+                          double(g_boot.after[b][0]), double(g_boot.after[b][1]), double(g_boot.after[b][2]), double(g_boot.after[b][3]),
+                          g_boot.after[b][1] == 0.f && g_boot.after[b][0] > 1.f ? " (from your feet: the edit came first)" : "");
+        }
+    }
+    if (!codeSaid && snowOk()) {
+        codeSaid = true;
+        const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
+        const struct { uint32_t rva, n; const char* what; } spots[] = {
+            {0x05778780, 0x60, "the renderer's making"}, {0x05780C90, 0x300, "the renderer's set-up"},
+            {0x05782540, 0x500, "the buffers' making"}, {0x03A07860, 0x380, "the draw"}};
+        for (const auto& sp : spots) {
+            for (uint32_t off = 0; off < sp.n; off += 64) {
+                uint8_t b[64];
+                if (!rpm(base + sp.rva + off, b, 64)) break;
+                std::string hex;
+                for (uint8_t x : b) hex += util::fmt("%02X", x);
+                util::log("weather: code %s %X+%03X %s", sp.what, sp.rva, off, hex.c_str());
+            }
+        }
+    }
+}
+
 void snowTests() {
     if (g_test2 && g_scanState == 0 && g_cbPtr[0]) {
         g_scanState = 1;
@@ -1263,6 +1382,7 @@ void testFallen(void* obj) {
 void testSnowImage(void* image) { g_testImage = static_cast<uint8_t*>(image); g_coverSet = false; }
 int testGroundState() { return g_fallenState; }
 void testCover(bool want, double now) { coverKeep(want, now); }
+void bootWatch() { bootWatchStart(); }
 float testSnowLevelNow() { return g_levelNow; }
 
 // DllMain detach: the game's own fallen snow look and snow level back (memory only, no natives).
@@ -1350,13 +1470,7 @@ void addItems(int menu) {
                   "Even: the game's own thin cover. Thick Far Away: its winter cover, thicker in the distance.", [] { if (g_cover.on) coverKeep(true, util::now()); })
             .list("Falling Snow", &g_fallNative, fallWays,
                   "White Flakes: the hail effect, white day and night. The Game's Snowfall: its own snow particles (they can look "
-                  "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); })
-            .toggle("Snow Test A", &g_test1, "A test for the clear circle around you: sets the snow to start at your feet in "
-                    "the game's own snow settings. If snow reaches your feet, this is the fix.", [] {
-                        util::log("weather: snow test A %s", g_test1 ? "on" : "off"); snowTests(); })
-            .toggle("Snow Test B", &g_test2, "Test A, and also in every copy of those settings the graphics card reads "
-                    "(the search takes up to a minute). When it says it's on, switch Snow Cover once and back.", [] {
-                        util::log("weather: snow test B %s", g_test2 ? "on" : "off"); snowTests(); });
+                  "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); });
         ui::Menu& m2 = ui::get(menu);
         m2.link("Snow Settings", snowSet, "How the snow builds up, whether it reaches your feet, and how thick it looks.")
             .markNew("1.3.3")
@@ -1408,6 +1522,7 @@ void addItems(int menu) {
 // World tick, every frame. Twice a second while Keep This Weather is on (two native reads), and every 2 s while a
 // Rain or Snow module is ours (one read): each puts back what the game or a script took away.
 void tick(double now) {
+    bootReport();
     if (g_scanState == 2 && g_test2 && !g_scanSaid.empty()) {  // Test B's search is done: the copies changed too
         std::string said;
         { std::lock_guard<std::mutex> lk(g_scanMx); said.swap(g_scanSaid); }
