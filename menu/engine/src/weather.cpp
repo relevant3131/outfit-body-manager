@@ -458,7 +458,7 @@ int g_groundMode = 0;         // the Snow on the Ground row: 0 with the snow, 1 
 // 1.3.3: how the cover looks. 0 Light: the xmas coverage's own thin look (as Dynamic Weather & Seasons sets it);
 // 1 Full: the winter cover's buffer in the xmas slot (the draw binds +0x2B0 for the xmas types: winter's is at +0x2A0);
 // 2 Deep: that, and the built-up layer drawn too (+0x808). Each is logged with the renderer's state, to see which shows.
-int g_coverLook = 1;
+int g_coverLook = 0;  // 1.3.3: Light first (Nate on Full: "its just a giant circle around me")
 // 1.3.3 (Nate: "make it an option if the players want to wait ... if they want it instant thats fine aswell"): 0 the snow
 // builds up over about a minute (the snow level eased up, a notice says so), 1 it's there at once
 int g_snowBuild = 0;
@@ -496,6 +496,92 @@ void coverRecheck(uint64_t obj) {
     }
 }
 
+// 1.3.3 (Nate's screenshot from the air: snow everywhere but a sharp-edged bare circle about 200 m around the camera,
+// roofs and trees in it bare too): the cover's own distances. Each of the renderer's eight items has a fade (start,
+// end); the draw's constant buffers (+0x2A0..+0x2B0) are made from them at boot. Fill In looks for those fades in the
+// items and in the memory the three buffers point at, and sets them to start at your feet (0 to 1 m); the Game's Way
+// and off put them back. Every place found is logged, so the next log says whether the circle follows them.
+struct FadeHit { uint64_t at; float orig[2]; };
+FadeHit g_fadeHits[24];
+int g_fadeCount = 0;
+uint64_t g_fadeObj = 0;
+bool g_fadeOn = false;
+
+bool memWritable(uint64_t p) {
+    MEMORY_BASIC_INFORMATION mi;
+    return VirtualQuery(reinterpret_cast<void*>(p), &mi, sizeof mi) && mi.State == MEM_COMMIT &&
+           !(mi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) && (mi.Protect & 0xCC);
+}
+
+void fadeAdd(uint64_t at, const float* v) {
+    for (int i = 0; i < g_fadeCount; ++i) if (g_fadeHits[i].at == at) return;
+    if (g_fadeCount >= 24 || !memWritable(at)) return;
+    g_fadeHits[g_fadeCount].at = at;
+    g_fadeHits[g_fadeCount].orig[0] = v[0];
+    g_fadeHits[g_fadeCount].orig[1] = v[1];
+    ++g_fadeCount;
+}
+
+void fadeProbe(uint64_t obj) {
+    g_fadeCount = 0;
+    g_fadeOn = false;
+    g_fadeObj = obj;
+    uint64_t items = 0;
+    uint16_t count = 0;
+    FallenItem it[8];
+    if (!readMem(obj + kItemsOff, &items, 8) || !readMem(obj + kCountOff, &count, 2) || count != 8 || !readMem(items, it, sizeof it))
+        return util::log("weather: snow on the ground: fades: the items can't be read (%u at %llX)", unsigned(count), (unsigned long long)items);
+    float pairs[8][2];
+    int np = 0;
+    for (int i = 0; i < 8; ++i) {
+        util::log("weather: snow on the ground: item %d (season %d, %s): fade %.1f-%.1f, intensity %.2f, threshold %.2f, wrap %.2f", i,
+                  it[i].season, it[i].channel ? "props" : "terrain", it[i].fadeStart, it[i].fadeEnd, it[i].intensity, it[i].threshold, it[i].wrap);
+        if (it[i].fadeStart > 0.5f && it[i].fadeEnd >= it[i].fadeStart && it[i].fadeEnd < 1e5f) {
+            pairs[np][0] = it[i].fadeStart; pairs[np][1] = it[i].fadeEnd; ++np;
+            fadeAdd(items + i * sizeof(FallenItem) + offsetof(FallenItem, fadeStart), &it[i].fadeStart);
+        }
+    }
+    const int inItems = g_fadeCount;
+    for (int b = 0; b < 3; ++b) {
+        uint64_t buf = 0, q[16] = {};
+        if (!readMem(obj + kBufOff + 8 * b, &buf, 8) || !buf || !readMem(buf, q, sizeof q)) continue;
+        util::log("weather: snow on the ground: buffer %d at %llX: %llX %llX %llX %llX %llX %llX %llX %llX", b, (unsigned long long)buf,
+                  (unsigned long long)q[0], (unsigned long long)q[1], (unsigned long long)q[2], (unsigned long long)q[3],
+                  (unsigned long long)q[4], (unsigned long long)q[5], (unsigned long long)q[6], (unsigned long long)q[7]);
+        uint64_t look[17] = {buf};
+        for (int k = 0; k < 16; ++k) look[k + 1] = q[k];
+        for (uint64_t at : look) {
+            if (at < 0x10000 || at > 0x7FFFFFFFFFFFull || (at & 3)) continue;
+            for (uint64_t chunk = at; chunk < at + 0x1000; chunk += 0x100) {
+                float f[64];
+                if (!readMem(chunk, f, sizeof f)) break;
+                for (int j = 0; j + 1 < 64; ++j)
+                    for (int k = 0; k < np; ++k)
+                        if (f[j] == pairs[k][0] && f[j + 1] == pairs[k][1]) fadeAdd(chunk + 4 * j, &f[j]);
+            }
+        }
+    }
+    util::log("weather: snow on the ground: fades found: %d in the items, %d in the draw's buffers", inItems, g_fadeCount - inItems);
+    for (int i = inItems; i < g_fadeCount; ++i)
+        util::log("weather: snow on the ground: fade in a buffer at %llX: %.1f-%.1f", (unsigned long long)g_fadeHits[i].at,
+                  g_fadeHits[i].orig[0], g_fadeHits[i].orig[1]);
+}
+
+// Fill In: the fades from your feet (on), or the game's back (off), where the renderer is still the one probed.
+void fadeSet(uint64_t obj, bool on) {
+    if (obj != g_fadeObj || on == g_fadeOn) return;
+    const float near[2] = {0.f, 1.f};
+    int done = 0;
+    for (int i = 0; i < g_fadeCount; ++i) {
+        float cur[2];
+        if (!readMem(g_fadeHits[i].at, cur, 8) || !memWritable(g_fadeHits[i].at)) continue;
+        memcpy(reinterpret_cast<void*>(g_fadeHits[i].at), on ? near : g_fadeHits[i].orig, 8);
+        ++done;
+    }
+    g_fadeOn = on;
+    util::log("weather: snow on the ground: fades %s (%d of %d places)", on ? "from your feet (Fill In)" : "the game's own back", done, g_fadeCount);
+}
+
 // On (want) or off, kept every half second by tick: a load or a new renderer is followed.
 void coverKeep(bool want, double now) {
     if (!want && !g_cover.on) return;
@@ -514,6 +600,7 @@ void coverKeep(bool want, double now) {
             if (g_cover.buf2) memcpy(reinterpret_cast<void*>(obj + 0x2B0), &g_cover.buf2, 8);
             memcpy(reinterpret_cast<void*>(obj + 0x808), &g_cover.layer, 1);
             memcpy(reinterpret_cast<void*>(obj + 0x3EC), &g_cover.nearR, 4);
+            fadeSet(obj, false);
             coverRecheck(obj);
         }
         g_cover.lookNow = -1;
@@ -538,6 +625,7 @@ void coverKeep(bool want, double now) {
         readMem(slot, &g_cover.tex, 8);
         if (g_cover.tex == white) g_cover.tex = 0;
         g_cover.obj = obj;
+        fadeProbe(obj);
         g_cover.built = false;
         g_cover.rechecks = 0;
         g_cover.nextRecheck = 0;
@@ -567,16 +655,17 @@ void coverKeep(bool want, double now) {
             memcpy(reinterpret_cast<void*>(obj + 0x3EC), &nearWant, 4);
             util::log("weather: snow on the ground: near distance %.1f -> %.1f (%s)", nearHave, nearWant, g_snowNear == 0 ? "Fill In" : "the Game's Way");
         }
-        const uint8_t layer = g_coverLook >= 2 ? 1 : g_cover.layer;
+        const uint8_t layer = g_cover.layer;  // 1.3.3: Deep (the built-up layer) took out: Nate, "deep doesnt work"
         if (probe[0x808] != layer) memcpy(reinterpret_cast<void*>(obj + 0x808), &layer, 1);
         if (g_cover.lookNow != g_coverLook) {
             if (g_cover.on) coverRecheck(obj);
             util::log("weather: snow on the ground: look %s (buffer %llX in the xmas slot, the game's %llX, winter's %llX; built-up layer %u)",
-                      g_coverLook == 0 ? "Light" : g_coverLook == 1 ? "Full" : "Deep", (unsigned long long)want2,
+                      g_coverLook == 0 ? "Light" : "Full", (unsigned long long)want2,
                       (unsigned long long)g_cover.buf2, (unsigned long long)winter, unsigned(layer));
             g_cover.lookNow = g_coverLook;
         }
     }
+    fadeSet(obj, g_snowNear == 0);
     g_cover.on = true;
     if (first) coverRecheck(obj);
     if (now >= g_cover.nextLog && g_cover.logs < 12) {  // what the renderer does with it (Nate's first try: nothing showed)
@@ -613,6 +702,40 @@ void coverKeep(bool want, double now) {
 bool coverWanted() {
     if (kGroundBuiltIn) return false;  // lab builds have the 0.13.0 rows
     return g_groundMode == 1 || (g_groundMode == 0 && g_snow > 0);
+}
+
+// ---- 1.3.3: the game's own snowfall (the snow fraction of the weather's precipitation and the lit draw pass of the
+// weather particles; facts from Dynamic Weather & Seasons, our own code) ----
+constexpr uint32_t kPrecipRva = 0x09E6FFD0, kDrawPassRva = 0x09E6FEC1;
+int g_fallNative = 0;           // the Falling Snow row: 0 white flakes (the hail module), 1 the game's snowfall
+struct Fall { bool on = false; float frac = -1.f; uint8_t pass = 0; } g_fall;
+void snowfallKeep(double, bool changed) {
+    const bool want = !kGroundBuiltIn && g_fallNative == 1 && g_snow > 0 && snowOk();
+    uint8_t* base = coverBase();
+    if (!base || (!want && !g_fall.on)) return;
+    const uint64_t frac = reinterpret_cast<uint64_t>(base) + kPrecipRva + 8, pass = reinterpret_cast<uint64_t>(base) + kDrawPassRva;
+    float f = 0.f;
+    uint8_t p = 0;
+    if (!readMem(frac, &f, 4) || !readMem(pass, &p, 1)) return;
+    if (!want) {
+        memcpy(reinterpret_cast<void*>(frac), &g_fall.frac, 4);
+        memcpy(reinterpret_cast<void*>(pass), &g_fall.pass, 1);
+        g_fall.on = false;
+        util::log("weather: the game's snowfall off (its own values back)");
+        return;
+    }
+    if (!g_fall.on) {
+        g_fall.frac = f, g_fall.pass = p, g_fall.on = true;
+        util::log("weather: the game's snowfall on (snow fraction %.2f -> 1, draw pass %u -> 1)", f, unsigned(p));
+    }
+    const float one = 1.f;
+    const uint8_t lit = 1;
+    if (f != one) memcpy(reinterpret_cast<void*>(frac), &one, 4);
+    if (p != lit) memcpy(reinterpret_cast<void*>(pass), &lit, 1);
+    if (changed) {
+        // the hail module's flakes only with White Flakes
+        if (g_snow > 0) tcSet("w_mod_misc_hail", want ? 0.f : kSnowLevels[g_snow].hail);
+    }
 }
 
 std::string nameOf(uint32_t h) {
@@ -756,7 +879,7 @@ void snowOn(int level) {
     g_snow = g_snowSel = level;
     const int w = indexOf(s.weather);
     if (w >= 0 && g_cur != w) apply(w);
-    tcSet("w_mod_misc_hail", s.hail);
+    tcSet("w_mod_misc_hail", g_fallNative == 1 && !kGroundBuiltIn ? 0.f : s.hail);  // 1.3.3: no hail flakes with the game's snowfall
     groundUpdate();
     if (!snowOk()) util::log("weather: snow without the snow level (not 1.0.2.1)");
     if (s.wind >= 0.f) { g_wind = 5; MISC::SET_WIND_SPEED(s.wind); }
@@ -967,6 +1090,7 @@ void shutdown() {
     }
     g_fallenChanged = false;
     if (g_cover.on) coverKeep(false, 0);
+    if (g_fall.on) { const int was = g_fallNative; g_fallNative = 0; snowfallKeep(0, false); g_fallNative = was; }
     if (g_snowState > 0 && g_snowLevel && g_levelNow >= 0.f) *g_snowLevel = -0.01f;
 }
 
@@ -1026,7 +1150,8 @@ void addItems(int menu) {
             .markNew("1.3.3");
         static const std::vector<std::string> builds = {"Gradually", "Instantly"};
         static const std::vector<std::string> nearWays = {"Fill In", "Game's Way"};
-        static const std::vector<std::string> coverLooks = {"Light", "Full", "Deep"};
+        static const std::vector<std::string> coverLooks = {"Even", "Thick Far Away"};
+        static const std::vector<std::string> fallWays = {"White Flakes", "The Game's Snowfall"};
         ui::get(snowSet)
             .list("Snow Builds Up", &g_snowBuild, builds,
                   "Gradually: the snow settles on the ground, roofs and cars over about a minute. Instantly: it's all there at once.",
@@ -1035,8 +1160,10 @@ void addItems(int menu) {
                   "Fill In: snow right up to your feet. The Game's Way leaves a clear circle around you, as the game draws it.",
                   [] { if (g_cover.on) coverKeep(true, util::now()); })
             .list("Snow Cover", &g_coverLook, coverLooks,
-                  "How thick the snow on the ground looks: Light is the game's own thin cover, Full its winter cover, Deep "
-                  "adds the built-up layer.", [] { if (g_cover.on) coverKeep(true, util::now()); });
+                  "Even: the game's own thin cover. Thick Far Away: its winter cover, thicker in the distance.", [] { if (g_cover.on) coverKeep(true, util::now()); })
+            .list("Falling Snow", &g_fallNative, fallWays,
+                  "White Flakes: the hail effect, white day and night. The Game's Snowfall: its own snow particles (they can look "
+                  "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); });
         ui::Menu& m2 = ui::get(menu);
         m2.link("Snow Settings", snowSet, "How the snow builds up, whether it reaches your feet, and how thick it looks.")
             .markNew("1.3.3")
@@ -1102,6 +1229,10 @@ void tick(double now) {
     if (!kGroundBuiltIn && g_levelNow >= 0.f && g_levelNow < g_levelTarget && snowOk()) {  // 1.3.3: Gradually: about a minute
         g_levelNow = std::min(g_levelTarget, g_levelNow + float(dt) / 60.f);
         *g_snowLevel = g_levelNow;
+    }
+    if (!kGroundBuiltIn && (g_fall.on || (g_fallNative == 1 && g_snow > 0))) {  // 1.3.3: the game's snowfall, kept
+        static double s_fallNext = 0;
+        if (now >= s_fallNext) s_fallNext = now + 0.5, snowfallKeep(now, false);
     }
     if (!kGroundBuiltIn && (g_cover.on || coverWanted()) && now >= g_groundCheck) {  // 1.3.3: kept twice a second
         g_groundCheck = now + 0.5;

@@ -47,9 +47,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Snow on the Ground** (Nate: "i was expecting snow on the ground"): the game's own snow cover on the ground, roofs and
   cars, with the falling snow (With the Snow), on any weather (Always) or Never. **Snow Builds Up** (Nate: "make it an
   option"): Gradually (about a minute, with a notice) or Instantly. **Snow Around You**: Fill In (snow up to your
-  feet) or the Game's Way (a clear circle around you). **Snow Cover**: Light, Full or Deep. These three are on Weather >
-  Snow Settings. Going past Never or Off on the way to another pick no longer clears what settled. Facts from
+  feet: it also pulls the cover's fade distances in to you) or the Game's Way. **Snow Cover**: Even or Thick Far Away.
+  **Falling Snow**: White Flakes or the Game's Snowfall (its own particles). These are on Weather > Snow Settings. Going past Never or Off on the way to another pick no longer clears what settled. Facts from
   Dynamic Weather & Seasons by lagman-kgierek; our own code.
+- **Menu header**: the two blurry glow spots at its right are gone; a theme's header light is a faint even tint.
 - **Pose Live moves a part the way you push the stick** (Nate: "it was rotating in weird directions"): push right and the
   part goes right on screen, up and it goes up, the same for every part and both sides of the body; LB / RB twist it.
   The rows for one part (Bend, Twist, Tilt, Reset, Mirror) moved to Pose > Step by Step, so the Pose page is shorter.

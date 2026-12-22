@@ -1447,9 +1447,13 @@ void drawPanel(float alpha) {
         if (r > 0) band(x + r, y + 1, l.w - 2 * r, r);
         band(x + 1, y + 1 + r, l.w - 2, l.headH - 2 - r);
     }
+    // 1.3.3: the two soft glow blobs at the header's right are gone (they looked blurry in game); the theme's header
+    // light is a faint even tint toward the right instead, as the app's preview draws it
     if (g_headerStyle == 0 && g_glowK > 0.f) {
-        glow(x + l.w - 74 * s, y + 52 * s, 50 * s, accent2, alpha * g_glowK);
-        glow(x + l.w - 150 * s, y + 46 * s, 34 * s, accent, alpha * 0.8f * g_glowK);
+        const uint32_t a = uint32_t(0x16 * g_glowK), c0 = withAlpha(accent & 0xFFFFFF00u, alpha), c1 = withAlpha((accent & 0xFFFFFF00u) | a, alpha);
+        const float r = 18.f * s * g_round, mid = x + l.w * 0.72f;  // rises, then fades before the rounded corner
+        hgrad(x + l.w * 0.4f, y + 1, mid - (x + l.w * 0.4f), l.headH - 2, c0, c1, 16);
+        hgrad(mid, y + 1, (x + l.w - r) - mid, l.headH - 2, c1, c0, 16);
     }
     if (g_topLine) hgrad(x + 18 * s, y, l.w - 36 * s, 2.5f * s, withAlpha(accent, alpha), withAlpha(accent2, alpha), 24);
     // the logo: a rounded square in the accent's gradient with a hanger in it
