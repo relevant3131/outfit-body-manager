@@ -26,6 +26,9 @@
 #include "obm_engine.h"
 #include "version.h"
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 namespace weather {
 namespace {
@@ -503,16 +506,26 @@ void coverRecheck(uint64_t obj) {
 // and off put them back. Every place found is logged, so the next log says whether the circle follows them.
 struct FadeHit { uint64_t at; float orig[2]; };
 FadeHit g_fadeHits[24];
-// 1.3.3 snow tests (Nate on 4884865: "still a giant circle around me that moves with me"; the items' fades, 180-210 m,
-// changed in memory and nothing changed on screen, so the draw doesn't read them there). Test 1: the fades in the draw's
-// own buffers (fade-sized numbers made a thousand times smaller). Test 2: the per-frame block's position (the circle's
-// middle?) held far away. Each one, on or off, is logged with what it changed.
+// 1.3.3 snow tests (Nate on eca2e43: "switching between thick far away and even moves it closer and farther"). The
+// look switch swaps which buffer the draw binds, so the circle's size is in the buffers. Their data (field 3, 0x70 bytes:
+// terrain then props, 13 numbers each) holds each fade as a scale and a bias, 1/(end-start) and -start/(end-start):
+// winter's 0.0333 and -6 is 180-210 m, the third set's -4.3264 is 129.8-159.8 m (the items' own). Snow grows with the
+// distance: saturate(distance * scale + bias). Scale 0 and bias 1 is full snow from your feet.
+// Test A: that written in the buffers' data (it shows if the game sends it to the card when it draws).
+// Test B: that, and in every copy of the buffers' data found in the memory shared with the card (searched once, on a
+// thread). Both logged; off puts every number back.
 uint64_t g_cbArea[8] = {};
 int g_cbCount = 0;
 struct CbHit { uint64_t at; float was; };
 std::vector<CbHit> g_cbHits;
-bool g_test1 = false, g_test2 = false;
+bool g_test1 = false, g_test2 = false;  // Test A, Test B
 bool g_test1On = false;
+uint8_t g_cbData[3][0x70] = {};  // the three buffers' data as the game made it
+uint64_t g_cbObj[3] = {}, g_cbPtr[3] = {}, g_cbGpu[3] = {};
+std::mutex g_scanMx;
+std::vector<std::pair<uint64_t, int>> g_scanHits;  // where a copy is, and which buffer's
+std::atomic<int> g_scanState{0};                   // 0 not searched, 1 searching, 2 done
+std::string g_scanSaid;
 int g_fadeCount = 0;
 uint64_t g_fadeObj = 0;
 bool g_fadeOn = false;
@@ -533,6 +546,7 @@ void fadeAdd(uint64_t at, const float* v) {
 }
 
 void snowTest1(bool on);
+void snowTests();
 void fadeProbe(uint64_t obj) {
     g_fadeCount = 0;
     g_cbCount = 0;
@@ -557,6 +571,8 @@ void fadeProbe(uint64_t obj) {
     for (int b = 0; b < 3; ++b) {
         uint64_t buf = 0, q[16] = {};
         if (!readMem(obj + kBufOff + 8 * b, &buf, 8) || !buf || !readMem(buf, q, sizeof q)) continue;
+        g_cbObj[b] = buf, g_cbPtr[b] = q[3], g_cbGpu[b] = q[4];
+        if (!readMem(q[3], g_cbData[b], 0x70)) memset(g_cbData[b], 0, 0x70);
         util::log("weather: snow on the ground: buffer %d at %llX: %llX %llX %llX %llX %llX %llX %llX %llX", b, (unsigned long long)buf,
                   (unsigned long long)q[0], (unsigned long long)q[1], (unsigned long long)q[2], (unsigned long long)q[3],
                   (unsigned long long)q[4], (unsigned long long)q[5], (unsigned long long)q[6], (unsigned long long)q[7]);
@@ -590,8 +606,10 @@ void fadeProbe(uint64_t obj) {
         }
     }
     util::log("weather: snow on the ground: fades found: %d in the items, %d in the draw's buffers", inItems, g_fadeCount - inItems);
-    if (g_test1On) { g_cbHits.clear(); g_test1On = false; }  // a new renderer: Snow Test 1 again on its buffers
-    if (g_test1) snowTest1(true);
+    if (g_test1On) { g_cbHits.clear(); g_test1On = false; }  // a new renderer: the tests again on its buffers
+    { std::lock_guard<std::mutex> lk(g_scanMx); g_scanHits.clear(); }
+    if (g_scanState == 2) g_scanState = 0;
+    if (g_test1 || g_test2) snowTests();
     for (int i = inItems; i < g_fadeCount; ++i)
         util::log("weather: snow on the ground: fade in a buffer at %llX: %.1f-%.1f", (unsigned long long)g_fadeHits[i].at,
                   g_fadeHits[i].orig[0], g_fadeHits[i].orig[1]);
@@ -612,37 +630,141 @@ void fadeSet(uint64_t obj, bool on) {
     util::log("weather: snow on the ground: fades %s (%d of %d places)", on ? "from your feet (Fill In)" : "the game's own back", done, g_fadeCount);
 }
 
-void snowTest1(bool on) {
+#if defined(_WIN32) && defined(_MSC_VER)
+bool rpm(uint64_t at, void* out, size_t n) {
+    SIZE_T got = 0;
+    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(at), out, n, &got) && got == n;
+}
+bool wpm(uint64_t at, const void* v, size_t n) {
+    SIZE_T put = 0;
+    return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(at), v, n, &put) && put == n;
+}
+#else  // the simulator
+bool rpm(uint64_t at, void* out, size_t n) { return readMem(at, out, n); }
+bool wpm(uint64_t at, const void* v, size_t n) {
+    if (!memWritable(at)) return false;
+    memcpy(reinterpret_cast<void*>(at), v, n);
+    return true;
+}
+#endif
+
+// One copy of buffer b's data at `at`: its fades set to full snow from your feet (only real fades: a bias of -9999 is a
+// set that never snows, left as it is).
+void cbPatch(uint64_t at, int b) {
+    for (int item = 0; item < 2; ++item) {
+        const int k = item * 13 + 1;
+        float sb[2];
+        if (!rpm(at + 4 * k, sb, 8) || !(sb[1] > -1000.f) || sb[0] == 0.f) continue;
+        const float full[2] = {0.f, 1.f};
+        if (!wpm(at + 4 * k, full, 8)) continue;
+        g_cbHits.push_back({at + 4 * k, sb[0]});
+        g_cbHits.push_back({at + 4 * k + 4, sb[1]});
+        util::log("weather: snow test: buffer %d's %s fade at %llX: scale %g, bias %g -> 0, 1 (%.1f-%.1f m -> from your feet)", b,
+                  item ? "props" : "terrain", (unsigned long long)at, double(sb[0]), double(sb[1]), double(-sb[1] / sb[0]),
+                  double((1.f - sb[1]) / sb[0]));
+    }
+}
+
+// Test B's search: every copy of the three buffers' data in memory shared with the card (write-combined or mapped), and
+// near the buffers' own objects. On its own thread, reading with ReadProcessMemory (a region can go away meanwhile).
+void cbScan() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    uint8_t sig[3][0x70];
+    memcpy(sig, g_cbData, sizeof sig);
+    bool have[3] = {};
+    for (int b = 0; b < 3; ++b)
+        for (int i = 0; i < 0x70; ++i) have[b] = have[b] || sig[b][i];
+    std::vector<std::pair<uint64_t, int>> hits;
+    auto look = [&](uint64_t at, const uint8_t* bytes, size_t n) {
+        for (size_t i = 0; i + 0x70 <= n; i += 4)
+            for (int b = 0; b < 3; ++b)
+                if (have[b] && memcmp(bytes + i, sig[b], 0x70) == 0) {
+                    const uint64_t where = at + i;
+                    if (where != g_cbPtr[b] && hits.size() < 64) hits.push_back({where, b});
+                }
+    };
+    // near the objects: what their first 0x100 bytes point at, two steps out
+    std::vector<uint64_t> todo, seen;
+    for (int b = 0; b < 3; ++b) todo.push_back(g_cbObj[b]), todo.push_back(g_cbGpu[b]);
+    for (int depth = 0; depth < 2; ++depth) {
+        std::vector<uint64_t> next;
+        for (uint64_t p : todo) {
+            if (p < 0x10000 || p > 0x7FFFFFFFFFFFull || std::find(seen.begin(), seen.end(), p) != seen.end()) continue;
+            seen.push_back(p);
+            uint8_t buf[0x400];
+            if (!rpm(p, buf, sizeof buf)) continue;
+            look(p, buf, sizeof buf);
+            for (int k = 0; k < 32; ++k) next.push_back(reinterpret_cast<uint64_t*>(buf)[k]);
+        }
+        todo.swap(next);
+    }
+    const size_t nearHits = hits.size();
+    // memory shared with the card
+    uint64_t at = 0x10000, scanned = 0;
+    int regions = 0;
+    std::vector<uint8_t> chunk(1 << 20);
+    MEMORY_BASIC_INFORMATION mi;
+    while (at < 0x7FFFFFFF0000ull && scanned < (3ull << 30) && VirtualQuery(reinterpret_cast<void*>(at), &mi, sizeof mi)) {
+        const uint64_t base = uint64_t(mi.BaseAddress), size = mi.RegionSize;
+        const bool shared = mi.State == MEM_COMMIT && !(mi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
+                            ((mi.Protect & PAGE_WRITECOMBINE) || mi.Type == MEM_MAPPED) && (mi.Protect & 0xCC);
+        if (shared && size <= (512ull << 20)) {
+            ++regions;
+            for (uint64_t off = 0; off < size; off += chunk.size() - 0x70) {
+                const size_t n = size_t(std::min<uint64_t>(chunk.size(), size - off));
+                if (n < 0x70 || !rpm(base + off, chunk.data(), n)) break;
+                look(base + off, chunk.data(), n);
+                scanned += n;
+                if (off + n >= size) break;
+            }
+        }
+        at = base + size;
+    }
+    std::lock_guard<std::mutex> lk(g_scanMx);
+    g_scanHits = hits;
+    g_scanSaid = util::fmt("%zu near the buffers, %zu in %d shared regions (%.0f MB looked at)", nearHits, hits.size() - nearHits, regions,
+                           double(scanned) / 1048576.0);
+    g_scanState = 2;
+#else
+    std::lock_guard<std::mutex> lk(g_scanMx);
+    g_scanSaid = "not in the simulator";
+    g_scanState = 2;
+#endif
+}
+
+void snowTest1(bool on) {  // Test A (and B's first half)
     if (on == g_test1On) return;
     if (!on) {
         int back = 0;
-        for (const CbHit& h : g_cbHits)
-            if (memWritable(h.at)) memcpy(reinterpret_cast<void*>(h.at), &h.was, 4), ++back;
-        util::log("weather: snow test 1 off: %d numbers put back", back);
+        for (const CbHit& h : g_cbHits) back += wpm(h.at, &h.was, 4) ? 1 : 0;
+        util::log("weather: snow test off: %d numbers put back", back);
         g_cbHits.clear();
         g_test1On = false;
         return;
     }
     g_cbHits.clear();
-    for (int k = 0; k < g_cbCount; ++k) {
-        float v[32];
-        if (!readMem(g_cbArea[k], v, sizeof v)) continue;
-        for (int i = 0; i < 32; ++i) {
-            const float x = v[i];
-            float to = x;
-            if (x >= 100.f && x <= 260.f) to = x / 1000.f;              // a distance in metres: 180 -> 0.18
-            else if (x >= 1.0e4f && x <= 7.0e4f) to = x / 1.0e6f;       // a distance squared
-            if (to == x) continue;
-            const uint64_t at = g_cbArea[k] + 4 * i;
-            if (!memWritable(at)) continue;
-            g_cbHits.push_back({at, x});
-            memcpy(reinterpret_cast<void*>(at), &to, 4);
-            util::log("weather: snow test 1: %llX (area %d, number %d): %g -> %g", (unsigned long long)at, k, i, double(x), double(to));
-        }
+    for (int b = 0; b < 3; ++b)
+        if (g_cbPtr[b]) cbPatch(g_cbPtr[b], b);
+    if (g_test2) {
+        std::lock_guard<std::mutex> lk(g_scanMx);
+        for (const auto& h : g_scanHits) cbPatch(h.first, h.second);
+        util::log("weather: snow test B: %zu copies of the buffers changed too", g_scanHits.size());
     }
-    util::log("weather: snow test 1 on: %zu numbers changed in %d areas", g_cbHits.size(), g_cbCount);
-    if (g_cbHits.empty()) util::notify("Snow Test 1 found nothing to change (it's in the log)");
+    util::log("weather: snow test on: %zu numbers changed", g_cbHits.size());
+    if (g_cbHits.empty()) util::notify("The snow test found nothing to change (it's in the log)");
     g_test1On = true;
+}
+
+// The two rows: A alone, or B (A and the copies, once the search is done).
+void snowTests() {
+    if (g_test2 && g_scanState == 0 && g_cbPtr[0]) {
+        g_scanState = 1;
+        util::toast("Snow Test B: looking for the snow's settings in the card's memory...");
+        std::thread([] { cbScan(); }).detach();
+    }
+    const bool want = g_test1 || (g_test2 && g_scanState == 2);
+    if (g_test1On && want) snowTest1(false);  // again, with or without the copies
+    snowTest1(want);
 }
 
 // On (want) or off, kept every half second by tick: a load or a new renderer is followed.
@@ -1229,11 +1351,12 @@ void addItems(int menu) {
             .list("Falling Snow", &g_fallNative, fallWays,
                   "White Flakes: the hail effect, white day and night. The Game's Snowfall: its own snow particles (they can look "
                   "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); })
-            .toggle("Snow Test 1", &g_test1, "A test for the clear circle around you: makes the distances in the snow's own "
-                    "drawing settings tiny. If snow reaches your feet with it on, this is the fix.", [] { snowTest1(g_test1); })
-            .toggle("Snow Test 2", &g_test2, "A test for the clear circle around you: moves the point the circle is drawn "
-                    "around far away. If the circle moves, flickers or goes, this is where it comes from.", [] {
-                        util::log("weather: snow test 2 %s", g_test2 ? "on" : "off"); });
+            .toggle("Snow Test A", &g_test1, "A test for the clear circle around you: sets the snow to start at your feet in "
+                    "the game's own snow settings. If snow reaches your feet, this is the fix.", [] {
+                        util::log("weather: snow test A %s", g_test1 ? "on" : "off"); snowTests(); })
+            .toggle("Snow Test B", &g_test2, "Test A, and also in every copy of those settings the graphics card reads "
+                    "(the search takes up to a minute). When it says it's on, switch Snow Cover once and back.", [] {
+                        util::log("weather: snow test B %s", g_test2 ? "on" : "off"); snowTests(); });
         ui::Menu& m2 = ui::get(menu);
         m2.link("Snow Settings", snowSet, "How the snow builds up, whether it reaches your feet, and how thick it looks.")
             .markNew("1.3.3")
@@ -1285,14 +1408,12 @@ void addItems(int menu) {
 // World tick, every frame. Twice a second while Keep This Weather is on (two native reads), and every 2 s while a
 // Rain or Snow module is ours (one read): each puts back what the game or a script took away.
 void tick(double now) {
-    if (g_test2 && g_cover.on && !g_testImage) {  // Snow Test 2: the per-frame block's position held far away, every frame
-        static int said = 0;
-        float farAway[2] = {100000.f, 100000.f}, was[2] = {};
-        const uint64_t at = reinterpret_cast<uint64_t>(getGameBase()) + 0x091651B8;
-        if (readMem(at, was, 8) && memWritable(at)) {
-            memcpy(reinterpret_cast<void*>(at), farAway, 8);
-            if (said < 3) ++said, util::log("weather: snow test 2: per-frame position %.1f %.1f -> far away", double(was[0]), double(was[1]));
-        }
+    if (g_scanState == 2 && g_test2 && !g_scanSaid.empty()) {  // Test B's search is done: the copies changed too
+        std::string said;
+        { std::lock_guard<std::mutex> lk(g_scanMx); said.swap(g_scanSaid); }
+        util::log("weather: snow test B: search done: %s", said.c_str());
+        util::toast("Snow Test B is on. Switch Snow Cover once and back, then look at your feet.");
+        snowTests();
     }
     // Snow on the Ground: the search's result, the snow level eased to its target (it builds up), the look kept.
     static double s_last = now;
