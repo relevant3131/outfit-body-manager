@@ -227,7 +227,8 @@ void buildMenus() {
     ui::get(faceBody).rebuild = [shapeM](ui::Menu& m) {
         m.link("Face Swap", faces::facePage(), "Someone else's face on Jason or Lucia: anyone in the game, or the person near you. "
                "Body, hair and clothes stay.")
-            .val([] { const std::string v = faces::faceSummary(); return v.empty() ? std::string("Your own") : v; });
+            .val([] { const std::string v = faces::faceSummary(); return v.empty() ? std::string("Your own") : v; })
+            .testing();  // 1.3.4 (Nate: "the face stuff is just a testing phase its not promised to work")
         m.link("Body Swap", faces::bodyPage(), "Someone else's body on Jason or Lucia: anyone in the game, or the person near you. "
                "Face, hair and clothes stay.")
             .val([] { const std::string v = faces::bodySummary(); return v.empty() ? std::string("Your own") : v; });
@@ -247,7 +248,7 @@ void buildMenus() {
                "arms, hands, legs and feet. Also in the Director, for anyone in your scene.", [] { director::pickMe(); }).markNew("1.3.3");
         if (bodyshape::faceMenu() >= 0)
             m.link("Face Shape", bodyshape::faceMenu(), "Sliders for the head, jaw and chin, cheeks, eyes (size, spacing, height, depth, "
-                   "iris, pupil), ears and neck. Saved in My Body Types and codes.").markNew("1.3.3");
+                   "iris, pupil), ears and neck. Saved in My Body Types and codes.").markNew("1.3.3").testing();
         m.link("Makeup", wardrobe::makeupPage(), "Makeup From Someone, then brows, facial hair and their colours.");
         faces::undoRow(m);
         faces::resetRow(m);

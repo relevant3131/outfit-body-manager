@@ -714,10 +714,16 @@ void saveGuardTick(double now) {
     }
     if (!g_saidWait && now - g_waitSince > 60.0) {
         g_saidWait = true;
-        util::notify("%s", i18n::tr(why == kModel ? "The game's autosave waits until you're Jason or Lucia again (a save made as someone else loads "
-                                                    "wrong). To save anyway: Restore Character (Failsafe) > Hold Saves While a Model"
-                                                  : "The game's autosave waits until your character has a head and body again (Model Changer > Restore Character)")
-                               .c_str());
+        // 1.3.4 (Ednight's log, 20:12:31 to 20:13:31: a save held while a look was on in a mission was said to wait for "a head
+        // and body again", though nobody had lost one): each reason says its own thing
+        const char* text = why == kModel ? "The game's autosave waits until you're Jason or Lucia again (a save made as someone else loads "
+                                           "wrong). To save anyway: Restore Character (Failsafe) > Hold Saves While a Model"
+                         : why == kBroken ? "The game's autosave waits until your character has a head and body again (Model Changer > Restore Character)"
+                         : why == kLookOn ? "The game's save waits until this mission ends: a look of Wear Their Look is on, and it's kept out of "
+                                            "the save once you're free to move again"
+                                          : "The game's save waits a moment while your character is checked after a change";
+        util::log("failsafe: a save has waited 60 s (%s%s)", reasonText(why), why == kLookOn && weatherfix::missionNow() == 1 ? ", in a mission" : "");
+        util::notify("%s", i18n::tr(text).c_str());
     }
 }
 }  // namespace

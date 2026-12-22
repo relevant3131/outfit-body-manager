@@ -228,7 +228,7 @@ std::string vehicleName(uint64_t key);  // the model with this key, or "" when i
 // ============================================================================================
 namespace ui {
 enum class Type : uint8_t { Action, Toggle, Int, Float, List, Link, Info };
-enum class Badge : uint8_t { None, Exp, NA };
+enum class Badge : uint8_t { None, Exp, NA, Test };  // 1.3.4: Test, in testing (not promised to work)
 
 // A row of the menu by where it is (0.13.0: Favorites, Search All): the rows to press from the Main Menu to reach its
 // page (each a link's key, its English label), that page's name (pageName) and the row's own key (Item::key). A page
@@ -310,6 +310,7 @@ struct Menu {
     Menu& link(std::string label, int target, std::string desc, std::function<void()> before = {});
     Menu& info(std::string label, std::string desc, std::function<std::string()> value = {});
     Menu& exp();                       // marks the last item experimental (EXP badge)
+    Menu& testing();                   // 1.3.4: marks the last item as in testing, not promised to work (TESTING badge)
     Menu& na();                        // marks the last item unavailable (N/A badge, does nothing)
     Menu& val(std::function<std::string()> v);  // right-hand text for the last item
     Menu& right(std::function<void()> fn, std::string hint = "Action");  // a second action for the last item, on Right

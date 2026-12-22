@@ -34,7 +34,9 @@
       <h3>Face Swap</h3>
       Put anyone's face on Lucia or Jason: pick from every person in the game, or walk up to someone and choose
       <b>Nearest Person</b>. Bring their skin tone along if you like. Your body, hair and clothes stay yours, and
-      <b>Undo</b> is always one press away.
+      <b>Undo</b> is always one press away.<br><br>
+      <i>In testing: Face Swap, Clone Someone Near You and Face Shape are still being tested and aren't promised to
+      work yet.</i>
     </td>
   </tr>
   <tr>

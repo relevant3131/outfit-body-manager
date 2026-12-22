@@ -106,6 +106,7 @@ Menu& Menu::info(std::string label, std::string desc, std::function<std::string(
     return *this;
 }
 Menu& Menu::exp() { if (Item* it = last(*this)) it->badge = Badge::Exp; return *this; }
+Menu& Menu::testing() { if (Item* it = last(*this)) it->badge = Badge::Test; return *this; }
 Menu& Menu::na() { if (Item* it = last(*this)) it->badge = Badge::NA; return *this; }
 Menu& Menu::val(std::function<std::string()> v) { if (Item* it = last(*this)) it->value = std::move(v); return *this; }
 Menu& Menu::right(std::function<void()> fn, std::string hint) {
@@ -1570,10 +1571,10 @@ void drawPanel(float alpha) {
             right -= 22 * s;
         }
         if (it.badge != ui::Badge::None) {
-            const char* b = it.badge == ui::Badge::Exp ? "BETA" : "N/A";
+            const char* b = it.badge == ui::Badge::Exp ? "BETA" : it.badge == ui::Badge::Test ? "TESTING" : "N/A";
             const float bw = textW(b, 10.f * s, F_HEAD) + 12 * s;
-            rrect(right - bw, cy - 9 * s, bw, 18 * s, 9 * s, withAlpha(it.badge == ui::Badge::Exp ? 0xFFB54726 : 0xFFFFFF1A, alpha));
-            text(b, right - bw / 2, cy, 10.f * s, withAlpha(it.badge == ui::Badge::Exp ? C_WARN : C_MUTED, alpha), 1, F_HEAD);
+            rrect(right - bw, cy - 9 * s, bw, 18 * s, 9 * s, withAlpha(it.badge == ui::Badge::Exp || it.badge == ui::Badge::Test ? 0xFFB54726 : 0xFFFFFF1A, alpha));
+            text(b, right - bw / 2, cy, 10.f * s, withAlpha(it.badge == ui::Badge::Exp || it.badge == ui::Badge::Test ? C_WARN : C_MUTED, alpha), 1, F_HEAD);
             right -= bw + 10 * s;
         }
         // an icon for a page that has one (and for a few actions); on a page with icons, a row without one lines up with them
@@ -1606,6 +1607,7 @@ void drawPanel(float alpha) {
         const Item& it = m.items[size_t(fr.sel)];
         std::string d = it.desc;
         if (it.badge == ui::Badge::Exp) d += d.empty() ? "Still being improved." : " (Still being improved.)";
+        if (it.badge == ui::Badge::Test) d = "In testing: not promised to work yet. " + d;  // 1.3.4 (Nate: "its not promised to work")
         if (!d.empty()) {
             rrect(x + 12 * s, l.descY - 2 * s, l.w - 24 * s, l.descH - 6 * s, 12 * s, withAlpha(0xFFFFFF07, alpha));
             drawIcon(I_INFO, x + 28 * s, l.descY + 14 * s, 14 * s, withAlpha((accent & 0xFFFFFF00u) | 0xD0, alpha), withAlpha(C_PANEL_SOLID, alpha));

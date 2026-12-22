@@ -63,6 +63,10 @@ double g_next = 0;
 // select the row, or once you've stayed on it for a second and a half. g_want: the choice waiting (-2 none).
 int g_want[2][2] = {{-2, -2}, {-2, -2}};
 double g_wantAt = 0;
+// 1.3.4 (Hanna: "Hair will only change color/refresh when you remove all clothing option"): the colour written on the hair
+// is only drawn when the game builds the look (Take Off Everything builds it). After a pick, once the colour is written,
+// the look is built again as a whole once, with what's on now.
+bool g_redraw = false;
 
 #if defined(_WIN32) && defined(_MSC_VER)
 bool readable(uint64_t p, size_t n) {
@@ -248,6 +252,7 @@ void commit() {
                 if (g_pick[w][t] >= 0) util::log("hair colour: %s's %s: colour set %08X", w ? "Jason" : "Lucia", t ? "facial hair" : "hair", g_sets[size_t(g_pick[w][t])].name);
             }
     g_next = 0;
+    g_redraw = true;
     save();
 }
 void choose(int w, int t, int i, bool now) {
@@ -319,6 +324,19 @@ void tick(double now) {
         }
     }
     if (!any) g_orig.clear();
+    if (g_redraw && !jobs::busy()) {
+        g_redraw = false;
+        const Ped me = game::me();
+        jobs::post("Drawing the hair in its new colour", [me] {
+            if (!game::exists(me) || !(me == game::me())) return;
+            std::string why;
+            if (wearlook::lookOn(me)) wearlook::bake(me);
+            else if (metaped::rebuild(me, &why)) {
+                for (int i = 0; i < 12 && game::exists(me); ++i) WAIT(100);
+                util::log("hair colour: the look built again so the hair is drawn in its colour");
+            } else util::log("hair colour: the look wasn't built again (%s): the colour shows at the next change", why.c_str());
+        });
+    }
 #else
     (void)now;
 #endif

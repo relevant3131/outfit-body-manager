@@ -4102,10 +4102,16 @@ void buildLiveMenus() {
                      [item, cat, l] { liveOff(item, cat, l); })
                 .val([byUs] { return i18n::tr(byUs ? "Put On" : "Own"); });
         }
-        for (const Piece& q : other)
-            m.info(pieceName(q.item, q.cat), util::fmt(i18n::tr("%s. On them, but the game builds it into the body, so it can't be taken off. Item 0x%08X.").c_str(),
-                                                       metaped::name(q.cat).c_str(), q.item),
-                   [] { return i18n::tr("Not removable"); });
+        // 1.3.4 (Hanna: "can't remove tattoos from peds"): a person's own tattoos (and other pieces outside the wardrobe's
+        // lists) were only shown. Each can be tried: the game takes it off, or says it keeps it on.
+        for (const Piece& q : other) {
+            const std::string l = pieceName(q.item, q.cat);
+            const uint32_t item = q.item, cat = q.cat;
+            m.action(l, util::fmt(i18n::tr("%s. Their own (tattoos and the like): select to try taking it off. The game keeps some on. Item 0x%08X.").c_str(),
+                                  metaped::name(q.cat).c_str(), q.item),
+                     [item, cat, l] { liveOff(item, cat, l); })
+                .val([] { return i18n::tr("Try Off"); });
+        }
         if (body > 0)
             m.info("Body", "The person itself: head, eyes, teeth, skin and body layers. They aren't pieces, so they are never listed or taken off.",
                    [body] { return util::fmt(i18n::tr("%d parts").c_str(), body); });

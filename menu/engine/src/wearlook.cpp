@@ -1590,9 +1590,9 @@ void chose(const Ped& p) {
 int takeOff(std::string* whoOut, bool forOutfit) {
     load();
     if (!anyWorn()) return 0;
-    const bool wasOn = anyOn();
     const Ped me = game::me();
     const int w = who(me);
+    const bool wasOn = w >= 0 ? g_st[w].on : anyOn();  // 1.3.4: the look of the lead you play (the other's stays)
     if (whoOut) *whoOut = w >= 0 ? whoName(w) : "";
     // Nothing of the look on them: they're themselves. Asked only once this way back has put them back at least once (or
     // knows what they wore before the look): a lead last "restored" by an earlier build can wear what that build put on
@@ -1603,6 +1603,12 @@ int takeOff(std::string* whoOut, bool forOutfit) {
         if (leftOver(w, me, &left, true) == 0) return 0;
     }
     for (int i = 0; i < 2; ++i) {
+        // 1.3.4 (Ednight's log, 20:35:15: an Undo of Jason's swap also switched off the Mandy look Lucia had carried from the
+        // game save): only the lead you play has their look taken off. The other keeps theirs (neither lead: both).
+        if (w >= 0 && i != w) {
+            if (g_st[i].on) util::log("way back: %s's saved look (%s) stays on (not the lead you play)", whoName(i), modelLabel(g_st[i].model).c_str());
+            continue;
+        }
         if (g_st[i].on) util::log("way back: %s's saved look (%s) switched off by %s", whoName(i), modelLabel(g_st[i].model).c_str(),
                                   forOutfit ? "an outfit" : "Restore Original Character");
         g_st[i].on = false;

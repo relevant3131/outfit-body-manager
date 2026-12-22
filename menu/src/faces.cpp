@@ -742,6 +742,17 @@ bool compose(int w, const State& s) {
         for (const Worn& x : want)
             if (hasItem(on, x.item)) add.push_back(x);
         wearlook::setChanges(me, add, off);
+        // 1.3.4 (Ednight's picture and log, 20:34: a body type with Mandy's face and body on Jason in a mission, no torso or
+        // arms): the look's own clothes came off piece by piece and Jason's shorts and shirt were refused on her body, so
+        // the parts of the body the game had hidden under her clothes stayed hidden. The look is built again as a whole
+        // with what's on now (the game decides again what clothes hide), as the Wardrobe does after a change over a look.
+        // Not the build from the story record (a mission keeps that from running): this one runs in a mission too.
+        if (!off.empty() || !add.empty()) {
+            step("Building the look with your clothes");
+            if (!wearlook::bake(me)) util::log("swap: %s's look wouldn't build as a whole with these clothes: they stay on piece by piece", whoName(w));
+            else util::log("swap: %s's look built again as a whole with what's on now (the game hides the body under the clothes again)", whoName(w));
+            me = game::me();
+        }
     }
     // a swapped body's shape (chest, hips, belly...): their body controls as Body Shape's values; your own sliders back
     // with your own body
@@ -832,7 +843,15 @@ int applyStyle(int w, const std::vector<Worn>& style) {
         if (wearlook::rebuildInLook(&why)) {
             me = game::me();
             failed = wearBatch(me, want);
-        } else util::log("swap: not built afresh in the look: %s", why.c_str());
+        } else {
+            // 1.3.4 (Ednight's log, 20:34:05: "not built afresh in the look: a mission runs", then 33 of 39 pieces didn't go
+            // on): in a mission the look is built again as a whole where it stands instead, and the pieces tried again
+            util::log("swap: not built afresh in the look: %s: built as a whole where it stands instead", why.c_str());
+            if (wearlook::bake(me)) {
+                me = game::me();
+                failed = wearBatch(me, want);
+            }
+        }
     }
     WAIT(0);
     std::vector<Worn> on;
@@ -1015,7 +1034,11 @@ bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr
     // face. some faces makes the eyes like pop out"): a person in the street's head put on by its key is drawn with the
     // lead's own face on it. Their whole look, put on the way a story character's face is, is drawn as theirs: the look
     // of their model they wear is found (the one whose head is theirs) and that goes on.
-    if (live && liveLookPed) {
+    // 1.3.4 (Asgar06 on 1.3.3: "Body swap used to swap just the body; now it swaps the face as well. The swap is also very
+    // unstable, takes really long"): a body from a person in the street went on with their whole look since 1.3.2 (their
+    // head comes with a look), after reading up to 12 of their model's looks off hidden peds. A body goes on by its keys
+    // again, as in 1.3.1; only a face (and Clone, which takes the face's look) looks for the look they wear.
+    if (live && liveLookPed && k == FACE) {
         const int idx = lookOfLive(*liveLookPed, model, *live, k);
         if (idx >= 0) {
             p.byLook = true, p.look = idx, p.pieces.clear();
@@ -2799,7 +2822,8 @@ void forgetSwaps(int w) {
 void cloneRow(ui::Menu& m) {
     m.action("Clone Someone Near You", "The person in front of you (or the one you aim at), all of them, on you: face, body, skin, "
              "hair and clothes. Undo puts all of it back.", [] { cloneNearest(); })
-        .val([] { return nearText(); });
+        .val([] { return nearText(); })
+        .testing();  // 1.3.4: it takes the face too
 }
 void undoRow(ui::Menu& m) {
     m.action("Undo Last Change", "Steps back one change, any change: a swap, a clone, clothes, hair, body shape (up to 30). "

@@ -2,6 +2,18 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.4 (test build, not released)
+
+- Body Swap with the person near you puts on just their body again, by its pieces, as in 1.3.1. Since 1.3.2 it put on their
+  whole look, which brought their face along and read up to 12 of their looks first (slow). Asgar06's report.
+- Face Swap, Clone Someone Near You and Face Shape are marked TESTING in the menu: still being tested, not promised to work.
+- A body type, or a whole look, put on during a mission is built again as a whole with your clothes, so no part of the body
+  stays hidden where the look's own clothes were (Ednight: a shirt with no torso or arms under it).
+- Undo or Restore for the lead you play no longer switches off the other lead's Wear Their Look.
+- A save held during a mission says it waits for the mission to end, not for "a head and body again".
+- Any Hair Colour draws the new colour right away (it only showed after Take Off Everything). Hanna's report.
+- Wearing Now on a person: their own tattoos and other pieces outside the lists can be tried off. Hanna's report.
+
 ## 1.3.3 - 2026-12-22
 - **Hanna's list**: folders for saved outfits, bodies and outfit + body looks (Right on one > Move to Folder; kept as
   "folder" in the file, so older versions and the app still list them all); pieces the game had no version of for the
