@@ -56,8 +56,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   selected row and its words, edge) and a Style page (how the selected row and the header look, header light, top line,
   icons as tiles, plain or none, edge strength, see-through, corners, text size, lettering). All of it goes in theme codes;
   older theme codes still import.
-- **The app's theme maker** (Nate: "WAY better ... give them a test menu to look at as it updates"): every colour and
-  style, the ready-made themes to start from, and the menu drawn live beside it. **Change** opens a saved theme in it.
+- **The app's theme maker** (Nate: "WAY better ... give them a test menu to look at as it updates", "make it look less
+  ai slop"): one plain page: name and a ready-made theme to start from, the nine colours as swatches, each style as a
+  row of options, the sizes as sliders, and the menu drawn live beside it on a plain background (no glow). **Change**
+  opens a saved theme in it.
 - **Save as a New Outfit fixed** (Jamie Cross: it didn't show and the game said the wardrobe was out of space): the game
   drops a saved outfit holding someone else's pieces and keeps its slot taken. Now only the character's own clothes go
   in (pieces that can be owned are added to the wardrobe first), and **Wardrobe Slots** (on Save to the Game's Wardrobe)

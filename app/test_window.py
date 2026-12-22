@@ -187,10 +187,8 @@ def main():
             pump(app, 0.05)
         t["vals"]["subtext"] = "#C9B8A0"
         t["sync"]()
-        for page in ("style", "size", "colours"):
-            t["show"](page)
-            pump(app, 0.2)
-            shot(app, shots, f"theme_maker_{page}")
+        pump(app, 0.3)
+        shot(app, shots, "theme_maker")
         seen["drawn"] = drawn
         t["ok"]()
     app.set_kind(omcore.THEMES)

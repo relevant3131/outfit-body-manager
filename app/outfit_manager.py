@@ -763,15 +763,14 @@ def draw_theme(c, d, x0=10, y0=8, width=330, rows=None):
     weight = {0: "normal", 1: "normal", 2: "bold"}[L["font"]]
     body = (FONT, max(7, round(10 * k)), weight)
     small = (FONT, max(6, round(8 * k)))
-    backdrop_top, backdrop_bot = "#2a1745", "#0d1830"
+    backdrop_top = backdrop_bot = "#2b3038"
     w = width
     rows = rows or [("Wardrobe", "hanger", None), ("Face & Body", "face", None), ("Director", "camera", None),
                     ("Weather", "sun", None), ("Move Speed", "slider", 0.62), ("Show Hints", "toggle", True),
                     ("Settings", "gear", None)]
     h = 92 + len(rows) * 34 + 70
-    # what's behind the menu (the game), so see-through shows
-    for i in range(0, h + 20, 4):
-        c.create_rectangle(x0 - 10, y0 - 8 + i, x0 + w + 10, y0 - 4 + i, fill=mix(backdrop_top, backdrop_bot, i / (h + 20)), outline="")
+    # what's behind the menu (the game), so see-through shows: one plain tone
+    c.create_rectangle(x0 - 10, y0 - 8, x0 + w + 10, y0 + h + 12, fill=backdrop_top, outline="")
     behind = mix(backdrop_top, backdrop_bot, 0.5)
     see = 1 - L["opacity"] / 100
     panel = mix(L["panel"], behind, see)
@@ -788,11 +787,8 @@ def draw_theme(c, d, x0=10, y0=8, width=330, rows=None):
     else:
         round_rect(c, x0 + 1, y0 + 1, x0 + w - 1, y0 + hh + r, r, fill=head, outline="")
         c.create_rectangle(x0 + 1, y0 + hh, x0 + w - 1, y0 + hh + r + 1, fill=panel, outline="")
-        if L["header_style"] == 0 and L["glow"]:  # glow: soft light from the accent in the corner
-            for i in range(6, 0, -1):
-                rad = 18 + i * 10
-                col = mix(head, L["accent"], 0.07 * L["glow"] / 100 * (7 - i))
-                c.create_oval(x0 + 40 - rad, y0 + 10 - rad / 2, x0 + 40 + rad, y0 + 10 + rad / 2, fill=col, outline="")
+        if L["header_style"] == 0 and L["glow"]:  # glow: the header a little lighter toward the accent (the game draws a soft light)
+            c.create_rectangle(x0 + w * 0.55, y0 + 1, x0 + w - 1, y0 + hh, fill=mix(head, L["accent"], 0.06 * L["glow"] / 100), outline="")
     if L["top_line"]:
         for i in range(0, w - 2 * r - 2, 3):
             c.create_rectangle(x0 + r + 1 + i, y0 + 1, x0 + r + 4 + i, y0 + 3,
@@ -861,42 +857,149 @@ def draw_scene(c, d):
         c.create_text(x, y - 13, text=str(p.get("name", ""))[:18], fill=TEXT2, font=(FONT, 8))
 
 
+class Choice(tk.Frame):
+    """1.3.3: a few options side by side, flat, the chosen one outlined in the accent: plainer than the pill tabs."""
+
+    def __init__(self, parent, options, value, command):
+        super().__init__(parent, bg=parent.cget("bg"))
+        self.command, self.value, self.cells = command, value, []
+        for i, label in enumerate(options):
+            c = tk.Label(self, text=label, bg=CARD2, fg=TEXT2, font=(FONT, 9), padx=12, pady=5, cursor="hand2",
+                         highlightthickness=1, highlightbackground=LINE, highlightcolor=LINE)
+            c.pack(side="left", padx=(0, 6))
+            c.bind("<Button-1>", lambda e, i=i: self.set(i, True))
+            self.cells.append(c)
+        self.set(value)
+
+    def set(self, i, notify=False):
+        self.value = int(i)
+        for n, c in enumerate(self.cells):
+            on = n == self.value
+            c.configure(fg=TEXT if on else TEXT2, bg=CARD3 if on else CARD2, highlightbackground=ACCENT if on else LINE,
+                        highlightcolor=ACCENT if on else LINE)
+        if notify:
+            self.command(self.value)
+
+
 def ask_theme(parent, item=None):
-    """1.3.3: the theme maker (Nate: "WAY better ... way more in depth and give them a test menu to look at as it
-    updates"): every colour and style the menu has, the ready-made themes to start from, and the menu drawn live on the
+    """1.3.3: the theme maker (Nate: "WAY better ... give them a test menu to look at as it updates"; then "make it
+    look less ai slop"): plain sections, every colour as a swatch, every style as a row, the menu drawn live on the
     right. item: a theme to change (saved over it), or None for a new one. -> Item or None."""
     from tkinter import colorchooser
-    start = dict(item.data) if item else dict(READY_THEMES[0][1])
-    vals = {k: v for k, v in start.items()}
-    d = Dialog(parent, "Change a theme" if item else "Make a theme", 1000)
+    vals = dict(item.data) if item else dict(READY_THEMES[0][1])
+    d = Dialog(parent, "Change theme" if item else "New theme", 960)
     box = tk.Frame(d, bg=BG)
-    box.pack(fill="both", expand=True, padx=26, pady=(22, 24))
-    d.heading(box, "Change this theme" if item else "Make a theme for the in-game menu",
-              "Every part of the menu's look. The menu on the right shows it as you go. Save it, put it on in game "
-              "(Settings \u203a Appearance \u203a Theme \u203a My Themes) and share it as a code.")
+    box.pack(fill="both", expand=True, padx=28, pady=(20, 22))
+    # the top: name and where to start from
+    top = tk.Frame(box, bg=BG)
+    top.pack(fill="x")
+    tk.Label(top, text="Change theme" if item else "New theme", bg=BG, fg=TEXT, font=semi(15), anchor="w").pack(side="left")
     body = tk.Frame(box, bg=BG)
     body.pack(fill="both", expand=True, pady=(16, 0))
-    left = tk.Frame(body, bg=BG, width=560)
+    left = tk.Frame(body, bg=BG)
     left.pack(side="left", fill="both", expand=True)
-    right = tk.Frame(body, bg=CARD)
-    right.pack(side="right", fill="y", padx=(20, 0))
-    tk.Label(right, text="PREVIEW", bg=CARD, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", padx=16, pady=(14, 6))
-    prev = tk.Canvas(right, bg=CARD, width=380, height=440, highlightthickness=0, bd=0)
-    prev.pack(padx=16, pady=(0, 16))
-    widgets = {}
+    right = tk.Frame(body, bg=BG)
+    right.pack(side="right", fill="y", padx=(28, 0))
+    prev = tk.Canvas(right, bg=BG, width=372, height=448, highlightthickness=0, bd=0)
+    prev.pack()
+    tk.Label(right, text="How the menu looks in game. See-through shows over the game.", bg=BG, fg=MUTED, font=(FONT, 9),
+             anchor="w", justify="left", wraplength=360).pack(fill="x", pady=(6, 0))
 
     def redraw():
         prev.delete("all")
-        draw_theme(prev, vals, x0=24, y0=18, width=332)
+        draw_theme(prev, vals, x0=20, y0=16, width=332)
 
-    # ready-made themes to start from
-    tk.Label(left, text="START FROM", bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x")
-    ready_row = tk.Frame(left, bg=BG)
-    ready_row.pack(fill="x", pady=(6, 0))
-    names = [n for n, _ in READY_THEMES] + ["Standard look"]
-    ready = ttk.Combobox(ready_row, values=names, state="readonly", font=(FONT, 10), style="App.TCombobox", width=24)
-    ready.set("Pick a ready-made theme...")
-    ready.pack(side="left", ipady=4)
+    def row(parent, label, pady=(0, 10)):
+        r = tk.Frame(parent, bg=BG)
+        r.pack(fill="x", pady=pady)
+        tk.Label(r, text=label, bg=BG, fg=TEXT2, font=(FONT, 10), width=16, anchor="w").pack(side="left")
+        return r
+
+    def heading(text, first=False):
+        tk.Label(left, text=text, bg=BG, fg=TEXT, font=semi(11), anchor="w").pack(fill="x", pady=(0 if first else 14, 8))
+
+    r = row(left, "Name")
+    name_f = Field(r, "My Theme")
+    if item:
+        name_f.set(item.name)
+    name_f.pack(side="left", fill="x", expand=True)
+    r = row(left, "Start from", pady=(0, 4))
+    ready = ttk.Combobox(r, values=[n for n, _ in READY_THEMES] + ["Standard look"], state="readonly", font=(FONT, 10),
+                         style="App.TCombobox", width=26)
+    ready.set("Keep these settings" if item else READY_THEMES[0][0])
+    ready.pack(side="left", ipady=3)
+
+    # Colours: a grid of swatches; the six optional ones can go back to the colour worked out from the three main ones
+    heading("Colours")
+    grid = tk.Frame(left, bg=BG)
+    grid.pack(fill="x")
+    colour_cells = (("panel", "Background", False), ("text", "Words", False), ("accent", "Accent", False),
+                    ("accent2", "Second accent", True), ("header", "Header", True), ("subtext", "Descriptions", True),
+                    ("select", "Selected row", True), ("select_text", "Selected words", True), ("outline_color", "Edge", True))
+    swatches = {}
+    for i, (key, label, optional) in enumerate(colour_cells):
+        cell = tk.Frame(grid, bg=BG)
+        cell.grid(row=i // 3, column=i % 3, sticky="w", padx=(0, 18), pady=(0, 10))
+        sw = tk.Canvas(cell, width=26, height=26, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
+        sw.pack(side="left")
+        txt = tk.Frame(cell, bg=BG)
+        txt.pack(side="left", padx=(8, 0))
+        tk.Label(txt, text=label, bg=BG, fg=TEXT, font=(FONT, 9), anchor="w").pack(anchor="w")
+        sub = tk.Label(txt, text="", bg=BG, fg=MUTED, font=(FONT, 8), anchor="w", cursor="hand2" if optional else "")
+        sub.pack(anchor="w")
+
+        def pick(_=None, k=key, lab=label):
+            cur = vals.get(k) or theme_look(vals).get({"outline_color": "edge"}.get(k, k), "#888888")
+            got = colorchooser.askcolor(color=cur, parent=d, title=lab)
+            if got and got[1]:
+                vals[k] = got[1].upper()
+                sync()
+
+        def reset(_=None, k=key, opt=optional):
+            if opt and vals.get(k):
+                vals.pop(k, None)
+                sync()
+        sw.bind("<Button-1>", pick)
+        sub.bind("<Button-1>", reset)
+        swatches[key] = (sw, sub, optional)
+    for col in range(3):
+        grid.columnconfigure(col, weight=1)
+
+    # Style
+    heading("Style")
+    choices = {}
+    for key, label, opts in (("select_style", "Selected row", SELECT_STYLES), ("header_style", "Header", HEADER_STYLES),
+                             ("icons", "Icons", ICON_STYLES), ("font", "Lettering", FONTS), ("top_line", "Top line", ("Off", "On"))):
+        r = row(left, label, pady=(0, 8))
+        ch = Choice(r, opts, 0, lambda v, k=key: (vals.__setitem__(k, int(v)), sync(False)))
+        ch.pack(side="left")
+        choices[key] = ch
+
+    # Size and shape
+    heading("Size and shape")
+    sliders = {}
+    for key, label in (("opacity", "Solid"), ("round", "Corners"), ("text_size", "Text size"), ("outline", "Edge"),
+                       ("glow", "Header light")):
+        lo, hi, dv = THEME_NUMBERS[key]
+        r = row(left, label, pady=(0, 2))
+        sc = Slider(r, lo, hi, dv, lambda v, k=key: (vals.__setitem__(k, int(v)), redraw()))
+        sc.pack(side="left", fill="x", expand=True)
+        sliders[key] = sc
+
+    def sync(set_controls=True):
+        look = theme_look(vals)
+        for key, (sw, sub, optional) in swatches.items():
+            have = vals.get(key)
+            col = have or look.get({"outline_color": "edge"}.get(key, key), "#888888")
+            sw.delete("all")
+            sw.create_rectangle(1, 1, 25, 25, fill=col, outline=LINE)
+            sub.configure(text=(have.upper() + ("  \u00b7  reset" if optional else "")) if have else ("automatic" if optional else col.upper()))
+        if set_controls:
+            for key, ch in choices.items():
+                ch.set(look[key])
+            for key, sc in sliders.items():
+                sc.set(look[key])
+        redraw()
 
     def use_ready(_=None):
         n = ready.get()
@@ -905,110 +1008,12 @@ def ask_theme(parent, item=None):
         vals.update(base)
         sync()
     ready.bind("<<ComboboxSelected>>", use_ready)
-    tabs_holder = tk.Frame(left, bg=BG)
-    tabs_holder.pack(fill="x", pady=(16, 0))
-    holder = tk.Frame(left, bg=BG)  # the three pages in one cell: it's as tall as the tallest, so nothing moves
-    holder.pack(fill="both", expand=True, pady=(12, 0))
-    holder.columnconfigure(0, weight=1)
-    pages = {k: tk.Frame(holder, bg=BG) for k in ("colours", "style", "size")}
-    for f in pages.values():
-        f.grid(row=0, column=0, sticky="nsew")
 
-    def show(key):
-        pages[key].tkraise()
-        if tabs.sel != key:
-            tabs.select(key, animate=False)
-    tabs = Segmented(tabs_holder, [("colours", "Colours"), ("style", "Style"), ("size", "Shape & Size")], show, show_counts=False)
-    tabs.pack(fill="x")
-
-    # colours: the three main ones, then the rest (each can go back to the standard one worked out from the three)
-    colour_rows = (("panel", "Background", False), ("text", "Words", False), ("accent", "Accent", False),
-                   ("accent2", "Second accent (glow, top line, sliders)", True), ("header", "Header", True),
-                   ("subtext", "Descriptions and values", True), ("select", "Selected row", True),
-                   ("select_text", "Selected row's words", True), ("outline_color", "Edge", True))
-    grid = pages["colours"]
-    for i, (key, label, optional) in enumerate(colour_rows):
-        row = tk.Frame(grid, bg=BG)
-        row.pack(fill="x", pady=(0, 6))
-        sw = tk.Canvas(row, width=34, height=24, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
-        sw.pack(side="left", padx=(0, 12))
-        tk.Label(row, text=label, bg=BG, fg=TEXT, font=(FONT, 10), anchor="w").pack(side="left")
-        auto = tk.Label(row, text="", bg=BG, fg=MUTED, font=(FONT, 9))
-        auto.pack(side="left", padx=(8, 0))
-
-        def pick(k=key, lab=label):
-            cur = vals.get(k) or theme_look(vals).get({"outline_color": "edge"}.get(k, k), "#888888")
-            got = colorchooser.askcolor(color=cur if cur.startswith("#") else "#" + cur, parent=d, title=lab)
-            if got and got[1]:
-                vals[k] = got[1].upper()
-                sync()
-
-        def clear(k=key):
-            vals.pop(k, None)
-            sync()
-        sw.bind("<Button-1>", lambda e, f=pick: f())
-        std = Button(row, "Standard", clear, "ghost", size="sm")
-        if optional:
-            std.pack(side="right")
-        else:  # the same room, so every Choose... lines up
-            tk.Frame(row, bg=BG, width=std.w, height=1).pack(side="right")
-            std.destroy()
-        Button(row, "Choose...", pick, "secondary", size="sm").pack(side="right", padx=(0, 6))
-        widgets[key] = (sw, auto, optional)
-
-    # style: how the selection, header, icons and words look
-    st = pages["style"]
-    choices = (("select_style", "SELECTED ROW", SELECT_STYLES), ("header_style", "HEADER", HEADER_STYLES),
-               ("icons", "ICONS", ICON_STYLES), ("font", "LETTERING", FONTS), ("top_line", "TOP LINE", ("Off", "On")))
-    segs = {}
-    for key, label, opts in choices:
-        tk.Label(st, text=label, bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", pady=(0, 4))
-        seg = Segmented(st, [(str(n), o) for n, o in enumerate(opts)],
-                        lambda v, k=key: (vals.__setitem__(k, int(v)), sync(False)), show_counts=False)
-        seg.pack(fill="x", pady=(0, 12))
-        segs[key] = seg
-
-    # shape and size: the numbers
-    sz = pages["size"]
-    sliders = {}
-    for key, label in (("opacity", "SOLID (less is see-through)"), ("round", "CORNERS"), ("text_size", "TEXT SIZE"),
-                       ("outline", "EDGE STRENGTH"), ("glow", "HEADER LIGHT (the Glow header)")):
-        lo, hi, dv = THEME_NUMBERS[key]
-        tk.Label(sz, text=label, bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x")
-        sc = Slider(sz, lo, hi, dv, lambda v, k=key: (vals.__setitem__(k, int(v)), redraw()))
-        sc.pack(fill="x", pady=(2, 14))
-        sliders[key] = sc
-
-    def sync(set_controls=True):
-        look = theme_look(vals)
-        for key, (sw, auto, optional) in widgets.items():
-            have = vals.get(key)
-            col = have if have else look.get({"outline_color": "edge"}.get(key, key), "#888888")
-            if col and not col.startswith("#"):
-                col = "#" + col
-            sw.delete("all")
-            round_rect(sw, 1, 1, 33, 23, 7, fill=col, outline=LINE)
-            auto.configure(text="" if have or not optional else "standard")
-        if set_controls:
-            for key, seg in segs.items():
-                seg.select(str(look[key]), animate=False)
-            for key, sc in sliders.items():
-                sc.set(look[key])
-        redraw()
-
-    tk.Label(box, text="NAME", bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", pady=(14, 6))
-    name_f = Field(box, "My Theme")
-    if item:
-        name_f.set(item.name)
-    name_f.pack(fill="x", pady=(0, 16))
     out = {}
 
     def ok(_=None):
         data = {"v": 1}
-        for k, v in vals.items():
-            if k in ("v",) or v is None or v == "":
-                continue
-            data[k] = v
+        data.update({k: v for k, v in vals.items() if k != "v" and v not in (None, "")})
         try:
             it = Item(kind=THEMES, name=name_f.value() or "My Theme", data=data)
             if item:
@@ -1019,12 +1024,15 @@ def ask_theme(parent, item=None):
             return
         d.destroy()
 
-    row = tk.Frame(box, bg=BG)
-    row.pack(fill="x")
-    Button(row, "Save changes" if item else "Save", ok, "primary").pack(side="right")
-    Button(row, "Cancel", d.destroy, "ghost").pack(side="right", padx=(0, 6))
-    show("colours")
-    d.theme = {"vals": vals, "sync": sync, "ok": ok, "ready": ready, "use_ready": use_ready, "show": show, "preview": prev}  # tests
+    tk.Frame(box, bg=LINE, height=1).pack(fill="x", pady=(18, 14))
+    foot = tk.Frame(box, bg=BG)
+    foot.pack(fill="x")
+    tk.Label(foot, text="In game: Settings \u203a Appearance \u203a Theme \u203a My Themes. Share it as a code from the library.",
+             bg=BG, fg=MUTED, font=(FONT, 9), anchor="w").pack(side="left")
+    Button(foot, "Save changes" if item else "Save", ok, "primary").pack(side="right")
+    Button(foot, "Cancel", d.destroy, "ghost").pack(side="right", padx=(0, 6))
+    d.theme = {"vals": vals, "sync": sync, "ok": ok, "ready": ready, "use_ready": use_ready, "show": lambda page: None,
+               "preview": prev}  # tests
     d.present()
     d.after(30, sync)
     d.wait_window()
