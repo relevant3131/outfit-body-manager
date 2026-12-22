@@ -133,10 +133,14 @@ char sexOf(const Ped& p) {
     const char b = wearlook::bodyOf(game::modelOf(p));
     return b == 'm' || b == 'M' || b == 'b' ? 'm' : b == 'f' || b == 'F' ? 'f' : 0;
 }
-void startOn(const Ped& p, uint32_t hash, bool atPosition, bool enter) {
+// 1.3.2 (Nate: "the twerk one played. the other sit ones didnt"): the at-position call's first flag after the duration is
+// its "sitting scenario" flag (the same call in RAGE's other games: TASK_START_SCENARIO_AT_POSITION(ped, scenario, x, y, z,
+// heading, duration, sittingScenario, teleport, ...)). Off, a seated set looks for a seat where they stand and does
+// nothing without one; on, they sit right where they are. Sit and Lying Down sets go that way first.
+void startOn(const Ped& p, uint32_t hash, bool atPosition, bool enter, bool seated = false) {
     TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
     if (atPosition)
-        TASK::TASK_START_SCENARIO_AT_POSITION(p, hash, game::coords(p), game::heading(p), -1, FALSE, TRUE, 0, -1.0f, FALSE);
+        TASK::TASK_START_SCENARIO_AT_POSITION(p, hash, game::coords(p), game::heading(p), -1, seated ? TRUE : FALSE, TRUE, 0, -1.0f, FALSE);
     else
         TASK::TASK_START_SCENARIO_IN_PLACE_HASH(p, hash, -1, enter ? TRUE : FALSE, 0, -1.0f, FALSE);
 }
@@ -146,11 +150,12 @@ bool playing(const Ped& p, uint32_t hash) {
 // 1.3.2 (Nate: "some animations dont work"): each animation is checked a moment after it starts; one that didn't start is
 // tried the other way (where they stand / in place, then with no walk-in), and when nothing works you're told why it
 // likely didn't (made for the other body, or it needs a seat, a wall or a prop where they stand), and the log says so.
-void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet);
-void play(uint32_t hash, const std::string& name) {
-    for (const Target& t : targets()) playOn(t.ped, t.name, hash, name, many());
+void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet, bool seated);
+void play(uint32_t hash, const std::string& name, int group) {
+    const bool seated = group == 1 || group == 3;  // Sit, Lying Down
+    for (const Target& t : targets()) playOn(t.ped, t.name, hash, name, many(), seated);
 }
-void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet) {
+void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet, bool seated) {
     if (!game::exists(p)) return;
     const char sex = sexOf(p);
     const bool onlyF = name.find("(Female)") != std::string::npos, onlyM = name.find("(Male)") != std::string::npos;
@@ -160,20 +165,24 @@ void playOn(const Ped p, const std::string& who, uint32_t hash, const std::strin
         if (quiet) return;  // with everyone: the ones it's made for play it
         return util::notify("%s is only made for a %s. Pick one marked %s.", name.c_str(), onlyF ? "woman" : "man", sex == 'm' ? "(Male)" : "(Female)");
     }
-    jobs::post("Starting an animation", [p, hash, name, who] {
-        const bool tries[3][2] = {{g_atPosition, true}, {!g_atPosition, true}, {false, false}};  // {at position, walk in}
-        for (int t = 0; t < 3; ++t) {
+    jobs::post("Starting an animation", [p, hash, name, who, seated] {
+        // {at position, walk in, sit where they are}; a seated set first sits where they stand
+        const bool plain[4][3] = {{g_atPosition, true, false}, {!g_atPosition, true, false}, {false, false, false}, {true, true, true}};
+        const bool sit[4][3] = {{true, true, true}, {true, false, true}, {g_atPosition, true, false}, {false, false, false}};
+        const auto& tries = seated ? sit : plain;
+        const int count = seated ? 4 : 3;
+        for (int t = 0; t < count; ++t) {
             if (!game::exists(p)) return;
-            startOn(p, hash, tries[t][0], tries[t][1]);
+            startOn(p, hash, tries[t][0], tries[t][1], tries[t][2]);
             for (int i = 0; i < 30 && !playing(p, hash); ++i) WAIT(50);
             if (playing(p, hash)) {
-                util::log("director: %s plays %s (%08X), try %d (%s%s)", who.c_str(), name.c_str(), hash, t + 1,
-                          tries[t][0] ? "where they stand" : "in place", tries[t][1] ? "" : ", no walk-in");
+                util::log("director: %s plays %s (%08X), try %d (%s%s%s)", who.c_str(), name.c_str(), hash, t + 1,
+                          tries[t][0] ? "where they stand" : "in place", tries[t][1] ? "" : ", no walk-in", tries[t][2] ? ", seated" : "");
                 return util::toast("%s: %s", who.c_str(), name.c_str());
             }
         }
         const bool loaded = STREAMING::_HAS_SCENARIO_TYPE_LOADED(hash, FALSE) != FALSE;
-        util::log("director: %s didn't start on %s (%08X) after 3 tries; its files %s", name.c_str(), who.c_str(), hash,
+        util::log("director: %s didn't start on %s (%08X) after every try; its files %s", name.c_str(), who.c_str(), hash,
                   loaded ? "are loaded (it most likely needs a seat, a wall, a counter or a prop right where they are)" : "aren't loaded");
         util::notify("%s didn't start on %s. It most likely needs something where they stand (a seat, a wall, a bar or a prop): "
                      "move them next to one and try again.", name.c_str(), who.c_str());
@@ -319,7 +328,7 @@ void animList(ui::Menu& m) {
     m.title = g_animGroup >= 0 && g_animGroup < kGroupCount ? kGroups[g_animGroup] : "Animations";
     for (int i = 0; i < kAnimCount; ++i) {
         if (kAnims[i].group != g_animGroup) continue;
-        m.action(kAnims[i].name, "Plays on who you picked (Who).", [h = kAnims[i].hash, n = std::string(kAnims[i].name)] { play(h, n); });
+        m.action(kAnims[i].name, "Plays on who you picked (Who).", [h = kAnims[i].hash, n = std::string(kAnims[i].name), g = kAnims[i].group] { play(h, n, g); });
     }
 }
 void outfitsPage(ui::Menu& m) {

@@ -2392,17 +2392,22 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         }
     }
     // 1.3.2 (Nate as Jason: every beard "can't go on: the game has no such piece for this body", "its literally meant for
-    // jason"; makeup the same on Lucia): the game's key builder knows no key for some catalog pieces on a story lead's body
-    // in any pack. The key is built by hand the way the builder builds one (item, default pack, the body's gender, 0x04,
-    // every LOD), as for the pieces outside the catalog; if the game can't load it, the piece is refused as before.
+    // jason"; makeup on Lucia the same): a catalog piece is a kit, and a beard's kit is the beard and its stubble parts,
+    // other pieces than the catalog's own hash, which is why the key builder had none for it. The kit is expanded the
+    // game's way (kits.cpp) and its parts go on one by one by their own keys (Modmee's research: a piece goes on alone
+    // only when its kit is that one piece).
     if (!keyed && !pack && catalog(id)) {
-        int g = metaped::bodyGender(p);
-        if (g < 0) g = 0;
-        k.lo = uint64_t(id) | (uint64_t(0x44E21C90u) << 32);
-        k.hi = uint32_t((g << 4) | 1) | (0x04u << 8) | (0x0Fu << 16) | (0xFFu << 24);
-        k.gender = g;
-        keyed = true;
-        util::log("wardrobe: %s on %s: the game's key builder has none (%s): trying the key built by hand", name.c_str(), who.c_str(), why.c_str());
+        const auto parts = kits::expand(id, 0);
+        bool self = false;
+        for (const auto& x : parts) self |= x.first == id;
+        if (!parts.empty() && !self) {
+            int on = 0;
+            for (const auto& x : parts)
+                if (alive(p) && wearOnPedOnce(p, who, x.first, name, true, x.second)) ++on;
+            util::log("wardrobe: %s on %s: its kit's %zu parts, %d went on", name.c_str(), who.c_str(), parts.size(), on);
+            if (on) return true;
+            return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr("the game refused its parts").c_str()));
+        }
     }
     if (!keyed) {
         util::log("wardrobe: %s on %s: no key: %s", name.c_str(), who.c_str(), why.c_str());
@@ -5597,10 +5602,10 @@ struct LookSave {
 // restart): the outfit the character has on can be one of the game's own special ones (sleepwear in bed, sportswear,
 // underwear) or a saved outfit. Writing a look into one of those replaced it with pieces the game may reject at the next
 // load, and the game then empties the record (Save Garage's research: a rejected record is written back with no
-// garments), so that outfit, and its place in the wardrobe, are gone. GUESS (no log yet): only the character's everyday
-// outfit is written now (Lucia's 9D26590D, Nate's logs; Jason's the first one seen in a session), never a special or
-// saved one.
-uint32_t g_everyday[2] = {0x9D26590Du, 0};  // Lucia, Jason
+// garments), so that outfit, and its place in the wardrobe, are gone. Only the character's everyday outfit is written
+// now, never a special or saved one: 9D26590D for both (every "look kept" line in Nate's logs, 78 for Lucia and 40 for
+// Jason, names it; it was a guess for Jason before). Asgar06's own log never came, so that this was his cause is a guess.
+uint32_t g_everyday[2] = {0x9D26590Du, 0x9D26590Du};  // Lucia, Jason
 bool everydayOutfit(uint32_t character, uint32_t name) {
     static const uint32_t kSaved[] = {0x563E915Au, 0x6D89BEDCu, 0x880274E1u, 0x9C0B9D3Bu, 0x9DC7A0B3u, 0xA1205245u,
                                       0xB8A05664u, 0xCA6379EAu, 0xE251A9C6u, 0xFD375F91u, 0xFEFD631Du};
@@ -5692,7 +5697,8 @@ void guardedSlotSave(const Ped* ped, SlotSave* s) { slotSaveSteps(ped, s); }
 }  // namespace
 uint32_t savedSlot(int n) { return n >= 1 && n <= 10 ? kSavedSlots[n - 1] : 0; }
 bool isSavedSlot(uint32_t h) {
-    if (h == 0xA1205245u) return true;
+    // A1205245 is left out on purpose: Save Garage's PS5 tests found the wardrobe lists all ten only "with the sixth slot
+    // left empty".
     for (uint32_t x : kSavedSlots)
         if (x == h) return true;
     return false;

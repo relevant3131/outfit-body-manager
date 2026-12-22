@@ -994,7 +994,7 @@ const uint8_t kTagOnSig[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x8
 const uint8_t kTagOffSig[] = {0x56, 0x48, 0x83, 0xec, 0x20, 0x8b, 0x35, 0x01, 0x4f, 0x13, 0x05};
 int g_tagState = 0;  // 0 not checked, 1 usable, -1 not
 std::vector<uint64_t> g_tagsOn;  // switched on here
-std::set<uint64_t> g_tagAsked;   // item << 32 | variant already seen
+std::set<uint64_t> g_tagAsked;   // item << 32 | variant known to need no tag
 #if defined(_WIN32) && defined(_MSC_VER)
 using TagPieceFn = uint64_t(__fastcall*)(uint32_t, uint32_t, uint32_t);
 using TagFn = void(__fastcall*)(uint64_t);
@@ -1027,7 +1027,11 @@ void allowPiece(uint32_t item, uint32_t variant) {
 #if defined(_WIN32) && defined(_MSC_VER)
     if (!item || g_tagState < 0 || !check()) return;
     if (!variant) variant = 0x44E21C90u;
-    if (!g_tagAsked.insert((uint64_t(item) << 32) | variant).second) return;
+    // 1.3.2: only a piece with no tag is skipped next time. The game refills the switched-on set from the played body's
+    // own pieces (Modmee's research: "switched on again (the game had cleared it)"), so a tagged piece is checked again
+    // each time it goes on, or a piece let on once was refused after the next refill.
+    const uint64_t askKey = (uint64_t(item) << 32) | variant;
+    if (g_tagAsked.count(askKey)) return;
     if (g_tagState == 0) {
         const bool ok = sameLogged("tag piece", kTagPieceRva, kTagPieceSig, sizeof kTagPieceSig) &&
                         sameLogged("tag on", kTagOnRva, kTagOnSig, sizeof kTagOnSig) && sameLogged("tag off", kTagOffRva, kTagOffSig, sizeof kTagOffSig);
@@ -1041,10 +1045,11 @@ void allowPiece(uint32_t item, uint32_t variant) {
         g_tagState = -1;
         return util::log("metaped: content tags faulted: left alone for this session");
     }
+    if (r == 0 || !tag || tag == kTagNever) g_tagAsked.insert(askKey);  // no tag: nothing to do for it, ever
     if (switched) {
         static bool hooked = false;
         if (!hooked) hooked = true, util::onPluginUnload([] { tagsOff(); });  // off again before a reload
-        g_tagsOn.push_back(tag);
+        if (std::find(g_tagsOn.begin(), g_tagsOn.end(), tag) == g_tagsOn.end()) g_tagsOn.push_back(tag);
         util::log("metaped: %08X:%08X needs content tag %016llX: switched on", item, variant, (unsigned long long)tag);
     }
 #else

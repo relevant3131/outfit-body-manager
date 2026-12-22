@@ -990,6 +990,10 @@ bool hasBody(const std::vector<uint32_t>& categories);               // both bod
 std::string name(uint32_t category);          // "tshirts", or the hash
 std::string list(const std::vector<uint32_t>& categories);
 }  // namespace metaped
+
+// 1.3.2: what a catalog piece (a wardrobe kit) is made of, the game's own pieces (item, variant), read from a scratch
+// outfit; empty when the game won't say. Worker or UI fiber (natives). kits.cpp.
+namespace kits { std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant = 0); }
 // Restore Character (Failsafe) (failsafe.cpp, 0.12.0; #149, discussion #140, #101): a restore point per lead, taken when
 // a session starts and before its first change, only from a whole look (a head and a body), kept in restore_point.ini;
 // and a restore from it that works when the character is invisible and nothing else brings them back.
