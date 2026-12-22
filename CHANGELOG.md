@@ -21,8 +21,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   clothes and the hair color changed"): what Jason and Lucia wore is kept and put back when a load brings them in
   something else (Settings > Keep My Swaps on Load; off, they load as the save has them). Not during missions.
 - **Hair Color Picker** (Jamie Cross: a hair colour changer): Wardrobe > Hair & Body steps through every hair colour of
-  the game's in colour order with Left and Right, and puts each on a moment after you stop; the same for facial hair and
-  brow colour. The game has no free colour mix for hair, so these are all its colours.
+  the game's in colour order with Left and Right; select one to put it on, or stay on it for a second and a half (Nate: it
+  put colours on too often while stepping). The same for facial hair and brow colour. It replaces the Wardrobe's old Hair
+  Color page (Nate: it didn't work).
 - **Character Looks: Keep My Hair, Keep My Facial Hair, Keep My Tattoos, Keep My Makeup** (Jamie: a look changed Jason's
   haircut): switches on the page; on, a look leaves those as they are.
 - **My Outfits save clothes only** (Jamie: "save outfits as garment-only"; Nate: "the outfit saving should save just
@@ -38,11 +39,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   picked in the Wardrobe went into a build and came out "didn't go on" every time: it goes straight on the character now.
   (A colour still only shows on the Wardrobe's own hairstyles, not on Lucia's or Jason's story hair.)
 - **Save as an Outfit in the Game's Wardrobe** (Nate: a separate button for it): on a saved outfit's page, and My Outfits >
-  Save What I'm Wearing to the Game's Wardrobe. Pick one of the wardrobe's ten slots: the outfit is saved there the way
-  the safehouse wardrobe saves one (found by recording the game's own save), and replaces what that slot held.
+  Save What I'm Wearing to the Game's Wardrobe. The game lists only outfits saved at its own wardrobe screen (Nate: one
+  written into an empty slot didn't show), so at a safehouse wardrobe save any outfit, or put on one saved before, and
+  keep it on: Replace the Saved Outfit I'm Wearing then saves ours over it the way the wardrobe saves one (found by
+  recording the game's own save), keeping its name and place in the list.
 - **Any Hair Colour** (Nate, players: free hair colour, and colour on the characters' own hair): Wardrobe > Hair & Body has
   every colour the game has for hair, on any hairstyle, Lucia's and Jason's own story hair included, and Red, Green and
-  Blue sliders that put on the game's colour nearest to the one you mix. The same for the beard, brows and chest hair.
+  Blue sliders that put on the game's colour nearest to the one you mix, as the eye sees it (Nate: Blue did nothing at
+  first). A colour goes on when you select the row, or after a second and a half. The same for the beard, brows and chest hair.
   Kept through clothes changes and loads; The Game's Own puts theirs back.
 - **Director** (Jamie Cross: "a Director menu" to set up scenes): Home > Director adds anyone in the game to a scene in
   front of you, dresses them in any of your saved outfits or their own next look, moves them a step at a time (forward,

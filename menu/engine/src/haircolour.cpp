@@ -56,6 +56,10 @@ float g_rgb[2][2][3] = {};
 std::unordered_map<uint32_t, uint32_t> g_orig;  // a hair handle: the set the game gave it
 bool g_loaded = false;
 double g_next = 0;
+// 1.3.2 (Nate: it "applys more then it should"): Left/Right and the sliders only choose; the colour goes on when you
+// select the row, or once you've stayed on it for a second and a half. g_want: the choice waiting (-2 none).
+int g_want[2][2] = {{-2, -2}, {-2, -2}};
+double g_wantAt = 0;
 
 #if defined(_WIN32) && defined(_MSC_VER)
 bool readable(uint64_t p, size_t n) {
@@ -209,15 +213,44 @@ void save() {
         }
     ini.saveSoon(iniPath(), "# Outfit & Body Manager: Any Hair Colour (the game's colour set on Jason's and Lucia's hair)");
 }
+// 1.3.2 (Nate: "blue doesnt work at all"): the match weighed blue at a ninth of red and green, so the Blue slider barely
+// moved it. Now the nearest colour as the eye sees it (CIE Lab), where blue counts as much as the others.
+void toLab(double r, double g, double b, double lab[3]) {
+    auto lin = [](double c) { c /= 255.0; return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+    r = lin(r), g = lin(g), b = lin(b);
+    double x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b,
+           z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+    auto f = [](double t) { return t > 0.008856 ? std::cbrt(t) : 7.787 * t + 16.0 / 116.0; };
+    x = f(x), y = f(y), z = f(z);
+    lab[0] = 116 * y - 16, lab[1] = 500 * (x - y), lab[2] = 200 * (y - z);
+}
 int nearest(const float rgb[3]) {
     int best = -1;
-    double bd = 1e18;
+    double bd = 1e18, want[3];
+    toLab(rgb[0], rgb[1], rgb[2], want);
     for (size_t i = 0; i < g_sets.size(); ++i) {
-        const double dr = g_sets[i].r - rgb[0], dg = g_sets[i].g - rgb[1], db = g_sets[i].b - rgb[2];
-        const double d = 0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db;
+        double c[3];
+        toLab(g_sets[i].r, g_sets[i].g, g_sets[i].b, c);
+        const double d = (c[0] - want[0]) * (c[0] - want[0]) + (c[1] - want[1]) * (c[1] - want[1]) + (c[2] - want[2]) * (c[2] - want[2]);
         if (d < bd) bd = d, best = int(i);
     }
     return best;
+}
+// The choice waiting goes on (from select, or after the pause).
+void commit() {
+    for (int w = 0; w < 2; ++w)
+        for (int t = 0; t < 2; ++t)
+            if (g_want[w][t] != -2) {
+                g_pick[w][t] = g_want[w][t], g_want[w][t] = -2;
+                if (g_pick[w][t] >= 0) util::log("hair colour: %s's %s: colour set %08X", w ? "Jason" : "Lucia", t ? "facial hair" : "hair", g_sets[size_t(g_pick[w][t])].name);
+            }
+    g_next = 0;
+    save();
+}
+void choose(int w, int t, int i, bool now) {
+    g_want[w][t] = i;
+    g_wantAt = util::now();
+    if (now) commit();
 }
 }  // namespace
 
@@ -225,6 +258,11 @@ bool supported() { return check(); }
 
 // UI fiber, every frame: the colour picked written on the played lead's hair (again when the game puts its own back).
 void tick(double now) {
+    bool waiting = false;
+    for (int w = 0; w < 2; ++w) waiting |= g_want[w][0] != -2 || g_want[w][1] != -2;
+    if (waiting && now - g_wantAt >= 1.5) commit();
+    static bool s_report = false;  // after a colour is chosen: what hair it found, once (Nate: facial hair colour "doesnt look like it does")
+    if (waiting) s_report = true;
 #if defined(_WIN32) && defined(_MSC_VER)
     if (now < g_next) return;
     g_next = now + 0.25;
@@ -240,6 +278,12 @@ void tick(double now) {
     Hair hair[128];
     const int n = guardedHair(ped, hair, 128);
     if (n < 0) return fault("reading the hair");
+    if (s_report && !waiting) {
+        s_report = false;
+        int on[2] = {0, 0};
+        for (int i = 0; i < n; ++i) ++on[hair[i].target];
+        util::log("hair colour: %s has %d head hair and %d facial hair, brow or chest hair pieces it can colour", w ? "Jason" : "Lucia", on[0], on[1]);
+    }
     for (int i = 0; i < n; ++i) {
         const int p = g_pick[w][hair[i].target];
         uint32_t cur = 0;
@@ -274,33 +318,31 @@ void rows(ui::Menu& m) {
         for (size_t i = 0; i < g_sets.size(); ++i)
             opts.push_back(util::fmt("Colour %zu (#%02X%02X%02X)", i + 1, g_sets[i].r, g_sets[i].g, g_sets[i].b));
         static int idx[2];
-        idx[t] = g_pick[w][t] + 1;
+        idx[t] = (g_want[w][t] != -2 ? g_want[w][t] : g_pick[w][t]) + 1;
         m.list(t ? "Any Facial Hair & Brow Colour" : "Any Hair Colour", &idx[t], opts,
-               t ? "Every hair colour the game has, on the beard, brows and chest hair, whatever they are. The Game's Own puts theirs back."
-                 : "Every hair colour the game has, on any hairstyle, Lucia's and Jason's own hair included. The Game's Own puts its "
-                   "colour back. Stays on through clothes changes and loads.",
+               t ? "Every hair colour the game has, on the beard, brows and chest hair, whatever they are. Left and Right choose; select to "
+                   "put it on (or stay on it for a second and a half). The Game's Own puts theirs back."
+                 : "Every hair colour the game has, on any hairstyle, Lucia's and Jason's own hair included. Left and Right choose; select to "
+                   "put it on (or stay on it for a second and a half). The Game's Own puts its colour back. Stays on through clothes changes and loads.",
                [w, t] {
-                   g_pick[w][t] = idx[t] - 1;
-                   if (g_pick[w][t] >= 0) {
-                       const Colour& c = g_sets[size_t(g_pick[w][t])];
+                   const int i = idx[t] - 1;
+                   if (i >= 0 && i < int(g_sets.size())) {
+                       const Colour& c = g_sets[size_t(i)];
                        g_rgb[w][t][0] = c.r, g_rgb[w][t][1] = c.g, g_rgb[w][t][2] = c.b;
                    }
-                   g_next = 0;
-                   save();
+                   choose(w, t, i, false);
                })
+            .onEnter([w, t] { choose(w, t, idx[t] - 1, true); })
             .noSave()
             .markNew("1.3.2");
         m.items.back().rawOpts = true;
         static const char* const kName[3] = {"Red", "Green", "Blue"};
         for (int c = 0; c < 3; ++c)
             m.real(util::fmt("%s %s", t ? "Facial Hair" : "Hair", kName[c]).c_str(), &g_rgb[w][t][c], 0.f, 255.f, 5.f, "%.0f",
-                   "Mix a colour: the game's colour nearest to it goes on (the game draws hair only in its own colours, and has hundreds).",
-                   [w, t] {
-                       g_pick[w][t] = nearest(g_rgb[w][t]);
-                       g_next = 0;
-                       save();
-                       ui::refresh();
-                   })
+                   "Mix a colour: the game's colour nearest to it goes on when you select the row, or a second and a half after you "
+                   "stop (the game draws hair only in its own colours, and has hundreds).",
+                   [w, t] { choose(w, t, nearest(g_rgb[w][t]), false); })
+                .onEnter([w, t] { choose(w, t, nearest(g_rgb[w][t]), true); })
                 .noSave();
     }
 }

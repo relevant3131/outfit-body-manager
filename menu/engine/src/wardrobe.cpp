@@ -1699,6 +1699,9 @@ void addCategories(ui::Menu& m, int group) {
     }
     for (int c = 0; c < kCatCount; ++c) {
         if (kCats[c].group != group) continue;
+        // 1.3.2 (Nate: "remove the original hair color menu because it doesnt even work"): the Hair Color Picker and Any
+        // Hair Colour below take its place.
+        if (group == 1 && std::string(kCats[c].name) == "Hair Color") continue;
         const int n = count[size_t(c)], own = have[size_t(c)];
         if (!n || (g_ownedOnly && !own)) continue;
         // Merge categories with the same name (two "Other" types).
@@ -1716,7 +1719,8 @@ void addCategories(ui::Menu& m, int group) {
 
 // 1.3.2 (Jamie: "Hair Color changer (rgb sliders/color wheel)"): the game has no free colour for hair, only its own
 // colours (each a piece). The Hair Color Picker steps through all of them in colour order (blacks, browns, reds, blondes,
-// greys, then the bright ones) with Left and Right, and puts each on a moment after you stop.
+// greys, then the bright ones) with Left and Right. Nate (it applied more than it should: two in 40 ms in his log): a
+// colour goes on when you select it, or after you've stopped on it for a second and a half, never while one is going on.
 int g_hcIdx[2] = {0, 0};
 std::vector<std::pair<uint32_t, std::string>> g_hcList[2];
 uint32_t g_hcPending = 0;
@@ -1730,21 +1734,27 @@ void hairPickerRows(ui::Menu& m) {
         for (const auto& x : g_hcList[k]) opts.push_back(x.second);
         if (g_hcIdx[k] >= int(opts.size())) g_hcIdx[k] = 0;
         m.list(k ? "Facial Hair & Brow Color Picker" : "Hair Color Picker", &g_hcIdx[k], opts,
-               k ? "Every facial hair and brow colour of the game's, in colour order. Left and Right step through them; each goes on a moment after you stop."
+               k ? "Every facial hair and brow colour of the game's, in colour order. Left and Right step through them; select one to put it on "
+                   "(or stay on it for a second and a half)."
                  : "Every hair colour of the game's, in colour order (blacks, browns, reds, blondes, greys, then the bright ones). Left and Right step "
-                   "through them; each goes on a moment after you stop. The game has no free colour mix for hair: these are all of its colours.",
+                   "through them; select one to put it on (or stay on it for a second and a half).",
                [k] {
                    const int i = g_hcIdx[k];
                    if (i < 0 || i >= int(g_hcList[k].size())) return;
                    g_hcPending = g_hcList[k][size_t(i)].first, g_hcName = g_hcList[k][size_t(i)].second, g_hcAt = util::now();
                })
+            .onEnter([k] {
+                const int i = g_hcIdx[k];
+                if (i < 0 || i >= int(g_hcList[k].size())) return;
+                g_hcPending = g_hcList[k][size_t(i)].first, g_hcName = g_hcList[k][size_t(i)].second, g_hcAt = -1e9;
+            })
             .noSave()
             .markNew("1.3.2");
         m.items.back().rawOpts = true;  // the game's own colour names
     }
 }
 void hairPickerTick(double now) {
-    if (!g_hcPending || now - g_hcAt < 0.6 || jobs::busy()) return;
+    if (!g_hcPending || now - g_hcAt < 1.5 || jobs::busy()) return;
     const uint32_t item = g_hcPending;
     g_hcPending = 0;
     wearHairColour(item, g_hcName);
@@ -5640,15 +5650,38 @@ void guardedSlotSave(const Ped* ped, SlotSave* s) { slotSaveSteps(ped, s); }
 #endif
 }  // namespace
 uint32_t savedSlot(int n) { return n >= 1 && n <= 10 ? kSavedSlots[n - 1] : 0; }
-bool saveToGameSlot(const Ped& p, int n, std::string* why) {
+bool isSavedSlot(uint32_t h) {
+    if (h == 0xA1205245u) return true;
+    for (uint32_t x : kSavedSlots)
+        if (x == h) return true;
+    return false;
+}
+// 1.3.2 (Nate: slot 2 stayed empty in the game's wardrobe though the game took the outfit): a slot written by the engine
+// has garments but no name, and the wardrobe lists only named outfits (the name comes from the game's own save screen,
+// which the recordings didn't catch). An outfit the player saved in the game has its name: wearing it there makes it
+// the one the character has on (191BF9A5, Nate's recording: FD375F91, E251A9C6), and writing over that slot keeps the
+// name and its place in the list. The saved outfit the character wears now: its slot, 0 none.
+uint32_t wornSavedSlot(const Ped& p) {
+    const int lead = game::leadOfPed(p);
+    if (lead != 0 && lead != 1) return 0;
+    const uint32_t ch = lead == 1 ? kJason : kLucia;
+    for (BOOL f : {FALSE, TRUE}) {
+        const uint32_t h = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, f));
+        if (isSavedSlot(h)) return h;
+    }
+    return 0;
+}
+bool saveToGameSlot(const Ped& p, int n, std::string* why) { return saveIntoSlot(p, n >= 1 && n <= 10 ? kSavedSlots[n - 1] : 0, why); }
+bool saveIntoSlot(const Ped& p, uint32_t slot, std::string* why) {
     if (g_lookSaveOff) { if (why) *why = "the game's outfit calls faulted earlier"; return false; }
     if (!alive(p)) { if (why) *why = "the character isn't here"; return false; }
     const int lead = game::leadOfPed(p);
     if (lead != 0 && lead != 1) { if (why) *why = "only Jason and Lucia have saved outfits"; return false; }
-    if (n < 1 || n > 10) { if (why) *why = "no such slot"; return false; }
+    if (!isSavedSlot(slot)) { if (why) *why = "no such slot"; return false; }
+    const int n = int(std::find(std::begin(kSavedSlots), std::end(kSavedSlots), slot) - std::begin(kSavedSlots)) + 1;
     SlotSave s;
     s.character = lead == 1 ? kJason : kLucia;
-    s.slot = kSavedSlots[n - 1];
+    s.slot = slot;
     guardedSlotSave(&p, &s);
     const bool ok = !s.fault && s.keep == 1;
     util::log("wardrobe: %s's outfit saved into the game's wardrobe slot %d (%08X): filled %d, kept %d, last step %d%s", lead == 1 ? "Jason" : "Lucia",

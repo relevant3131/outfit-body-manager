@@ -394,33 +394,43 @@ void openItem(int k, const std::string& file) {
     ui::push(g_itemPage[k]);
 }
 
-// 1.3.2 (Nate: "a seperate button to save it as an outfit in the players wardrobe"): the game's ten saved-outfit slots.
+// 1.3.2 (Nate: "a seperate button to save it as an outfit in the players wardrobe"). Writing into an empty slot didn't
+// show in game (Nate: slot 2 stayed empty): the wardrobe lists only outfits the game named, at its own save screen. So
+// the save goes over a saved outfit the player made in the game and has on now: it keeps that outfit's name and place.
 // g_slotKind / g_slotFile: the saved outfit to put on first (-1: what the character wears now).
-int g_slotPage = -1, g_slotKind = -1, g_slotPick = 0;
+int g_slotPage = -1, g_slotKind = -1;
+uint32_t g_slotHash = 0;
 std::string g_slotFile;
 void onSlotYes(void*) {
-    const int n = g_slotPick, k = g_slotKind;
+    const int k = g_slotKind;
     const std::string file = g_slotFile;
+    const uint32_t slot = g_slotHash;  // read before the outfit goes on: putting it on changes what the game thinks is worn
+    if (!slot) return util::notify("Put on one of your saved outfits at a safehouse wardrobe first.");
     if (k >= 0)
         if (const Entry* x = byFile(k, file)) putOn(k, *x);  // its own jobs, ahead of the save below
-    jobs::post("Saving to the game's wardrobe", [n] {
+    jobs::post("Saving to the game's wardrobe", [slot] {
         for (int i = 0; i < 20; ++i) WAIT(50);  // let the outfit's last pieces settle
         std::string why;
-        if (wardrobe::saveToGameSlot(game::me(), n, &why))
-            util::toast("Saved in the game's wardrobe as outfit %d. Open Saved Outfits at a safehouse wardrobe to wear it.", n);
+        if (wardrobe::saveIntoSlot(game::me(), slot, &why))
+            util::toast("Saved over that saved outfit in the game's wardrobe. It keeps its name; open Saved Outfits at a safehouse wardrobe to wear it.");
         else util::notify("Couldn't save it in the game's wardrobe: %s.", why.c_str());
     });
 }
 void slotPage(ui::Menu& m) {
     m.title = "Save to the Game's Wardrobe";
-    m.info("What This Does", "Saves the outfit as one of the character's own saved outfits in the game, so it's there at every "
-           "safehouse wardrobe and stays in your save. Pick the slot: whatever that slot holds now is replaced. The game lists "
-           "them in this order.");
-    for (int n = 1; n <= 10; ++n)
-        m.action(util::fmt("Slot %d", n).c_str(), util::fmt("Saves it as saved outfit %d (replaces what slot %d holds).", n, n), [n] {
-            g_slotPick = n;
-            omui::confirm(util::fmt("Save into the game's wardrobe slot %d? Whatever is in that slot now is replaced.", n), "Save", onSlotYes, nullptr);
-        });
+    g_slotHash = wardrobe::wornSavedSlot(game::me());
+    m.info("How This Works", "The game only lists outfits saved at its own wardrobe screen, so this replaces one of those. At a "
+           "safehouse wardrobe, save any outfit (or put on one you saved before) and keep it on. Then come back here: the outfit "
+           "below replaces it and keeps its name and place in the list.");
+    if (!g_slotHash) {
+        m.info("Not Wearing a Saved Outfit", "The character isn't wearing one of their game-saved outfits right now. Put one on at "
+               "a safehouse wardrobe first.");
+        return;
+    }
+    m.action("Replace the Saved Outfit I'm Wearing", "Saves the outfit over the game-saved outfit the character has on now.", [] {
+        omui::confirm("Replace the game-saved outfit the character has on now? Its clothes are replaced; its name stays.", "Replace",
+                      onSlotYes, nullptr);
+    });
 }
 void listPage(ui::Menu& m, int k) {
     rescan(k);
@@ -433,7 +443,7 @@ void listPage(ui::Menu& m, int k) {
              [k] { saveNew(k, ""); });
     if (o)
         m.link("Save What I'm Wearing to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
-               "saved outfits in the game (a slot you pick).").markNew("1.3.2");
+               "saved outfits in the game, over the game-saved outfit they have on.").markNew("1.3.2");
     if (o)
         m.toggle("Clothes Only", &g_clothesOnly, "On: outfits are saved with their clothes and accessories only, no hairstyle, beard, "
                  "hair colour, makeup or tattoos, and putting one on leaves those as they are.").markNew("1.3.2");
@@ -515,7 +525,7 @@ void itemPage(ui::Menu& m, int k) {
     if (k != BODIES) {
         g_slotKind = k, g_slotFile = file;  // the slot page saves this one (put on first)
         m.link("Save as an Outfit in the Game's Wardrobe", g_slotPage, "Puts it on, then saves it as one of the character's own saved "
-               "outfits in the game, in a slot you pick, so it's at every safehouse wardrobe.").markNew("1.3.2");
+               "outfits in the game, over the game-saved outfit they have on, so it's at every safehouse wardrobe.").markNew("1.3.2");
     }
     if (k == OUTFITS && wardrobe::isClothesOnly(e->data)) m.info("Clothes Only", "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
     m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."

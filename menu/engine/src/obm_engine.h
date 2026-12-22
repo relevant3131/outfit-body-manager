@@ -865,6 +865,8 @@ bool keepInSave(const Ped& p, uint32_t character, std::string* why = nullptr);
 // wardrobe's order); whatever that slot held is replaced. Worker fiber.
 bool saveToGameSlot(const Ped& p, int n, std::string* why = nullptr);
 uint32_t savedSlot(int n);
+bool saveIntoSlot(const Ped& p, uint32_t slot, std::string* why = nullptr);  // the same, into the slot with that hash
+uint32_t wornSavedSlot(const Ped& p);  // 1.3.2: the game's saved outfit p wears now (its slot), 0 none
 int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // worker: 0.13.1, changes to a look on again
 uint32_t heldOutfitOf(uint32_t character);                   // _GET_PERSCHAR_OUTFIT: the outfit the game holds for them (0 none)
 void setHeldOutfitOf(uint32_t character, uint32_t outfit);   // _SET_PERSCHAR_OUTFIT
