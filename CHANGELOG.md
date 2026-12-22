@@ -68,9 +68,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Beards and makeup that had "no such piece for this body"** (Nate as Jason: every beard): a wardrobe piece is a kit,
   and a beard's kit is the beard and its stubble parts, pieces with other names than the catalog's (the Modmee Character
   Editor's research, which also credits KLVS and Z-ROX). The kit is now expanded the game's own way, in a scratch outfit
-  nobody wears, and its parts go on one by one. **Remove My Makeup** on Face & Body > Makeup takes off the Wardrobe's
-  makeup pieces (Nate). It leaves a story character's own lip and eye colour alone: on Jason it took one off that was
-  part of his face, and the failsafe had to rebuild him (Nate's log). Any Facial Hair & Brow Colour now also colours eyebrows and chest hair (their places were missing).
+  nobody wears, and its parts go on one by one. **Remove My Makeup** on Face & Body > Makeup takes every makeup piece
+  off (Nate). Any Facial Hair & Brow Colour now also colours eyebrows and chest hair (their places were missing).
 - **Clothes made for other bodies stay allowed**: a piece let on once is checked again every time, because the game
   refills its list of allowed pieces from the played body.
 - **Saved outfits the game keeps for special uses are left alone for Jason too**: only the everyday outfit (9D26590D,
