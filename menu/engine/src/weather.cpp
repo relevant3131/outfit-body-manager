@@ -570,12 +570,12 @@ void fadeProbe(uint64_t obj) {
 // Fill In: the fades from your feet (on), or the game's back (off), where the renderer is still the one probed.
 void fadeSet(uint64_t obj, bool on) {
     if (obj != g_fadeObj || on == g_fadeOn) return;
-    const float near[2] = {0.f, 1.f};
+    const float atFeet[2] = {0.f, 1.f};
     int done = 0;
     for (int i = 0; i < g_fadeCount; ++i) {
         float cur[2];
         if (!readMem(g_fadeHits[i].at, cur, 8) || !memWritable(g_fadeHits[i].at)) continue;
-        memcpy(reinterpret_cast<void*>(g_fadeHits[i].at), on ? near : g_fadeHits[i].orig, 8);
+        memcpy(reinterpret_cast<void*>(g_fadeHits[i].at), on ? atFeet : g_fadeHits[i].orig, 8);
         ++done;
     }
     g_fadeOn = on;
