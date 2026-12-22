@@ -40,8 +40,9 @@
   <tr>
     <td>
       <h3>Body Swap &amp; Body Shape</h3>
-      Take anyone's body, then shape every part: fat and muscle per body part, chest, hips, size, face, clothes fit
-      and bounce. <b>Default Lucia</b> and <b>Default Jason</b> put the game's own body back any time.
+      Take anyone's body, then shape every part: fat and muscle per body part, chest, hips, size, clothes fit and
+      bounce. <b>Face Shape</b> goes down to the nose, lips and brows, and <b>Body Part Sizes</b> to the length and
+      thickness of every limb. <b>Default Lucia</b> and <b>Default Jason</b> put the game's own body back any time.
     </td>
     <td width="56%"><img src="media/promo/3-body-swap.png" alt="Body Shape and Body Swap pages"></td>
   </tr>
@@ -67,8 +68,10 @@
     <td width="56%"><img src="media/promo/6-app.png" alt="The Windows app with a saved Outfit + Body look"></td>
     <td>
       <h3>Share with a code</h3>
-      The Windows app shows your whole library, live. Share any look as an <code>OUTFIT1-</code>, <code>BODY1-</code>
-      or <code>BOTH1-</code> code, paste a friend's code, and it's in the game straight away, even while you play.
+      The Windows app shows your whole library, live: outfits, body types, poses, scenes and menu themes. Share any of
+      them as a code (<code>OUTFIT1-</code>, <code>BODY1-</code>, <code>BOTH1-</code>, <code>POSE1-</code>,
+      <code>SCENE1-</code>, <code>THEME1-</code>), paste a friend's code, and it's in the game straight away, even while
+      you play. Make menu themes in any colour.
       The app tells you when there's an update and installs it in one click.
     </td>
   </tr>
@@ -80,10 +83,16 @@
 <summary><b>Everything else in the menu</b></summary>
 <br>
 
+- **Director:** add anyone in the game to a scene, dress them, play the game's animations on them, pose every body
+  part live with the pad or keyboard, size their limbs, set the weather, and save the scene to load in front of you or
+  where it was made. Scenes and poses share as codes.
+- **Hair & Makeup:** any hair colour on any hairstyle, beards and brows too; anyone's makeup or body hair; Remove My
+  Makeup.
+- **Themes:** Settings > Appearance > Theme: your own background, text and accent colours, see-through and corners.
 - **Swaps stay on:** your last face and body swaps go back on when the game loads, for Jason and Lucia separately.
   A switch in Settings turns that off.
 - **Restore Character:** Jason or Lucia back to the restore point taken this session.
-- **Settings:** the pad combo and keyboard key, the menu's accent colour, side, size and blur.
+- **Settings:** the pad combo and keyboard key, the menu's theme, side, size and blur.
 - **Controls:** Xbox and PlayStation controllers, keyboard and mouse. The d-pad moves through the menu while the left
   stick still walks.
 - **Plays nice:** runs beside your other mods. Nothing has to be switched off or moved.

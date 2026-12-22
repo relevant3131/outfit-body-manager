@@ -118,6 +118,21 @@ def main():
     assert len(Library(lib.root).items(BODIES)) == 2
     assert "already have" in app.toast.text, app.toast.text
 
+    # 1.3.3: a pose, a scene and a theme code: each in its own tab, shown with its summary
+    import omcore
+    golden = {"POSE1-": omcore.POSES, "SCENE1-": omcore.SCENES, "THEME1-": omcore.THEMES}
+    for code in ("POSE1-AXjaq1ZKSSxJVLKqVirIL05VslLySU0rUQjJyEzPsNK1MNAz0IFia7CEd15qqpWFKUJYSUepTMnKsFZHKS8xF6Q_OLOkJDMvXSGxRKEkI1XBKbFIqRYAvdwc8UeDXps",
+                 "SCENE1-AXjaPY7NasMwEIRfReypAUVIll2nusVxS--BXkopSyywqSwZWemf8bt3ZUIPyy4z3zC7QIcJwSww2TA5C-Z1AfTDCAbUsWj0qWyBb8q7x5F8OA-J3TUY2TmF4Hbk9mC0UCWHMXTWESJVocvqvj48HJtT-_hEzC38gs76NHgkaQpzlp4tdkZJIfltyJotJtuBSfFqOXyDUaLg8ANGiorDb95yfSNuCik_32eiqjd0r6SuMkb4vqj1FqWI0uKwcviki8MXFfQ2Uv3FWYyw_n_YxsF_zAwTI4A12fsDGaBRVNFlDwo",
+                 "THEME1-AXjaLcuxCoMwFEbhV5HfNUO0WCRbh5vZyf0S7xBqr1JSUYLv3giu5-NkTJwYLoNDEE1wqL1_0KuDwbJyiOmA6zuDlVXmixuyvn0W_i4_neCa1hok2e-XLFHBrcBpoPyR0scYpBqivnH-AUzwIDpDfXFV"):
+        kind = golden[code[:code.index("-") + 1]]
+        it = app.import_code(code)
+        pump(app, 0.4)
+        assert it and app.kind == kind and app.cur and app.cur.kind == kind, (kind, app.cur)
+        assert len(Library(lib.root).items(kind)) == 1
+        shot(app, shots, f"main-{kind}")
+    app.set_kind(BOTH)
+    pump(app, 0.3)
+
     # the update banner: not for the same version, yes for a newer one
     app.check_update(fetch=lambda: release(outfit_manager.VERSION))
     pump(app, 1.0)

@@ -13,6 +13,7 @@ No GUI code in here. Self-test: python omcore.py
 """
 import base64
 import json
+import math
 import os
 import re
 import shutil
@@ -30,9 +31,14 @@ REPO = "relevant3131/outfit-body-manager"  # where releases come from (update.cf
 RELEASES_API = "https://api.github.com/repos/{repo}/releases/latest"
 
 OUTFITS, BODIES, BOTH = "outfits", "bodies", "both"
-KINDS = (OUTFITS, BODIES, BOTH)
-TYPE_OF = {OUTFITS: "outfit", BODIES: "body", BOTH: "both"}
-PREFIX = {OUTFITS: "OUTFIT", BODIES: "BODY", BOTH: "BOTH"}
+# 1.3.3 (Nate: "outfits/body/outfitsandbody/poses/scenes/themes all in the app"): the Director's poses and scenes and the
+# menu's themes, files of the same library (library\poses, \scenes, \themes), each with a code of its own
+POSES, SCENES, THEMES = "poses", "scenes", "themes"
+EXTRAS = (POSES, SCENES, THEMES)
+KINDS = (OUTFITS, BODIES, BOTH) + EXTRAS
+TYPE_OF = {OUTFITS: "outfit", BODIES: "body", BOTH: "both", POSES: "pose", SCENES: "scene", THEMES: "theme"}
+PREFIX = {OUTFITS: "OUTFIT", BODIES: "BODY", BOTH: "BOTH", POSES: "POSE", SCENES: "SCENE", THEMES: "THEME"}
+MAX_DATA = 64 * 1024  # a pose, scene or theme as JSON
 WHO = ("jason", "lucia", "")
 MAX_NAME = 48
 MAX_OUTFIT = 64 * 1024
@@ -227,8 +233,11 @@ class Item:
     pinned: bool = False      # shown at the top of its list, in game and here
     face_of: str = ""         # OUTFITS: whose face the character had when it was saved (a model name, "" their own)
     body_of: str = ""         # OUTFITS: whose body
+    data: dict = field(default_factory=dict)  # POSES, SCENES, THEMES: what the game saved, as it saved it
 
     def payload(self):
+        if self.kind in EXTRAS:
+            return {"name": self.name, "data": self.data}
         d = {"name": self.name, "who": self.who}
         if self.kind != BODIES:
             d["outfit"] = self.outfit
@@ -242,10 +251,12 @@ class Item:
 
     def pieces(self):
         # 1.3.2: "only:clothes" marks an outfit saved as clothes only (the menu leaves hair and makeup as they are): not a piece
-        return [t for t in self.outfit.split(",") if t and not t.startswith("only:")] if self.kind != BODIES else []
+        return [t for t in self.outfit.split(",") if t and not t.startswith("only:")] if self.kind in (OUTFITS, BOTH) else []
 
     def signature(self):
         """What makes two items the same, whatever they're called."""
+        if self.kind in EXTRAS:
+            return self.kind, json.dumps(self.data, sort_keys=True)
         shape = json.dumps({k: v for k, v in self.shape.items() if k != "who"}, sort_keys=True)
         if self.kind == OUTFITS:
             return OUTFITS, self.who, tuple(sorted(self.pieces()))
@@ -254,10 +265,62 @@ class Item:
         return BODIES, shape
 
 
+HEX_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
+
+
+def _num(v, lo, hi):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and lo <= v <= hi
+
+
+def clean_data(kind, d):
+    """A pose, scene or theme as the game reads it, checked: a code can't carry anything else into the game. Keys a later
+    version adds are kept when they're plain values, so codes made by newer versions still import."""
+    if not isinstance(d, dict):
+        raise CodeError(f"that {TYPE_OF[kind]} is damaged")
+    if len(json.dumps(d)) > MAX_DATA:
+        raise CodeError(f"that {TYPE_OF[kind]} is too big")
+    if kind == THEMES:
+        for k in ("accent", "panel", "text"):
+            if not isinstance(d.get(k), str) or not HEX_RE.match(d[k]):
+                raise CodeError("that theme's colours are damaged")
+        if "header" in d and (not isinstance(d["header"], str) or not HEX_RE.match(d["header"])):
+            raise CodeError("that theme's colours are damaged")
+        if not _num(d.get("opacity", 91), 40, 100) or not _num(d.get("round", 100), 0, 150):
+            raise CodeError("that theme's numbers are out of range")
+    elif kind == POSES:
+        if not isinstance(d.get("pose"), str) or not d["pose"] or len(d["pose"]) > 4000:
+            raise CodeError("that pose is damaged")
+    elif kind == SCENES:
+        people = d.get("people")
+        if not isinstance(people, list) or not 1 <= len(people) <= 12:
+            raise CodeError("a scene has 1 to 12 people")
+        for p in people:
+            if not isinstance(p, dict) or not isinstance(p.get("model"), str) or not re.match(r"^[0-9A-Fa-f]{1,16}$", p["model"]):
+                raise CodeError("a person in that scene is damaged")
+            for k, lim in (("x", 200), ("y", 200), ("z", 50), ("h", 1000)):
+                if not _num(p.get(k, 0), -lim, lim):
+                    raise CodeError("a person in that scene is in a broken place")
+            for k in ("name", "outfit", "anim", "anim_name", "pose", "sizes"):
+                if k in p and (not isinstance(p[k], str) or len(p[k]) > 8000):
+                    raise CodeError("a person in that scene is damaged")
+        spot = d.get("spot")
+        if spot is not None and (not isinstance(spot, dict) or not all(_num(spot.get(k, 0), -100000, 100000) for k in ("x", "y", "z", "h"))):
+            raise CodeError("that scene's place is damaged")
+        if "weather" in d and (not isinstance(d["weather"], str) or len(d["weather"]) > 40):
+            raise CodeError("that scene's weather is damaged")
+    return json.loads(json.dumps(d))
+
+
 def validate(item: Item) -> Item:
     if item.kind not in KINDS:
         raise CodeError("unknown kind")
     item.name = clean_name(item.name)
+    if item.kind in EXTRAS:
+        item.who, item.outfit, item.shape, item.face_of, item.body_of = "", "", {}, "", ""
+        item.data = clean_data(item.kind, item.data)
+        if isinstance(item.created, bool) or not isinstance(item.created, int) or not 0 <= item.created <= 4_102_444_800:
+            raise CodeError("bad date")
+        return item
     item.who = clean_who(item.who)
     if item.kind != BODIES:
         item.outfit = clean_outfit(item.outfit)
@@ -317,6 +380,9 @@ class Library:
         if not isinstance(d, dict) or d.get("type") != TYPE_OF[kind]:
             raise CodeError(f"{file} isn't {TYPE_OF[kind]}")
         created = d.get("created", 0)
+        if kind in EXTRAS:
+            return validate(Item(kind=kind, name=d.get("name", ""), data=d.get("data", {}), created=created if isinstance(created, int) else 0,
+                                 file=file, saved_by=str(d.get("saved_by", ""))[:16], pinned=d.get("pinned") is True))
         item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "", outfit=d.get("outfit", "") or "",
                     shape=d.get("shape", {}) if kind != OUTFITS else {}, created=created if isinstance(created, int) else 0,
                     file=file, saved_by=str(d.get("saved_by", ""))[:16], pinned=d.get("pinned") is True,
@@ -366,10 +432,14 @@ class Library:
             item.file = f
         if not item.created:
             item.created = int(time.time())
-        d = {"type": TYPE_OF[item.kind], "format": 1, "name": item.name, "who": item.who}
-        if item.kind != BODIES:
+        d = {"type": TYPE_OF[item.kind], "format": 1, "name": item.name}
+        if item.kind in EXTRAS:
+            d["data"] = item.data
+        else:
+            d["who"] = item.who
+        if item.kind in (OUTFITS, BOTH):
             d["outfit"] = item.outfit
-        if item.kind != OUTFITS:
+        if item.kind in (BODIES, BOTH):
             d["shape"] = item.shape
         d["created"] = item.created
         d["saved_by"] = item.saved_by or "app"
@@ -398,7 +468,7 @@ class Library:
     def duplicate(self, item: Item) -> Item:
         """A copy under the next free name: "Beach Day (2)"."""
         copy = Item(kind=item.kind, name=item.name, who=item.who, outfit=item.outfit, shape=json.loads(json.dumps(item.shape)),
-                    face_of=item.face_of, body_of=item.body_of)
+                    face_of=item.face_of, body_of=item.body_of, data=json.loads(json.dumps(item.data)))
         base, n = item.name, 2
         taken = self.names(item.kind)
         while True:
@@ -462,9 +532,9 @@ def decode(code: str) -> Item:
     code = "".join(code.split())  # chat apps wrap and pad long codes
     if len(code) > MAX_CODE:
         raise CodeError("that's too long to be a code")
-    m = re.match(r"^(OUTFIT|BODY|BOTH|FLOCK)(\d{1,3})-([A-Za-z0-9_-]+)$", code)
+    m = re.match(r"^(OUTFIT|BODY|BOTH|POSE|SCENE|THEME|FLOCK)(\d{1,3})-([A-Za-z0-9_-]+)$", code)
     if not m:
-        raise CodeError("that isn't an outfit or body type code (they start with OUTFIT1-, BODY1- or BOTH1-)")
+        raise CodeError("that isn't one of our codes (they start with OUTFIT1-, BODY1-, BOTH1-, POSE1-, SCENE1- or THEME1-)")
     prefix, version, text = m.group(1), int(m.group(2)), m.group(3)
     if prefix == "FLOCK":
         if version != 2:
@@ -480,6 +550,9 @@ def decode(code: str) -> Item:
     d = _unpack(text, 1)
     if not isinstance(d, dict):
         raise CodeError("the code is damaged")
+    if prefix in ("POSE", "SCENE", "THEME"):
+        kind = {"POSE": POSES, "SCENE": SCENES, "THEME": THEMES}[prefix]
+        return validate(Item(kind=kind, name=d.get("name", ""), data=d.get("data", {})))
     kind = {"OUTFIT": OUTFITS, "BODY": BODIES, "BOTH": BOTH}[prefix]
     item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "",
                 outfit=d.get("outfit", "") if kind != BODIES else "",
@@ -863,4 +936,33 @@ if __name__ == "__main__":
         assert migrate_old_library(oldlib, lib2) == 1 and migrate_old_library(oldlib, lib2) == 0
         assert lib2.items(OUTFITS)[0].name == "Neon Night"
 
+    # 1.3.3: poses, scenes and themes: their codes as 1.3.3 makes them import in every later version
+    CODES_1_3_3 = {
+        "pose": "POSE1-AXjaq1ZKSSxJVLKqVirIL05VslLySU0rUQjJyEzPsNK1MNAz0IFia7CEd15qqpWFKUJYSUepTMnKsFZHKS8xF6Q_OLOkJDMvXSGxRKEkI1XBKbFIqRYAvdwc8UeDXps",
+        "scene": "SCENE1-AXjaPY7NasMwEIRfReypAUVIll2nusVxS--BXkopSyywqSwZWemf8bt3ZUIPyy4z3zC7QIcJwSww2TA5C-Z1AfTDCAbUsWj0qWyBb8q7x5F8OA-J3TUY2TmF4Hbk9mC0UCWHMXTWESJVocvqvj48HJtT-_hEzC38gs76NHgkaQpzlp4tdkZJIfltyJotJtuBSfFqOXyDUaLg8ANGiorDb95yfSNuCik_32eiqjd0r6SuMkb4vqj1FqWI0uKwcviki8MXFfQ2Uv3FWYyw_n_YxsF_zAwTI4A12fsDGaBRVNFlDwo",
+        "theme": "THEME1-AXjaLcuxCoMwFEbhV5HfNUO0WCRbh5vZyf0S7xBqr1JSUYLv3giu5-NkTJwYLoNDEE1wqL1_0KuDwbJyiOmA6zuDlVXmixuyvn0W_i4_neCa1hok2e-XLFHBrcBpoPyR0scYpBqivnH-AUzwIDpDfXFV",
+    }
+    p, sc, th = decode(CODES_1_3_3["pose"]), decode(CODES_1_3_3["scene"]), decode(CODES_1_3_3["theme"])
+    assert p.kind == POSES and p.name == "Sitting at the Bar" and p.data["pose"].startswith("Left Thigh:")
+    assert sc.kind == SCENES and len(sc.data["people"]) == 1 and sc.data["weather"] == "clear"
+    assert th.kind == THEMES and th.data["accent"] == "#FF3EA5" and th.data["round"] == 120
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Library(Path(tmp) / "library")
+        for it in (p, sc, th):
+            saved = lib.add(it)
+            again = lib.items(it.kind)[0]
+            assert again.data == it.data and again.name == it.name and decode(encode(again)).data == it.data
+            assert (Path(tmp) / "library" / it.kind / saved.file).is_file()
+        assert lib.find_same(decode(CODES_1_3_3["theme"])) is not None
+    for bad in ({"accent": "nope", "panel": "#000000", "text": "#FFFFFF"}, {"accent": "#000000", "panel": "#000000", "text": "#FFFFFF", "opacity": 5}):
+        try:
+            validate(Item(kind=THEMES, name="x", data=bad))
+            raise AssertionError("a broken theme was taken")
+        except CodeError:
+            pass
+    try:
+        validate(Item(kind=SCENES, name="x", data={"people": [{"model": "ABC", "x": 1e9}]}))
+        raise AssertionError("a scene person miles away was taken")
+    except CodeError:
+        pass
     print("all tests passed")

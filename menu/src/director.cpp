@@ -45,7 +45,7 @@ Actor* actorOf(const Ped& p) {
     return nullptr;
 }
 int g_sel = 0;                  // 0 you, 1.. the cast
-int g_weatherMenu = -1;
+int g_weatherMenu = -1, g_dressMenu = -1;
 int g_root = -1, g_people = -1, g_peopleList = -1, g_anims = -1, g_animList = -1, g_outfits = -1;
 std::string g_peopleCat, g_search;
 int g_animGroup = 0;
@@ -1086,6 +1086,17 @@ void rootPage(ui::Menu& m) {
            "step by step.").markNew("1.3.3");
     m.link("Body Part Sizes", g_sizeMenu, "Longer or shorter, thicker or slimmer: head, neck, chest, belly, shoulders, arms, hands, legs "
            "and feet, on anyone.", [] { loadSize(); }).markNew("1.3.3");
+    // 1.3.3 (Nate: "it shouldnt look cluttered"): Clothing, a saved outfit and Next Look on one page of their own
+    m.link("Dress Them", g_dressMenu, "Every piece of clothing on them, one of your saved outfits, or their own next look.");
+    m.link("Weather", g_weatherMenu, "Every weather the game has, kept as long as you like: sun, clouds, fog, rain, storms, snow "
+           "falling. Saved with your scenes.").markNew("1.3.3");
+    m.link("My Scenes", g_scenesMenu, "Save this scene, or load one: here in front of you, or where it was made. Share them as "
+           "codes with the desktop app.").markNew("1.3.3");
+    m.action("Remove This Person", "Takes them out of the scene (with everyone picked: everyone).", [] { removeSel(); });
+    m.action("Remove Everyone", "Clears the scene.", [] { removeAll(); });
+}
+void dressPage(ui::Menu& m) {
+    prune();
     // 1.3.2 (Nate: "add clothing stuff in director aswell that applys to whoevers selected. but it cant be all"): the
     // Wardrobe's pages on the one person picked (for you: your own Wardrobe). Not with everyone picked.
     m.action("Clothing", "Every piece of clothing, hair and accessory, put on the one person picked in Who (not everyone at once).", [] {
@@ -1114,12 +1125,6 @@ void rootPage(ui::Menu& m) {
             });
         }
     });
-    m.link("Weather", g_weatherMenu, "Every weather the game has, kept as long as you like: sun, clouds, fog, rain, storms, snow "
-           "falling. Saved with your scenes.").markNew("1.3.3");
-    m.link("My Scenes", g_scenesMenu, "Save this scene, or load one: here in front of you, or where it was made. Share them as "
-           "codes with the desktop app.").markNew("1.3.3");
-    m.action("Remove This Person", "Takes them out of the scene (with everyone picked: everyone).", [] { removeSel(); });
-    m.action("Remove Everyone", "Clears the scene.", [] { removeAll(); });
 }
 void peoplePage(ui::Menu& m) {
     m.action("Search by Name...", "Type part of a name: bartender, Cal, Boobie, police...", [] {
@@ -1199,6 +1204,9 @@ int page() {
     g_poseMenu = ui::create("Pose", "director_pose");
     ui::get(g_poseMenu).remember = false;
     ui::get(g_poseMenu).rebuild = [](ui::Menu& m) { posePage(m); };
+    g_dressMenu = ui::create("Dress Them", "director_dress");
+    ui::get(g_dressMenu).remember = false;
+    ui::get(g_dressMenu).rebuild = [](ui::Menu& m) { dressPage(m); };
     g_weatherMenu = ui::create("Weather", "weather");  // 1.3.3 (Nate: "add weather to our menu aswell")
     weather::addItems(g_weatherMenu);
     g_scenesMenu = ui::create("My Scenes", "director_scenes");

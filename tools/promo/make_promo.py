@@ -314,10 +314,10 @@ def build(frames, shots, out):
 
     # 7. the Director
     img = artwork(1790, 61)
-    words(img, "DIRECTOR", "Set any scene", "Add anyone in the game, dress them, play the game's\nanimations on them, and place them exactly:\nsit them at the bar, lean them on a wall.",
-          ["Add a Person", "Animations", "Everyone at once"], FOOT)
+    words(img, "DIRECTOR", "Set any scene", "Add anyone in the game, dress them, play the game's\nanimations, set the weather, and save the scene\nto load here or where it was made.",
+          ["Scenes", "Animations", "Weather"], FOOT)
     place(img, cut["director"][0], 905, 120, S2)
-    place(img, cut["director-anims"][0], 1405, 330, S2)
+    place(img, cut["director-scenes"][0], 1405, 360, S2)
     save("7-director", img)
 
     # 8. posing
@@ -331,7 +331,7 @@ def build(frames, shots, out):
 
     # 9. detail: Face Shape and Body Part Sizes
     img = artwork(1790, 81)
-    words(img, NEW, "Every detail", "Face Shape: head, jaw, chin, cheeks, eyes, ears.\nBody Part Sizes: the length and thickness of\nevery limb, on you or anyone in your scene.",
+    words(img, NEW, "Every detail", "Face Shape: nose, lips, brows, jaw, cheeks, eyes.\nBody Part Sizes: the length and thickness of\nevery limb, on you or anyone in your scene.",
           ["Face Shape", "Body Part Sizes", "On anyone"], FOOT)
     place(img, cut["face-shape"][0], 905, 120, S2)
     place(img, cut["body-part-sizes"][0], 1405, 360, S2)
@@ -345,10 +345,18 @@ def build(frames, shots, out):
     place(img, cut["makeup"][0], 1405, 380, S2)
     save("10-hair-makeup", img)
 
+    # 11. themes
+    img = artwork(1790, 101)
+    words(img, NEW, "Make it yours", "Your own menu theme: background, text, accent,\nsee-through and corners. Share it as a code;\nthe app makes themes in any colour.",
+          ["Theme", "My Themes", "THEME1-"], FOOT)
+    place(img, cut["theme"][0], 905, 120, S2)
+    place(img, cut["director-themed"][0], 1405, 330, S2)
+    save("11-themes", img)
+
     # 6. the desktop app
     img = artwork(1790, 51)
-    words(img, "DESKTOP APP", "Share with a code", "Your whole library on Windows: import a code from\na friend or the Discord, and it's in the game\nright away, even while you play.",
-          ["OUTFIT1-", "BODY1-", "BOTH1-"], FOOT.replace("menu shown over artwork", "app shown over artwork"))
+    words(img, "DESKTOP APP", "Share with a code", "Outfits, body types, poses, scenes and themes:\nimport a code from a friend or the Discord, and\nit's in the game right away, even while you play.",
+          ["OUTFIT1-", "SCENE1-", "THEME1-"], FOOT.replace("menu shown over artwork", "app shown over artwork"))
     app = Image.open(Path(shots) / "app-both.png").convert("RGBA")
     mask = Image.new("L", app.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, app.width - 1, app.height - 1), radius=18, fill=255)

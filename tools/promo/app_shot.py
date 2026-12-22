@@ -47,6 +47,12 @@ def main():
                                                                    "face_of": "cs_vicki" if "Vicki" in name else ""}))
     lib.add(Item(kind=BOTH, name="Neon Look", who="lucia", outfit=pieces, shape={"body": {"hip_width": 20}, "size": 100,
                                                                                     "face_of": "cs_valentina", "body_of": "cs_valentina"}))
+    from omcore import POSES, SCENES, THEMES
+    lib.add(Item(kind=SCENES, name="Drinks at the Bar", data={"v": 1, "people": [{"model": "1", "name": "Valentina", "x": 1.2, "y": 0.6, "z": 0, "h": 3.1},
+                 {"model": "2", "name": "Bartender", "x": -0.8, "y": 1.5, "z": 0, "h": 1.6}]}))
+    lib.add(Item(kind=POSES, name="Leaning on the Bar", data={"v": 1, "pose": "Left Forearm:40.0,0.0,0.0;Hips:0.0,10.0,0.0"}))
+    for n, acc in (("Vice Pink", "#FF3EA5"), ("Miami Mint", "#2FD08C")):
+        lib.add(Item(kind=THEMES, name=n, data={"v": 1, "accent": acc, "panel": "#1E0F26", "text": "#FFE0EE", "opacity": 92, "round": 120}))
     pinned = next(i for i in lib.items(OUTFITS) if i.name == "Vice City Nights")
     lib.set_pinned(pinned, True)
 

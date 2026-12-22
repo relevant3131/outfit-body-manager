@@ -31,6 +31,24 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   millimetres at most), put back as they were when the slider returns to 0, on another character and before a reload.
   On their own face only (not over a face swap). Saved in My Body Types and codes. On LarpCity they show at once; on
   other ports the new shape may show only once the game loads the head again (to be tried).
+- **Scenes** (Nate: "4 people drinking at a bar ... import the code and load the scene"): Director > My Scenes > Save This
+  Scene keeps everyone in it (who, where, outfit, animation, pose, sizes) and the weather. A saved scene loads **Here**
+  (in front of you, as it was around whoever saved it) or **Go There** (takes you where it was made, everyone exactly
+  where they were). The desktop app shares it as a `SCENE1-` code.
+- **Poses as codes**: Save This Pose and My Poses now keep poses in the library, so the app shares them as `POSE1-` codes.
+- **Themes** (Nate: "theme share codes"): Settings > Appearance > Theme: background, text and accent colours, see-through
+  and corners; Save This Theme, My Themes, Back to the Standard Look. The app makes themes in any colour and shares them
+  as `THEME1-` codes.
+- **The desktop app has six kinds**: Outfits, Bodies, Both, and a second row of tabs for Poses, Scenes and Themes, each
+  with its own code. Codes made by every earlier version still import.
+- **Weather** (Director > Weather): every weather type the game has (classic, seasonal and mission ones), kept as long as
+  you like, rain, wind, falling snow, Snow Day and lightning. Saved with scenes. Snow lying on the ground isn't in it:
+  the game's ground-snow settings were found and set by others, and nothing showed on the ground.
+- **ViceHook comes with the download**: the install puts in the newest official ViceHook from the package (checked when
+  the package was built), and install.bat and update.bat offer it in place of a ViceHook older than 0.28.1 (Body Part
+  Sizes needs 0.28.1). A ViceHook the running game holds is renamed aside and replaced for the next start.
+- **Tidier Director**: Dress Them (Clothing, a saved outfit, Next Look) is one row; Stop Animation and Play Where They
+  Stand moved to the Animation page; the first page fits without scrolling.
 - **Face & Body > Face Shape**: the face sliders (head, jaw and chin, cheeks, eyes with iris and pupil, ears, neck)
   were three pages down in Body Shape; now they have their own row on Face & Body. Saved in My Body Types and codes.
 

@@ -968,7 +968,7 @@ Icon iconOfPage(const std::string& image) {
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
         {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}, {"director", I_CLAP}, {"director_people", I_PERSON},
         {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_POSE},
-        {"director_place", I_MOVE}, {"settings_theme", I_PALETTE}, {"settings_themes", I_SAVE}, {"weather", I_SUN}, {"director_scenes", I_CLAP}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
+        {"director_place", I_MOVE}, {"director_dress", I_SHIRT}, {"settings_theme", I_PALETTE}, {"settings_themes", I_SAVE}, {"weather", I_SUN}, {"director_scenes", I_CLAP}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
     for (const auto& k : kMap)
         if (image == k.first) return k.second;
     return I_NONE;
@@ -996,13 +996,13 @@ Icon iconOfWords(const std::string& label, bool commandsOnly) {
     if (starts({"search", "find", "type "})) return I_SEARCH;
     if (starts({"undo", "reset", "restore", "put back", "put clothes back", "back to", "go back", "fix "})) return I_RESTORE;
     if (starts({"remove", "delete", "clear", "take off", "forget"})) return I_TRASH;
-    if (starts({"save", "keep", "replace the saved"})) return I_SAVE;
+    if (starts({"save", "replace the saved"})) return I_SAVE;
     if (starts({"add", "new ", "make "})) return I_PLUS;
     if (starts({"copy", "clone", "share", "paste", "load a code", "import"})) return I_COPY;
     if (starts({"stop"})) return I_STOP;
     if (starts({"play", "pose live", "start"})) return I_PLAY;
     if (starts({"random", "shuffle", "surprise"})) return I_DICE;
-    if (starts({"hold", "freeze", "lock"})) return I_LOCK;
+    if (starts({"hold", "freeze", "lock", "keep"})) return I_LOCK;
     if (commandsOnly) return starts({"wear", "dress", "put on"}) ? I_SHIRT : I_NONE;
     if (starts({"move", "bring", "step", "walk"})) return I_MOVE;
     if (starts({"turn", "face ", "rotate", "mirror", "twist", "spin"})) return I_TURN;

@@ -9,6 +9,8 @@
 #include "../../tests/menu/menu_test.cpp"
 #undef main
 #include "director.h"
+#include "omui.h"
+#include "themes.h"
 
 static void saveFile(const std::string& path, const std::string& text) {
     FILE* f = fopen(path.c_str(), "wb");
@@ -57,6 +59,15 @@ int main() {
     saveFile(base + "both/neon-look.json", "{\"type\":\"both\",\"format\":1,\"name\":\"Neon Look\",\"who\":\"lucia\",\"outfit\":\"12510F45\","
                                            "\"shape\":{\"body\":{\"belly_fat\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n");
     saveFile(g_root + "mods/OutfitBodyManager/settings.ini", "layout=2\nslots_moved=1\n");
+    // 1.3.3: a few saved scenes and themes for My Scenes and My Themes
+    if (system(("mkdir -p '" + base + "scenes' '" + base + "themes'").c_str())) return 2;
+    for (const char* sc : {"Drinks at the Bar", "Beach Party", "Rooftop Shoot", "Car Meet"})
+        saveFile(base + "scenes/" + std::string(sc) + ".json", std::string("{\"type\":\"scene\",\"format\":1,\"name\":\"") + sc +
+                 "\",\"data\":{\"v\":1,\"people\":[{\"model\":\"1\",\"x\":1,\"y\":1,\"z\":0,\"h\":0},{\"model\":\"2\",\"x\":2,\"y\":1,\"z\":0,\"h\":0},"
+                 "{\"model\":\"3\",\"x\":3,\"y\":1,\"z\":0,\"h\":0},{\"model\":\"4\",\"x\":4,\"y\":1,\"z\":0,\"h\":0}]},\"created\":1766000000}\n");
+    for (const char* th : {"Vice Pink", "Miami Mint", "Gold Rush"})
+        saveFile(base + "themes/" + std::string(th) + ".json", std::string("{\"type\":\"theme\",\"format\":1,\"name\":\"") + th +
+                 "\",\"data\":{\"v\":1,\"accent\":\"#FF3EA5\",\"panel\":\"#1E0F26\",\"text\":\"#FFE0EE\",\"opacity\":92,\"round\":120},\"created\":1766000000}\n");
     simGetPadState() = reinterpret_cast<FARPROC>(&fakePadState);
     omui::loadSettings();
     i18n::load();
@@ -109,9 +120,9 @@ int main() {
     });
     // 1.3.3: pages the stand-in game can't fill (it has no body controls, hair colours or people's outfits), with the same
     // rows as the real ones and example values
-    static float faceVals[8] = {4, -6, 10, 0, 8, -4, 12, 0};
+    static float faceVals[8] = {-20, 35, 15, 40, 25, 10, -15, 20};
     const int faceShape = page("Face Shape", [](ui::Menu& m) {
-        static const char* const kRows[8] = {"Head Size", "Jaw Width", "Chin Forward", "Cheekbones", "Eye Size", "Eye Spacing", "Iris Size", "Ear Size"};
+        static const char* const kRows[8] = {"Nose Width", "Nose Length", "Nose Tip Height", "Lip Fullness", "Mouth Width", "Brow Height", "Jaw Width", "Eye Size"};
         for (int i = 0; i < 8; ++i)
             m.real(kRows[i], &faceVals[i], -100.f, 100.f, 2.f, "%.0f", "Slide it: the face changes as you go. Saved in My Body Types and codes.", [] {});
     });
@@ -199,6 +210,25 @@ int main() {
     shot({dir, place}, 0, "director-place");
     shot({dir, pose}, 4, "director-pose");
     shot({dir, sizes}, 4, "body-part-sizes");
+    int scenes = -1, weatherPg = -1;
+    for (int id = 0; id < ui::menuCount(); ++id) {
+        const std::string im = ui::get(id).image;
+        if (im == "director_scenes") scenes = id;
+        if (im == "weather") weatherPg = id;
+    }
+    shot({dir, scenes}, 1, "director-scenes");
+    shot({dir, weatherPg}, 0, "weather");
+    // a theme of the menu's own: Vice Pink
+    {
+        omui::Theme t;
+        t.custom = true, t.name = "Vice Pink", t.accent = 0xFF3EA5FF, t.panel = 0x1E0F26FF, t.text = 0xFFE0EEFF, t.opacity = 94, t.round = 120;
+        omui::theme() = t;
+        omui::applyTheme();
+        shot({themes::page()}, 0, "theme");
+        shot({dir}, 6, "director-themed");
+        omui::theme() = omui::Theme{};
+        omui::applyTheme();
+    }
     // Pose Live's card, as it shows over the game while you pose someone
     ui::close();
     frames(4);

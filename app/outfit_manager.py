@@ -19,8 +19,8 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, OUTFITS, RELEASES_API, REPO, CodeError, GameDir, Item, Library,
-                    decode, encode, migrate_old_library, person_name, update_offer)
+from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POSES, RELEASES_API, REPO, SCENES, THEMES, CodeError,
+                    GameDir, Item, Library, decode, encode, migrate_old_library, person_name, update_offer)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
@@ -48,10 +48,11 @@ SUCCESS, WARN, DANGER = "#3ecf8e", "#f5b02e", "#ef5b5b"
 DISCORD, DISCORD_HI = "#5865f2", "#6d78f5"
 FONT, FONT_SEMI, MONO = "Segoe UI", "Segoe UI Semibold", "Consolas"
 
-KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Body Types", BOTH: "Outfit + Body"}
-KIND_ONE = {OUTFITS: "Outfit", BODIES: "Body type", BOTH: "Outfit + Body"}
-THING = {OUTFITS: "outfit", BODIES: "body type", BOTH: "outfit + body"}
-MENU_PAGE = {OUTFITS: "My Outfits", BODIES: "My Body Types", BOTH: "My Outfit + Body"}
+KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Body Types", BOTH: "Outfit + Body", POSES: "Poses", SCENES: "Scenes", THEMES: "Themes"}
+KIND_ONE = {OUTFITS: "Outfit", BODIES: "Body type", BOTH: "Outfit + Body", POSES: "Pose", SCENES: "Scene", THEMES: "Theme"}
+THING = {OUTFITS: "outfit", BODIES: "body type", BOTH: "outfit + body", POSES: "pose", SCENES: "scene", THEMES: "theme"}
+MENU_PAGE = {OUTFITS: "My Outfits", BODIES: "My Body Types", BOTH: "My Outfit + Body", POSES: "Director  \u203a  Pose  \u203a  My Poses",
+             SCENES: "Director  \u203a  My Scenes", THEMES: "Settings  \u203a  Appearance  \u203a  Theme"}
 DISCORD_PERKS = ("Outfits, body types and full looks from other players",
                  "Show off yours and see what people think",
                  "Setup help, and update news first")
@@ -430,8 +431,11 @@ class Segmented(tk.Canvas):
     def _index(self, k):
         return [x for x, _ in self.items].index(k)
 
+    def _has(self, k):
+        return any(x == k for x, _ in self.items)
+
     def _place_now(self):
-        self.x = self._slots()[self._index(self.sel)][0]
+        self.x = self._slots()[self._index(self.sel)][0] if self._has(self.sel) else None
         self._draw()
 
     def _draw(self):
@@ -443,9 +447,10 @@ class Segmented(tk.Canvas):
         if self.hover is not None and self.hover != self.sel:
             a, b = slots[self._index(self.hover)]
             round_rect(self, a, 4, b, 37, 17, fill=CARD3, outline="")
-        if self.x is None:
+        if self.x is None and self._has(self.sel):
             self.x = slots[self._index(self.sel)][0]
-        round_rect(self, self.x, 4, self.x + sw, 37, 17, fill=ACCENT, outline="")
+        if self._has(self.sel):  # 1.3.3: a kind on the other row of tabs: no highlight here
+            round_rect(self, self.x, 4, self.x + sw, 37, 17, fill=ACCENT, outline="")
         for (k, label), (a, b) in zip(self.items, slots):
             on = k == self.sel
             n = self.counts.get(k, 0)
@@ -483,6 +488,9 @@ class Segmented(tk.Canvas):
             self.after_cancel(self.job)
             self.job = None
         self.sel = k
+        if not self._has(k):
+            self.x = None
+            return self._draw()
         target = self._slots()[self._index(k)][0]
         if not animate or self.x is None:
             self.x = target
@@ -696,6 +704,107 @@ def ask_text(parent, title, label, initial=""):
     f.entry.select_range(0, "end")
     d.wait_window()
     return out.get("v") or None
+
+
+def extra_summary(item):
+    """1.3.3: one line on a pose, scene or theme."""
+    d = item.data
+    if item.kind == POSES:
+        n = len([p for p in str(d.get("pose", "")).split(";") if p])
+        return f"{n} part{'s' if n != 1 else ''} posed"
+    if item.kind == SCENES:
+        n = len(d.get("people", []))
+        return f"{n} {'person' if n == 1 else 'people'}"
+    return f"{d.get('opacity', 91)}% solid"
+
+
+def draw_theme(c, d):
+    """A little picture of the menu in this theme."""
+    w = max(c.winfo_width(), 360)
+    panel, text, accent = d.get("panel", "#0a0e16"), d.get("text", "#eef1f7"), d.get("accent", "#3d8bff")
+    if not panel.startswith("#"):
+        panel, text, accent = "#" + panel, "#" + text.lstrip("#"), "#" + accent.lstrip("#")
+    r = max(2, int(18 * d.get("round", 100) / 100))
+    x0, y0, x1 = 10, 8, min(w - 10, 330)
+    round_rect(c, x0, y0, x1, y0 + 196, r, fill=panel, outline="")
+    c.create_rectangle(x0 + 16, y0 + 16, x0 + 40, y0 + 19, fill=accent, outline="")
+    c.create_text(x0 + 16, y0 + 36, anchor="w", text="Home", fill=text, font=semi(14))
+    for i, label in enumerate(("My Outfits", "Wardrobe", "Director", "Settings")):
+        y = y0 + 66 + i * 30
+        if i == 2:
+            round_rect(c, x0 + 8, y - 12, x1 - 8, y + 12, max(2, r // 2), fill=accent, outline="")
+        c.create_text(x0 + 22, y, anchor="w", text=label, fill="#ffffff" if i == 2 else text, font=(FONT, 10))
+
+
+def draw_scene(c, d):
+    """The scene from above: you at the middle, facing up, and each person where they stand."""
+    w, h = max(c.winfo_width(), 360), 220
+    cx, cy = w / 2, h / 2 + 20
+    people = d.get("people", [])
+    span = max([2.0] + [max(abs(p.get("x", 0)), abs(p.get("y", 0))) for p in people]) * 1.2
+    k = (h / 2 - 20) / span
+    c.create_oval(cx - 6, cy - 6, cx + 6, cy + 6, fill=ACCENT, outline="")
+    c.create_text(cx, cy + 16, text="you", fill=MUTED, font=(FONT, 8))
+    for p in people:
+        x, y = cx + p.get("x", 0) * k, cy - p.get("y", 0) * k
+        c.create_oval(x - 5, y - 5, x + 5, y + 5, fill="#e3c6ff", outline="")
+        c.create_text(x, y - 13, text=str(p.get("name", ""))[:18], fill=TEXT2, font=(FONT, 8))
+
+
+def ask_theme(parent):
+    """1.3.3: a theme in any colours (Nate: "people can make themes out of code"). -> Item or None."""
+    from tkinter import colorchooser
+    d = Dialog(parent, "Make a theme", 520)
+    box = tk.Frame(d, bg=BG)
+    box.pack(fill="both", expand=True, padx=26, pady=(22, 24))
+    d.heading(box, "Make a theme for the in-game menu", "Pick any colours. Save it, put it on in game (Settings \u203a Appearance "
+              "\u203a Theme \u203a My Themes), and share it as a code.")
+    vals = {"panel": "#1E0F26", "text": "#FFE0EE", "accent": "#FF3EA5"}
+    swatches = {}
+    for key, label in (("panel", "BACKGROUND"), ("text", "TEXT"), ("accent", "ACCENT")):
+        row = tk.Frame(box, bg=BG)
+        row.pack(fill="x", pady=(10, 0))
+        tk.Label(row, text=label, bg=BG, fg=MUTED, font=semi(8), width=12, anchor="w").pack(side="left")
+        sw = tk.Label(row, text="      ", bg=vals[key], width=6)
+        sw.pack(side="left", padx=(0, 10), ipady=4)
+        swatches[key] = sw
+
+        def pick(k=key):
+            got = colorchooser.askcolor(color=vals[k], parent=d, title=f"Theme {k}")
+            if got and got[1]:
+                vals[k] = got[1].upper()
+                swatches[k].configure(bg=vals[k])
+        Button(row, "Choose...", pick, "secondary", size="sm").pack(side="left")
+    nums = {}
+    for key, label, lo, hi, dv in (("opacity", "SOLID %", 40, 100, 90), ("round", "CORNERS %", 0, 150, 100)):
+        row = tk.Frame(box, bg=BG)
+        row.pack(fill="x", pady=(12, 0))
+        tk.Label(row, text=label, bg=BG, fg=MUTED, font=semi(8), width=12, anchor="w").pack(side="left")
+        sc = tk.Scale(row, from_=lo, to=hi, orient="horizontal", bg=BG, fg=TEXT, troughcolor=CARD2, highlightthickness=0, bd=0)
+        sc.set(dv)
+        sc.pack(side="left", fill="x", expand=True)
+        nums[key] = sc
+    tk.Label(box, text="NAME", bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", pady=(16, 6))
+    name_f = Field(box, "My Theme")
+    name_f.pack(fill="x", pady=(0, 20))
+    out = {}
+
+    def ok(_=None):
+        data = {"v": 1, "panel": vals["panel"], "text": vals["text"], "accent": vals["accent"],
+                "opacity": int(nums["opacity"].get()), "round": int(nums["round"].get())}
+        try:
+            out["v"] = Item(kind=THEMES, name=name_f.value() or "My Theme", data=data)
+        except CodeError:
+            return
+        d.destroy()
+
+    row = tk.Frame(box, bg=BG)
+    row.pack(fill="x")
+    Button(row, "Save", ok, "primary").pack(side="right")
+    Button(row, "Cancel", d.destroy, "ghost").pack(side="right", padx=(0, 6))
+    d.present()
+    d.wait_window()
+    return out.get("v")
 
 
 def ask_combine(parent, lib):
@@ -1031,7 +1140,10 @@ class App(tk.Tk):
         self.lib_count = tk.Label(head, text="", bg=CARD, fg=MUTED, font=(FONT, 9))
         self.lib_count.pack(side="right")
         self.seg = Segmented(li, [(OUTFITS, "Outfits"), (BODIES, "Bodies"), (BOTH, "Both")], self.set_kind)
-        self.seg.pack(fill="x", pady=(14, 12))
+        self.seg.pack(fill="x", pady=(14, 6))
+        # 1.3.3: the Director's poses and scenes, and the menu's themes
+        self.seg2 = Segmented(li, [(POSES, "Poses"), (SCENES, "Scenes"), (THEMES, "Themes")], self.set_kind)
+        self.seg2.pack(fill="x", pady=(0, 12))
         self.search = Field(li, "Search your library")
         self.search.pack(fill="x", pady=(0, 12))
         self.search.bind_entry("<KeyRelease>", lambda e: self.refresh())
@@ -1111,7 +1223,7 @@ class App(tk.Tk):
         imp.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         ii = imp.inner
         tk.Label(ii, text="Import a code", bg=CARD, fg=TEXT, font=semi(13), anchor="w").pack(fill="x")
-        tk.Label(ii, text="Paste an OUTFIT1-, BODY1- or BOTH1- code from a friend or the Discord.", bg=CARD, fg=MUTED,
+        tk.Label(ii, text="Paste a code from a friend or the Discord: an outfit, body type, pose, scene or theme.", bg=CARD, fg=MUTED,
                  font=(FONT, 9), anchor="w").pack(fill="x", pady=(4, 14))
         line = tk.Frame(ii, bg=CARD)
         line.pack(fill="x")
@@ -1289,6 +1401,7 @@ class App(tk.Tk):
         self.kind = k
         self.cur = None
         self.seg.select(k)
+        self.seg2.select(k)
         self.refresh()
 
     def refresh(self, select_file=None):
@@ -1298,21 +1411,28 @@ class App(tk.Tk):
         every = self.lib.items(self.kind) if self.lib else []
         q = self.search.value().lower()
         items = [i for i in every if q in i.name.lower()] if q else every
-        counts = {k: (len(self.lib.items(k)) if self.lib else 0) for k in (OUTFITS, BODIES, BOTH)}
-        self.seg.set_counts(counts)
+        counts = {k: (len(self.lib.items(k)) if self.lib else 0) for k in (OUTFITS, BODIES, BOTH) + EXTRAS}
+        self.seg.set_counts({k: counts[k] for k in (OUTFITS, BODIES, BOTH)})
+        self.seg2.set_counts({k: counts[k] for k in EXTRAS})
         if self.seg.sel != self.kind:
             self.seg.select(self.kind, animate=False)
+        if self.seg2.sel != self.kind:
+            self.seg2.select(self.kind, animate=False)
         total = sum(counts.values())
         self.lib_count.configure(text=f"{total} saved" if self.lib else "")
         if self.lib and self.kind == BOTH:
             self.more_btn.set_text("Combine an outfit and a body type")
             self.more_btn.pack(side="left")
+        elif self.lib and self.kind == THEMES:
+            self.more_btn.set_text("Make a theme")
+            self.more_btn.pack(side="left")
         else:
             self.more_btn.pack_forget()
         self.items = {i.file: i for i in items}
         for n, i in enumerate(items):
+            first = extra_summary(i) if i.kind in EXTRAS else (i.who.capitalize() if i.who else "Anyone")
             self.tree.insert("", "end", iid=i.file, text=("  \u2605 " if i.pinned else "   ") + i.name, tags=("odd",) if n % 2 else (),
-                             values=(i.who.capitalize() if i.who else "Anyone", "in game" if i.saved_by == "game" else "app"))
+                             values=(first, "in game" if i.saved_by == "game" else "app"))
         if items:
             self.empty_lib.place_forget()
         else:
@@ -1323,6 +1443,8 @@ class App(tk.Tk):
             else:
                 msg = (f"No {KIND_TITLE[self.kind].lower()} saved yet.\n\nIn game, open the menu (R3 + Left, or F3)\n"
                        "and save one, or import a code below.\n\nLooking for ideas? Players share\ntheirs in our Discord.")
+                if self.kind == THEMES:
+                    msg = "No themes saved yet.\n\nMake one here (Make a theme), in game\n(Settings \u203a Appearance \u203a Theme), or import a code below."
             self.empty_lib.configure(text=msg)
             self.empty_lib.place(relx=0.5, rely=0.42, anchor="center")
         if keep and keep in self.items:
@@ -1350,6 +1472,8 @@ class App(tk.Tk):
         self.pin_btn.set_text("Unpin" if item.pinned else "Pin")
         for w in self.chips.winfo_children():
             w.destroy()
+        if item.kind in EXTRAS:
+            return self.show_extra(item)
         who = item.who.capitalize() if item.who else "Anyone"
         set_n = sum(len(item.shape.get(g, {})) for g in ("body", "face", "fit"))
         chips = [(KIND_ONE[item.kind], "#a9bdff", "#1b2547"), (who, TEXT2, CARD2)]
@@ -1388,11 +1512,38 @@ class App(tk.Tk):
             self.bars.pack(fill="both", expand=True)
         self.after(10, self.draw_bars)
 
+    def show_extra(self, item):
+        """1.3.3: a pose, scene or theme: what's in it, and where it is in game."""
+        chips = [(KIND_ONE[item.kind], "#a9bdff", "#1b2547"), (extra_summary(item), TEXT2, CARD2)]
+        if item.kind == SCENES and item.data.get("weather"):
+            chips.append((f"weather: {item.data['weather']}", TEXT2, CARD2))
+        if item.kind == SCENES and item.data.get("spot"):
+            chips.append(("has its place (Go There)", "#e3c6ff", "#2a1f45"))
+        if item.created:
+            when = time.strftime("%b %d, %Y", time.localtime(item.created))
+            chips.append(("saved " + when + (" in game" if item.saved_by == "game" else ""), MUTED, CARD2))
+        for text, fg, bg in chips:
+            chip(self.chips, text, fg, bg).pack(side="left", padx=(0, 6))
+        page = MENU_PAGE[item.kind]
+        how = {POSES: "pick it to put it on whoever Who picks.", SCENES: "pick it, then Load Here (in front of you) or Go There (where it was made).",
+               THEMES: "pick it to put it on the menu."}[item.kind]
+        self.hint.configure(text=f"In game: open the menu  \u203a  {page}  \u203a  {how}")
+        self.pieces_box.pack_forget()
+        self.bars.pack_forget()
+        if item.kind != POSES:
+            self.bars.configure(height=220)
+            self.bars.pack(fill="both", expand=True)
+        self.after(10, self.draw_bars)
+
     def draw_bars(self):
         c = self.bars
         c.delete("all")
         item = self.cur
-        if not item or item.kind == OUTFITS:
+        if item and item.kind == THEMES:
+            return draw_theme(c, item.data)
+        if item and item.kind == SCENES:
+            return draw_scene(c, item.data)
+        if not item or item.kind in (OUTFITS, POSES):
             return
         rows = [(pretty(k), v, g) for g in ("body", "face", "fit") for k, v in sorted(item.shape.get(g, {}).items())]
         if not rows:
@@ -1491,6 +1642,7 @@ class App(tk.Tk):
         self.code_field.set("")
         self.kind = item.kind
         self.seg.select(item.kind)
+        self.seg2.select(item.kind)
         if same:
             self.refresh(select_file=same.file)
             return self.say(f"You already have this as \u201c{same.name}\u201d. Nothing was added twice.", "warn")
@@ -1505,6 +1657,21 @@ class App(tk.Tk):
     def more_action(self):
         if self.kind == BOTH:
             self.combine()
+        elif self.kind == THEMES:
+            self.make_theme()
+
+    def make_theme(self):
+        if not self.need_lib():
+            return
+        item = ask_theme(self)
+        if not item:
+            return
+        try:
+            item = self.lib.add(item)
+        except (CodeError, OSError) as e:
+            return self.say(f"Couldn't save it: {e}", "err")
+        self.refresh(select_file=item.file)
+        self.say(f"Saved \u201c{item.name}\u201d. In game: Settings \u203a Appearance \u203a Theme \u203a My Themes.", "ok")
 
 
     def combine(self):
