@@ -446,9 +446,22 @@ struct Cover {
     int rechecks = 0;
     double nextRecheck = 0;
     int state = 0;            // 0 not looked, 1 ready, -1 not this build
+    uint64_t buf2 = 0;        // 1.3.3 (Nate's first try: nothing showed): the game's buffer in the xmas slot (+0x2B0)
+    uint8_t layer = 0;        // and +0x808 (the built-up layer), put back when it's off
+    int lookNow = -1;         // the look written now
+    double nextLog = 0;
+    int logs = 0;
 };
 Cover g_cover;
 int g_groundMode = 0;         // the Snow on the Ground row: 0 with the snow, 1 always, 2 never
+// 1.3.3: how the cover looks. 0 Light: the xmas coverage's own thin look (as Dynamic Weather & Seasons sets it);
+// 1 Full: the winter cover's buffer in the xmas slot (the draw binds +0x2B0 for the xmas types: winter's is at +0x2A0);
+// 2 Deep: that, and the built-up layer drawn too (+0x808). Each is logged with the renderer's state, to see which shows.
+int g_coverLook = 1;
+// 1.3.3 (Nate: "make it an option if the players want to wait ... if they want it instant thats fine aswell"): 0 the snow
+// builds up over about a minute (the snow level eased up, a notice says so), 1 it's there at once
+int g_snowBuild = 0;
+bool g_buildSaid = false;
 
 uint8_t* coverBase() { return g_testImage ? g_testImage : static_cast<uint8_t*>(getGameBase()); }
 
@@ -492,8 +505,11 @@ void coverKeep(bool want, double now) {
         if (ready && obj == g_cover.obj) {
             memcpy(reinterpret_cast<void*>(obj + 0x220), &g_cover.type, 4);
             memcpy(reinterpret_cast<void*>(obj + 0x810), &g_cover.temp, 1);
+            if (g_cover.buf2) memcpy(reinterpret_cast<void*>(obj + 0x2B0), &g_cover.buf2, 8);
+            memcpy(reinterpret_cast<void*>(obj + 0x808), &g_cover.layer, 1);
             coverRecheck(obj);
         }
+        g_cover.lookNow = -1;
         uint64_t cur = 0;
         if (ready && readMem(slot, &cur, 8) && cur == white) memcpy(reinterpret_cast<void*>(slot), &g_cover.tex, 8);
         g_cover.on = false;
@@ -505,6 +521,11 @@ void coverKeep(bool want, double now) {
     if (obj != g_cover.obj) {  // the first time, or a new world: the game's values to put back later
         memcpy(&g_cover.type, probe + 0x220, 4);
         memcpy(&g_cover.temp, probe + 0x810, 1);
+        memcpy(&g_cover.buf2, probe + 0x2B0, 8);
+        memcpy(&g_cover.layer, probe + 0x808, 1);
+        g_cover.lookNow = -1;
+        g_cover.logs = 0;
+        g_cover.nextLog = 0;
         readMem(slot, &g_cover.tex, 8);
         if (g_cover.tex == white) g_cover.tex = 0;
         g_cover.obj = obj;
@@ -524,8 +545,38 @@ void coverKeep(bool want, double now) {
     if (type != 2) { type = 2; memcpy(reinterpret_cast<void*>(obj + 0x220), &type, 4); }
     if (temp != 1) { temp = 1; memcpy(reinterpret_cast<void*>(obj + 0x810), &temp, 1); }
     if (readMem(slot, &cur, 8) && cur != white) memcpy(reinterpret_cast<void*>(slot), &white, 8);
+    {   // the look: the winter cover's buffer (Full, Deep) and the built-up layer (Deep), or the game's
+        uint64_t winter = 0, want2 = g_cover.buf2, have2 = 0;
+        memcpy(&winter, probe + 0x2A0, 8);
+        if (g_coverLook >= 1 && winter) want2 = winter;
+        memcpy(&have2, probe + 0x2B0, 8);
+        if (want2 && have2 != want2) memcpy(reinterpret_cast<void*>(obj + 0x2B0), &want2, 8);
+        const uint8_t layer = g_coverLook >= 2 ? 1 : g_cover.layer;
+        if (probe[0x808] != layer) memcpy(reinterpret_cast<void*>(obj + 0x808), &layer, 1);
+        if (g_cover.lookNow != g_coverLook) {
+            if (g_cover.on) coverRecheck(obj);
+            util::log("weather: snow on the ground: look %s (buffer %llX in the xmas slot, the game's %llX, winter's %llX; built-up layer %u)",
+                      g_coverLook == 0 ? "Light" : g_coverLook == 1 ? "Full" : "Deep", (unsigned long long)want2,
+                      (unsigned long long)g_cover.buf2, (unsigned long long)winter, unsigned(layer));
+            g_cover.lookNow = g_coverLook;
+        }
+    }
     g_cover.on = true;
     if (first) coverRecheck(obj);
+    if (now >= g_cover.nextLog && g_cover.logs < 12) {  // what the renderer does with it (Nate's first try: nothing showed)
+        float lim[2] = {}, block[10] = {}, spot[3] = {};
+        uint32_t b218 = 0;
+        readMem(obj + 0x3E8, lim, 8);
+        readMem(obj + 0x3F0, spot, 12);
+        readMem(obj + 0x218, &b218, 4);
+        readMem(reinterpret_cast<uint64_t>(base) + 0x091651B8, block, sizeof block);
+        util::log("weather: snow on the ground: state: built %u, type %d, temperature %u, layer %u, draw limit %.1f / %.1f, spot %.1f %.1f %.1f, "
+                  "per-frame %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f, snow level %.2f", b218, type, unsigned(temp), unsigned(probe[0x808]),
+                  lim[0], lim[1], spot[0], spot[1], spot[2], block[0], block[1], block[2], block[3], block[4], block[5], block[6], block[7],
+                  block[8], block[9], g_snowLevel ? *g_snowLevel : -99.f);
+        g_cover.nextLog = now + (g_cover.logs < 4 ? 3.0 : 30.0);
+        ++g_cover.logs;
+    }
     uint32_t built = 0;
     readMem(obj + 0x218, &built, 4);
     if (built) {
@@ -635,8 +686,19 @@ void groundUpdate() {
     if (!kGroundBuiltIn) {  // a release build: the snow level (snow on cars) at once, and the snow on the ground (tick)
         g_groundNow = 0;
         const bool cover = coverWanted();
-        g_levelNow = g_levelTarget = g_snow ? kSnowLevels[g_snow].level : cover ? 0.8f : -0.01f;
-        setSnowLevel(g_levelNow);
+        g_levelTarget = g_snow ? kSnowLevels[g_snow].level : cover ? 0.8f : -0.01f;
+        if (g_levelTarget < 0.f || g_snowBuild == 1 || g_levelNow > g_levelTarget) {  // off, instant, or less snow: at once
+            g_levelNow = g_levelTarget;
+            setSnowLevel(g_levelNow);
+        } else if (g_levelNow < 0.f) {
+            g_levelNow = 0.f;  // from nothing: tick eases it up
+            setSnowLevel(0.f);
+        }
+        if (cover && !g_cover.on && g_snowBuild == 0 && !g_buildSaid) {
+            g_buildSaid = true;
+            util::toast("%s", i18n::tr("Snow is settling: it builds up over about a minute").c_str());
+        }
+        if (!cover) g_buildSaid = false;
         coverKeep(cover, util::now());
         return;
     }
@@ -941,7 +1003,17 @@ void addItems(int menu) {
                   "It can take a few seconds to settle.",
                   [] { groundUpdate(); })
             .exp()
-            .markNew("1.3.3")
+            .markNew("1.3.3");
+        static const std::vector<std::string> builds = {"Gradually", "Instantly"};
+        m.list("Snow Builds Up", &g_snowBuild, builds,
+               "Gradually: the snow settles on the ground, roofs and cars over about a minute. Instantly: it's all there at once.",
+               [] { groundUpdate(); })
+            .exp();
+        static const std::vector<std::string> coverLooks = {"Light", "Full", "Deep"};
+        m.list("Snow Cover", &g_coverLook, coverLooks,
+               "How thick the snow on the ground looks: Light is the game's own thin cover, Full its winter cover, Deep "
+               "adds the built-up layer.", [] { if (g_cover.on) coverKeep(true, util::now()); })
+            .exp()
             .action("Snow Day", "Heavy snow, straight away, settling on everything.", [] { snowOn(4); })
             .exp()
             .action("White Christmas", "Light flurries with snow on the ground everywhere.", [] {
@@ -999,6 +1071,10 @@ void tick(double now) {
         if (g_levelNow < 0.f) g_levelNow = 0.f;
         g_levelNow = std::min(g_levelTarget, g_levelNow + float(dt) * 0.12f);  // about 8 s to cover the ground
         if (g_levelNow > g_levelTarget) g_levelNow = g_levelTarget;
+        *g_snowLevel = g_levelNow;
+    }
+    if (!kGroundBuiltIn && g_levelNow >= 0.f && g_levelNow < g_levelTarget && snowOk()) {  // 1.3.3: Gradually: about a minute
+        g_levelNow = std::min(g_levelTarget, g_levelNow + float(dt) / 60.f);
         *g_snowLevel = g_levelNow;
     }
     if (!kGroundBuiltIn && (g_cover.on || coverWanted()) && now >= g_groundCheck) {  // 1.3.3: kept twice a second

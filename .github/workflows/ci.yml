@@ -56,6 +56,9 @@ jobs:
           $other = @($dlls | Where-Object { $_ -notin @("VICEHOOK.DLL", "USER32.DLL", "KERNEL32.DLL", "GDI32.DLL", "ADVAPI32.DLL", "HID.DLL", "SETUPAPI.DLL") })
           if ($other) { throw "it imports more than ViceHook and Windows: $($other -join ', ')" }
           if ($imports -match "(?i)VCRUNTIME|MSVCP") { throw "it needs the Visual C++ runtime (it should be linked in, /MT)" }
+      - name: The pose hook chained with another mod's hook (both orders, run for real)
+        shell: pwsh
+        run: tests/hookchain/run.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: OutfitBodyManager-asi-test-build

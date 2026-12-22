@@ -45,8 +45,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   every weather type the game has (classic, seasonal and mission ones), kept as long as you like, rain, wind, falling
   snow, Snow Day, White Christmas and lightning. Saved with scenes.
 - **Snow on the Ground** (Nate: "i was expecting snow on the ground"): the game's own snow cover on the ground, roofs and
-  cars, with the falling snow (With the Snow), on any weather (Always) or Never. It settles over a few seconds. Facts
-  from Dynamic Weather & Seasons by lagman-kgierek; our own code.
+  cars, with the falling snow (With the Snow), on any weather (Always) or Never. **Snow Builds Up** (Nate: "make it an
+  option"): Gradually (about a minute, with a notice) or Instantly. **Snow Cover**: Light, Full or Deep. Facts from
+  Dynamic Weather & Seasons by lagman-kgierek; our own code.
 - **Pose Live moves a part the way you push the stick** (Nate: "it was rotating in weird directions"): push right and the
   part goes right on screen, up and it goes up, the same for every part and both sides of the body; LB / RB twist it.
   The rows for one part (Bend, Twist, Tilt, Reset, Mirror) moved to Pose > Step by Step, so the Pose page is shorter.
@@ -68,8 +69,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **After a load nothing is taken off any more** (Jamie Cross's log: chest hair and seven other pieces taken off at a
   load): pieces missing since before the load are put back, and nothing is removed.
 - **Nose Width and the other face sliders work with ViceHook's bone poses** (Nate saw a message naming the game version
-  while changing the nose): both hook the same game routine, and ours now goes in front of ViceHook's. On Vodka the new
-  shape now shows at once.
+  while changing the nose): both hook the same game routine, and ours now goes in front of ViceHook's, changing only
+  ViceHook's own jump (an earlier test build wrote over more and crashed the game when the nose was edited after Pose).
+  A test on Windows runs the two hooks together, in both orders, on every build. On Vodka the new shape shows at once.
 - **Outfit + Body over a face or body swap** (Hanna): jewellery, piercings, hats, glasses and masks it doesn't have come
   off; the look is built again as a whole afterwards, so the hair shows its colour and the body shows under sweaters
   without Take Off Everything; and its own hair colour goes on, not one picked in Any Hair Colour.

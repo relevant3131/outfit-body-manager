@@ -582,14 +582,22 @@ struct Hook {
     uint8_t unwind[12];
     uint8_t stub[0x60];
     uint8_t trampCode[0x40];
+    // 1.3.3 (Nate's crash, 22 Dec: game+0x4DA574B read from 0, the moment the nose was edited after ViceHook's bone poses
+    // went in): over another mod's hook only that hook's own bytes are changed, so its trampoline, which goes back into
+    // the routine after them, still lands on whole instructions. 0 our own jump (the routine was the game's), 1 their
+    // jmp rel32 pointed at a relay of ours near the game (jmp [rip+0] to the stub), 2 their jmp [rip+0]'s address, 3
+    // their mov rax, imm64's value.
+    uint32_t mode;
+    uint64_t relay;
 };
 struct HookSite { const char* what; const char* env; uint64_t magic; const Sig* sig; Hook* h; };
-HookSite g_sites[3] = {
+HookSite g_sites[4] = {
     {"pose", "OBM_POSE_HOOK", kPoseMagic, &kPoseRoutine, nullptr},
     {"copy job", "OBM_COPY_HOOK", kCopyMagic, &kCopyRoutine, nullptr},
     {"pose job", "OBM_POSEJOB_HOOK", kPoseJobMagic, &kPoseJobRoutine, nullptr},
+    {"self-test", "OBM_SELFTEST_HOOK", 0x54534C4553424F4Full, &kPoseRoutine, nullptr},  // 1.3.3: hookChainSelfTest only
 };
-enum { H_POSE, H_COPY, H_POSEJOB };
+enum { H_POSE, H_COPY, H_POSEJOB, H_TEST };
 
 void emit(uint8_t*& p, std::initializer_list<uint8_t> b) { for (uint8_t x : b) *p++ = x; }
 void rel32(uint8_t*& p, const volatile void* target) {
@@ -693,13 +701,44 @@ Hook* findHook(const HookSite& s) {
         return nullptr;
     return reinterpret_cast<Hook*>(a);
 }
-// Our jump: jmp [rip+0] to the stub, the rest nops.
-void jumpBytes(const Hook* h, uint8_t* out, size_t n) {
-    memset(out, 0x90, n);
-    out[0] = 0xFF, out[1] = 0x25;
-    out[2] = out[3] = out[4] = out[5] = 0;
+// Our jump: jmp [rip+0] to the stub, the rest nops (mode 0); over another mod's hook (modes 1 to 3), its own bytes
+// with only their destination changed: N is then how many bytes change, the rest of `out` is what's there now.
+size_t jumpBytes(const Hook* h, uint8_t* out, size_t n) {
     const uint64_t to = reinterpret_cast<uint64_t>(h->stub);
-    memcpy(out + 6, &to, 8);
+    if (h->mode == 0) {
+        memset(out, 0x90, n);
+        out[0] = 0xFF, out[1] = 0x25;
+        out[2] = out[3] = out[4] = out[5] = 0;
+        memcpy(out + 6, &to, 8);
+        return n;
+    }
+    memcpy(out, h->saved, n);
+    if (h->mode == 1) {
+        const int32_t rel = int32_t(int64_t(h->relay) - int64_t(h->target + 5));
+        memcpy(out + 1, &rel, 4);
+        return 5;
+    }
+    if (h->mode == 2) { memcpy(out + 6, &to, 8); return 14; }
+    memcpy(out + 2, &to, 8);  // mode 3
+    return 12;
+}
+// A page within 2 GB of the routine, for the jmp rel32 to reach (as MinHook places its own relays).
+uint64_t allocNear(uintptr_t target) {
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    const uint64_t gran = si.dwAllocationGranularity ? si.dwAllocationGranularity : 0x10000;
+    const uint64_t start = target & ~(gran - 1);
+    for (uint64_t d = gran; d < 0x7FF00000ull; d += gran)
+        for (int side = 0; side < 2; ++side) {
+            const uint64_t a = side ? start + d : start - d;
+            if (!side && start < d + 0x10000) continue;
+            if (void* p = VirtualAlloc(reinterpret_cast<void*>(a), 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)) {
+                const int64_t dist = int64_t(reinterpret_cast<uint64_t>(p)) - int64_t(target + 5);
+                if (dist > -0x7FFF0000ll && dist < 0x7FFF0000ll) return reinterpret_cast<uint64_t>(p);
+                VirtualFree(p, 0, MEM_RELEASE);
+            }
+        }
+    return 0;
 }
 // "" or why not.
 std::string installHook(int which) {
@@ -708,8 +747,8 @@ std::string installHook(int which) {
     const uintptr_t target = g_base + s.sig->rva;
     if (s.h && s.h->installed) {
         uint8_t want[24], now[24] = {};
-        jumpBytes(s.h, want, s.sig->n);
-        if (peek(target, now, s.sig->n) && memcmp(now, want, s.sig->n) == 0) return "";
+        const size_t k = jumpBytes(s.h, want, s.sig->n);
+        if (peek(target, now, k) && memcmp(now, want, k) == 0) return "";
         return std::string("the game's ") + s.what + " routine was changed by something else";
     }
     if (!sigOk(*s.sig)) {
@@ -720,6 +759,21 @@ std::string installHook(int which) {
         auto* h = static_cast<Hook*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
         if (!h) return "no memory for the stub";
         buildHook(h, target, s.sig->n, s.magic);
+        // 1.3.3: over another mod's hook, its bytes only (see Hook::mode)
+        if (!sigOk(*s.sig)) {
+            if (h->saved[0] == 0xE9) {
+                h->relay = allocNear(target);
+                if (!h->relay) { VirtualFree(h, 0, MEM_RELEASE); return "no memory near the game for the relay"; }
+                uint8_t r[14] = {0xFF, 0x25, 0, 0, 0, 0};
+                const uint64_t to = reinterpret_cast<uint64_t>(h->stub);
+                memcpy(r + 6, &to, 8);
+                memcpy(reinterpret_cast<void*>(h->relay), r, sizeof r);
+                FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(h->relay), sizeof r);
+                h->mode = 1;
+            } else h->mode = h->saved[0] == 0xFF ? 2 : 3;
+            util::log("bodyshape: %s routine: only the other hook's %s changed (its own code goes on as it was)", s.what,
+                      h->mode == 1 ? "jump (to a relay of ours)" : "jump's address");
+        }
         FlushInstructionCache(GetCurrentProcess(), h, 0x1000);
         if (!RtlAddFunctionTable(&h->rf, 1, reinterpret_cast<DWORD64>(h))) util::log("bodyshape: %s stub: unwind data not registered (continuing)", s.what);
         char v[40];
@@ -728,9 +782,9 @@ std::string installHook(int which) {
         s.h = h;
     }
     uint8_t jmp[24];
-    jumpBytes(s.h, jmp, s.sig->n);
+    const size_t k = jumpBytes(s.h, jmp, s.sig->n);
     int r = -2;
-    for (int tries = 0; tries < 20 && r == -2; ++tries) r = patchCode(target, jmp, s.sig->n, s.sig->n);
+    for (int tries = 0; tries < 20 && r == -2; ++tries) r = patchCode(target, jmp, k, k);
     if (r < 0) return r == -1 ? "could not list the game's threads" : r == -2 ? "a game thread stayed inside the routine" : "the game's code can't be changed";
     s.h->installed = 1;
     util::log("bodyshape: %s hook in place at %p (stub %p, %d threads held for the write)", s.what, reinterpret_cast<void*>(target), static_cast<void*>(s.h->stub), r);
@@ -2330,4 +2384,94 @@ void setBodyText(const std::string& text, const std::string& whoName_) {
     touch();
     ui::refresh();
 }
+
+#if defined(_WIN32) && defined(_MSC_VER)
+// 1.3.3 (Nate's crash, 22 Dec): the pose hook over another mod's MinHook-style hook, and another's over ours, on a copy
+// of the routine's first bytes in our own memory, run for real: both callbacks run and the routine returns as it should.
+// tests/hookchain runs it on Windows (CI). 0 ok, else the step that failed (in `out`).
+namespace {
+volatile LONG g_testCb = 0;
+void testCallback(uintptr_t) { InterlockedIncrement(&g_testCb); }
+// A routine with the pose routine's 19 first bytes and an epilogue that undoes them: returns its first argument.
+uint8_t* makeRoutine(uint8_t* at) {
+    memcpy(at, kPoseRoutine.b, kPoseRoutine.n);
+    const uint8_t tail[] = {0x48, 0x81, 0xC4, 0x28, 0x01, 0x00, 0x00, 0x5B, 0x5D, 0x5F, 0x5E, 0x41, 0x5C, 0x41, 0x5D, 0x41, 0x5E, 0x41, 0x5F, 0x89, 0xC8, 0xC3};
+    memcpy(at + kPoseRoutine.n, tail, sizeof tail);
+    return at;
+}
+// The other mod's hook, as MinHook writes it: jmp rel32 to a relay near the routine, the relay to its detour (which
+// counts and goes on to its trampoline), the trampoline: the routine's first whole instructions (COPIED bytes), then back
+// into the routine after them.
+bool foreignHook(uint8_t* routine, uint8_t* work, volatile LONG* counter, const uint8_t* copied, size_t n, uint64_t then) {
+    uint8_t* tramp = work + 0x100;
+    memcpy(tramp, copied, n);
+    uint8_t* p = tramp + n;
+    p[0] = 0xFF, p[1] = 0x25, p[2] = p[3] = p[4] = p[5] = 0;
+    memcpy(p + 6, &then, 8);
+    uint8_t* det = work;  // lock inc dword [counter]; jmp [rip+0] tramp
+    det[0] = 0xF0, det[1] = 0xFF, det[2] = 0x05;
+    const int32_t rc = int32_t(reinterpret_cast<intptr_t>(const_cast<LONG*>(counter)) - reinterpret_cast<intptr_t>(det + 7));
+    memcpy(det + 3, &rc, 4);
+    det[7] = 0xFF, det[8] = 0x25, det[9] = det[10] = det[11] = det[12] = 0;
+    const uint64_t t = reinterpret_cast<uint64_t>(tramp);
+    memcpy(det + 13, &t, 8);
+    const uint64_t relay = allocNear(reinterpret_cast<uintptr_t>(routine));
+    if (!relay) return false;
+    uint8_t r[14] = {0xFF, 0x25, 0, 0, 0, 0};
+    const uint64_t d = reinterpret_cast<uint64_t>(det);
+    memcpy(r + 6, &d, 8);
+    memcpy(reinterpret_cast<void*>(relay), r, sizeof r);
+    const int32_t rel = int32_t(int64_t(relay) - int64_t(reinterpret_cast<uint64_t>(routine) + 5));
+    routine[0] = 0xE9;
+    memcpy(routine + 1, &rel, 4);
+    FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
+    return true;
+}
+}  // namespace
+int hookChainSelfTest(std::string* out) {
+    auto fail = [out](int code, const std::string& why) { if (out) *out = why; return code; };
+    const uintptr_t baseWas = g_base;
+    auto* page = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x4000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!page) return fail(1, "no memory");
+    auto* counter = reinterpret_cast<volatile LONG*>(page + 0x3F00);
+    using Fn = int (*)(int);
+    std::string why;
+    // 1. theirs first (as ViceHook's bone poses), then ours
+    uint8_t* r1 = makeRoutine(page);
+    if (!foreignHook(r1, page + 0x400, counter, kPoseRoutine.b, 6, reinterpret_cast<uint64_t>(r1) + 6)) return fail(2, "no relay memory");
+    g_base = reinterpret_cast<uintptr_t>(r1) - kPoseRoutine.rva;
+    g_sites[H_TEST].h = nullptr;
+    SetEnvironmentVariableA(g_sites[H_TEST].env, nullptr);
+    why = installHook(H_TEST);
+    if (!why.empty()) return g_base = baseWas, fail(3, "over theirs: " + why);
+    if (g_sites[H_TEST].h->mode != 1) return g_base = baseWas, fail(4, "over theirs: not the relay way");
+    attach(H_TEST, &testCallback);
+    g_testCb = 0, *counter = 0;
+    const int a = reinterpret_cast<Fn>(r1)(42);
+    if (a != 42 || g_testCb != 1 || *counter != 1)
+        return g_base = baseWas, fail(5, util::fmt("over theirs: returned %d, ours ran %ld, theirs ran %ld", a, long(g_testCb), long(*counter)));
+    InterlockedExchangePointer(&g_sites[H_TEST].h->cb, nullptr);
+    // 2. ours first, then theirs over it (MinHook copies our jmp [rip+0] as a jump to our stub)
+    uint8_t* r2 = makeRoutine(page + 0x1000);
+    g_base = reinterpret_cast<uintptr_t>(r2) - kPoseRoutine.rva;
+    g_sites[H_TEST].h = nullptr;
+    SetEnvironmentVariableA(g_sites[H_TEST].env, nullptr);
+    why = installHook(H_TEST);
+    if (!why.empty()) return g_base = baseWas, fail(6, "ours first: " + why);
+    attach(H_TEST, &testCallback);
+    uint8_t jumpToStub[14] = {0xFF, 0x25, 0, 0, 0, 0};
+    const uint64_t stub = reinterpret_cast<uint64_t>(g_sites[H_TEST].h->stub);
+    memcpy(jumpToStub + 6, &stub, 8);
+    if (!foreignHook(r2, page + 0x1400, counter, jumpToStub, 14, stub)) return g_base = baseWas, fail(7, "no relay memory");
+    g_testCb = 0, *counter = 0;
+    const int b = reinterpret_cast<Fn>(r2)(7);
+    InterlockedExchangePointer(&g_sites[H_TEST].h->cb, nullptr);
+    g_base = baseWas;
+    g_sites[H_TEST].h = nullptr;
+    if (b != 7 || g_testCb != 1 || *counter != 1)
+        return fail(8, util::fmt("theirs over ours: returned %d, ours ran %ld, theirs ran %ld", b, long(g_testCb), long(*counter)));
+    if (out) *out = "both orders: the routine returned, both hooks ran once";
+    return 0;
+}
+#endif
 }  // namespace bodyshape

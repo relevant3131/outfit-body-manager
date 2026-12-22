@@ -376,6 +376,15 @@ void uiMain() {
 void obmTestBuildMenus() { buildMenus(); }  // tests/menu: the real menu tree, without the script loop
 #endif
 
+#if defined(_WIN32) && defined(_MSC_VER)
+// 1.3.3: tests/hookchain (CI on Windows) runs the pose hook's chaining with another mod's hook for real
+extern "C" __declspec(dllexport) int OBM_HookChainSelfTest(char* out, int len) {
+    std::string why;
+    const int r = bodyshape::hookChainSelfTest(&why);
+    if (out && len > 0) snprintf(out, size_t(len), "%s", why.c_str());
+    return r;
+}
+#endif
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     switch (reason) {
     case DLL_PROCESS_ATTACH:
