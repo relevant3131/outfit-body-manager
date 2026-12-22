@@ -44,6 +44,21 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   every colour the game has for hair, on any hairstyle, Lucia's and Jason's own story hair included, and Red, Green and
   Blue sliders that put on the game's colour nearest to the one you mix. The same for the beard, brows and chest hair.
   Kept through clothes changes and loads; The Game's Own puts theirs back.
+- **Director** (Jamie Cross: "a Director menu" to set up scenes): Home > Director adds anyone in the game to a scene in
+  front of you, dresses them in any of your saved outfits or their own next look, moves them a step at a time (forward,
+  back, left, right, up, down), turns them, brings them in front of you, turns them to face you or the way you face,
+  freezes them in place, and plays any of the game's animation sets on them or on you (sit, lean, drink, smoke, dance,
+  work, phone...).
+- **Body Hair From Someone** (Jamie Cross: Kenton's, Naked John's, Nate Bozer's, Vinny Capsik's body hair): Body Shape >
+  Body Hair From Someone puts anyone's body hair on you. Undo takes it off.
+- **Clothes made for other bodies go on** (Nanex: the Audacity outfit left him in only its gloves, mask and helmet): the
+  game takes a piece only when the content tag it names is switched on, and it switches on only the tags of your own
+  body's pieces. The engine switches on the tag each piece it puts on needs (off again when it unloads).
+- **The game's sports, sleep and underwear outfits are left alone** (Asgar06: they disappeared from the wardrobe and
+  stayed gone): keeping a look in the save also wrote it over whatever outfit the character had on, so a look kept while
+  in sleepwear or sportswear replaced that outfit, and the game can empty an outfit it rejects at the next load. Only the
+  everyday outfit is written now, never a special or saved one. (Ones already emptied come back when the game gives them
+  again, or from a save made before.)
 - **Makeup works** (Nate: "the makeup doesnt work and never has worked"): the game had none of its makeup for Lucia's or
   Jason's body by key, and refused to give it. A makeup or nail pick is now booked into the wardrobe as a purchase and
   put on by the game's own dressing from the wardrobe, the way a safehouse wardrobe does it. The Makeup list is back in

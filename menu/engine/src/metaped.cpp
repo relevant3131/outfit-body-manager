@@ -700,7 +700,7 @@ bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why) {
     uint64_t ped = 0, meta = 0;
     if (!objects(p, &ped, &meta, why)) return false;
     std::vector<uint32_t> refs;  // {item, style 0: the item's own}
-    for (uint32_t it : items) refs.insert(refs.end(), {it, 0u});
+    for (uint32_t it : items) refs.insert(refs.end(), {it, 0u}), allowPiece(it, 0);  // 1.3.2: its content tag on
     int step = 0;
     const int r = guardedDress(ped, refs.data(), uint32_t(items.size()), &step);
     static const char* const kStep[] = {"no ped slot", "no look inventory", "the look inventory wasn't tied to the ped",
@@ -976,12 +976,100 @@ bool requestPiece(const PieceKey& k, std::string* why) {
 }
 #endif
 
+// ---- 1.3.2: content tags ------------------------------------------------------------------------------------------
+// The game's outfit builder takes a piece only when the content tag its variant names is switched on, and the game
+// switches on only the tags of the played character's own body pieces. That is why clothes made for other bodies (a
+// costume, a mission outfit, a story character's own pieces) "don't fit" or are dropped, so a ready-made outfit can
+// leave a character in only its gloves, mask and helmet (Nanex: the Audacity outfit). The tag of a piece and the
+// game's own switch are from the research published with the Modmee Character Editor (GPL-3.0; facts only, this code is
+// our own): 0x03E49960(item, variant, 0) gives the piece's entry, its tag at +8; 0x02776A40(tag) switches a tag on and
+// 0x027745D0(tag) off; the switched-on set is at 0x078A94D8 (+4 count, +8 the tags). Every piece the engine puts on has
+// its tag switched on first; they're switched off again when the engine unloads. The women's lower anatomy tag is
+// never touched.
+namespace {
+constexpr uint64_t kTagPieceRva = 0x03E49960, kTagOnRva = 0x02776A40, kTagOffRva = 0x027745D0, kTagSetRva = 0x078A94D8;
+constexpr uint64_t kTagNever = 0xE70F1EC058679A99ull;
+const uint8_t kTagPieceSig[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x20, 0x89, 0xd6, 0x89, 0xca, 0x44, 0x89, 0xc3};
+const uint8_t kTagOnSig[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x05, 0x8e, 0x2a, 0x13, 0x05};
+const uint8_t kTagOffSig[] = {0x56, 0x48, 0x83, 0xec, 0x20, 0x8b, 0x35, 0x01, 0x4f, 0x13, 0x05};
+int g_tagState = 0;  // 0 not checked, 1 usable, -1 not
+std::vector<uint64_t> g_tagsOn;  // switched on here
+std::set<uint64_t> g_tagAsked;   // item << 32 | variant already seen
+#if defined(_WIN32) && defined(_MSC_VER)
+using TagPieceFn = uint64_t(__fastcall*)(uint32_t, uint32_t, uint32_t);
+using TagFn = void(__fastcall*)(uint64_t);
+// 1 on (or switched on now), 0 no tag, -1 fault. *switched: it was off and is on now.
+int guardedTag(uint32_t item, uint32_t variant, uint64_t* tagOut, bool* switched) {
+    *switched = false;
+    __try {
+        const uint64_t e = reinterpret_cast<TagPieceFn>(g_base + kTagPieceRva)(item, variant, 0);
+        if (!e) return 0;
+        const uint64_t tag = *reinterpret_cast<const uint64_t*>(e + 8);
+        *tagOut = tag;
+        if (!tag || tag == kTagNever) return 0;
+        const uint64_t set = g_base + kTagSetRva;
+        const uint32_t n = *reinterpret_cast<const uint32_t*>(set + 4);
+        const uint64_t data = *reinterpret_cast<const uint64_t*>(set + 8);
+        if (n > 4096 || (n && data < 0x10000)) return 0;
+        for (uint32_t i = 0; i < n; ++i)
+            if (reinterpret_cast<const uint64_t*>(data)[i] == tag) return 1;
+        reinterpret_cast<TagFn>(g_base + kTagOnRva)(tag);
+        *switched = true;
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+#endif
+}  // namespace
+void tagsOff();
+void allowPiece(uint32_t item, uint32_t variant) {
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (!item || g_tagState < 0 || !check()) return;
+    if (!variant) variant = 0x44E21C90u;
+    if (!g_tagAsked.insert((uint64_t(item) << 32) | variant).second) return;
+    if (g_tagState == 0) {
+        const bool ok = sameLogged("tag piece", kTagPieceRva, kTagPieceSig, sizeof kTagPieceSig) &&
+                        sameLogged("tag on", kTagOnRva, kTagOnSig, sizeof kTagOnSig) && sameLogged("tag off", kTagOffRva, kTagOffSig, sizeof kTagOffSig);
+        g_tagState = ok ? 1 : -1;
+        if (!ok) return util::log("metaped: content tags left alone (the game's code isn't the expected one)");
+    }
+    uint64_t tag = 0;
+    bool switched = false;
+    const int r = guardedTag(item, variant, &tag, &switched);
+    if (r < 0) {
+        g_tagState = -1;
+        return util::log("metaped: content tags faulted: left alone for this session");
+    }
+    if (switched) {
+        static bool hooked = false;
+        if (!hooked) hooked = true, util::onPluginUnload([] { tagsOff(); });  // off again before a reload
+        g_tagsOn.push_back(tag);
+        util::log("metaped: %08X:%08X needs content tag %016llX: switched on", item, variant, (unsigned long long)tag);
+    }
+#else
+    (void)item, (void)variant;
+#endif
+}
+void tagsOff() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (g_tagState <= 0 || g_tagsOn.empty()) return;
+    __try {
+        for (uint64_t t : g_tagsOn) reinterpret_cast<TagFn>(g_base + kTagOffRva)(t);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    g_tagsOn.clear();
+#endif
+}
+
 bool wearPiece(const Ped& p, const PieceKey& k) {
     if (!k.lo || !game::exists(p)) return false;
+    allowPiece(uint32_t(k.lo), uint32_t(k.lo >> 32));
     return vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, TRUE) != FALSE;
 }
 bool wearPieceAs(const Ped& p, const PieceKey& k, bool last) {
     if (!k.lo || !game::exists(p)) return false;
+    allowPiece(uint32_t(k.lo), uint32_t(k.lo >> 32));
     return vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, last ? TRUE : FALSE) != FALSE;
 }
 void removePiece(const Ped& p, uint32_t item) {

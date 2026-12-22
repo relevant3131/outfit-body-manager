@@ -5542,6 +5542,23 @@ struct LookSave {
     int look1 = 0, look2 = 0, fill1 = -2, fill2 = -2, keep1 = -2, keep2 = -2, step = 0;
     bool fault = false;
 };
+// 1.3.2 (Asgar06: "after a while sports, sleep and underwear stopped existing" in the game's wardrobe, still gone after a
+// restart): the outfit the character has on can be one of the game's own special ones (sleepwear in bed, sportswear,
+// underwear) or a saved outfit. Writing a look into one of those replaced it with pieces the game may reject at the next
+// load, and the game then empties the record (Save Garage's research: a rejected record is written back with no
+// garments), so that outfit, and its place in the wardrobe, are gone. GUESS (no log yet): only the character's everyday
+// outfit is written now (Lucia's 9D26590D, Nate's logs; Jason's the first one seen in a session), never a special or
+// saved one.
+uint32_t g_everyday[2] = {0x9D26590Du, 0};  // Lucia, Jason
+bool everydayOutfit(uint32_t character, uint32_t name) {
+    static const uint32_t kSaved[] = {0x563E915Au, 0x6D89BEDCu, 0x880274E1u, 0x9C0B9D3Bu, 0x9DC7A0B3u, 0xA1205245u,
+                                      0xB8A05664u, 0xCA6379EAu, 0xE251A9C6u, 0xFD375F91u, 0xFEFD631Du};
+    for (uint32_t x : kSaved)
+        if (x == name) return false;
+    uint32_t& e = g_everyday[character == 0x072B3FF4u ? 1 : 0];
+    if (!e) e = name;
+    return name == e;
+}
 void lookSaveSteps(const Ped* ped, LookSave* s) {
     s->name = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, s->character, FALSE));
     s->step = 1;
@@ -5557,7 +5574,8 @@ void lookSaveSteps(const Ped* ped, LookSave* s) {
     s->step = 6;
     s->fill2 = vh::invoke<BOOL>(0x01905CE10F8F2159ull, *ped, s->look2) ? 1 : 0;
     s->step = 7;
-    if (s->fill2 && s->name) s->keep2 = vh::invoke<BOOL>(0xFE3B247C095DE5E5ull, s->character, s->look2, s->name) ? 1 : 0;
+    if (s->fill2 && s->name && !everydayOutfit(s->character, s->name)) s->keep2 = 2;  // a special or saved outfit: left alone
+    else if (s->fill2 && s->name) s->keep2 = vh::invoke<BOOL>(0xFE3B247C095DE5E5ull, s->character, s->look2, s->name) ? 1 : 0;
     s->step = 8;
     vh::invoke<void>(0x8D7FC24751107432ull, s->look2);
     s->step = 9;
@@ -5581,7 +5599,8 @@ bool keepInSave(const Ped& p, uint32_t character, std::string* why) {
     LookSave s;
     s.character = character;
     guardedLookSave(&p, &s);
-    const bool ok = !s.fault && s.keep1 == 1 && s.keep2 == 1;
+    const bool ok = !s.fault && s.keep1 == 1 && (s.keep2 == 1 || s.keep2 == 2);
+    if (s.keep2 == 2) util::log("wardrobe: %s has a special or saved outfit on (%08X): only the look record written", character == 0x072B3FF4u ? "Jason" : "Lucia", s.name);
     util::log("wardrobe: look kept as the outfits the game holds for %s: outfit %08X, filled %d / %d, kept %d / %d, last step %d%s",
               character == 0x072B3FF4u ? "Jason" : "Lucia", s.name, s.fill1, s.fill2, s.keep1, s.keep2, s.step,
               s.fault ? ", FAULT (switched off for this session)" : ok ? "" : ", NOT kept");
@@ -6712,5 +6731,32 @@ int copyOutfitOf(const Ped& from, std::string* who) {
     failsafe::beforeChange("Copy Someone's Outfit");
     keepOff("you copied someone's outfit");
     return copyClothes(me, pieces, util::fmt("%s's outfit", pedLabel(from).c_str()));
+}
+// 1.3.2, the Director: a saved outfit's clothes and accessories on any person (no hair, head, body or makeup: theirs stay).
+// Worker fiber. How many didn't go on (-2 nothing to put on).
+int dressPed(const Ped& p, const std::string& list) {
+    std::vector<metaped::Worn> all, pieces;
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.empty()) continue;
+        if (t[0] == '=') exactToken(t, &all);
+        else if (t.find(':') == std::string::npos) {
+            const uint32_t id = uint32_t(strtoul(t.rfind("live:", 0) == 0 ? t.c_str() + 5 : t.c_str(), nullptr, 16));
+            const CatItem* c = id ? catalog(id) : nullptr;
+            if (c) {
+                metaped::Worn w;
+                w.item = id;
+                const std::vector<uint32_t> parts = partsOf(id);
+                w.cat = parts.empty() ? 0 : parts[0];
+                all.push_back(w);
+            }
+        }
+    }
+    for (const metaped::Worn& x : all) {
+        if (x.cat && (metaped::bodyPart(x.cat) || metaped::hair(x.cat) || !metaped::listable(x.cat))) continue;
+        if (std::none_of(pieces.begin(), pieces.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) pieces.push_back(x);
+    }
+    if (pieces.empty()) return -2;
+    return copyClothes(p, pieces, "the outfit");
 }
 }  // namespace wardrobe

@@ -1,6 +1,8 @@
 // Outfit & Body Manager - My Outfits, My Body Types and My Outfit + Body (library.cpp).
 #pragma once
 #include <cstddef>
+#include <string>
+#include <utility>
 #include <vector>
 namespace metaped { struct Worn; }
 namespace library {
@@ -17,4 +19,6 @@ void tick(double now);
 void undoLast();
 void noteSwap(int w, bool withClothes, const std::vector<metaped::Worn>& hair);  // a face or body swap was made on lead w: one Undo step (faces.cpp)
 size_t undoSteps();
+// 1.3.2, the Director: every saved outfit (and outfit + body set) as {name, its outfit list}.
+std::vector<std::pair<std::string, std::string>> outfitList();
 }  // namespace library

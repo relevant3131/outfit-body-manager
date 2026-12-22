@@ -2174,7 +2174,16 @@ bool rmFits(uint64_t key, int sex) { return g_rmEveryone || sexOf(key) == sex; }
 // lipstick, eyeshadow, eyeliner, blush...), not their outfits. The game won't give the catalog's makeup to Lucia or Jason
 // (Nate's log: "the game wouldn't add 80s Pop Shimmer to Lucia's wardrobe", and it has no piece of its own to put on).
 bool g_rmMakeup = false;
-int g_mkPick = -1;
+bool g_rmBodyHair = false;  // 1.3.2: the People list picks whose body hair goes on you (with g_rmMakeup: a person, not outfits)
+int g_mkPick = -1, g_bhPick = -1;
+// 1.3.2 (Jamie Cross: "body hair from Kenton, Naked John, Nate Bozer, Vinny Capsik ... and keep it"): a person's body hair
+// is the piece in the Chest Hair place (0x775184B7, the place Jason's own chest hair B2024167 fills).
+bool bodyHairCat(uint32_t cat) {
+    const std::string n = util::lower(metaped::name(cat));
+    return cat == 0x775184B7u || n.find("chesthair") != std::string::npos || n.find("bodyhair") != std::string::npos ||
+           n.find("armhair") != std::string::npos || n.find("leghair") != std::string::npos;
+}
+void wearBodyHairOf(uint64_t model, const std::string& name);
 bool makeupCat(uint32_t cat) {
     const std::string n = util::lower(metaped::name(cat));
     return n.rfind("makeup", 0) == 0 || n.find("blush") != std::string::npos || n.find("lipstick") != std::string::npos ||
@@ -2216,6 +2225,51 @@ void wearMakeupOf(uint64_t model, const std::string& name) {
                     if (failed < int(pieces.size())) util::toast("You're wearing %s's makeup", name.c_str());
                     else util::notify("%s's makeup didn't go on. Try someone else.", name.c_str());
                     util::log("makeup: %s's makeup (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);
+                }
+            }
+            omui::working("");
+            g_working = false;
+            ui::refresh();
+        }))
+        g_working = false, omui::working("");
+}
+void wearBodyHairOf(uint64_t model, const std::string& name) {
+    if (leadNow() < 0) return;
+    g_working = true;
+    omui::working(util::fmt("Putting on %s's body hair", name.c_str()), "Your face, hair and clothes stay");
+    if (!jobs::post("Putting on someone's body hair", [model, name] {
+            const Ped me = game::me();
+            std::vector<Worn> v, pieces;
+            if (game::exists(me)) {
+                if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
+                int theirs = 0;
+                for (Worn x : v) {
+                    if (!bodyHairCat(x.cat)) continue;
+                    ++theirs;
+                    if (!keyed(x)) {
+                        metaped::PieceKey k;
+                        if (!metaped::pieceKey(me, x.item, &k, nullptr)) continue;
+                        x.key = k, x.keyAt = 0;
+                    }
+                    pieces.push_back(x);
+                }
+                if (v.empty()) util::notify("%s couldn't be read just now. Try again in a moment.", name.c_str());
+                else if (!theirs) util::notify("%s has no body hair of their own. Try someone else.", name.c_str());
+                else if (pieces.empty()) {
+                    util::notify("%s's body hair is made for their body only, so the game won't put it on yours. Try someone else.", name.c_str());
+                    util::log("body hair: %s's %d pieces have no key for your body", name.c_str(), theirs);
+                } else {
+                    // their body hair replaces yours: what's in that place now comes off first
+                    std::vector<Worn> on;
+                    metaped::worn(me, &on, nullptr);
+                    for (const Worn& y : on)
+                        if (bodyHairCat(y.cat) && !hasItem(pieces, y.item)) metaped::removeItem(me, y.item, nullptr);
+                    const int failed = wearBatch(me, pieces);
+                    if (wearlook::lookOn(me))
+                        for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look
+                    if (failed < int(pieces.size())) util::toast("You have %s's body hair", name.c_str());
+                    else util::notify("%s's body hair didn't go on. Try someone else.", name.c_str());
+                    util::log("body hair: %s's (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);
                 }
             }
             omui::working("");
@@ -2280,7 +2334,7 @@ void readyPick(ui::Menu& m) {
         auto rank = [](const std::string& n) { return n == "Story Characters" ? 0 : n == "Celebrities & Cameos" ? 1 : n == "Story Missions" ? 2 : 3; };
         return rank(a) != rank(b) ? rank(a) < rank(b) : a < b;
     });
-    for (const std::string& c : cats) m.link(c, g_rmList, "Everyone in this group, with their outfits.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = false; });
+    for (const std::string& c : cats) m.link(c, g_rmList, "Everyone in this group, with their outfits.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = false, g_rmBodyHair = false; });
 }
 void makeupPick(ui::Menu& m) {
     m.title = "Makeup From Someone";
@@ -2290,12 +2344,27 @@ void makeupPick(ui::Menu& m) {
         ui::textInput("Search people:", g_rmSearch, [](const std::string& s) {
             g_rmSearch = util::trim(s);
             g_rmCat.clear();
-            g_rmMakeup = true;
+            g_rmMakeup = true, g_rmBodyHair = false;
             if (!g_rmSearch.empty()) ui::push(g_rmList);
         });
     });
     for (const std::string& c : categories(sex))
-        m.link(c, g_rmList, "Everyone in this group. Select one: their makeup goes on you.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = true; });
+        m.link(c, g_rmList, "Everyone in this group. Select one: their makeup goes on you.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = true, g_rmBodyHair = false; });
+}
+void bodyHairPick(ui::Menu& m) {
+    m.title = "Body Hair From Someone";
+    const int sex = sexOfLead(game::lead());
+    if (sex < 0) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
+    m.action("Search by Name...", "Type part of a name: Kenton, Nate Bozer, Vinny, John...", [] {
+        ui::textInput("Search people:", g_rmSearch, [](const std::string& s) {
+            g_rmSearch = util::trim(s);
+            g_rmCat.clear();
+            g_rmMakeup = g_rmBodyHair = true;
+            if (!g_rmSearch.empty()) ui::push(g_rmList);
+        });
+    });
+    for (const std::string& c : categories(sex))
+        m.link(c, g_rmList, "Everyone in this group. Select one: their body hair goes on you.", [c] { g_rmCat = c, g_rmSearch.clear(), g_rmMakeup = g_rmBodyHair = true; });
 }
 void readyCount(uint64_t model) {
     if (g_rmCount.count(model)) return;
@@ -2331,6 +2400,10 @@ void readyList(ui::Menu& m) {
     for (const auto& r : rows) {
         const uint64_t key = r.second;
         const std::string name = r.first;
+        if (g_rmMakeup && g_rmBodyHair) {
+            m.action(name, "Select: their body hair goes on you. Your face, hair and clothes stay.", [key, name] { wearBodyHairOf(key, name); });
+            continue;
+        }
         if (g_rmMakeup) {
             m.action(name, "Select: their makeup goes on you. Your face, hair and clothes stay.", [key, name] { wearMakeupOf(key, name); });
             continue;
@@ -2418,6 +2491,14 @@ int makeupPeoplePage() {
     }
     return g_mkPick;
 }
+int bodyHairPeoplePage() {
+    readyPage();
+    if (g_bhPick < 0) {
+        g_bhPick = ui::create("Body Hair From Someone", "makeup_people");
+        ui::get(g_bhPick).rebuild = [](ui::Menu& m) { bodyHairPick(m); };
+    }
+    return g_bhPick;
+}
 int readyPage() {
     if (g_rmPage < 0) {
         g_rmPage = ui::create("Ready-Made Outfits", "ready_outfits");
@@ -2467,4 +2548,5 @@ void resetRow(ui::Menu& m) {
              [] { backToDefault(); })
         .saveAs("Reset to My Own");
 }
+std::string personLabel(const std::string& model) { return personName(model); }  // 1.3.2, the Director
 }  // namespace faces

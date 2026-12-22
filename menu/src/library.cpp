@@ -590,6 +590,13 @@ int bodiesPage() { return buildPages(), g_page[BODIES]; }
 int bothPage() { return buildPages(), g_page[BOTH]; }
 int count(bool outfits) { return int(g_lib[outfits ? OUTFITS : BODIES].size()); }
 int countBoth() { return int(g_lib[BOTH].size()); }
+std::vector<std::pair<std::string, std::string>> outfitList() {
+    rescan(OUTFITS), rescan(BOTH);
+    std::vector<std::pair<std::string, std::string>> out;
+    for (int k : {OUTFITS, BOTH})
+        for (const Entry& e : g_lib[k]) out.emplace_back(e.name, e.data);
+    return out;
+}
 
 void buildPages() {
     if (g_page[0] >= 0) return;

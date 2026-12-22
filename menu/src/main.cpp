@@ -13,6 +13,7 @@
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
 #include "obm_engine.h"
+#include "director.h"
 #include "faces.h"
 #include "library.h"
 #include "omui.h"
@@ -247,6 +248,8 @@ void buildMenus() {
             .val([] { const std::string p = faces::personNow(); return p; });
         m.link("Restore Character", failsafeM, "When something went wrong: Reset to the original Jason or Lucia, or back to the "
                "restore point taken this session (head, body and every piece).");
+        m.link("Director", director::page(), "Set a scene: add anyone in the game, dress them in your saved outfits, put them "
+               "exactly where they go and play animations on them and on you (Jason and someone drinking at the bar).").markNew("1.3.2");
         faces::undoRow(m);  // 1.2.0: Undo everywhere
         restoreRow(m);
         m.link("Settings", settingsM, "Open key and pad combo, the menu's colour, side and size.");
@@ -264,6 +267,14 @@ void buildMenus() {
             m.link("Makeup From Someone", faces::makeupPeoplePage(), "Anyone's makeup on you: lipstick, eyeshadow, eyeliner, blush. "
                    "Pick a person. Your face, hair and clothes stay.");
             if (own) own(m);
+        };
+    }
+    {  // 1.3.2 (Jamie Cross: body hair in body customization): Body Shape > Body Hair From Someone
+        auto own = ui::get(shapeM).rebuild;
+        ui::get(shapeM).rebuild = [own](ui::Menu& m) {
+            if (own) own(m);
+            m.link("Body Hair From Someone", faces::bodyHairPeoplePage(), "Anyone's body hair on you (Kenton, Nate Bozer, Vinny "
+                   "Capsik...): pick a person. Undo takes it off again.").markNew("1.3.2");
         };
     }
     failsafe::setHold([] { return faces::bodySwappedNow(); });

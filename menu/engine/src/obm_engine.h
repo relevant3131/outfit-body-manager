@@ -977,6 +977,9 @@ bool covers(uint32_t category);            // clothing that covers the body (onl
 int itemFits(uint32_t item, int gender);   // 1: the item has a version for that body (the game's key builder), 0 no, -1 unknown
 int pieceLoaded(const PieceKey& k);                                  // 1 loaded, 0 not yet, -1 unavailable
 bool requestPiece(const PieceKey& k, std::string* why = nullptr);    // ask the game to load it (nothing waits in the game)
+// 1.3.2: the content tag a piece needs switched on (clothes made for another body); off again at unload.
+void allowPiece(uint32_t item, uint32_t variant = 0);
+void tagsOff();
 bool wearPiece(const Ped& p, const PieceKey& k);                     // a loaded piece on, through the game's script command
 bool wearPieceAs(const Ped& p, const PieceKey& k, bool last);       // 1.3.1: the same, the command's last flag given
 void removePiece(const Ped& p, uint32_t item);                       // an item off, through the game's script command
@@ -1296,6 +1299,7 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was);
 void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off, const std::vector<uint32_t>& all = {});
 int makeupPage();  // Outfit & Body Manager 1.3.0: Face & Body > Makeup (makeup, brows, facial hair, their colours)
 bool isClothingCat(uint32_t cat);  // what clothesBack puts back and takes off: clothes and accessories (not hair or the body)
+int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved outfit's clothes on any person; failed pieces, -2 nothing
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
 // Outfit & Body Manager 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on
 // whom, the part its camera is on (0 whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands) and when it went on; false
