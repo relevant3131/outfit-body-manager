@@ -1,0 +1,24 @@
+name: Post a note in Discord
+# One plain note in the changelog channel with the mod's bot (scripts/post_discord_note.py): no release, no ping.
+# Run by hand only (Actions > Post a note in Discord > Run workflow), with the note's exact text.
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "The note, exactly as it should appear"
+        required: true
+permissions:
+  contents: read
+jobs:
+  discord:
+    name: Post the note in Discord
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post in the changelog channel
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: "1583828011495456849"
+          DISCORD_PREFER_CHANNEL: "changelog"
+          NOTE_TEXT: ${{ inputs.text }}
+        run: python3 scripts/post_discord_note.py
