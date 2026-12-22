@@ -3,6 +3,13 @@
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
 ## 1.3.3 - unreleased
+- **Share codes pasted in Discord** (Nate's BOTH1 code wouldn't import): Discord turns _text_ before a '-' into
+  italics, and copying it back loses both underscores. The app now puts them back (checked by the code's own CRC, so
+  a wrong guess is never taken), and codes made from now on never have that pattern, so Discord can't break them.
+- **Swaps and looks come back after you die** (Nate: "when i died and came back my body reset"): the game redressing
+  you through a death and respawn no longer pauses Body Swap, Face Swap or Wear Their Look.
+- **Clone and Body Swap a little closer to the real person** (Nate: "a bit exaggerated"): a matched body takes 85% of
+  the difference, and a smaller person's size (up to 3% smaller than your own).
 - **Director > Pose** (Nate: bend a person's legs and arms to sit them in a chair, "no posing mods ... we do it first"):
   turn any of 21 parts (head, neck, back, hips, shoulders, arms, hands, thighs, knees, feet) on top of what they're
   doing. **Pose Live** closes the menu and you pose with the pad or keyboard: pick a part with Left / Right, bend it with

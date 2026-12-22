@@ -598,11 +598,146 @@ class Library:
 # imports in every later one (tests: CODES_1_0_0 and CODES_1_1_0 below), and new codes still import in 1.1.0.
 def encode(item: Item) -> str:
     item = validate(Item(**{**item.__dict__}))
-    raw = json.dumps(item.payload(), separators=(",", ":"), sort_keys=True).encode("utf-8")
-    body = bytes([1]) + zlib.compress(raw, 9)
-    blob = body + struct.pack(">I", zlib.crc32(body))
-    return f"{PREFIX[item.kind]}1-" + base64.urlsafe_b64encode(blob).rstrip(b"=").decode("ascii")
+    payload = item.payload()
+    for n in range(400):
+        # 1.3.3 (Nate's BOTH1 code broke in Discord, where _abc_ before a '-' or at the end turns to italics and the
+        # copy loses both underscores, and __abc__ to underline): a code is made without "_-", "__" or a last "_".
+        # "n" is a key every version passes over; it's only there when the first try had one of those.
+        raw = json.dumps({**payload, "n": n} if n else payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        body = bytes([1]) + zlib.compress(raw, 9)
+        blob = body + struct.pack(">I", zlib.crc32(body))
+        text = base64.urlsafe_b64encode(blob).rstrip(b"=").decode("ascii")
+        if "_-" not in text and "__" not in text and not text.endswith("_"):
+            break
+    return f"{PREFIX[item.kind]}1-" + text
 
+
+def _crc_ok(text):
+    try:
+        blob = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except Exception:
+        return False
+    return len(blob) >= 6 and struct.pack(">I", zlib.crc32(blob[:-4])) == blob[-4:]
+
+
+def _fails_at(text, states=None, same=0):
+    """Where the code stops making sense, as a character of the text (its length when it all unpacks). states: the
+    unpacker kept every 16 bytes along another text that matches this one for its first `same` characters."""
+    try:
+        blob = base64.urlsafe_b64decode(text[: len(text) - len(text) % 4])
+    except Exception:
+        return 0
+    start, d = 1, None
+    if states:
+        k = max(1, (same * 3) // 4 - 1) // 16 * 16
+        while k > 1 and k not in states:
+            k -= 16
+        if k in states:
+            start, d = k, states[k][0].copy()
+    if d is None:
+        start, d = 1, zlib.decompressobj()
+    for k in range(start, len(blob)):
+        try:
+            d.decompress(blob[k:k + 1])
+        except zlib.error:
+            return k * 4 // 3
+        if d.eof:
+            break
+    return len(text)
+
+
+def _states(text):
+    blob = base64.urlsafe_b64decode(text[: len(text) - len(text) % 4])
+    d, out, made = zlib.decompressobj(), {}, 0
+    for k in range(1, len(blob)):
+        if k % 16 == 0:
+            out[k] = (d.copy(), made)
+        try:
+            made += len(d.decompress(blob[k:k + 1]))
+        except zlib.error:
+            break
+    return out
+
+
+_PLAIN = frozenset(range(32, 127))
+
+
+def _clean(text, states, same):
+    """How much of the item's text unpacks cleanly (plain characters, as our JSON is) before anything goes wrong."""
+    try:
+        blob = base64.urlsafe_b64decode(text[: len(text) - len(text) % 4])
+    except Exception:
+        return 0
+    k = max(1, (same * 3) // 4 - 1) // 16 * 16
+    while k > 1 and k not in states:
+        k -= 16
+    d, made = states[k] if k in states else (zlib.decompressobj(), 0)
+    d = d.copy() if k in states else d
+    start = k if k in states else 1
+    for k in range(start, len(blob)):
+        try:
+            got = d.decompress(blob[k:k + 1])
+        except zlib.error:
+            return made
+        for c in got:
+            if c not in _PLAIN:
+                return made
+            made += 1
+        if d.eof:
+            return made + 10**6
+    return made
+
+
+def _italics(text):
+    """Where Discord could have read _..._ as italics and dropped the two underscores: the closing one right before a
+    '-' or at the end (it needs a word break after it), with no underscore inside."""
+    out = []
+    for j in range(1, len(text) + 1):
+        if j < len(text) and text[j] != "-":
+            continue
+        i = j - 1
+        while i >= 0 and text[i] != "_":
+            out.append((i, text[:i] + "_" + text[i:j] + "_" + text[j:]))
+            i -= 1
+    return out
+
+
+def _repair(text, depth=0, states=None):
+    """A code pasted in Discord and copied back loses underscore pairs: _abc_ shows as italics, and the copy keeps abc.
+    Puts the pairs back, checked by the code's own CRC, so a wrong guess is never taken. Up to three pairs; any one pair
+    (or __abc__, underlined) near where the unpacking goes wrong, as a last try."""
+    if depth >= 3 or len(text) > MAX_CODE:
+        return None
+    spots = _italics(text)
+    for i, cand in spots:
+        if _crc_ok(cand):
+            return cand
+    f = _fails_at(text)
+    if depth == 0 and len(spots) <= 500:  # two pairs, every way, when there aren't many places
+        for a in range(len(spots)):
+            i1, c1 = spots[a]
+            for i2, c2 in _italics(c1):
+                if i2 > i1 + 1 and _crc_ok(c2):
+                    return c2
+    if depth < 2:  # more than one pair: go on from the guesses that unpack furthest
+        states = _states(text)
+        here = _clean(text, states, 0)
+        best = sorted(((_clean(c, states, i), c) for i, c in spots), key=lambda x: -x[0])[:6]
+        for at, cand in best:
+            if at > here + 8:
+                deeper = _repair(cand, depth + 1)
+                if deeper:
+                    return deeper
+    if depth == 0:
+        for i in range(min(len(text), f + 3), max(0, f - 240) - 1, -1):
+            nxt = text.find("_", i)
+            end = len(text) if nxt < 0 else min(nxt, i + 60)
+            for mark in ("_", "__"):
+                for j in range(i + 1, end + 1):
+                    cand = text[:i] + mark + text[i:j] + mark + text[j:]
+                    if _crc_ok(cand):
+                        return cand
+    return None
 
 def _unpack(text, version):
     try:
@@ -613,7 +748,11 @@ def _unpack(text, version):
         raise CodeError("the code is too short (was it cut off?)")
     body, crc = blob[:-4], blob[-4:]
     if struct.pack(">I", zlib.crc32(body)) != crc:
-        raise CodeError("the code was copied wrong (a part is missing or changed)")
+        fixed = _repair(text)  # 1.3.3: a chat app took some underscores out (Nate's BOTH1 code from Discord)
+        if fixed is None:
+            raise CodeError("the code was copied wrong (a part is missing or changed)")
+        blob = base64.urlsafe_b64decode(fixed + "=" * (-len(fixed) % 4))
+        body = blob[:-4]
     if body[0] != version:
         raise CodeError("the code's version doesn't match")
     d = zlib.decompressobj()
@@ -925,6 +1064,15 @@ if __name__ == "__main__":
         real_both, real_body = decode("BOTH1-AXjaXVLLbtwwDPyVwGehoEzqQQE-6HnquXc38SJGt3aR9bZog_x76TjuoSdxRsMBNdRrt4zfpy50X8brtGzzMj58XtdvD7pT3XrfLvMmd6lx0cWQalyTLY7Udf45hX_0O7LImOx5x9VVF5kPpGtGMgkOBBq5N57UgIQZC_nApffo2KmhhwQtZx9q9KxJJzVo7UqfNATw3EzcVcC1GuNTMDZxtcmLlzE2stGhxJbRF1Flw9LGPrhSm-Ma1cCFoCGDjATkrKWdaiAOGIDEse-lkZgAcrShZPFHlCGIbDI-muB9s1Frq4aIBawuFLAZaBrE64wkeEsJMFY1nJkFjykbAzLEGVWIUDEm12SIj7yCTlgNcZZnf4QWnHM12yqqM7lQiKOhft_S7Xn8IQt87b6uT7_lfFNS3ZfHg3uZxpusED6B0PftLG_Ttl1FYQ60XrajlubL-N66V_vy9-I2_xFKwyHexuWpC9vLfVLdr-dV_sf1_jiP3dt_8C_YNpr6nTma3Q"), decode("BODY1-AXjaXY4xCsMwDEWvEv5sijN08dhDdFcThxhcucQypQ25e5SILp30_tMXaAXTMyLgTjmyJKbuVsZP18OhzvTS1YqHGp2bU2o8mFsiVUHwF6-6yQ9rFMnauFoqkxjr8UTn6UFJDGr6quq9lYV4RJClRYf3XPSr3IZE2P7iDhWdOB9bpyqO")
         assert real_both.name == "Valentina Look 1" and len(real_both.pieces()) == 24 and "face_of" not in real_both.shape
         assert real_body.name == "Valentina Body 1" and real_body.kind == BODIES and real_body.who == "lucia"
+        # 1.3.3: Nate's 1.3.x code as it came back from Discord, which took the underscores off _29e1g_ (italics):
+        # put back, checked by the code's CRC. Codes made now have no "_-", "__" or last "_", so it can't happen to them.
+        discord = decode("BOTH1-AXjanVbJbiM3EP0VQ2dhUNyrKOjA9TQ5BcglCIS2FlgY2TKsdmacQf49xZbVcsuHIDl1sd5jsVayf86eusftzM--Htfd4bT98Xb36_f9413oHw7bfr---2W_uft6PH67E7P57Pja7_Y9sw0FMNHQPNSAUSc5XxZLAFZF7yzGBBDmy2QoCiD0LpfqqLCKsoaqCLwooJ21er4EKsUYjN7YSMVGnC-VMTaQET6HmhRmN19qbaPBYDxitUEIO18K4bLkAzwgVRPINfMV2ILyoNmilKySEKGmhL4EJKFFZPNaJZU1esoSlWsbNWmAFKzPib1QilkOnIAaokerI6hQ5suoZEjkig9ETjpI86WRBVWyHFCUoTjLKkQVpJPaO1IUgiSO0WWrCaIvWtZgK58IIVVUNvqsKRgtW35PD90zF-Pn7P64eePv3_NBWh13nPNutVu9rbpudbiUanXiUq2691KtHvebFcDsfc9z99I3U_vNf9r72PXrhy3v6V9et7w8brYHNgA_7Oaeg1pvhDXCuF3H3H9vHSY977fr7Ylplsg6lOhldJUiV0TrIkUiGJFaoYIG4Tmd13TMTvu_tkv4Qk4sAFVBrRUvzQLIYaxES1gIGW3OpjYxO4g1SRaltK6WEge2UtoqlQTr-aOLKOGstwm59tj0zhoX7DvfuQgCBn4FxJTdoNdOWF0iLxYaK3vv2lZNyXBvDGIiGUGz9YWRJlhFponEjUm1mTPBADeLHEQHkkojsBsqWxmbmFFanZoFJ2VURG2b08Fwm5YmWvaaLTeRMPA81ME3V0wVCpoNtBCspHOMGFyGNDhKLgsh0plP7FJgZ5u-KJeTLGd9rSVZ3U4NwJ7g4FYQoeQim1vBat4nWwiBUBSehiZGlDm4c_4i55SBVhKOQJpk5CAWJ3gImmgN3wqmHZIwaKFsq2RxpKVs_i1KETZYSk2sSedY61lEg6n5XDEFQa1EfF7rKU5LS0_leSVj7SAmgQ5bgmsSgQMYeqd117f90_9oy2EmX5_W5zl92XYnHjP4Aqx-7S_iadv3B2aY8-q4688yb951w9Z36Tza69Pqz-6wfer3T22uBuAyv_dvB75-L_M4TPMN_TqjpNZyvVOoUBNuNu46o7994I8T2WIZ7vPmTRuymRdw9rjvnsY74NS_tVh-n2EpWhQNni84vrqLG1M1ItdU8UFKFitIJO-SgZC1GvkjMuFLQ0rkqn1MhpsUrqUYkQnfSR4ZVOBjNIGPv_ozIhN-1YYH2jhP1aVisI78EZnwgaLCKqrHxK2XzdX_EZnwM9qYnQxeS10RAoz8EZnwP72PI39EJvxPj-fIH5Eb29e1g-vyPTet0-u9d6XZAJ_9ObPPJHZML_9GCP_BG5iffmNf8Q7zsy7Z_bp_7aPxdkGu_tf8A13gsyjff2J-Ea7wWZ9uftH8S1Py_IB_4f89n3hyOP5eF1ve_abE6W_wAm5F5DIksZVw")
+        assert discord.name == "Localsexy Swim Athletic Mid Look 1" and discord.who == "lucia" and len(discord.pieces()) == 19
+        assert discord.shape["face_of"] == "cs_valentina"
+        for k in range(40):
+            c = encode(Item(kind=BOTH, name="Look " + "x" * k, who="lucia", outfit=discord.outfit, shape=discord.shape))
+            t = c.split("-", 1)[1]
+            assert "_-" not in t and "__" not in t and not t.endswith("_") and decode(c).outfit == discord.outfit
         for name in ("body_swapped", "both_swapped"):
             sh = decode(CODES_1_1_0[name]).shape
             assert sh["face_of"] == "cs_vicki" and sh["body_of"] == "cs_valentina" and len(sh["style"]) == 1, name

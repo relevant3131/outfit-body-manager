@@ -94,6 +94,9 @@ int g_mode = 0;                     // Model Changer > Mode: 0 Wear Their Look, 
 bool g_loaded = false;
 double g_next = 0, g_lastApply = 0, g_winStart = 0, g_controlSince = 0;
 int g_winCount = 0;
+// 1.3.3 (Nate: "when i died and came back my body reset"): when the lead last died. The death and the respawn redress
+// them several times; none of those counts toward pausing the look, and a pause from then is lifted.
+double g_diedAt = -1e9;
 Ped g_lastMe;
 bool g_applying = false;
 // 0.14.0 (Lucia's own face back over a look, reported since 0.11.1 on Vodka and LarpCity): every head / body / hair piece
@@ -1824,6 +1827,14 @@ void tick(double now) {
     }
     backTick(now);  // the way back: a lead who wears no look kept in their own
     if (timed) perflog::add("wearlook: the way back", (util::now() - t0) * 1000.0);
+    if (w >= 0 && game::exists(me) && ENTITY::IS_ENTITY_DEAD(me)) {  // dead: the game's death flow has them; the look waits
+        if (now - g_diedAt > 30.0) util::log("wear look: %s died: the look goes back on once they're back", whoName(w));
+        g_diedAt = now;
+        if (g_paused[w]) util::log("wear look: %s's look un-paused (a death)", whoName(w));
+        g_paused[w] = false;
+        g_winCount = 0;
+        return;
+    }
     if (w < 0 || !g_st[w].on || !g_keep || g_paused[w] || g_applying || jobs::busy()) return;
     if (now - g_controlSince < kAfterControl || now - g_lastApply < kAgainAfter) return;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
@@ -1846,6 +1857,7 @@ void tick(double now) {
     }
     // The game dressed them again (or the look was never put on this session): put it back.
     if (now - g_winStart > 60.0) g_winStart = now, g_winCount = 0;
+    if (now - g_diedAt < 60.0) g_winCount = 0;  // the respawn's redressing isn't the game fighting the look
     if (++g_winCount > kMostPerMinute) {
         g_paused[w] = true;
         std::string lasted;

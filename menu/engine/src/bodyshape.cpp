@@ -138,6 +138,8 @@ bool anatomyControl(uint32_t id) {
 constexpr int NC = int(sizeof kControls / sizeof kControls[0]);
 constexpr float kCtlMin = -0.5f, kCtlMax = 1.5f;    // a control's value is kept inside this
 constexpr float kMaxSize = 1.25f;                   // the largest body size (the floor is the character's own)
+constexpr float kMinSizePct = 97.f;    // 1.3.3: a matched smaller body (Clone, Body Swap) only
+constexpr float kMatchStrength = 0.85f; // 1.3.3 (Nate: a clone's body "a bit exaggerated"): the match a little under theirs
 
 // Face shape: head bones moved or scaled. Kinds: scale along the head's side / up / forward / all axes, move sideways
 // (mirrored on the right), up, forward, back. lo / hi in the bone's units (scale share or metres). Adults only: the
@@ -274,7 +276,7 @@ enum Who { JASON = 0, LUCIA = 1 };
 constexpr uint32_t kJasonHash = 0x072B3FF4u, kLuciaHash = 0xD058819Fu;
 struct Shape {
     float body[NC] = {};       // percent: + the "more" input, - the "less" input
-    float size = 100.f;        // percent of the character's own size (never below 100)
+    float size = 100.f;        // percent of the character's own size (1.3.3: down to 97, a matched smaller body)
     float face[NF] = {};       // percent of the control's range, -100 .. 100
     float fit[NFIT] = {};      // centimetres
     float bounce[4] = {0.f, 0.f, 50.f, 50.f};
@@ -304,7 +306,7 @@ void load() {
         Shape& s = g_s[w];
         const std::string p = std::string(whoKey(w)) + ".";
         for (int i = 0; i < NC; ++i) s.body[i] = std::min(150.f, std::max(-100.f, ini.getf(p + "body." + kControls[i].key, 0.f)));
-        s.size = std::min(200.f, std::max(100.f, ini.getf(p + "size", 100.f)));
+        s.size = std::min(200.f, std::max(kMinSizePct, ini.getf(p + "size", 100.f)));
         for (int i = 0; i < NF; ++i) s.face[i] = std::min(100.f, std::max(-100.f, ini.getf(p + "face." + kFace[i].key, 0.f)));
         for (int i = 0; i < NFIT; ++i) s.fit[i] = std::min(kFitHi, std::max(kFit[i].lo, ini.getf(p + "fit." + kFit[i].key, 0.f)));
         for (int i = 0; i < 4; ++i) s.bounce[i] = std::min(kBounce[i].hi, std::max(0.f, ini.getf(p + "bounce." + kBounce[i].key, kBounce[i].def)));
@@ -350,7 +352,7 @@ bool anyBody(const Shape& s) { for (float v : s.body) if (v != 0) return true; r
 bool anyFace(const Shape& s) { for (float v : s.face) if (v != 0) return true; return false; }
 bool anyFit(const Shape& s) { for (float v : s.fit) if (v != 0) return true; return false; }
 bool anyBounce(const Shape& s) { return s.bounce[0] > 0 || s.bounce[1] > 0; }
-bool anyActive(const Shape& s) { return anyBody(s) || s.size > 100.f || anyFace(s) || anyFit(s) || anyBounce(s); }
+bool anyActive(const Shape& s) { return anyBody(s) || s.size != 100.f || anyFace(s) || anyFit(s) || anyBounce(s); }
 float faceValue(int i, float pct) { return pct >= 0 ? pct / 100.f * kFace[i].hi : -pct / 100.f * kFace[i].lo; }
 
 // ============================================================================================
@@ -1906,8 +1908,8 @@ void tick(double now) {
     // size: held every frame (the game puts its own back); back to the character's own once. Not before the
     // character's own size is known (it's the floor).
     const float own = sh.own > 0 ? sh.own : 1.f;
-    const float want = std::min(kMaxSize, std::max(own, own * sh.size / 100.f));
-    if (sh.own > 0 && want > own + 1e-4f) {
+    const float want = std::min(kMaxSize, std::max(own * kMinSizePct / 100.f, own * sh.size / 100.f));
+    if (sh.own > 0 && std::fabs(want - own) > 1e-4f) {
         sizeSet(ped, want - 1.f);
         g_sizeWritten = true;
     } else if (g_sizeWritten) {
@@ -2157,8 +2159,8 @@ int buildMenu() {
                [] { setAll(cur(), 2, g_macro[1]); g_bodyDirty = true; touch(); }).exp();
         const float own = s.own > 0 ? s.own : 1.f;
         const float maxPct = std::floor(kMaxSize / own * 100.f);
-        m.real("Body Size", &s.size, 100.f, maxPct, 1.f, "%.0f%%", "The whole body bigger, as a share of the "
-                                                                   "character's own size (100%). It never goes "
+        m.real("Body Size", &s.size, kMinSizePct, maxPct, 1.f, "%.0f%%", "The whole body's size, as a share of the "
+                                                                   "character's own (100%). It goes at most 3% "
                                                                    "smaller.",
                [] { g_bodyDirty = true; touch(); }).exp();
         m.toggle("Stand Straight When Taller", &s.stand, "A taller body stands on bent knees in this game. This "
@@ -2273,7 +2275,7 @@ bool serviceSet(const std::string& whoName, const json::Value& in, std::string* 
     Shape& s = g_s[w];
     const json::Value *body = in.get("body"), *face = in.get("face"), *fit = in.get("fit"), *bounce = in.get("bounce");
     for (int i = 0; i < NC; ++i) s.body[i] = num(body, kControls[i].key, 0.f, -100.f, 150.f);
-    s.size = num(&in, "size", 100.f, 100.f, 200.f);
+    s.size = num(&in, "size", 100.f, kMinSizePct, 200.f);
     for (int i = 0; i < NF; ++i) s.face[i] = num(face, kFace[i].key, 0.f, -100.f, 100.f);
     for (int i = 0; i < NFIT; ++i) s.fit[i] = num(fit, kFit[i].key, 0.f, kFit[i].lo, kFitHi);
     for (int i = 0; i < 4; ++i) s.bounce[i] = num(bounce, kBounce[i].key, kBounce[i].def, 0.f, kBounce[i].hi);
@@ -2340,13 +2342,24 @@ int matchBody(const PedBody& d, const std::string& whoName_) {
             const auto l = d.controls.find(c.less);
             if (l != d.controls.end()) v -= l->second - baseOf(c.less);
         }
-        float pct = std::round(v * 100.f);
+        float pct = std::round(v * 100.f * kMatchStrength);
         pct = std::min(150.f, std::max(c.less ? -100.f : -50.f, pct));
         if (std::fabs(pct) < 2.f) pct = 0.f;
         if (pct != sh.body[i]) ++moved;
         sh.body[i] = pct;
     }
-    // Their size isn't taken: a body larger than the character's own stands on bent knees (1.1.0 test 4). Yours stays.
+    // Their size isn't taken when larger: a body larger than the character's own stands on bent knees (1.1.0 test 4).
+    // 1.3.3 (Nate: the clone "over exaggerate their weight or proportions just a bit"; his clone of a bartender changed
+    // no control, her size 0.971 to Lucia's own): a smaller one is, at most 3% smaller, so the feet stay down.
+    {
+        const float before = sh.size;
+        if (d.size > 0.f && sh.own > 0.f && d.size < sh.own)
+            sh.size = std::max(kMinSizePct, std::round(d.size / sh.own * 100.f));
+        else if (sh.size < 100.f)
+            sh.size = 100.f;
+        if (sh.size != before) ++moved;
+        util::log("bodyshape: sizes: theirs %.3f, %s's own %.3f: %.0f%%", double(d.size), whoName(who), double(sh.own), double(sh.size));
+    }
     g_bodyDirty = true;
     touch();
     ui::refresh();
@@ -2376,7 +2389,7 @@ void setBodyText(const std::string& text, const std::string& whoName_) {
         const std::string k = kv.substr(0, eq);
         const float v = strtof(kv.c_str() + eq + 1, nullptr);
         if (!std::isfinite(v)) continue;
-        if (k == "size") s.size = std::min(200.f, std::max(100.f, v));
+        if (k == "size") s.size = std::min(200.f, std::max(kMinSizePct, v));
         for (int i = 0; i < NC; ++i)
             if (k == kControls[i].key) s.body[i] = std::min(150.f, std::max(-100.f, v));
     }

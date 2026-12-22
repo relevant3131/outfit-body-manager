@@ -1860,6 +1860,21 @@ void tick(double now) {
     g_nextLook = now + (now < g_fastUntil ? 0.5 : hairWatch ? 1.0 : 4.0);
     if (w < 0) return;
     Lead& L = g_lead[w];
+    static double diedAt = -1e9;
+    {   // 1.3.3 (Nate: "when i died and came back my body reset"): a death and its respawn redress the lead several
+        // times; none of it pauses the swap, and a pause from then is lifted, so it goes back on once they're back
+        const Ped dead = game::me();
+        if (game::exists(dead) && ENTITY::IS_ENTITY_DEAD(dead)) {
+            if (now - diedAt > 30.0 && (L.now.part[FACE].on() || L.now.part[BODY].on()))
+                util::log("swap: %s died: the face and body go back on once they're back", whoName(w));
+            diedAt = now;
+            L.paused = false;
+            g_winCount = 0;
+            g_fastUntil = now + 30.0;
+            return;
+        }
+        if (now - diedAt < 60.0) g_winCount = 0;
+    }
     if (L.paused || g_working || jobs::busy()) return;
     const Ped me = game::me();
     if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || game::leadOfModel(game::modelOf(me)) != w || wearlook::applying()) return;
