@@ -106,8 +106,15 @@ std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t varian
     util::log("kits: %08X is made of %zu piece(s):%s%s", item, v.size(), parts.c_str(), in ? "" : " (the game's outfit code refused it)");
     return v;
 }
+int itemCount(uint32_t c) {
+    if ((c & 0xFFFF) == 0xFFFF) return 0;
+    if (!check()) return -1;
+    Pair got[256];
+    return guardedItems(c, got, 256);
+}
 #else
 std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t, uint32_t) { return {}; }
+int itemCount(uint32_t) { return -1; }
 #endif
 
 }  // namespace kits

@@ -915,7 +915,27 @@ Icon iconOfPage(const std::string& image) {
 }
 // A row's icon: a link's page's, or one of the few actions that have one.
 Icon iconOfRow(const ui::Item& it) {
-    if (it.type == Type::Link) return it.target >= 0 && it.target < ui::menuCount() ? iconOfPage(ui::get(it.target).image) : I_NONE;
+    if (it.type == Type::Link) {
+        if (it.target < 0 || it.target >= ui::menuCount()) return I_NONE;
+        const ui::Menu& pg = ui::get(it.target);
+        if (const Icon ic = iconOfPage(pg.image)) return ic;
+        // 1.3.2 (Nate: "make sure every catergory has an icon next to it"): a page with no icon of its own gets one by what
+        // it's about (its picture's name, then its title), and any other page the grid.
+        const std::string key = util::lower(pg.image + " " + pg.title + " " + it.label);
+        auto has = [&key](std::initializer_list<const char*> w) { for (const char* x : w) if (key.find(x) != std::string::npos) return true; return false; };
+        if (has({"makeup"})) return I_PALETTE;
+        if (has({"hair", "face", "swap_pick"})) return I_FACE;
+        if (has({"outfit", "wearing", "wardrobe", "save current"})) return I_HANGER;
+        if (has({"cloth", "wear by", "piece"})) return I_SHIRT;
+        if (has({"anim", "look"})) return I_SPARKLE;
+        if (has({"people", "person", "someone", "swap"})) return I_PERSON;
+        if (has({"bounce", "fit", "shape", "body", "slider"})) return I_SLIDERS;
+        if (has({"setting", "option", "advanced"})) return I_GEAR;
+        if (has({"restore", "fix", "undo"})) return I_RESTORE;
+        if (has({"about", "credit", "help"})) return I_INFO;
+        if (has({"colour", "color", "theme"})) return I_PALETTE;
+        return I_GRID;
+    }
     if (it.type != Type::Action) return I_NONE;
     auto starts = [&](const char* p) { return it.label.rfind(p, 0) == 0; };
     if (starts("Clone ")) return I_COPY;

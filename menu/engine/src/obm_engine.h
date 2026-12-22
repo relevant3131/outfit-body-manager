@@ -866,7 +866,10 @@ bool keepInSave(const Ped& p, uint32_t character, std::string* why = nullptr);
 bool saveToGameSlot(const Ped& p, int n, std::string* why = nullptr);
 uint32_t savedSlot(int n);
 bool saveIntoSlot(const Ped& p, uint32_t slot, std::string* why = nullptr);  // the same, into the slot with that hash
-uint32_t wornSavedSlot(const Ped& p);  // 1.3.2: the game's saved outfit p wears now (its slot), 0 none
+uint32_t wornSavedSlot(const Ped& p);
+// 1.3.2: p's clothes as a new saved outfit in the game's wardrobe, in its first free slot, named "Outfit" and numbered
+// the way the game numbers its own. The number given (0 the first), -1 when not saved (why says why). Worker fiber.
+int saveAsNewOutfit(const Ped& p, std::string* why = nullptr);  // 1.3.2: the game's saved outfit p wears now (its slot), 0 none
 int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // worker: 0.13.1, changes to a look on again
 uint32_t heldOutfitOf(uint32_t character);                   // _GET_PERSCHAR_OUTFIT: the outfit the game holds for them (0 none)
 void setHeldOutfitOf(uint32_t character, uint32_t outfit);   // _SET_PERSCHAR_OUTFIT
@@ -993,7 +996,10 @@ std::string list(const std::vector<uint32_t>& categories);
 
 // 1.3.2: what a catalog piece (a wardrobe kit) is made of, the game's own pieces (item, variant), read from a scratch
 // outfit; empty when the game won't say. Worker or UI fiber (natives). kits.cpp.
-namespace kits { std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant = 0); }
+namespace kits {
+std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant = 0);
+int itemCount(uint32_t collection);  // how many pieces an outfit collection holds (no collection: 0), -1 unreadable
+}
 // Restore Character (Failsafe) (failsafe.cpp, 0.12.0; #149, discussion #140, #101): a restore point per lead, taken when
 // a session starts and before its first change, only from a whole look (a head and a body), kept in restore_point.ini;
 // and a restore from it that works when the character is invisible and nothing else brings them back.

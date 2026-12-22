@@ -39,15 +39,18 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   picked in the Wardrobe went into a build and came out "didn't go on" every time: it goes straight on the character now.
   (A colour still only shows on the Wardrobe's own hairstyles, not on Lucia's or Jason's story hair.)
 - **Save as an Outfit in the Game's Wardrobe** (Nate: a separate button for it): on a saved outfit's page, and My Outfits >
-  Save What I'm Wearing to the Game's Wardrobe. The game lists only outfits saved at its own wardrobe screen (Nate: one
-  written into an empty slot didn't show), so at a safehouse wardrobe save any outfit, or put on one saved before, and
-  keep it on: Replace the Saved Outfit I'm Wearing then saves ours over it the way the wardrobe saves one (found by
-  recording the game's own save), keeping its name and place in the list.
+  Save What I'm Wearing to the Game's Wardrobe. Save as a New Outfit puts it in the first free one of the character's ten
+  saved outfits, named "Outfit" and numbered the way the game names its own (the Modmee Character Editor's research
+  found the game's calls that name one; ours went in unnamed before, and the game lists only named outfits, which is why
+  Nate's stayed empty). Replace the Saved Outfit I'm Wearing saves over one you have on. Each write is read back.
 - **Any Hair Colour** (Nate, players: free hair colour, and colour on the characters' own hair): Wardrobe > Hair & Body has
   every colour the game has for hair, on any hairstyle, Lucia's and Jason's own story hair included, and Red, Green and
   Blue sliders that put on the game's colour nearest to the one you mix, as the eye sees it (Nate: Blue did nothing at
   first). A colour goes on when you select the row, or after a second and a half. The same for the beard, brows and chest hair.
   Kept through clothes changes and loads; The Game's Own puts theirs back.
+- **An icon on every row that opens a page** (Nate: Director had none): pages without one of their own get one by what
+  they hold. **Body Hair From Someone** is on Face & Body now, under Body Swap (Nate: nobody would see it at the bottom of
+  Body Shape).
 - **Director** (Jamie Cross: "a Director menu" to set up scenes): Home > Director adds anyone in the game to a scene in
   front of you, dresses them in any of your saved outfits or their own next look, moves them a step at a time (forward,
   back, left, right, up, down), turns them, brings them in front of you, turns them to face you or the way you face,

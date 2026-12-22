@@ -416,21 +416,36 @@ void onSlotYes(void*) {
         else util::notify("Couldn't save it in the game's wardrobe: %s.", why.c_str());
     });
 }
+// 1.3.2 (Nate: "theres no option to add it as a saved outfit to my wardrobe"): a new one, in the first free slot.
+void onNewYes(void*) {
+    const int k = g_slotKind;
+    const std::string file = g_slotFile;
+    if (k >= 0)
+        if (const Entry* x = byFile(k, file)) putOn(k, *x);
+    jobs::post("Saving to the game's wardrobe", [] {
+        for (int i = 0; i < 20; ++i) WAIT(50);
+        std::string why;
+        const int n = wardrobe::saveAsNewOutfit(game::me(), &why);
+        if (n >= 0) util::toast("Saved in the game's wardrobe as a new outfit (Outfit%s). Open Saved Outfits at a safehouse wardrobe to wear it.",
+                                n ? util::fmt(" %d", n).c_str() : "");
+        else util::notify("Couldn't save it in the game's wardrobe: %s.", why.c_str());
+    });
+}
 void slotPage(ui::Menu& m) {
     m.title = "Save to the Game's Wardrobe";
     g_slotHash = wardrobe::wornSavedSlot(game::me());
-    m.info("How This Works", "The game only lists outfits saved at its own wardrobe screen, so this replaces one of those. At a "
-           "safehouse wardrobe, save any outfit (or put on one you saved before) and keep it on. Then come back here: the outfit "
-           "below replaces it and keeps its name and place in the list.");
-    if (!g_slotHash) {
-        m.info("Not Wearing a Saved Outfit", "The character isn't wearing one of their game-saved outfits right now. Put one on at "
-               "a safehouse wardrobe first.");
-        return;
-    }
-    m.action("Replace the Saved Outfit I'm Wearing", "Saves the outfit over the game-saved outfit the character has on now.", [] {
-        omui::confirm("Replace the game-saved outfit the character has on now? Its clothes are replaced; its name stays.", "Replace",
-                      onSlotYes, nullptr);
-    });
+    m.action("Save as a New Outfit", "Adds it to the character's saved outfits in the game, in the first free one of the ten, named "
+             "Outfit the way the game names its own. It's there at every safehouse wardrobe and stays in your save.", [] {
+        omui::confirm("Add it to the game's wardrobe as a new saved outfit?", "Save", onNewYes, nullptr);
+    }).markNew("1.3.2");
+    if (g_slotHash)
+        m.action("Replace the Saved Outfit I'm Wearing", "Saves it over the game-saved outfit the character has on now: its clothes are "
+                 "replaced, its name stays.", [] {
+            omui::confirm("Replace the game-saved outfit the character has on now? Its clothes are replaced; its name stays.", "Replace",
+                          onSlotYes, nullptr);
+        });
+    m.info("Good to Know", "The game holds ten saved outfits for each character. When all ten are taken, delete one at a safehouse "
+           "wardrobe, or put one on and use Replace. Hair and makeup aren't part of a saved outfit in the game.");
 }
 void listPage(ui::Menu& m, int k) {
     rescan(k);
@@ -443,7 +458,7 @@ void listPage(ui::Menu& m, int k) {
              [k] { saveNew(k, ""); });
     if (o)
         m.link("Save What I'm Wearing to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
-               "saved outfits in the game, over the game-saved outfit they have on.").markNew("1.3.2");
+               "saved outfits in the game: a new one, or over the game-saved outfit they have on.").markNew("1.3.2");
     if (o)
         m.toggle("Clothes Only", &g_clothesOnly, "On: outfits are saved with their clothes and accessories only, no hairstyle, beard, "
                  "hair colour, makeup or tattoos, and putting one on leaves those as they are.").markNew("1.3.2");
@@ -517,7 +532,7 @@ void itemPage(ui::Menu& m, int k) {
             jobs::post("Adding to the game's wardrobe", [list, name] {
                 int no = 0;
                 const int n = wardrobe::addToGameWardrobe(list, &no);
-                if (!n && !no) return util::notify("\"%s\" has no pieces the game's wardrobe can hold.", name.c_str());
+                if (!n && !no) return util::notify("\"%s\" has no pieces from the game's clothing list (they're someone else's), so they can't go in the wardrobe one by one. Save as an Outfit in the Game's Wardrobe keeps them together as one saved outfit.", name.c_str());
                 if (no) util::notify("\"%s\": %d pieces are in your wardrobe now; %d can't go in it (not in the game's clothing list).", name.c_str(), n, no);
                 else util::toast("\"%s\": all %d pieces are in your wardrobe now.", name.c_str(), n);
             });
@@ -525,7 +540,7 @@ void itemPage(ui::Menu& m, int k) {
     if (k != BODIES) {
         g_slotKind = k, g_slotFile = file;  // the slot page saves this one (put on first)
         m.link("Save as an Outfit in the Game's Wardrobe", g_slotPage, "Puts it on, then saves it as one of the character's own saved "
-               "outfits in the game, over the game-saved outfit they have on, so it's at every safehouse wardrobe.").markNew("1.3.2");
+               "outfits in the game (a new one, or over the one they have on), so it's at every safehouse wardrobe.").markNew("1.3.2");
     }
     if (k == OUTFITS && wardrobe::isClothesOnly(e->data)) m.info("Clothes Only", "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
     m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
