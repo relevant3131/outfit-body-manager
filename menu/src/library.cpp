@@ -31,6 +31,7 @@ struct Entry {
     long long created = 0;
     bool pinned = false; // 1.1.0: shown at the top of its list ("pinned" in the file, the app's too)
     std::string faceOf, bodyOf;  // 1.1.0, OUTFITS: whose face and body the character had when it was saved ("" their own)
+    std::string folder;  // 1.3.3 (Hanna: "folders we can put them in"): "folder" in the file (the app's too), "" none
 };
 std::wstring g_dir[KINDS];
 std::vector<Entry> g_lib[KINDS];
@@ -39,6 +40,8 @@ int g_page[KINDS] = {-1, -1, -1}, g_itemPage[KINDS] = {-1, -1, -1};
 // 1.3.2 (Jamie: "save outfits as garment-only and not include hairstyles, beard etc."): My Outfits' Clothes Only switch
 bool g_clothesOnly = true;  // Nate: "the outfit saving should save just garment" (on unless turned off)
 std::string g_open[KINDS];  // the file the item page shows
+std::string g_openFolder[KINDS];  // 1.3.3: the folder the folder page shows
+int g_folderPage[KINDS] = {-1, -1, -1};
 double g_scanAt = 0;
 
 const char* typeOf(int k) { return k == OUTFITS ? "outfit" : k == BODIES ? "body" : "both"; }
@@ -104,6 +107,8 @@ bool readEntry(int k, const std::wstring& file, Entry* e) {
     e->who = v.s("who");
     e->created = (long long)v.n("created");
     e->pinned = v.flag("pinned");
+    e->folder = v.s("folder");
+    if (util::utf8Len(e->folder) > 32) e->folder = util::utf8Prefix(e->folder, 32);
     if (k == OUTFITS) e->faceOf = v.s("face_of"), e->bodyOf = v.s("body_of");
     if (k != BODIES) e->data = v.s("outfit");
     if (k != OUTFITS) {
@@ -187,6 +192,7 @@ bool writeEntry(int k, const Entry& e) {
     }
     v.set("created", json::Value::number(double(e.created)));
     if (e.pinned) v.set("pinned", json::Value::boolean(true));
+    if (!e.folder.empty()) v.set("folder", json::Value::string(e.folder));
     if (k == OUTFITS && !e.faceOf.empty()) v.set("face_of", json::Value::string(e.faceOf));
     if (k == OUTFITS && !e.bodyOf.empty()) v.set("body_of", json::Value::string(e.bodyOf));
     v.set("saved_by", json::Value::string("game"));
@@ -382,6 +388,18 @@ void togglePin(int k, const std::string& file) {
     util::toast(e.pinned ? "\"%s\" pinned to the top" : "\"%s\" unpinned", e.name.c_str());
     ui::refresh();
 }
+void setFolder(int k, const std::string& file, const std::string& wanted) {
+    const Entry* old = byFile(k, file);
+    if (!old) return;
+    std::string f = cleanName(wanted);
+    if (util::utf8Len(f) > 32) f = util::utf8Prefix(f, 32);
+    if (f == old->folder) return;
+    Entry e = *old;
+    e.folder = f;
+    if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
+    util::toast(f.empty() ? "\"%s\" taken out of its folder" : "\"%s\" moved to %s", e.name.c_str(), f.c_str());
+    ui::refresh();
+}
 void deleteIt(int k, const std::string& file) {
     const Entry* e = byFile(k, file);
     if (!e) return;
@@ -402,6 +420,11 @@ void onRenameTyped(const std::string& s, void* ctx) {
 void onNameTyped(const std::string& s, void* ctx) {
     const int k = int(reinterpret_cast<intptr_t>(ctx));
     saveNew(k, s);
+}
+void onFolderTyped(const std::string& s, void* ctx) {
+    Note* n = static_cast<Note*>(ctx);
+    setFolder(n->k, n->file, s);
+    delete n;
 }
 void onDeleteYes(void* ctx) {
     Note* n = static_cast<Note*>(ctx);
@@ -547,6 +570,36 @@ void slotPage(ui::Menu& m) {
     m.info("Good to Know", "The game holds ten saved outfits for each character. Only the character's own clothes can go in one: "
            "someone else's pieces make the game drop the outfit. Hair and makeup aren't part of a saved outfit in the game.");
 }
+// One saved item's row: select puts it on, Right opens its options (rename, move to a folder, duplicate, delete).
+void entryRow(ui::Menu& m, int k, const Entry& e) {
+    const bool o = k == OUTFITS, b = k == BOTH;
+    const std::string file = e.file;
+    std::string desc = o ? "Select to put it on. Right: rename, move to a folder, copy or delete."
+                     : b ? "Select to put on the outfit and the body. Right: rename, move to a folder, copy or delete."
+                         : "Select to apply it. Right: rename, move to a folder, copy or delete.";
+    if (o && !asText(e.faceOf, e.bodyOf).empty()) desc += " Saved with " + asText(e.faceOf, e.bodyOf) + ".";
+    if (!e.who.empty() || e.created)
+        desc += util::fmt(" %s%s%s.", e.who.empty() ? "" : (whoName(e.who) + "'s").c_str(), e.who.empty() || !e.created ? "" : ", ",
+                          e.created ? ("saved " + dateText(e.created)).c_str() : "");
+    m.action(e.name, desc, [k, file] {
+         if (const Entry* x = byFile(k, file)) putOn(k, *x);
+     })
+        .val([who = e.who, pin = e.pinned, file = e.file] {
+            if (file == g_armedFile && util::now() < g_armedUntil) return std::string("Select again to put it on");
+            const std::string w = who.empty() ? std::string() : whoName(who);
+            return pin ? (w.empty() ? std::string("Pinned") : "Pinned  " + w) : w;
+        })
+        .right([k, file] { openItem(k, file); }, "Options");
+
+}
+void folderPage(ui::Menu& m, int k) {
+    rescan(k);
+    m.title = g_openFolder[k];
+    int n = 0;
+    for (const Entry& e : g_lib[k])
+        if (e.folder == g_openFolder[k]) entryRow(m, k, e), ++n;
+    if (!n) m.info("Empty", "Nothing is in this folder now.");
+}
 void listPage(ui::Menu& m, int k) {
     rescan(k);
     g_slotKind = -1, g_slotFile.clear();  // from the list: what the character wears now
@@ -576,25 +629,20 @@ void listPage(ui::Menu& m, int k) {
                 faces::backToDefault();
             }).val([] { return std::string("Built in"); });
         }
-    for (const Entry& e : g_lib[k]) {
-        const std::string file = e.file;
-        std::string desc = o ? "Select to put it on. Right: rename, replace or delete."
-                         : b ? "Select to put on the outfit and the body. Right: rename, replace or delete."
-                             : "Select to apply it. Right: rename, replace or delete.";
-        if (o && !asText(e.faceOf, e.bodyOf).empty()) desc += " Saved with " + asText(e.faceOf, e.bodyOf) + ".";
-        if (!e.who.empty() || e.created)
-            desc += util::fmt(" %s%s%s.", e.who.empty() ? "" : (whoName(e.who) + "'s").c_str(), e.who.empty() || !e.created ? "" : ", ",
-                              e.created ? ("saved " + dateText(e.created)).c_str() : "");
-        m.action(e.name, desc, [k, file] {
-             if (const Entry* x = byFile(k, file)) putOn(k, *x);
-         })
-            .val([who = e.who, pin = e.pinned, file = e.file] {
-                if (file == g_armedFile && util::now() < g_armedUntil) return std::string("Select again to put it on");
-                const std::string w = who.empty() ? std::string() : whoName(who);
-                return pin ? (w.empty() ? std::string("Pinned") : "Pinned  " + w) : w;
-            })
-            .right([k, file] { openItem(k, file); }, "Options");
+    // 1.3.3 (Hanna: "folders we can put them in like Vmenu"): the folders first, then what's in none
+    std::vector<std::string> folders;
+    for (const Entry& e : g_lib[k])
+        if (!e.folder.empty() && std::find(folders.begin(), folders.end(), e.folder) == folders.end()) folders.push_back(e.folder);
+    std::sort(folders.begin(), folders.end(), [](const std::string& a, const std::string& b) { return lowerStr(a) < lowerStr(b); });
+    for (const std::string& f : folders) {
+        int n = 0;
+        for (const Entry& e : g_lib[k]) n += e.folder == f ? 1 : 0;
+        m.link(f, g_folderPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", n),
+               [k, f] { g_openFolder[k] = f; })
+            .val([n] { return util::fmt("%d", n); });
     }
+    for (const Entry& e : g_lib[k])
+        if (e.folder.empty()) entryRow(m, k, e);
     if (g_lib[k].empty())
         m.info(o ? "No saved outfits yet" : b ? "Nothing saved yet" : "No saved body types yet",
                "Save one with the rows above, or import a share code in the desktop app: it shows up here straight away.");
@@ -647,6 +695,11 @@ void itemPage(ui::Menu& m, int k) {
                                                           : "Keeps it at the top of the list, in game and in the desktop app.",
              [k, file] { togglePin(k, file); });
     m.action("Duplicate", "A copy under the next free name, to change without losing this one.", [k, file] { duplicate(k, file); });
+    m.action("Move to Folder...", "Type a folder's name: a new one is made, an old one takes it. Leave it empty to take it out of "
+             "its folder.", [k, file] {
+        const Entry* x = byFile(k, file);
+        omui::askText("Folder", x ? x->folder : "", onFolderTyped, new Note{k, file});
+    }).val([k, file] { const Entry* x = byFile(k, file); return x && !x->folder.empty() ? x->folder : std::string("None"); });
     m.action("Delete", "Deletes it from the library (the desktop app's too). You're asked first.", [k, file] {
         const Entry* x = byFile(k, file);
         omui::confirm(util::fmt("Delete \"%s\"? This can't be undone.", x ? x->name.c_str() : ""), "Delete", onDeleteYes, new Note{k, file});
@@ -733,6 +786,8 @@ void buildPages() {
         g_itemPage[k] = ui::create(kItem[k]);
         ui::get(g_page[k]).rebuild = [k](ui::Menu& m) { listPage(m, k); };
         ui::get(g_itemPage[k]).rebuild = [k](ui::Menu& m) { itemPage(m, k); };
+        g_folderPage[k] = ui::create("Folder", "folder");
+        ui::get(g_folderPage[k]).rebuild = [k](ui::Menu& m) { folderPage(m, k); };
     }
     g_gameSlotsPage = ui::create("Wardrobe Slots", "game_slots");
     ui::get(g_gameSlotsPage).remember = false;

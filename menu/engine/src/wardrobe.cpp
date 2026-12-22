@@ -2353,6 +2353,12 @@ bool g_lastRefused = false;  // the last wearOnPedOnce: the game refused a loade
 int g_refusals = 0;          // every refusal this session (copyOnto: did the game refuse any of them)
 int g_forceGender = -1;      // >= 0: wearOnPedOnce builds its key for this gender
 double g_hairChangedAt = 0;  // 1.3.2: see hairChangedAt()
+// 1.3.3 (Hanna: pieces that say "the game has no such piece for this body", "it would be nice if those options are
+// greyed out"): a piece the game had no version of for a body, remembered for that body (its model) this session, and
+// marked in the lists so it isn't tried again by mistake.
+std::set<std::pair<uint64_t, uint32_t>> g_noFit;
+void noFit(const Ped& p, uint32_t id) { g_noFit.insert({game::modelOf(p), id}); }
+bool fitsNot(const Ped& p, uint32_t id) { return !g_noFit.empty() && g_noFit.count({game::modelOf(p), id}); }
 bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack) {
     g_lastRefused = false;
     // Every way out but success says why (unless quiet) and is false.
@@ -2411,6 +2417,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                 if (alive(p) && wearOnPedOnce(p, who, x.first, name, true, x.second)) ++on;
             util::log("wardrobe: %s on %s: its kit's %zu parts, %d went on", name.c_str(), who.c_str(), parts.size(), on);
             if (on) return true;
+            noFit(p, id);
             return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr("the game refused its parts").c_str()));
         }
     }
@@ -2421,6 +2428,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         if (p != game::me() && util::lower(itemGroup(id)).find("makeup") != std::string::npos)
             return say(util::fmt(i18n::tr("%s: %s is made for Lucia's and Jason's faces. Director > Dress Them > Makeup From Someone "
                                           "puts another person's makeup on them.").c_str(), who.c_str(), name.c_str()));
+        if (why.find("no such piece") != std::string::npos) noFit(p, id);
         return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
     }
     if (g_forceGender >= 0) {  // 1.3.1: the other gender's key (see wearOnPed)
@@ -3968,6 +3976,7 @@ void themeRows(ui::Menu& m, int t, bool male, bool both) {
                      if (g_extraStory) return setPiece(id, l, true);
                      livePut(id, l);
                  });
+        if (fitsNot(game::me(), id)) m.val([] { return i18n::tr("Not for This Body"); });
     }
 }
 
@@ -4069,7 +4078,7 @@ void buildLiveMenus() {
             m.action(l, util::fmt(i18n::tr(wearing ? "Wearing it now: select to take it off. Item 0x%08X.%s" : "Select to put it on. Item 0x%08X.%s").c_str(), idv,
                                   c.gender == 1 ? i18n::tr(" Men's.").c_str() : c.gender == 2 ? i18n::tr(" Women's.").c_str() : "") + flagNote(c),
                      [idv, l, wearing] { if (wearing) liveOff(idv, 0, l); else livePut(idv, l); })
-                .val([wearing] { return i18n::tr(wearing ? "Wearing" : "Put On"); });
+                .val([wearing, no = !wearing && fitsNot(p, idv)] { return i18n::tr(wearing ? "Wearing" : no ? "Not for This Body" : "Put On"); });
         }
     };
     ui::get(g_liveWearing).rebuild = [](ui::Menu& m) {

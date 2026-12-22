@@ -1047,7 +1047,7 @@ enum Icon { I_NONE, I_HANGER, I_PERSON, I_SPARKLE, I_SHIRT, I_SLIDERS, I_RESTORE
             I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE, I_POSE, I_SUN };
 Icon iconOfPage(const std::string& image) {
     static const std::pair<const char*, Icon> kMap[] = {
-        {"home", I_HOME}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
+        {"home", I_HOME}, {"folder", I_LIST}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
         {"body_shape", I_SLIDERS}, {"restore_failsafe", I_RESTORE}, {"settings", I_GEAR}, {"settings_controls", I_PAD},
         {"settings_appearance", I_PALETTE}, {"settings_about", I_INFO}, {"settings_pictures", I_PICTURE},
         {"face_body", I_FACE}, {"face_swap", I_FACE}, {"body_swap", I_SWAP}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT},

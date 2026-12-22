@@ -519,6 +519,7 @@ int g_cbCount = 0;
 struct CbHit { uint64_t at; float was; };
 std::vector<CbHit> g_cbHits;
 bool g_test1 = false, g_test2 = false;  // Test A, Test B
+bool g_feetOn = false;  // Snow at Your Feet (the file snow_feet.on), read when the page is made
 bool g_test1On = false;
 uint8_t g_cbData[3][0x70] = {};  // the three buffers' data as the game made it
 uint64_t g_cbObj[3] = {}, g_cbPtr[3] = {}, g_cbGpu[3] = {};
@@ -838,6 +839,13 @@ uint64_t packDetour(uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
 
 DWORD WINAPI feetHookMain(LPVOID) {
     const ULONGLONG t0 = GetTickCount64();
+    // 1.3.3 release: off unless the player turned it on (Snow Settings > Snow at Your Feet, a file beside the plugin),
+    // since it runs while the game boots and hadn't been tried in game when 1.3.3 shipped
+    if (GetFileAttributesW((util::dataDir() + L"snow_feet.on").c_str()) == INVALID_FILE_ATTRIBUTES) {
+        snprintf(g_feet.why, sizeof g_feet.why, "off (Snow Settings > Snow at Your Feet)");
+        g_feet.hook = -1;
+        return 0;
+    }
     uint64_t base = 0;
     while (GetTickCount64() - t0 < 120000) {  // the game image and ViceHook, up to 2 minutes
         base = uint64_t(getGameImage(nullptr));
@@ -1526,6 +1534,19 @@ void addItems(int menu) {
             .list("Falling Snow", &g_fallNative, fallWays,
                   "White Flakes: the hail effect, white day and night. The Game's Snowfall: its own snow particles (they can look "
                   "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); });
+        g_feetOn = util::fileExists(util::dataDir() + L"snow_feet.on");
+        ui::get(snowSet).toggle("Snow at Your Feet (Test)", &g_feetOn, "Tries to fill the bare circle around you with snow, with Snow "
+                                "Around You on Fill In. It works while the game starts, so restart the game after changing it. If "
+                                "the game won't start, delete snow_feet.on in mods\\OutfitBodyManager.", [] {
+            const std::wstring f = util::dataDir() + L"snow_feet.on";
+            if (g_feetOn) {
+                if (FILE* h = _wfopen(f.c_str(), L"wb")) fclose(h);
+            } else {
+                DeleteFileW(f.c_str());
+            }
+            util::log("weather: Snow at Your Feet %s (from the next start)", g_feetOn ? "on" : "off");
+            util::toast("Restart the game for this to take effect");
+        }).noSave();
         ui::Menu& m2 = ui::get(menu);
         m2.link("Snow Settings", snowSet, "How the snow builds up, whether it reaches your feet, and how thick it looks.")
             .markNew("1.3.3")

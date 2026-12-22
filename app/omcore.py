@@ -232,6 +232,7 @@ class Item:
     file: str = ""            # its file in the library (never changes once made)
     saved_by: str = "app"
     pinned: bool = False      # shown at the top of its list, in game and here
+    folder: str = ""          # 1.3.3 (Hanna: "have folders we can put them in"): the folder it's in, "" none
     face_of: str = ""         # OUTFITS: whose face the character had when it was saved (a model name, "" their own)
     body_of: str = ""         # OUTFITS: whose body
     data: dict = field(default_factory=dict)  # POSES, SCENES, THEMES: what the game saved, as it saved it
@@ -443,6 +444,14 @@ def slug(name):
     return s or "item"
 
 
+def clean_folder(name) -> str:
+    """A folder's name as the game and the app keep it: plain text, at most 32 characters, "" for none."""
+    if not isinstance(name, str):
+        return ""
+    name = "".join(c for c in name if c >= " " and c != "\x7f").strip()
+    return name[:32]
+
+
 def write_atomic(path: Path, text: str):
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8", newline="\n")
@@ -487,6 +496,7 @@ class Library:
         item = Item(kind=kind, name=d.get("name", ""), who=d.get("who", "") or "", outfit=d.get("outfit", "") or "",
                     shape=d.get("shape", {}) if kind != OUTFITS else {}, created=created if isinstance(created, int) else 0,
                     file=file, saved_by=str(d.get("saved_by", ""))[:16], pinned=d.get("pinned") is True,
+                    folder=clean_folder(d.get("folder", "")),
                     face_of=d.get("face_of", "") if isinstance(d.get("face_of", ""), str) else "",
                     body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "")
         return validate(item)
@@ -546,6 +556,8 @@ class Library:
         d["saved_by"] = item.saved_by or "app"
         if item.pinned:
             d["pinned"] = True
+        if item.folder and item.kind not in EXTRAS:
+            d["folder"] = clean_folder(item.folder)
         if item.face_of:
             d["face_of"] = item.face_of
         if item.body_of:
