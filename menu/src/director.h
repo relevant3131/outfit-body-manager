@@ -3,5 +3,7 @@
 namespace director {
 int page();      // Home > Director (made once)
 void shutdown();
+int sizesPage();  // 1.3.3: Body Part Sizes (on who Who picks)
+void pickMe();    // 1.3.3: Who: you (Face & Body > Body Part Sizes)
 void tick(double now);  // 1.3.2: live posing and moving (script thread, every frame)
 }  // namespace director

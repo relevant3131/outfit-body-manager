@@ -10,6 +10,21 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   (M). **Move Live** walks them into place the same way (and up onto a stool), **Bring to My Spot** puts them exactly
   where you stand, Copy This Pose to Everyone, and a row per part for exact numbers. Uses ViceHook's bone turning
   (a ViceHook that has it).
+- **Poses stay** (Nate: "set the pose and work from there ... instead of the pose resetting once tampered with"): moving
+  someone (Move Live, the Move rows, Bring to My Spot) no longer ends their animation, so you can sit them, then slide and
+  bend them into place. They also don't rise and drop with each step any more. Pose's info no longer tells you to stop
+  the animation first. The Neck and back parts use GTA VI's own bones (the old Neck one wasn't on its skeleton).
+- **Speed** (Nate: "allow the player to adjust the sensitivity of the movement"): Pose Speed and Move Speed on the Pose
+  page, and live with LT / RT while posing, d-pad Left / Right while moving, or - / = on the keyboard. Kept for next time.
+- **Easier Director**: Animation, Pose, Place Them, Body Part Sizes at the top; the step-by-step Move rows moved to
+  **Place Them** behind Move Live. The live card shows which part (5 of 21), its numbers and the speed. Rows are named
+  Bend, Twist and Tilt. **Save This Pose** and **My Poses** put a saved pose on anyone (Right deletes one).
+- **Body Part Sizes** (Director, and Face & Body for you): length and thickness of the head (a little), neck, chest,
+  belly, shoulders, upper arms, forearms, hands, thighs, lower legs and feet, both sides or one, on anyone. Each part on
+  its own (a longer upper arm doesn't stretch the hand). Needs ViceHook 0.28.1 or newer. Not saved in body types yet.
+- **Icons on every option** (Nate: "give everything an icon except for clothes and bulk stuff"): play, stop, move,
+  turn, save, delete, add, search, lock, switch, slider, list and more. Long lists (clothes, people, animations, saved
+  entries) keep their entries plain; only the option rows on them have icons.
 - **Face & Body > Face Shape**: the face sliders (head, jaw and chin, cheeks, eyes with iris and pupil, ears, neck)
   were three pages down in Body Shape; now they have their own row on Face & Body. Saved in My Body Types and codes.
 

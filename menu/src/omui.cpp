@@ -900,7 +900,9 @@ void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent
     circle(x + w * frac, cy, 7.f * s, withAlpha(0xFFFFFFFF, alpha));
 }
 enum Icon { I_NONE, I_HANGER, I_PERSON, I_SPARKLE, I_SHIRT, I_SLIDERS, I_RESTORE, I_GEAR, I_PAD, I_PALETTE, I_INFO,
-            I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME, I_SWAP, I_CLAP };
+            I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME, I_SWAP, I_CLAP,
+            // 1.3.3 (Nate: "give everything an icon except for clothes and bulk stuff. only options")
+            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE };
 Icon iconOfPage(const std::string& image) {
     static const std::pair<const char*, Icon> kMap[] = {
         {"home", I_HOME}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
@@ -911,17 +913,63 @@ Icon iconOfPage(const std::string& image) {
         {"wardrobe_wearing", I_HANGER}, {"wardrobe_live_wearing", I_HANGER}, {"wardrobe_live_looks", I_SPARKLE},
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
         {"wardrobe_layers", I_GRID}, {"weather_fix", I_RESTORE}, {"director", I_CLAP}, {"director_people", I_PERSON},
-        {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_PERSON}};
+        {"director_anims", I_SPARKLE}, {"director_outfits", I_HANGER}, {"director_pose", I_PERSON},
+        {"director_place", I_MOVE}, {"director_sizes", I_BONE}, {"director_poses", I_SAVE}};
     for (const auto& k : kMap)
         if (image == k.first) return k.second;
     return I_NONE;
 }
-// A row's icon: a link's page's, or one of the few actions that have one.
-Icon iconOfRow(const ui::Item& it) {
+// 1.3.3: pages that are long lists of things (clothes, people, animations, saved entries, colours): their entries have no
+// icon, only the option rows on them (Search..., Save..., Take Off..., Delete...).
+bool bulkPage(const ui::Menu& m) {
+    static const char* const kBulk[] = {"director_anim_list", "director_people_list", "director_outfits", "ready_outfits_list",
+        "ready_outfits_looks", "swap_list", "swap_pick", "makeup_people", "wardrobe_category", "wardrobe_live_category",
+        "wardrobe_extra_group", "wardrobe_wearing", "wardrobe_live_wearing", "wardrobe_outfits", "wardrobe_live_outfits",
+        "wardrobe_live_looks", "director_poses", "wardrobe_outfit_delete", "wardrobe_outfits_delete", "wardrobe_ped", "my_outfits", "my_bodies",
+        "my_both"};
+    for (const char* b : kBulk)
+        if (m.image == b) return true;
+    if (!m.image.empty()) return false;
+    int actions = 0;
+    for (const ui::Item& it : m.items) actions += it.type == Type::Action;
+    return actions >= 15;
+}
+// An option's icon by its words (1.3.3): what it does, then what it's about.
+Icon iconOfWords(const std::string& label, bool commandsOnly) {
+    const std::string l = util::lower(label);
+    auto starts = [&l](std::initializer_list<const char*> w) { for (const char* x : w) if (l.rfind(x, 0) == 0) return true; return false; };
+    auto has = [&l](std::initializer_list<const char*> w) { for (const char* x : w) if (l.find(x) != std::string::npos) return true; return false; };
+    if (starts({"search", "find", "type "})) return I_SEARCH;
+    if (starts({"undo", "reset", "restore", "put back", "put clothes back", "back to", "go back", "fix "})) return I_RESTORE;
+    if (starts({"remove", "delete", "clear", "take off", "forget"})) return I_TRASH;
+    if (starts({"save", "keep", "replace the saved"})) return I_SAVE;
+    if (starts({"add", "new ", "make "})) return I_PLUS;
+    if (starts({"copy", "clone", "share", "paste", "load a code", "import"})) return I_COPY;
+    if (starts({"stop"})) return I_STOP;
+    if (starts({"play", "pose live", "start"})) return I_PLAY;
+    if (starts({"random", "shuffle", "surprise"})) return I_DICE;
+    if (starts({"hold", "freeze", "lock"})) return I_LOCK;
+    if (commandsOnly) return starts({"wear", "dress", "put on"}) ? I_SHIRT : I_NONE;
+    if (starts({"move", "bring", "step", "walk"})) return I_MOVE;
+    if (starts({"turn", "face ", "rotate", "mirror", "twist", "spin"})) return I_TURN;
+    if (starts({"wear", "dress", "put on", "next look", "clothing"})) return I_SHIRT;
+    if (has({"part size", "body part", "bone", "limb"})) return I_BONE;
+    if (has({"makeup", "colour", "color", "tint", "theme"})) return I_PALETTE;
+    if (has({"hair", "face", "beard", "eye", "brow"})) return I_FACE;
+    if (has({"outfit", "wardrobe"})) return I_HANGER;
+    if (has({"anim"})) return I_SPARKLE;
+    if (has({"who", "person", "people", "someone", "everyone", "swap"})) return I_PERSON;
+    if (has({"picture", "photo", "preview"})) return I_PICTURE;
+    if (has({"key", "button", "bind", "controller", "pad"})) return I_PAD;
+    return I_NONE;
+}
+// A row's icon: a link's page's; any other option's by its words, then by its kind (1.3.3: every option has one).
+Icon iconOfRow(const ui::Item& it, bool bulk) {
     if (it.type == Type::Link) {
         if (it.target < 0 || it.target >= ui::menuCount()) return I_NONE;
         const ui::Menu& pg = ui::get(it.target);
         if (const Icon ic = iconOfPage(pg.image)) return ic;
+        if (bulk) return iconOfWords(it.label, true);  // an entry of a list (a saved outfit, a group of people)
         // 1.3.2 (Nate: "make sure every catergory has an icon next to it"): a page with no icon of its own gets one by what
         // it's about (its picture's name, then its title), and any other page the grid.
         const std::string key = util::lower(pg.image + " " + pg.title + " " + it.label);
@@ -931,6 +979,8 @@ Icon iconOfRow(const ui::Item& it) {
         if (has({"outfit", "wearing", "wardrobe", "save current"})) return I_HANGER;
         if (has({"cloth", "wear by", "piece"})) return I_SHIRT;
         if (has({"anim", "look"})) return I_SPARKLE;
+        if (has({"part size", "bone", "limb"})) return I_BONE;
+        if (has({"pose"})) return I_PERSON;
         if (has({"people", "person", "someone", "swap"})) return I_PERSON;
         if (has({"bounce", "fit", "shape", "body", "slider"})) return I_SLIDERS;
         if (has({"setting", "option", "advanced"})) return I_GEAR;
@@ -939,12 +989,18 @@ Icon iconOfRow(const ui::Item& it) {
         if (has({"colour", "color", "theme"})) return I_PALETTE;
         return I_GRID;
     }
-    if (it.type != Type::Action) return I_NONE;
-    auto starts = [&](const char* p) { return it.label.rfind(p, 0) == 0; };
-    if (starts("Clone ")) return I_COPY;
-    if (it.label == "Undo Last Change" || it.label == "Undo") return I_RESTORE;
-    if (starts("Reset to ")) return I_HOME;
-    return I_NONE;
+    if (bulk) return it.type == Type::Action ? iconOfWords(it.label, true) : I_NONE;
+    if (it.label.rfind("Clone ", 0) == 0) return I_COPY;
+    if (it.label.rfind("Reset to ", 0) == 0) return I_HOME;
+    if (const Icon ic = iconOfWords(it.label, false)) return ic;
+    switch (it.type) {
+    case Type::Toggle: return I_SWITCH;
+    case Type::Int:
+    case Type::Float: return I_SLIDERS;
+    case Type::List: return I_LIST;
+    case Type::Info: return I_INFO;
+    default: return I_GO;
+    }
 }
 // The icons: drawn in a box of size S around cx, cy, in colour c (bg: the colour behind, for holes).
 void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
@@ -1066,6 +1122,77 @@ void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
     case I_HOME:
         polyP(P({0.f, -0.46f, 0.48f, -0.04f, 0.34f, -0.04f, 0.34f, 0.42f, -0.34f, 0.42f, -0.34f, -0.04f, -0.48f, -0.04f}), c);
         rrect(cx - 0.09f * S, cy + 0.12f * S, 0.18f * S, 0.3f * S, 0.03f * S, bg);
+        break;
+    case I_PLAY:
+        polyP(P({-0.26f, -0.4f, 0.42f, 0.f, -0.26f, 0.4f}), c);
+        break;
+    case I_STOP:
+        rrect(cx - 0.32f * S, cy - 0.32f * S, 0.64f * S, 0.64f * S, 0.1f * S, c);
+        break;
+    case I_MOVE:  // four arrows
+        lineP(cx - 0.44f * S, cy, cx + 0.44f * S, cy, t, c);
+        lineP(cx, cy - 0.44f * S, cx, cy + 0.44f * S, t, c);
+        polyP(P({0.48f, 0.f, 0.3f, -0.14f, 0.3f, 0.14f}), c);
+        polyP(P({-0.48f, 0.f, -0.3f, 0.14f, -0.3f, -0.14f}), c);
+        polyP(P({0.f, -0.48f, 0.14f, -0.3f, -0.14f, -0.3f}), c);
+        polyP(P({0.f, 0.48f, -0.14f, 0.3f, 0.14f, 0.3f}), c);
+        break;
+    case I_TURN:  // a curved arrow, the other way round from the restore one
+        ring(cx, cy + 0.04f * S, 0.34f * S, t, c, 3.6f, 3.6f + 4.6f, 16);
+        polyP(P({-0.42f, -0.36f, -0.12f, -0.3f, -0.36f, -0.08f}), c);
+        break;
+    case I_TRASH:
+        rrect(cx - 0.3f * S, cy - 0.2f * S, 0.6f * S, 0.62f * S, 0.08f * S, c);
+        lineP(cx - 0.42f * S, cy - 0.3f * S, cx + 0.42f * S, cy - 0.3f * S, t, c);
+        lineP(cx - 0.1f * S, cy - 0.42f * S, cx + 0.1f * S, cy - 0.42f * S, t, c);
+        lineP(cx - 0.1f * S, cy - 0.08f * S, cx - 0.1f * S, cy + 0.3f * S, t, bg);
+        lineP(cx + 0.1f * S, cy - 0.08f * S, cx + 0.1f * S, cy + 0.3f * S, t, bg);
+        break;
+    case I_SAVE:  // a disk
+        rrect(cx - 0.4f * S, cy - 0.4f * S, 0.8f * S, 0.8f * S, 0.1f * S, c);
+        rrect(cx - 0.22f * S, cy - 0.4f * S, 0.4f * S, 0.26f * S, 0.03f * S, bg);
+        rrect(cx - 0.24f * S, cy + 0.06f * S, 0.48f * S, 0.26f * S, 0.04f * S, bg);
+        break;
+    case I_PLUS:
+        lineP(cx - 0.38f * S, cy, cx + 0.38f * S, cy, t * 1.3f, c);
+        lineP(cx, cy - 0.38f * S, cx, cy + 0.38f * S, t * 1.3f, c);
+        break;
+    case I_SEARCH:
+        ring(cx - 0.08f * S, cy - 0.08f * S, 0.26f * S, t, c);
+        lineP(cx + 0.12f * S, cy + 0.12f * S, cx + 0.42f * S, cy + 0.42f * S, t * 1.3f, c);
+        break;
+    case I_LOCK:
+        ring(cx, cy - 0.12f * S, 0.2f * S, t, c, 3.1415927f, 6.2831853f, 10);
+        lineP(cx - 0.2f * S, cy - 0.12f * S, cx - 0.2f * S, cy, t, c);
+        lineP(cx + 0.2f * S, cy - 0.12f * S, cx + 0.2f * S, cy, t, c);
+        rrect(cx - 0.34f * S, cy - 0.02f * S, 0.68f * S, 0.46f * S, 0.08f * S, c);
+        break;
+    case I_SWITCH:  // a little on/off switch
+        rrect(cx - 0.46f * S, cy - 0.24f * S, 0.92f * S, 0.48f * S, 0.24f * S, c);
+        circle(cx + 0.2f * S, cy, 0.16f * S, bg);
+        break;
+    case I_LIST:  // three lines with dots
+        for (int i = 0; i < 3; ++i) {
+            const float y = cy + (float(i) - 1.f) * 0.3f * S;
+            circle(cx - 0.36f * S, y, 0.07f * S, c);
+            lineP(cx - 0.18f * S, y, cx + 0.44f * S, y, t, c);
+        }
+        break;
+    case I_GO:  // a chevron in a ring: do it
+        ring(cx, cy, 0.42f * S, t, c);
+        lineP(cx - 0.08f * S, cy - 0.18f * S, cx + 0.12f * S, cy, t, c);
+        lineP(cx + 0.12f * S, cy, cx - 0.08f * S, cy + 0.18f * S, t, c);
+        break;
+    case I_DICE:
+        rrect(cx - 0.38f * S, cy - 0.38f * S, 0.76f * S, 0.76f * S, 0.14f * S, c);
+        circle(cx - 0.18f * S, cy - 0.18f * S, 0.07f * S, bg);
+        circle(cx, cy, 0.07f * S, bg);
+        circle(cx + 0.18f * S, cy + 0.18f * S, 0.07f * S, bg);
+        break;
+    case I_BONE:  // a bone
+        lineP(cx - 0.26f * S, cy + 0.26f * S, cx + 0.26f * S, cy - 0.26f * S, t * 1.6f, c);
+        circle(cx - 0.36f * S, cy + 0.2f * S, 0.1f * S, c), circle(cx - 0.2f * S, cy + 0.36f * S, 0.1f * S, c);
+        circle(cx + 0.36f * S, cy - 0.2f * S, 0.1f * S, c), circle(cx + 0.2f * S, cy - 0.36f * S, 0.1f * S, c);
         break;
     default:
         break;
@@ -1196,7 +1323,8 @@ void drawPanel(float alpha) {
         rrect(hx, hy + 10 * s, 3.5f * s, hh - 16 * s, 1.75f * s, withAlpha(accent, alpha));
     }
     bool pageIcons = false;
-    for (const Item& it : m.items) pageIcons = pageIcons || iconOfRow(it) != I_NONE;
+    const bool bulk = bulkPage(m);
+    for (const Item& it : m.items) pageIcons = pageIcons || iconOfRow(it, bulk) != I_NONE;
     for (int r = 0; r < l.rows && fr.top + r < n; ++r) {
         const int i = fr.top + r;
         Item& it = m.items[size_t(i)];
@@ -1258,7 +1386,7 @@ void drawPanel(float alpha) {
         }
         // an icon for a page that has one (and for a few actions); on a page with icons, a row without one lines up with them
         float lx = x + 24 * s;
-        const Icon ic = iconOfRow(it);
+        const Icon ic = iconOfRow(it, bulk);
         if (ic == I_NONE && pageIcons) lx += 26 * s + 12 * s;
         if (ic != I_NONE) {
             const float ts = 26 * s;

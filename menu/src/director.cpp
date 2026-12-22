@@ -77,6 +77,16 @@ void inFront(float dist, Vector3* pos, float* heading) {
     pos->z = c.z;
     *heading = h + 3.14159265f;
 }
+// 1.3.3 (Nate: "allow the player to set the pose and work from there ... instead of the pose resetting once tampered
+// with"): moving someone used SET_ENTITY_COORDS with its keep-tasks flag off, which ends what they're doing (their
+// animation snaps back to standing). place() uses SET_ENTITY_COORDS_NO_OFFSET with keep tasks and keep IK on and no warp,
+// so a sitting or leaning person stays in their animation while you slide them into place. The flags follow GTA V's
+// (bKeepTasks, bKeepIK, bDoWarp): an inference for GTA VI. NO_OFFSET also takes the spot GET_ENTITY_COORDS gives, so they
+// no longer rise a metre and drop with each step.
+void place(const Ped& p, Vector3 c) {
+    if (!game::exists(p)) return;
+    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p, c, TRUE, TRUE, FALSE, -1.0f);
+}
 void move(float fwd, float side, float up) {
   for (const Target& t : targets()) {
     const Ped p = t.ped;
@@ -86,7 +96,7 @@ void move(float fwd, float side, float up) {
     c.x += -std::sin(h) * fwd + std::cos(h) * side;
     c.y += std::cos(h) * fwd + std::sin(h) * side;
     c.z += up;
-    game::teleport(p, c);
+    place(p, c);
     ENTITY::SET_ENTITY_HEADING(p, h);
   }
 }
@@ -115,19 +125,20 @@ void add(uint64_t model, const std::string& name) {
 }
 void removeAll();
 void clearPose(const Ped& p);
+void clearSizes(const Ped& p);
 void removeSel() {
     prune();
     if (many()) return removeAll();
     if (g_sel <= 0) return util::notify("Pick someone in the scene first (Who: one of them, not You).");
     Actor a = g_cast[size_t(g_sel - 1)];
-    clearPose(a.ped);
+    clearPose(a.ped), clearSizes(a.ped);
     game::deleteEntity(a.ped);
     g_cast.erase(g_cast.begin() + long(g_sel - 1));
     g_sel = std::min(g_sel, int(g_cast.size()));
     ui::refresh();
 }
 void removeAll() {
-    for (Actor& a : g_cast) clearPose(a.ped), game::deleteEntity(a.ped);
+    for (Actor& a : g_cast) clearPose(a.ped), clearSizes(a.ped), game::deleteEntity(a.ped);
     g_cast.clear();
     g_sel = 0;
     ui::refresh();
@@ -208,20 +219,37 @@ void stopAnim() {
 // upper-case name % 0xFE8F) + 0x170, as ViceHook's header gives them (SKEL_HEAD 0x5226, SKEL_R_FOREARM 0xD3AB). Each
 // part turns about its own axes, which point different ways on different bones, so the rows say X, Y and Z and the
 // player tries them. ViceHook keeps at most 64 turned bones.
-struct PosePart { const char* name; int tag; };
+// 1.3.3: the tags are worked out from the bone names (boneTag), and the neck and back use GTA VI's own skeleton
+// (SKEL_Neck0-2, SKEL_Spine0-6: GTA V's SKEL_Neck_1 isn't in it). A part may have a second bone tried when the first
+// isn't on that body.
+int boneTag(const char* name) {
+    uint32_t h = 0;
+    for (const char* c = name; *c; ++c) {
+        const char u = (*c >= 'a' && *c <= 'z') ? char(*c - 32) : *c;
+        h = (h << 4) + uint8_t(u);
+        const uint32_t g = h & 0xF0000000u;
+        if (g) h ^= g >> 24;
+        h &= ~g;
+    }
+    return int(h % 0xFE8Fu) + 0x170;
+}
+struct PosePart { const char* name; int tag; int alt; };
 const PosePart kParts[] = {
-    {"Head", 0x5226}, {"Neck", 0x2026}, {"Upper Back", 0x384D}, {"Mid Back", 0x384C}, {"Lower Back", 0x384B},
-    {"Waist", 0x384A}, {"Hips", 0xDB88},
-    {"Left Shoulder", 0x7612}, {"Left Upper Arm", 0x93F1}, {"Left Forearm", 0xD1AB}, {"Left Hand", 0x872E},
-    {"Right Shoulder", 0xD612}, {"Right Upper Arm", 0xB3F1}, {"Right Forearm", 0xD3AB}, {"Right Hand", 0x590E},
-    {"Left Thigh", 0xFFC6}, {"Left Knee", 0xD750}, {"Left Foot", 0xB18E},
-    {"Right Thigh", 0x1AE4}, {"Right Knee", 0xA930}, {"Right Foot", 0x836E},
+    {"Head", boneTag("SKEL_Head"), 0}, {"Neck", boneTag("SKEL_Neck1"), boneTag("SKEL_Neck_1")},
+    {"Upper Back", boneTag("SKEL_Spine5"), boneTag("SKEL_Spine3")}, {"Mid Back", boneTag("SKEL_Spine3"), 0},
+    {"Lower Back", boneTag("SKEL_Spine1"), 0}, {"Waist", boneTag("SKEL_Spine0"), 0}, {"Hips", boneTag("SKEL_Pelvis"), 0},
+    {"Left Shoulder", boneTag("SKEL_L_Clavicle"), 0}, {"Left Upper Arm", boneTag("SKEL_L_UpperArm"), 0},
+    {"Left Forearm", boneTag("SKEL_L_Forearm"), 0}, {"Left Hand", boneTag("SKEL_L_Hand"), 0},
+    {"Right Shoulder", boneTag("SKEL_R_Clavicle"), 0}, {"Right Upper Arm", boneTag("SKEL_R_UpperArm"), 0},
+    {"Right Forearm", boneTag("SKEL_R_Forearm"), 0}, {"Right Hand", boneTag("SKEL_R_Hand"), 0},
+    {"Left Thigh", boneTag("SKEL_L_Thigh"), 0}, {"Left Knee", boneTag("SKEL_L_Calf"), 0}, {"Left Foot", boneTag("SKEL_L_Foot"), 0},
+    {"Right Thigh", boneTag("SKEL_R_Thigh"), 0}, {"Right Knee", boneTag("SKEL_R_Calf"), 0}, {"Right Foot", boneTag("SKEL_R_Foot"), 0},
 };
 constexpr int kPartCount = int(sizeof(kParts) / sizeof(kParts[0]));
 struct Turn { float x = 0, y = 0, z = 0; };
 std::map<std::pair<uint64_t, uint64_t>, std::map<int, Turn>> g_pose;  // ped -> part index -> its turn
 std::pair<uint64_t, uint64_t> pk(const Ped& p) { return {p.a, p.b}; }
-int g_part = 0, g_poseMenu = -1;
+int g_part = 0, g_poseMenu = -1, g_placeMenu = -1;
 float g_rot[3] = {0, 0, 0};
 using BoneSetFn = BOOL (*)(Ped, int, float, float, float);
 using BoneClearFn = void (*)(Ped, int);
@@ -253,14 +281,14 @@ void applyPart() {
     const Ped p = poseTarget();
     if (!game::exists(p) || g_part < 0 || g_part >= kPartCount) return;
     if (!boneSet()) return util::notify("Posing needs a newer ViceHook (one with bone turning): update ViceHook and try again.");
-    const int tag = kParts[g_part].tag;
+    const int tag = kParts[g_part].tag, alt = kParts[g_part].alt;
     auto& pose = g_pose[pk(p)];
     if (g_rot[0] == 0 && g_rot[1] == 0 && g_rot[2] == 0) {
-        if (boneClear()) boneClear()(p, tag);
+        if (boneClear()) boneClear()(p, tag), alt ? boneClear()(p, alt) : void();
         pose.erase(g_part);
         return;
     }
-    if (!boneSet()(p, tag, g_rot[0], g_rot[1], g_rot[2])) {
+    if (!boneSet()(p, tag, g_rot[0], g_rot[1], g_rot[2]) && !(alt && boneSet()(p, alt, g_rot[0], g_rot[1], g_rot[2]))) {
         util::log("director: pose: %s %04X not turned (no such bone, or 64 bones turned already)", kParts[g_part].name, tag);
         return util::notify("%s couldn't be turned on them (that body may not have it, or 64 parts are turned already).", kParts[g_part].name);
     }
@@ -270,7 +298,170 @@ void clearPose(const Ped& p) {
     if (boneClear() && game::exists(p)) boneClear()(p, 0);
     g_pose.erase(pk(p));
 }
+bool setPartOn(const Ped& p, int part, const Turn& t) {
+    if (!boneSet() || part < 0 || part >= kPartCount) return false;
+    return boneSet()(p, kParts[part].tag, t.x, t.y, t.z) || (kParts[part].alt && boneSet()(p, kParts[part].alt, t.x, t.y, t.z));
+}
+
+// ---- 1.3.3: speed of Pose Live and Move Live (Nate: "allow the player to adjust the sensitivity of the movement"), kept
+// in the engine's folder (director.ini) -------------------------------------------------------------------------------
+float g_poseSpeed = 1.f, g_moveSpeed = 1.f;
+std::wstring iniPath() { return util::dataDir() + L"director.ini"; }
+void loadSpeeds() {
+    util::Ini ini;
+    if (!ini.load(iniPath())) return;
+    g_poseSpeed = std::max(0.1f, std::min(4.f, ini.getf("pose_speed", 1.f)));
+    g_moveSpeed = std::max(0.1f, std::min(4.f, ini.getf("move_speed", 1.f)));
+}
+void saveSpeeds() {
+    util::Ini ini;
+    ini.load(iniPath());
+    ini.setf("pose_speed", g_poseSpeed);
+    ini.setf("move_speed", g_moveSpeed);
+    ini.saveSoon(iniPath(), "; Outfit & Body Manager: the Director's Pose Live and Move Live speeds");
+}
+
+// ---- 1.3.3: My Poses: a pose saved by name and put on anyone (director_poses.ini: name=part:x,y,z;...) ----------------
+int g_posesMenu = -1;
+std::wstring posesPath() { return util::dataDir() + L"director_poses.ini"; }
+std::string poseText(const std::map<int, Turn>& pose) {
+    std::string t;
+    for (const auto& kv : pose) t += util::fmt("%s%d:%.1f,%.1f,%.1f", t.empty() ? "" : ";", kv.first, kv.second.x, kv.second.y, kv.second.z);
+    return t;
+}
+std::map<int, Turn> poseOf(const std::string& text) {
+    std::map<int, Turn> pose;
+    for (const std::string& part : util::split(text, ';')) {
+        Turn t;
+        int i = -1;
+        if (sscanf(part.c_str(), "%d:%f,%f,%f", &i, &t.x, &t.y, &t.z) == 4 && i >= 0 && i < kPartCount) pose[i] = t;
+    }
+    return pose;
+}
+void putPose(const Ped& p, const std::map<int, Turn>& pose) {
+    clearPose(p);
+    for (const auto& kv : pose)
+        if (setPartOn(p, kv.first, kv.second)) g_pose[pk(p)][kv.first] = kv.second;
+}
+
+// ---- 1.3.3: Body Part Sizes (Nate: "i want everything to be customizable down the the small details"): a part's length
+// and thickness on anyone, through ViceHook's bone transforms (pedBoneTransformSet, newer than 0.28.0: a bone's scale on
+// top of its animation, the bones under it following). The scale goes along the bone (x, its length) and across it (y and
+// z, its thickness); each sized bone's child is given the inverse, so a longer upper arm doesn't make the forearm and hand
+// longer too. ADULTS ONLY, fixed in code: the head can only change a little and the limbs stay in adult proportions
+// (the ranges below); do not widen them.
+struct SizeBone { const char* name; const char* parent; };  // parent: the bone above it in this table, or null
+const SizeBone kSizeBones[] = {
+    {"SKEL_Neck1", nullptr}, {"SKEL_Neck2", "SKEL_Neck1"}, {"SKEL_Head", "SKEL_Neck2"},
+    {"SKEL_Spine2", nullptr}, {"SKEL_Spine3", "SKEL_Spine2"}, {"SKEL_Spine5", nullptr}, {"SKEL_Spine6", "SKEL_Spine5"},
+    {"SKEL_L_Clavicle", nullptr}, {"SKEL_L_UpperArm", "SKEL_L_Clavicle"}, {"SKEL_L_Forearm", "SKEL_L_UpperArm"}, {"SKEL_L_Hand", "SKEL_L_Forearm"},
+    {"SKEL_R_Clavicle", nullptr}, {"SKEL_R_UpperArm", "SKEL_R_Clavicle"}, {"SKEL_R_Forearm", "SKEL_R_UpperArm"}, {"SKEL_R_Hand", "SKEL_R_Forearm"},
+    {"SKEL_L_Thigh", nullptr}, {"SKEL_L_Calf", "SKEL_L_Thigh"}, {"SKEL_L_Foot", "SKEL_L_Calf"},
+    {"SKEL_R_Thigh", nullptr}, {"SKEL_R_Calf", "SKEL_R_Thigh"}, {"SKEL_R_Foot", "SKEL_R_Calf"},
+};
+struct SizePart { const char* name; const char* left; const char* right; float lenLo, lenHi, thkLo, thkHi; const char* desc; };
+const SizePart kSizeParts[] = {
+    {"Head", "SKEL_Head", nullptr, 0.94f, 1.06f, 0.94f, 1.06f, "A little bigger or smaller, for adults only."},
+    {"Neck", "SKEL_Neck1", nullptr, 0.8f, 1.3f, 0.75f, 1.5f, "Longer or shorter, thicker or thinner."},
+    {"Chest", "SKEL_Spine5", nullptr, 0.85f, 1.2f, 0.75f, 1.4f, "The upper body: taller or shorter, broader or slimmer."},
+    {"Belly", "SKEL_Spine2", nullptr, 0.85f, 1.2f, 0.75f, 1.5f, "The middle: longer or shorter, wider or slimmer."},
+    {"Shoulders", "SKEL_L_Clavicle", "SKEL_R_Clavicle", 0.8f, 1.3f, 0.75f, 1.5f, "Wider or narrower shoulders."},
+    {"Upper Arms", "SKEL_L_UpperArm", "SKEL_R_UpperArm", 0.8f, 1.3f, 0.6f, 1.8f, "Longer or shorter, bigger or slimmer."},
+    {"Forearms", "SKEL_L_Forearm", "SKEL_R_Forearm", 0.8f, 1.3f, 0.6f, 1.8f, "Longer or shorter, bigger or slimmer."},
+    {"Hands", "SKEL_L_Hand", "SKEL_R_Hand", 0.8f, 1.3f, 0.7f, 1.5f, "Longer or shorter hands and fingers, wider or narrower."},
+    {"Thighs", "SKEL_L_Thigh", "SKEL_R_Thigh", 0.85f, 1.25f, 0.6f, 1.8f, "Longer or shorter, thicker or slimmer."},
+    {"Lower Legs", "SKEL_L_Calf", "SKEL_R_Calf", 0.85f, 1.25f, 0.6f, 1.8f, "Longer or shorter, thicker or slimmer calves."},
+    {"Feet", "SKEL_L_Foot", "SKEL_R_Foot", 0.8f, 1.3f, 0.7f, 1.5f, "Longer or shorter, wider or narrower feet."},
+};
+constexpr int kSizePartCount = int(sizeof(kSizeParts) / sizeof(kSizeParts[0]));
+struct Size2 { float len = 1.f, thk = 1.f; };
+std::map<std::pair<uint64_t, uint64_t>, std::map<std::string, Size2>> g_size;  // ped -> bone name -> its size
+int g_sizeMenu = -1, g_sizePart = 0, g_sizeSide = 0;  // side: 0 both, 1 left, 2 right
+float g_len = 1.f, g_thk = 1.f;
+using XfSetFn = BOOL (*)(Ped, int, float, float, float, float, float, float);
+using XfClearFn = void (*)(Ped, int);
+XfSetFn xfSet() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    static XfSetFn f = reinterpret_cast<XfSetFn>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "pedBoneTransformSet")));
+    return f;
+#else
+    return nullptr;
+#endif
+}
+XfClearFn xfClear() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    static XfClearFn f = reinterpret_cast<XfClearFn>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "pedBoneTransformClear")));
+    return f;
+#else
+    return nullptr;
+#endif
+}
+// Every bone of the table on P as its size asks, each child given the inverse of its parent's.
+int applySizes(const Ped& p) {
+    if (!xfSet() || !game::exists(p)) return -1;
+    const auto& want = g_size[pk(p)];
+    auto get = [&want](const char* b) { const auto it = b ? want.find(b) : want.end(); return it == want.end() ? Size2{} : it->second; };
+    int refused = 0;
+    for (const SizeBone& b : kSizeBones) {
+        const Size2 me = get(b.name), up = get(b.parent);
+        const float lx = me.len / up.len, ly = me.thk / up.thk;
+        const int tag = boneTag(b.name);
+        if (std::fabs(lx - 1.f) < 0.001f && std::fabs(ly - 1.f) < 0.001f) {
+            if (xfClear()) xfClear()(p, tag);
+            continue;
+        }
+        if (!xfSet()(p, tag, 0.f, 0.f, 0.f, lx, ly, ly)) {
+            ++refused;
+            util::log("director: sizes: %s (%04X) not changed to %.2f / %.2f (no such bone, or 64 bones changed already)", b.name, tag, lx, ly);
+        }
+    }
+    return refused;
+}
+void clearSizes(const Ped& p) {
+    if (xfClear() && game::exists(p)) xfClear()(p, 0);
+    g_size.erase(pk(p));
+}
+const char* sizeBoneOf(int part, int side) {
+    const SizePart& sp = kSizeParts[part];
+    return side == 2 && sp.right ? sp.right : sp.left;
+}
+void loadSize() {
+    const Ped p = poseTarget();
+    const auto& want = g_size[pk(p)];
+    const auto it = want.find(sizeBoneOf(g_sizePart, g_sizeSide));
+    const Size2 v = it == want.end() ? Size2{} : it->second;
+    g_len = v.len, g_thk = v.thk;
+}
+void applySize() {
+    const Ped p = poseTarget();
+    if (!game::exists(p) || g_sizePart < 0 || g_sizePart >= kSizePartCount) return;
+    if (!xfSet()) return util::notify("Body Part Sizes needs ViceHook 0.28.1 or newer: update ViceHook and try again.");
+    const SizePart& sp = kSizeParts[g_sizePart];
+    g_len = std::max(sp.lenLo, std::min(sp.lenHi, g_len));
+    g_thk = std::max(sp.thkLo, std::min(sp.thkHi, g_thk));
+    auto& want = g_size[pk(p)];
+    for (int k = 0; k < 2; ++k) {
+        const char* b = k == 0 ? sp.left : sp.right;
+        if (!b || (g_sizeSide == 1 && k == 1) || (g_sizeSide == 2 && k == 0 && sp.right)) continue;
+        want[b] = Size2{g_len, g_thk};
+    }
+    if (applySizes(p) > 0) util::notify("Some of %s couldn't be changed on them (that body may not have it).", sp.name);
+}
 void liveStart(bool move);
+void mirrorPart() {
+    const std::string n = kParts[g_part].name;
+    const bool left = n.rfind("Left ", 0) == 0, right = n.rfind("Right ", 0) == 0;
+    if (!left && !right) return util::notify("%s has no other side.", n.c_str());
+    const std::string other = (left ? "Right " : "Left ") + n.substr(left ? 5 : 6);
+    for (int i = 0; i < kPartCount; ++i)
+        if (other == kParts[i].name) {
+            const float x = g_rot[0], y = -g_rot[1], z = -g_rot[2];
+            g_part = i;
+            g_rot[0] = x, g_rot[1] = y, g_rot[2] = z;
+            applyPart();
+            return;
+        }
+}
 void posePage(ui::Menu& m) {
     prune();
     if (many()) {
@@ -278,67 +469,53 @@ void posePage(ui::Menu& m) {
         return;
     }
     const Ped p = poseTarget();
-    m.info("Posing", util::fmt("Each part turns on top of what %s is doing. Stop their animation first for a still pose, and "
-           "Hold Still keeps them in place. Every part turns about its own X, Y and Z: try each to see which way it goes.",
-           selectedName().c_str()), [] { return selectedName(); });
-    m.action("Pose Live (Pad or Keyboard)", "The menu closes and you pose them directly: pick a part with Left / Right and bend it with "
-             "the left stick (W A S D), twist with LB / RB (Q / E). Y (Tab) moves them instead. B (Enter) when you're done.",
-             [] { liveStart(false); }).markNew("1.3.2");
-    m.action("Move Live (Pad or Keyboard)", "The menu closes and you walk them into place: the left stick (W A S D) moves them, LB / RB "
-             "(Q / E) turns them, LT / RT (Page Down / Up) lowers and raises them: onto a stool, into a chair.",
-             [] { liveStart(true); }).markNew("1.3.2");
-    m.action("Bring to My Spot", "Puts them exactly where you stand, facing the way you face. Walk to the bar stool or the chair, "
-             "press this, then step aside.", [p] {
-        const Ped me = game::me();
-        if (p == me) return;
-        const Vector3 c = game::coords(me);
-        const float h = game::heading(me);
-        Vector3 aside = c;
-        aside.x += std::cos(h) * 1.0f, aside.y += std::sin(h) * 1.0f;
-        game::teleport(me, aside);
-        game::teleport(p, c);
-        ENTITY::SET_ENTITY_HEADING(p, h);
-    }).markNew("1.3.2");
+    // 1.3.3 (Nate: "set the pose and work from there"): the animation stays; the turns go on top of it
+    m.info("Posing", util::fmt("Play an animation on %s first (sit, lean, dance) and build on it: every turn goes on top of "
+           "it, and moving them keeps it. Or Stop Animation for a standing start.", selectedName().c_str()),
+           [] { return selectedName(); });
+    m.action("Pose Live (Pad or Keyboard)", "The easy way: the menu closes and you pose them directly. Pick a part with Left / Right, "
+             "bend it with the left stick (W A S D), twist with LB / RB (Q / E), LT / RT (- / =) for slower or faster. "
+             "B (Enter) when you're done.", [] { liveStart(false); });
     std::vector<std::string> names;
     for (const PosePart& x : kParts) names.push_back(x.name);
-    m.list("Body Part", &g_part, names, "The part the three rows below turn. Parts you've turned keep their turn.", [] { loadPart(); ui::refresh(); })
+    m.list("Body Part", &g_part, names, "The part the rows below turn. Parts you've turned keep their turn.", [] { loadPart(); ui::refresh(); })
         .noSave()
         .val([p] { return g_pose[pk(p)].count(g_part) ? std::string("turned") : std::string(); });
     m.items.back().rawOpts = true;
-    static const char* const kAxis[3] = {"Turn X", "Turn Y", "Turn Z"};
+    static const char* const kAxis[3] = {"Bend (X)", "Twist (Y)", "Tilt (Z)"};
     for (int a = 0; a < 3; ++a)
-        m.real(kAxis[a], &g_rot[a], -180.f, 180.f, 5.f, "%.0f deg", "Turns the part about its own axis, in steps of 5 degrees. The parts "
-               "under it go with it (a turned upper arm carries the hand).", [] { applyPart(); }).noSave();
-    m.action("Stop Animation", "They stop what they're doing and stand, so the pose is all yours.", [] { stopAnim(); });
+        m.real(kAxis[a], &g_rot[a], -180.f, 180.f, 5.f, "%.0f deg", "Turns the part about one of its own axes, in steps of 5 degrees. The "
+               "axes point different ways on different parts: try each. The parts under it go with it.", [] { applyPart(); }).noSave();
     m.action("Reset This Part", "This part back to how the animation has it.", [] {
         g_rot[0] = g_rot[1] = g_rot[2] = 0;
         applyPart();
         ui::refresh();
     });
-    m.action("Mirror to the Other Side", "The same turn on the other side (left to right or right to left), with Y and Z reversed.", [] {
-        const std::string n = kParts[g_part].name;
-        const bool left = n.rfind("Left ", 0) == 0, right = n.rfind("Right ", 0) == 0;
-        if (!left && !right) return util::notify("%s has no other side.", n.c_str());
-        const std::string other = (left ? "Right " : "Left ") + n.substr(left ? 5 : 6);
-        for (int i = 0; i < kPartCount; ++i)
-            if (other == kParts[i].name) {
-                const float x = g_rot[0], y = -g_rot[1], z = -g_rot[2];
-                g_part = i;
-                g_rot[0] = x, g_rot[1] = y, g_rot[2] = z;
-                applyPart();
-                ui::refresh();
-                return;
-            }
+    m.action("Mirror to the Other Side", "The same turn on the other side (left to right or right to left).", [] { mirrorPart(); ui::refresh(); });
+    m.real("Pose Speed", &g_poseSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Pose Live bends a part (1x: a quarter turn a second). "
+           "Kept for next time.", [] { saveSpeeds(); }).noSave();
+    m.real("Move Speed", &g_moveSpeed, 0.25f, 3.f, 0.25f, "%.2fx", "How fast Move Live moves and turns them. Kept for next time.",
+           [] { saveSpeeds(); }).noSave();
+    m.action("Save This Pose...", "Keeps every turned part under a name, to put on anyone later (My Poses).", [p] {
+        if (g_pose[pk(p)].empty()) return util::notify("Turn a part first: this pose has nothing turned yet.");
+        ui::textInput("Name this pose:", "", [p](const std::string& s) {
+            const std::string name = util::trim(s);
+            if (name.empty() || name.find('=') != std::string::npos) return util::notify("Give it a name (without =).");
+            util::Ini ini;
+            ini.load(posesPath());
+            ini.set(name, poseText(g_pose[pk(p)]));
+            ini.saveSoon(posesPath(), "; Outfit & Body Manager: My Poses (part:bend,twist,tilt)");
+            util::toast("Pose \"%s\" saved", name.c_str());
+        });
     });
+    m.link("My Poses", g_posesMenu, "Your saved poses: pick one to put it on them.");
     m.action("Copy This Pose to Everyone", "Every turned part of this person on everyone else in the scene (and not you).", [p] {
         if (!boneSet()) return;
         const auto pose = g_pose[pk(p)];
         int n = 0;
         for (const Actor& a : g_cast) {
             if (a.ped == p || !game::exists(a.ped)) continue;
-            clearPose(a.ped);
-            for (const auto& kv : pose)
-                if (boneSet()(a.ped, kParts[kv.first].tag, kv.second.x, kv.second.y, kv.second.z)) g_pose[pk(a.ped)][kv.first] = kv.second;
+            putPose(a.ped, pose);
             ++n;
         }
         util::toast("Pose copied to %d %s", n, n == 1 ? "person" : "people");
@@ -348,6 +525,126 @@ void posePage(ui::Menu& m) {
         loadPart();
         ui::refresh();
     });
+    m.action("Stop Animation", "They stop what they're doing and stand (your turns stay).", [] { stopAnim(); });
+}
+void posesPage(ui::Menu& m) {
+    util::Ini ini;
+    ini.load(posesPath());
+    if (ini.kv.empty()) return void(m.info("No saved poses", "Pose someone, then Save This Pose."));
+    for (const auto& kv : ini.kv) {
+        m.action(kv.first, "Puts this pose on who you picked (Right: delete it).", [text = kv.second, name = kv.first] {
+            if (many()) return util::notify("Pick one person in Who first.");
+            if (!boneSet()) return util::notify("Posing needs a newer ViceHook (one with bone turning): update ViceHook and try again.");
+            putPose(poseTarget(), poseOf(text));
+            loadPart();
+            util::toast("%s: %s", selectedName().c_str(), name.c_str());
+        });
+        m.items.back().onRight = [name = kv.first] {
+            util::Ini f;
+            f.load(posesPath());
+            util::Ini out;
+            for (const auto& x : f.kv)
+                if (x.first != name) out.kv.push_back(x);
+            out.saveSoon(posesPath(), "; Outfit & Body Manager: My Poses (part:bend,twist,tilt)");
+            util::toast("Pose \"%s\" deleted", name.c_str());
+            ui::refresh();
+        };
+        m.items.back().rightHint = "Delete";
+    }
+}
+void sizesPage(ui::Menu& m) {
+    prune();
+    if (many()) return void(m.info("Pick One Person", "Sizes work on one person at a time: pick them in Who on the Director page."));
+    const Ped p = poseTarget();
+    m.info("Body Part Sizes", util::fmt("Make %s's parts longer or shorter, thicker or slimmer, one at a time. They stay while "
+           "you play (not saved in body types yet).", selectedName().c_str()), [] { return selectedName(); });
+    std::vector<std::string> names;
+    for (const SizePart& x : kSizeParts) names.push_back(x.name);
+    m.list("Body Part", &g_sizePart, names, "The part the rows below change.", [] { loadSize(); ui::refresh(); }).noSave()
+        .val([p] {
+            const auto& w = g_size[pk(p)];
+            return w.count(sizeBoneOf(g_sizePart, 1)) || (kSizeParts[g_sizePart].right && w.count(kSizeParts[g_sizePart].right))
+                       ? std::string("changed") : std::string();
+        });
+    m.items.back().rawOpts = true;
+    m.list("Side", &g_sizeSide, {"Both", "Left", "Right"}, "Both sides alike, or one side only.", [] { loadSize(); ui::refresh(); }).noSave();
+    m.real("Length", &g_len, 0.5f, 1.5f, 0.02f, "%.2fx", "Longer or shorter (within adult proportions).", [] { applySize(); }).noSave();
+    m.real("Thickness", &g_thk, 0.5f, 2.0f, 0.02f, "%.2fx", "Thicker or slimmer (within adult proportions).", [] { applySize(); }).noSave();
+    m.action("Reset This Part", "This part back to its own size.", [] {
+        g_len = g_thk = 1.f;
+        applySize();
+        ui::refresh();
+    });
+    m.action("Reset All Sizes", "Every part back to its own size.", [p] {
+        clearSizes(p);
+        loadSize();
+        ui::refresh();
+    });
+}
+void placePage(ui::Menu& m) {
+    m.action("Move Live (Pad or Keyboard)", "The easy way: the menu closes and you walk them into place. Left stick (W A S D) moves "
+             "them, LB / RB (Q / E) turns them, LT / RT (Page Down / Up) lowers and raises them: onto a stool, into a chair. "
+             "Their animation keeps playing.", [] { liveStart(true); });
+    m.action("Bring to My Spot", "Puts them exactly where you stand, facing the way you face, and steps you aside. Walk to the bar "
+             "stool or the chair, then press this.", [] {
+        if (many()) return util::notify("Pick one person in Who first.");
+        const Ped p = selected(), me = game::me();
+        if (p == me || !game::exists(p)) return;
+        const Vector3 c = game::coords(me);
+        const float h = game::heading(me);
+        Vector3 aside = c;
+        aside.x += std::cos(h) * 1.0f, aside.y += std::sin(h) * 1.0f;
+        game::teleport(me, aside);
+        place(p, c);
+        ENTITY::SET_ENTITY_HEADING(p, h);
+    });
+    m.action("Bring In Front of Me", "Puts them two metres in front of you, facing you (with everyone: side by side).", [] {
+        const Ped me = game::me();
+        int n = 0;
+        for (const Target& t : targets()) {
+            if (!game::exists(t.ped) || t.ped == me) continue;
+            Vector3 pos;
+            float h = 0;
+            inFront(2.0f, &pos, &h);
+            const float side = 0.8f * float((n + 1) / 2) * (n % 2 ? 1.f : -1.f);  // 0, right, left, further right...
+            pos.x += std::cos(h) * side, pos.y += std::sin(h) * side;
+            place(t.ped, pos);
+            ENTITY::SET_ENTITY_HEADING(t.ped, h);
+            ++n;
+        }
+    });
+    m.action("Face Me", "Turns them toward you.", [] {
+        const Ped me = game::me();
+        for (const Target& t : targets()) {
+            if (!game::exists(t.ped) || t.ped == me) continue;
+            const Vector3 a = game::coords(t.ped), b = game::coords(me);
+            ENTITY::SET_ENTITY_HEADING(t.ped, std::atan2(-(b.x - a.x), b.y - a.y));
+        }
+    });
+    m.action("Face Where I Face", "Turns them the way you're facing.", [] {
+        for (const Target& t : targets())
+            if (game::exists(t.ped)) ENTITY::SET_ENTITY_HEADING(t.ped, game::heading(game::me()));
+    });
+    m.action("Hold Still / Let Go", "Freezes them exactly where they are (again to let them move).", [] {
+        if (g_sel <= 0) return util::notify("You can't be frozen: pick someone in the scene.");
+        for (const Target& t : targets()) {
+            if (t.cast < 0 || !game::exists(t.ped)) continue;
+            Actor& a = g_cast[size_t(t.cast)];
+            a.frozen = !a.frozen;
+            ENTITY::FREEZE_ENTITY_POSITION(t.ped, a.frozen ? TRUE : FALSE);
+            if (!many()) util::toast("%s %s", a.name.c_str(), a.frozen ? "holds still" : "can move again");
+        }
+        if (many()) util::toast("Everyone in the scene held still or let go");
+    });
+    m.real("Step", &g_step, 0.05f, 2.0f, 0.05f, "%.2f m", "How far each Move row below moves them.").noSave();
+    m.action("Move Forward", "One step the way they face.", [] { move(g_step, 0, 0); });
+    m.action("Move Back", "One step back.", [] { move(-g_step, 0, 0); });
+    m.action("Move Left", "One step to their left.", [] { move(0, -g_step, 0); });
+    m.action("Move Right", "One step to their right.", [] { move(0, g_step, 0); });
+    m.action("Move Up", "Up a step (onto a stool, a step, a bar top).", [] { move(0, 0, g_step); });
+    m.action("Move Down", "Down a step.", [] { move(0, 0, -g_step); });
+    m.action("Turn Left", "15 degrees to the left.", [] { turn(15.f); });
+    m.action("Turn Right", "15 degrees to the right.", [] { turn(-15.f); });
 }
 
 // ---- Live mode (1.3.2, Nate: "a more efficient and better way to do it rather than 5 sliders moving x y z"): the menu
@@ -367,18 +664,23 @@ void liveHint() {
     const auto it = pose.find(g_part);
     const Turn t = it == pose.end() ? Turn{} : it->second;
     const bool pad = omui::padInUse();
-    std::string title = g_liveMove ? util::fmt("Moving %s", selectedName().c_str())
-                                   : util::fmt("Posing %s: %s  (%.0f, %.0f, %.0f)", selectedName().c_str(), kParts[g_part].name, t.x, t.y, t.z);
+    std::string title = g_liveMove ? util::fmt("Moving %s   speed %.2gx", selectedName().c_str(), g_moveSpeed)
+                                   : util::fmt("Posing %s: %s (%d of %d)   speed %.2gx", selectedName().c_str(), kParts[g_part].name,
+                                               g_part + 1, kPartCount, g_poseSpeed);
     std::vector<std::string> lines;
     if (g_liveMove) {
         lines.push_back(pad ? "Left stick: move   LB / RB: turn   LT / RT: down / up" : "W A S D: move   Q / E: turn   Page Down / Up: down / up");
+        lines.push_back(pad ? "D-pad Left / Right: slower / faster" : "- / =: slower / faster");
     } else {
-        lines.push_back(pad ? "D-pad Left / Right: body part   Left stick: bend and turn" : "Left / Right: body part   W A S D: bend and turn");
-        lines.push_back(pad ? "LB / RB: twist   X: put back   View: mirror" : "Q / E: twist   R: put back   M: mirror");
+        lines.push_back(util::fmt("Bend %.0f   Twist %.0f   Tilt %.0f", t.x, t.y, t.z));
+        lines.push_back(pad ? "D-pad Left / Right: body part   Left stick: bend and tilt" : "Left / Right: body part   W A S D: bend and tilt");
+        lines.push_back(pad ? "LB / RB: twist   X: put back   View: mirror   LT / RT: slower / faster"
+                            : "Q / E: twist   R: put back   M: mirror   - / =: slower / faster");
     }
     lines.push_back(pad ? "Y: switch to " + std::string(g_liveMove ? "Pose" : "Move") + "   D-pad Up / Down: person   L3: fine   B: done"
                         : "Tab: switch to " + std::string(g_liveMove ? "Pose" : "Move") + "   Up / Down: person   Shift: fine   Enter: done");
-    const std::string key = title + lines[0] + lines.back();
+    std::string key = title;
+    for (const std::string& l : lines) key += l;
     if (key == g_liveShown) return;
     g_liveShown = key;
     omui::hint(title, lines);
@@ -435,12 +737,12 @@ void tick(double now) {
     const WORD pressed = g_livePrev == 0xFFFF ? 0 : WORD(b & ~g_livePrev);  // nothing counts as pressed on the first frame
     g_livePrev = b;
     // each key's press read once this frame
-    static const int kKeys[] = {'R', 'M', VK_TAB, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_RETURN, VK_BACK, VK_ESCAPE};
+    static const int kKeys[] = {'R', 'M', VK_TAB, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_RETURN, VK_BACK, VK_ESCAPE, 0xBD, 0xBB, 0x6D, 0x6B};
     std::map<int, bool> kp;
     for (int vk : kKeys) kp[vk] = keyPressed(vk);
     auto keyPressedNow = [&kp](int vk) { return kp[vk]; };
     pads::keepCameraPad(false);  // the game gets no pad buttons or left stick: the character stays put
-    for (int vk : std::initializer_list<int>{'W', 'A', 'S', 'D', 'Q', 'E', 'R', 'M', VK_TAB, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_PRIOR, VK_NEXT, VK_RETURN, VK_BACK, VK_ESCAPE})
+    for (int vk : std::initializer_list<int>{'W', 'A', 'S', 'D', 'Q', 'E', 'R', 'M', VK_TAB, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_PRIOR, VK_NEXT, VK_RETURN, VK_BACK, VK_ESCAPE, 0xBD, 0xBB, 0x6D, 0x6B})
         pads::blockKey(vk);
     if ((pressed & (0x2000 | 0x1000)) || keyPressedNow(VK_BACK) || keyPressedNow(VK_RETURN) || keyPressedNow(VK_ESCAPE)) return liveStop(true);
     if ((pressed & 0x8000) || keyPressedNow(VK_TAB)) g_liveMove = !g_liveMove;
@@ -449,6 +751,25 @@ void tick(double now) {
         const int dir = ((pressed & 0x0002) || keyPressedNow(VK_DOWN)) ? 1 : -1;
         g_sel = ((g_sel + dir) % n + n) % n;
         loadPart();
+    }
+    // 1.3.3: speed, live (Nate: "allow the player to adjust the sensitivity of the movement"): - / = on the keyboard; on the
+    // pad LT / RT while posing (they lower and raise while moving), the d-pad Left / Right while moving
+    {
+        static bool trigWas[2] = {false, false};
+        const bool lt = hasPad && pad.leftTrigger > 160, rt = hasPad && pad.rightTrigger > 160;
+        int dir = 0;
+        if (keyPressedNow(0xBD) || keyPressedNow(0x6D)) dir = -1;
+        if (keyPressedNow(0xBB) || keyPressedNow(0x6B)) dir = 1;
+        if (!g_liveMove && lt && !trigWas[0]) dir = -1;
+        if (!g_liveMove && rt && !trigWas[1]) dir = 1;
+        if (g_liveMove && (pressed & 0x0004)) dir = -1;
+        if (g_liveMove && (pressed & 0x0008)) dir = 1;
+        trigWas[0] = lt, trigWas[1] = rt;
+        if (dir) {
+            float& sp = g_liveMove ? g_moveSpeed : g_poseSpeed;
+            sp = std::max(0.25f, std::min(3.f, sp + 0.25f * float(dir)));
+            saveSpeeds();
+        }
     }
     const Ped q = selected();
     const bool fine = (b & 0x0040) || keyDown(VK_SHIFT);
@@ -465,14 +786,14 @@ void tick(double now) {
                          (keyDown(VK_PRIOR) ? 1.f : 0.f) - (keyDown(VK_NEXT) ? 1.f : 0.f);
         if (sx != 0 || sy != 0 || up != 0) {
             Vector3 c = game::coords(q);
-            const float h = game::heading(q), step = 1.2f * k * dt;
+            const float h = game::heading(q), step = 1.2f * k * g_moveSpeed * dt;
             c.x += (-std::sin(h) * sy + std::cos(h) * sx) * step;
             c.y += (std::cos(h) * sy + std::sin(h) * sx) * step;
-            c.z += up * 0.6f * k * dt;
-            game::teleport(q, c);
+            c.z += up * 0.6f * k * g_moveSpeed * dt;
+            place(q, c);
             ENTITY::SET_ENTITY_HEADING(q, h);
         }
-        if (tw != 0) ENTITY::SET_ENTITY_HEADING(q, game::heading(q) - tw * 1.6f * k * dt);  // RB / E turns right
+        if (tw != 0) ENTITY::SET_ENTITY_HEADING(q, game::heading(q) - tw * 1.6f * k * g_moveSpeed * dt);  // RB / E turns right
     } else {
         if ((pressed & 0x0008) || keyPressedNow(VK_RIGHT)) g_part = (g_part + 1) % kPartCount, loadPart();
         if ((pressed & 0x0004) || keyPressedNow(VK_LEFT)) g_part = (g_part + kPartCount - 1) % kPartCount, loadPart();
@@ -480,22 +801,9 @@ void tick(double now) {
             g_rot[0] = g_rot[1] = g_rot[2] = 0;
             applyPart();
         }
-        if ((pressed & 0x0020) || keyPressedNow('M')) {  // mirror: as the row does
-            const std::string n = kParts[g_part].name;
-            const bool left = n.rfind("Left ", 0) == 0, right = n.rfind("Right ", 0) == 0;
-            if (left || right) {
-                const std::string other = (left ? "Right " : "Left ") + n.substr(left ? 5 : 6);
-                for (int i = 0; i < kPartCount; ++i)
-                    if (other == kParts[i].name) {
-                        const float x = g_rot[0], y = -g_rot[1], z = -g_rot[2];
-                        g_part = i, g_rot[0] = x, g_rot[1] = y, g_rot[2] = z;
-                        applyPart();
-                        break;
-                    }
-            }
-        }
+        if ((pressed & 0x0020) || keyPressedNow('M')) mirrorPart();  // as the row does
         if (sx != 0 || sy != 0 || tw != 0) {
-            const float rate = 90.f * k * dt;
+            const float rate = 90.f * k * g_poseSpeed * dt;
             auto wrap = [](float a) { return a > 180.f ? a - 360.f : a < -180.f ? a + 360.f : a; };
             g_rot[0] = wrap(g_rot[0] + sy * rate);
             g_rot[1] = wrap(g_rot[1] + tw * rate);
@@ -518,59 +826,18 @@ void rootPage(ui::Menu& m) {
     m.link("Add a Person", g_people, "Anyone in the game: pick a group, then a person. They appear in front of you, facing you.");
     m.list("Who", &g_sel, who, "Who the rows below work on: you, someone in the scene, everyone in the scene, or everyone and you.").noSave();
     m.items.back().rawOpts = true;
+    // 1.3.3 (Nate: "make it way easier to use"): the main things first, each a page of its own; the step-by-step moving
+    // rows went to Place Them, behind Move Live
     m.link("Animation", g_anims, "Play one of the game's animations on them: sit, lean, drink, smoke, dance, work, talk on the phone...");
+    m.link("Pose", g_poseMenu, "Bend and turn their head, back, arms, hands, legs and feet on top of their animation: sit them in a "
+           "chair, cross their arms, anything. Pose Live does it with the pad or keyboard.", [] { loadPart(); });
+    m.link("Place Them", g_placeMenu, "Move Live (walk them into place with the pad or keyboard), Bring to My Spot, face you, hold still, "
+           "step by step.").markNew("1.3.3");
+    m.link("Body Part Sizes", g_sizeMenu, "Longer or shorter, thicker or slimmer: head, neck, chest, belly, shoulders, arms, hands, legs "
+           "and feet, on anyone.", [] { loadSize(); }).markNew("1.3.3");
     m.action("Stop Animation", "They stop and stand.", [] { stopAnim(); });
     m.toggle("Play Where They Stand", &g_atPosition, "On: the animation plays exactly where they are. Off: the game may walk them a "
              "step to fit it (to sit on a stool, lean on the bar).");
-    m.link("Pose", g_poseMenu, "Bend and turn their head, back, arms, hands, legs and feet one part at a time: sit them in a "
-           "chair, cross their arms, anything.", [] { loadPart(); }).markNew("1.3.2");
-    m.real("Step", &g_step, 0.05f, 2.0f, 0.05f, "%.2f m", "How far each Move row moves them.").noSave();
-    m.action("Move Forward", "One step the way they face.", [] { move(g_step, 0, 0); });
-    m.action("Move Back", "One step back.", [] { move(-g_step, 0, 0); });
-    m.action("Move Left", "One step to their left.", [] { move(0, -g_step, 0); });
-    m.action("Move Right", "One step to their right.", [] { move(0, g_step, 0); });
-    m.action("Move Up", "Up a step (onto a stool, a step, a bar top).", [] { move(0, 0, g_step); });
-    m.action("Move Down", "Down a step.", [] { move(0, 0, -g_step); });
-    m.action("Turn Left", "15 degrees to the left.", [] { turn(15.f); });
-    m.action("Turn Right", "15 degrees to the right.", [] { turn(-15.f); });
-    m.action("Bring In Front of Me", "Puts them two metres in front of you, facing you (with everyone: side by side).", [] {
-        const Ped me = game::me();
-        int n = 0;
-        for (const Target& t : targets()) {
-            if (!game::exists(t.ped) || t.ped == me) continue;
-            Vector3 pos;
-            float h = 0;
-            inFront(2.0f, &pos, &h);
-            const float side = 0.8f * float((n + 1) / 2) * (n % 2 ? 1.f : -1.f);  // 0, right, left, further right...
-            pos.x += std::cos(h) * side, pos.y += std::sin(h) * side;
-            game::teleport(t.ped, pos);
-            ENTITY::SET_ENTITY_HEADING(t.ped, h);
-            ++n;
-        }
-    });
-    m.action("Face Me", "Turns them toward you.", [] {
-        const Ped me = game::me();
-        for (const Target& t : targets()) {
-            if (!game::exists(t.ped) || t.ped == me) continue;
-            const Vector3 a = game::coords(t.ped), b = game::coords(me);
-            ENTITY::SET_ENTITY_HEADING(t.ped, std::atan2(-(b.x - a.x), b.y - a.y));
-        }
-    });
-    m.action("Face Where I Face", "Turns them the way you're facing.", [] {
-        for (const Target& t : targets())
-            if (game::exists(t.ped)) ENTITY::SET_ENTITY_HEADING(t.ped, game::heading(game::me()));
-    });
-    m.action("Hold Still / Let Go", "Freezes them exactly where they are (again to let them move).", [] {
-        if (g_sel <= 0) return util::notify("You can't be frozen: pick someone in the scene.");
-        for (const Target& t : targets()) {
-            if (t.cast < 0 || !game::exists(t.ped)) continue;
-            Actor& a = g_cast[size_t(t.cast)];
-            a.frozen = !a.frozen;
-            ENTITY::FREEZE_ENTITY_POSITION(t.ped, a.frozen ? TRUE : FALSE);
-            if (!many()) util::toast("%s %s", a.name.c_str(), a.frozen ? "holds still" : "can move again");
-        }
-        if (many()) util::toast("Everyone in the scene held still or let go");
-    });
     // 1.3.2 (Nate: "add clothing stuff in director aswell that applys to whoevers selected. but it cant be all"): the
     // Wardrobe's pages on the one person picked (for you: your own Wardrobe). Not with everyone picked.
     m.action("Clothing", "Every piece of clothing, hair and accessory, put on the one person picked in Who (not everyone at once).", [] {
@@ -674,6 +941,16 @@ int page() {
     g_poseMenu = ui::create("Pose", "director_pose");
     ui::get(g_poseMenu).remember = false;
     ui::get(g_poseMenu).rebuild = [](ui::Menu& m) { posePage(m); };
+    g_posesMenu = ui::create("My Poses", "director_poses");
+    ui::get(g_posesMenu).remember = false;
+    ui::get(g_posesMenu).rebuild = [](ui::Menu& m) { posesPage(m); };
+    g_placeMenu = ui::create("Place Them", "director_place");
+    ui::get(g_placeMenu).remember = false;
+    ui::get(g_placeMenu).rebuild = [](ui::Menu& m) { placePage(m); };
+    g_sizeMenu = ui::create("Body Part Sizes", "director_sizes");
+    ui::get(g_sizeMenu).remember = false;
+    ui::get(g_sizeMenu).rebuild = [](ui::Menu& m) { sizesPage(m); };
+    loadSpeeds();
     ui::get(g_peopleList).remember = ui::get(g_animList).remember = false;
     ui::get(g_root).rebuild = [](ui::Menu& m) { rootPage(m); };
     ui::get(g_people).rebuild = [](ui::Menu& m) { peoplePage(m); };
@@ -683,6 +960,9 @@ int page() {
     ui::get(g_outfits).rebuild = [](ui::Menu& m) { outfitsPage(m); };
     return g_root;
 }
+
+int sizesPage() { return page(), g_sizeMenu; }
+void pickMe() { g_sel = 0, loadSize(); }
 
 void shutdown() {
     // the scene's people are the game's mission entities: they're left to the game (it clears them when you leave)

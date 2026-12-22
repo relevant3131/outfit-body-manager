@@ -220,6 +220,9 @@ void buildMenus() {
                    "bounce. Save it in My Body Types.")
                 .exp();
         // 1.3.3 (NYZADAYZ: face sliders like an RPG creator; the sliders were three pages down in Body Shape)
+        // 1.3.3 (Nate: "hows the limb sizing coming?? i want everything to be customizable down the the small details")
+        m.link("Body Part Sizes", director::sizesPage(), "Longer or shorter, thicker or slimmer: head, neck, chest, belly, shoulders, "
+               "arms, hands, legs and feet. Also in the Director, for anyone in your scene.", [] { director::pickMe(); }).markNew("1.3.3");
         if (bodyshape::faceMenu() >= 0)
             m.link("Face Shape", bodyshape::faceMenu(), "Sliders for the head, jaw and chin, cheeks, eyes (size, spacing, height, depth, "
                    "iris, pupil), ears and neck. Saved in My Body Types and codes.").markNew("1.3.3");
