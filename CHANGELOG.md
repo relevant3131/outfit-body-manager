@@ -25,6 +25,12 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Icons on every option** (Nate: "give everything an icon except for clothes and bulk stuff"): play, stop, move,
   turn, save, delete, add, search, lock, switch, slider, list, pose and more. Long lists (clothes, people, animations, saved
   entries) keep their entries plain; only the option rows on them have icons.
+- **Nose, Lips & Mouth, Brows** (NYZADAYZ, Nate: "specific stuff like the nose"): new Face Shape pages: Nose Width,
+  Nose Length, Nose Tip Height, Nose Bridge, Bridge Width, Lip Fullness, Mouth Width, Mouth Height, Brow Height and
+  Brow Ridge. These parts have no bones, so they reshape Jason's and Lucia's own head model in the game's memory (a few
+  millimetres at most), put back as they were when the slider returns to 0, on another character and before a reload.
+  On their own face only (not over a face swap). Saved in My Body Types and codes. On LarpCity they show at once; on
+  other ports the new shape may show only once the game loads the head again (to be tried).
 - **Face & Body > Face Shape**: the face sliders (head, jaw and chin, cheeks, eyes with iris and pupil, ears, neck)
   were three pages down in Body Shape; now they have their own row on Face & Body. Saved in My Body Types and codes.
 

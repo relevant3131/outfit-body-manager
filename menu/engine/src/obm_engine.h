@@ -771,6 +771,13 @@ const int& testAmount();                            // the simulator: the Amount
 // on, the rare ones written to ViceHook.log when it's switched off (how the game saves an outfit into a wardrobe slot).
 // Any Hair Colour (haircolour.cpp, 1.3.2): every colour set the game has, on any hair of Jason or Lucia (their own story
 // hair too), and the nearest one to a mixed colour. Wardrobe > Hair & Body.
+namespace facemesh {
+// 1.3.3: the nose, lips and brows sliders, on the played character's own head model in the game's memory
+void tick(double now);  // UI fiber, every frame (nothing while those sliders are all 0)
+#ifdef OBM_TEST
+bool selfTest(std::string* why);
+#endif
+}  // namespace facemesh
 namespace haircolour {
 bool supported();
 void rows(ui::Menu& m);
@@ -1040,6 +1047,7 @@ std::string goldenWhen(int w);            // 1.2.0: lead w's first good point, a
 namespace bodyshape {
 int buildMenu();                       // the Body Shape page (linked from the Wardrobe)
 int faceMenu();                        // 1.3.3: its Face Shape page (-1 before buildMenu)
+float meshFace(int lead, const char* key);  // 1.3.3: a nose / lips / brows slider of the lead (1 Jason, 0 Lucia), -1 .. 1
 bool supported(std::string* why = nullptr);
 void tick(double now);                 // UI fiber, every frame: holds what is set (nothing when nothing is)
 void off();                            // Unload the engine: the character's own body back, settings saved

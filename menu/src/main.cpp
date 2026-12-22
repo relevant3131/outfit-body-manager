@@ -352,6 +352,7 @@ void uiMain() {
         bodyshape::tick(now);      // holds the body shape you set (nothing when nothing is set)
         research::tick(now);
         director::tick(now);       // the Director's live posing and moving (1.3.2)
+        facemesh::tick(now);       // 1.3.3: the nose, lips and brows sliders on the played character's own head model
         haircolour::tick(now);     // Any Hair Colour (1.3.2): the colour picked kept on the hair       // Settings > Record the Game's Natives (1.3.2)
         wine::frame(now, omui::drewThisFrame());  // under Gamescope: the overlay's last picture cleared
         WAIT(0);

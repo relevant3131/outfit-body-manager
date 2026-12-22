@@ -141,10 +141,10 @@ constexpr float kMaxSize = 1.25f;                   // the largest body size (th
 // (mirrored on the right), up, forward, back. lo / hi in the bone's units (scale share or metres). Adults only: the
 // head and the eyes can only grow a little (0.10 and 0.12), and with the size floor no child-like proportions can be
 // made. Don't widen these.
-enum FaceKind { F_SIDE, F_UP, F_FWD, F_ALL, F_MSIDE, F_MUP, F_MFWD, F_MBACK };
+enum FaceKind { F_SIDE, F_UP, F_FWD, F_ALL, F_MSIDE, F_MUP, F_MFWD, F_MBACK, F_MESH };  // F_MESH: no bone (facemesh.cpp, 1.3.3)
 struct FaceCtl { const char* key; const char* label; int section; const char* bone[2]; int kind; float lo, hi; bool random; };
-enum FaceSection { S_HEAD, S_JAW, S_CHEEKS, S_EYES, S_EARS, S_NECK, S_COUNT };
-const char* const kFaceSection[S_COUNT] = {"Head", "Jaw & Chin", "Cheeks", "Eyes", "Ears", "Teeth & Neck"};
+enum FaceSection { S_HEAD, S_JAW, S_CHEEKS, S_EYES, S_NOSE, S_LIPS, S_BROWS, S_EARS, S_NECK, S_COUNT };
+const char* const kFaceSection[S_COUNT] = {"Head", "Jaw & Chin", "Cheeks", "Eyes", "Nose", "Lips & Mouth", "Brows", "Ears", "Teeth & Neck"};
 const FaceCtl kFace[] = {
     {"head_w", "Head Width", S_HEAD, {"bm_head", nullptr}, F_SIDE, -0.15f, 0.10f, true},
     {"head_h", "Head Height", S_HEAD, {"bm_head", nullptr}, F_UP, -0.15f, 0.10f, true},
@@ -176,6 +176,18 @@ const FaceCtl kFace[] = {
     {"teeth_s", "Teeth Size", S_NECK, {"fb_teeth_root_top", "fb_teeth_root_bot"}, F_ALL, -0.12f, 0.15f, false},
     {"throat", "Throat", S_NECK, {"bm_throat2", nullptr}, F_MFWD, -0.008f, 0.010f, true},
     {"neck_w", "Neck Sides", S_NECK, {"bm_l_mastoid2", "bm_r_mastoid2"}, F_MSIDE, -0.008f, 0.010f, true},
+    // 1.3.3 (NYZADAYZ, Nate: "specific stuff like the nose"): the nose, lips and brows have no bones, so these reshape the
+    // played character's own head model (facemesh.cpp). -1 .. 1; the distances are in facemesh.cpp.
+    {"nose_w", "Nose Width", S_NOSE, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"nose_l", "Nose Length", S_NOSE, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"nose_u", "Nose Tip Height", S_NOSE, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"nose_b", "Nose Bridge", S_NOSE, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"nose_bw", "Bridge Width", S_NOSE, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"lip_f", "Lip Fullness", S_LIPS, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"mouth_w", "Mouth Width", S_LIPS, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"mouth_u", "Mouth Height", S_LIPS, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"brow_u", "Brow Height", S_BROWS, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
+    {"brow_f", "Brow Ridge", S_BROWS, {nullptr, nullptr}, F_MESH, -1.f, 1.f, false},
 };
 constexpr int NF = int(sizeof kFace / sizeof kFace[0]);
 
@@ -1981,6 +1993,15 @@ void facePage(ui::Menu& m, int sect) {
 }  // namespace
 
 int faceMenu() { return g_faceMenu; }
+// 1.3.3: a head-model slider of the lead's (1 Jason, 0 Lucia), -1 .. 1 (facemesh.cpp)
+float meshFace(int lead, const char* key) {
+    load();
+    if (lead != 0 && lead != 1) return 0.f;
+    const Shape& s = g_s[lead == 1 ? JASON : LUCIA];
+    for (int i = 0; i < NF; ++i)
+        if (kFace[i].kind == F_MESH && !strcmp(kFace[i].key, key)) return std::max(-1.f, std::min(1.f, s.face[i] / 100.f));
+    return 0.f;
+}
 int buildMenu() {
     load();
     const int firstPage = ui::menuCount();  // every page made here keeps its values in bodyshape.ini, not Remember Options
@@ -1998,6 +2019,9 @@ int buildMenu() {
         if (!header(m)) return;
         static const char* const desc[S_COUNT] = {"Head width, height and depth, the back of the head.", "Jaw and chin: size, width, forward, height.",
                                                   "Cheek fullness, out, height.", "Eye size, spacing, height and depth; iris and pupil size.",
+                                                  "Nose width, length, tip height, bridge, bridge width (on Jason's and Lucia's own face).",
+                                                  "Lip fullness, mouth width and height (on Jason's and Lucia's own face).",
+                                                  "Brow height and brow ridge (on Jason's and Lucia's own face).",
                                                   "Ear size, out, height; earlobes, ear tips.", "Teeth size, throat, neck sides."};
         for (int f = 0; f < S_COUNT; ++f) m.link(kFaceSection[f], g_faceSect[f], desc[f]);
         m.action("Random Face", "A random face shape (again for another one).", [] { randomFace(cur()); g_faceDirty = true; touch(); ui::refresh(); }).exp();

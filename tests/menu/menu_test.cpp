@@ -403,6 +403,10 @@ int main() {
     key(VK_BACK);
     // 1.2.0: Face & Body holds everything about the person, in the order you'd use it
     CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == 4 && rowOf("Restore Character") == 5, "home: Face & Body after the Wardrobe, then Restore Character");
+    {
+        std::string why;
+        CHECK(facemesh::selfTest(&why), "the nose, lips and brows shapes%s%s", why.empty() ? "" : ": ", why.c_str());
+    }
     goTo("Face & Body");
     key(VK_RETURN);
     frames(2);
