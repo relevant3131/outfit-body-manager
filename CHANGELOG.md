@@ -8,6 +8,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   body marked **Not for This Body** in the Wardrobe lists; **Hairstyle From Someone** on Face & Body (anyone's hairstyle
   and its colour). Not in this release: the headband missing from Straight Lob & Wide Headband, and torsos not showing
   in some sweaters (both need a log of it happening).
+- **Body hair from someone comes back after sleeping** (Jamie Cross; no log, a best guess): after a fade that took it off
+  (sleep, a load, a respawn) it's put back on, at most five times a session. An Undo doesn't bring it back.
 - **Snow at Your Feet (Test)**, off by default: from the next start, the game's snow buffers are made a second time,
   the game's own way, with the fade starting at your feet (a hook on 0x5782540, the bytes there checked first); Fill In
   uses them. The bare circle around you is otherwise still there.

@@ -1834,6 +1834,11 @@ bool dressTick(int w, const Ped& me, double now, bool swapped, Post post) {
     save();
     return false;
 }
+// 1.3.3 (Jamie Cross: "body hair swap doesn't persist after the character sleeps"): the body hair put on, per lead, and
+// when; after a fade (sleep, a load, a respawn) that took it off, it goes back on. Not after an Undo (no fade).
+std::vector<Worn> g_bodyHairOn[2];
+double g_bodyHairAt[2] = {0, 0};
+int g_bodyHairBack[2] = {0, 0};
 void tick(double now) {
     prefetch(now);
     // 1.3.2: a load fades the screen out and gives the lead a new ped while nothing of ours runs
@@ -1879,6 +1884,23 @@ void tick(double now) {
     const Ped me = game::me();
     if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || game::leadOfModel(game::modelOf(me)) != w || wearlook::applying()) return;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
+    if (!g_bodyHairOn[w].empty() && fadeAt > g_bodyHairAt[w] && now - fadeAt > 3.0 && g_bodyHairBack[w] < 5) {
+        std::vector<Worn> on;
+        bool missing = false;
+        if (metaped::worn(me, &on, nullptr) && !on.empty())
+            for (const Worn& x : g_bodyHairOn[w]) missing = missing || !hasItem(on, x.item);
+        g_bodyHairAt[w] = now;
+        if (missing) {
+            ++g_bodyHairBack[w];
+            util::log("body hair: %s's body hair was off after a fade (sleep, load or respawn): put back", whoName(w));
+            const std::vector<Worn> pieces = g_bodyHairOn[w];
+            jobs::post("Putting your body hair back", [w, pieces] {
+                const Ped p = game::me();
+                if (game::lead() == w && game::exists(p)) wearBatch(p, pieces);
+            });
+            return;
+        }
+    }
     const bool swapped = L.now.part[FACE].on() || L.now.part[BODY].on();
     auto post = [w](const char* label, const std::string& title, std::function<void()> fn) {
         g_working = true;
@@ -2427,6 +2449,11 @@ void wearBodyHairOf(uint64_t model, const std::string& name) {
                     const int failed = wearBatch(me, pieces);
                     if (wearlook::lookOn(me))
                         for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look
+                    if (failed < int(pieces.size()) && game::lead() >= 0) {
+                        g_bodyHairOn[game::lead()] = pieces;
+                        g_bodyHairAt[game::lead()] = util::now();
+                        g_bodyHairBack[game::lead()] = 0;
+                    }
                     if (failed < int(pieces.size())) util::toast("You have %s's body hair", name.c_str());
                     else util::notify("%s's body hair didn't go on. Try someone else.", name.c_str());
                     util::log("body hair: %s's (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);

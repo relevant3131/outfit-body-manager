@@ -19,8 +19,8 @@ New in 1.3.3:
 - **Fixes**: a crash when changing your nose after posing; share codes that Discord's formatting broke import again
   (and new codes can't be broken that way); your swap or look comes back after you die; Restore Character asks before
   it resets you; unwanted piercings and jewellery on a saved outfit + body; hair colour on saved looks; Clone and Body
-  Swap a little closer to the real person. Missing pants and body edits not saving on some saved looks are best-guess
-  fixes, not yet confirmed.
+  Swap a little closer to the real person. Missing pants, body edits not saving on some saved looks, and body hair
+  from someone coming off after sleeping are best-guess fixes, not yet confirmed.
 - **ViceHook** comes with the installer and update.bat.
 
 New in 1.3.2:
