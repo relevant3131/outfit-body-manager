@@ -1,6 +1,6 @@
 name: Announce release
 # A release published by hand on GitHub (or one to post again: Run workflow, with its tag) goes to the Discord updates
-# channel, pinging nobody. Releases the Release workflow makes are posted by that workflow. Needs the DISCORD_BOT_TOKEN
+# channel named changelog (else the updates channel), pinging the @updates role. Releases the Release workflow makes are posted by that workflow. Needs the DISCORD_BOT_TOKEN
 # secret; without it this does nothing.
 on:
   release:
@@ -18,10 +18,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Post in the updates channel (no pings)
+      - name: Post in the changelog channel, pinging @updates
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_CHANNEL_ID: "1583828011495456849"
+          DISCORD_PING_ROLE: "updates"
+          DISCORD_PREFER_CHANNEL: "changelog"
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: python3 scripts/announce_discord.py "$TAG"

@@ -2,7 +2,7 @@ name: Release
 # Every change on main to what goes into a release is built on Windows. When VERSION names a version that isn't
 # released yet, the build is published as v<VERSION> (GitHub makes the tag); otherwise it's only built, as a check.
 # Releasing = change VERSION, add a CHANGELOG entry, push. A new release is then posted in the Discord updates channel
-# (pinging nobody) when the DISCORD_BOT_TOKEN secret is set.
+# (pinging the @updates role) when the DISCORD_BOT_TOKEN secret is set.
 on:
   push:
     branches: [main]
@@ -70,9 +70,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Post in the updates channel (no pings)
+      - name: Post in the changelog channel, pinging @updates
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_CHANNEL_ID: "1583828011495456849"
+          DISCORD_PING_ROLE: "updates"
+          DISCORD_PREFER_CHANNEL: "changelog"
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/announce_discord.py "${{ needs.windows.outputs.tag }}"

@@ -3,6 +3,23 @@ your runner loads mods from: everything goes in there. If you don't have [ViceHo
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.3.2:
+
+- **Director** (Home > Director): add anyone in the game to a scene, move and turn them, play any of the game's animations
+  on one person, everyone, or everyone and you, and dress them in your saved outfits or any Wardrobe piece.
+- **Save an outfit to the game's wardrobe**: Save as a New Outfit puts it among your character's saved outfits, named
+  the way the game names its own, so it's at every safehouse wardrobe. Add Its Pieces to the Game's Wardrobe adds the
+  clothes one by one.
+- **Any Hair Colour**: every hair colour the game has, on any hairstyle (Lucia's and Jason's own hair too), with Red,
+  Green and Blue sliders, plus a Hair Color Picker you step through. Colours go on when you select them.
+- **Makeup works**, plus **Remove My Makeup**. Beards and makeup that said "no such piece for this body" go on now.
+- **Body Hair From Someone** on Face & Body, and **Anatomy** sliders in Body Shape.
+- **My Outfits save clothes only** (switch on My Outfits), and Character Looks can keep your hair, facial hair, tattoos
+  and makeup.
+- **Street faces and bodies swap properly**: a person's real face and body, no stretched faces or missing torsos.
+- **Your look comes back after loading a save**, the makeup list no longer slows the game, clothes made for other bodies
+  go on, an icon on every page, and update.bat works from a PowerShell 7 window.
+
 New in 1.3.1:
 
 - **Every outfit + body code goes on in full**, including over faces the game used to refuse clothes on (Mandy on
