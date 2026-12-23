@@ -635,9 +635,12 @@ std::vector<Worn> ownPart(const Lead& L, int k, const std::vector<Worn>& mine) {
 
 // Worker: lead w made to look like `s` (a face and a body: a person's, or their own) in one pass. false: said why.
 int g_composeFailed = 0;  // 1.3.8: pieces the last compose couldn't put on (no "stayed" tick then)
+bool g_coreMissing = false;  // 1.3.8: the head or the body layers asked for aren't on (a swap that didn't happen)
+bool g_noTakeBack = false;   // 1.3.8: loading a code or a saved character: no take-back on a first pass
 bool compose(int w, const State& s) {
     Lead& L = g_lead[w];
     g_composeFailed = 0;
+    g_coreMissing = false;
     Ped me = game::me();
     const Part &face = s.part[FACE], &body = s.part[BODY];
     if (face.byLook && body.byLook && face.model != body.model)
@@ -828,6 +831,7 @@ bool compose(int w, const State& s) {
             if (ofKind(k, x.cat) && !hasItem(on, x.item)) {
                 if (x.cat == kSkin) util::log("swap: the skin tone %08X didn't go on", x.item);
                 else missing = thing(k);
+                if (isHead(x.cat) || metaped::buildPart(x.cat)) g_coreMissing = true;
             }
     if (!lookWanted) L.mine.clear();
     else L.mine = mine;
@@ -1027,7 +1031,9 @@ bool change(int w, State s, bool withClothes = false) {
     // 1.3.8 (Nate's logs with only our mod: a face swap with 9 of Lucia's own pieces refused, then a body swap stacked on
     // that broken Lucia, then a restore from it): a swap the game refused pieces of is taken back at once, so you're as
     // you were, and the next change starts from a whole character
-    if (g_composeFailed > 0) {
+    // only when the face or body asked for isn't there (its head, its body layers): a few small pieces refused (a lash,
+    // a nail) leave a swap that worked (Nate's log on 5df2d13: 1 and 5 refused, "it worked")
+    if (g_composeFailed > 0 && g_coreMissing && !g_noTakeBack) {
         const int refused = g_composeFailed;
         const bool back = compose(w, was);
         const bool whole = back && g_composeFailed == 0;
@@ -1040,6 +1046,7 @@ bool change(int w, State s, bool withClothes = false) {
         util::notify("The swap didn't go on and %s couldn't be put fully back. Don't save the game: load an earlier save.", whoName(w));
         return false;
     }
+    if (g_composeFailed > 0) util::log("swap: %d small pieces refused, the face and body asked for are on: kept", g_composeFailed), g_composeFailed = 0;
     L.undo.push_back(was);
     if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
     library::noteSwap(w, withClothes, L.hairWant);  // the hair held through the change: the hair from before it  // 1.2.0: one Undo step (a clone's clothes in it too)
@@ -1815,7 +1822,9 @@ void fromShape(const json::Value& shape) {
         }
         Lead& L = g_lead[w];
         L.paused = false;
+        g_noTakeBack = true;  // 1.3.8: a load is judged when it's finished (its fresh build puts on what a first pass missed)
         const bool ok = changed ? change(w, s) : compose(w, s);
+        g_noTakeBack = false;
         util::log("faces: face and body %s", ok ? "on" : "didn't go on (see the notice)");
         if (ok) util::toast("Face and body from the body type are on%s.", L.now.part[BODY].matched ? " (the body matched on yours)" : "");
         if (!style.empty()) applyStyle(w, style);
@@ -2202,7 +2211,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 g_title = util::fmt("Putting on %s", name.c_str());
                 std::vector<Worn> before;
                 metaped::worn(me, &before, nullptr);
-                const int left = wardrobe::copyOnto(me, pieces, name);  // 1.3.1: refused pieces tried again in there
+                int left = wardrobe::copyOnto(me, pieces, name);  // 1.3.1: refused pieces tried again in there
                 Lead& L = g_lead[w];
                 // 1.3.3 (Hanna: "no pants on some saved peds"; her log never came, so this is the likely cause): a piece of
                 // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever
@@ -2263,7 +2272,23 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     L.hairFixes = 0;
                 }
                 if ((L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me)) metaped::worn(me, &L.mine, nullptr);
-                if (left >= 0) util::toast("%s: %s", whoName(w), name.c_str());  // 1.2.0: no "didn't fit" (in the log below)
+                // 1.3.8 (Nate's log: boots 64897FFC "no key", then "0 didn't go on"): what didn't go on is counted on the
+                // character there now, and said by name
+                std::string notOn;
+                int notCount = 0;
+                if (left >= 0) {
+                    const std::vector<Worn> now = [] { std::vector<Worn> v; metaped::worn(game::me(), &v, nullptr); return v; }();
+                    for (const Worn& x : pieces)
+                        if (metaped::name(x.cat) != "haircolor" && !hasItem(now, x.item) && !(keyed(x) && hasItem(now, uint32_t(x.key.lo)))) {
+                            ++notCount;
+                            if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item);
+                        }
+                    left = std::max(left, notCount);
+                }
+                if (left == 0) util::toast("%s: %s", whoName(w), name.c_str());  // 1.2.0: no "didn't fit" (in the log below)
+                else if (left > 0)
+                    util::notify("%s: %s, except %s%s (the game has no version of %s for this body)", whoName(w), name.c_str(), notOn.c_str(),
+                                 notCount > 3 ? util::fmt(" and %d more", notCount - 3).c_str() : "", notCount == 1 ? "it" : "them");
                 util::log("swap: %s put on over the swap: %zu clothing pieces, %d didn't go on", name.c_str(), pieces.size(), left);
                 g_title.clear();
             }
@@ -2783,7 +2808,7 @@ void wearReady(uint64_t model, int look, const std::string& name) {
                     // 1.3.8 (Nate's log: 1 on, 5 refused, a green tick): what's really on is counted before anything is said
                     int wanted = 0;
                     for (const Worn& x : pieces) wanted += metaped::name(x.cat) != "haircolor";
-                    const int onNow = left < 0 ? 0 : wardrobe::piecesWornNow(me, pieces);
+                    const int onNow = left < 0 ? 0 : wardrobe::piecesWornNow(game::me(), pieces);  // the ped now: a fresh build makes a new one
                     if (left >= 0) left = std::max(left, wanted - onNow);
                     if (left < 0) util::notify("%s didn't go on. Try it again in a moment.", name.c_str());
                     else if (wardrobe::lastCopyRolledBack())

@@ -2433,7 +2433,9 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         const auto parts = kits::expand(id, 0);
         bool self = false;
         for (const auto& x : parts) self |= x.first == id;
-        if (!parts.empty() && !self) {
+        // 1.3.8 (Nate's log: Soft E-Girl "is made of 5 piece(s)", itself among them, and "no key"): a kit holding the piece
+        // itself and more parts goes on by its parts too, each by its own key
+        if (!parts.empty() && (!self || parts.size() > 1)) {
             int on = 0;
             for (const auto& x : parts)
                 if (alive(p) && wearOnPedOnce(p, who, x.first, name, true, x.second)) ++on;
@@ -6826,8 +6828,25 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
     g_stopAtRefusal = false;
     if (inLook && g_stoppedAtRefusal) {  // 1.3.1: built afresh in the look (as a load does), then the whole list again
         std::string why;
+        // 1.3.8 (Nate on 5df2d13: "it reset everything to the girl i copied and put the clothes on after"; the hair colour
+        // D04280BC became the look's 213712D7): what's on now is kept, and what the fresh build drops goes back on after it
+        const std::vector<metaped::Worn> was = everyPiece(me);
         if (wearlook::rebuildInLook(&why)) {
             who0 = game::me();
+            std::vector<metaped::PieceKey> back, colours;
+            const std::vector<metaped::Worn> now = everyPiece(who0);
+            for (const metaped::Worn& x : was) {
+                if (!x.item || metaped::bodyPart(x.cat) || wearsPiece(now, x.item) || x.keyAt < 0 || !x.key.lo) continue;
+                (metaped::name(x.cat) == "haircolor" ? colours : back).push_back(x.key);
+            }
+            int put = back.empty() ? 0 : wearKeys(who0, back, nullptr);
+            for (const metaped::PieceKey& k : colours) {  // a hair colour after the hair, where it's drawn
+                for (const metaped::Worn& y : everyPiece(who0))
+                    if (metaped::name(y.cat) == "haircolor") metaped::removeItem(who0, y.item, nullptr);
+                put += wearKeys(who0, {k}, nullptr);
+            }
+            util::log("wardrobe: %s: built afresh in the look, then %d of %zu pieces it dropped put back as they were", what.c_str(), put,
+                      back.size() + colours.size());
             g_unjamFailed = true;  // no 2 s waits on this pass
             left = copyClothes(who0, pieces, what);
         } else util::log("wardrobe: %s: not built afresh in the look: %s", what.c_str(), why.c_str());
@@ -6869,6 +6888,7 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
 }
 void countRefusal() { ++g_refusals; }
 bool lastCopyRolledBack() { return g_copyRolledBack; }
+std::string displayName(uint32_t item) { return itemName(item); }
 // 1.3.8 (Nate: "i tried getting her face and my hair disappeared"): never left with no hair. When the lead you play has
 // no hair piece on, the last hairstyle that went on the wardrobe's way goes back on that way (the way that held on a
 // setup with only our mod). Worker. True when hair is on afterwards.

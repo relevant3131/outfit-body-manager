@@ -20,8 +20,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   left her own body refused, a restore turned her into a mix of two people). A held outfit that's just the piece put on
   is let go at once, every look call lets go of the held outfit first (the call that changes a person in a split second
   in Character Looks), and over a look your own pieces go on with it let go, then the whole look is written once.
-- **A swap the game refuses is taken back**: when the game refuses pieces of a face or body swap, you're put back as you were
-  at once and it says so, so the next swap starts from a whole character (no more swaps stacked on a half-done one).
+- **A swap that didn't happen is taken back**: when the face or body asked for isn't on (its head, its body layers), you're
+  put back as you were at once and it says so. A few small pieces refused (a lash, a nail) leave a swap that worked as it
+  is, and a character loading from a code or My Characters is judged only once the whole load is done.
+- **Ready-made outfits over a swap keep everything you set**: a fresh build in the look no longer resets you to the plain
+  person you copied (hair colour, makeup and the rest go back on after it), and the message counts what's really on.
+- **Clothes that didn't go on are named**: over a swap, a piece the game has no version of for your body (boots, say) is
+  said by name instead of "0 didn't go on". Hairstyles made of several parts (Soft E-Girl) go on by their parts.
 - **Restore Character never says to save a broken character**: when the game refuses pieces, it says the restore didn't
   fully work, to load an earlier save, writes nothing for the game to keep, and the game's saves wait until a restore works
   or a save is loaded. Swaps no longer show a tick saying the rest stayed when pieces were refused.
