@@ -2,6 +2,13 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.9 (not released yet)
+
+- **Characters from a code keep their clothes and their body's shape**: clothes made for the person whose body or face a
+  character carries (a swimsuit model's underwear, bra, bracelet) get their keys from that person's own looks, and a body
+  matched on your own gets its sizes again (they were left off by mistake).
+- **The way back says what differs** when it can't finish, so a log shows which piece holds it up.
+
 ## 1.3.8 - 2026-12-23
 
 - **Works with ViceHook alone again: pieces made for other bodies get their keys**: ready-made outfits, a face or body

@@ -806,7 +806,9 @@ bool compose(int w, const State& s) {
     // 1.3.8 (Nate's log: their body layers "didn't go on", then the sizes matched to hers at 100%): their sizes go on only
     // with their body. Body layers that didn't go on leave your own sizes as they are.
     bool bodyIn = true;
-    if (body.on() && !body.byLook) {
+    // (not for a body matched on your own: there the sizes are the swap, on the body you have; Nate's Localsexy code at
+    // 00:06 had its sizes left off by this check, twice)
+    if (body.on() && !body.byLook && !body.matched) {
         std::vector<Worn> nowOn;
         metaped::worn(me, &nowOn, nullptr);
         for (const Worn& x : want)
@@ -2211,7 +2213,39 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 g_title = util::fmt("Putting on %s", name.c_str());
                 std::vector<Worn> before;
                 metaped::worn(me, &before, nullptr);
-                int left = wardrobe::copyOnto(me, pieces, name);  // 1.3.1: refused pieces tried again in there
+                // 1.3.8 (Nate's Localsexy code: undies E690063B, bra B32AC97E and bracelet 07D6490B "no key"): a character's
+                // clothes are stored by item and place; a piece made for the person whose body or face it carries has no key
+                // for Lucia's body in the default pack. Their own looks are read (a hidden ped each, as ready-made outfits
+                // are) and such pieces go on by the key they wear them with.
+                std::vector<Worn> pieces2 = pieces;
+                {
+                    const Lead& L0 = g_lead[w];
+                    std::vector<uint64_t> donors;
+                    for (int k = 0; k < 2; ++k)
+                        if (L0.now.part[k].on() && L0.now.part[k].model) donors.push_back(L0.now.part[k].model);
+                    auto missing = [&pieces2] {
+                        int n = 0;
+                        for (const Worn& x : pieces2) n += !keyed(x) && !wardrobe::isCatalog(x.item);
+                        return n;
+                    };
+                    int found = 0, read = 0;
+                    for (uint64_t m : donors) {
+                        if (!missing()) break;
+                        const int looksN = std::min(16, std::max(0, looks::countOf(me, m, nullptr)));
+                        for (int look = 0; look < looksN && missing(); ++look) {
+                            std::vector<Worn> v;
+                            if (!wearlook::piecesOfModel(m, look, &v)) continue;
+                            ++read;
+                            for (Worn& x : pieces2)
+                                if (!keyed(x) && !wardrobe::isCatalog(x.item))
+                                    for (const Worn& y : v)
+                                        if (y.item == x.item && keyed(y)) { x.key = y.key, x.keyAt = 0, ++found; break; }
+                        }
+                    }
+                    if (read) util::log("swap: %s: %d pieces with no key keyed from the looks of the person they came from (%d looks read, %d still without)",
+                                        name.c_str(), found, read, missing());
+                }
+                int left = wardrobe::copyOnto(me, pieces2, name);  // 1.3.1: refused pieces tried again in there
                 Lead& L = g_lead[w];
                 // 1.3.3 (Hanna: "no pants on some saved peds"; her log never came, so this is the likely cause): a piece of
                 // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever

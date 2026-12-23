@@ -584,6 +584,7 @@ bool takeOffPieces(int w, const Ped& p, const std::vector<metaped::Worn>& left) 
 // wore is the build's (their record's): never worth a build either, unless it's the look's own (`b`: its pieces, less
 // the ones every ped of their model has).
 struct Diff {
+    std::string bodyWhy;  // 1.3.8: which piece made "the head or body differs" (Nate's way back said it with her own head and body on)
     std::vector<metaped::Worn> extra, missing, missingBody;
     bool body = false, other = false;
     bool kept = false;  // a body part the build gave them stays (it's the build's, or theirs wouldn't go back on): never redressed for
@@ -597,16 +598,23 @@ bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d, c
     // A piece of a category that isn't clothing, an accessory or hair (the body, and the categories the engine has no name
     // for: tattoos, makeup, skin detail) comes with the build and the game's dressing, not one by one: in game
     // (2026-12-11) eight of them "didn't go back on" by key, 4 s of loads, and the next dressing brought them all.
+    auto why = [d](const char* w, const metaped::Worn& x) {
+        if (d->bodyWhy.size() < 200) d->bodyWhy += util::fmt("%s%s %s:%08X", d->bodyWhy.empty() ? "" : ", ", w, metaped::name(x.cat).c_str(), x.item);
+    };
     for (const metaped::Worn& x : on) {
         if (in(want, x.item)) continue;
-        if (metaped::buildPart(x.cat)) d->body = true;
-        else if (metaped::bodyPart(x.cat)) (b && has(b->donor, x.item) && !has(b->base, x.item) ? d->body : d->kept) = true;  // the look's: a build takes it
+        if (metaped::buildPart(x.cat)) d->body = true, why("on, not theirs:", x);
+        else if (metaped::bodyPart(x.cat)) {
+            const bool look = b && has(b->donor, x.item) && !has(b->base, x.item);  // the look's: a build takes it
+            (look ? d->body : d->kept) = true;
+            if (look) why("the look's", x);
+        }
         else if (!metaped::listable(x.cat)) d->other = true;
         else d->extra.push_back(x);
     }
     for (const metaped::Worn& x : want) {
         if (in(on, x.item)) continue;
-        if (metaped::buildPart(x.cat)) d->body = true;
+        if (metaped::buildPart(x.cat)) d->body = true, why("theirs, missing:", x);
         else if (metaped::bodyPart(x.cat)) d->missingBody.push_back(x);
         else if (!metaped::listable(x.cat)) d->other = true;
         else d->missing.push_back(x);
@@ -841,7 +849,7 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
             ok = clean(&d);
             util::log("way back: %s, build %d, dressing %d (wardrobe %s): %s", whoName(w), round, dress, dressed ? "dressed" : "not dressed",
                       ok ? (d.other ? "clean but for tattoos, makeup or skin detail" : d.kept ? "clean but for body parts the build gives them" : "clean")
-                         : (d.body ? "the head or body differs" : ("left: " + named(d.extra) + "; missing: " + named(d.missing)).c_str()));
+                         : (d.body ? ("the head or body differs (" + d.bodyWhy + ")").c_str() : ("left: " + named(d.extra) + "; missing: " + named(d.missing)).c_str()));
             if (ok && d.other && dress < (guard ? 2 : 3)) { ok = false; continue; }  // those come with the next dressing
             if (!ok && !d.body) break;  // clothes the game won't change: dressing again won't either
         }
@@ -883,7 +891,7 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
     piecesOn(game::me(), &now);
     if (!ok) {
         util::log("way back: %s isn't back as they were: %s; they wear %s", whoName(w),
-                  d.body ? "the head or body differs" : ("left: " + named(d.extra) + "; missing: " + named(d.missing)).c_str(), named(now).c_str());
+                  d.body ? ("the head or body differs (" + d.bodyWhy + ")").c_str() : ("left: " + named(d.extra) + "; missing: " + named(d.missing)).c_str(), named(now).c_str());
         return false;
     }
     b.self = now;
