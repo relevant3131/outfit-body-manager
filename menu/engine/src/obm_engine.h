@@ -1026,6 +1026,15 @@ std::string name(uint32_t category);          // "tshirts", or the hash
 std::string list(const std::vector<uint32_t>& categories);
 }  // namespace metaped
 
+// 1.3.9: what a piece outside the Wardrobe's lists is (a tattoo and where on the body, makeup, a skin detail, the body's
+// shape), from its place's name. places.cpp. For showing only: nothing else decides by it.
+namespace places {
+enum class Kind { Tattoo = 1, Makeup, Brows, Nails, Skin, Item, Shape, Body };
+struct Place { std::string key, label; Kind kind; };
+const Place* find(uint32_t category);  // null: a place no name is known for
+inline bool ofTheBody(uint32_t category) { const Place* p = find(category); return p && (p->kind == Kind::Shape || p->kind == Kind::Body); }
+}  // namespace places
+
 // 1.3.2: what a catalog piece (a wardrobe kit) is made of, the game's own pieces (item, variant), read from a scratch
 // outfit; empty when the game won't say. Worker or UI fiber (natives). kits.cpp.
 namespace kits {

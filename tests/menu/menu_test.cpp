@@ -137,6 +137,7 @@ static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfi
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
+namespace wardrobe { std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
 namespace metaped { extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
@@ -457,6 +458,53 @@ int main() {
         metaped::simLook.clear(), metaped::simDefs.clear(), g_fakeCat.clear();
         metaped::simOn = simWas;
         g_fakeGame = g_fakeLock = g_waitAdvances = false;
+    }
+    {   // 1.3.9 (Nate's log of 23 Dec, 03:29:47 to 03:30:18): the 11 nameless rows of a cloned person in Wearing Now, with
+        // the places and items from that log. One was the tattoo; 8 were settings of the body's shape.
+        g_fakeGame = true, g_fakeLock = false, g_waitAdvances = true;
+        const bool simWas = metaped::simOn;
+        metaped::simOn = true;
+        Ped lucia{};
+        lucia.a = 0x1234;
+        metaped::simLook = {0x3817131Du, 0xE6DDD8D7u, 0xE52A2D00u, 0x2F4A4518u, 0x5CD3731Au, 0xA0247E2Du, 0xD45CC3CEu, 0xC3F0FF7Du, 0xAF401FA6u, 0x9AB1C4DEu, 0x767601EEu, 0x1BF7ABF8u};
+        metaped::simDefs = {0, 0x1283A1AEu, 0xE8AC2E5Du, 0xC8679107u, 0x78DBDD55u, 0xA968F6C6u, 0x7851A5C3u, 0x76DC7729u, 0xC275D7B4u, 0x87327A77u, 0x0FF1D707u, 0xE0CA00F5u};
+        int body = 0;
+        std::vector<std::string> rows = wardrobe::testUnlisted(lucia, &body);
+        std::sort(rows.begin(), rows.end());
+        std::string all;
+        for (const std::string& r : rows) all += " [" + r + "]";
+        CHECK(rows == std::vector<std::string>({"Makeup, whole face", "Tattoo: upper left arm", "Unnamed piece 76DC7729"}) && body == 9,
+              "Nate's cloned person: the tattoo's row says where it is, the body's shape isn't offered (%d of the body):%s", body, all.c_str());
+        CHECK(std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) { return s.find("9AB1C4DE(tattooarmuprlt):87327A77") != std::string::npos && s.find("C3F0FF7D(no name):76DC7729") != std::string::npos; }),
+              "and the log names each place, with the one that has no name yet");
+        const double t0 = g_simTime;
+        const bool off = wardrobe::testTakeOff(lucia, 0x87327A77u, 0x9AB1C4DEu);
+        const double t1 = g_simTime;
+        const bool again = wardrobe::testTakeOff(lucia, 0x87327A77u, 0x9AB1C4DEu);
+        const double t2 = g_simTime;
+        CHECK(off && !again && wardrobe::testUnlisted(lucia, nullptr).size() == 2 && t2 - t1 < 0.1,
+              "the tattoo comes off, and picking its row a second time is over at once (%.1f s, then %.1f s)", t1 - t0, t2 - t1);
+        struct { const char* place; const char* label; } want[] = {
+            {"tattoolegsleevert", "Tattoo: right leg sleeve"}, {"tattoobackfull", "Tattoo: back, all of it"}, {"tattooneckctr", "Tattoo: neck, center"},
+            {"tattoofacecheeklt", "Tattoo: left cheek"}, {"tattoohandfingersrt", "Tattoo: right fingers"}, {"tattoobacklwrctr", "Tattoo: lower back, center"},
+            {"tattoochestlt", "Tattoo: left chest"}, {"pigment_moles_legs", "Moles, legs"}, {"environment_suntan_body", "Tan lines, body"}, {"specs", "Glasses"}};
+        int right = 0;
+        for (const auto& w : want) {
+            const places::Place* pl = places::find(util::joaat(w.place));
+            if (pl && pl->label == w.label) ++right;
+            else printf("    %s: %s\n", w.place, pl ? pl->label.c_str() : "not found");
+        }
+        CHECK(right == 10, "places on other people are named too (%d of 10)", right);
+        int real = 0;  // places of the game's named people (their hashes) this menu knew nothing about
+        for (uint32_t h : {0x2E3FF261u, 0x089B9D09u, 0x44EB5200u, 0x399FB475u, 0x12926679u, 0xB28D1F1Au, 0x1509EAFFu, 0x413DA039u, 0x509345D4u, 0x7FEA21F5u, 0x69057228u, 0xF3A56B84u,
+                           0x0D1F1B4Du, 0x69DABB8Bu, 0x766EF65Au, 0x822A4D8Cu, 0xB249C93Bu, 0x9D7FC81Cu, 0xEB4099EEu, 0xF1BA7686u}) {
+            const places::Place* pl = places::find(h);
+            real += pl && pl->kind == places::Kind::Tattoo;
+        }
+        CHECK(real == 20, "the 20 tattoo places most seen on the game's people are all known (%d)", real);
+        metaped::simLook.clear(), metaped::simDefs.clear();
+        metaped::simOn = simWas;
+        g_fakeGame = g_waitAdvances = false;
     }
     {   // 1.3.8 (Nate's logs with only our mod: Camila's pieces "no key", the shoes keyed once and not 4 s later): a game
         // with no other mod loaded. A piece made for another body has no key until its content tag is on, and the game

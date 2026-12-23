@@ -21,6 +21,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Tattoos and other pieces from a swapped or cloned person** show what they are on Wearing Now and can be tried off on
   Jason and Lucia. A piece that turns out to be part of the skin goes straight back on and says so. One taken off stays
   off through repairs and builds, and saving the character again saves it without.
+- **Tattoos have names on Wearing Now**: a cloned or swapped person's tattoo says where it is, like "Tattoo: upper left arm",
+  instead of a code, and so do makeup, moles, freckles, tan lines and body hair. This covers the game's people in general,
+  about 100 tattoo places. A few rare pieces still say "Unnamed piece", and the log lists them so they can be named later.
+- **The shape of a body is no longer offered as pieces to take off**: settings like the weight of someone's thighs were
+  listed between the tattoos as if they came off like clothes.
+- **Picking a piece while another one is still going on**: a clothes row that still said Wearing now puts that piece on, instead
+  of trying to take off something that was already gone and saying the game keeps it on. Picking a row twice is over at once.
 - **Director > Dress Them** shows Who and whose clothes change; with You picked, Clothing says it's your own Wardrobe.
 - **Full Swap** on Face & Body, beside Face Swap and Body Swap: anyone from the list (Choose Someone) or the person near you
   becomes you, face, body, skin, hair and clothes, to customize from there. Undo puts you back. It takes the place of Clone

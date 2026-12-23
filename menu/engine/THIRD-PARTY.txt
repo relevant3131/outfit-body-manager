@@ -69,6 +69,10 @@ Ped bodies and categories (data) - DurtyFree/gta-vi-data-dumps, https://github.c
   src/ped_bodies.inc is generated from its peds.json (game build 1.0.2.1): for each human model, the body it's built on
   and its scale. The ped lists are sorted from the same file.
 
+Names of places on the body (Wearing Now, 1.3.9; research only) - ragetools/vi-data, https://github.com/ragetools/vi-data
+  Its peds.json lists which places the game's named people have, mostly as bare hashes. The names in places.cpp were
+  found by hashing words here and checked against that list. No file of theirs is included.
+
 Model names (MIT) - ViceViewerVI / OpenVI-CE public GTA VI name list.
 
 Fix Game Weather (research only) - lowbit/ps5-gta6-weather (GPL-3.0), VI-Patch by ZiZc3, TaPiOn- and idarius,

@@ -1096,7 +1096,7 @@ Look finishLook(bool keepStory, const std::vector<uint32_t>& wentOn, const std::
 // 0.10.0: a piece the game won't add to Jason's or Lucia's wardrobe (VI_GIVE_ITEM_TO_PED_ASYNC reports done, and the
 // piece never arrives: seen in game for most unowned pieces) goes on their live look instead, the way it goes on any
 // ped (below). It isn't in the wardrobe, so a wardrobe change, a safe house or a respawn dresses them without it.
-void storyLiveOff(uint32_t item, uint32_t cat, std::string name);   // posts a job
+void storyLiveOff(uint32_t item, uint32_t cat, std::string name, bool orOn = false);   // posts a job
 
 // 0.13.1 (in game, 16 Dec: hoodies over Sexyy Red's look left parts of her body invisible): a look's body pieces are built for
 // the look's own clothes; the game hides the body under clothes when it builds a look, not when a piece is added to it or
@@ -2025,6 +2025,7 @@ const std::vector<int>& liveCounts(const Body& b) {
 // (a catalogue tattoo shows which places hold tattoos). 0 not known, 1 tattoo, 2 makeup, 3 brows or facial hair, 4 nails.
 std::map<uint32_t, int> g_catKind;
 int catKind(uint32_t cat) {
+    if (const places::Place* pl = places::find(cat)) return int(pl->kind) <= 4 ? int(pl->kind) : 0;
     const auto it = g_catKind.find(cat);
     return it == g_catKind.end() ? 0 : it->second;
 }
@@ -2034,7 +2035,7 @@ void learnKinds(const std::vector<metaped::Worn>& w) {
         if (!c) continue;
         const std::string n = kCats[c->cat].name;
         const int k = n == "Tattoos" ? 1 : n == "Makeup" ? 2 : (n == "Eyebrows" || n == "Facial Hair") ? 3 : n == "Nails" ? 4 : 0;
-        if (k && !g_catKind.count(x.cat)) {
+        if (k && !g_catKind.count(x.cat) && !places::find(x.cat)) {
             g_catKind[x.cat] = k;
             util::log("wardrobe: the place %s holds %s (seen with %08X)", metaped::name(x.cat).c_str(), k == 1 ? "tattoos" : k == 2 ? "makeup" : k == 3 ? "brows or facial hair" : "nails", x.item);
         }
@@ -2044,11 +2045,13 @@ const char* kindWord(int k) { return k == 1 ? "Tattoo" : k == 2 ? "Makeup" : k =
 std::string pieceName(uint32_t item, uint32_t cat) {
     if (const CatItem* c = catalog(item)) return label(*c);
     if (const ExtraItem* x = extra(item)) return xlabel(*x);
+    if (const places::Place* pl = places::find(cat)) return i18n::tr(pl->label.c_str());  // "Tattoo: upper left arm"
     if (const char* k = kindWord(catKind(cat))) return util::fmt("%s %08X", i18n::tr(k).c_str(), item);
     if (util::lower(metaped::name(cat)).find("tattoo") != std::string::npos) return util::fmt("%s %08X", i18n::tr("Tattoo").c_str(), item);
     std::string n = metaped::name(cat);
     for (const char* pre : {"proxy", "alt"})
         if (n.rfind(pre, 0) == 0 && n.size() > strlen(pre)) n = n.substr(strlen(pre));
+    if (n == util::fmt("%08X", cat)) return util::fmt(i18n::tr("Unnamed piece %08X").c_str(), item);  // its place has no known name
     return util::fmt(i18n::tr("%s piece %08X").c_str(), n.c_str(), item);
 }
 
@@ -2075,6 +2078,19 @@ std::vector<Piece> piecesOn(const Ped& p, std::string* why) {
     }
     return out;
 }
+// 1.3.9: the pieces Wearing Now lists outside the Wardrobe's lists, in the log once per change: place, item and what the row
+// says, so a place that still has no name can be looked up from a player's log.
+void logUnlisted(const Ped& p, const std::vector<Piece>& v) {
+    std::string l;
+    for (const Piece& q : v) {
+        const places::Place* pl = places::find(q.cat);
+        l += util::fmt(" %08X(%s):%08X", q.cat, pl ? pl->key.c_str() : "no name", q.item);
+    }
+    static std::string last;
+    if (l == last) return;
+    last = l;
+    if (!l.empty()) util::log("wardrobe: on %s outside the Wardrobe's lists:%s", pedLabel(p).c_str(), l.c_str());
+}
 std::vector<Piece> piecesUnlisted(const Ped& p, int* bodyParts) {
     std::vector<Piece> out;
     if (bodyParts) *bodyParts = 0;
@@ -2084,12 +2100,14 @@ std::vector<Piece> piecesUnlisted(const Ped& p, int* bodyParts) {
     const auto st = g_peds.find(pedKey(p));
     const std::vector<uint32_t>* added = st != g_peds.end() && st->second.ped == p ? &st->second.added : nullptr;
     for (const metaped::Worn& x : w) {
-        if (metaped::bodyPart(x.cat)) { if (bodyParts) ++*bodyParts; continue; }
+        // 1.3.9 (Nate's log: 8 of the 11 rows he took off were settings of the body's shape, like the weight of the thighs)
+        if (metaped::bodyPart(x.cat) || (places::ofTheBody(x.cat) && !catalog(x.item))) { if (bodyParts) ++*bodyParts; continue; }
         if (!x.item || metaped::listable(x.cat) || catalog(x.item) || (added && std::find(added->begin(), added->end(), x.item) != added->end())) continue;
         bool dup = false;
         for (const Piece& q : out) dup = dup || q.item == x.item;
         if (!dup) out.push_back({x.item, x.cat, x.key, x.keyAt >= 0});
     }
+    logUnlisted(p, out);
     return out;
 }
 
@@ -2810,6 +2828,18 @@ void (*g_onPieceOff)(const Ped&, uint32_t) = nullptr;
 bool takeOffPed(const Ped p, const std::string who, const uint32_t item, const uint32_t cat, const std::string name, const bool quiet) {
     auto say = [quiet](const std::string& text) { if (!quiet) util::notify("%s", text.c_str()); return false; };
     if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
+    // 1.3.9 (Nate's log, 03:25:31, 03:26:09, 03:29:55): a row picked while another piece was still going on (or a second time
+    // while it was coming off) ran when its piece was already gone: 3 to 7 seconds of trying, then "the game keeps it on"
+    std::vector<metaped::Worn> onNow;
+    if (metaped::worn(p, &onNow, nullptr) && !onNow.empty() &&
+        std::none_of(onNow.begin(), onNow.end(), [item](const metaped::Worn& x) { return x.item == item || (x.keyAt >= 0 && uint32_t(x.key.lo) == item); })) {
+        util::log("wardrobe: %s (%08X) isn't on %s any more: nothing to take off", name.c_str(), item, who.c_str());
+        std::vector<uint32_t>& was = addedOn(p);
+        was.erase(std::remove(was.begin(), was.end(), item), was.end());
+        if (!quiet) util::notify(i18n::tr("%s isn't wearing %s").c_str(), who.c_str(), name.c_str());
+        if (!quiet) ui::refresh();
+        return false;
+    }
     snapshot(p);
     std::string why;
     std::vector<metaped::Component> before, after;
@@ -4260,7 +4290,7 @@ void buildLiveMenus() {
             const std::string l = pieceName(q.item, q.cat);
             const uint32_t item = q.item, cat = q.cat;
             m.action(l, util::fmt(i18n::tr("%s. Their own (tattoos and the like): select to try taking it off. The game keeps some on. Item 0x%08X.").c_str(),
-                                  metaped::name(q.cat).c_str(), q.item),
+                                  l.c_str(), q.item),
                      [item, cat, l] { liveOff(item, cat, l); })
                 .val([] { return i18n::tr("Try Off"); });
         }
@@ -4747,10 +4777,19 @@ void phoneCase(uint32_t id, std::string name) {
         util::notify(i18n::tr(r ? "%s's phone: %s" : "%s: the game wouldn't put %s on the phone").c_str(), who.c_str(), name.c_str());
     });
 }
-void storyLiveOff(uint32_t item, uint32_t cat, std::string name) {
+// orOn (1.3.9, a clothes list's row): picked while another piece was still going on in its place, it's off by the time its
+// turn comes, and picking it then means wearing it (Nate picked the same bandeau again right after to get it on).
+void storyLiveOff(uint32_t item, uint32_t cat, std::string name, bool orOn) {
     const Ped p = storyPed();
     const std::string who = whoLabel();
-    jobs::post((i18n::tr("Undressing") + " " + who).c_str(), [p, who, item, cat, name] {
+    jobs::post((i18n::tr("Undressing") + " " + who).c_str(), [p, who, item, cat, name, orOn] {
+        if (orOn && alive(p) && catalog(item)) {
+            const std::vector<uint32_t> on = itemsOf(everyPiece(p));
+            if (!on.empty() && std::find(on.begin(), on.end(), item) == on.end()) {
+                util::log("wardrobe: %s (%08X) was picked as worn, but another piece took its place meanwhile: put on", name.c_str(), item);
+                return void(wearOnPed(p, who, item, name));
+            }
+        }
         if (takeOffPed(p, who, item, cat, name)) costumeOff(p, who, item);  // 0.12.1: a costume comes off with its head
     });
 }
@@ -5314,7 +5353,7 @@ int buildMenu() {
                 if (!f.empty() && util::lower(l).find(f) == std::string::npos) continue;
                 const uint32_t idv = c.id;
                 m.action(l, util::fmt(i18n::tr("Put on by Outfit & Body Manager, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X.").c_str(), idv),
-                         [idv, liveCat, l] { storyLiveOff(idv, liveCat, l); })
+                         [idv, liveCat, l] { storyLiveOff(idv, liveCat, l, true); })
                     .val([] { return i18n::tr("Wearing"); })
                     .thing("clothing", util::fmt("%08X", idv));  // 1.2.0: its picture beside the menu
                 continue;
@@ -5418,9 +5457,11 @@ int buildMenu() {
                 // tried off, as in Director > Wearing Now; it shows as Off after, and selecting it puts it back
                 const std::string l = pieceName(item, cat);
                 const char* kw = kindWord(catKind(cat));
+                const places::Place* pl = places::find(cat);
                 m.action(l, util::fmt(i18n::tr("%s from the look or person they have. Select to try taking it off: the game keeps some on, and a piece "
                                                "that turns out to be part of the skin goes straight back on. Undo or the Off row puts it back. Item 0x%08X.").c_str(),
-                                      kw ? kw : i18n::tr("A tattoo, skin detail or the like").c_str(), item),
+                                      kw ? i18n::tr(kw).c_str() : pl ? i18n::tr(pl->kind == places::Kind::Skin ? "A skin detail" : "A piece").c_str()
+                                                                                        : i18n::tr("A tattoo, skin detail or the like").c_str(), item),
                          [item, cat, l] { wearingOff(item, cat, l, 1); })
                     .val([] { return i18n::tr("Try Off"); });
 
@@ -6808,6 +6849,13 @@ bool testWearingNow(std::vector<std::string>* rows, const std::string& select) {
 }
 void testDressingReload() { for (Dressing& d : g_dressing) d = Dressing{}; }
 std::string testPieceName(uint32_t id) { return pieceName(id, 0); }
+// 1.3.9, tests: the rows Wearing Now shows outside the Wardrobe's lists on p, and one piece taken off (seconds it took, by the clock)
+std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts) {
+    std::vector<std::string> v;
+    for (const Piece& q : piecesUnlisted(p, bodyParts)) v.push_back(pieceName(q.item, q.cat));
+    return v;
+}
+bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat) { return takeOffPed(p, "Lucia", item, cat, pieceName(item, cat)); }
 std::string testOutfitsKey(const std::string& key) {
     util::Ini ini;
     ini.load(outfitsPath());
