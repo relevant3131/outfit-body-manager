@@ -637,10 +637,12 @@ std::vector<Worn> ownPart(const Lead& L, int k, const std::vector<Worn>& mine) {
 int g_composeFailed = 0;  // 1.3.8: pieces the last compose couldn't put on (no "stayed" tick then)
 bool g_coreMissing = false;  // 1.3.8: the head or the body layers asked for aren't on (a swap that didn't happen)
 bool g_noTakeBack = false;   // 1.3.8: loading a code or a saved character: no take-back on a first pass
+bool g_ownHeadRefused = false;  // 1.3.9: a body by look, and your own head refused over it (the game keeps the look's head)
 bool compose(int w, const State& s) {
     Lead& L = g_lead[w];
     g_composeFailed = 0;
     g_coreMissing = false;
+    g_ownHeadRefused = false;
     Ped me = game::me();
     const Part &face = s.part[FACE], &body = s.part[BODY];
     if (face.byLook && body.byLook && face.model != body.model)
@@ -754,6 +756,20 @@ bool compose(int w, const State& s) {
         util::log("swap: the outfit the game keeps (%08X) let go while your pieces went on (%d refused), then the whole look written again: %s",
                   heldBefore, failed, kept ? "ok" : kw.c_str());
         if (!kept) wardrobe::setHeldOutfitOf(leadCh, heldBefore);
+    }
+    // 1.3.9 (Nate's log on 8a58e04, Body Swap, 00:45:21: Lucia's own head and lash colour refused over the bartender's look,
+    // so she had their head with her eyes and brows for 40 s, through two builds, before it was taken back): a body by its
+    // look needs your own head back over it. When the game refuses it, nothing more is built: the swap is taken back now.
+    if (lookWanted && body.byLook && !face.on() && failed > 0) {
+        std::vector<Worn> nowOn;
+        metaped::worn(me, &nowOn, nullptr);
+        for (const Worn& x : want)
+            if (isHead(x.cat) && !hasItem(nowOn, x.item)) {
+                util::log("swap: your own head %08X refused over %s's look: their body can't go on this way, taken back now", x.item, body.name.c_str());
+                g_ownHeadRefused = g_coreMissing = true;
+                g_composeFailed = std::max(failed, 1);
+                return true;
+            }
     }
     WAIT(0);
     // What comes off: in a place something of `want` took (one head, one body), and with a look every piece of theirs
@@ -1041,6 +1057,25 @@ bool change(int w, State s, bool withClothes = false) {
         const bool whole = back && g_composeFailed == 0;
         util::log("swap: %d pieces refused: taken back to how %s was: %s", refused, whoName(w), whole ? "ok" : "NOT fully");
         g_composeFailed = refused;  // no tick
+        // 1.3.9: their body came only with their head. It's tried once more as their shape and skin tone on your own body
+        // (Body Swap's matched way), which keeps your head
+        if (whole && g_ownHeadRefused && s.part[BODY].on() && !s.part[FACE].on() && !s.part[BODY].matched) {
+            State m = s;
+            Part& b = m.part[BODY];
+            b.matched = true, b.byLook = false, b.pieces = b.skin;
+            util::log("swap: %s's body tried again as their shape and skin tone on %s's own body", b.name.c_str(), whoName(w));
+            if (compose(w, m) && g_composeFailed == 0) {
+                L.undo.push_back(was);
+                if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
+                library::noteSwap(w, withClothes, L.hairWant);
+                util::notify("%s's body only comes with their head in the game, so you have their shape and skin tone on your own body.", b.name.c_str());
+                return true;
+            }
+            const bool again = compose(w, was) && g_composeFailed == 0;
+            util::log("swap: the matched body didn't fully go on either: taken back: %s", again ? "ok" : "NOT fully");
+            g_composeFailed = refused;
+            if (!again) return util::notify("The swap didn't go on and %s couldn't be put fully back. Don't save the game: load an earlier save.", whoName(w)), false;
+        }
         if (whole) {
             util::notify("The swap didn't go on: the game refused %d pieces, so %s is back as before.", refused, whoName(w));
             return false;

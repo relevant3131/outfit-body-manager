@@ -581,8 +581,27 @@ Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std:
                 if (why) *why = game::exists(p) ? "it changed model" : "the ped is gone";
                 return Result::NoPed;
             }
+            {   // 1.3.8 (Nate's log on 8a58e04: the second look call on Lucia refused 30 to 34 times, 10 s each): the held
+                // outfit let go before every call, and said when the game held one again since the last
+                const int lead = game::leadOfPed(p);
+                if (lead == 0 || lead == 1) {
+                    const uint32_t ch = lead == 1 ? 0x072B3FF4u : 0xD058819Fu;
+                    const uint32_t held = wardrobe::heldOutfitOf(ch);
+                    if (held) {
+                        wardrobe::setHeldOutfitOf(ch, 0);
+                        if (calls) util::log("looks: call %d: the game held %08X for %s again: let go", calls + 1, held, lead ? "Jason" : "Lucia");
+                    }
+                }
+            }
             last = gameDress(ped, h);
             ++calls;
+            // after 3 refused calls on Jason or Lucia it stops (2.5 s, not 10): the caller's fresh build, which takes the
+            // look at once, is the way on
+            if (last == 0 && calls >= 3 && game::leadOfPed(p) >= 0) {
+                util::log("looks: look %d (%08X) of model %u refused 3 times on a lead: stopped for a fresh build", index, id, t.number);
+                if (why) *why = "the game didn't take it (a fresh build does)";
+                return Result::Refused;
+            }
             if (last < 0) {
                 if (why) *why = "the game's dressing faulted (switched off for this session)";
                 util::log("looks: dressing faulted on look %d (%08X); switched off", index, id);

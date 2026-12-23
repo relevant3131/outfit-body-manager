@@ -638,6 +638,9 @@ bool saveApi(double now) {
     return g_holdFn != nullptr;
 }
 int saveReason() {
+    // 1.3.8 (Nate's log on 8a58e04: a waiting save went ahead at 00:45:50.060, as the fresh build of the way back swapped her
+    // ped and nobody counted as the lead for a moment): never while the menu is changing a character, whoever it is
+    if (jobs::busy() || g_restoring) return jobs::busy() ? kUnchecked : kBroken;
     if (game::transformed()) return g_holdModel ? kModel : kNoReason;  // a model: the lead's look isn't what's saved
     const int w = game::lead();
     // 1.3.8 (Nate's log: an autosave went ahead 6 s after a restore that left 18 pieces wrong)
