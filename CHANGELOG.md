@@ -2,6 +2,13 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.6 (not released yet)
+
+- Save as a New Outfit (the game's wardrobe) looks at every piece before it changes anything: an outfit it can't save
+  no longer adds its other pieces to the inventory first (two were booked as purchases before the refusal).
+- Its message says what kind of piece stops it: a story or mission piece (like Pool Boy's from the Gil Reynolds mission),
+  one made for the other lead, or one the game didn't take, and that My Outfits keeps the outfit as it is.
+
 ## 1.3.5 - 2026-12-23
 
 - **Snow at Your Feet is on by default** (it worked in game on 1.3.4): when you turn snow on, it reaches your feet with

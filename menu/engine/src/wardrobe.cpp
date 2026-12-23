@@ -5774,21 +5774,39 @@ bool readSlot(uint32_t ch, uint32_t key, SlotInfo* s) {
 // Worker fiber. -1 not savable (why says which pieces), else how many pieces were added to the inventory.
 int readyForGameSave(const Ped& p, std::string* why) {
     reload();
-    int bad = 0, given = 0;
+    // 1.3.6 (Jamie Cross on 1.3.3: Pool Boy from the Gil Reynolds mission refused, and 2 of its other pieces were booked
+    // as purchases before the refusal): every piece is looked at first, and nothing is added to the inventory unless the
+    // whole outfit can be saved. A piece outside the catalog (a story or mission piece, like Pool Boy's shorts, cap and
+    // tank top) isn't one the character can own, and one made for the other lead isn't either.
+    std::vector<uint32_t> toGive;
+    int story = 0, other = 0, refused = 0, given = 0;
     std::string example;
     for (const metaped::Worn& x : everyPiece(p)) {
         if (!isClothingCat(x.cat) || owned(x.item)) continue;
         const CatItem* c = catalog(x.item);
-        if (c && genderFits(*c, g_male == 1, g_storyKey) && ensureOwned(x.item)) { ++given; continue; }
-        ++bad;
+        if (c && genderFits(*c, g_male == 1, g_storyKey)) { toGive.push_back(x.item); continue; }
+        ++(c ? other : story);
         if (example.empty()) example = c ? label(*c) : metaped::name(x.cat);
     }
-    util::log("wardrobe: outfit checked for the game's wardrobe: %d pieces not %s's own%s%s, %d added to the inventory", bad, whoName(),
+    if (!story && !other)
+        for (uint32_t id : toGive) {
+            if (ensureOwned(id)) { ++given; continue; }
+            ++refused;
+            if (example.empty()) example = label(*catalog(id));
+        }
+    const int bad = story + other + refused;
+    util::log("wardrobe: outfit checked for the game's wardrobe: %d pieces not %s's own (%d story or mission pieces, %d for the "
+              "other lead, %d the game wouldn't add)%s%s, %d added to the inventory", bad, whoName(), story, other, refused,
               bad ? ", first: " : "", example.c_str(), given);
-    if (bad && why)
-        *why = util::fmt("%d %s on %s %s someone else's (%s): the game would drop a saved outfit like that, and its slot would "
-                         "stay taken. Take %s off first, or keep this one in My Outfits", bad, bad == 1 ? "piece" : "pieces", whoName(),
-                         bad == 1 ? "is" : "are", example.c_str(), bad == 1 ? "it" : "them");
+    if (bad && why) {
+        const bool one = bad == 1;
+        const char* what = story ? (one ? "is a story or mission piece" : "are story or mission pieces")
+                           : other ? (one ? "is made for the other lead" : "are made for the other lead")
+                                   : (one ? "wasn't taken by the game" : "weren't taken by the game");
+        *why = util::fmt("%d %s on %s (%s first) %s, not one%s %s can own, so the game would drop a saved outfit like that and "
+                         "keep its slot taken. My Outfits keeps this outfit as it is", bad, one ? "piece" : "pieces", whoName(),
+                         example.c_str(), what, one ? "" : "s", whoName());
+    }
     return bad ? -1 : given;
 }
 namespace {
