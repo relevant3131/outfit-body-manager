@@ -1332,9 +1332,24 @@ void rootPage(ui::Menu& m) {
 }
 void dressPage(ui::Menu& m) {
     prune();
+    // 1.3.9 (Hanna, in Nate's picture: with Who on You, Clothing opened Lucia's own Wardrobe and nothing said so; she thought
+    // she was dressing someone in the scene): Who is here too, and the page and Clothing say whose clothes change
+    {
+        std::vector<std::string> who = {"You"};
+        for (const Actor& a : g_cast) who.push_back(a.name);
+        who.push_back("Everyone in the Scene");
+        who.push_back("Everyone and Me");
+        m.list("Who", &g_sel, who, "Whose clothes the rows below change. You: your own character, in your own Wardrobe.").noSave();
+        m.items.back().rawOpts = true;
+        if (g_cast.empty())
+            m.link("Add a Person", g_people, "Nobody is in the scene yet: add someone to dress them. Until then, these rows dress you.");
+    }
+    m.title = g_sel == 0 ? std::string("Dress Them: You") : many() ? std::string("Dress Them: Everyone") : "Dress " + selectedName();
     // 1.3.2 (Nate: "add clothing stuff in director aswell that applys to whoevers selected. but it cant be all"): the
     // Wardrobe's pages on the one person picked (for you: your own Wardrobe). Not with everyone picked.
-    m.action("Clothing", "Every piece of clothing, hair and accessory, put on the one person picked in Who (not everyone at once).", [] {
+    m.action(g_sel == 0 ? "Clothing (Your Own Wardrobe)" : "Clothing",
+             g_sel == 0 ? "You're picked in Who, so this opens your own character's Wardrobe. Pick someone in Who to dress them instead."
+                        : "Every piece of clothing, hair and accessory, put on the one person picked in Who (not everyone at once).", [] {
         if (many()) return util::notify("Clothing works on one person at a time: pick them in Who.");
         const Ped p = selected();
         if (!game::exists(p)) return;
