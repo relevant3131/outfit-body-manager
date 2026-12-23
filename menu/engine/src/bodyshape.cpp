@@ -1908,6 +1908,13 @@ float testHold(float want, double seconds, const std::function<float(double)>& t
     }
     return v;
 }
+std::vector<uint32_t> testControls(const std::vector<std::string>& keys) {  // the menu test: the controls of these sliders
+    std::vector<uint32_t> v;
+    for (const std::string& k : keys)
+        for (const Control& c : kControls)
+            if (k == c.key) v.push_back(c.more);
+    return v;
+}
 void simSet(bool on, int who) {
     g_simOn = on;
     g_simWho = who == JASON ? JASON : LUCIA;

@@ -132,12 +132,14 @@ static uint64_t g_ret[16];
 // 1.3.8: a stand-in for the parts of the game the held-outfit lock needs (Nate's setup with only our mod). Off unless a test
 // turns it on: then ped {0x1234, 0} is Lucia, the game keeps one held outfit for her, a piece put on her becomes that held
 // outfit, and while one is held any piece outside it is refused (as his logs show).
+static bool g_fakeMe = false;  // 1.3.9: ... and the player is her
 static bool g_fakeGame = false, g_fakeLock = false;
 static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfit
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
-namespace bodyshape { float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
+namespace jobs { int runPosted(); }
+namespace bodyshape { std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace wardrobe { std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
 namespace metaped { extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
@@ -149,6 +151,8 @@ uint64_t* nativeCall() {
     const uint64_t kLuciaHash = 0xD058819Fu, kPed = 0x1234;
     auto arg = [](size_t i) { return i < g_args.size() ? g_args[i] : 0ull; };
     switch (g_nid) {
+        case 0x6471F11FF69D8A77ull: g_ret[0] = g_fakeMe ? kPed : 0; break;                  // PLAYER_PED_ID
+        case 0x6DEF2C9A2589560Cull: g_ret[0] = g_fakeMe && arg(0) == kPed ? 0x6B13B6B43F959856ull : 0; break;  // GET_ENTITY_MODEL: her own body
         case 0xD1F0E9882BD42914ull: g_ret[0] = arg(0) == kPed; break;                       // DOES_ENTITY_EXIST
         case 0xCFF4391AEED220A9ull: g_ret[0] = arg(0); break;                               // VI_GET_PERSISTENT_CHARACTER: the hash itself
         case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash ? kPed : 0; break;      // _GET_PERSCHAR_PED_INDEX
@@ -718,6 +722,88 @@ int main() {
         n = 0, said.clear();
         v = bodyshape::testHold(0.4f, 600, [&](double t) { return 0.2f + 0.1f * float(std::sin(t * 3)); }, &n, &said);
         CHECK(n == 45 && said == "moving;", "one the game's animation moves is never tried again (%d writes, %s)", n, said.c_str());
+    }
+
+    printf("== body edits in a save with a swapped body (1.3.9)\n");
+    {
+        // Nate: "body edits not saving on some peds", "breasts and butt are changing and i didn't change them". A person's
+        // body on Lucia (matched: their shape on the sliders), as a 1.3.8 save has it: "body" is Lucia's from before the swap.
+        const std::string bodies = g_root + "mods/OutfitBodyManager/library/bodies/";
+        const uint32_t kBodyCat = 0x3817131Du;
+        g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
+        g_fakeHeld.clear(), g_fakeWorn.clear(), g_fakeCat.clear();
+        const bool simWas = metaped::simOn;
+        metaped::simOn = true;
+        metaped::simLook = {kBodyCat}, metaped::simDefs = {0};
+        bodyshape::simSet(true, 1);
+        const std::string wasText = bodyshape::bodyText();
+        const std::string part = "{\"model\":\"0x1122334455667788\",\"id\":\"\",\"name\":\"Someone\",\"pieces\":\"\",\"matched\":true,\"shape\":\"%s\"}";
+        // their shape: the first control of "breast_size" and "thigh..." at +0.3, read back from the sliders it gives
+        bodyshape::PedBody them;
+        for (uint32_t id : bodyshape::testControls({"breast_size", "hip_width"})) them.controls[id] = 0.3f;
+        bodyshape::setBodyText("size=100;belly_fat=20");
+        const std::string lucia = bodyshape::bodyText();
+        bodyshape::matchBody(them);
+        const std::string theirs = bodyshape::bodyText();
+        bodyshape::setBodyText("size=100");
+        std::string shape = "size=0";
+        for (const auto& c : them.controls) { char b[40]; snprintf(b, sizeof b, ";%08X=%g", c.first, double(c.second)); shape += b; }
+        FILE* o = fopen((bodies + "old-save.json").c_str(), "wb");
+        fprintf(o, "{\"type\":\"body\",\"format\":1,\"name\":\"Old Save\",\"who\":\"lucia\",\"shape\":{\"who\":\"lucia\",\"body\":{\"belly_fat\":20},\"size\":100,\"stand\":true,"
+                   "\"face_of\":\"\",\"body_of\":\"0x1122334455667788\",\"body_part\":");
+        fprintf(o, part.c_str(), shape.c_str());
+        fputs("},\"created\":1766000000}\n", o);
+        fclose(o);
+        auto toBodies = [] {
+            while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+            goTo("My Body Types");
+            key(VK_RETURN);
+            frames(3);
+        };
+        auto putOn = [&](const std::string& name) {
+            toBodies();
+            const bool there = goTo(name);
+            key(VK_RETURN);
+            jobs::runPosted();
+            frames(2);
+            return there;
+        };
+        const bool there = putOn("Old Save");
+        CHECK(there && theirs != lucia && bodyshape::bodyText() == theirs && faces::bodySwappedNow(),
+              "an older save of a swapped body has that person's shape, not Lucia's sliders over it (%s; theirs %s)", bodyshape::bodyText().c_str(), theirs.c_str());
+        // edits on it, saved
+        bodyshape::setBodyText(theirs + ";belly_fat=35;thigh_muscle=12");
+        const std::string edited = bodyshape::bodyText();
+        toBodies();
+        goTo("Save My Body Type");
+        key(VK_RETURN);
+        frames(2);
+        std::string file, name;
+        for (const char* n : {"someone-body-1.json", "lucia-body-1.json"})
+            if (fileExists(bodies + n)) file = fileText(bodies + n), name = n[0] == 's' ? "Someone Body 1" : "Lucia Body 1";
+        CHECK(!file.empty() && file.find("own_body") != std::string::npos && file.find("belly_fat\"") != std::string::npos && edited != theirs,
+              "a save holds the edits made on a swapped body, and your own sliders apart from them (%s)", name.c_str());
+        bodyshape::setBodyText("size=100;belly_fat=-40");
+        putOn(name);
+        CHECK(bodyshape::bodyText() == edited, "put on again, the edits are there (%s; saved %s)", bodyshape::bodyText().c_str(), edited.c_str());
+        // the same body put on again by itself (the game built them again) keeps edits made since
+        bodyshape::setBodyText(edited + ";belly_fat=50");
+        const std::string more = bodyshape::bodyText();
+        faces::keepAfterOutfit();
+        jobs::runPosted();
+        for (int i = 0; i < 300; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
+        CHECK(bodyshape::bodyText() == more, "edits stay when the swap is put back on by itself (%s)", bodyshape::bodyText().c_str());
+        putOn("Default Lucia");
+        CHECK(!faces::bodySwappedNow(), "Default Lucia: her own body");
+        for (const char* n : {"old-save.json", "someone-body-1.json", "lucia-body-1.json"}) remove((bodies + n).c_str());
+        faces::forgetSwaps(0);
+        bodyshape::setBodyText(wasText);
+        bodyshape::simSet(false, 1);
+        metaped::simLook.clear(), metaped::simDefs.clear();
+        metaped::simOn = simWas;
+        g_fakeGame = g_fakeMe = g_waitAdvances = false;
+        while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+        frames(200);
     }
 
     printf("== every page opens and draws\n");

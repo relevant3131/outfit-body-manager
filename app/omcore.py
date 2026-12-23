@@ -1027,6 +1027,9 @@ if __name__ == "__main__":
         sz = "SKEL_L_Thigh:1.100,1.200;SKEL_R_Thigh:1.100,1.200"
         withSizes = Item(kind=BODIES, name="Tall", who="lucia", shape={**b.shape, "sizes": sz})
         assert decode(encode(withSizes)).shape.get("sizes") == sz and "sizes" not in decode(encode(b)).shape
+        # 1.3.9: a swapped body's save holds the sliders as they are, and your own from before the swap apart from them
+        edited = Item(kind=BODIES, name="Edited", who="lucia", shape={**b.shape, "own_body": "size=100;belly_fat=20"})
+        assert decode(encode(edited)).shape.get("own_body") == "size=100;belly_fat=20"
         # an outfit and a body together: who is required, both parts kept, its own folder
         bo = lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit=o.outfit, shape=b.shape))
         assert (Path(tmp) / "library" / "both" / "beach-look.json").is_file() and lib.items(BOTH)[0].shape["size"] == 105.0

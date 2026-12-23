@@ -144,6 +144,10 @@ struct Part {
     std::vector<Worn> skin;  // their keyed skin tone, if any (for a match)
     std::string shape;       // their body controls (bodyStr of a PedBody): every body swap takes them on as Body Shape values
     std::string prev;        // a body swap: your Body Shape sliders from before (back with your own body)
+    // 1.3.9 (Nate: "body edits not saving", "breasts and butt are changing and i didn't change them"): the Body Shape
+    // sliders this body has with your own edits on top of its shape (an Undo step); empty: its shape as it came.
+    std::string sliders;
+    bool fresh = false;      // 1.3.9: picked just now (not saved): it comes with its own shape, also over the same person
     bool inferred = false;   // 1.1.1: read back from an outfit + body's clothes list (not saved): skipped when it's already on
     bool on() const { return model != 0; }
 };
@@ -637,6 +641,10 @@ std::vector<Worn> ownPart(const Lead& L, int k, const std::vector<Worn>& mine) {
 int g_composeFailed = 0;  // 1.3.8: pieces the last compose couldn't put on (no "stayed" tick then)
 bool g_coreMissing = false;  // 1.3.8: the head or the body layers asked for aren't on (a swap that didn't happen)
 bool g_noTakeBack = false;   // 1.3.8: loading a code or a saved character: no take-back on a first pass
+// 1.3.9: the same person's body goes on again, not picked anew: the sliders (its shape and your edits on it) stay.
+bool keepsSliders(const Part& was, const Part& body) {
+    return was.on() && body.on() && !body.fresh && was.model == body.model && was.look == body.look && was.shape == body.shape;
+}
 bool g_ownHeadRefused = false;
 bool g_whole = false;  // 1.3.9: Full Swap: the look's own clothes and hair stay (yours aren't put back over it)  // 1.3.9: a body by look, and your own head refused over it (the game keeps the look's head)
 bool compose(int w, const State& s) {
@@ -835,8 +843,13 @@ bool compose(int w, const State& s) {
             if (ofKind(BODY, x.cat) && x.cat != kSkin && metaped::buildPart(x.cat) && !hasItem(nowOn, x.item)) bodyIn = false;
         if (!bodyIn) util::log("swap: %s's body layers didn't go on: their sizes left off too", whoName(w));
     }
-    if (body.on() && !body.shape.empty() && bodyIn) bodyshape::matchBody(bodyFrom(body.shape), whoKey(w));
-    else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev, whoKey(w));
+    // 1.3.9: the same body put on again (a face change, a load, the game built them again) keeps the sliders as they are
+    // now: matching it again undid every edit made since the swap
+    if (body.on() && !body.shape.empty() && bodyIn) {
+        if (!keepsSliders(wasBody, body)) bodyshape::matchBody(bodyFrom(body.shape), whoKey(w));
+        else util::log("swap: %s's body stays on: the Body Shape sliders are left as they are", body.name.c_str());
+        if (!body.sliders.empty()) bodyshape::setBodyText(body.sliders, whoKey(w));  // an Undo step's own edits
+    } else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev, whoKey(w));
     // your hair as it was (colour and all), now and for a while after (the game can build it again in a moment)
     if (g_whole) hairWant.clear();  // 1.3.9: a full swap keeps their hair
     fixHair(me, hairWant, "after the swap");
@@ -905,6 +918,8 @@ bool compose(int w, const State& s) {
     }
     if (!lookWanted && wearlook::lookOn(me) && oursWas) wearlook::setChanges(me, {}, {});
     L.now = s;
+    for (Part& p : L.now.part) p.fresh = false, p.sliders.clear();
+    L.now.part[BODY].fresh = body.on() && !bodyIn;  // its layers didn't go on, so its shape hasn't either: it does once they do
     L.paused = false;
     save();
     return true;
@@ -1048,7 +1063,8 @@ void resolveMix(int w, State& s) {
 // Worker: lead w to `s`, with an Undo step. true: done.
 bool change(int w, State s, bool withClothes = false) {
     Lead& L = g_lead[w];
-    const State was = L.now;
+    State was = L.now;
+    if (Part& b = was.part[BODY]; b.on() && !b.shape.empty()) b.sliders = bodyshape::bodyText(whoKey(w));  // 1.3.9: Undo brings the edits back too
     resolveMix(w, s);
     if (!compose(w, s)) return false;  // 1.2.0: a part that only partly went on stays as it is: an Undo step like any change
     // 1.3.8 (Nate's logs with only our mod: a face swap with 9 of Lucia's own pieces refused, then a body swap stacked on
@@ -1146,6 +1162,7 @@ bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr
     else if (!donor(model, &d, k == BODY)) return util::notify("Couldn't read %s's %s: the game didn't make them. Try again.", name.c_str(), thing(k)), false;
     if (live && live->bodyRead && (!live->body.controls.empty() || live->body.size > 0)) d.body = live->body, d.bodyRead = true;
     Part p;
+    p.fresh = true;
     p.model = model, p.id = m ? m->name : "", p.name = name;
     p.pieces = directPart(k, d);
     p.byLook = p.pieces.empty();
@@ -1700,6 +1717,7 @@ bool partFrom(int w, int k, const json::Value* v, Part* out) {
     p.look = std::max(0, std::min(255, int(v->n("look", 0))));
     p.matched = v->flag("matched");
     p.inferred = v->flag("inferred");
+    p.fresh = true;
     if (p.pieces.empty() && !p.byLook && !p.matched) return false;
     if (sexOf(p.model) >= 0 && sexOf(p.model) != sexOfLead(w)) return false;
     const int g = metaped::bodyGender(game::me());
@@ -1821,20 +1839,42 @@ void toShape(json::Value* shape) {
         if (p.on()) shape->set(k == FACE ? "face_part" : "body_part", partJson(p));
     }
     const Part& b = g_lead[w].now.part[BODY];
-    if (b.on() && !b.prev.empty()) {  // a swapped body is saved as whose it is, with your own sliders (their shape goes on again with it)
-        json::Value body = json::Value::object();
-        double size = 100;
-        for (const std::string& kv : util::split(b.prev, ';')) {
-            const size_t eq = kv.find('=');
-            if (eq == std::string::npos) continue;
-            const std::string key = kv.substr(0, eq);
-            const double v = strtod(kv.c_str() + eq + 1, nullptr);
-            if (key == "size") size = v;
-            else body.set(key, json::Value::number(v));
-        }
-        shape->set("body", std::move(body));
-        shape->set("size", json::Value::number(size));
+    // 1.3.9 (Nate: "body edits not saving on some peds", breast size, muscle, thighs): "body" and "size" are the sliders as
+    // they are now, their shape and your edits on it. Up to 1.3.8 the sliders from before the swap were written there, so
+    // an edit made after a body swap was in no save. Those (what your own body goes back to) are in "own_body" now.
+    // Older versions put "body" and "size" on last, so they show the right body from a new save or code too.
+    if (b.on() && !b.prev.empty()) shape->set("own_body", json::Value::string(b.prev));
+}
+// 1.3.9: SHAPE with the sliders of TEXT (bodyText's) as its "body" and "size".
+void setSliders(json::Value* shape, const std::string& text) {
+    json::Value body = json::Value::object();
+    double size = 100;
+    for (const std::string& kv : util::split(text, ';')) {
+        const size_t eq = kv.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = kv.substr(0, eq);
+        const double v = strtod(kv.c_str() + eq + 1, nullptr);
+        if (key == "size") size = v;
+        else body.set(key, json::Value::number(v));
     }
+    shape->set("body", std::move(body));
+    shape->set("size", json::Value::number(size));
+}
+// 1.3.9: the sliders a save starts with, before its body goes on: your own from before the swap, so Back to My Own Body
+// finds them. The save's own when it holds no swapped body.
+json::Value shapeBefore(const json::Value& shape) {
+    json::Value v = shape;
+    if (const std::string own = shape.s("own_body"); !own.empty() && !shape.s("body_of").empty()) setSliders(&v, own);
+    return v;
+}
+// 1.3.9: whether a save's own sliders go on once its body is on. With a swapped body from 1.3.8 or older they don't: that
+// save's "body" holds the sliders from before the swap, and putting those over the person's shape (since 1.3.3) is what
+// changed the breasts and butt of saved peds; the shape saved with their body stays instead.
+bool slidersGoOnAfter(const json::Value& shape, bool swappedBodyNow) {
+    if (shape.s("body_of").empty()) return swappedBodyNow;
+    if (!shape.s("own_body").empty()) return true;
+    const json::Value* part = shape.get("body_part");
+    return part && part->type == json::Value::Object && part->s("shape").empty();
 }
 void fromShape(const json::Value& shape) {
     const json::Value *f = shape.get("face_of"), *b = shape.get("body_of");
@@ -1893,7 +1933,10 @@ void fromShape(const json::Value& shape) {
         bool changed = false;
         for (int k = 0; k < 2; ++k) {
             if (!asked[k]) continue;
-            if (s.part[k].model == models[k]) {
+            // 1.3.9: the same person in another of their looks, or with another shape, isn't "already on"
+            const bool other = ready[k] && !given[k].inferred && s.part[k].model == models[k] && models[k] &&
+                               (((given[k].byLook || s.part[k].byLook) && given[k].look != s.part[k].look) || given[k].shape != s.part[k].shape);
+            if (s.part[k].model == models[k] && !other) {
                 util::log("faces: %s: already %s in the saved state: put on again", thing(k), models[k] ? s.part[k].name.c_str() : "their own");
                 continue;
             }

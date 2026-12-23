@@ -39,6 +39,12 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   during the build come off again (makeup or a repair could bring back an old outfit's jacket or undies).
 - **Choose a Face / Body**: people with the same name are numbered. Hairstyles like Soft E-Girl no longer try the kit's
   own name as a part.
+- **Body edits are saved with a swapped body**: breast size, muscle, thighs and the rest, changed after Body Swap or Full
+  Swap, used to be left out of the save. They're in it now, and in its share code. A save made before this version holds
+  no such edits: set them once more and save it again.
+- **Saved peds keep their own breasts and butt**: putting one on set some of Jason's or Lucia's own body values back over
+  that person's shape a moment later. Older saves and codes come back right too, without saving them again.
+- **Body edits stay when a swap goes back on by itself** (after a load, a face change or a rebuild), and Undo brings them back.
 
 ## 1.3.8 - 2026-12-23
 

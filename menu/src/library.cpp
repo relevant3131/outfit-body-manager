@@ -354,12 +354,15 @@ void putOn(int k, const Entry& e) {
     json::Value shape;
     if (k != OUTFITS && !json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
     if (k == BODIES && !shape.get("face_of") && !shape.get("body_of") && !shape.get("style")) faces::partsFromName(e.name, &shape);
-    // 1.3.3 (Hanna: "body edits not saving on some peds"; her log never came, so this is the likely cause): a body swap
-    // puts the swapped body's own shape on the Body Shape sliders when it goes on (after the saved sliders went on), so a
-    // look saved with a swapped body and changed sliders came back with the body's own shape. The saved sliders go on
-    // again once the swap's work is done (the jobs run in order).
+    // The save's sliders go on twice: once before its body (Back to My Own Body finds your own), once after it, since a body
+    // swap puts that person's shape on the sliders. 1.3.9 (Nate: "body edits not saving on some peds", "breasts and butt are
+    // changing and i didn't change them"): a save from 1.3.8 or older holds the sliders from before the swap, so the
+    // second time (new in 1.3.3) put Lucia's own shape back over the saved person's; see faces::slidersGoOnAfter.
     auto shapeAgain = [&shape, &e]() {
-        if (shape.s("body_of").empty() && !faces::bodySwappedNow()) return;
+        if (!faces::slidersGoOnAfter(shape, faces::bodySwappedNow())) {
+            if (!shape.s("body_of").empty()) util::log("library: \"%s\": the shape saved with its swapped body stays (its sliders are from before the swap)", e.name.c_str());
+            return;
+        }
         jobs::post("Your body shape", [shape, name = e.name] {
             std::string why2;
             if (bodyshape::serviceSet("", shape, &why2)) util::log("library: \"%s\": its Body Shape sliders put on again after the body swap", name.c_str());
@@ -367,7 +370,7 @@ void putOn(int k, const Entry& e) {
         });
     };
     if (k == BODIES) {
-        if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
+        if (!bodyshape::serviceSet("", faces::shapeBefore(shape), &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);  // 1.1.0: and the face, body, hair and make-up it was saved with
         if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
         shapeAgain();
@@ -395,7 +398,7 @@ void putOn(int k, const Entry& e) {
     const bool over = saveSwapped || faces::swappedNow();
     const std::string list = over ? faces::cleanOutfit(e.data) : e.data;
     if (k == BOTH) {  // the body first (and its face and body swap), then the clothes over it
-        if (!bodyshape::serviceSet("", shape, &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
+        if (!bodyshape::serviceSet("", faces::shapeBefore(shape), &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);
         if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
     }
