@@ -1472,6 +1472,15 @@ void listPage(ui::Menu& m) {
         }
     }
     std::sort(rows.begin(), rows.end());
+    // 1.3.9 (Nate's picture: "Bartenderdive" twice with nothing to tell them apart): people shown with the same name are
+    // numbered (2, 3...) in a fixed order
+    {
+        std::map<std::string, int> seen;
+        for (auto& r : rows) {
+            const int n = ++seen[r.first];
+            if (n > 1) r.first += util::fmt(" %d", n);
+        }
+    }
     g_rowKeys.clear();
     for (const auto& r : rows) g_rowKeys.push_back(r.second);
     for (const auto& r : rows) {
