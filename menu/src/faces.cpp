@@ -839,7 +839,7 @@ bool compose(int w, const State& s) {
         // 1.2.0: kept as it is, nothing said and nothing put back by itself (Nate: "let players do what they want. and if
         // they fuck up theres the undo button"): Undo steps back to before it
         util::log("swap: %s's %s didn't fully go on as asked (%d pieces failed): kept, Undo steps back", whoName(w), missing.c_str(), failed);
-        util::notify("The swap didn't fully go on: the game refused %d pieces (%s's own among them). Undo puts you back as you were.", failed, whoName(w));  // 1.3.8: said, not only logged
+        // 1.3.8: said by change(), after it's taken back
     }
     if (failed) util::log("swap: %d of %s's pieces didn't go back on", failed, whoName(w));
     g_composeFailed = failed;
@@ -1024,6 +1024,22 @@ bool change(int w, State s, bool withClothes = false) {
     const State was = L.now;
     resolveMix(w, s);
     if (!compose(w, s)) return false;  // 1.2.0: a part that only partly went on stays as it is: an Undo step like any change
+    // 1.3.8 (Nate's logs with only our mod: a face swap with 9 of Lucia's own pieces refused, then a body swap stacked on
+    // that broken Lucia, then a restore from it): a swap the game refused pieces of is taken back at once, so you're as
+    // you were, and the next change starts from a whole character
+    if (g_composeFailed > 0) {
+        const int refused = g_composeFailed;
+        const bool back = compose(w, was);
+        const bool whole = back && g_composeFailed == 0;
+        util::log("swap: %d pieces refused: taken back to how %s was: %s", refused, whoName(w), whole ? "ok" : "NOT fully");
+        g_composeFailed = refused;  // no tick
+        if (whole) {
+            util::notify("The swap didn't go on: the game refused %d pieces, so %s is back as before.", refused, whoName(w));
+            return false;
+        }
+        util::notify("The swap didn't go on and %s couldn't be put fully back. Don't save the game: load an earlier save.", whoName(w));
+        return false;
+    }
     L.undo.push_back(was);
     if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
     library::noteSwap(w, withClothes, L.hairWant);  // the hair held through the change: the hair from before it  // 1.2.0: one Undo step (a clone's clothes in it too)
