@@ -370,6 +370,32 @@ int main() {
     key(VK_BACK);
     CHECK(page().title == "Home", "Backspace goes back home");
 
+    printf("== mission outfits in the game's wardrobe (1.3.7)\n");
+    CHECK(!library::missionMaySave(0, 3) && !library::missionMaySave(2, 3) && !library::missionMaySave(0, 0) && library::missionMaySave(3, 3),
+          "a mission outfit is saved only when every piece is owned (none, some or no pieces: not saved)");
+    CHECK(library::missionRefusal(0, 3).find("Nothing changed") != std::string::npos &&
+              library::missionRefusal(0, 3).find("My Outfits keeps it") != std::string::npos,
+          "the game refusing every piece: nothing changed, My Outfits keeps it");
+    CHECK(library::missionRefusal(2, 3).find("2 of the 3") != std::string::npos &&
+              library::missionRefusal(2, 3).find("nothing was saved") != std::string::npos &&
+              library::missionRefusal(2, 3).find("stay in the inventory") != std::string::npos,
+          "half done (2 of 3 kept): nothing saved, and it says the 2 stay in the inventory");
+    CHECK(goTo("My Outfits"), "back on My Outfits");
+    key(VK_RETURN);
+    frames(2);
+    goTo("Save My Outfit to the Game's Wardrobe");
+    key(VK_RETURN);
+    frames(2);
+    CHECK(page().title == "Save to the Game's Wardrobe" && rowOf("Story and Mission Outfits (Try)") >= 0,
+          "Save to the Game's Wardrobe has Story and Mission Outfits (Try)");
+    goTo("Story and Mission Outfits (Try)");
+    key(VK_RETURN);
+    frames(40);
+    CHECK(!omui::confirmShown(), "with no story character, nothing is asked and nothing changes");
+    key(VK_BACK);
+    key(VK_BACK);
+    frames(2);
+
     printf("== My Characters\n");
     CHECK(goTo("My Characters"), "My Characters is on the home page");
     key(VK_RETURN);

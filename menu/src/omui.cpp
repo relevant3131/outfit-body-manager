@@ -1990,4 +1990,5 @@ bool workingShown() {
     std::lock_guard<std::mutex> lock(g_toastLock);
     return g_work.on;
 }
+bool confirmShown() { return g_modal == Modal::Confirm; }
 }  // namespace omui

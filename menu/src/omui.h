@@ -90,6 +90,7 @@ void confirm(const std::string& question, const std::string& yes, void (*done)(v
 // a spinner, so a wait never looks like the game hung. Any fiber; an empty title takes it away.
 void working(const std::string& title, const std::string& step = "");
 bool workingShown();  // the card is up (the simulator's tests)
+bool confirmShown();  // 1.3.7: a yes-or-no question is up (the simulator's tests)
 // 1.3.2: a hint card (title and lines) where the notifications go, until called with an empty title (live posing).
 void hint(const std::string& title, const std::vector<std::string>& lines = {});
 

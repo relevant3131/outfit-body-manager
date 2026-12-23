@@ -480,6 +480,58 @@ void onNewYes(void*) {
         else util::notify("Couldn't save it in the game's wardrobe: %s.", why.c_str());
     });
 }
+// 1.3.7 (Jamie Cross: Pool Boy and other mission outfits in the game's wardrobe; Nate: fix what players report). The
+// pieces no shop, award or unlock list has are looked at first (nothing changes, and the game's answer for each is in
+// ViceHook.log); then, only on the player's yes after the warning, the character is asked to own them, and the outfit is
+// saved as a new one only when every piece is owned. Anything less saves nothing (no emptied outfit, no slot taken).
+// Pieces the game did keep stay in the inventory: nothing takes them back.
+std::vector<uint32_t> g_missionPieces;
+}  // namespace
+bool missionMaySave(int have, int total) { return total > 0 && have == total; }
+std::string missionRefusal(int have, int total) {
+    if (have <= 0) return util::fmt("The game won't let the character own %s, so the outfit can't go in its wardrobe. Nothing changed. My Outfits keeps it.",
+                                    total == 1 ? "this piece" : util::fmt("these %d pieces", total).c_str());
+    return util::fmt("The game let the character own %d of the %d pieces, so nothing was saved in its wardrobe. The %d stay in the inventory. My Outfits keeps the outfit.",
+                     have, total, have);
+}
+namespace {
+void onMissionYes(void*) {
+    const int k = g_slotKind;
+    const std::string file = g_slotFile;
+    if (k >= 0)
+        if (const Entry* x = byFile(k, file)) putOn(k, *x);
+    jobs::post("Adding mission pieces", [] {
+        for (int i = 0; i < 20; ++i) WAIT(50);
+        const Ped me = game::me();
+        const std::vector<uint32_t> pieces = wardrobe::missionPieces(me);  // again: what's on now
+        if (pieces.empty()) return util::notify("Nothing to add: every piece on the character is one they can own.");
+        const int have = wardrobe::addMissionPieces(me, pieces);
+        if (!missionMaySave(have, int(pieces.size()))) return util::notify("%s", missionRefusal(have, int(pieces.size())).c_str());
+        std::string why;
+        const int n = wardrobe::saveAsNewOutfit(me, &why);
+        if (n >= 0) util::toast("Saved in the game's wardrobe as a new outfit (Outfit%s), with its %zu mission pieces. Open Saved Outfits at a safehouse wardrobe to wear it.",
+                                n ? util::fmt(" %d", n).c_str() : "", pieces.size());
+        else util::notify("The pieces are owned now, but the outfit didn't save: %s.", why.c_str());
+    });
+}
+void checkMissionPieces() {
+    const int k = g_slotKind;
+    const std::string file = g_slotFile;
+    if (k >= 0)
+        if (const Entry* x = byFile(k, file)) putOn(k, *x);
+    if (game::lead() != 0 && game::lead() != 1) return util::notify("Play as Jason or Lucia: only they have a wardrobe in the game.");
+    jobs::post("Looking at mission pieces", [] {
+        for (int i = 0; i < 20; ++i) WAIT(50);
+        g_missionPieces = wardrobe::missionPieces(game::me());
+        if (g_missionPieces.empty()) return util::toast("No mission pieces on the character: Save as a New Outfit can take this outfit as it is.");
+        const size_t n = g_missionPieces.size();
+        omui::confirm(util::fmt("%zu %s from a story or mission. Ask the game to let the character own %s and save the outfit? If the game "
+                                "keeps %s, %s may stay in the inventory for good, and missions that use this outfit might act oddly. "
+                                "Nothing is saved unless every piece is owned.", n, n == 1 ? "piece is" : "pieces are", n == 1 ? "it" : "them",
+                                n == 1 ? "it" : "them", n == 1 ? "it" : "they"),
+                      "Try It", onMissionYes, nullptr);
+    });
+}
 // 1.3.3 (Jamie Cross: "out of wardrobe space now but I still have empty slots"): the game's saved-outfit slots as the
 // game holds them, and the ones its wardrobe can't show given back. Outfits the wardrobe shows are never touched here.
 int g_gameSlotsPage = -1;
@@ -571,6 +623,9 @@ void slotPage(ui::Menu& m) {
             omui::confirm("Replace the game-saved outfit the character has on now? Its clothes are replaced; its name stays.", "Replace",
                           onSlotYes, nullptr);
         });
+    m.action("Story and Mission Outfits (Try)", "For an outfit with pieces from a story mission (Pool Boy and the like). Looks at its "
+             "pieces first and asks before anything changes: if you go on, the game is asked to let the character own them, and it's "
+             "saved only if every piece is owned. Those pieces may stay in the inventory for good.", [] { checkMissionPieces(); }).markNew("1.3.7");
     m.link("Wardrobe Slots", g_gameSlotsPage, "Which of the game's saved-outfit slots are taken, and the ones its wardrobe can't show "
            "given back (after an outfit the game dropped).", [] { g_gameSlotsRead = false; readGameSlots(); }).markNew("1.3.3");
     m.info("Good to Know", "The game holds ten saved outfits for each character. Only the character's own clothes can go in one: "

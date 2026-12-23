@@ -5806,10 +5806,44 @@ int readyForGameSave(const Ped& p, std::string* why) {
                            : other ? (one ? "is made for the other lead" : "are made for the other lead")
                                    : (one ? "wasn't taken by the game" : "weren't taken by the game");
         *why = util::fmt("%d %s on %s (%s first) %s, not one%s %s can own, so the game would drop a saved outfit like that and "
-                         "keep its slot taken. My Outfits keeps this outfit as it is", bad, one ? "piece" : "pieces", whoName(),
-                         example.c_str(), what, one ? "" : "s", whoName());
+                         "keep its slot taken. My Outfits keeps this outfit as it is%s", bad, one ? "piece" : "pieces", whoName(),
+                         example.c_str(), what, one ? "" : "s", whoName(),
+                         story ? ", or try Story and Mission Outfits on Save to the Game's Wardrobe" : "");
     }
     return bad ? -1 : given;
+}
+// 1.3.7: see obm_engine.h. ViceHook's itemCount (newer than 0.18.0) is read for the log only: -1 when it can't say.
+int vhItemCount(const Ped& p, uint32_t item) {
+    using Fn = int (*)(Ped, uint32_t);
+    static Fn f = [] {
+        HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        return vh ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(vh, "itemCount"))) : nullptr;
+    }();
+    return f && alive(p) ? f(p, item) : -1;
+}
+std::vector<uint32_t> missionPieces(const Ped& p) {
+    reload();
+    std::vector<uint32_t> out;
+    for (const metaped::Worn& x : everyPiece(p)) {
+        if (!isClothingCat(x.cat) || owned(x.item) || catalog(x.item)) continue;
+        if (std::find(out.begin(), out.end(), x.item) != out.end()) continue;
+        out.push_back(x.item);
+        util::log("wardrobe: mission piece %08X (%s): in none of the game's shop, award or unlock lists; the game counts %d of it on %s",
+                  x.item, metaped::name(x.cat).c_str(), vhItemCount(storyPed(), x.item), whoName());
+    }
+    return out;
+}
+int addMissionPieces(const Ped& p, const std::vector<uint32_t>& pieces) {
+    (void)p;
+    int have = 0;
+    for (uint32_t id : pieces) {
+        const bool ok = ensureOwned(id);  // the give, then the booking a shop makes; each logs what the game answered
+        util::log("wardrobe: mission piece %08X: %s (the game counts %d now)", id, ok ? "owned now" : "the game didn't keep it",
+                  vhItemCount(storyPed(), id));
+        if (ok) ++have;
+    }
+    util::log("wardrobe: mission pieces: %d of %zu owned", have, pieces.size());
+    return have;
 }
 namespace {
 std::wstring ourSlotsPath() { return util::dataDir() + L"game_slots.ini"; }
