@@ -86,8 +86,8 @@ std::vector<Worn> keyedOf(int k, const std::vector<Worn>& v) {
 }
 
 constexpr uint32_t kSkin = 0x2B7F9BC8u;
-bool hairish(uint32_t c) {  // hair and beards, hair colour, hair strands
-    return metaped::hair(c) || c == 0x83BC550Au || c == 0x38B84C7Du || c == 0xCDECC238u || c == 0x3C31D8BFu;
+bool hairish(uint32_t c) {  // hair and beards, hair colour, hair strands; 1.3.9: what comes with a hairstyle (headbands, pins: hairaccs)
+    return c == 0x5438003Cu || c == 0x01ED8E42u || c == 0xFEC4EFEAu || metaped::hair(c) || c == 0x83BC550Au || c == 0x38B84C7Du || c == 0xCDECC238u || c == 0x3C31D8BFu;
 }
 std::string bodyStr(const bodyshape::PedBody& b) {
     std::string out = util::fmt("size=%g", double(b.size));
@@ -378,7 +378,9 @@ metaped::PieceKey everyLod(metaped::PieceKey k) {
     k.hi = (k.hi & ~0x00FF0000u) | 0x000F0000u;
     return k;
 }
+bool goesOnBefore(const Worn& a, const Worn& b) { return wardrobe::putRank(a.cat) < wardrobe::putRank(b.cat); }  // hair, the rest, headbands, colours
 int wearBatch(const Ped& me, std::vector<Worn> want) {
+    std::stable_sort(want.begin(), want.end(), goesOnBefore);
     std::vector<Worn> on;
     metaped::worn(me, &on, nullptr);
     std::vector<Worn> todo;
@@ -430,6 +432,13 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
                 if (!done[i]) metaped::requestPiece(todo[i].key, nullptr);
         }
         WAIT(0);
+    }
+    // 1.3.9: they go on as they load, so a headband can be on before its hair, which takes it off: looked at once more
+    for (size_t i = 0; i < todo.size(); ++i) {
+        if (!done[i] || wardrobe::putRank(todo[i].cat) != 2 || hasItem(on, todo[i].item)) continue;
+        std::vector<Worn> now;
+        if (metaped::worn(me, &now, nullptr) && !hasItem(now, todo[i].item) && metaped::wearPiece(me, todo[i].key))
+            util::log("swap: %08X (a headband or pin) put on again after the hair", todo[i].item);
     }
     // 1.3.1 (Nate: "still no hair color"): a hair colour put on before the hair it colours is lost when the hair goes on
     // (the colour went on first in his log, the curls a frame later): every colour once more, after everything else.
@@ -547,7 +556,12 @@ int fixHair(const Ped& me, const std::vector<Worn>& want, const char* when) {
         if (all) break;
         WAIT(0);
     }
+    std::stable_sort(put.begin(), put.end(), goesOnBefore);
     for (const Worn& x : put) metaped::wearPiece(me, x.key);
+    std::vector<Worn> after;  // 1.3.9: a headband that stayed on while the hair changed is taken off by the new hair
+    if (metaped::worn(me, &after, nullptr))
+        for (const Worn& x : want)
+            if (wardrobe::putRank(x.cat) == 2 && keyed(x) && !hasItem(after, x.item)) metaped::wearPiece(me, x.key);
     std::string what;
     for (uint32_t it : off) what += util::fmt(" -%08X", it);
     for (const Worn& x : put) what += util::fmt(" +%08X", x.item);

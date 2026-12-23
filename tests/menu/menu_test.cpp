@@ -141,7 +141,8 @@ static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
 namespace jobs { int runPosted(); }
 namespace bodyshape { std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
-namespace wardrobe { std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
+namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
+namespace wardrobe { bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
 namespace metaped { extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
@@ -167,6 +168,9 @@ uint64_t* nativeCall() {
             if (g_fakeLock) held = item;  // the piece put on becomes the outfit the game holds for her
             g_fakeWorn.insert(item);
             if (const auto c = g_fakeCat.find(item); c != g_fakeCat.end() && metaped::simOn) {
+                if (c->second == 0x864B03AEu)  // hair going on takes a headband off (Nate's log, 23 Dec 03:27:20)
+                    for (size_t i = metaped::simLook.size(); i-- > 0;)
+                        if (metaped::simLook[i] == 0x5438003Cu) metaped::simLook.erase(metaped::simLook.begin() + i), metaped::simDefs.erase(metaped::simDefs.begin() + i);
                 bool there = false;
                 for (uint64_t d : metaped::simDefs) there |= uint32_t(d) == item;
                 if (!there) metaped::simLook.push_back(c->second), metaped::simDefs.push_back(item);
@@ -846,6 +850,43 @@ int main() {
         CHECK(metaped::coverage(kPants) == 2 && metaped::coverage(0xDAB87ACEu) == 2 && metaped::coverage(0x98647411u) == 3 && metaped::coverage(0x768BC00Au) == 0,
               "pants, skirts and a dress cover the legs, underwear doesn't");
         g_fakeNever.clear(), metaped::simNoKey.clear(), g_fakeCat.clear();
+        metaped::simLook.clear(), metaped::simDefs.clear();
+        metaped::simOn = simWas;
+        g_fakeGame = g_fakeMe = g_waitAdvances = false;
+    }
+
+    printf("== hairstyles with a headband (1.3.9)\n");
+    {
+        // Nate: "straight lob & wide headband hairstyles (black, cedar, taupe) don't have the actual headbands with them"
+        g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
+        const bool simWas = metaped::simOn;
+        metaped::simOn = true;
+        const uint32_t kBodyCat = 0x3817131Du, kHair = 0x864B03AEu, kPin = 0x5438003Cu, kHairColour = 0x83BC550Au;
+        const uint32_t lob = 0xA67523E5u, lobHair = 0xC0000001u, band = 0xC0000002u, colour = 0xC0000003u, old = 0xC0000004u;
+        g_fakeCat = {{lob, kHair}, {lobHair, kHair}, {band, kPin}, {colour, kHairColour}, {old, kHair}};
+        Ped lucia{};
+        lucia.a = 0x1234;
+        auto wears = [&](uint32_t it) { return std::find(metaped::simDefs.begin(), metaped::simDefs.end(), uint64_t(it)) != metaped::simDefs.end(); };
+        for (const bool named : {false, true}) {  // the style with no key of its own, and one the game has a key for
+            metaped::simLook = {kBodyCat, kHair}, metaped::simDefs = {0, old};
+            kits::simKits[lob] = {{band, 0x44E21C90u}, {lobHair, 0x44E21C90u}, {lob, 0x44E21C90u}};  // the headband listed first
+            if (!named) metaped::simNoKey = {lob};
+            else metaped::simNoKey.clear(), kits::simKits[lob] = {{band, 0x44E21C90u}, {lob, 0x44E21C90u}};
+            const bool ok = wardrobe::testWear(lucia, lob);
+            CHECK(ok && wears(named ? lob : lobHair) && wears(band) && !wears(old), "%s: the hair and its headband are both on", named ? "a style with its own key" : "a style made only of parts");
+        }
+        // a save's hair: the headband listed before the hair, the colour first
+        metaped::simNoKey.clear();
+        metaped::simLook = {kBodyCat, kHair}, metaped::simDefs = {0, old};
+        std::vector<metaped::Worn> saved;
+        for (uint32_t it : {colour, band, lobHair}) {
+            metaped::Worn x;
+            x.item = it, x.cat = g_fakeCat[it], x.key.lo = it | (0x44E21C90ull << 32), x.key.hi = 0xFF0F0411u, x.key.gender = 1, x.keyAt = 0;
+            saved.push_back(x);
+        }
+        wardrobe::copyOnto(lucia, saved, "a saved ped");
+        CHECK(wears(band) && wears(lobHair) && wears(colour), "a saved ped's headband and hair colour stay on over its hair");
+        kits::simKits.clear(), g_fakeCat.clear();
         metaped::simLook.clear(), metaped::simDefs.clear();
         metaped::simOn = simWas;
         g_fakeGame = g_fakeMe = g_waitAdvances = false;

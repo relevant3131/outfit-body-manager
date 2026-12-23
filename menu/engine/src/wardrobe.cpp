@@ -2461,6 +2461,11 @@ double g_hairChangedAt = 0;  // 1.3.2: see hairChangedAt()
 std::set<std::pair<uint64_t, uint32_t>> g_noFit;
 void noFit(const Ped& p, uint32_t id) { g_noFit.insert({game::modelOf(p), id}); }
 bool fitsNot(const Ped& p, uint32_t id) { return !g_noFit.empty() && g_noFit.count({game::modelOf(p), id}); }
+// 1.3.9 (Nate: "straight lob & wide headband hairstyles don't have the actual headbands with them"; his log, 03:27:18 to
+// 03:27:20: a headband in its own place, 5438003C, gone as soon as a hairstyle went on): the game takes a headband, a pin or
+// a clip off when hair goes on, so hair first, those after it, colours last (a hair put on takes its colour away too).
+bool hairPin(uint32_t cat) { return cat == 0x5438003Cu || cat == 0x01ED8E42u || cat == 0xFEC4EFEAu; }  // hairaccs (alt, proxy)
+bool isHairstyle(uint32_t id) { const CatItem* c = catalog(id); return c && std::string(kCats[c->cat].name) == "Hairstyles"; }
 bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack) {
     g_lastRefused = false;
     // Every way out but success says why (unless quiet) and is false.
@@ -2509,14 +2514,19 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     // other pieces than the catalog's own hash, which is why the key builder had none for it. The kit is expanded the
     // game's way (kits.cpp) and its parts go on one by one by their own keys (Modmee's research: a piece goes on alone
     // only when its kit is that one piece).
-    if (!keyed && !pack && catalog(id)) {
-        const auto parts = kits::expand(id, 0);
+    // 1.3.9: a hairstyle with a key of its own can be a kit too (a hair and its headband): its other parts went missing
+    if ((!keyed || isHairstyle(id)) && !pack && catalog(id)) {
+        auto parts = kits::expand(id, 0);
+        std::stable_partition(parts.begin(), parts.end(), [](const auto& x) { return isHairstyle(x.first); });
         bool self = false;
         for (const auto& x : parts) self |= x.first == id;
         // 1.3.8 (Nate's log: Soft E-Girl "is made of 5 piece(s)", itself among them, and "no key"): a kit holding the piece
         // itself and more parts goes on by its parts too, each by its own key
-        if (!parts.empty() && (!self || parts.size() > 1)) {
+        if (!parts.empty() && (!self || parts.size() > 1) && (!keyed || parts.size() > 1)) {
             int on = 0, tried = 0;
+            const bool held = g_bakeHold;
+            g_bakeHold = true;  // 1.3.9: one build at the end, not one a part
+            std::vector<std::pair<uint32_t, uint32_t>> went;
             for (const auto& x : parts) {
                 // 1.3.9 (Nate's log on 1.3.8: Soft E-Girl, 4 of 5 parts on, 5C00FA12 "no key"): with other parts there, the
                 // piece's own hash in its kit goes on only when the game has a key for it (else it's just the kit's name)
@@ -2529,10 +2539,33 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                     }
                 }
                 ++tried;
-                if (alive(p) && wearOnPedOnce(p, who, x.first, name, true, x.second)) ++on;
+                if (alive(p) && wearOnPedOnce(p, who, x.first, name, true, x.second)) ++on, went.push_back(x);
             }
-            util::log("wardrobe: %s on %s: its kit's %d parts, %d went on", name.c_str(), who.c_str(), tried, on);
+            // 1.3.9: a part another one took off as it went on goes back on after it
+            for (int round = 0; round < 2 && went.size() > 1 && alive(p); ++round) {
+                WAIT(100);
+                const std::vector<metaped::Worn> now = everyPiece(p);
+                std::string lost;
+                for (const auto& x : went)
+                    if (!wearsPiece(now, x.first)) {
+                        lost += util::fmt(" %08X", x.first);
+                        if (alive(p)) wearOnPedOnce(p, who, x.first, name, true, x.second);
+                    }
+                if (lost.empty()) break;
+                util::log("wardrobe: %s on %s: parts another part took off, put on again:%s", name.c_str(), who.c_str(), lost.c_str());
+            }
+            g_bakeHold = held;
+            bool covers = false;
+            std::string isOn;
+            for (const metaped::Worn& x : everyPiece(p))
+                if (std::any_of(went.begin(), went.end(), [&x](const auto& y) { return y.first == x.item; }))
+                    covers |= metaped::covers(x.cat), isOn += util::fmt(" %08X(%s)", x.item, hairPin(x.cat) ? "hairaccs" : metaped::name(x.cat).c_str());
+            util::log("wardrobe: %s on %s: its kit's %d parts, %d went on; on now:%s", name.c_str(), who.c_str(), tried, on, isOn.c_str());
+            if (on && covers && !g_bakeHold && wearlook::lookOn(p) && !wearlook::applying()) wearlook::bake(p);
+            if (on && !quiet) util::notify("%s: %s", who.c_str(), name.c_str()), ui::refresh();
             if (on) return true;
+        }
+        if (!keyed && !parts.empty() && (!self || parts.size() > 1)) {
             noFit(p, id);
             return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr("the game refused its parts").c_str()));
         }
@@ -6302,7 +6335,7 @@ int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std
     // 1.3.2 (Nate's log after a load: "Intense Dark Brown ... haircolor", then "Cecilia Chop ... hair": the hair took the
     // colour away): hair colours go on last
     std::vector<metaped::Worn> ordered = add;
-    std::stable_partition(ordered.begin(), ordered.end(), [](const metaped::Worn& x) { return metaped::name(x.cat) != "haircolor"; });
+    std::stable_sort(ordered.begin(), ordered.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return putRank(a.cat) < putRank(b.cat); });  // 1.3.9: a headband after its hair
     const bool colour = std::any_of(ordered.begin(), ordered.end(), [](const metaped::Worn& x) { return metaped::name(x.cat) == "haircolor"; });
     for (const metaped::Worn& x : ordered) {
         if (!alive(p)) break;
@@ -6912,6 +6945,7 @@ std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts) {
     for (const Piece& q : piecesUnlisted(p, bodyParts)) v.push_back(pieceName(q.item, q.cat));
     return v;
 }
+bool testWear(const Ped& p, uint32_t item) { return wearOnPed(p, "Lucia", item, itemName(item), true, 0); }
 bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat) { return takeOffPed(p, "Lucia", item, cat, pieceName(item, cat)); }
 std::string testOutfitsKey(const std::string& key) {
     util::Ini ini;
@@ -7033,7 +7067,7 @@ bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& na
 // same colour already listed on an earlier hair is refused, and doesn't show on the new hair).
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std::string& what) {
     std::vector<metaped::Worn> pieces = pieces0;
-    std::stable_partition(pieces.begin(), pieces.end(), [](const metaped::Worn& x) { return metaped::name(x.cat) != "haircolor"; });
+    std::stable_sort(pieces.begin(), pieces.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return putRank(a.cat) < putRank(b.cat); });  // 1.3.9: a headband after its hair
     g_unjamFailed = false;
     Ped who0 = me;
     const bool inLook = alive(me) && wearlook::lookOn(me);
@@ -7138,6 +7172,12 @@ int piecesWornNow(const Ped& p, const std::vector<metaped::Worn>& pieces) {
     return n;
 }
 double hairChangedAt() { return g_hairChangedAt; }
+int putRank(uint32_t cat) {
+    const std::string n = metaped::name(cat);
+    if (n == "haircolor" || n == "browscolor" || n == "lashescolor") return 3;
+    if (hairPin(cat)) return 2;
+    return metaped::hair(cat) || n.find("hairstrands") != std::string::npos ? 0 : 1;
+}
 // 1.3.2 (Nate: "when i loaded in everything stayed but my hair color. its always the fucking hair color"): a hair colour
 // is drawn only when it goes on where no colour is, after the hair. So each one on p comes off and goes on again.
 int redrawHairColour(const Ped& p) {

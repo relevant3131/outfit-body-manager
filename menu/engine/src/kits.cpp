@@ -168,7 +168,8 @@ int itemCount(uint32_t c) {
     return guardedItems(c, got, 256);
 }
 #else
-std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t, uint32_t) { return {}; }
+std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits;  // the simulator: what a catalog piece is made of
+std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t) { const auto it = simKits.find(item); return it == simKits.end() ? std::vector<std::pair<uint32_t, uint32_t>>{} : it->second; }
 int itemCount(uint32_t) { return -1; }
 bool usable() { return false; }
 bool hooked() { return false; }

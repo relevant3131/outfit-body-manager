@@ -49,6 +49,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   read, and people in the street have 40 or more), go on by the key they were saved with when the game's wardrobe has none
   for this body, and when the game still refuses them, what you had on your legs stays instead of nothing. Pieces taken off
   for one the game then refused are put back now (they never were). The log says what covers the legs.
+- **Headbands on hairstyles**: Straight Lob & Wide Headband (Black, Cedar, Taupe) and the like bring their headband. The game
+  takes a headband off when the hair goes on, so the hair goes on first now, and a headband, pin or clip that came off goes
+  back on. They're kept in saves and codes and through loads too.
 
 ## 1.3.8 - 2026-12-23
 
