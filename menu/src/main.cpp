@@ -271,7 +271,7 @@ void buildMenus() {
         m.link("My Characters", library::bothPage(), "Your whole look: face, body, hair and clothes, saved together and put on "
                "together. Save the character you've made here first.")
             .val([] { return util::fmt("%d", library::countBoth()); });
-        m.link("My Outfits", library::outfitsPage(), "Just the clothes. They go on whichever character you have now, so you "
+        m.link("My Outfits", library::outfitsPage(), "What the Wardrobe has on you: clothes, hair, makeup, tattoos. They go on whichever character you have now, so you "
                "can change outfits once your character is done.")
             .val([] { return util::fmt("%d", library::count(true)); });
         m.link("My Body Types", library::bodiesPage(), "Just the body: face, body shape, skin and hair, without the clothes.")

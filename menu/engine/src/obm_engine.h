@@ -1358,7 +1358,20 @@ bool* lookKeepMakeup();
 int addToGameWardrobe(const std::string& list, int* notAdded);
 // 1.3.2 (Jamie: "save outfits as garment-only"): the outfit list without hair, beards, their colours, brows, makeup,
 // nails, tattoos or chest hair, marked so that putting it on leaves those as they are.
-std::string clothesOnly(const std::string& list, bool withHair = false);  // withHair (1.3.9): with the hairstyle and its colour
+std::string clothesOnly(const std::string& list, bool withHair = false, bool withSelf = false);  // withHair (1.3.9): with the hairstyle and its colour
+// 1.3.9 (Nate: "anything in wardrobe category should save what is currently being worn when the save button is clicked"): withSelf
+// adds what the Wardrobe puts on the person besides clothes and hair (beards, brow gel, makeup, nails, tattoos, chest hair) as
+// "self:item:category:key" ("self:item" for one of the wardrobe's), and "self:worn", which says they're all there: putting it on
+// takes off the ones it doesn't have. Versions before leave them out, and a list without "self:worn" leaves them as they are.
+bool outfitHasSelf(const std::string& list);
+bool selfPiece(uint32_t item, uint32_t cat);   // one of those
+bool naturalPiece(uint32_t item, uint32_t cat);  // a model's own brows or nails: what brow gel and a nail job give way to, never taken off for nothing
+std::vector<metaped::Worn> selfFor(const std::vector<metaped::Worn>& on, const std::vector<metaped::Worn>& saved);  // `saved` for who's there: their own brows and nails count as the saved ones
+bool loosePiece(uint32_t item, uint32_t cat);  // clothes and accessories in a place metaped::listable doesn't know (grillz, anklets, towels, some glasses)
+std::vector<metaped::Worn> savedSelf(const std::string& list);  // its self pieces, and its loose ones
+int selfOff(const Ped& p, const std::vector<metaped::Worn>& saved, const std::string& what);  // worker: the self and loose pieces on p that aren't in `saved` off
+void layersWanted(const Ped& p, const std::vector<metaped::Worn>& saved);  // Body Layers: one of these taken off there may go on again
+bool pickPending();  // a hair colour picked and not on yet
 // 1.3.9 (Nate: "hair color and style should be tied to outfit saves"): the hair in an outfit's list. "hairset:<hair>:<facial
 // hair>" (the sliders' colour sets, 0 none) says that the hairstyle and colour are part of the outfit; a clothes-only list has
 // their pieces as "hair:item:category:key" (and "hair:item" for one of the wardrobe's). Versions before 1.3.9 leave both out

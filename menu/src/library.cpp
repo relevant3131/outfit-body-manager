@@ -40,7 +40,23 @@ std::vector<std::pair<std::wstring, unsigned long long>> g_seen[KINDS];  // the 
 int g_page[KINDS] = {-1, -1, -1}, g_itemPage[KINDS] = {-1, -1, -1};
 // 1.3.2 (Jamie: "save outfits as garment-only and not include hairstyles, beard etc."): My Outfits' Clothes Only switch
 bool g_saveHair = true;     // 1.3.9 (Nate: "hair color and style should be tied to outfit saves"): a clothes-only outfit is saved with its hair
-bool g_clothesOnly = true;  // Nate: "the outfit saving should save just garment" (on unless turned off)
+// 1.3.9 (Nate: "anything in wardrobe category should save what is currently being worn when the save button is clicked"): off
+// unless turned on; it was on since 1.3.2. Kept in save_options.ini.
+bool g_clothesOnly = false;
+void saveOptions(bool read) {
+    static bool done = false;
+    util::Ini set;
+    if (read) {
+        if (done) return;
+        done = true;
+        if (!set.load(util::dataDir() + L"save_options.ini")) return;
+        g_clothesOnly = set.get("clothes_only") == "1", g_saveHair = set.get("save_hair") != "0";
+        return;
+    }
+    done = true;
+    set.set("clothes_only", g_clothesOnly ? "1" : "0"), set.set("save_hair", g_saveHair ? "1" : "0");
+    set.save(util::dataDir() + L"save_options.ini", "# Outfit & Body Manager: what My Outfits saves\n");
+}
 std::string g_open[KINDS];  // the file the item page shows
 std::string g_openFolder[KINDS];  // 1.3.3: the folder the folder page shows
 int g_folderPage[KINDS] = {-1, -1, -1};
@@ -213,19 +229,25 @@ const Entry* byFile(int k, const std::string& file) {
 // BOTH: the outfit in data and the body shape in shapeOut, on the same character.
 bool capture(int k, std::string* who, std::string* data, std::string* shapeOut = nullptr) {
     std::string why;
+    saveOptions(true);
     if (k != BODIES && !wardrobe::serviceCurrent(who, data, &why)) {
         util::notify("Couldn't read what you're wearing: %s", why.c_str());
         return false;
     }
-    if (k != BODIES && faces::swappedNow()) *data = faces::cleanOutfit(*data);  // 1.1.0: the clothes, not the swapped person
     uint32_t set = 0, facial = 0;
     haircolour::chosen(game::lead(), &set, &facial);
     if (k != BODIES) *data += util::fmt(",hairset:%08X:%08X", set, facial);  // 1.3.9: the hair is part of it (wardrobe::outfitHasHair)
-    if (k == OUTFITS && g_clothesOnly) *data = wardrobe::clothesOnly(*data, g_saveHair);  // 1.3.2
+    if (k == OUTFITS) *data = wardrobe::clothesOnly(*data, !g_clothesOnly || g_saveHair, !g_clothesOnly);  // 1.3.2; 1.3.9: all the Wardrobe has on them
+    if (k != BODIES && faces::swappedNow()) *data = faces::cleanOutfit(*data);  // 1.1.0: the clothes, not the swapped person
     if (k != BODIES && wardrobe::outfitHasHair(*data)) {
         std::string pieces;
         for (const metaped::Worn& x : wardrobe::savedHair(*data)) pieces += util::fmt(" %08X", x.item);
         util::log("library: %s: saved with its hair: pieces%s, slider sets %08X %08X", thing(k), pieces.empty() ? " none" : pieces.c_str(), set, facial);
+    }
+    if (k == OUTFITS && wardrobe::outfitHasSelf(*data)) {
+        std::string pieces;
+        for (const metaped::Worn& x : wardrobe::savedSelf(*data)) pieces += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+        util::log("library: outfit: with what else the Wardrobe has on them:%s", pieces.empty() ? " nothing" : pieces.c_str());
     }
     if (k != BODIES) {  // 1.3.9 (Nate: "no pants on some (most) saved peds"): what the save has for the legs, for the next log
         int n = 0;
@@ -251,7 +273,8 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
     if (k == BODIES) shape.set("hair_sets", json::Value::string(util::fmt("%08X:%08X", set, facial)));  // 1.3.9: its hair is part of it too
     // 1.3.4 (Ednight: "the body sizes resets too"): Body Part Sizes are part of the body type (older versions and the app
     // pass the key on as it is; a body type without it leaves the sizes you have)
-    if (const std::string sz = director::leadSizesText(); !sz.empty()) shape.set("sizes", json::Value::string(sz));
+    // 1.3.9: also when there are none, so that putting it on puts every size back to their own
+    shape.set("sizes", json::Value::string(director::leadSizesText()));
     if (k == BODIES) {
         *who = shape.s("who");
         *data = json::write(shape, false);
@@ -259,6 +282,23 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         *shapeOut = json::write(shape, false);
     }
     return true;
+}
+// 1.3.9 (Nate: "save what is currently being worn when the save button is clicked"): pressed while a change is still going on
+// (an outfit changing piece by piece, a colour picked a moment ago), the save waits for it, so it never holds half of it.
+std::function<void()> g_waiting;
+double g_waitUntil = 0;
+bool changing() { return jobs::busy() || omui::workingShown() || wardrobe::pickPending(); }
+void whenSettled(std::function<void()> save) {
+    if (!changing()) return save();
+    g_waiting = std::move(save), g_waitUntil = util::now() + 60.0;
+    util::log("library: a save waits for the change that's still going on");
+    util::toast("Saving as soon as that's on...");
+}
+void waitingTick(double now) {
+    if (!g_waiting || (changing() && now < g_waitUntil)) return;
+    const auto save = std::move(g_waiting);
+    g_waiting = nullptr;
+    save();
 }
 bool saveNew(int k, const std::string& wanted) {
     std::string who, data, shape;
@@ -361,7 +401,7 @@ int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on) {
     }
     return missing;
 }
-void undoHair();  // 1.3.9, below: the hair from before an outfit with its own, for Undo
+void undoHair(bool self);  // 1.3.9, below: the hair (self: and tattoos, makeup...) from before an outfit with its own, for Undo
 namespace {
 void putOn(int k, const Entry& e) {
     std::string why;
@@ -438,7 +478,7 @@ void putOn(int k, const Entry& e) {
         faces::fromShape(shape);
         if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
     }
-    if (k == OUTFITS && wardrobe::outfitHasHair(e.data)) undoHair();  // 1.3.9
+    if (k == OUTFITS && (wardrobe::outfitHasHair(e.data) || wardrobe::outfitHasSelf(e.data))) undoHair(wardrobe::outfitHasSelf(e.data));  // 1.3.9
     if (over && faces::wearOutfitOver(list, e.name, k == BOTH)) {
         if (k == BOTH) shapeAgain();
         colourAgain();
@@ -453,9 +493,7 @@ void replaceWithCurrent(int k, const std::string& file) {
     const Entry* old = byFile(k, file);
     if (!old) return;
     Entry e = *old;
-    const bool only = k == OUTFITS && wardrobe::isClothesOnly(old->data);
     if (!capture(k, &e.who, &e.data, &e.shape)) return;
-    if (only && !wardrobe::isClothesOnly(e.data)) e.data = wardrobe::clothesOnly(e.data, g_saveHair);  // 1.3.2: it stays clothes only
     if (k == OUTFITS) faces::swapIds(&e.faceOf, &e.bodyOf);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
     util::toast("\"%s\" now holds what you have on", e.name.c_str());
@@ -529,7 +567,7 @@ void onRenameTyped(const std::string& s, void* ctx) {
 }
 void onNameTyped(const std::string& s, void* ctx) {
     const int k = int(reinterpret_cast<intptr_t>(ctx));
-    saveNew(k, s);
+    whenSettled([k, s] { saveNew(k, s); });
 }
 void onFolderTyped(const std::string& s, void* ctx) {
     Note* n = static_cast<Note*>(ctx);
@@ -713,22 +751,23 @@ void folderPage(ui::Menu& m, int k) {
 }
 void listPage(ui::Menu& m, int k) {
     rescan(k);
+    saveOptions(true);
     g_slotKind = -1, g_slotFile.clear();  // from the list: what the character wears now
     const bool o = k == OUTFITS, b = k == BOTH;
     m.action(o ? "Save My Outfit" : b ? "Save My Character" : "Save My Body Type",
-             o ? "Just the clothes, every piece exact, under the next free name (Jason Outfit 3). It goes on whichever character you have."
+             o ? "Everything you're wearing now, exactly: clothes, hair, tattoos and makeup, under the next free name (Jason Outfit 3). It goes on whichever character you have."
              : b ? "Your whole look: face, body, hair and clothes together, under the next free name (Lucia Look 2)."
                  : "Just the body: face, body shape, skin and hair, under the next free name.",
-             [k] { saveNew(k, ""); });
+             [k] { whenSettled([k] { saveNew(k, ""); }); });
     if (o)
         m.link("Save My Outfit to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
                "saved outfits in the game: a new one, or over the game-saved outfit they have on.").markNew("1.3.2");
     if (o)
-        m.toggle("Clothes Only", &g_clothesOnly, "On: outfits are saved with their clothes and accessories only, no beard, makeup or "
-                 "tattoos, and putting one on leaves those as they are. The hair has its own switch below, Save Hair.").markNew("1.3.2");
+        m.toggle("Clothes Only", &g_clothesOnly, "Off: an outfit is saved with everything the Wardrobe has on you: clothes, accessories, hair, facial hair, "
+                 "makeup, nails and tattoos, exactly as worn. On: only the clothes and accessories.", [] { saveOptions(false); ui::refresh(); }).markNew("1.3.2");
     if (o && g_clothesOnly)
         m.toggle("Save Hair", &g_saveHair, "On: the hairstyle and hair colour you have (from the lists or the sliders) are saved with the outfit, and "
-                 "change with it when you put it on. Off: your hair stays as it is.").markNew("1.3.9");
+                 "change with it when you put it on. Off: your hair stays as it is.", [] { saveOptions(false); }).markNew("1.3.9");
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
              [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this character", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
@@ -782,7 +821,7 @@ void itemPage(ui::Menu& m, int k) {
              o ? "Saves what the character wears now under this name, instead of what it held."
              : b ? "Saves your whole look now (face, body, hair and clothes) under this name."
                  : "Saves the body shape now under this name.",
-             [k, file] { replaceWithCurrent(k, file); });
+             [k, file] { whenSettled([k, file] { replaceWithCurrent(k, file); }); });
     if (k != BODIES)  // 1.3.2 (Jamie: "Export to In-Game-Wardrobe")
         m.action("Add Its Pieces to the Game's Wardrobe", "Adds each of its clothes to the character's own wardrobe in the game, so they can be picked "
                  "at a safehouse. Hairstyles and hair colours have no place there. To save it as one outfit, use Save as an Outfit in the Game's Wardrobe.", [k, file] {
@@ -820,7 +859,7 @@ void itemPage(ui::Menu& m, int k) {
                      ui::refresh();
                  }).markNew("1.3.8");
     }
-    if (k == OUTFITS && wardrobe::isClothesOnly(e->data)) m.info("Clothes Only", wardrobe::outfitHasHair(e->data) ? "Saved without a beard, makeup or tattoos: those stay as they are when it goes on. Its hairstyle and hair colour go on with it."
+    if (k == OUTFITS && wardrobe::isClothesOnly(e->data) && !wardrobe::outfitHasSelf(e->data)) m.info("Clothes Only", wardrobe::outfitHasHair(e->data) ? "Saved without a beard, makeup or tattoos: those stay as they are when it goes on. Its hairstyle and hair colour go on with it."
                                                                                              : "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
     m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
                                                           : "Keeps it at the top of the list, in game and in the desktop app.",
@@ -941,9 +980,9 @@ void buildPages() {
 namespace {
 namespace undo_ {
 enum Kind { SWAP = 0, CLOTHES = 1, SHAPE = 2 };
-struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std::string shape; bool withClothes = false; uint32_t sets[2] = {0, 0}; };
+struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std::string shape; bool withClothes = false, withHair = false, self = false; uint32_t sets[2] = {0, 0}; };
 // 1.3.9: an outfit that brings its own hair is going on: the hair from before it, for that step
-bool g_hairStep = false;
+bool g_hairStep = false, g_selfStep = false;
 std::vector<metaped::Worn> g_hairWas;
 uint32_t g_setsWas[2] = {0, 0};
 std::vector<Step> g_stack[2];
@@ -1018,7 +1057,7 @@ void tick(double now) {
         if (cs != g_clothesSig || g_hairStep) {
             Step st;
             st.kind = CLOTHES, st.clothes = g_clothes;
-            if (g_hairStep) st.hair = g_hairWas, st.sets[0] = g_setsWas[0], st.sets[1] = g_setsWas[1];
+            if (g_hairStep) st.withHair = true, st.self = g_selfStep, st.hair = g_hairWas, st.sets[0] = g_setsWas[0], st.sets[1] = g_setsWas[1];
             push(w, st);
             util::log("undo: clothes changed: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
         }
@@ -1034,16 +1073,18 @@ void tick(double now) {
 }  // namespace undo_
 }  // namespace
 
-void undoHair() {
+void undoHair(bool self) {
     using namespace undo_;
     std::vector<metaped::Worn> on;
     const int w = game::lead();
     if (w < 0 || !g_have || g_hairStep || !metaped::worn(game::me(), &on, nullptr)) return;
     g_hairWas.clear();
     for (metaped::Worn x : on)
-        if (wardrobe::headHair(x.item, x.cat) || wardrobe::hairColourPiece(x)) g_hairWas.push_back(x);
+        if (wardrobe::headHair(x.item, x.cat) || wardrobe::hairColourPiece(x) ||
+            (self && (wardrobe::selfPiece(x.item, x.cat) || wardrobe::loosePiece(x.item, x.cat))))
+            g_hairWas.push_back(x);
     haircolour::chosen(w, &g_setsWas[0], &g_setsWas[1]);
-    g_hairStep = !g_hairWas.empty();
+    g_hairStep = self || !g_hairWas.empty(), g_selfStep = self;
 }
 void noteSwap(int w, bool withClothes, const std::vector<metaped::Worn>& hair) {
     using namespace undo_;
@@ -1077,11 +1118,14 @@ void undoLast() {
         return util::toast("Undone: the body shape before.");
     }
     const std::vector<metaped::Worn> was = st.clothes;
-    jobs::post("Undo", [was, hair = st.hair, set = st.sets[0], facial = st.sets[1], w] {
+    jobs::post("Undo", [was, all = st.hair, withHair = st.withHair, self = st.self, set = st.sets[0], facial = st.sets[1], w] {
         const Ped me = game::me();
         if (!game::exists(me)) return;
         const int left = wardrobe::clothesBack(me, was);
-        if (!hair.empty() && game::lead() == w) {  // 1.3.9: the hair the outfit changed
+        if (withHair && game::lead() == w) {  // 1.3.9: the hair, tattoos, makeup... the outfit changed
+            std::vector<metaped::Worn> hair, selves;
+            for (const metaped::Worn& x : all) (wardrobe::headHair(x.item, x.cat) || wardrobe::hairColourPiece(x) ? hair : selves).push_back(x);
+            if (self) faces::giveSelf(me, selves, "Undo");
             faces::giveHair(me, hair, "Undo");
             haircolour::choosePair(w, set, facial, "Undo");
         }
@@ -1125,6 +1169,7 @@ void keepTick(double now) {
 void tick(double now) {
     undo_::tick(now);
     keepTick(now);
+    waitingTick(now);
     if (now - g_scanAt < 1.0) return;
     g_scanAt = now;
     const int cur = ui::currentMenu();

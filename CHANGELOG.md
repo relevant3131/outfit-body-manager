@@ -62,11 +62,17 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Hair, beards, makeup, brows and nails "not for this body"**: a piece the game only lists for the other body is tried by
   that body's key, on you and on people in the Director. One with no way on is greyed out in its list, mostly before you
   pick it, instead of a notice each time. The log counts how many of a list can go on, and names the ones that can't.
-- **Each outfit has its own hair**: the hairstyle, what sits in it (a headband) and its colour, from the colour lists or the
-  sliders, are saved with an outfit and its code, and change when you switch outfits. Clothes Only, on by default, left them
-  out, and a colour from the sliders was in no save at all; characters and body types keep it now too. Undo brings the hair
-  from before back. The new Save Hair, under Clothes Only on My Outfits, switches it off. Outfits and codes from before work
-  as they did: with no hair in them, they leave yours as it is. Replace With What I Have On adds it.
+- **An outfit is everything the Wardrobe has on you**: clothes, accessories, hairstyle and colour (from the lists or the
+  sliders), facial hair, brow gel, makeup, nails, tattoos, chest hair and grillz, exactly as worn when you press Save, in
+  its code too. Switching outfits changes all of it, and what the next one doesn't have comes off. Undo brings it back.
+  Clothes Only on My Outfits is off now (it was on, and left all but the clothes out) and stays how you set it; with it on,
+  Save Hair says whether the hair goes along. Older outfits and codes work as they did: what isn't in them stays as it is.
+  Replace With What I Have On fills one up.
+- **A body type is exactly the body it was saved from**: facial hair, body hair, makeup and tattoos it doesn't have come off
+  (the last person's stayed on), and one saved with no Body Part Sizes puts them back. Older ones only add, as before.
+- **Grillz, anklets, body chains, some glasses and towels** go on with an outfit over a swapped face or body (they were
+  saved and left out when it went on), and an outfit over a swap no longer takes your tattoos off.
+- **Save waits for a change that's still going on**, so it never holds half an outfit.
 
 ## 1.3.8 - 2026-12-23
 

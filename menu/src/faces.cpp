@@ -619,6 +619,24 @@ bool giveHair(const Ped& me, const std::vector<metaped::Worn>& saved, const std:
     if (style || !colours.empty()) wardrobe::hairChangedNow();
     return ok && coloured == int(colours.size());
 }
+int giveSelf(const Ped& me, const std::vector<metaped::Worn>& saved, const std::string& name) {
+    if (!game::exists(me)) return 0;
+    wardrobe::layersWanted(me, saved);
+    std::vector<Worn> on, put;
+    metaped::worn(me, &on, nullptr);
+    for (const Worn& x : wardrobe::selfFor(on, saved))
+        if (!hasItem(on, x.item) && !(keyed(x) && hasItem(on, uint32_t(x.key.lo)))) put.push_back(x);
+    const int failed = put.empty() ? 0 : wearBatch(me, put);
+    if (wearlook::lookOn(me)) {
+        std::vector<Worn> now;
+        metaped::worn(me, &now, nullptr);
+        for (const Worn& x : put)
+            if (hasItem(now, x.item)) wearlook::pieceOn(me, x);
+    }
+    const int off = wardrobe::selfOff(me, saved, name);
+    util::log("swap: %s: tattoos, makeup, facial hair and the like as saved: %zu in it, %zu put on, %d didn't go on, %d others off", name.c_str(), saved.size(), put.size(), failed, off);
+    return int(put.size()) - failed + off;
+}
 namespace {
 // 1.1.3: worker: lead w's own face, body and skin as the game makes them, read off a hidden ped of their own model (not
 // off the character, who can be wearing someone else's face or look: players got Mandy or Valentina back from Default
@@ -993,7 +1011,13 @@ bool compose(int w, const State& s) {
 
 // Worker: a body type's hair, make-up, brows, nails and tattoos on lead w, each in place of what's in its place now.
 // Pieces made for the other body (Jason's beard on Lucia) are left out. How many went on.
-int applyStyle(int w, const std::vector<Worn>& style) {
+}  // namespace
+bool bodyHairCat(uint32_t cat);  // below
+namespace {
+void holdBodyHair(int w, const std::vector<Worn>& pieces);  // below
+// whole (1.3.9, Nate: "should save exactly as what is on"): the save holds everything of that kind they had, so what it
+// doesn't have comes off (another person's beard, tattoos or makeup stayed on).
+int applyStyle(int w, const std::vector<Worn>& style, bool whole = false) {
     Lead& L = g_lead[w];
     Ped me = game::me();
     const int g = metaped::bodyGender(me);
@@ -1001,8 +1025,9 @@ int applyStyle(int w, const std::vector<Worn>& style) {
     for (const Worn& x : style)
         if (g < 0 || x.key.gender < 0 || x.key.gender == g) want.push_back(x);
         else util::log("swap: %08X (%s) of the body type is made for the other body: left out", x.item, metaped::name(x.cat).c_str());
-    if (want.empty()) return 0;
+    if (want.empty() && !whole) return 0;
     step("Putting on the hair, make-up and the rest");
+    if (whole) wardrobe::layersWanted(me, want);
     int failed = wearBatch(me, want);
     if (failed > 0 && wearlook::lookOn(me)) {  // 1.3.1: refused over a look put on in this session: built afresh in it, as a load does
         std::string why;
@@ -1027,6 +1052,29 @@ int applyStyle(int w, const std::vector<Worn>& style) {
         const std::string pl = place(y.cat);
         if (std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); }))
             metaped::removeItem(me, y.item, nullptr);
+    }
+    if (whole) {
+        metaped::worn(me, &on, nullptr);
+        bool style2 = false, colour = false;  // it has a hairstyle, and a colour for it
+        std::vector<Worn> bodyHair;
+        for (const Worn& x : want) {
+            const bool head = wardrobe::headHair(x.item, x.cat), col = wardrobe::hairColourPiece(x);
+            style2 = style2 || (head && !col && hasItem(on, x.item)), colour = colour || (head && col);
+            if (bodyHairCat(x.cat)) bodyHair.push_back(x);
+        }
+        std::string off;
+        for (const Worn& y : on) {
+            if (!y.item || !styleCat(y.cat) || hasItem(want, y.item) || std::any_of(want.begin(), want.end(), [&y](const Worn& x) { return keyed(x) && uint32_t(x.key.lo) == y.item; })) continue;
+            const bool head = wardrobe::headHair(y.item, y.cat), col = wardrobe::hairColourPiece(y);
+            if (!(head ? style2 && (!col || !colour) : col ? false : bodyHairCat(y.cat) || (wardrobe::selfPiece(y.item, y.cat) && !wardrobe::naturalPiece(y.item, y.cat)))) continue;
+            const std::string pl = place(y.cat);  // its own piece for that place was refused: what was there stays
+            if (std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && !hasItem(on, x.item); })) continue;
+            if (!metaped::removeItem(me, y.item, nullptr)) continue;
+            off += util::fmt(" %08X(%s)", y.item, metaped::name(y.cat).c_str());
+            wearlook::pieceOff(me, y.item);
+        }
+        util::log("swap: the body type is whole: what it doesn't have, off:%s", off.empty() ? " nothing" : off.c_str());
+        holdBodyHair(w, bodyHair);  // the body hair watch keeps this one now
     }
     WAIT(0);
     metaped::worn(me, &on, nullptr);
@@ -1885,19 +1933,24 @@ void toShape(json::Value* shape) {
         const Ped me = game::me();
         std::vector<Worn> on;
         json::Value style = json::Value::array();
-        if (metaped::worn(me, &on, nullptr))
+        std::string noKey;
+        const bool read = metaped::worn(me, &on, nullptr) && !on.empty();
+        if (read)
             for (Worn x : on) {
-                if (!x.item || !styleCat(x.cat) || style.arr.size() >= 64) continue;
+                if (!x.item || !styleCat(x.cat)) continue;
+                if (style.arr.size() >= 64) { noKey += util::fmt(" %08X(more than 64)", x.item); continue; }
                 if (!keyed(x)) {
                     const auto k = g_lead[w].hairKeys.find(x.item);
                     metaped::PieceKey pk;
                     if (k != g_lead[w].hairKeys.end()) x = k->second;
                     else if (!metaped::buildPart(x.cat) && metaped::pieceKey(me, x.item, &pk, nullptr)) x.key = pk, x.keyAt = 0;
-                    else continue;  // no key to put it back on by
+                    else { noKey += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str()); continue; }  // no key to put it back on by
                 }
                 style.arr.push_back(json::Value::string(styleText(x)));
             }
         shape->set("style", std::move(style));
+        if (read) shape->set("whole", json::Value::boolean(true));  // 1.3.9: everything of that kind is in it (see applyStyle)
+        if (!noKey.empty()) util::log("faces: not in the save (the game has no key for them):%s", noKey.c_str());
     }
     for (int k = 0; k < 2; ++k) {
         const Part& p = g_lead[w].now.part[k];
@@ -1949,14 +2002,15 @@ void fromShape(const json::Value& shape) {
         Worn x;
         if (v.type == json::Value::String && styleFrom(v.str, &x) && style.size() < 64) style.push_back(x);
     }
-    const uint64_t hairOfModel = style.empty() && !shape.s("hair_of").empty() ? modelFromText(shape.s("hair_of")) : 0;
+    const bool whole = shape.flag("whole");
+    const uint64_t hairOfModel = style.empty() && !whole && !shape.s("hair_of").empty() ? modelFromText(shape.s("hair_of")) : 0;
     const int w = game::lead();
     util::log("faces: a body type goes on: lead %d, face_of %s, body_of %s, face_part %s, body_part %s, %d style pieces", w,
               f ? ("\"" + f->str + "\"").c_str() : "none", b ? ("\"" + b->str + "\"").c_str() : "none", shape.get("face_part") ? "yes" : "no",
               shape.get("body_part") ? "yes" : "no", int(style.size()));
     if (w < 0) return util::log("faces: not playing Jason or Lucia: face and body left as they are");
     if (!f && !b) {  // saved before Face and Body Swap: face and body left as they are
-        if (!style.empty()) run("Hair and make-up", util::fmt("Putting the hair and make-up on %s", whoName(w)), [style](int w) { applyStyle(w, style); });
+        if (!style.empty()) run("Hair and make-up", util::fmt("Putting the hair and make-up on %s", whoName(w)), [style, whole](int w) { applyStyle(w, style, whole); });
         return;
     }
     uint64_t models[2] = {0, 0};
@@ -1990,7 +2044,7 @@ void fromShape(const json::Value& shape) {
     // "Valentina's face" while the character shows their own (the game rebuilt them, or putting it back was paused), and
     // 1.1.0 then did nothing at all: only the clothes of an outfit + body went on.
     run("Changing the face and body", util::fmt("Putting on the face and body for %s", whoName(w)), [asked0 = asked[0], asked1 = asked[1], m0 = models[0], m1 = models[1],
-                                                                                                       r0 = ready[0], r1 = ready[1], p0 = parts[0], p1 = parts[1], style,
+                                                                                                       r0 = ready[0], r1 = ready[1], p0 = parts[0], p1 = parts[1], style, whole,
                                                                                                        hairOfModel](int w) {
         State s = g_lead[w].now;
         const bool asked[2] = {asked0, asked1}, ready[2] = {r0, r1};
@@ -2038,7 +2092,7 @@ void fromShape(const json::Value& shape) {
         g_noTakeBack = false;
         util::log("faces: face and body %s", ok ? "on" : "didn't go on (see the notice)");
         if (ok) util::toast("Face and body from the body type are on%s.", L.now.part[BODY].matched ? " (the body matched on yours)" : "");
-        if (!style.empty()) applyStyle(w, style);
+        if (!style.empty() || whole) applyStyle(w, style, whole);
         else if (hairOfModel) {  // 1.1.1: no hair in the save: the hair of the person whose face it is
             const std::vector<Worn> hair = personHair(hairOfModel);
             if (hair.empty()) util::log("faces: no hair by key for %s: the hair stays as it is", modelText(hairOfModel).c_str());
@@ -2170,6 +2224,11 @@ double g_bodyHairGone[2] = {-1, -1};  // when it was first found off (it goes ba
 double g_bodyHairPutAt[2] = {-100, -100};  // when our own putting back last ended (not counted as something of ours taking it off)
 double g_menuPressAt = -100;          // the last menu row pressed (stopHairWatch)
 constexpr int kBodyHairBackMost = 20; // times a session, per lead (a game that keeps taking it off isn't fought forever)
+namespace {
+void holdBodyHair(int w, const std::vector<Worn>& pieces) {  // 1.3.9: a body type's own body hair (none: nothing to keep)
+    g_bodyHairOn[w] = pieces, g_bodyHairAt[w] = util::now(), g_bodyHairBack[w] = 0, g_bodyHairGone[w] = -1;
+}
+}  // namespace
 void tick(double now) {
     prefetch(now);
     // 1.3.2: a load fades the screen out and gives the lead a new ped while nothing of ours runs
@@ -2441,18 +2500,20 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
             x.keyAt = x.key.lo ? 0 : -1;
         }
         if (!x.item) continue;
-        if (metaped::listable(x.cat) && !metaped::hair(x.cat)) pieces.push_back(x);
+        if ((metaped::listable(x.cat) && !metaped::hair(x.cat)) || wardrobe::loosePiece(x.item, x.cat)) pieces.push_back(x);  // 1.3.9: grillz, anklets, towels too
         else if (withHair && hairish(x.cat)) pieces.push_back(x);  // 1.1.1: an outfit + body's hair and its colour, as saved
     }
     // 1.3.9 (Nate: "hair color and style should be tied to outfit saves"): an outfit saved with its hair brings it. One from
     // before 1.3.9 leaves the hair as it is, as it did.
     const std::vector<Worn> hairSaved = withHair ? std::vector<Worn>{} : wardrobe::savedHair(list);
+    const bool self = !withHair && wardrobe::outfitHasSelf(list);
+    const std::vector<Worn> selfSaved = self ? wardrobe::savedSelf(list) : std::vector<Worn>{};
     if (pieces.empty()) return false;
     const int w0 = game::lead();
     if (w0 < 0) return false;
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
-    if (!jobs::post("Putting on an outfit", [pieces, name, withHair, hairSaved] {
+    if (!jobs::post("Putting on an outfit", [pieces, name, withHair, hairSaved, self, selfSaved] {
             const int w = game::lead();
             const Ped me = game::me();
             const double t0 = util::now();
@@ -2510,6 +2571,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 // was there before the outfit goes back in each place the outfit should have filled and didn't.
                 giveBack(me, name, pieces, before, left > 0);
                 if (left >= 0 && !hairSaved.empty()) giveHair(me, hairSaved, name);  // before the build below, which draws it
+                if (left >= 0 && self) giveSelf(me, selfSaved, name);
                 // 1.3.3 (Hanna: "Unwanted Piercings and various other jewelry ... when spawning a saved outfit + body"): an
                 // outfit + body is a whole look, so jewellery, piercings, hats, glasses and masks it doesn't have (left from
                 // before, or brought by the face's look) come off. Clothes, shoes and bags it lacks stay (nobody is left bare).

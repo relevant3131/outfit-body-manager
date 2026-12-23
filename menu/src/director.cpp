@@ -778,7 +778,7 @@ void sizesPage(ui::Menu& m) {
     if (many()) return void(m.info("Pick One Person", "Sizes work on one person at a time: pick them in Who on the Director page."));
     const Ped p = poseTarget();
     m.info("Body Part Sizes", util::fmt("Make %s parts longer or shorter, thicker or slimmer, one at a time. They stay while "
-           "you play (not saved in body types yet).", g_sel <= 0 ? "your" : (selectedName() + "'s").c_str()), [] { return selectedName(); });
+           "you play (saved in My Body Types and My Characters).", g_sel <= 0 ? "your" : (selectedName() + "'s").c_str()), [] { return selectedName(); });
     std::vector<std::string> names;
     for (const SizePart& x : kSizeParts) names.push_back(x.name);
     m.list("Body Part", &g_sizePart, names, "The part the rows below change.", [] { loadSize(); ui::refresh(); }).noSave()

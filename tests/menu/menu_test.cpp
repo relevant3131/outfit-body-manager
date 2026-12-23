@@ -141,11 +141,12 @@ static uint32_t g_fakeLastHi = 0;  // the second half of the last key put on (it
 static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her body
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
 namespace jobs { int runPosted(); }
+namespace director { void putLeadSizes(const std::string& text); std::string leadSizesText(); }
 namespace haircolour { void testSets(const std::vector<uint32_t>& names); }
-namespace bodyshape { std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
+namespace bodyshape { std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
 namespace wearlook { void testReset(); }
-namespace wardrobe { bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
+namespace wardrobe { std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
 namespace metaped { extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
@@ -1120,6 +1121,205 @@ int main() {
         for (const char* n : {"someone-body-1.json", "lucia-body-1.json"}) remove((bodies + n).c_str());
         haircolour::testSets({});
         faces::forgetSwaps(0);
+        bodyshape::setBodyText(wasText);
+        bodyshape::simSet(false, 1);
+        g_fakeCat.clear(), g_fakeHeld.clear();
+        metaped::simLook.clear(), metaped::simDefs.clear();
+        metaped::simOn = simWas;
+        g_fakeGame = g_fakeMe = g_waitAdvances = false;
+        while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+    }
+    printf("== a save holds what's on (1.3.9)\n");
+    {
+        // Nate: "when saving to my body types, any changes in face & body category including whatever ped you have spawned as
+        // should save exactly as what is on ... the same goes for my outfits. anything in wardrobe category should save what is
+        // currently being worn when the save button is clicked."
+        const uint32_t kHairColour = 0x83BC550Au, kHair = 0x864B03AEu, kBodyCat = 0x3817131Du, kShirt = 0x1B3E549Cu, kPants = 0x1D4C528Au, kBeard = 0x44D2709Fu,
+                       kLips = 0x9F7CE58Fu, kTattoo = 0x9AB1C4DEu, kGrill = 0xB1B19590u, kAnklet = 0xC612EE21u, kBodyHair = 0xA228CC57u, kLash = 0xDE72533Bu;
+        // every row of the Wardrobe: a piece of it is in the save, by its own token or its 1:1 one, and says it's worn
+        {
+            int rows = 0;
+            std::string missed;
+            for (const auto& r : wardrobe::testRows()) {
+                char it[16];
+                snprintf(it, sizeof it, "%08X", r.first);
+                const std::string one = wardrobe::clothesOnly(it, true, true), many = wardrobe::clothesOnly(std::string("=") + it + ":11111111:44E21C90" + it + ":FF0F0411:1", true, true);
+                ++rows;
+                if (one.find(it) == std::string::npos || many.find(std::string(it) + ":11111111:44E21C90") == std::string::npos) missed += " " + r.second;
+            }
+            CHECK(rows >= 40 && missed.empty(), "every row of Clothing and Hair & Body is in an outfit (%d rows; missed:%s)", rows, missed.c_str());
+        }
+        CHECK(wardrobe::selfPiece(0xAA000001u, kTattoo) && wardrobe::selfPiece(0xAA000002u, kBeard) && wardrobe::selfPiece(0xAA000003u, kLips) &&
+                  wardrobe::loosePiece(0xAA000004u, kGrill) && wardrobe::loosePiece(0xAA000005u, kAnklet) && !wardrobe::selfPiece(0xAA000006u, kLash) &&
+                  !wardrobe::selfPiece(0xAA000006u, kBodyCat) && !wardrobe::loosePiece(0xAA000006u, kBodyCat) && !wardrobe::selfPiece(0xAA000007u, kShirt) &&
+                  !wardrobe::loosePiece(0xAA000007u, kShirt),
+              "a person's own tattoo, beard and lipstick, and grillz and anklets, count; lashes, the body and shirts don't");
+        // on your own character: what she has on now of that kind makes way for the outfit's; her own brows stay hers
+        {
+            uint32_t gel = 0, nails = 0;
+            for (const auto& r : wardrobe::testRows()) gel = r.second == "body:Eyebrows" ? r.first : gel, nails = r.second == "body:Nails" ? r.first : nails;
+            auto worn = [](uint32_t item, uint32_t cat) { metaped::Worn x; x.item = item, x.cat = cat; return x; };
+            const uint32_t kBrows = 0x7C50AD43u, kNails = 0xB7F3ECA1u;
+            const std::vector<metaped::Worn> on = {worn(0xAA000001u, kTattoo), worn(0xAA000003u, kLips), worn(0xAA000008u, kBrows), worn(nails, kNails), worn(0xAA000009u, kLash)};
+            char now[300], list[400], want[300];
+            snprintf(now, sizeof now, ",%08X,=AA000001:9AB1C4DE,=AA000003:9F7CE58F,=AA000008:7C50AD43,=%08X:B7F3ECA1,=AA000009:DE72533B", nails, nails);
+            snprintf(list, sizeof list, "only:clothes,self:worn,=B0000003:1B3E549C,self:AA00000A:44D2709F,self:AA00000B:7C50AD43,self:AA00000C:B7F3ECA1,hairset:00000000:00000000");
+            snprintf(want, sizeof want, ",=AA000009:DE72533B,=AA00000A:44D2709F,=AA000008:7C50AD43,=AA00000C:B7F3ECA1");
+            const std::string got = wardrobe::personWithHair(now, on, list);
+            CHECK(gel && nails && got == want, "her tattoo, lipstick and nail job make way for the outfit's beard and plain nails, her own brows and lashes stay (%s)", got.c_str());
+            CHECK(wardrobe::personWithHair(now, on, "only:clothes,=B0000003:1B3E549C") == now, "an older outfit leaves all of it");
+        }
+        // Outfits, over a swapped body, through the page: what each was saved with is on after it, and nothing of the other's
+        g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
+        g_fakeHeld.clear(), g_fakeWorn.clear();
+        const bool simWas = metaped::simOn;
+        metaped::simOn = true;
+        bodyshape::simSet(true, 1);
+        const std::string wasText = bodyshape::bodyText();
+        const uint32_t shirt = 0xB1000001u, shirt2 = 0xB1000002u, pants = 0xB1000003u, hair = 0xB1000004u, hair2 = 0xB1000005u, copper = 0xEC21F1BDu, bleach = 0xF9EB6D74u,
+                       beard = 0xB1000006u, lips = 0xB1000007u, lips2 = 0xB1000008u, tat = 0xB1000009u, grill = 0xB100000Au, anklet = 0xB100000Bu, fur = 0xB100000Cu, lash = 0xB100000Du;
+        g_fakeCat = {{shirt, kShirt}, {shirt2, kShirt}, {pants, kPants}, {hair, kHair}, {hair2, kHair}, {copper, kHairColour}, {bleach, kHairColour}, {beard, kBeard}, {lips, kLips},
+                     {lips2, kLips}, {tat, kTattoo}, {grill, kGrill}, {anklet, kAnklet}, {fur, kBodyHair}, {lash, kLash}};
+        haircolour::testSets({});
+        auto wears = [&](uint32_t it) { return std::any_of(metaped::simDefs.begin(), metaped::simDefs.end(), [it](uint64_t d) { return uint32_t(d) == it; }); };
+        auto dress = [&](const std::vector<uint32_t>& items) {
+            faces::stopHairWatch();  // as any press in the menu does
+            metaped::simLook = {kBodyCat}, metaped::simDefs = {0};
+            for (uint32_t i : items) metaped::simLook.push_back(g_fakeCat[i]), metaped::simDefs.push_back(i);
+        };
+        auto exactly = [&](const std::vector<uint32_t>& items) {
+            std::set<uint32_t> want(items.begin(), items.end()), on;
+            for (uint64_t d : metaped::simDefs) if (uint32_t(d)) on.insert(uint32_t(d));
+            return on == want;
+        };
+        auto onNow = [&] { std::string s; for (uint64_t d : metaped::simDefs) { char b[12]; snprintf(b, sizeof b, " %08X", uint32_t(d)); s += b; } return s; };
+        auto raw = [&](const std::vector<uint32_t>& items) {  // as the wardrobe reads what's worn, 1:1
+            std::string s;
+            for (uint32_t i : items) { char b[90]; snprintf(b, sizeof b, "%s=%08X:%08X:44E21C90%08X:FF0F0411:1", s.empty() ? "" : ",", i, g_fakeCat[i], i); s += b; }
+            return s + ",hairset:00000000:00000000";
+        };
+        const std::string lib = g_root + "mods/OutfitBodyManager/library/", outfits = lib + "outfits/", bodies = lib + "bodies/";
+        auto file = [&](const char* name, const char* title, const std::string& list) {
+            FILE* o = fopen((outfits + name).c_str(), "wb");
+            fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"%s\",\"who\":\"lucia\",\"outfit\":\"%s\",\"body_of\":\"0x1122334455667788\",\"created\":1766000000}\n", title, list.c_str());
+            fclose(o);
+        };
+        const std::vector<uint32_t> one = {shirt, pants, hair, copper, beard, lips, tat, grill, anklet}, two = {shirt2, hair2, bleach, lips2};
+        file("ex-one.json", "First Exact", wardrobe::clothesOnly(raw(one), true, true));
+        file("ex-two.json", "Second Exact", wardrobe::clothesOnly(raw(two), true, true));
+        file("ex-hair.json", "Hair Only One", wardrobe::clothesOnly(raw({shirt, pants, hair, copper}), true, false));
+        auto settle = [&](int n) { for (int i = 0; i < n; ++i) frame(), faces::tick(g_simTime), jobs::runPosted(); };
+        auto open = [&](const char* list) {
+            while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+            goTo(list);
+            key(VK_RETURN);
+            frames(3);
+        };
+        auto putOn = [&](const char* list, const std::string& name) {
+            open(list);
+            const bool there = goTo(name);
+            key(VK_RETURN);
+            frames(1);
+            if (!jobs::runPosted() && std::string(list) == "My Outfits") key(VK_RETURN);  // "Select again to put it on"
+            jobs::runPosted();
+            frames(2);
+            jobs::runPosted();
+            return there;
+        };
+        dress({shirt2, pants, hair2, bleach, lash});
+        settle(1200);
+        for (int turn = 0; turn < 2; ++turn) {
+            putOn("My Outfits", "First Exact");
+            settle(60);
+            std::vector<uint32_t> want = one;
+            want.push_back(lash);
+            CHECK(exactly(want), "the first outfit: clothes, hair, beard, lipstick, tattoo, grillz and anklet, and nothing else changed (%d:%s)", turn + 1, onNow().c_str());
+            putOn("My Outfits", "Second Exact");
+            settle(60);
+            CHECK(wears(shirt2) && wears(hair2) && wears(bleach) && wears(lips2) && !wears(beard) && !wears(lips) && !wears(tat) && !wears(grill) && !wears(anklet) && !wears(copper) && wears(lash),
+                  "the second: its own, and the first's beard, tattoo, lipstick, grillz and anklet off (%d:%s)", turn + 1, onNow().c_str());
+        }
+        library::undoLast();
+        settle(400);
+        CHECK(wears(beard) && wears(tat) && wears(lips) && wears(hair) && wears(copper) && wears(grill) && !wears(lips2), "Undo puts the first's back (%s)", onNow().c_str());
+        putOn("My Outfits", "Hair Only One");
+        settle(60);
+        CHECK(wears(beard) && wears(tat) && wears(lips) && wears(hair), "an outfit from the build before (hair only) leaves the beard, tattoos and makeup as they are (%s)", onNow().c_str());
+        g_fakeNever = {lips2};
+        putOn("My Outfits", "Second Exact");
+        settle(60);
+        CHECK(wears(shirt2) && wears(lips) && !wears(beard), "lipstick the game refuses: the one that was there stays (%s)", onNow().c_str());
+        g_fakeNever.clear();
+        // Body types: saved and put on through the page
+        dress({shirt, pants, hair, copper, beard, lips, tat, fur, lash});
+        settle(1200);
+        const std::string mine = bodyshape::testEvery(1, 11.f);
+        director::putLeadSizes("");
+        auto save = [&](const char* as) {
+            open("My Body Types");
+            std::vector<std::string> before;
+            goTo("Save My Body Type");
+            key(VK_RETURN);
+            frames(2);
+            const bool there = fileExists(bodies + as);
+            return there ? fileText(bodies + as) : std::string();
+        };
+        const std::string f1 = save("lucia-body-1.json");
+        CHECK(f1.find("\"whole\": true") != std::string::npos && f1.find("\"sizes\": \"\"") != std::string::npos && f1.find("B1000009:9AB1C4DE") != std::string::npos,
+              "a body type says it holds everything of that kind, and that there are no Body Part Sizes");
+        dress({shirt, pants, hair2, bleach, lips2, lash});
+        settle(1200);
+        const std::string other = bodyshape::testEvery(1, -23.f);
+        const std::string f2 = save("lucia-body-2.json");
+        CHECK(mine != other && !f2.empty(), "two different bodies");
+        for (int turn = 0; turn < 2; ++turn) {
+            putOn("My Body Types", "Lucia Body 1");
+            settle(60);
+            CHECK(exactly({shirt, pants, hair, copper, beard, lips, tat, fur, lash}) && bodyshape::testEvery(1, 0) == mine, "the first body: every slider and piece as saved (%d:%s)", turn + 1, onNow().c_str());
+            putOn("My Body Types", "Lucia Body 2");
+            settle(60);
+            CHECK(exactly({shirt, pants, hair2, bleach, lips2, lash}) && bodyshape::testEvery(1, 0) == other, "the second: every slider and piece as saved, the first's beard, tattoo and body hair off (%d:%s)",
+                  turn + 1, onNow().c_str());
+        }
+        // Body Part Sizes: a save with none puts them back
+        director::putLeadSizes("SKEL_L_Thigh:1.100,1.200;SKEL_R_Thigh:1.100,1.200");
+        const std::string sized = director::leadSizesText();
+        const std::string f3 = save("lucia-body-3.json");
+        putOn("My Body Types", "Lucia Body 1");
+        settle(60);
+        const std::string none = director::leadSizesText();
+        putOn("My Body Types", "Lucia Body 3");
+        settle(60);
+        CHECK(!sized.empty() && f3.find(sized) != std::string::npos && none.empty() && director::leadSizesText() == sized, "Body Part Sizes: saved, off with a body that has none, and back (%s)", sized.c_str());
+        // one from before 1.3.9 has no "whole": it adds what it has and takes nothing off
+        std::string old = fileText(bodies + "lucia-body-2.json");
+        const size_t at = old.find("\"whole\": true");
+        old.replace(at, strlen("\"whole\": true"), "\"was\": true");
+        const size_t nm = old.find("Lucia Body 2");
+        old.replace(nm, 12, "Older Body 2");
+        FILE* o = fopen((bodies + "older-body.json").c_str(), "wb");
+        fputs(old.c_str(), o), fclose(o);
+        dress({shirt, pants, hair, copper, beard, tat, lash});
+        settle(1200);
+        putOn("My Body Types", "Older Body 2");
+        settle(60);
+        CHECK(wears(beard) && wears(tat) && wears(hair2) && wears(lips2), "an older body type leaves the beard and tattoo that are on, as before (%s)", onNow().c_str());
+        // a save pressed while something is still changing waits for it
+        remove((bodies + "lucia-body-1.json").c_str());
+        open("My Body Types");
+        goTo("Save My Body Type");
+        dress({shirt, hair, copper, lash});
+        jobs::post("A change going on", [&] { dress({shirt, hair2, bleach, lash}); });
+        key(VK_RETURN);
+        const bool waited = !fileExists(bodies + "lucia-body-1.json");
+        jobs::runPosted();
+        frames(4);
+        const std::string late = fileExists(bodies + "lucia-body-1.json") ? fileText(bodies + "lucia-body-1.json") : "";
+        CHECK(waited && late.find("B1000005:864B03AE") != std::string::npos && late.find("B1000004:864B03AE") == std::string::npos, "a save pressed during a change holds the finished look");
+        for (const char* n : {"ex-one.json", "ex-two.json", "ex-hair.json"}) remove((outfits + n).c_str());
+        for (const char* n : {"lucia-body-1.json", "lucia-body-2.json", "lucia-body-3.json", "older-body.json"}) remove((bodies + n).c_str());
+        faces::forgetSwaps(0);
+        bodyshape::testEvery(1, 0.0001f);
         bodyshape::setBodyText(wasText);
         bodyshape::simSet(false, 1);
         g_fakeCat.clear(), g_fakeHeld.clear();

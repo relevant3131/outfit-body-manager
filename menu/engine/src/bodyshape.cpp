@@ -2331,6 +2331,23 @@ int serviceWho(const std::string& who) {
 #endif
 }
 }  // namespace
+#ifdef OBM_TEST
+std::string testEvery(int w, float add) {  // every slider of the pages moved (add 0: only read), as text
+    Shape& s = g_s[w];
+    std::string out;
+    auto one = [&](float& v, float lo, float hi, int i) {
+        if (add != 0) v = std::min(hi, std::max(lo, add + float(i % 7)));
+        out += util::fmt("%g;", double(v));
+    };
+    for (int i = 0; i < NC; ++i) one(s.body[i], -100.f, 100.f, i);
+    for (int i = 0; i < NF; ++i) one(s.face[i], -100.f, 100.f, i);
+    for (int i = 0; i < NFIT; ++i) one(s.fit[i], kFit[i].lo, kFitHi, i);
+    for (int i = 0; i < 4; ++i) one(s.bounce[i], 0.f, kBounce[i].hi, i);
+    one(s.size, 98.f, 110.f, 90);
+    if (add != 0) s.stand = add < 0;
+    return out + (s.stand ? "stand" : "bend");
+}
+#endif
 bool serviceGet(const std::string& whoName, json::Value* out, std::string* why) {
     load();
     const int w = serviceWho(whoName);
