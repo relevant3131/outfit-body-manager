@@ -1327,7 +1327,11 @@ void setPiece(uint32_t id, std::string name, bool on) {
                                   cn != "Facial Hair & Brow Color" && cn != "Piercings & Earrings";
             const bool fallback = cosmetic && !wearlook::active();
             return void(jobs::post((i18n::tr("Dressing") + " " + who).c_str(), [p, who, id, name, fallback] {
-                if (wearOnPed(p, who, id, name, fallback)) return drawnAnew(p, id, name, false);
+                if (wearOnPed(p, who, id, name, fallback)) {
+                    bool cloth = false;  // a garment that covers the body (not a hat or a ring)
+                    for (const metaped::Worn& x : everyPiece(p)) cloth |= x.item == id && metaped::covers(x.cat);
+                    return drawnAnew(p, id, name, cloth);
+                }
                 if (!fallback) return;
                 util::log("wardrobe: %s has no key on %s over the swap: the Wardrobe's own way", name.c_str(), who.c_str());
                 setPieceByWardrobe(id, name, true);
@@ -1337,7 +1341,9 @@ void setPiece(uint32_t id, std::string name, bool on) {
             uint32_t cat = 0;
             for (const metaped::Worn& x : everyPiece(p)) if (x.item == id) cat = x.cat;
             if (!cat) return util::notify(i18n::tr("%s isn't wearing %s").c_str(), who.c_str(), name.c_str());
-            if (takeOffPed(p, who, id, cat, name)) costumeOff(p, who, id);
+            if (!takeOffPed(p, who, id, cat, name)) return;
+            costumeOff(p, who, id);
+            drawnAnew(p, id, name, metaped::covers(cat));  // 1.3.9: what it hid shows again
         }));
     }
     if (on) keepOff("you put something on");
@@ -2873,6 +2879,8 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
 // colour put on over a look with nothing built, 03:27:59 Take Off Everything, which builds, and it showed): over a look the
 // look is built, as after a clothes pick; without one the character is, everything kept. The colour sliders aren't part of
 // this: nothing is built after those, as since 1.3.8, and a list colour has let go of them before this runs.
+// CLOTH: a garment over a face or body swapped by its pieces (Nate: "some torsos do not show in hoodies"): the game only
+// decides which parts of the body a garment hides when it builds. Over a look that build is made as the piece goes on.
 void drawnAnew(const Ped& p, uint32_t id, const std::string& name, bool cloth) {
     if (!alive(p) || p != game::me() || g_bakeHold) return;
     const CatItem* c = catalog(id);

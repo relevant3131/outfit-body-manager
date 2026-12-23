@@ -959,16 +959,43 @@ bool bakeInner(int w, const Ped& p, std::string* why) {
     // were never part of the look or of the clothes kept with it): what the game filled in from the outfit it keeps for them
     // isn't counted. Only what's meant to be there is: the clothes kept with the look, and the head, body and hair.
     std::string gone, filled;
+    std::vector<metaped::Worn> dropped;  // 1.3.9: of the meant ones, those that aren't a part of the body
+    int lostBody = 0;
     for (const metaped::Worn& x : before) {
         if (std::any_of(after.begin(), after.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) continue;
         const bool meant = metaped::bodyPart(x.cat) || metaped::hair(x.cat) ||
                            std::any_of(g_custom[w].add.begin(), g_custom[w].add.end(), [&x](const metaped::Worn& y) { return y.item == x.item; });
         (meant ? gone : filled) += util::fmt(" %08X", x.item);
+        if (!meant) continue;
+        if (x.keyAt >= 0 && x.key.lo && (!metaped::bodyPart(x.cat) || haircolour::placeKind(x.cat) >= 0)) dropped.push_back(x);
+        else ++lostBody;
     }
     if (!filled.empty()) util::log("wear look: %s: not counted (the game's own fill-ins, not the look's or kept with it):%s", whoName(w), filled.c_str());
     const bool head = std::any_of(now.begin(), now.end(), [](const metaped::Component& c) { return c.cat == 0x378AD10Cu || c.cat == 0xC43CD230u || c.cat == 0x61326BC9u; });
     util::log("wear look: %s: the look built again as a whole: %zu pieces before, %zu after, %zu -> %zu components%s%s", whoName(w), before.size(), after.size(),
               pre.size(), now.size(), gone.empty() ? "" : ", gone:", gone.c_str());
+    // 1.3.9 (Nate: "some torsos do not show in hoodies"; his log, 03:33:07: the build held but for a hair colour, EC21F1BD, and
+    // was thrown away for it: the look was put on again and the clothes laid over a body built for the old ones). The body the
+    // build made is the right one for these clothes, so a colour, a hairstyle or a garment it left out goes back on by its key,
+    // and the build only counts as failed when one won't, or when a part of the body is missing.
+    if (!dropped.empty() && !lostBody && head) {
+        std::stable_sort(dropped.begin(), dropped.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return wardrobe::putRank(a.cat) < wardrobe::putRank(b.cat); });
+        std::string stillGone;
+        for (const metaped::Worn& x : dropped) {
+            metaped::requestPiece(x.key, nullptr);
+            bool on = false;
+            for (int i = 0; i < 20 && game::exists(p) && !(on = metaped::pieceLoaded(x.key) != 0 && metaped::wearPiece(p, x.key)); ++i) WAIT(100);
+            if (!on) { stillGone += util::fmt(" %08X", x.item); continue; }
+            for (const metaped::Worn& y : after)  // what the game filled that place with instead
+                if (y.item && y.cat == x.cat && y.item != x.item && std::none_of(before.begin(), before.end(), [&y](const metaped::Worn& z) { return z.item == y.item; }))
+                    metaped::removeItem(p, y.item, nullptr);
+        }
+        util::log("wear look: %s: %zu pieces the build left out put back on it by their key%s%s", whoName(w), dropped.size(),
+                  stillGone.empty() ? "" : ", still gone:", stillGone.c_str());
+        gone = stillGone;
+        WAIT(0);
+        if (!game::exists(p) || !metaped::look(p, &now, nullptr)) { if (why) *why = "its look can't be read after the build"; return false; }
+    }
     if (!gone.empty() || !head) {
         if (why) *why = gone.empty() ? "the build left the look without a head" : "the build dropped pieces of the look";
         return false;

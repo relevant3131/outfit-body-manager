@@ -56,6 +56,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   over a swapped face or body, only showed after something else rebuilt the character, like Take Off Everything. The
   character is now built again right after the pick. The colour sliders work as before.
 - **An older hairstyle no longer comes back over the one you just picked** when the game's own wardrobe catches up late.
+- **Torsos in hoodies**: when the build for a hoodie or jacket left out one small thing (a hair colour, a top under it), the
+  whole build was thrown away and the clothes were laid over a body made for the old ones, with parts missing. The build is
+  kept now and what it left out goes back on. Clothes picked over a swapped body are built with it too.
 
 ## 1.3.8 - 2026-12-23
 

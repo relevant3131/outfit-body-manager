@@ -896,15 +896,15 @@ int main() {
         g_fakeGame = g_fakeMe = g_waitAdvances = false;
     }
 
-    printf("== hair colour shows at once (1.3.9)\n");
+    printf("== hair colour shows at once, and torsos in hoodies (1.3.9)\n");
     {
-        // Nate: "hair will only change color/refresh when you remove all clothing option"
+        // Nate: "hair will only change color/refresh when you remove all clothing option", "some torsos do not show in hoodies"
         g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
         const bool simWas = metaped::simOn;
         metaped::simOn = true;
-        const uint32_t kBodyCat = 0x3817131Du, kHead = 0x378AD10Cu, kHair = 0x864B03AEu, kHairColour = 0x83BC550Au;
-        const uint32_t colour = 0xEC21F1BDu, oldColour = 0x027FD085u, hair = 0xC0000001u;
-        g_fakeCat = {{colour, kHairColour}, {oldColour, kHairColour}, {hair, kHair}};
+        const uint32_t kBodyCat = 0x3817131Du, kHead = 0x378AD10Cu, kHair = 0x864B03AEu, kHairColour = 0x83BC550Au, kHoodie = 0x70D4BE6Au, kTank = 0x3F50F104u;
+        const uint32_t colour = 0xEC21F1BDu, oldColour = 0x027FD085u, hair = 0xC0000001u, hoodie = 0xC0000005u, tank = 0xC0000006u;
+        g_fakeCat = {{colour, kHairColour}, {oldColour, kHairColour}, {hair, kHair}, {hoodie, kHoodie}, {tank, kTank}};
         Ped lucia{};
         lucia.a = 0x1234;
         auto wears = [&](uint32_t it) { return std::find(metaped::simDefs.begin(), metaped::simDefs.end(), uint64_t(it)) != metaped::simDefs.end(); };
@@ -923,7 +923,31 @@ int main() {
             CHECK(metaped::simRebuilds == 1 && wears(colour) && !wears(oldColour) && wears(hair), "a hair colour picked %s: built again so it shows (%d build)",
                   look ? "over someone's look" : "without a look", metaped::simRebuilds);
         }
-        CHECK(wardrobe::putOnLately(colour, 60.0) && !wardrobe::putOnLately(0x12121212u, 60.0), "a pick is known for a while, so the game's wardrobe catching up late doesn't undo a newer one");
+        // over the look, a build that leaves the hair colour and the tank top out (and fills in its own colour) still counts
+        FILE* o = fopen(lookIni.c_str(), "wb");
+        fputs("lucia_model=1122334455667788\nlucia_look=12\nlucia_on=1\n", o);
+        fclose(o);
+        wearlook::testReset();
+        start();
+        wardrobe::testPicked(lucia, tank, true);
+        const uint32_t filled = 0xC0000007u;
+        metaped::simRebuild = [&](const Ped&) {
+            metaped::simLook = {kHead, kBodyCat, kHair, kHoodie, kHairColour}, metaped::simDefs = {0, 0, hair, hoodie, filled};
+            return true;
+        };
+        const size_t logAt = g_log.size();
+        wardrobe::testPicked(lucia, hoodie, true);
+        const bool threw = std::any_of(g_log.begin() + long(logAt), g_log.end(), [](const std::string& s) { return s.find("wouldn't build with that change") != std::string::npos; });
+        CHECK(!threw && wears(hoodie) && wears(tank) && wears(oldColour) && !wears(filled),
+              "a hoodie over a tank top: the build's body is kept, and the hair colour and top it left out go back on");
+        // a build that loses a part of the body is still thrown away
+        metaped::simRebuild = [&](const Ped&) { metaped::simLook = {kBodyCat, kHair, kHoodie}, metaped::simDefs = {0, hair, hoodie}; return true; };
+        start();
+        const size_t logAt2 = g_log.size();
+        wardrobe::testPicked(lucia, hoodie, true);
+        CHECK(std::any_of(g_log.begin() + long(logAt2), g_log.end(), [](const std::string& s) { return s.find("wouldn't build with that change") != std::string::npos; }),
+              "a build without a head isn't kept");
+        CHECK(wardrobe::putOnLately(hoodie, 60.0) && !wardrobe::putOnLately(0x12121212u, 60.0), "a pick is known for a while, so the game's wardrobe catching up late doesn't undo a newer one");
         metaped::simRebuild = nullptr;
         remove(lookIni.c_str());
         wearlook::testReset();
