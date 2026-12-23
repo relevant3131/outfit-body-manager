@@ -2020,9 +2020,32 @@ const std::vector<int>& liveCounts(const Body& b) {
 }
 
 // A piece's name: the catalog's, else its category ("jackets piece 0x12345678").
+// 1.3.9 (Hanna: "is removing tattoos from existing peds a thing", and she saw only "Not removable" rows named by a code):
+// what a piece outside the Wardrobe's lists is, from the game's own catalogue pieces seen in the same place on anyone
+// (a catalogue tattoo shows which places hold tattoos). 0 not known, 1 tattoo, 2 makeup, 3 brows or facial hair, 4 nails.
+std::map<uint32_t, int> g_catKind;
+int catKind(uint32_t cat) {
+    const auto it = g_catKind.find(cat);
+    return it == g_catKind.end() ? 0 : it->second;
+}
+void learnKinds(const std::vector<metaped::Worn>& w) {
+    for (const metaped::Worn& x : w) {
+        const CatItem* c = x.item && x.cat ? catalog(x.item) : nullptr;
+        if (!c) continue;
+        const std::string n = kCats[c->cat].name;
+        const int k = n == "Tattoos" ? 1 : n == "Makeup" ? 2 : (n == "Eyebrows" || n == "Facial Hair") ? 3 : n == "Nails" ? 4 : 0;
+        if (k && !g_catKind.count(x.cat)) {
+            g_catKind[x.cat] = k;
+            util::log("wardrobe: the place %s holds %s (seen with %08X)", metaped::name(x.cat).c_str(), k == 1 ? "tattoos" : k == 2 ? "makeup" : k == 3 ? "brows or facial hair" : "nails", x.item);
+        }
+    }
+}
+const char* kindWord(int k) { return k == 1 ? "Tattoo" : k == 2 ? "Makeup" : k == 3 ? "Brows / Facial Hair" : k == 4 ? "Nails" : nullptr; }
 std::string pieceName(uint32_t item, uint32_t cat) {
     if (const CatItem* c = catalog(item)) return label(*c);
     if (const ExtraItem* x = extra(item)) return xlabel(*x);
+    if (const char* k = kindWord(catKind(cat))) return util::fmt("%s %08X", i18n::tr(k).c_str(), item);
+    if (util::lower(metaped::name(cat)).find("tattoo") != std::string::npos) return util::fmt("%s %08X", i18n::tr("Tattoo").c_str(), item);
     std::string n = metaped::name(cat);
     for (const char* pre : {"proxy", "alt"})
         if (n.rfind(pre, 0) == 0 && n.size() > strlen(pre)) n = n.substr(strlen(pre));
@@ -2057,6 +2080,7 @@ std::vector<Piece> piecesUnlisted(const Ped& p, int* bodyParts) {
     if (bodyParts) *bodyParts = 0;
     std::vector<metaped::Worn> w;
     if (!metaped::worn(p, &w, nullptr)) return out;
+    learnKinds(w);
     const auto st = g_peds.find(pedKey(p));
     const std::vector<uint32_t>* added = st != g_peds.end() && st->second.ped == p ? &st->second.added : nullptr;
     for (const metaped::Worn& x : w) {
@@ -5358,8 +5382,18 @@ int buildMenu() {
                 const std::string l = ln.label;
                 m.action(l, util::fmt("%s. Select to take it off. Item 0x%08X.", catTitle(c->cat, g_male == 1).c_str(), item), [item, l] { wearingOff(item, 0, l, 0); })
                     .val([c] { return catTitle(c->cat, g_male == 1); });
+            } else if (r.kind == 3 && catKind(cat)) {
+                // 1.3.9 (Hanna): a piece in a place the game also puts catalogue tattoos, makeup, brows or nails can be
+                // tried off, as in Director > Wearing Now; it shows as Off after, and selecting it puts it back
+                const std::string l = pieceName(item, cat);
+                m.action(l, util::fmt(i18n::tr("%s, their own (from the look or person they have). Select to try taking it off: the game keeps some on. "
+                                               "It shows as Off after, and selecting it then puts it back. Item 0x%08X.").c_str(),
+                                      kindWord(catKind(cat)), item),
+                         [item, cat, l] { wearingOff(item, cat, l, 1); })
+                    .val([] { return i18n::tr("Try Off"); });
             } else if (r.kind == 3) {
-                m.info(pieceName(item, cat), util::fmt(i18n::tr("%s. On them, but the game builds it into the body, so it can't be taken off. Item 0x%08X.").c_str(),
+                m.info(pieceName(item, cat), util::fmt(i18n::tr("Part of their skin as the game built this person (a story person's tattoos often are), so it "
+                                                                "can't be taken off on its own. Place %s, item 0x%08X.").c_str(),
                                                        metaped::name(cat).c_str(), item),
                        [] { return i18n::tr("Not removable"); });
             } else {
