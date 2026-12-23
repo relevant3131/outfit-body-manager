@@ -285,8 +285,70 @@ bool fitsNow(const Entry& e) {
     ui::refresh();
     return false;
 }
+// 1.3.8 (Jamie Cross on 1.3.7: Pool Boy still can't go in the game's wardrobe; its pieces are in no clothing list the game
+// keeps, so a load, sleep or respawn takes them off): Keep It On. One saved outfit or character per lead goes back on
+// after a fade (sleep, a load, a respawn) when the character no longer wears it, never during a mission (a mission
+// dresses them its own way). Kept in keep_on.ini (keep_on_jason / keep_on_lucia = kind:file), so a restart keeps it too.
+// Putting on anything else from the menu ends it.
+std::string g_keepOn[2];  // "k:file", per lead (0 Lucia, 1 Jason)
+bool g_keepPutting = false;  // the kept one going back on (not a change by the player)
+bool g_keepRead = false;
+const char* keepKey(int lead) { return lead == 1 ? "keep_on_jason" : "keep_on_lucia"; }
+void keepRead() {
+    if (g_keepRead) return;
+    g_keepRead = true;
+    util::Ini set;
+    if (!set.load(util::dataDir() + L"keep_on.ini")) return;
+    for (int l = 0; l < 2; ++l) g_keepOn[l] = set.get(keepKey(l));
+}
+void keepWrite() {  // its own file: the menu's settings.ini is written later from a copy, which would undo this
+    util::Ini set;
+    for (int l = 0; l < 2; ++l) set.set(keepKey(l), g_keepOn[l]);
+    set.save(util::dataDir() + L"keep_on.ini", "# Outfit & Body Manager: Keep It On (a saved outfit or character per lead, kind:file)\n");
+}
+std::string keepToken(int k, const std::string& file) { return util::fmt("%d:", k) + file; }
+int leadOfWho(const std::string& who) { return who == "jason" ? 1 : who == "lucia" ? 0 : game::lead(); }
+bool keptOn(int k, const Entry& e) {
+    keepRead();
+    const int l = leadOfWho(e.who);
+    return (l == 0 || l == 1) && g_keepOn[l] == keepToken(k, e.file);
+}
+void setKeepOn(int k, const Entry& e, bool on) {
+    keepRead();
+    const int l = leadOfWho(e.who);
+    if (l != 0 && l != 1) return;
+    g_keepOn[l] = on ? keepToken(k, e.file) : "";
+    keepWrite();
+    util::log("library: keep it on: %s for %s", on ? e.name.c_str() : "nothing", l ? "Jason" : "Lucia");
+}
+void putOn(int k, const Entry& e);
+}  // namespace
+// 1.3.8: what a saved outfit's 1:1 list (=item:category:...) has of clothing that isn't on `on`: how many pieces are missing.
+int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on) {
+    int missing = 0;
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.size() < 2 || t[0] != '=') continue;
+        const std::vector<std::string> f = util::split(t.substr(1), ':');
+        if (f.size() < 2) continue;
+        const uint32_t item = uint32_t(strtoul(f[0].c_str(), nullptr, 16)), cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
+        if (!item || !metaped::listable(cat) || metaped::hair(cat)) continue;
+        if (!std::any_of(on.begin(), on.end(), [item](const metaped::Worn& x) { return x.item == item; })) ++missing;
+    }
+    return missing;
+}
+namespace {
 void putOn(int k, const Entry& e) {
     std::string why;
+    {   // 1.3.8: anything else put on from the menu ends Keep It On for that lead (the kept one itself keeps it)
+        keepRead();
+        const int l = leadOfWho(e.who);
+        if ((l == 0 || l == 1) && !g_keepOn[l].empty() && g_keepOn[l] != keepToken(k, e.file) && !g_keepPutting) {
+            util::log("library: keep it on ended for %s: \"%s\" put on", l ? "Jason" : "Lucia", e.name.c_str());
+            g_keepOn[l].clear();
+            keepWrite();
+        }
+    }
     util::log("library: putting on %s \"%s\" (%s, file %s)", thing(k), e.name.c_str(), whoName(e.who).c_str(), e.file.c_str());
     if (k == OUTFITS && !fitsNow(e)) return;
     json::Value shape;
@@ -751,6 +813,22 @@ void itemPage(ui::Menu& m, int k) {
         m.link("Save as an Outfit in the Game's Wardrobe", g_slotPage, "Puts it on, then saves it as one of the character's own saved "
                "outfits in the game (a new one, or over the one they have on), so it's at every safehouse wardrobe.").markNew("1.3.2");
     }
+    if (k != BODIES) {
+        const bool kept = keptOn(k, *e);
+        m.action(kept ? "Stop Keeping It On" : "Keep It On", kept
+                     ? "It goes back on after sleeping, a load or a respawn now. Select to stop."
+                     : "Puts it on, and puts it back on after sleeping, a load or a respawn, never during a mission. For outfits the "
+                       "game's own wardrobe can't keep, like story and mission outfits. Putting on anything else ends it.",
+                 [k, file] {
+                     const Entry* x = byFile(k, file);
+                     if (!x) return;
+                     const bool now = !keptOn(k, *x);
+                     if (now) putOn(k, *x);
+                     setKeepOn(k, *x, now);
+                     util::toast(now ? "\"%s\" stays on: it goes back on after sleeping, a load or a respawn." : "\"%s\" isn't kept on any more.", x->name.c_str());
+                     ui::refresh();
+                 }).markNew("1.3.8");
+    }
     if (k == OUTFITS && wardrobe::isClothesOnly(e->data)) m.info("Clothes Only", "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
     m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
                                                           : "Keeps it at the top of the list, in game and in the desktop app.",
@@ -1000,8 +1078,41 @@ void undoLast() {
     });
 }
 
+// 1.3.8: Keep It On, looked at every second: after a fade (and 5 s once it's gone), outside a mission, the kept outfit goes
+// back on when pieces of it are missing.
+void keepTick(double now) {
+    static double fadeAt = -100, nextLook = 0;
+    static bool pending = false;
+    if (CAM::IS_SCREEN_FADED_OUT()) { fadeAt = now; pending = true; return; }
+    if (!pending || now < nextLook || now - fadeAt < 5.0) return;
+    nextLook = now + 1.0;
+    keepRead();
+    const int l = game::lead();
+    if ((l != 0 && l != 1) || g_keepOn[l].empty()) { pending = false; return; }
+    if (jobs::busy() || weatherfix::missionNow() == 1) return;  // later (a mission: once it is over)
+    const Ped me = game::me();
+    std::vector<metaped::Worn> on;
+    if (!game::exists(me) || !metaped::worn(me, &on, nullptr) || on.empty()) return;
+    pending = false;
+    const std::string tok = g_keepOn[l];
+    const size_t colon = tok.find(':');
+    const int k = colon == std::string::npos ? -1 : atoi(tok.substr(0, colon).c_str());
+    const Entry* e = (k == OUTFITS || k == BOTH) ? byFile(k, tok.substr(colon + 1)) : nullptr;
+    if (!e) {
+        util::log("library: keep it on: %s's kept outfit is gone from the library: ended", l ? "Jason" : "Lucia");
+        g_keepOn[l].clear();
+        return keepWrite();
+    }
+    const int missing = keepMissing(e->data, on);
+    if (!missing) return;
+    util::log("library: keep it on: \"%s\" put back on %s after a fade (%d pieces were off)", e->name.c_str(), l ? "Jason" : "Lucia", missing);
+    g_keepPutting = true;
+    putOn(k, *e);
+    g_keepPutting = false;
+}
 void tick(double now) {
     undo_::tick(now);
+    keepTick(now);
     if (now - g_scanAt < 1.0) return;
     g_scanAt = now;
     const int cur = ui::currentMenu();

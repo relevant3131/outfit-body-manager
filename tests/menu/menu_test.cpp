@@ -337,6 +337,26 @@ int main() {
     capture("2-my-outfits");
     key(VK_RIGHT);
     CHECK(page().title == "Beach Day" && rowOf("Wear") == 0 && rowOf("Delete") >= 0, "Right opens its page: Wear, Rename, Replace, Delete");
+    {   // 1.3.8: Keep It On (Jamie Cross: mission outfits the game's wardrobe can't keep)
+        CHECK(rowOf("Keep It On") >= 0, "a saved outfit's page has Keep It On");
+        goTo("Keep It On");
+        key(VK_RETURN);
+        frames(3);
+        CHECK(rowOf("Stop Keeping It On") >= 0 && fileText(g_root + "mods/OutfitBodyManager/keep_on.ini").find("keep_on_lucia=0:beach-day.json") != std::string::npos,
+              "Keep It On keeps Beach Day for Lucia (keep_on.ini), and the row says Stop Keeping It On");
+        goTo("Stop Keeping It On");
+        key(VK_RETURN);
+        frames(3);
+        CHECK(rowOf("Keep It On") >= 0 && fileText(g_root + "mods/OutfitBodyManager/keep_on.ini").find("keep_on_lucia=0:") == std::string::npos,
+              "and Stop Keeping It On ends it");
+        metaped::Worn a, b, hair;
+        a.item = 0x11111111u, a.cat = 0x768BC00Au;  // undies (a listable place)
+        b.item = 0x22222222u, b.cat = 0x768BC00Au;
+        hair.item = 0x33333333u, hair.cat = 0x864B03AEu;
+        const std::string list = "=11111111:768BC00A:0:0:0,=22222222:768BC00A:0:0:0,=33333333:864B03AE:0:0:0";
+        CHECK(library::keepMissing(list, {a, b, hair}) == 0 && library::keepMissing(list, {a}) == 1 && library::keepMissing(list, {}) == 2,
+              "Keep It On counts the outfit's missing clothes, not its hair");
+    }
     goTo("Rename...");
     key(VK_RETURN);
     frames(2);

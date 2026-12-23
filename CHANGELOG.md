@@ -2,6 +2,14 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.8 (not released yet)
+
+- **Keep It On**, on a saved outfit's or character's page: puts it on, and puts it back on after sleeping, a load or a
+  respawn, never during a mission (once the mission is over). For outfits the game's own wardrobe can't keep, like
+  story and mission outfits (Pool Boy and the like): their pieces are in none of the clothing lists the game lets a
+  character own, so a load takes them off. One per character, kept through a restart; putting on anything else from the
+  menu ends it.
+
 ## 1.3.7 - 2026-12-23
 
 - **Body hair from someone stays on when the game changes your clothes**: it used to go back on only after a fade (sleep,

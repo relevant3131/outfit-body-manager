@@ -22,6 +22,8 @@ size_t undoSteps();
 // 1.3.7 (mission outfits in the game's wardrobe): an outfit is saved only when every one of its mission pieces is owned
 // (missionMaySave); otherwise the player is told why and nothing is saved (missionRefusal).
 bool missionMaySave(int have, int total);
+// 1.3.8 (Keep It On): how many clothing pieces of a saved outfit's 1:1 list aren't in `on` (hair and body aren't counted).
+int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on);
 std::string missionRefusal(int have, int total);
 // 1.3.2, the Director: every saved outfit (and outfit + body set) as {name, its outfit list}.
 std::vector<std::pair<std::string, std::string>> outfitList();
