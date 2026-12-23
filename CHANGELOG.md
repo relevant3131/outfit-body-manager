@@ -2,6 +2,12 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.7 (not released yet)
+
+- **Body hair from someone stays on when the game changes your clothes**: it used to go back on only after a fade (sleep,
+  a load, a respawn). Now it goes back on whenever it's found off and nothing in the menu took it off (an outfit, Undo,
+  the Wardrobe or Back to My Own still take it off for good), at most 20 times a session for each lead.
+
 ## 1.3.6 - 2026-12-23
 
 - **Outfit + Body is now My Characters**, first on Home and in the app: your whole look (face, body, hair and clothes)

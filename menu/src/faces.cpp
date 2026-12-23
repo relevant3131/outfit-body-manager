@@ -1858,9 +1858,16 @@ bool dressTick(int w, const Ped& me, double now, bool swapped, Post post) {
 }
 // 1.3.3 (Jamie Cross: "body hair swap doesn't persist after the character sleeps"): the body hair put on, per lead, and
 // when; after a fade (sleep, a load, a respawn) that took it off, it goes back on. Not after an Undo (no fade).
+// 1.3.7 (Jamie Cross on 1.3.4: it came off "when the game changes the outfit", with no fade): it goes back on whenever it's
+// found off and nothing of ours took it off. Something of ours did when a job of ours ran, or a menu row was pressed, in
+// the 3 s before it was found off (an outfit, Undo, the Wardrobe, Back to My Own...): then it's forgotten, not put back.
 std::vector<Worn> g_bodyHairOn[2];
 double g_bodyHairAt[2] = {0, 0};
 int g_bodyHairBack[2] = {0, 0};
+double g_bodyHairGone[2] = {-1, -1};  // when it was first found off (it goes back on once it has stayed off 1.5 s)
+double g_bodyHairPutAt[2] = {-100, -100};  // when our own putting back last ended (not counted as something of ours taking it off)
+double g_menuPressAt = -100;          // the last menu row pressed (stopHairWatch)
+constexpr int kBodyHairBackMost = 20; // times a session, per lead (a game that keeps taking it off isn't fought forever)
 void tick(double now) {
     prefetch(now);
     // 1.3.2: a load fades the screen out and gives the lead a new ped while nothing of ours runs
@@ -1906,19 +1913,38 @@ void tick(double now) {
     const Ped me = game::me();
     if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || game::leadOfModel(game::modelOf(me)) != w || wearlook::applying()) return;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
-    if (!g_bodyHairOn[w].empty() && fadeAt > g_bodyHairAt[w] && now - fadeAt > 3.0 && g_bodyHairBack[w] < 5) {
+    if (!g_bodyHairOn[w].empty() && now - fadeAt > 3.0 && g_bodyHairBack[w] < kBodyHairBackMost) {
         std::vector<Worn> on;
-        bool missing = false;
-        if (metaped::worn(me, &on, nullptr) && !on.empty())
+        bool missing = false, read = metaped::worn(me, &on, nullptr) && !on.empty();
+        if (read)
             for (const Worn& x : g_bodyHairOn[w]) missing = missing || !hasItem(on, x.item);
-        g_bodyHairAt[w] = now;
-        if (missing) {
+        if (!read) {
+        } else if (!missing) {
+            g_bodyHairGone[w] = -1;
+        } else if (g_bodyHairGone[w] < 0) {
+            const bool ours = (now - busyAt < 3.0 && busyAt - g_bodyHairPutAt[w] > 1.0) || now - g_menuPressAt < 3.0;
+            if (ours && fadeAt <= g_bodyHairAt[w]) {  // taken off by something of ours: they meant it
+                util::log("body hair: %s's body hair came off with a change from the menu: forgotten, not put back", whoName(w));
+                g_bodyHairOn[w].clear();
+            } else {
+                g_bodyHairGone[w] = now;
+            }
+        } else if (now - g_bodyHairGone[w] >= 1.5) {
+            const bool afterFade = fadeAt > g_bodyHairAt[w];
             ++g_bodyHairBack[w];
-            util::log("body hair: %s's body hair was off after a fade (sleep, load or respawn): put back", whoName(w));
+            g_bodyHairGone[w] = -1;
+            g_bodyHairAt[w] = now;
+            util::log("body hair: %s's body hair was off after %s: put back (%d of %d this session)", whoName(w),
+                      afterFade ? "a fade (sleep, load or respawn)" : "the game changed their clothes", g_bodyHairBack[w], kBodyHairBackMost);
             const std::vector<Worn> pieces = g_bodyHairOn[w];
             jobs::post("Putting your body hair back", [w, pieces] {
                 const Ped p = game::me();
-                if (game::lead() == w && game::exists(p)) wearBatch(p, pieces);
+                if (game::lead() != w || !game::exists(p)) return;
+                const int failed = wearBatch(p, pieces);
+                if (wearlook::lookOn(p))
+                    for (const Worn& x : pieces) wearlook::pieceOn(p, x);  // kept with the look, as when it went on
+                if (failed) util::log("body hair: %d of %zu pieces didn't go back on", failed, pieces.size());
+                g_bodyHairPutAt[w] = util::now() + 0.5;  // the job's own end (busy until it returns)
             });
             return;
         }
@@ -2478,6 +2504,7 @@ void wearBodyHairOf(uint64_t model, const std::string& name) {
                         g_bodyHairOn[game::lead()] = pieces;
                         g_bodyHairAt[game::lead()] = util::now();
                         g_bodyHairBack[game::lead()] = 0;
+                        g_bodyHairGone[game::lead()] = -1;
                     }
                     if (failed < int(pieces.size())) util::toast("You have %s's body hair", name.c_str());
                     else util::notify("%s's body hair didn't go on. Try someone else.", name.c_str());
@@ -2807,8 +2834,9 @@ int readyPage() {
 }
 void saveSettings() { save(); }
 // 1.2.0: Face & Body's own rows: the whole person near you, Undo, and back to your own (Restore Character has the last too).
-void stopHairWatch() {
+void stopHairWatch() {  // every menu press (omui's setOnAction) and Undo's key
     for (Lead& L : g_lead) L.hairUntil = 0;
+    g_menuPressAt = util::now();
 }
 void forgetSwaps(int w) {
     if (w != 0 && w != 1) return;
