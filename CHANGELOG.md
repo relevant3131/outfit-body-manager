@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.5 (not released yet)
+## 1.3.5 - 2026-12-23
 
 - **Snow at Your Feet is on by default** (it worked in game on 1.3.4): when you turn snow on, it reaches your feet with
   no test setting and no restart. Snow itself stays off until you turn it on. A safety: if the game ever closes while
