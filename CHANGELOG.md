@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.5 (test build, not released)
+## 1.3.5 (not released yet)
 
 - **Snow at Your Feet is on by default** (it worked in game on 1.3.4): when you turn snow on, it reaches your feet with
   no test setting and no restart. Snow itself stays off until you turn it on. A safety: if the game ever closes while
@@ -16,9 +16,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   where players put it by hand).
 - **VISE**: where VISE is installed for the runner, no second ViceHook is put in (two in one runner crash the game);
   the menu runs on VISE's.
-- **Linux and Steam Deck** (should work, testers wanted): `bash install.sh` in the portable zip finds the mods folders
-  in Wine and Proton prefixes and beside runner programs (PengVIn's run.sh way, victory-bogdy and others), and
+- **Linux and Steam Deck** (new, not yet tried in game there): `bash install.sh` in the portable zip finds the mods
+  folders in Wine and Proton prefixes and beside runner programs (PengVIn's run.sh way, victory-bogdy and others), and
   LINUX.txt has the steps. PengVIn's native Linux program can't load Windows plugins, and the installer says so.
+- The installer's folder question and the app's example folder name no runner (a placeholder: your runner's folder).
 
 ## 1.3.4 - 2026-12-23 (a test release)
 

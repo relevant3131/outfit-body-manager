@@ -20,7 +20,7 @@ rem  Options: install.bat /update     - what update.bat runs: the folder the gam
 rem           install.bat /fromsetup  - what Setup.exe runs: no shortcut and no app start (the wizard asks about both)
 rem           install.bat /mods "D:\..\mods"  - the mods folder (Setup.exe's first page): checked, then used
 rem           install.bat /nopause    - don't wait for a key at the end
-rem           install.bat "D:\Games\vodka\target\release"  - the same as /mods (the runner's folder or its mods folder)
+rem           install.bat "D:\Games\<runner>"  - the same as /mods (the runner's folder or its mods folder)
 rem =================================================================================================================
 setlocal EnableExtensions DisableDelayedExpansion
 rem 1.3.1: run from a PowerShell 7 window, the Windows PowerShell these scripts start would look for its own modules

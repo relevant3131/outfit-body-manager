@@ -1,9 +1,8 @@
 Outfit & Body Manager on Linux and Steam Deck
 =============================================
 
-The in-game menu is a Windows plugin. It runs where your runner runs the game under Wine or Proton: PengVIn with its
-run.sh, victory-bogdy, Vodka, larp and the other runners on Linux. It should work there, and it hasn't been tried on
-Linux yet, so please tell us in the Discord how it went (with your ViceHook.log).
+The in-game menu is a Windows plugin. It runs where your runner runs the game under Wine or Proton, like PengVIn
+started with its run.sh. Linux is new for us: if something's off, send your ViceHook.log in the Discord.
 
 PengVIn built as a Linux program (the "pengvin" file, started without Wine) can't load Windows plugins, so the menu
 can't run there. Use PengVIn's run.sh way to play with mods.

@@ -1,32 +1,38 @@
 **Download `OutfitBodyManager-<version>-Setup.exe`**, close the game and run it. Its first page asks for the mods folder
 your runner loads mods from: everything goes in there. If you don't have [ViceHook](https://github.com/0x000NULL/vicehook)
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
-(Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
+(Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
+`-portable.zip`, then `bash install.sh`.)
 
-New in 1.3.4 (a test release):
+New in 1.3.5:
 
-This one is for testing. Most of its fixes haven't been tried in game yet, so **keep a separate copy of your game save**
-before you try it. If something goes wrong, send your **ViceHook.log** (in your mods folder) in the Discord with what
-you did just before it happened.
+- **Snow right up to your feet**: Snow at Your Feet is on from the start now, so when you turn snow on, the ground is
+  covered all the way to you, with no bare circle and no restart. If the game ever closes while starting with it on, it
+  turns itself off and the menu tells you. Turn it off in Weather > Snow Settings.
+- **Finds more runners**: the installer, update.bat and the app find the mods folders of larp-more-better, Vodka (built
+  from source, in a launcher's folder or on another drive), vodka-rdna, victory-bogdy, ReVive, LarpCity, Kelvaroq and
+  clancy-larp. Pick your runner's own folder and it uses the mods folder that runner loads. Any other runner's mods
+  folder can be picked by hand.
+- **VISE**: where VISE is installed for your runner, no second ViceHook goes in (two in one runner crash the game).
+- **Linux and Steam Deck**: the portable zip has `install.sh` and LINUX.txt. The menu runs where your runner runs the
+  game under Wine or Proton, like PengVIn started with its run.sh.
+- **Known limits**: Face Swap, Clone Someone Near You and Face Shape are still marked TESTING. PengVIn's native Linux
+  program can't load Windows plugins, so use its run.sh way. Linux is new: it hasn't been tried in game there yet.
 
-- **Not tried in game yet**, please test:
-  - A body type or a whole look put on during a mission is built again with your clothes, so no torso or arms go
-    missing under them.
-  - After the game saves while a look is on, your character is checked and built again once, with everything kept.
-  - **Fix Missing Body Parts**, first on Restore Character: builds your character again where you stand, with your swap,
-    look, outfit, hair, tattoos and body shape kept. For a torso or arms not showing, or hair in the wrong colour.
-  - **Body Swap** with the person near you puts on just their body again, as in 1.3.1 (since 1.3.2 it brought their
-    face along and was slow).
-  - **Any Hair Colour** shows the new colour straight away.
-  - Jason's and Lucia's **Body Part Sizes** stay through loads, restores, respawns and restarts, and body types, outfit +
-    body sets and their codes carry them. Older files and codes leave your sizes as they are.
-  - **Wearing Now** on a person: their own tattoos and other pieces outside the lists can be tried off.
-  - Tattoos and makeup stay on when your character is built again (after an outfit + body, a hair colour or a look swap).
-- **Face Swap, Clone Someone Near You and Face Shape are marked TESTING**: they're still being tested and aren't
-  promised to work.
-- **Smaller fixes**: Undo or Restore for one lead no longer switches off the other lead's Wear Their Look; a save held
-  during a mission says it waits for the mission to end; Settings > About shows ViceHook's version plainly (like
-  0.28.1), and Posing says which ViceHook it needs (0.20.0 or newer).
+Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
+
+New in 1.3.4:
+
+- A body type or a whole look put on during a mission is built again with your clothes, so no torso or arms go missing
+  under them, and after the game saves while a look is on, your character is checked and built again once.
+- **Fix Missing Body Parts**, first on Restore Character: builds your character again where you stand, with your swap,
+  look, outfit, hair, tattoos and body shape kept.
+- **Body Swap** with the person near you puts on just their body again, as in 1.3.1. **Any Hair Colour** shows the new
+  colour straight away. Tattoos and makeup stay on when your character is built again.
+- Jason's and Lucia's **Body Part Sizes** stay through loads, restores, respawns and restarts, and body types, outfit +
+  body sets and their codes carry them. **Wearing Now** on a person can try off their own tattoos.
+- Smaller fixes: Undo or Restore for one lead keeps the other lead's Wear Their Look; a save held during a mission says
+  so; Settings > About shows ViceHook's version plainly, and Posing says which ViceHook it needs (0.20.0 or newer).
 
 New in 1.3.3:
 

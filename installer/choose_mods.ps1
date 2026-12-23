@@ -5,7 +5,7 @@
   ViceHook) into whatever mods folders it guessed, before asking anything: players whose runner loads mods from another
   folder got a menu the game never loaded.
 
-  The right folder is the mods folder the player's runner (VIctory, Darner, LARP, VODKA...) loads mods from: the one with
+  The right folder is the mods folder the player's runner loads mods from: the one with
   ViceHook.dll and their other .asi mods in it. The folders found on this PC are listed with what's in them, the best
   first; the player presses Enter to pick in a folder window, types a number from the list, or pastes a path. A folder
   that can't be a mods folder is refused; one with no sign of being the runner's is only taken after a yes.
@@ -244,7 +244,7 @@ if ($Update) {
   Write-Host "  Before updating, check which mods folder the menu goes in."
   Write-Host ""
 }
-Write-Host "  Pick the mods folder your runner (VIctory, Darner, LARP, VODKA...) loads your mods from: the one with"
+Write-Host "  Pick the mods folder your runner loads your mods from: the one with"
 Write-Host "  ViceHook.dll and your other .asi mods in it. Everything goes in there, and nowhere else."
 Write-Host ""
 if ($found.Count) {

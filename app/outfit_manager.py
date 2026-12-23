@@ -26,7 +26,7 @@ from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POS
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
 # ---------------------------------------------------------------------------------------------------------------------
-PLACEHOLDER_FOLDER = r"C:\Users\you\AppData\Local\AmericasLauncher\sources\vodka\target\release"
+PLACEHOLDER_FOLDER = r"<your runner's folder>\mods"  # 1.3.5 (Nate): a placeholder, no runner named
 PLACEHOLDER_HINT = "The folder your emulator runs from (the one with the mods folder in it)"
 
 try:
@@ -1113,7 +1113,7 @@ class QuickStart(Dialog):
         self.heading(box, "Welcome to Outfit & Body Manager", "Three things to know, and you're set.")
         steps = (
             ("Pick your game folder",
-             "The folder your emulator runs from, the one with the mods folder in it. Usually it's filled in for you: "
+             "The folder your runner runs from, the one with the mods folder in it. Usually it's filled in for you: "
              f"install.bat notes where it put the menu. For example:\n{PLACEHOLDER_FOLDER}", ("Pick folder", self.pick)),
             ("In game: R3 + d-pad Left, or F3",
              "Hold R3 (press the right stick in) and press d-pad Left, or press F3. Save what you're wearing, your body "
