@@ -4,6 +4,24 @@ yet, it offers to download it and put it in that folder for you. In game hold **
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
 `-portable.zip`, then `bash install.sh`.)
 
+New in 1.3.6:
+
+- **Saving is clearer**: Home now starts with **My Characters**, your whole look (face, body, hair and clothes) saved
+  together. It's the old My Outfit + Body with a clearer name. Then **My Outfits** for just the clothes, which go on
+  whichever character you have, and **My Body Types** for just the body. The app's tabs match. Every save and share code
+  you have is still there and still works: only the names changed.
+- **Outfits over a face or body swap** now get the same full finish as a character: accessories the outfit doesn't
+  have come off and your character is built again once, so you don't need to put a character on first. Your face, body,
+  hair, makeup, tattoos and body sizes stay.
+- **Saving to the game's wardrobe** checks every piece before it changes anything, so a save it can't do adds nothing
+  to your inventory. When it can't, it says why: story and mission outfits (like Pool Boy) have pieces the game won't
+  keep in a saved outfit, and My Outfits keeps those as they are.
+- A clothes-only outfit no longer says a piece "wouldn't change" because of your own beard or brow colour.
+- **Known limits**: Face Swap, Clone Someone Near You and Face Shape are still marked TESTING.
+
+Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
+<!-- discord-end -->
+
 New in 1.3.5:
 
 - **Snow right up to your feet**: Snow at Your Feet is on from the start now, so when you turn snow on, the ground is
@@ -18,9 +36,6 @@ New in 1.3.5:
   game under Wine or Proton, like PengVIn started with its run.sh.
 - **Known limits**: Face Swap, Clone Someone Near You and Face Shape are still marked TESTING. PengVIn's native Linux
   program can't load Windows plugins, so use its run.sh way. Linux is new: it hasn't been tried in game there yet.
-
-Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
-<!-- discord-end -->
 
 New in 1.3.4:
 
