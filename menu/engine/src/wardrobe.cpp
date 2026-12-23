@@ -2474,10 +2474,15 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         // 1.3.8 (Nate's log: Soft E-Girl "is made of 5 piece(s)", itself among them, and "no key"): a kit holding the piece
         // itself and more parts goes on by its parts too, each by its own key
         if (!parts.empty() && (!self || parts.size() > 1)) {
-            int on = 0;
-            for (const auto& x : parts)
+            int on = 0, tried = 0;
+            for (const auto& x : parts) {
+                // 1.3.9 (Nate's log on 1.3.8: Soft E-Girl, 4 of 5 parts on, 5C00FA12 "no key"): with other parts there, the
+                // piece's own hash in its kit is the kit's name, not a part to put on (it never has a key)
+                if (x.first == id && parts.size() > 1) continue;
+                ++tried;
                 if (alive(p) && wearOnPedOnce(p, who, x.first, name, true, x.second)) ++on;
-            util::log("wardrobe: %s on %s: its kit's %zu parts, %d went on", name.c_str(), who.c_str(), parts.size(), on);
+            }
+            util::log("wardrobe: %s on %s: its kit's %d parts, %d went on", name.c_str(), who.c_str(), tried, on);
             if (on) return true;
             noFit(p, id);
             return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr("the game refused its parts").c_str()));
