@@ -9,9 +9,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   mod. Our own unlock (switching on the piece's content tag) only ran after the key was asked for, so it never ran for
   those pieces, and another mod had been doing it on the setups where this worked. It now runs before every key, also
   after the game refills its list. The log says at startup whether it's ready.
-- **Hair colour: the last choice wins**: a colour from the sliders was undone a moment later by the Wardrobe list's colour
-  put back on (the red flash), and a colour from the list was drawn over by a slider colour kept from before. Picking in
-  one now lets go of the other, and the build after a slider colour no longer puts list colours back.
+- **Hair colour is back to how it worked in 1.3.2**: the colour is written on the hair and nothing is built after a pick
+  (the build added in 1.3.4 put the list's colour back over the sliders, so only the red slider seemed to do anything and
+  the Hair Color Picker didn't change the hair). A colour from the Wardrobe's list lets go of a slider colour, so the last
+  choice is the one drawn. The log names the colour set each slider position picks.
+- **Hairstyle From Someone is gone** from Face & Body. Saves and codes with a hairstyle taken that way still load.
 - **Take Off Everything**: clothes the game kept putting back come off the wardrobe's way, piece by piece, once.
 - **Ready-made outfits**: when most of its pieces won't go on, your clothes are put back as they were and it says so; a
   partly refused one says how many pieces didn't go on. No more green tick when it didn't work.

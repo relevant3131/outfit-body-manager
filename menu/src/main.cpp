@@ -234,8 +234,8 @@ void buildMenus() {
             .val([] { const std::string v = faces::bodySummary(); return v.empty() ? std::string("Your own") : v; });
         faces::cloneRow(m);  // 1.3.8 (Nate: "fully swap ... right next to the face and body swap")
         // 1.3.2 (Jamie Cross: body hair in body customization; Nate: it was "just chillin at the bottom" of Body Shape)
-        m.link("Hairstyle From Someone", faces::hairStylePeoplePage(), "Anyone's hairstyle and its colour on you: pick a person. "
-               "Every hairstyle the game's people wear, not only the Wardrobe's. Undo takes it off again.").markNew("1.3.3");
+        // 1.3.8 (Nate: "hairstyle from someone can be removed its broken and it sucks"): the row is gone; a hairstyle
+        // taken that way in a save or a code still loads (its pieces are kept like any other)
         m.link("Body Hair From Someone", faces::bodyHairPeoplePage(), "Anyone's body hair on you (Kenton, Nate Bozer, Vinny "
                "Capsik...): pick a person. Undo takes it off again.").markNew("1.3.2");
         if (shapeM >= 0)

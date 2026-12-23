@@ -63,11 +63,6 @@ double g_next = 0;
 // select the row, or once you've stayed on it for a second and a half. g_want: the choice waiting (-2 none).
 int g_want[2][2] = {{-2, -2}, {-2, -2}};
 double g_wantAt = 0;
-// 1.3.4 (Hanna: "Hair will only change color/refresh when you remove all clothing option"): the colour written on the hair
-// is only drawn when the game builds the look (Take Off Everything builds it). After a pick, once the colour is written,
-// the look is built again as a whole once, with what's on now.
-bool g_redraw = false;
-bool g_redrawSkip = false;  // 1.3.8: commit() from pickerChose: no build
 
 #if defined(_WIN32) && defined(_MSC_VER)
 bool readable(uint64_t p, size_t n) {
@@ -195,7 +190,6 @@ void loadSets() {
     std::stable_partition(v.begin(), v.end(), [](const Colour& c) { return c.r >= c.g && c.g + 8 >= c.b; });
     g_sets = v;
     util::log("hair colour: %zu colour sets in the game", g_sets.size());
-    metaped::tagsReady();  // 1.3.8: our own unlock's state, in the log at startup
 #endif
 }
 std::wstring iniPath() { return util::dataDir() + L"haircolour.ini"; }
@@ -254,8 +248,6 @@ void commit() {
                 if (g_pick[w][t] >= 0) util::log("hair colour: %s's %s: colour set %08X", w ? "Jason" : "Lucia", t ? "facial hair" : "hair", g_sets[size_t(g_pick[w][t])].name);
             }
     g_next = 0;
-    g_redraw = !g_redrawSkip;
-    g_redrawSkip = false;
     save();
 }
 void choose(int w, int t, int i, bool now) {
@@ -267,22 +259,10 @@ void choose(int w, int t, int i, bool now) {
 
 bool supported() { return check(); }
 
-bool pickerChose(int lead, int t) {
-    if ((lead != 0 && lead != 1) || (t != 0 && t != 1)) return false;
-    load();
-    const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
-    if (cur < 0) return false;
-    g_want[lead][t] = -1;
-    g_pick[lead][t] = -1;
-    g_redrawSkip = true;  // the list colour just went on is drawn: no build for the sliders' change
-    commit();
-    util::log("hair colour: %s's %s slider colour let go: the Wardrobe list's colour is the one now", lead ? "Jason" : "Lucia", t ? "facial hair" : "hair");
-    return true;
-}
-
-// 1.3.3 (Hanna: "incorrect hair color ... spawning on saved peds"): a colour picked in Any Hair Colour stays on through
-// clothes changes, so an outfit + body put on with its own hair showed the picked colour, not its own. It goes back to
-// the game's own for that lead when one is put on.
+// 1.3.8 (Nate: "revert it to when it was fixed ... which was 1.3.2"): this file is 1.3.2's again, the colour written on the
+// hair and nothing built after a pick (the 1.3.4 build after each pick put the list's colour back over the sliders). The
+// three calls below stay for the rest of the menu: gameOwn (1.3.3), placeKind (1.3.6) and pickerChose (1.3.8: a colour
+// from the Wardrobe's list lets go of the sliders' colour, so the last choice is the one written).
 bool gameOwn(int lead) {
     if (lead != 0 && lead != 1) return false;
     load();
@@ -294,6 +274,16 @@ bool gameOwn(int lead) {
     if (any) util::log("hair colour: %s's Any Hair Colour back to the game's own (an outfit + body with its own hair went on)", lead ? "Jason" : "Lucia");
     return any;
 }
+bool pickerChose(int lead, int t) {
+    if ((lead != 0 && lead != 1) || (t != 0 && t != 1)) return false;
+    load();
+    const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
+    if (cur < 0) return false;
+    choose(lead, t, -1, true);
+    util::log("hair colour: %s's %s slider colour let go: the Wardrobe list's colour is the one now", lead ? "Jason" : "Lucia", t ? "facial hair" : "hair");
+    return true;
+}
+int placeKind(uint32_t place) { return targetOf(place); }
 
 // UI fiber, every frame: the colour picked written on the played lead's hair (again when the game puts its own back).
 void tick(double now) {
@@ -340,27 +330,6 @@ void tick(double now) {
         }
     }
     if (!any) g_orig.clear();
-    if (g_redraw && !jobs::busy()) {
-        g_redraw = false;
-        const Ped me = game::me();
-        const bool head = g_pick[w][0] >= 0, face = g_pick[w][1] >= 0;
-        jobs::post("Drawing the hair in its new colour", [me, head, face] {
-            if (!game::exists(me) || !(me == game::me())) return;
-            // 1.3.8 (Nate: "i did red and it just flashed red"; his log: the sliders' colour set written, then the Wardrobe
-            // list's colour 6FCE18C7 put on again over it by the build after): the last choice wins. A slider colour takes
-            // off the list colour of the same hair, and the build after it doesn't put list colours on again.
-            std::vector<metaped::Worn> on;
-            metaped::worn(me, &on, nullptr);
-            for (const metaped::Worn& x : on) {
-                const int kind = placeKind(x.cat);
-                const std::string n = metaped::name(x.cat);
-                if (!x.item || n.find("color") == std::string::npos || !((kind == 0 && head) || (kind == 1 && face))) continue;
-                metaped::removeItem(me, x.item, nullptr);
-                util::log("hair colour: the Wardrobe list's colour %08X (%s) taken off: the sliders' colour is the one now", x.item, n.c_str());
-            }
-            wardrobe::rebuildKeeping(me, "hair colour", false);
-        });
-    }
 #else
     (void)now;
 #endif
@@ -401,13 +370,14 @@ void rows(ui::Menu& m) {
             m.real(util::fmt("%s %s", t ? "Facial Hair" : "Hair", kName[c]).c_str(), &g_rgb[w][t][c], 0.f, 255.f, 5.f, "%.0f",
                    "Mix a colour: the game's colour nearest to it goes on when you select the row, or a second and a half after you "
                    "stop (the game draws hair only in its own colours, and has hundreds).",
-                   [w, t] { choose(w, t, nearest(g_rgb[w][t]), false); })
+                   [w, t] {
+                       const int i = nearest(g_rgb[w][t]);
+                       util::log("hair colour: sliders %.0f %.0f %.0f -> colour set %08X", g_rgb[w][t][0], g_rgb[w][t][1], g_rgb[w][t][2], i >= 0 ? g_sets[size_t(i)].name : 0u);
+                       choose(w, t, i, false);
+                   })
                 .onEnter([w, t] { choose(w, t, nearest(g_rgb[w][t]), true); })
                 .noSave();
     }
 }
 
-// 1.3.6: the places above for the rest of the engine (Jamie Cross: a clothes-only outfit said "1 piece the game wouldn't
-// change" for Jason's own beard colour in 435C1AA9, a place only this list knew).
-int placeKind(uint32_t place) { return targetOf(place); }
 }  // namespace haircolour

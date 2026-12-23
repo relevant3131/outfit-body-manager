@@ -501,10 +501,10 @@ int main() {
     goTo("Face & Body");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1 && rowOf("Clone Someone Near You") == 2 && rowOf("Hairstyle From Someone") == 3 &&
-              rowOf("Body Hair From Someone") == 4 && rowOf("Body Shape") == 5 && rowOf("Body Part Sizes") == 6 && rowOf("Face Shape") == 7 &&
-              rowOf("Makeup") == 8 && rowOf("Undo Last Change") == 9 && rowOf("Reset to My Own") == 10,
-          "Face & Body: Face Swap, Body Swap, Clone (next to them, 1.3.8), Hairstyle, Body Hair, Body Shape, Body Part Sizes, Face Shape, Makeup, Undo, Reset");
+    CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1 && rowOf("Clone Someone Near You") == 2 && rowOf("Hairstyle From Someone") < 0 &&
+              rowOf("Body Hair From Someone") == 3 && rowOf("Body Shape") == 4 && rowOf("Body Part Sizes") == 5 && rowOf("Face Shape") == 6 &&
+              rowOf("Makeup") == 7 && rowOf("Undo Last Change") == 8 && rowOf("Reset to My Own") == 9,
+          "Face & Body: Face Swap, Body Swap, Clone (next to them, 1.3.8), no Hairstyle From Someone (1.3.8), Body Hair, Body Shape, Body Part Sizes, Face Shape, Makeup, Undo, Reset");
     capture("4c-face-body");
     goTo("Makeup");  // 1.3.0
     key(VK_RETURN);
