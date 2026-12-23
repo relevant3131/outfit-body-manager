@@ -6969,11 +6969,21 @@ int redrawHairColour(const Ped& p) {
     for (const metaped::Worn& x : cols) {
         metaped::PieceKey k = x.key;
         if (x.keyAt < 0 || !k.lo) { if (!metaped::pieceKey(p, x.item, &k, nullptr)) continue; }
+        // 1.3.9 (Nate's log on 8a58e04, 00:44:46: "hair colour AFA8B4C2 ... refused" while the game held AFA8B4C2 as
+        // Lucia's outfit): the held outfit is let go while the colour goes on again, and written again after it
+        const int lead = game::leadOfPed(p);
+        const uint32_t ch = lead == 1 ? 0x072B3FF4u : lead == 0 ? 0xD058819Fu : 0;
+        const uint32_t held = ch ? heldOutfitOf(ch) : 0;
+        if (held) setHeldOutfitOf(ch, 0);
         metaped::removeItem(p, x.item, nullptr);
         for (int i = 0; i < 3; ++i) WAIT(0);
         metaped::requestPiece(k, nullptr);
         bool on = false;
         for (int i = 0; i < 20 && alive(p) && !(on = metaped::wearPiece(p, k)); ++i) WAIT(100);
+        if (held && heldOutfitOf(ch) == 0) {
+            std::string kw;
+            if (!(wearlook::lookOn(p) && keepInSave(p, ch, &kw))) setHeldOutfitOf(ch, held);
+        }
         util::log("wardrobe: hair colour %08X on %s put on again so the hair is drawn with it: %s", x.item, pedLabel(p).c_str(), on ? "on" : "refused");
         if (on) ++n;
     }
