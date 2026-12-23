@@ -2,23 +2,23 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.4 (test build, not released)
+## 1.3.4 - 2026-12-23 (a test release)
 
 - Body Swap with the person near you puts on just their body again, by its pieces, as in 1.3.1. Since 1.3.2 it put on their
-  whole look, which brought their face along and read up to 12 of their looks first (slow). Asgar06's report.
+  whole look, which brought their face along and read up to 12 of their looks first (slow).
 - Face Swap, Clone Someone Near You and Face Shape are marked TESTING in the menu: still being tested, not promised to work.
-- A body type, or a whole look, put on during a mission is built again as a whole with your clothes (Ednight: a shirt with
-  no torso or arms under it). The log shows that "Boa" went on Jason in a mission with his shorts and shirt refused and no
+- A body type, or a whole look, put on during a mission is built again as a whole with your clothes (a shirt with no torso or
+  arms under it). The log shows that "Boa" went on Jason in a mission with his shorts and shirt refused and no
   rebuild; that the body stayed hidden where the look's own clothes were is our reading of it, not yet seen in game.
 - Undo or Restore for the lead you play no longer switches off the other lead's Wear Their Look.
 - A save held during a mission says it waits for the mission to end, not for "a head and body again".
-- Any Hair Colour draws the new colour right away (it only showed after Take Off Everything). Hanna's report.
-- Wearing Now on a person: their own tattoos and other pieces outside the lists can be tried off. Hanna's report.
+- Any Hair Colour draws the new colour right away (it only showed after Take Off Everything).
+- Wearing Now on a person: their own tattoos and other pieces outside the lists can be tried off.
 - Restore Character starts with **Fix Missing Body Parts**: builds your character again where you stand, everything kept
   (swap, look, outfit, hair, tattoos, body shape). For a torso or arms not showing, or hair in the wrong colour.
 - Building a character again as a whole (after an outfit + body, a hair colour, a look swap) puts back the pieces the build
-  dropped, tattoos and makeup among them (Ednight: tattoos gone after an outfit + body).
-- Jason's and Lucia's Body Part Sizes are kept through loads, restores, respawns and restarts (Ednight: sizes reset).
+  dropped, tattoos and makeup among them.
+- Jason's and Lucia's Body Part Sizes are kept through loads, restores, respawns and restarts.
 - After a save with a look on, when the game made its own outfit while the save was written, the look is built again once
   with everything kept (at most 3 times in 10 minutes) and the log checks that the head and body are really on.
 - Settings > About shows ViceHook's version as 0.28.1 (it showed 001C01), and Posing names the ViceHook it needs (0.20.0

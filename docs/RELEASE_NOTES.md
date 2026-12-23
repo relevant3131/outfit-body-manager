@@ -3,6 +3,31 @@ your runner loads mods from: everything goes in there. If you don't have [ViceHo
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`.)
 
+New in 1.3.4 (a test release):
+
+This one is for testing. Most of its fixes haven't been tried in game yet, so **keep a separate copy of your game save**
+before you try it. If something goes wrong, send your **ViceHook.log** (in your mods folder) in the Discord with what
+you did just before it happened.
+
+- **Not tried in game yet**, please test:
+  - A body type or a whole look put on during a mission is built again with your clothes, so no torso or arms go
+    missing under them.
+  - After the game saves while a look is on, your character is checked and built again once, with everything kept.
+  - **Fix Missing Body Parts**, first on Restore Character: builds your character again where you stand, with your swap,
+    look, outfit, hair, tattoos and body shape kept. For a torso or arms not showing, or hair in the wrong colour.
+  - **Body Swap** with the person near you puts on just their body again, as in 1.3.1 (since 1.3.2 it brought their
+    face along and was slow).
+  - **Any Hair Colour** shows the new colour straight away.
+  - Jason's and Lucia's **Body Part Sizes** stay through loads, restores, respawns and restarts, and body types, outfit +
+    body sets and their codes carry them. Older files and codes leave your sizes as they are.
+  - **Wearing Now** on a person: their own tattoos and other pieces outside the lists can be tried off.
+  - Tattoos and makeup stay on when your character is built again (after an outfit + body, a hair colour or a look swap).
+- **Face Swap, Clone Someone Near You and Face Shape are marked TESTING**: they're still being tested and aren't
+  promised to work.
+- **Smaller fixes**: Undo or Restore for one lead no longer switches off the other lead's Wear Their Look; a save held
+  during a mission says it waits for the mission to end; Settings > About shows ViceHook's version plainly (like
+  0.28.1), and Posing says which ViceHook it needs (0.20.0 or newer).
+
 New in 1.3.3:
 
 - **Director, more of it**: **Pose** any of 21 body parts on anyone, live with the stick (the part moves the way you
