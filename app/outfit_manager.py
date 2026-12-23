@@ -49,10 +49,10 @@ SUCCESS, WARN, DANGER = "#3ecf8e", "#f5b02e", "#ef5b5b"
 DISCORD, DISCORD_HI = "#5865f2", "#6d78f5"
 FONT, FONT_SEMI, MONO = "Segoe UI", "Segoe UI Semibold", "Consolas"
 
-KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Body Types", BOTH: "Outfit + Body", POSES: "Poses", SCENES: "Scenes", THEMES: "Themes"}
-KIND_ONE = {OUTFITS: "Outfit", BODIES: "Body type", BOTH: "Outfit + Body", POSES: "Pose", SCENES: "Scene", THEMES: "Theme"}
-THING = {OUTFITS: "outfit", BODIES: "body type", BOTH: "outfit + body", POSES: "pose", SCENES: "scene", THEMES: "theme"}
-MENU_PAGE = {OUTFITS: "My Outfits", BODIES: "My Body Types", BOTH: "My Outfit + Body", POSES: "Director  \u203a  Pose  \u203a  My Poses",
+KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Body Types", BOTH: "Characters", POSES: "Poses", SCENES: "Scenes", THEMES: "Themes"}
+KIND_ONE = {OUTFITS: "Outfit", BODIES: "Body type", BOTH: "Character", POSES: "Pose", SCENES: "Scene", THEMES: "Theme"}
+THING = {OUTFITS: "outfit", BODIES: "body type", BOTH: "character", POSES: "pose", SCENES: "scene", THEMES: "theme"}
+MENU_PAGE = {OUTFITS: "My Outfits", BODIES: "My Body Types", BOTH: "My Characters", POSES: "Director  \u203a  Pose  \u203a  My Poses",
              SCENES: "Director  \u203a  My Scenes", THEMES: "Settings  \u203a  Appearance  \u203a  Theme"}
 DISCORD_PERKS = ("Outfits, body types and full looks from other players",
                  "Show off yours and see what people think",
@@ -1050,13 +1050,13 @@ def ask_theme(parent, item=None):
 
 
 def ask_combine(parent, lib):
-    """An outfit and a body type from the library, saved together as one outfit + body. -> Item or None."""
+    """An outfit and a body type from the library, saved together as one character. -> Item or None."""
     outfits, bodies = lib.items(OUTFITS), lib.items(BODIES)
     d = Dialog(parent, "Combine", 540)
     box = tk.Frame(d, bg=BG)
     box.pack(fill="both", expand=True, padx=26, pady=(22, 24))
     d.heading(box, "Put an outfit and a body type together",
-              "In game, My Outfit + Body puts both on at once. The outfit decides whose it is (Jason or Lucia).")
+              "In game, My Characters puts both on at once. The outfit decides whose it is (Jason or Lucia).")
     vals = {}
     for label, items in (("OUTFIT", outfits), ("BODY TYPE", bodies)):
         tk.Label(box, text=label, bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", pady=(16, 6))
@@ -1210,7 +1210,7 @@ class App(tk.Tk):
                 self.game = GameDir(auto[0])
                 update_config(game_folder=str(auto[0]))
         self.lib = None
-        self.kind = OUTFITS
+        self.kind = BOTH  # 1.3.6: Characters first
         self.cur = None           # the selected Item
         self.items = {}
         self._stamp = None
@@ -1381,7 +1381,8 @@ class App(tk.Tk):
         tk.Label(head, text="Your library", bg=CARD, fg=TEXT, font=semi(13)).pack(side="left")
         self.lib_count = tk.Label(head, text="", bg=CARD, fg=MUTED, font=(FONT, 9))
         self.lib_count.pack(side="right")
-        self.seg = Segmented(li, [(OUTFITS, "Outfits"), (BODIES, "Bodies"), (BOTH, "Both")], self.set_kind)
+        # 1.3.6: the whole character first, then the outfits that change on it (same files as before)
+        self.seg = Segmented(li, [(BOTH, "Characters"), (OUTFITS, "Outfits"), (BODIES, "Bodies")], self.set_kind)
         self.seg.pack(fill="x", pady=(14, 6))
         # 1.3.3: the Director's poses and scenes, and the menu's themes
         self.seg2 = Segmented(li, [(POSES, "Poses"), (SCENES, "Scenes"), (THEMES, "Themes")], self.set_kind)
@@ -1954,7 +1955,7 @@ class App(tk.Tk):
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't save it: {e}", "err")
         self.refresh(select_file=item.file)
-        self.say(f"Saved \u201c{item.name}\u201d. In game it's under My Outfit + Body.", "ok")
+        self.say(f"Saved \u201c{item.name}\u201d. In game it's under My Characters.", "ok")
 
     def show_about(self):
         messagebox.showinfo(

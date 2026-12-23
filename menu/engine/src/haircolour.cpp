@@ -378,4 +378,7 @@ void rows(ui::Menu& m) {
     }
 }
 
+// 1.3.6: the places above for the rest of the engine (Jamie Cross: a clothes-only outfit said "1 piece the game wouldn't
+// change" for Jason's own beard colour in 435C1AA9, a place only this list knew).
+int placeKind(uint32_t place) { return targetOf(place); }
 }  // namespace haircolour

@@ -1,6 +1,6 @@
 """
 A smoke test of the desktop app's windows (needs a display: on Linux CI, xvfb-run). It opens the real main window on a
-test library with an outfit, a body type and an outfit + body set, shows each, imports a code, shows the update banner
+test library with an outfit, a body type and a character (outfit + body) set, shows each, imports a code, shows the update banner
 for a newer release (and not for the same one), and opens the share and quick start windows.
 Run: xvfb-run python app/test_window.py            (add --shots DIR to save screenshots with ImageMagick's import)
 """

@@ -785,6 +785,7 @@ bool supported();
 void rows(ui::Menu& m);
 void tick(double now);  // UI fiber, every frame
 bool gameOwn(int lead);  // 1.3.3: Any Hair Colour back to the game's own for lead 0 Lucia / 1 Jason (true: one was on)
+int placeKind(uint32_t place);  // 1.3.6: 0 the head's hair (and colour), 1 beard, brows, chest hair (and colour), -1 neither
 }  // namespace haircolour
 namespace research {
 bool* on();

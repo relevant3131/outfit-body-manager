@@ -41,12 +41,13 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
   LB / RB, Page Up / Page Down ....... a page up or down the list
   The mouse works too: click a row to select it, click again to use it, right-click to go back.
 
-  My Outfits ......... save what you're wearing (an automatic name, or Save As... with a name you type), wear any of
-                       them, and with Right: rename, duplicate, pin to top, replace with what you have on, delete
-  My Body Types ...... the same for your body: shape, face and body swaps, hair, make-up, nails and tattoos
-                       (everything but clothes); Default Lucia and Default Jason (can't be deleted) put a
-                       character's own face and body back
-  My Outfit + Body ... the same for both together: what you're wearing and your body shape, put on at once
+  My Characters ...... your whole look: face, body, hair and clothes, saved together and put on at once (an
+                       automatic name, or Save As... with a name you type), and with Right: rename, duplicate,
+                       pin to top, replace with what you have on, delete
+  My Outfits ......... just the clothes, the same way; they go on whichever character you have now
+  My Body Types ...... just the body: shape, face and body swaps, hair, make-up, nails and tattoos (everything
+                       but clothes); Default Lucia and Default Jason (can't be deleted) put a character's own
+                       face and body back
   Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Copy Someone's Outfit, Wearing Now,
                        Take Off Everything, Character Looks, Restore Story Outfit (the rest under More Options)
   Body Shape ......... Face Swap and Body Swap (another character's face or body on Jason or Lucia: anyone in the
@@ -66,7 +67,7 @@ press "Update now".
 
   Share ....... select one, press Share, then Copy code. Paste it in Discord.
   Import ...... paste a code (OUTFIT1-, BODY1- or BOTH1-...) and press Import. It's in the game's menu straight away.
-  Combine ..... on the Outfit + Body tab, put an outfit and a body type you have together.
+  Combine ..... on the Characters tab, put an outfit and a body type you have together.
   Pin, Duplicate, Rename, Delete: here or in game, both see it.
 
 

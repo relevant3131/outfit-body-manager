@@ -46,7 +46,7 @@ int g_folderPage[KINDS] = {-1, -1, -1};
 double g_scanAt = 0;
 
 const char* typeOf(int k) { return k == OUTFITS ? "outfit" : k == BODIES ? "body" : "both"; }
-const char* thing(int k) { return k == OUTFITS ? "outfit" : k == BODIES ? "body type" : "outfit + body"; }
+const char* thing(int k) { return k == OUTFITS ? "outfit" : k == BODIES ? "body type" : "character"; }
 std::string whoName(const std::string& who) { return who == "jason" ? "Jason" : who == "lucia" ? "Lucia" : "Anyone"; }
 std::string dateText(long long t) {
     if (t <= 0) return "";
@@ -610,19 +610,19 @@ void listPage(ui::Menu& m, int k) {
     rescan(k);
     g_slotKind = -1, g_slotFile.clear();  // from the list: what the character wears now
     const bool o = k == OUTFITS, b = k == BOTH;
-    m.action(o ? "Save What I'm Wearing" : b ? "Save My Outfit + Body" : "Save My Body Shape",
-             o ? "Saves everything the character wears now, every piece exact, under the next free name (Jason Outfit 3)."
-             : b ? "Saves what the character wears now and their whole body shape together, under the next free name (Lucia Look 2)."
-                 : "Saves the character's whole body shape (Body Shape's sliders) under the next free name.",
+    m.action(o ? "Save My Outfit" : b ? "Save My Character" : "Save My Body Type",
+             o ? "Just the clothes, every piece exact, under the next free name (Jason Outfit 3). It goes on whichever character you have."
+             : b ? "Your whole look: face, body, hair and clothes together, under the next free name (Lucia Look 2)."
+                 : "Just the body: face, body shape, skin and hair, under the next free name.",
              [k] { saveNew(k, ""); });
     if (o)
-        m.link("Save What I'm Wearing to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
+        m.link("Save My Outfit to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
                "saved outfits in the game: a new one, or over the game-saved outfit they have on.").markNew("1.3.2");
     if (o)
         m.toggle("Clothes Only", &g_clothesOnly, "On: outfits are saved with their clothes and accessories only, no hairstyle, beard, "
                  "hair colour, makeup or tattoos, and putting one on leaves those as they are.").markNew("1.3.2");
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
-             [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this outfit + body", "",
+             [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this character", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
     if (k == BODIES)  // 1.1.0: each character's own body, always there (not a file: it can't be deleted)
         for (const char* who : {"lucia", "jason"}) {
@@ -650,13 +650,13 @@ void listPage(ui::Menu& m, int k) {
     for (const Entry& e : g_lib[k])
         if (e.folder.empty()) entryRow(m, k, e);
     if (g_lib[k].empty())
-        m.info(o ? "No saved outfits yet" : b ? "Nothing saved yet" : "No saved body types yet",
+        m.info(o ? "No saved outfits yet" : b ? "No saved characters yet" : "No saved body types yet",
                "Save one with the rows above, or import a share code in the desktop app: it shows up here straight away.");
 }
 void itemPage(ui::Menu& m, int k) {
     const Entry* e = byFile(k, g_open[k]);
     if (!e) {
-        m.title = k == OUTFITS ? "Outfit" : k == BODIES ? "Body Type" : "Outfit + Body";
+        m.title = k == OUTFITS ? "Outfit" : k == BODIES ? "Body Type" : "Character";
         m.info("It's gone", "Deleted or renamed outside the game.");
         return;
     }
@@ -664,15 +664,15 @@ void itemPage(ui::Menu& m, int k) {
     const std::string file = e->file;
     const bool o = k == OUTFITS, b = k == BOTH;
     m.action(o ? "Wear" : b ? "Put On" : "Apply",
-             o ? "Put this outfit on, every piece exactly as saved." : b ? "Put on the outfit and the body shape." : "Apply this body type.",
+             o ? "Put this outfit on, every piece exactly as saved." : b ? "Put on this whole character: face, body, hair and clothes." : "Apply this body type.",
              [k, file] { if (const Entry* x = byFile(k, file)) putOn(k, *x); });
     m.action("Rename...", "A new name for it (typed on the keyboard).", [k, file] {
         const Entry* x = byFile(k, file);
         omui::askText("Rename", x ? x->name : "", onRenameTyped, new Note{k, file});
     });
-    m.action(o ? "Replace With What I Have On" : b ? "Replace With My Outfit + Body Now" : "Replace With My Body Now",
+    m.action(o ? "Replace With What I Have On" : b ? "Replace With My Character Now" : "Replace With My Body Now",
              o ? "Saves what the character wears now under this name, instead of what it held."
-             : b ? "Saves what the character wears now and their body shape under this name."
+             : b ? "Saves your whole look now (face, body, hair and clothes) under this name."
                  : "Saves the body shape now under this name.",
              [k, file] { replaceWithCurrent(k, file); });
     if (k != BODIES)  // 1.3.2 (Jamie: "Export to In-Game-Wardrobe")
@@ -765,7 +765,7 @@ void init() {
         rescan(k, true);
     }
     moveSlots();
-    util::log("library: %zu outfits, %zu body types and %zu outfit + body sets in %s", g_lib[OUTFITS].size(), g_lib[BODIES].size(),
+    util::log("library: %zu outfits, %zu body types and %zu characters in %s", g_lib[OUTFITS].size(), g_lib[BODIES].size(),
               g_lib[BOTH].size(), util::toUtf8(base).c_str());
 }
 
@@ -784,9 +784,9 @@ std::vector<std::pair<std::string, std::string>> outfitList() {
 
 void buildPages() {
     if (g_page[0] >= 0) return;
-    static const char* const kTitle[KINDS] = {"My Outfits", "My Body Types", "My Outfit + Body"};
+    static const char* const kTitle[KINDS] = {"My Outfits", "My Body Types", "My Characters"};
     static const char* const kImage[KINDS] = {"my_outfits", "my_bodies", "my_both"};
-    static const char* const kItem[KINDS] = {"Outfit", "Body Type", "Outfit + Body"};
+    static const char* const kItem[KINDS] = {"Outfit", "Body Type", "Character"};
     for (int k = 0; k < KINDS; ++k) {
         g_page[k] = ui::create(kTitle[k], kImage[k]);
         g_itemPage[k] = ui::create(kItem[k]);

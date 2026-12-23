@@ -3096,8 +3096,10 @@ bool exactly(const Ped& p, const std::vector<metaped::Worn>& wantIn, const std::
     std::vector<metaped::Worn> on = everyPiece(p), diff;
     for (const metaped::Worn& x : want)
         if (!in(on, x.item)) diff.push_back(x);
+    // 1.3.6 (Jamie Cross): a piece on them that the outfit never takes off (part of the body, or neither clothing nor in
+    // the catalog) isn't one "the game wouldn't change": it was never asked to
     for (const metaped::Worn& x : on)
-        if (!in(want, x.item)) diff.push_back(x);
+        if (!in(want, x.item) && !metaped::bodyPart(x.cat) && (metaped::listable(x.cat) || catalog(x.item))) diff.push_back(x);
     if (left) *left = diff;
     if (diff.empty()) util::log("wardrobe: %s wears exactly the saved %zu pieces", who.c_str(), want.size());
     else util::log("wardrobe: %s differs from the saved outfit in %zu piece%s: %s", who.c_str(), diff.size(), diff.size() == 1 ? "" : "s",
@@ -6839,6 +6841,9 @@ int personGroup(uint32_t item, uint32_t cat) {
         return -1;
     }
     if (!cat) return -1;
+    // 1.3.6 (Jamie Cross, Army Marauder Shirtless, clothes only: "1 piece not as saved", 435C1AA9:B0D52151): the hair and
+    // facial hair places the hair colour code knows, some of which the game's category names don't tell
+    if (const int k = haircolour::placeKind(cat); k >= 0) return k;
     const std::string n = metaped::name(cat);
     if (n.find("beard") != std::string::npos) return 1;
     if (metaped::hair(cat) || n == "haircolor" || n.find("hairstrands") != std::string::npos) return 0;

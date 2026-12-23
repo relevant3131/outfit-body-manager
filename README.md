@@ -52,9 +52,9 @@
     <td width="56%"><img src="media/promo/4-library.png" alt="My Outfits and My Body Types"></td>
     <td>
       <h3>Save every look</h3>
-      <b>My Outfits</b>, <b>My Body Types</b> and <b>My Outfit + Body</b>. Save what you're wearing, your body, or
-      both under a name, and put it back on whenever you want. Pin, rename, duplicate or replace. Body types keep
-      hair, make-up and tattoos too.
+      <b>My Characters</b> keeps your whole look: face, body, hair and clothes. <b>My Outfits</b> keeps just the
+      clothes, to change once your character is done, and <b>My Body Types</b> just the body. Put any of them back on
+      whenever you want. Pin, rename, duplicate or replace.
     </td>
   </tr>
   <tr>
@@ -67,7 +67,7 @@
     <td width="56%"><img src="media/promo/5-wardrobe.png" alt="Wardrobe and Copy Someone's Outfit"></td>
   </tr>
   <tr>
-    <td width="56%"><img src="media/promo/6-app.png" alt="The Windows app with a saved Outfit + Body look"></td>
+    <td width="56%"><img src="media/promo/6-app.png" alt="The Windows app with a saved character"></td>
     <td>
       <h3>Share with a code</h3>
       The Windows app shows your whole library, live: outfits, body types, poses, scenes and menu themes. Share any of
@@ -195,8 +195,8 @@ into the app and it's in your game.
 | Desktop app | `OutfitBodyManager.exe` | Your library, share codes, import, update banner ([app/](app)) |
 | Installer | `install.bat`, `update.bat`, `uninstall.bat`, `Setup.exe` | Finds the mods folder with ViceHook in it (or installs ViceHook) and installs the menu ([installer/](installer)) |
 
-The game and the app share one library: a JSON file per outfit, body type or outfit + body in
-`mods\OutfitBodyManager\library\` (`outfits`, `bodies`, `both`). Saving in game shows up in the app within a second,
+The game and the app share one library: a JSON file per outfit, body type or character in
+`mods\OutfitBodyManager\library\` (`outfits`, `bodies`, `both`: characters are kept in `both`). Saving in game shows up in the app within a second,
 and the other way round.
 
 Share codes are `OUTFIT1-…`, `BODY1-…` and `BOTH1-…`: a version byte, compressed JSON and a CRC32 checksum. Every code

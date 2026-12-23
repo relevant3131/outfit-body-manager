@@ -46,8 +46,9 @@ FAQ = [
     ("How do I open the menu?",
      "Hold **R3** and press **d-pad Left**, or press **F3** on the keyboard. You can change both in **Settings > Controls**."),
     ("How do I save an outfit or a body?",
-     "In the menu: **My Outfits > Save What I'm Wearing** for clothes, **My Body Types > Save My Body Shape** for your "
-     "face, body, hair and make-up, or **My Outfit + Body** for both at once. **Save As...** lets you type a name."),
+     "In the menu: **My Characters > Save My Character** for your whole look (face, body, hair and clothes), "
+     "**My Outfits > Save My Outfit** for just the clothes, or **My Body Types > Save My Body Type** for just the body. "
+     "**Save As...** lets you type a name."),
     ("How do I export (share) a look?",
      "1. Save it in game (picture 1).\n"
      "2. Open the **Outfit & Body Manager** app on your PC, pick it in **Your library** and press **Share**.\n"
@@ -55,11 +56,12 @@ FAQ = [
     ("How do I import a look?",
      "1. Copy the whole code. It starts with **OUTFIT1-**, **BODY1-** or **BOTH1-**.\n"
      "2. In the app, paste it in **Import a code** and press **Import** (picture 3).\n"
-     "3. It's in the game's menu straight away, even while you play (picture 4): **My Outfits**, **My Body Types** or "
-     "**My Outfit + Body**."),
+     "3. It's in the game's menu straight away, even while you play (picture 4): **My Characters**, **My Outfits** or "
+     "**My Body Types**."),
     ("What's the difference between the three?",
-     "**Outfit:** clothes and accessories. **Body type:** everything but clothes: face and body swaps, Body Shape sliders, "
-     "hair, make-up, nails and tattoos. **Outfit + Body:** the whole look together."),
+     "**Character:** your whole look, face, body, hair and clothes together (it used to be called Outfit + Body). "
+     "**Outfit:** just the clothes and accessories, put on whichever character you have. **Body type:** everything but "
+     "clothes: face and body swaps, Body Shape sliders, hair, make-up, nails and tattoos."),
     ("How do I swap faces or bodies?",
      "**Body Shape > Face Swap** or **Body Swap**. Pick anyone in the game, or walk up to someone and choose **Nearest "
      "Person**. **Undo** and **Back to My Own** put yours back."),

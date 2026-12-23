@@ -4,6 +4,17 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.6 (not released yet)
 
+- **Outfit + Body is now My Characters**, first on Home and in the app: your whole look (face, body, hair and clothes)
+  saved together. **My Outfits** is just the clothes, put on whichever character you have, and **My Body Types** just
+  the body. Only the names changed: every saved outfit, body type and character is still there, and every share code
+  (OUTFIT1-, BODY1-, BOTH1-) still imports (HannaMalviaFX: "body + outfit should be advertized as your ped").
+- **An outfit from My Outfits over a face or body swap** now gets the same finish as a character: accessories it doesn't
+  have come off and the character is built again once, so skin under clothes and hair show right. The face, body, hair,
+  makeup, tattoos and body sizes stay as they are. Before, putting on the character first and then the outfit looked
+  better than the outfit alone.
+- **Clothes-only outfits no longer report a piece "the game wouldn't change"** for the character's own beard or brow
+  colour (Jamie Cross, Army Marauder Shirtless: a facial hair colour place the hair colour list knew and the outfit didn't),
+  and a piece an outfit never takes off isn't counted as a difference.
 - Save as a New Outfit (the game's wardrobe) looks at every piece before it changes anything: an outfit it can't save
   no longer adds its other pieces to the inventory first (two were booked as purchases before the refusal).
 - Its message says what kind of piece stops it: a story or mission piece (like Pool Boy's from the Gil Reynolds mission),

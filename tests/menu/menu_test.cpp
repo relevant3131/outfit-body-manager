@@ -270,7 +270,7 @@ int main() {
     library::init();
     obmTestBuildMenus();
     CHECK(library::count(true) == 1 && library::count(false) == 0, "one outfit, no body types");
-    CHECK(library::countBoth() == 1, "one outfit + body set");
+    CHECK(library::countBoth() == 1, "one character (outfit + body) set");
     CHECK(fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("slots_moved=1") != std::string::npos,
           "the old Outfits slots were looked at once (the one that's already in My Outfits not added twice)");
     CHECK(omui::look().side == 0, "the menu is on the left by default");
@@ -280,10 +280,13 @@ int main() {
     CHECK(!ui::isOpen(), "closed at the start");
     key(VK_F3);
     CHECK(ui::isOpen() && page().title == "Home", "F3 opens it on the home page");
-    goTo("My Outfits");
+    goTo("My Characters");
     capture("1-home");
     frames(6);
     CHECK(drawn("OUTFIT & BODY MANAGER") && drawn("My Outfits") && drawn("Wardrobe") && drawn("Settings"), "home is drawn: brand, My Outfits, Wardrobe, Settings");
+    // 1.3.6: the whole character first, then the outfits that change on it, then body types
+    CHECK(rowOf("My Characters") == 0 && rowOf("My Outfits") == 1 && rowOf("My Body Types") == 2,
+          "home starts with My Characters, then My Outfits, then My Body Types");
     CHECK(g_blocked & VH_BLOCK_PAD_NAV, "while it's open the d-pad, A and B are kept from the game");
     {
         const int before = ui::selected();
@@ -325,9 +328,11 @@ int main() {
     key(VK_F3);
     CHECK(goTo("My Outfits"), "My Outfits selected");
     key(VK_RETURN);
-    CHECK(page().title == "My Outfits" && rowOf("Beach Day") >= 0 && rowOf("Save What I'm Wearing") == 0, "My Outfits lists Beach Day under the save rows");
+    CHECK(page().title == "My Outfits" && rowOf("Beach Day") >= 0 && rowOf("Save My Outfit") == 0, "My Outfits lists Beach Day under the save rows");
     frames(3);
     CHECK(drawn("Beach Day") && drawn("Lucia"), "Beach Day drawn, with whose it is");
+    goTo("Save My Outfit");
+    capture("2a-save-my-outfit");
     goTo("Beach Day");
     capture("2-my-outfits");
     key(VK_RIGHT);
@@ -356,7 +361,7 @@ int main() {
     key(VK_UP);
     key(VK_RETURN);
     CHECK(!fileExists(lib + "beach-day.json") && page().title == "My Outfits" && library::count(true) == 0, "Delete deletes it and goes back to the list");
-    goTo("Save What I'm Wearing");
+    goTo("Save My Outfit");
     key(VK_RETURN);
     frames(2);
     CHECK(library::count(true) == 0 && std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) {
@@ -365,19 +370,21 @@ int main() {
     key(VK_BACK);
     CHECK(page().title == "Home", "Backspace goes back home");
 
-    printf("== My Outfit + Body\n");
-    CHECK(goTo("My Outfit + Body"), "My Outfit + Body is on the home page");
+    printf("== My Characters\n");
+    CHECK(goTo("My Characters"), "My Characters is on the home page");
     key(VK_RETURN);
     frames(2);
-    CHECK(page().title == "My Outfit + Body" && rowOf("Save My Outfit + Body") == 0 && rowOf("Beach Look") >= 0,
-          "My Outfit + Body lists Beach Look under the save rows");
+    CHECK(page().title == "My Characters" && rowOf("Save My Character") == 0 && rowOf("Beach Look") >= 0,
+          "My Characters lists Beach Look under the save rows");
+    frames(3);
+    capture("2b-my-characters");
     goTo("Beach Look");
     key(VK_RIGHT);
     frames(2);
-    CHECK(page().title == "Beach Look" && rowOf("Put On") == 0 && rowOf("Replace With My Outfit + Body Now") >= 0,
+    CHECK(page().title == "Beach Look" && rowOf("Put On") == 0 && rowOf("Replace With My Character Now") >= 0,
           "its page: Put On, Rename, Replace, Delete");
     key(VK_BACK);
-    goTo("Save My Outfit + Body");
+    goTo("Save My Character");
     key(VK_RETURN);
     frames(2);
     CHECK(library::countBoth() == 1 && std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) {

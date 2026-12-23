@@ -2,7 +2,7 @@
 // nothing else.
 //
 // Opens with R3 + d-pad Left on a pad (hold R3, press Left) or F3 on the keyboard; both can be changed in Settings.
-//   My Outfits / My Body Types / My Outfit + Body   named outfits, body types and both together, shared with
+//   My Characters / My Outfits / My Body Types   whole looks (outfit + body), named outfits and body types, shared with
 //                                the desktop app (library.cpp)
 //   Wardrobe                     every clothing piece, hair and body item, Wearing Now, Body Layers, Character Looks,
 //                                saved outfit slots, Restore Story Outfit (the engine's wardrobe pages)
@@ -266,15 +266,16 @@ void buildMenus() {
     }
     const int settingsM = buildSettings();
     ui::get(home).rebuild = [=](ui::Menu& m) {
-        m.link("My Outfits", library::outfitsPage(), "Your named outfits: save what you're wearing, put any of them on, "
-               "rename, replace or delete. The desktop app shares them as codes.")
-            .val([] { return util::fmt("%d", library::count(true)); });
-        m.link("My Body Types", library::bodiesPage(), "Your named body shapes: save the one you have, apply any of them, "
-               "rename, replace or delete.")
-            .val([] { return util::fmt("%d", library::count(false)); });
-        m.link("My Outfit + Body", library::bothPage(), "An outfit and a body shape saved together and put on together: "
-               "save what you're wearing with your body, wear any of them, rename, replace or delete.")
+        // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
+        // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
+        m.link("My Characters", library::bothPage(), "Your whole look: face, body, hair and clothes, saved together and put on "
+               "together. Save the character you've made here first.")
             .val([] { return util::fmt("%d", library::countBoth()); });
+        m.link("My Outfits", library::outfitsPage(), "Just the clothes. They go on whichever character you have now, so you "
+               "can change outfits once your character is done.")
+            .val([] { return util::fmt("%d", library::count(true)); });
+        m.link("My Body Types", library::bodiesPage(), "Just the body: face, body shape, skin and hair, without the clothes.")
+            .val([] { return util::fmt("%d", library::count(false)); });
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
         m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "
@@ -291,7 +292,7 @@ void buildMenus() {
         restoreRow(m);
         m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");
     };
-    for (int page : {library::outfitsPage(), library::bodiesPage(), library::bothPage(), wardrobeM, shapeM}) withRestoreRow(page);
+    for (int page : {library::bothPage(), library::outfitsPage(), library::bodiesPage(), wardrobeM, shapeM}) withRestoreRow(page);
     omui::setHome(home);
     omui::setOnAction(faces::stopHairWatch);  // 1.2.0: a hair picked in the Wardrobe isn't put back by the hair watch
     omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere

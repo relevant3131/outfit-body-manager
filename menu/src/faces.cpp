@@ -2055,8 +2055,8 @@ bool listHasHair(const std::string& list) {
     return false;
 }
 // The clothes of a saved outfit (its 1:1 list) on the character you play as they are now: swapped face and body, their
-// look and all stay; only clothing and accessories change. No fresh build of the character, so nothing of the swap is
-// undone. false: the outfit has no 1:1 list (saved before 0.11.0), so it goes on the usual way.
+// look and all stay; only clothing and accessories change. Not the fresh build from the outfit (it undid the swap): the
+// character is built again as it is now (rebuildKeeping), as since 1.3.3 for a character and since 1.3.6 for an outfit. false: the outfit has no 1:1 list (saved before 0.11.0), so it goes on the usual way.
 int rmKind(uint32_t cat);  // below
 bool makeupCat(uint32_t cat);  // below
 bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair) {
@@ -2087,6 +2087,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
     if (!jobs::post("Putting on an outfit", [pieces, name, withHair] {
             const int w = game::lead();
             const Ped me = game::me();
+            const double t0 = util::now();
             if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
                 std::vector<Worn> before;
@@ -2114,7 +2115,11 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 // 1.3.3 (Hanna: "Unwanted Piercings and various other jewelry ... when spawning a saved outfit + body"): an
                 // outfit + body is a whole look, so jewellery, piercings, hats, glasses and masks it doesn't have (left from
                 // before, or brought by the face's look) come off. Clothes, shoes and bags it lacks stay (nobody is left bare).
-                if (withHair && left >= 0 && game::exists(me)) {
+                // 1.3.6 (a player: an outfit put on after Outfit + Body looked right, the same outfit alone didn't): the same
+                // for an outfit from My Outfits. A whole outfit put on 1:1 without a swap takes off what it lacks and is built
+                // again too; over a swap it only layered its clothes. The face, body, hair, makeup, tattoos and body sizes
+                // stay as they are (this keeps what the build drops, and the sizes are put back on their own).
+                if (left >= 0 && game::exists(me)) {
                     std::set<uint32_t> cats;
                     for (const Worn& x : pieces) cats.insert(x.cat);
                     std::vector<Worn> on;
@@ -2136,6 +2141,8 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     // by key (tattoos, makeup): they go back on after it
                     wardrobe::rebuildKeeping(me, name.c_str());
                     if (off) util::log("swap: %s: %d accessories it doesn't have taken off", name.c_str(), off);
+                    util::log("swap: %s: built again with %s (%s), %.1f s since the job started", name.c_str(), withHair ? "its hair" : "the hair on now",
+                              withHair ? "a character" : "an outfit", util::now() - t0);
                 }
                 if (withHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
                     std::vector<Worn> on;
