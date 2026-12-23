@@ -129,9 +129,41 @@ void logLine(const char* s) {
     if (getenv("OBM_TEST_LOG")) printf("    log: %s\n", s);
 }
 static uint64_t g_ret[16];
-void nativeInit(uint64_t) { memset(g_ret, 0, sizeof g_ret); }
-void nativePush64(uint64_t) {}
-uint64_t* nativeCall() { return g_ret; }
+// 1.3.8: a stand-in for the parts of the game the held-outfit lock needs (Nate's setup with only our mod). Off unless a test
+// turns it on: then ped {0x1234, 0} is Lucia, the game keeps one held outfit for her, a piece put on her becomes that held
+// outfit, and while one is held any piece outside it is refused (as his logs show).
+static bool g_fakeGame = false, g_fakeLock = false;
+static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfit
+static std::set<uint32_t> g_fakeWorn;
+static int g_fakeRefused = 0;
+static uint64_t g_nid = 0;
+static std::vector<uint64_t> g_args;
+void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
+void nativePush64(uint64_t v) { g_args.push_back(v); }
+uint64_t* nativeCall() {
+    if (!g_fakeGame) return g_ret;
+    const uint64_t kLuciaHash = 0xD058819Fu, kPed = 0x1234;
+    auto arg = [](size_t i) { return i < g_args.size() ? g_args[i] : 0ull; };
+    switch (g_nid) {
+        case 0xD1F0E9882BD42914ull: g_ret[0] = arg(0) == kPed; break;                       // DOES_ENTITY_EXIST
+        case 0xCFF4391AEED220A9ull: g_ret[0] = arg(0); break;                               // VI_GET_PERSISTENT_CHARACTER: the hash itself
+        case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash ? kPed : 0; break;      // _GET_PERSCHAR_PED_INDEX
+        case 0x8213FCAC2369AA2Bull: g_ret[0] = g_fakeHeld[arg(0)]; break;                   // _GET_PERSCHAR_OUTFIT
+        case 0x12E2F421D207632Dull: g_fakeHeld[arg(0)] = arg(1); break;                      // _SET_PERSCHAR_OUTFIT
+        case 0x33E80177B03DA5B6ull: {                                                       // a piece on a ped (by key)
+            const uint32_t item = uint32_t(arg(2));
+            if (arg(0) != kPed) break;
+            uint64_t& held = g_fakeHeld[kLuciaHash];
+            if (g_fakeLock && held && held != item) { ++g_fakeRefused; break; }
+            if (g_fakeLock) held = item;  // the piece put on becomes the outfit the game holds for her
+            g_fakeWorn.insert(item);
+            g_ret[0] = 1;
+            break;
+        }
+        default: break;
+    }
+    return g_ret;
+}
 BOOL nativeExists(uint64_t) { return FALSE; }
 void scriptRegister(HMODULE, void (*)()) {}
 void scriptUnregister(HMODULE) {}
@@ -356,6 +388,23 @@ int main() {
         const std::string list = "=11111111:768BC00A:0:0:0,=22222222:768BC00A:0:0:0,=33333333:864B03AE:0:0:0";
         CHECK(library::keepMissing(list, {a, b, hair}) == 0 && library::keepMissing(list, {a}) == 1 && library::keepMissing(list, {}) == 2,
               "Keep It On counts the outfit's missing clothes, not its hair");
+    }
+    {   // 1.3.8 (Nate's logs with only our mod: the shoes went on, the game held "outfit BD93C8EA", the shoes, for Lucia,
+        // and every piece after them was refused): the held-outfit lock, with the stand-in game. Pieces one after another
+        // all go on, because a held outfit that's just the piece put on is let go.
+        g_fakeGame = g_fakeLock = true;
+        g_fakeHeld.clear(), g_fakeWorn.clear(), g_fakeRefused = 0;
+        Ped lucia{};
+        lucia.a = 0x1234;
+        int on = 0;
+        for (uint32_t item : {0xBD93C8EAu, 0x6AE9492Bu, 0xDE4419DBu, 0x569E4E2Du, 0x0BB07CA8u, 0xB94AF440u}) {  // Camila's outfit 19
+            metaped::PieceKey k;
+            k.lo = item | (uint64_t(0x44E21C90u) << 32), k.hi = 0xFF0F0401u, k.gender = 0;
+            on += metaped::wearPiece(lucia, k);
+        }
+        CHECK(on == 6 && g_fakeRefused == 0 && g_fakeHeld[0xD058819Fu] == 0,
+              "with the held-outfit lock (only our mod loaded), all 6 of Camila's pieces go on one after another (%d on, %d refused)", on, g_fakeRefused);
+        g_fakeGame = g_fakeLock = false;
     }
     {   // 1.3.8 (Nate's logs with only our mod: Camila's pieces "no key", the shoes keyed once and not 4 s later): a game
         // with no other mod loaded. A piece made for another body has no key until its content tag is on, and the game
