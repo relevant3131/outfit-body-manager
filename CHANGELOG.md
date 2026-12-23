@@ -13,6 +13,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   (the build added in 1.3.4 put the list's colour back over the sliders, so only the red slider seemed to do anything and
   the Hair Color Picker didn't change the hair). A colour from the Wardrobe's list lets go of a slider colour, so the last
   choice is the one drawn. The log names the colour set each slider position picks.
+- **Makeup, hairstyles and colours from the Wardrobe keep your clothes**: they go on the wardrobe's way, which dressed you
+  again in the outfit the game keeps (clothes you'd taken off came back). Now only the new piece's place changes: anything
+  that came back comes off, anything dropped goes back on.
 - **Hairstyle From Someone is gone** from Face & Body. Saves and codes with a hairstyle taken that way still load.
 - **Take Off Everything**: clothes the game kept putting back come off the wardrobe's way, piece by piece, once.
 - **Ready-made outfits**: when most of its pieces won't go on, your clothes are put back as they were and it says so; a

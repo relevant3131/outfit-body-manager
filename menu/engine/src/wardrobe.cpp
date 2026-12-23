@@ -1110,7 +1110,45 @@ std::vector<metaped::Worn> g_lookStripped;  // OBM 1.2.0: what Take Off Everythi
 Ped g_lookStrippedPed;
 // The Wardrobe's own way: the piece in Jason's or Lucia's wardrobe, and the look built from it (worker fiber).
 uint32_t g_lastHairstyle[2] = {0, 0};  // 1.3.8: the last hairstyle that went on the wardrobe's way (0 Lucia, 1 Jason)
+void setPieceByWardrobeInner(uint32_t id, std::string name, bool on);
+bool wearsPiece(const std::vector<metaped::Worn>& on, uint32_t item);
+int wearKeys(const Ped& p, const std::vector<metaped::PieceKey>& keys, std::vector<uint32_t>* missing);
+// 1.3.8 (Nate: "i applied some makeup and my outfit completely reset"; his log: makeup given, then "dress Lucia in place:
+// clothing 0 -> 2", the clothes Take Off Everything had taken off back on): the wardrobe's way dresses the character again
+// from the outfit the game keeps. For anything that isn't clothing (makeup, a hairstyle, a colour), what was on before is
+// kept exactly: pieces it brought back come off, pieces it dropped go back on by their keys. Only the new piece's own
+// places change.
 void setPieceByWardrobe(uint32_t id, std::string name, bool on) {
+    const Ped me0 = game::me();
+    const bool keep = on && catalog(id) && !isClothing(id) && game::exists(me0);
+    const std::vector<metaped::Worn> before = keep ? everyPiece(me0) : std::vector<metaped::Worn>{};
+    setPieceByWardrobeInner(id, name, on);
+    if (!keep) return;
+    const Ped me = game::me();
+    if (!game::exists(me)) return;
+    const std::vector<metaped::Worn> after = everyPiece(me);
+    std::vector<uint32_t> newCats;  // the places the new piece (or its kit's parts) took
+    for (const metaped::Worn& x : after)
+        if (x.item && !wearsPiece(before, x.item) && (x.item == id || std::find(newCats.begin(), newCats.end(), x.cat) == newCats.end()) &&
+            !(metaped::listable(x.cat) && !metaped::hair(x.cat)))
+            newCats.push_back(x.cat);
+    int off = 0, back = 0;
+    for (const metaped::Worn& x : after)  // brought back by the dressing: clothes and accessories that weren't on
+        if (x.item && !wearsPiece(before, x.item) && metaped::listable(x.cat) && !metaped::hair(x.cat) && !metaped::bodyPart(x.cat)) {
+            metaped::removeItem(me, x.item, nullptr);
+            ++off;
+        }
+    std::vector<metaped::PieceKey> keys;
+    for (const metaped::Worn& x : before)  // dropped by the dressing, outside the new piece's places
+        if (x.item && !metaped::bodyPart(x.cat) && !wearsPiece(after, x.item) &&
+            std::find(newCats.begin(), newCats.end(), x.cat) == newCats.end() && x.keyAt >= 0 && x.key.lo)
+            keys.push_back(x.key);
+    if (!keys.empty()) back = wearKeys(me, keys, nullptr);
+    if (off || !keys.empty())
+        util::log("wardrobe: %s by the wardrobe's way: what was on kept (%d it brought back taken off, %d of %zu it dropped put back)",
+                  name.c_str(), off, back, keys.size());
+}
+void setPieceByWardrobeInner(uint32_t id, std::string name, bool on) {
     if (!reload()) return util::notify("Wardrobe unavailable: %s", i18n::tr(g_cWhy).c_str());
     if (on && catalog(id) && std::string(kCats[catalog(id)->parts].name) == "Hairstyles" && (game::lead() == 0 || game::lead() == 1))
         g_lastHairstyle[game::lead()] = id;
