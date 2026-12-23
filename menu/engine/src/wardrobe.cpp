@@ -2477,8 +2477,15 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
             int on = 0, tried = 0;
             for (const auto& x : parts) {
                 // 1.3.9 (Nate's log on 1.3.8: Soft E-Girl, 4 of 5 parts on, 5C00FA12 "no key"): with other parts there, the
-                // piece's own hash in its kit is the kit's name, not a part to put on (it never has a key)
-                if (x.first == id && parts.size() > 1) continue;
+                // piece's own hash in its kit goes on only when the game has a key for it (else it's just the kit's name)
+                if (x.first == id && parts.size() > 1) {
+                    metaped::PieceKey sk;
+                    std::string ig;
+                    if (!metaped::pieceKey(p, id, &sk, &ig, x.second)) {
+                        util::log("wardrobe: %s on %s: %08X is the kit's own name here (no key): not a part", name.c_str(), who.c_str(), id);
+                        continue;
+                    }
+                }
                 ++tried;
                 if (alive(p) && wearOnPedOnce(p, who, x.first, name, true, x.second)) ++on;
             }
