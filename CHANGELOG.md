@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.8 (not released yet)
+## 1.3.8 - 2026-12-23
 
 - **Works with ViceHook alone again: pieces made for other bodies get their keys**: ready-made outfits, a face or body
   from someone, and their hair were refused ("no key: the game has no such piece for this body") on a setup with no other
@@ -12,11 +12,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Hair colour is back to how it worked in 1.3.2**: the colour is written on the hair and nothing is built after a pick
   (the build added in 1.3.4 put the list's colour back over the sliders, so only the red slider seemed to do anything and
   the Hair Color Picker didn't change the hair). A colour from the Wardrobe's list lets go of a slider colour, so the last
-  choice is the one drawn. The log names the colour set each slider position picks.
+  choice is the one drawn. The log names the colour set each slider position picks. The Red, Green and Blue sliders still
+  only reach a few colours: each picks the nearest of the game's ready colour sets.
 - **Makeup, hairstyles and colours from the Wardrobe keep your clothes**: they go on the wardrobe's way, which dressed you
   again in the outfit the game keeps (clothes you'd taken off came back). Now only the new piece's place changes: anything
   that came back comes off, anything dropped goes back on.
-- **Saves wait while the menu is changing your character** (an autosave went through in the middle of a way back).
+- **Saves wait while the menu is changing your character** (an autosave went through in the middle of a way back). One
+  can still slip through while a character is being changed back.
 - **Shorter messages** where they were cut off (saving to the game's wardrobe), and the way back no longer blames a
   mission when that wasn't the cause.
 - **Hairstyle From Someone is gone** from Face & Body. Saves and codes with a hairstyle taken that way still load.
@@ -60,6 +62,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   story and mission outfits (Pool Boy and the like): their pieces are in none of the clothing lists the game lets a
   character own, so a load takes them off. One per character, kept through a restart; putting on anything else from the
   menu ends it.
+
+- **Known problems**: Body Swap can leave the other person's head on for a while before it undoes itself. An autosave
+  can still go through while a character is being changed back, so keep a manual save from before a swap. Some character
+  codes don't load whole. The hair colour sliders only reach a few colours. Face features stay marked TESTING.
 
 ## 1.3.7 - 2026-12-23
 

@@ -4,6 +4,27 @@ yet, it offers to download it and put it in that folder for you. In game hold **
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
 `-portable.zip`, then `bash install.sh`.)
 
+New in 1.3.8:
+
+- **Works with ViceHook alone**: ready-made outfits, Face Swap, looks, Take Off Everything and Restore Character no
+  longer need another mod loaded. The game used to refuse clothes made for other bodies, and after one piece went on it
+  refused everything else.
+- **Ready-made outfits over a swap** keep your face, body, hair colour and makeup, and a piece that didn't go on is
+  named instead of "0 didn't go on".
+- **Makeup, hairstyles and colours from the Wardrobe** shouldn't put back clothes you took off any more (not confirmed
+  in game yet).
+- **Hair colour** is back to the 1.3.2 way: a colour you pick goes on the hair and nothing resets it. The sliders still
+  only reach a few colours (see known problems).
+- **A swap that didn't happen is taken back**, and Restore Character never tells you to save a broken character.
+- **Saves wait** while the menu is changing your character.
+- **Hairstyle From Someone is gone** from Face & Body. Saves and codes that used it still load.
+- **Known problems**: Body Swap can leave the other person's head on for a while before it undoes itself. An autosave
+  can still go through while a character is being changed back, so keep a manual save from before a swap. Some
+  character codes don't load whole. The hair colour sliders only reach a few colours. Face features stay marked TESTING.
+
+Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
+<!-- discord-end -->
+
 New in 1.3.7:
 
 - **Body hair stays on**: body hair you took from someone used to come off when the game changed your clothes by itself
@@ -15,9 +36,6 @@ New in 1.3.7:
   saved and no slot is used. Pieces it does keep may stay in your inventory for good, and missions that use that outfit
   might act oddly. Keep a save first. My Outfits always keeps these outfits as they are.
 - **Known limits**: Face Swap, Clone Someone Near You and Face Shape are still marked TESTING.
-
-Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
-<!-- discord-end -->
 
 New in 1.3.6:
 
