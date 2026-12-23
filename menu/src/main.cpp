@@ -232,12 +232,12 @@ void buildMenus() {
         m.link("Body Swap", faces::bodyPage(), "Someone else's body on Jason or Lucia: anyone in the game, or the person near you. "
                "Face, hair and clothes stay.")
             .val([] { const std::string v = faces::bodySummary(); return v.empty() ? std::string("Your own") : v; });
+        faces::cloneRow(m);  // 1.3.8 (Nate: "fully swap ... right next to the face and body swap")
         // 1.3.2 (Jamie Cross: body hair in body customization; Nate: it was "just chillin at the bottom" of Body Shape)
         m.link("Hairstyle From Someone", faces::hairStylePeoplePage(), "Anyone's hairstyle and its colour on you: pick a person. "
                "Every hairstyle the game's people wear, not only the Wardrobe's. Undo takes it off again.").markNew("1.3.3");
         m.link("Body Hair From Someone", faces::bodyHairPeoplePage(), "Anyone's body hair on you (Kenton, Nate Bozer, Vinny "
                "Capsik...): pick a person. Undo takes it off again.").markNew("1.3.2");
-        faces::cloneRow(m);
         if (shapeM >= 0)
             m.link("Body Shape", shapeM, "Every slider: fat and muscle per body part, chest, hips, size, face shape, clothes fit and "
                    "bounce. Save it in My Body Types.")
