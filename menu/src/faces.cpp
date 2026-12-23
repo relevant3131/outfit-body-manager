@@ -637,7 +637,8 @@ std::vector<Worn> ownPart(const Lead& L, int k, const std::vector<Worn>& mine) {
 int g_composeFailed = 0;  // 1.3.8: pieces the last compose couldn't put on (no "stayed" tick then)
 bool g_coreMissing = false;  // 1.3.8: the head or the body layers asked for aren't on (a swap that didn't happen)
 bool g_noTakeBack = false;   // 1.3.8: loading a code or a saved character: no take-back on a first pass
-bool g_ownHeadRefused = false;  // 1.3.9: a body by look, and your own head refused over it (the game keeps the look's head)
+bool g_ownHeadRefused = false;
+bool g_whole = false;  // 1.3.9: Full Swap: the look's own clothes and hair stay (yours aren't put back over it)  // 1.3.9: a body by look, and your own head refused over it (the game keeps the look's head)
 bool compose(int w, const State& s) {
     Lead& L = g_lead[w];
     g_composeFailed = 0;
@@ -735,7 +736,10 @@ bool compose(int w, const State& s) {
     if (!faceSkin && !bodySkin)  // your own skin tone (back after a face that brought theirs)
         for (const Worn& x : ownPart(L, BODY, mine))
             if (x.cat == kSkin && !hasItem(want, x.item)) want.push_back(x);
-    if (lookWanted) {
+    if (lookWanted && g_whole) {
+        // 1.3.9 (Nate: "fully swap your model with ... whatever npc you choose on the list"): all of them, their clothes and
+        // hair too; nothing of yours goes back over it (Undo and Back to My Own put you back)
+    } else if (lookWanted) {
         for (const Worn& x : mine)
             if (!isFace(x.cat) && !isBody(x.cat)) want.push_back(x);  // clothes, hair, accessories, nails, tattoos
     } else {
@@ -797,7 +801,7 @@ bool compose(int w, const State& s) {
         const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); });
         // (the head, eyes, teeth, lashes and eyecaps: make-up and brows they picked stay)
         const bool stray = (face && ownOn[FACE] && (isHead(y.cat) || in(kFaceShape, y.cat))) || (bdy && ownOn[BODY]);
-        if (replaced || stray || (lookWanted && !face && !bdy)) off.push_back(y.item);
+        if (replaced || stray || (lookWanted && !face && !bdy && !g_whole)) off.push_back(y.item);
     }
     for (uint32_t it : off) metaped::removeItem(me, it, nullptr);
     if (lookWanted) {  // kept with the look: the game builds it this way again
@@ -834,6 +838,7 @@ bool compose(int w, const State& s) {
     if (body.on() && !body.shape.empty() && bodyIn) bodyshape::matchBody(bodyFrom(body.shape), whoKey(w));
     else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev, whoKey(w));
     // your hair as it was (colour and all), now and for a while after (the game can build it again in a moment)
+    if (g_whole) hairWant.clear();  // 1.3.9: a full swap keeps their hair
     fixHair(me, hairWant, "after the swap");
     // 1.3.8: a hair the game refused to put back leaves you with the last hairstyle you picked, never with none
     if (!wardrobe::hairBackIfNone(me, "after the swap"))
@@ -1186,6 +1191,31 @@ void saidDone(int w, int k) {
                     "their whole look, face and all.", whoName(w), p.name.c_str(), p.skin.empty() ? "" : " and skin tone");
     else util::toast("%s has %s's body. Face, hair and clothes stayed.", whoName(w), p.name.c_str());
 }
+std::string g_outfitBefore;  // what you wore before the last copy (Put My Outfit Back)
+std::string g_outfitWho;
+// 1.3.9 (Nate: "an option to fully swap your model with the nearest npc or whatever npc you choose on the list and the
+// player can just customize it from there"): all of them from the list, in their own look: face, body, skin, hair and
+// clothes. Change anything after; Undo puts you back.
+void chooseWhole(uint64_t model) {
+    const int w0 = game::lead();
+    const models::Model* m = models::find(models::PEDS, model);
+    const std::string name = m ? personName(m->name) : "them";
+    if (w0 < 0) return;
+    std::string who0, outfit, why;
+    if (wardrobe::serviceCurrent(&who0, &outfit, &why)) g_outfitBefore = outfit, g_outfitWho = who0;
+    run("Full swap", util::fmt("Turning %s into %s", whoName(w0), name.c_str()), [model, name](int w) {
+        State s = g_lead[w].now;
+        Part face, body;
+        if (!partOf(w, FACE, model, &face) || !partOf(w, BODY, model, &body)) return;
+        face.byLook = true, face.pieces.clear();
+        body.byLook = true, body.look = face.look, body.pieces.clear(), body.matched = false;
+        s.part[FACE] = face, s.part[BODY] = body;
+        g_whole = true;
+        const bool ok = change(w, s, true);
+        g_whole = false;
+        if (ok && g_composeFailed == 0) util::toast("%s is now %s, clothes and all. Change anything from here; Undo puts you back.", whoName(w), name.c_str());
+    });
+}
 void choose(int k, uint64_t model) {
     const int w0 = game::lead();
     const models::Model* m = models::find(models::PEDS, model);
@@ -1275,8 +1305,6 @@ void chooseNearest(int k) {
         if (change(w, s)) saidDone(w, k);
     });
 }
-std::string g_outfitBefore;  // what you wore before the last copy (Put My Outfit Back)
-std::string g_outfitWho;
 // 1.1.4: the person in front of you (or the one you aim at) exactly as they are, on you: their face, body, skin tone,
 // body shape, hair and its colour, and their clothes. Something to work from: change any of it after, Undo puts your
 // face and body back, Put My Outfit Back your clothes.
@@ -1442,7 +1470,7 @@ std::vector<std::string> categories(int sex) {
     return out;
 }
 void pickPage(ui::Menu& m) {
-    m.title = g_mode == FACE ? "Choose a Face" : "Choose a Body";
+    m.title = g_mode == FACE ? "Choose a Face" : g_mode == BODY ? "Choose a Body" : "Choose Someone";
     const int sex = sexOfLead(game::lead());
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
     m.action("Search by Name...", "Type part of a name: Valentina, Vicki, bartender...", [] {
@@ -1485,7 +1513,9 @@ void listPage(ui::Menu& m) {
     for (const auto& r : rows) g_rowKeys.push_back(r.second);
     for (const auto& r : rows) {
         const uint64_t key = r.second;
-        m.action(r.first, g_mode == FACE ? "Select: only the face changes." : "Select: only the body changes.", [key] { choose(g_mode, key); });
+        m.action(r.first, g_mode == FACE ? "Select: only the face changes." : g_mode == BODY ? "Select: only the body changes."
+                                                                          : "Select: all of them on you, clothes and hair too.",
+                 [key] { if (g_mode == 2) chooseWhole(key); else choose(g_mode, key); });
     }
     if (rows.empty()) m.info("Nobody found", q.empty() ? "No one here fits your character." : "Try part of the name.");
 }
@@ -3072,10 +3102,23 @@ void forgetSwaps(int w) {
     save();
     util::log("swap: %s restored: the face and body swap forgotten", whoName(w));
 }
+int g_fullPage = -1;
 void cloneRow(ui::Menu& m) {
-    m.action("Clone Someone Near You", "The person in front of you (or the one you aim at), all of them, on you: face, body, skin, "
-             "hair and clothes. Undo puts all of it back.", [] { cloneNearest(); })
-        .val([] { return nearText(); })
+    // 1.3.9: Full Swap, beside Face Swap and Body Swap: anyone from the list or the person near you, all of them
+    if (g_fullPage < 0) {
+        facePage();  // the people pages
+        g_fullPage = ui::create("Full Swap", "full_swap");
+        ui::get(g_fullPage).remember = false;
+        ui::get(g_fullPage).rebuild = [](ui::Menu& p) {
+            p.link("Choose Someone", g_pick, "Pick anyone in the game: their face, body, skin, hair and clothes on you. Change anything "
+                   "from there; Undo puts you back.", [] { g_mode = 2; });
+            p.action("Someone Near You", "The person in front of you (or the one you aim at), all of them, exactly as they are. Undo "
+                     "puts all of it back.", [] { cloneNearest(); })
+                .val([] { return nearText(); });
+        };
+    }
+    m.link("Full Swap", g_fullPage, "Become someone else entirely: face, body, skin, hair and clothes, from the list or the person "
+           "near you. Customize from there.")
         .testing();  // 1.3.4: it takes the face too
 }
 // 1.3.4 (Nate, on Ednight's torso and arms missing after a body type and a save: "we need to make it easier"): one press

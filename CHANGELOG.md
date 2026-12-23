@@ -22,6 +22,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   Jason and Lucia. A piece that turns out to be part of the skin goes straight back on and says so. One taken off stays
   off through repairs and builds, and saving the character again saves it without.
 - **Director > Dress Them** shows Who and whose clothes change; with You picked, Clothing says it's your own Wardrobe.
+- **Full Swap** on Face & Body, beside Face Swap and Body Swap: anyone from the list (Choose Someone) or the person near you
+  becomes you, face, body, skin, hair and clothes, to customize from there. Undo puts you back. It takes the place of Clone
+  Someone Near You, which is its Someone Near You row now.
 - **A character built again keeps exactly what it wore**: clothes the game filled in from the outfit it keeps for them
   during the build come off again (makeup or a repair could bring back an old outfit's jacket or undies).
 - **Choose a Face / Body**: people with the same name are numbered. Hairstyles like Soft E-Girl no longer try the kit's

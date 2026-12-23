@@ -602,10 +602,10 @@ int main() {
     goTo("Face & Body");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1 && rowOf("Clone Someone Near You") == 2 && rowOf("Hairstyle From Someone") < 0 &&
+    CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1 && rowOf("Full Swap") == 2 && rowOf("Hairstyle From Someone") < 0 &&
               rowOf("Body Hair From Someone") == 3 && rowOf("Body Shape") == 4 && rowOf("Body Part Sizes") == 5 && rowOf("Face Shape") == 6 &&
               rowOf("Makeup") == 7 && rowOf("Undo Last Change") == 8 && rowOf("Reset to My Own") == 9,
-          "Face & Body: Face Swap, Body Swap, Clone (next to them, 1.3.8), no Hairstyle From Someone (1.3.8), Body Hair, Body Shape, Body Part Sizes, Face Shape, Makeup, Undo, Reset");
+          "Face & Body: Face Swap, Body Swap, Full Swap (next to them, 1.3.9), no Hairstyle From Someone (1.3.8), Body Hair, Body Shape, Body Part Sizes, Face Shape, Makeup, Undo, Reset");
     capture("4c-face-body");
     goTo("Makeup");  // 1.3.0
     key(VK_RETURN);
