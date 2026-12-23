@@ -2806,6 +2806,7 @@ bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std:
 
 // Worker fiber: one piece off p, by its item; if the game kept it, by its category when nothing else is in it.
 // quiet: no notifications (an outfit change reports once). True when it came off.
+void (*g_onPieceOff)(const Ped&, uint32_t) = nullptr;
 bool takeOffPed(const Ped p, const std::string who, const uint32_t item, const uint32_t cat, const std::string name, const bool quiet) {
     auto say = [quiet](const std::string& text) { if (!quiet) util::notify("%s", text.c_str()); return false; };
     if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
@@ -2813,7 +2814,36 @@ bool takeOffPed(const Ped p, const std::string who, const uint32_t item, const u
     std::string why;
     std::vector<metaped::Component> before, after;
     metaped::look(p, &before, nullptr);
+    // 1.3.9 (Hanna: a cloned person's tattoo on her character showed "Not removable"): a piece outside the Wardrobe's lists
+    // can be tried off. If any part of the body (head, body layers, skin) goes with it, it was part of the body: it's put
+    // straight back by its key and said so, never left as a hole.
+    const bool unlisted = cat && !metaped::listable(cat) && !catalog(item);
+    std::vector<metaped::Worn> wornBefore;
+    metaped::PieceKey backKey{};
+    int bodyBefore = 0;
+    if (unlisted) {
+        metaped::worn(p, &wornBefore, nullptr);
+        for (const metaped::Worn& x : wornBefore) {
+            bodyBefore += metaped::bodyPart(x.cat);
+            if (x.item == item && x.keyAt >= 0 && x.key.lo) backKey = x.key;
+        }
+        if (!backKey.lo) metaped::pieceKey(p, item, &backKey, nullptr);
+    }
     if (!metaped::removeItem(p, item, &why)) return say(util::fmt(i18n::tr("%s: couldn't take %s off: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
+    if (unlisted) {
+        for (int i = 0; i < 6 && alive(p); ++i) WAIT(50);
+        std::vector<metaped::Worn> w;
+        metaped::worn(p, &w, nullptr);
+        int bodyAfter = 0;
+        for (const metaped::Worn& x : w) bodyAfter += metaped::bodyPart(x.cat);
+        if (bodyAfter < bodyBefore) {
+            const bool back = backKey.lo && wearKeys(p, {backKey}, nullptr) > 0;
+            util::log("wardrobe: %s (%08X, place %s) off %s took %d body parts with it: part of the body, put back: %s", name.c_str(), item,
+                      metaped::name(cat).c_str(), who.c_str(), bodyBefore - bodyAfter, back ? "ok" : "FAILED (Restore Character)");
+            return say(back ? util::fmt(i18n::tr("%s: %s is part of the body (the skin it was built with), so it can't come off on its own.").c_str(), who.c_str(), name.c_str())
+                            : util::fmt(i18n::tr("%s: %s is part of the body and didn't go back on. Use Restore Character.").c_str(), who.c_str(), name.c_str()));
+        }
+    }
     bool gone = settle(p, before, &after);
     const char* how = "by its item";
     if (!gone && cat) {
@@ -2829,6 +2859,7 @@ bool takeOffPed(const Ped p, const std::string who, const uint32_t item, const u
     std::vector<uint32_t>& mine = addedOn(p);
     mine.erase(std::remove(mine.begin(), mine.end(), item), mine.end());
     if (gone) wearlook::pieceOff(p, item);  // 0.13.1: off a look from Wear Their Look: kept off it
+    if (gone && g_onPieceOff) g_onPieceOff(p, item);  // 1.3.9: off a swap's or clone's pieces too (they'd go back on with it)
     if (!g_bakeHold && gone && cat && metaped::covers(cat) && wearlook::lookOn(p) && !wearlook::applying() && !wearlook::bake(p)) return false;  // 0.13.1: built again as a whole
     util::log("wardrobe: took %s (%08X) off %s %s: look %zu -> %zu components, %s", name.c_str(), item, who.c_str(), how, before.size(), after.size(),
               gone ? "changed" : "unchanged");
@@ -5382,20 +5413,17 @@ int buildMenu() {
                 const std::string l = ln.label;
                 m.action(l, util::fmt("%s. Select to take it off. Item 0x%08X.", catTitle(c->cat, g_male == 1).c_str(), item), [item, l] { wearingOff(item, 0, l, 0); })
                     .val([c] { return catTitle(c->cat, g_male == 1); });
-            } else if (r.kind == 3 && catKind(cat)) {
+            } else if (r.kind == 3) {
                 // 1.3.9 (Hanna): a piece in a place the game also puts catalogue tattoos, makeup, brows or nails can be
                 // tried off, as in Director > Wearing Now; it shows as Off after, and selecting it puts it back
                 const std::string l = pieceName(item, cat);
-                m.action(l, util::fmt(i18n::tr("%s, their own (from the look or person they have). Select to try taking it off: the game keeps some on. "
-                                               "It shows as Off after, and selecting it then puts it back. Item 0x%08X.").c_str(),
-                                      kindWord(catKind(cat)), item),
+                const char* kw = kindWord(catKind(cat));
+                m.action(l, util::fmt(i18n::tr("%s from the look or person they have. Select to try taking it off: the game keeps some on, and a piece "
+                                               "that turns out to be part of the skin goes straight back on. Undo or the Off row puts it back. Item 0x%08X.").c_str(),
+                                      kw ? kw : i18n::tr("A tattoo, skin detail or the like").c_str(), item),
                          [item, cat, l] { wearingOff(item, cat, l, 1); })
                     .val([] { return i18n::tr("Try Off"); });
-            } else if (r.kind == 3) {
-                m.info(pieceName(item, cat), util::fmt(i18n::tr("Part of their skin as the game built this person (a story person's tattoos often are), so it "
-                                                                "can't be taken off on its own. Place %s, item 0x%08X.").c_str(),
-                                                       metaped::name(cat).c_str(), item),
-                       [] { return i18n::tr("Not removable"); });
+
             } else {
                 const std::string l = ln.label;  // a catalog piece or an extra piece (0.11.0)
                 m.action(l, util::fmt(i18n::tr(r.kind == 1 ? "Put on by Outfit & Body Manager, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X."
@@ -6973,6 +7001,7 @@ void countRefusal() { ++g_refusals; }
 bool lastCopyRolledBack() { return g_copyRolledBack; }
 std::string displayName(uint32_t item) { return itemName(item); }
 bool isCatalog(uint32_t item) { return catalog(item) != nullptr; }
+void setOnPieceOff(void (*fn)(const Ped& p, uint32_t item)) { g_onPieceOff = fn; }
 // 1.3.8 (Nate: "i tried getting her face and my hair disappeared"): never left with no hair. When the lead you play has
 // no hair piece on, the last hairstyle that went on the wardrobe's way goes back on that way (the way that held on a
 // setup with only our mod). Worker. True when hair is on afterwards.

@@ -8,6 +8,22 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   character carries (a swimsuit model's underwear, bra, bracelet) get their keys from that person's own looks, and a body
   matched on your own gets its sizes again (they were left off by mistake).
 - **The way back says what differs** when it can't finish, so a log shows which piece holds it up.
+- **Body Swap keeps your own head**: when the game won't put your own head back over the other person's look, the swap is
+  taken back at once (it left their head with your eyes and brows for about 40 seconds), then tried again as their shape
+  and skin tone on your own body.
+- **Saves wait until a change is really finished**: an autosave could go through while the way back built a character
+  afresh. Saves now wait while the menu changes or builds anyone.
+- **Faster, steadier way back and looks**: a look the game refuses three times goes straight to a fresh build (it waited
+  10 seconds), and a look built again no longer counts clothes the game filled in by itself as lost.
+- **Hair colour sliders**: each step moves to the game's next hair colour with more or less of that colour, so every step
+  changes it (most of each slider used to land on the same colour). The colour drawn again after a build is no longer
+  refused.
+- **Tattoos and other pieces from a swapped or cloned person** show what they are on Wearing Now and can be tried off on
+  Jason and Lucia. A piece that turns out to be part of the skin goes straight back on and says so. One taken off stays
+  off through repairs and builds, and saving the character again saves it without.
+- **Director > Dress Them** shows Who and whose clothes change; with You picked, Clothing says it's your own Wardrobe.
+- **Choose a Face / Body**: people with the same name are numbered. Hairstyles like Soft E-Girl no longer try the kit's
+  own name as a part.
 
 ## 1.3.8 - 2026-12-23
 

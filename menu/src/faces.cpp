@@ -1536,7 +1536,33 @@ std::string summary(int k) {
 }
 }  // namespace
 
+// 1.3.9 (Hanna: a cloned person's tattoo she couldn't get rid of): a piece taken off Jason or Lucia in the Wardrobe that
+// came with a swap or a clone leaves that swap's record too, so the next build, repair or way back doesn't put it on
+// again, and saving the character again saves it without. One Undo step puts it back.
+void pieceTakenOff(const Ped& p, uint32_t item) {
+    const int w = game::leadOfPed(p);
+    if (w != 0 && w != 1) return;
+    Lead& L = g_lead[w];
+    const State was = L.now;
+    bool hit = false;
+    auto drop = [&](std::vector<Worn>& v) {
+        const size_t n = v.size();
+        v.erase(std::remove_if(v.begin(), v.end(), [item](const Worn& x) { return x.item == item; }), v.end());
+        hit |= v.size() != n;
+    };
+    for (Part& part : L.now.part) drop(part.pieces);
+    const size_t mineWas = L.mine.size();
+    drop(L.mine);
+    if (!hit) return;
+    if (L.now.part[FACE].pieces.size() != was.part[FACE].pieces.size() || L.now.part[BODY].pieces.size() != was.part[BODY].pieces.size()) {
+        L.undo.push_back(was);
+        if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
+    }
+    save();
+    util::log("swap: %08X taken off %s in the Wardrobe: off the swap's record too (%s)", item, whoName(w), L.mine.size() != mineWas ? "and what they wore under it" : "Undo puts it back");
+}
 void init() {
+    wardrobe::setOnPieceOff(pieceTakenOff);
     load();
     for (int w = 0; w < 2; ++w)  // Keep My Swaps on Load off: each lead goes back to themselves once played
         g_lead[w].dropOnLoad = !g_keepOnLoad && (g_lead[w].now.part[FACE].on() || g_lead[w].now.part[BODY].on());
