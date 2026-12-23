@@ -62,6 +62,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Hair, beards, makeup, brows and nails "not for this body"**: a piece the game only lists for the other body is tried by
   that body's key, on you and on people in the Director. One with no way on is greyed out in its list, mostly before you
   pick it, instead of a notice each time. The log counts how many of a list can go on, and names the ones that can't.
+- **Outfits keep their hair colour**: Clothes Only, on by default, left the colour out of the save, and a colour from the
+  sliders was in no save at all. An outfit, a character and a body type now hold the hair colour you have, from the colour
+  lists or the sliders, in their codes too. An outfit puts it on the hair you have then; the hairstyle stays. The new Save
+  Hair Color, under Clothes Only on My Outfits, switches it off. Older saves and codes work as before: save an older outfit
+  again to add its colour.
 
 ## 1.3.8 - 2026-12-23
 

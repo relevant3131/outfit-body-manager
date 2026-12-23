@@ -2392,12 +2392,15 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
         if (metaped::listable(x.cat) && !metaped::hair(x.cat)) pieces.push_back(x);
         else if (withHair && hairish(x.cat)) pieces.push_back(x);  // 1.1.1: an outfit + body's hair and its colour, as saved
     }
+    // 1.3.9 (Nate: "the hair color is not saving to outfits"): an outfit saved with its hair colour gives it to the hair they
+    // have now; the hairstyle stays. One from before 1.3.9 leaves the colour too, as it did.
+    const std::vector<Worn> colours = withHair ? std::vector<Worn>{} : wardrobe::savedColours(list);
     if (pieces.empty()) return false;
     const int w0 = game::lead();
     if (w0 < 0) return false;
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
-    if (!jobs::post("Putting on an outfit", [pieces, name, withHair] {
+    if (!jobs::post("Putting on an outfit", [pieces, name, withHair, colours] {
             const int w = game::lead();
             const Ped me = game::me();
             const double t0 = util::now();
@@ -2454,6 +2457,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever
                 // was there before the outfit goes back in each place the outfit should have filled and didn't.
                 giveBack(me, name, pieces, before, left > 0);
+                if (left >= 0 && !colours.empty()) wardrobe::wearColours(me, colours, name);  // before the build below, which draws it
                 // 1.3.3 (Hanna: "Unwanted Piercings and various other jewelry ... when spawning a saved outfit + body"): an
                 // outfit + body is a whole look, so jewellery, piercings, hats, glasses and masks it doesn't have (left from
                 // before, or brought by the face's look) come off. Clothes, shoes and bags it lacks stay (nobody is left bare).
@@ -2487,7 +2491,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     util::log("swap: %s: built again with %s (%s), %.1f s since the job started", name.c_str(), withHair ? "its hair" : "the hair on now",
                               withHair ? "a character" : "an outfit", util::now() - t0);
                 }
-                if (withHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
+                if (withHair || !colours.empty()) {  // the hair (or its colour) that just went on is the one held now (the swap's hair watch put the old one back)
                     std::vector<Worn> on;
                     metaped::worn(me, &on, nullptr);
                     learnHair(L, on);

@@ -789,6 +789,9 @@ int placeKind(uint32_t place);  // 1.3.6: 0 the head's hair (and colour), 1 bear
 // 1.3.8: a colour from the Wardrobe's colour lists went on for lead (t 0 the head's hair, 1 facial hair and brows): the
 // sliders' colour for it is let go, so the last choice of the two is the one drawn (true: one was on)
 bool pickerChose(int lead, int t);
+// 1.3.9: the sliders' choice in a save: the two colour sets' names (hair, facial hair; 0 the game's own), and back again
+void chosen(int lead, uint32_t* hair, uint32_t* facial);
+void choosePair(int lead, uint32_t hair, uint32_t facial, const char* why);
 }  // namespace haircolour
 namespace research {
 bool* on();
@@ -1355,7 +1358,16 @@ bool* lookKeepMakeup();
 int addToGameWardrobe(const std::string& list, int* notAdded);
 // 1.3.2 (Jamie: "save outfits as garment-only"): the outfit list without hair, beards, their colours, brows, makeup,
 // nails, tattoos or chest hair, marked so that putting it on leaves those as they are.
-std::string clothesOnly(const std::string& list);
+std::string clothesOnly(const std::string& list, bool hairColour = false);  // hairColour (1.3.9): with the hair's colour, which goes on with the clothes
+// 1.3.9: the hair colour in an outfit's list. "hairset:<hair>:<facial hair>" (the sliders' colour sets) says that the colour is
+// part of the outfit; a clothes-only list has the colour lists' pieces as "haircol:item:category:key". Versions before 1.3.9
+// leave both out (neither is a piece to them), and a list without a hairset leaves the hair's colour as it is.
+bool hasHairColour(const std::string& list);
+std::vector<metaped::Worn> savedColours(const std::string& list);  // the colour pieces, when it has one
+int wearColours(const Ped& p, const std::vector<metaped::Worn>& colours, const std::string& what);  // worker: those on, in place of the ones there; how many are on
+// the hair, makeup... on them now as a list (`person`), with the saved hair colours in place of the ones on
+std::string colouredPerson(const std::string& person, const std::vector<metaped::Worn>& on, const std::vector<metaped::Worn>& colours);
+bool savedSets(const std::string& list, uint32_t* hair, uint32_t* facial);
 bool isClothesOnly(const std::string& list);
 // 1.3.2: every hair colour (or facial hair & brow colour) the lead you play can wear, in colour order, with names; and
 // one put on by its index there (the Hair Color Picker row).

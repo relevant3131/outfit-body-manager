@@ -462,6 +462,7 @@ bool exactToken(const std::string& e, std::vector<metaped::Worn>* out);
 std::vector<metaped::Worn> everyPiece(const Ped& p);
 std::string exactTokens(const std::vector<metaped::Worn>& v);
 bool exactly(const Ped& p, const std::vector<metaped::Worn>& want, const std::string& who, std::vector<metaped::Worn>* left);
+bool wearsPiece(const std::vector<metaped::Worn>& on, uint32_t item);
 // 1.3.2 (defined below, with clothesOnly)
 std::string personTokens(const Ped& sp);
 int keepThroughLook(const Ped& p, const std::vector<metaped::Worn>& before);
@@ -520,7 +521,12 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
     // are: those of the character now go with it
     std::string list = list0;
     if (isClothesOnly(list0) && reload()) {
-        list += personTokens(persPed());
+        std::string person = personTokens(persPed());
+        // 1.3.9 (Nate: "the hair color is not saving to outfits"): the hair colour it was saved with goes on in place of the
+        // one on now; the hair itself stays
+        const std::vector<metaped::Worn> colours = savedColours(list0);
+        if (!colours.empty()) person = colouredPerson(person, everyPiece(persPed()), colours);
+        list += person;
         util::log("wardrobe: %s is clothes only: the hair, makeup and tattoos on %s now stay", what.c_str(), whoName());
     }
     const double jobStart = util::now();
@@ -627,6 +633,7 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
         if (c.built) {
             std::vector<metaped::Worn> differ;
             const bool same = exact.empty() || exactly(sp, exact, whoLabel(), &differ);
+            redrawHairColour(sp);  // 1.3.9: on after the hair, as after a Wardrobe pick (1.3.2): else it's worn but not drawn
             // 0.12.1: the engine's live pieces are the outfit's live ones that are on now (after the 1:1 pass too), so a
             // later change keeps them and Save Current As saves them as live: again
             if (alive(sp)) {
@@ -699,6 +706,7 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
         }
         std::vector<metaped::Worn> differ;
         const bool same = exact.empty() || exactly(persPed(), exact, whoLabel(), &differ);
+        if (!exact.empty()) redrawHairColour(persPed());  // 1.3.9
         if (persPed() == game::me()) wearlook::chose(game::me());  // the guard never takes these off as a look's
         if (same && !n && builtAt <= 0 && !wearModel) util::notify(i18n::tr("%s is already in %s").c_str(), whoLabel().c_str(), what.c_str());
         else if (same && n) util::notify(i18n::tr("%s: %s (%d item%s changed), exactly as saved").c_str(), whoLabel().c_str(), what.c_str(), n, i18n::plural(n));
@@ -6556,6 +6564,7 @@ void testPedLook(const Ped& p, int index) {
     jobs::post("Dressing", [p, who, index] { lookOnPed(p, who, index, false); });
 }
 int testPedLastLook(const Ped& p) { return lastLook(p); }
+bool testCatalogColour(uint32_t item) { const CatItem* c = catalog(item); return c && std::string(kCats[c->cat].name) == "Hair Color"; }
 std::string testStoryOutfit() { reload(); return storySaveList(); }
 int testSlotCount(const std::string& which) { return slotCount(which); }
 void testAddSlots(const std::string& which) { addSlots(which); }  // what Save Current As writes (0.11.0: 1:1)
@@ -7521,15 +7530,108 @@ bool* lookKeepFacialHair() { return &g_lookKeep[1]; }
 bool* lookKeepTattoos() { return &g_lookKeep[2]; }
 bool* lookKeepMakeup() { return &g_lookKeep[3]; }
 bool isClothesOnly(const std::string& list) { return list.rfind("only:clothes", 0) == 0 || list.find(",only:clothes") != std::string::npos; }
-std::string clothesOnly(const std::string& list) {
+namespace {
+bool colourPiece(uint32_t item, uint32_t cat) {  // a piece of the Wardrobe's colour lists
+    const CatItem* c = catalog(item);
+    const std::string cn = c ? kCats[c->cat].name : "";
+    return cn == "Hair Color" || cn == "Facial Hair & Brow Color" || (cat && metaped::name(cat) == "haircolor");
+}
+}  // namespace
+bool savedSets(const std::string& list, uint32_t* hair, uint32_t* facial) {
+    *hair = *facial = 0;
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.rfind("hairset:", 0) != 0) continue;
+        const std::vector<std::string> f = util::split(t.substr(8), ':');
+        if (f.size() > 0) *hair = uint32_t(strtoul(f[0].c_str(), nullptr, 16));
+        if (f.size() > 1) *facial = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
+        return true;
+    }
+    return false;
+}
+bool hasHairColour(const std::string& list) { uint32_t a, b; return savedSets(list, &a, &b); }
+std::vector<metaped::Worn> savedColours(const std::string& list) {
+    std::vector<metaped::Worn> v;
+    if (!hasHairColour(list)) return v;
+    for (const std::string& raw : util::split(list, ',')) {
+        std::string t = util::trim(raw);
+        if (t.rfind("haircol:", 0) == 0) t = "=" + t.substr(8);
+        std::vector<metaped::Worn> one;
+        if (!exactToken(t, &one)) continue;
+        for (const metaped::Worn& x : one)
+            if (colourPiece(x.item, x.cat) && !wearsPiece(v, x.item)) v.push_back(x);
+    }
+    return v;
+}
+// 1.3.9: a saved outfit's hair colours over a swapped face or body or a saved ped. Each goes on where none is (it's drawn
+// then), the one that was there comes off first and goes back if the game refuses the new one: never left without one.
+int wearColours(const Ped& p, const std::vector<metaped::Worn>& colours, const std::string& what) {
+    int n = 0;
+    for (const metaped::Worn& x : colours) {
+        if (!alive(p)) break;
+        const std::vector<metaped::Worn> on = everyPiece(p);
+        if (wearsPiece(on, x.item)) { ++n; continue; }
+        metaped::PieceKey k = x.key;
+        if ((x.keyAt < 0 || !k.lo) && !metaped::pieceKey(p, x.item, &k, nullptr) && !builtKey(p, x.item, &k)) {
+            util::log("wardrobe: %s: its hair colour %08X has no key: the one on now stays", what.c_str(), x.item);
+            continue;
+        }
+        const int lead = game::leadOfPed(p);
+        const uint32_t ch = lead == 1 ? 0x072B3FF4u : lead == 0 ? 0xD058819Fu : 0;
+        const uint32_t held = ch ? heldOutfitOf(ch) : 0;  // as in redrawHairColour: it refuses a colour while it's held
+        if (held) setHeldOutfitOf(ch, 0);
+        std::vector<metaped::PieceKey> old;
+        for (const metaped::Worn& y : on)
+            if (y.item && y.cat == x.cat) {
+                metaped::PieceKey ok = y.key;
+                if ((y.keyAt >= 0 && ok.lo) || metaped::pieceKey(p, y.item, &ok, nullptr)) old.push_back(ok);
+                metaped::removeItem(p, y.item, nullptr);
+            }
+        for (int i = 0; i < 3; ++i) WAIT(0);
+        auto put = [&p](const metaped::PieceKey& key) {
+            metaped::requestPiece(key, nullptr);
+            bool ok = false;
+            for (int i = 0; i < 20 && alive(p) && !(ok = metaped::wearPiece(p, key)); ++i) WAIT(100);
+            return ok;
+        };
+        const bool ok = put(k);
+        if (!ok) for (const metaped::PieceKey& o : old) put(o);
+        if (held && heldOutfitOf(ch) == 0) {
+            std::string kw;
+            if (!(wearlook::lookOn(p) && keepInSave(p, ch, &kw))) setHeldOutfitOf(ch, held);
+        }
+        if (ok) ++n, g_hairChangedAt = util::now();
+        if (ok && wearlook::lookOn(p)) wearlook::pieceOn(p, x);
+        util::log("wardrobe: %s: its hair colour %08X (%s): %s", what.c_str(), x.item, displayName(x.item).c_str(), ok ? "on" : "refused, the one from before put back");
+    }
+    return n;
+}
+std::string colouredPerson(const std::string& person, const std::vector<metaped::Worn>& on, const std::vector<metaped::Worn>& colours) {
+    std::set<uint32_t> places, gone;
+    for (const metaped::Worn& x : colours) places.insert(x.cat), gone.insert(x.item);  // the saved ones are added once, below
+    for (const metaped::Worn& x : on)
+        if (places.count(x.cat)) gone.insert(x.item);
+    std::string out;
+    for (const std::string& t : util::split(person, ',')) {
+        if (t.empty() || gone.count(uint32_t(strtoul(t.c_str() + (t[0] == '='), nullptr, 16)))) continue;
+        out += "," + t;
+    }
+    return out + exactTokens(colours);
+}
+std::string clothesOnly(const std::string& list, bool hairColour) {
     std::string out = "only:clothes";
     for (const std::string& raw : util::split(list, ',')) {
         const std::string t = util::trim(raw);
         if (t.empty() || t == "only:clothes" || t.rfind("wear:", 0) == 0) continue;  // a look from Wear Their Look is a person
+        if (t.rfind("hairset:", 0) == 0 || t.rfind("haircol:", 0) == 0) {  // 1.3.9
+            if (hairColour) out += "," + t;
+            continue;
+        }
         if (t[0] == '=') {
             const std::vector<std::string> f = util::split(t.substr(1), ':');
             const uint32_t item = f.size() >= 1 ? uint32_t(strtoul(f[0].c_str(), nullptr, 16)) : 0;
             const uint32_t cat = f.size() >= 2 ? uint32_t(strtoul(f[1].c_str(), nullptr, 16)) : 0;
+            if (hairColour && colourPiece(item, cat)) out += ",haircol:" + t.substr(1);
             if (personGroup(item, cat) >= 0 || metaped::bodyPart(cat)) continue;
         } else if (t.rfind("live:", 0) == 0) {
             if (personGroup(uint32_t(strtoul(t.c_str() + 5, nullptr, 16)), 0) >= 0) continue;

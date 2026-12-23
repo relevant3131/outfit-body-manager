@@ -324,6 +324,45 @@ bool pickerChose(int lead, int t) {
     return true;
 }
 int placeKind(uint32_t place) { return targetOf(place); }
+// 1.3.9 (Nate: "the hair color is not saving to outfits"): the sliders' colour is only written on the hair, it's no piece
+// they wear, so no save held it. A save keeps the names of the game's colour sets (the same in every game).
+void chosen(int lead, uint32_t* hair, uint32_t* facial) {
+    *hair = *facial = 0;
+    if (lead != 0 && lead != 1) return;
+    load();
+    for (int t = 0; t < 2; ++t) {
+        const int i = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
+        if (i >= 0 && i < int(g_sets.size())) *(t ? facial : hair) = g_sets[size_t(i)].name;
+    }
+}
+void choosePair(int lead, uint32_t hair, uint32_t facial, const char* why) {
+    if (lead != 0 && lead != 1) return;
+    load();
+    for (int t = 0; t < 2; ++t) {
+        const uint32_t name = t ? facial : hair;
+        int to = -1;
+        for (size_t i = 0; name && i < g_sets.size(); ++i)
+            if (g_sets[i].name == name) to = int(i);
+        if (name && to < 0) util::log("hair colour: %s: colour set %08X isn't in this game (%zu sets): %s left as it is", why, name, g_sets.size(), t ? "facial hair" : "hair");
+        if (name && to < 0) continue;
+        const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
+        if (cur == to) continue;
+        g_want[lead][t] = to;
+        g_lastSet[lead][t] = false;  // the sliders show it
+        util::log("hair colour: %s: %s's %s: %s", why, lead ? "Jason" : "Lucia", t ? "facial hair" : "hair",
+                  to < 0 ? "no slider colour, as saved" : util::fmt("the slider colour it was saved with, %08X", name).c_str());
+    }
+    g_wantAt = util::now();
+    commit();
+}
+#ifdef OBM_TEST
+void testSets(const std::vector<uint32_t>& names) {  // the menu test: a game with these colour sets
+    g_sets.clear();
+    for (uint32_t n : names) g_sets.push_back(Colour{n, uint8_t(n >> 16), uint8_t(n >> 8), uint8_t(n)});
+    for (int w = 0; w < 2; ++w)
+        for (int t = 0; t < 2; ++t) g_pick[w][t] = -1, g_want[w][t] = -2;
+}
+#endif
 
 // UI fiber, every frame: the colour picked written on the played lead's hair (again when the game puts its own back).
 void tick(double now) {

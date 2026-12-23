@@ -39,6 +39,7 @@ std::vector<Entry> g_lib[KINDS];
 std::vector<std::pair<std::wstring, unsigned long long>> g_seen[KINDS];  // the folder as last read: name, write time ^ size
 int g_page[KINDS] = {-1, -1, -1}, g_itemPage[KINDS] = {-1, -1, -1};
 // 1.3.2 (Jamie: "save outfits as garment-only and not include hairstyles, beard etc."): My Outfits' Clothes Only switch
+bool g_hairColour = true;   // 1.3.9 (Nate: "the hair color is not saving to outfits"): a clothes-only outfit is saved with its hair colour
 bool g_clothesOnly = true;  // Nate: "the outfit saving should save just garment" (on unless turned off)
 std::string g_open[KINDS];  // the file the item page shows
 std::string g_openFolder[KINDS];  // 1.3.3: the folder the folder page shows
@@ -217,7 +218,15 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         return false;
     }
     if (k != BODIES && faces::swappedNow()) *data = faces::cleanOutfit(*data);  // 1.1.0: the clothes, not the swapped person
-    if (k == OUTFITS && g_clothesOnly) *data = wardrobe::clothesOnly(*data);  // 1.3.2
+    uint32_t set = 0, facial = 0;
+    haircolour::chosen(game::lead(), &set, &facial);
+    if (k != BODIES) *data += util::fmt(",hairset:%08X:%08X", set, facial);  // 1.3.9: the colour is part of it (wardrobe::hasHairColour)
+    if (k == OUTFITS && g_clothesOnly) *data = wardrobe::clothesOnly(*data, g_hairColour);  // 1.3.2
+    if (k != BODIES && wardrobe::hasHairColour(*data)) {
+        std::string pieces;
+        for (const metaped::Worn& x : wardrobe::savedColours(*data)) pieces += util::fmt(" %08X", x.item);
+        util::log("library: %s: saved with its hair colour: pieces%s, slider sets %08X %08X", thing(k), pieces.empty() ? " none" : pieces.c_str(), set, facial);
+    }
     if (k != BODIES) {  // 1.3.9 (Nate: "no pants on some (most) saved peds"): what the save has for the legs, for the next log
         int n = 0;
         std::string legs;
@@ -239,6 +248,7 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         return false;
     }
     faces::toShape(&shape);  // 1.1.0: the face and body you swapped are part of the body
+    if (k == BODIES) shape.set("hair_sets", json::Value::string(util::fmt("%08X:%08X", set, facial)));  // 1.3.9: its hair is part of it too
     // 1.3.4 (Ednight: "the body sizes resets too"): Body Part Sizes are part of the body type (older versions and the app
     // pass the key on as it is; a body type without it leaves the sizes you have)
     if (const std::string sz = director::leadSizesText(); !sz.empty()) shape.set("sizes", json::Value::string(sz));
@@ -383,11 +393,22 @@ void putOn(int k, const Entry& e) {
             else util::log("library: \"%s\": its Body Shape sliders didn't go on again: %s", name.c_str(), why2.c_str());
         });
     };
+    // 1.3.9: the slider colour it was saved with (or none), once everything else is on. A save from before has neither.
+    auto colourAgain = [k, &shape, &e]() {
+        uint32_t set = 0, facial = 0;
+        const std::string sets = k == BODIES ? shape.s("hair_sets") : "";
+        if (k == BODIES ? sets.empty() : !wardrobe::savedSets(e.data, &set, &facial)) return;
+        if (k == BODIES) wardrobe::savedSets("hairset:" + sets, &set, &facial);
+        jobs::post("Your hair colour", [lead = game::lead(), set, facial, name = e.name] {
+            if (game::lead() == lead) haircolour::choosePair(lead, set, facial, name.c_str());
+        });
+    };
     if (k == BODIES) {
         if (!bodyshape::serviceSet("", faces::shapeBefore(shape), &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape);  // 1.1.0: and the face, body, hair and make-up it was saved with
         if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
         shapeAgain();
+        colourAgain();
         return util::toast("Body type \"%s\" applied", e.name.c_str());
     }
     if (!e.who.empty() && e.who != (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : ""))
@@ -418,11 +439,13 @@ void putOn(int k, const Entry& e) {
     }
     if (over && faces::wearOutfitOver(list, e.name, k == BOTH)) {
         if (k == BOTH) shapeAgain();
+        colourAgain();
         return;
     }
     if (!wardrobe::serviceWear(e.who, list, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
     faces::keepAfterOutfit();  // the face and body you swapped stay on over it (the wardrobe says "Changing into ..." itself)
     if (k == BOTH) shapeAgain();
+    colourAgain();
 }
 void replaceWithCurrent(int k, const std::string& file) {
     const Entry* old = byFile(k, file);
@@ -430,7 +453,7 @@ void replaceWithCurrent(int k, const std::string& file) {
     Entry e = *old;
     const bool only = k == OUTFITS && wardrobe::isClothesOnly(old->data);
     if (!capture(k, &e.who, &e.data, &e.shape)) return;
-    if (only && !wardrobe::isClothesOnly(e.data)) e.data = wardrobe::clothesOnly(e.data);  // 1.3.2: it stays clothes only
+    if (only && !wardrobe::isClothesOnly(e.data)) e.data = wardrobe::clothesOnly(e.data, g_hairColour);  // 1.3.2: it stays clothes only
     if (k == OUTFITS) faces::swapIds(&e.faceOf, &e.bodyOf);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
     util::toast("\"%s\" now holds what you have on", e.name.c_str());
@@ -700,7 +723,10 @@ void listPage(ui::Menu& m, int k) {
                "saved outfits in the game: a new one, or over the game-saved outfit they have on.").markNew("1.3.2");
     if (o)
         m.toggle("Clothes Only", &g_clothesOnly, "On: outfits are saved with their clothes and accessories only, no hairstyle, beard, "
-                 "hair colour, makeup or tattoos, and putting one on leaves those as they are.").markNew("1.3.2");
+                 "makeup or tattoos, and putting one on leaves those as they are. Save Hair Color, below, is for the colour of the hair.").markNew("1.3.2");
+    if (o && g_clothesOnly)
+        m.toggle("Save Hair Color", &g_hairColour, "On: a clothes-only outfit is saved with the hair colour you have, from the colour lists or the "
+                 "sliders, and putting it on gives that colour to the hair you have then. Off: your hair keeps its colour.").markNew("1.3.9");
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
              [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this character", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
@@ -792,7 +818,8 @@ void itemPage(ui::Menu& m, int k) {
                      ui::refresh();
                  }).markNew("1.3.8");
     }
-    if (k == OUTFITS && wardrobe::isClothesOnly(e->data)) m.info("Clothes Only", "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
+    if (k == OUTFITS && wardrobe::isClothesOnly(e->data)) m.info("Clothes Only", wardrobe::hasHairColour(e->data) ? "Saved without a hairstyle, makeup or tattoos: those stay as they are when it goes on. Its hair colour goes on with it."
+                                                                                             : "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
     m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
                                                           : "Keeps it at the top of the list, in game and in the desktop app.",
              [k, file] { togglePin(k, file); });
