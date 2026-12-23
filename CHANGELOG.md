@@ -15,6 +15,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Take Off Everything**: clothes the game kept putting back come off the wardrobe's way, piece by piece, once.
 - **Ready-made outfits**: when most of its pieces won't go on, your clothes are put back as they were and it says so; a
   partly refused one says how many pieces didn't go on. No more green tick when it didn't work.
+- **Looks, swaps and Restore Character with ViceHook alone**: on a setup with no other mod, the game takes a piece put on
+  Jason or Lucia as the whole outfit it holds for them, and then refuses every other piece and every look (a face swap
+  left her own body refused, a restore turned her into a mix of two people). A held outfit that's just the piece put on
+  is let go at once, every look call lets go of the held outfit first (the call that changes a person in a split second
+  in Character Looks), and over a look your own pieces go on with it let go, then the whole look is written once.
+- **Restore Character never says to save a broken character**: when the game refuses pieces, it says the restore didn't
+  fully work, to load an earlier save, writes nothing for the game to keep, and the game's saves wait until a restore works
+  or a save is loaded. Swaps no longer show a tick saying the rest stayed when pieces were refused.
 - **Face Swap keeps your hair**: before a face's look goes on, every piece of your hair must have a way back on (the game
   keys it now if it had no key kept); if one has none, nothing changes and it says so. If the game still refuses your hair
   afterwards, the last hairstyle you picked goes back on the wardrobe's way, so you're never left with no hair.

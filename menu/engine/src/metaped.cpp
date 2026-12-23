@@ -1095,15 +1095,32 @@ void tagsOff() {
 #endif
 }
 
+// 1.3.8 (Nate's logs with only our mod: Camila's shoes went on, then every other piece was refused at once, and the game
+// held "outfit BD93C8EA", the shoes, for Lucia; the same with the hair colour AFA8B4C2): on that setup the game takes a
+// piece put on Jason or Lucia as the whole outfit it holds for them, and refuses any piece outside it after that. A held
+// outfit that is just the piece put on is let go at once, so the next piece goes on as it does with the other mod loaded.
+void letGoOfPieceAsOutfit(const Ped& p, uint32_t item) {
+    const int lead = game::leadOfPed(p);
+    if ((lead != 0 && lead != 1) || !item) return;
+    const uint32_t ch = lead == 1 ? 0x072B3FF4u : 0xD058819Fu;
+    if (wardrobe::heldOutfitOf(ch) != item) return;
+    wardrobe::setHeldOutfitOf(ch, 0);
+    static int said = 0;
+    if (said++ < 5) util::log("metaped: the game held the piece %08X as %s's whole outfit: let go, so the next piece isn't refused", item, lead ? "Jason" : "Lucia");
+}
 bool wearPiece(const Ped& p, const PieceKey& k) {
     if (!k.lo || !game::exists(p)) return false;
     allowPiece(uint32_t(k.lo), uint32_t(k.lo >> 32));
-    return vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, TRUE) != FALSE;
+    const bool on = vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, TRUE) != FALSE;
+    letGoOfPieceAsOutfit(p, uint32_t(k.lo));
+    return on;
 }
 bool wearPieceAs(const Ped& p, const PieceKey& k, bool last) {
     if (!k.lo || !game::exists(p)) return false;
     allowPiece(uint32_t(k.lo), uint32_t(k.lo >> 32));
-    return vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, last ? TRUE : FALSE) != FALSE;
+    const bool on = vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, last ? TRUE : FALSE) != FALSE;
+    letGoOfPieceAsOutfit(p, uint32_t(k.lo));
+    return on;
 }
 void removePiece(const Ped& p, uint32_t item) {
     if (item && game::exists(p)) vh::invoke<void>(kTakeOffNative, p, item);

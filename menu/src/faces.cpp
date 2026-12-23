@@ -634,8 +634,10 @@ std::vector<Worn> ownPart(const Lead& L, int k, const std::vector<Worn>& mine) {
 }
 
 // Worker: lead w made to look like `s` (a face and a body: a person's, or their own) in one pass. false: said why.
+int g_composeFailed = 0;  // 1.3.8: pieces the last compose couldn't put on (no "stayed" tick then)
 bool compose(int w, const State& s) {
     Lead& L = g_lead[w];
+    g_composeFailed = 0;
     Ped me = game::me();
     const Part &face = s.part[FACE], &body = s.part[BODY];
     if (face.byLook && body.byLook && face.model != body.model)
@@ -735,7 +737,21 @@ bool compose(int w, const State& s) {
         const std::vector<Worn> hair = hairOf(L, mine);  // your hair, as it was (only goes on if something took it)
         want.insert(want.end(), hair.begin(), hair.end());
     }
+    // 1.3.8 (Nate's log with only our mod, 23:29:43: their look written as the outfit the game keeps, 17 of 17, then 9 of
+    // Lucia's own pieces refused one by one, 16 in the next swap): on that setup, while an outfit is written for the lead,
+    // the game refuses any piece outside it. So over a look the outfit it keeps is let go while your own pieces go on, and
+    // the whole of it (their face, your body, hair and clothes) is written again in one go after, the way the look held.
+    const uint32_t leadCh = w == 1 ? 0x072B3FF4u : 0xD058819Fu;
+    const uint32_t heldBefore = lookWanted ? wardrobe::heldOutfitOf(leadCh) : 0;
+    if (heldBefore) wardrobe::setHeldOutfitOf(leadCh, 0);
     const int failed = wearBatch(me, want);
+    if (heldBefore) {
+        std::string kw;
+        const bool kept = wardrobe::keepInSave(me, leadCh, &kw);
+        util::log("swap: the outfit the game keeps (%08X) let go while your pieces went on (%d refused), then the whole look written again: %s",
+                  heldBefore, failed, kept ? "ok" : kw.c_str());
+        if (!kept) wardrobe::setHeldOutfitOf(leadCh, heldBefore);
+    }
     WAIT(0);
     // What comes off: in a place something of `want` took (one head, one body), and with a look every piece of theirs
     // that isn't asked for. Never a place left bare: the head or body only goes once the new one is on.
@@ -823,9 +839,10 @@ bool compose(int w, const State& s) {
         // 1.2.0: kept as it is, nothing said and nothing put back by itself (Nate: "let players do what they want. and if
         // they fuck up theres the undo button"): Undo steps back to before it
         util::log("swap: %s's %s didn't fully go on as asked (%d pieces failed): kept, Undo steps back", whoName(w), missing.c_str(), failed);
-        util::notify("Their %s didn't fully go on: the game refused %d of its pieces. Undo puts yours back.", missing.c_str(), failed);  // 1.3.8: said, not only logged
+        util::notify("The swap didn't fully go on: the game refused %d pieces (%s's own among them). Undo puts you back as you were.", failed, whoName(w));  // 1.3.8: said, not only logged
     }
     if (failed) util::log("swap: %d of %s's pieces didn't go back on", failed, whoName(w));
+    g_composeFailed = failed;
     {  // Clothes of yours that didn't stay on. A piece can show a moment late, so it's looked for again (up to 1.5 s) and put
        // on once more before anything is said; and it's only said when the body changed (that's when clothes may not fit:
        // build 7 said it when an outfit + body went on the same body it was saved on).
@@ -1098,6 +1115,7 @@ std::string titleOf(int k, int w, const std::string& name) {
     return util::fmt("Giving %s %s's %s", whoName(w), name.c_str(), thing(k));
 }
 void saidDone(int w, int k) {
+    if (g_composeFailed > 0) return;  // 1.3.8: what didn't go on was said; no tick saying the rest stayed
     const State& s = g_lead[w].now;
     const Part& p = s.part[k];
     if (k == FACE) {

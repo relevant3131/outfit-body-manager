@@ -131,6 +131,7 @@ int g_saveStep = 0;                          // 1: a save let go with the held o
 uint32_t g_heldWas[2] = {0, 0};
 double g_saveLetGoAt = 0, g_waitSince = -1;
 enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked };
+bool g_restoreFailed[2] = {false, false};  // 1.3.8: a restore with refused pieces: saves wait until a restore works or a load
 
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
 std::wstring path() { return util::dataDir() + L"restore_point.ini"; }
@@ -493,8 +494,9 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
                          dateOf(s).c_str(), (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         return true;
     }
+    if (w == 0 || w == 1) g_restoreFailed[w] = !ok;
     if (!ok && whole(h, w)) {
-        util::log("failsafe: %s's restore didn't fully work: %zu pieces refused; nothing written as their held outfit", whoName(w), left.size());
+        util::log("failsafe: %s's restore didn't fully work: %zu pieces refused; nothing written as their held outfit; the game's saves wait", whoName(w), left.size());
         util::notify(i18n::tr("Restore Character didn't fully work: the game refused %d of %s's pieces. Don't save the game now: load an earlier save to get them back as they were").c_str(),
                      int(left.size()), i18n::tr(whoName(w)).c_str());
         return false;
@@ -550,6 +552,7 @@ void autoTick(double now) {
         g_autoLook.clear();
         g_uncheckedSince = now;
         g_brokenSince[0] = g_brokenSince[1] = -1;
+        if (!g_restoring) g_restoreFailed[0] = g_restoreFailed[1] = false;  // 1.3.8: a load or a new ped: checked afresh
     }
     const int w = game::lead();
     if (w < 0) { g_uncheckedSince = -1; return; }
@@ -637,7 +640,8 @@ bool saveApi(double now) {
 int saveReason() {
     if (game::transformed()) return g_holdModel ? kModel : kNoReason;  // a model: the lead's look isn't what's saved
     const int w = game::lead();
-    if (g_restoring || (w >= 0 && g_brokenSince[w] >= 0)) return kBroken;  // and while a restore runs: never a save of half a repair
+    // 1.3.8 (Nate's log: an autosave went ahead 6 s after a restore that left 18 pieces wrong)
+    if (g_restoring || (w >= 0 && g_brokenSince[w] >= 0) || ((w == 0 || w == 1) && g_restoreFailed[w])) return kBroken;  // and while a restore runs: never a save of half a repair
     // Not read since a new ped or a job of the engine's (a look changed): a save waits for that read (bounded: a look
     // The engine can't read never keeps the saves waiting)
     if (w >= 0 && g_uncheckedSince >= 0 && util::now() - g_uncheckedSince < kUncheckedHold) return kUnchecked;

@@ -470,6 +470,19 @@ Result wearFrom(const Ped& p, uint64_t donor, int index, std::string* why) {
     Target t;
     const Result r = gameTargetFor(p, donor, &t, why);
     if (r != Result::Done) return r;
+    // 1.3.8 (Nate's log with only our mod: this call took 14 looks in a row on a person, and look 15 on a clean Lucia, in one
+    // call each; with an outfit held for her it was refused 30 and 33 times): on Jason or Lucia, the outfit the game holds
+    // for them is let go first. Whoever asked for the look writes what they should keep afterwards, as before.
+    const int lead = game::leadOfPed(p);
+    if (lead == 0 || lead == 1) {
+        const uint32_t ch = lead == 1 ? 0x072B3FF4u : 0xD058819Fu;
+        const uint32_t held = wardrobe::heldOutfitOf(ch);
+        if (held) {
+            if (lead == game::lead()) wardrobe::clearHeldOutfit();
+            else wardrobe::setHeldOutfitOf(ch, 0);
+            util::log("looks: %s's held outfit %08X let go before the look call (the game refuses a look over it)", lead ? "Jason" : "Lucia", held);
+        }
+    }
     return wearTarget(p, t, donor, index, why);
 }
 int keepIn(const Ped& p, uint64_t donor, int index, std::string* why) {
