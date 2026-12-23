@@ -955,9 +955,17 @@ bool bakeInner(int w, const Ped& p, std::string* why) {
     }
     quiet(20);
     if (!game::exists(p) || !metaped::look(p, &now, nullptr) || !piecesOn(p, &after)) { if (why) *why = "its look can't be read after the build"; return false; }
-    std::string gone;
-    for (const metaped::Worn& x : before)
-        if (std::none_of(after.begin(), after.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) gone += util::fmt(" %08X", x.item);
+    // 1.3.9 (Nate's log on 8a58e04, 00:44:33 and 00:45:23: 44 -> 32 and 45 -> 30, "gone" a jacket, undies and rings that
+    // were never part of the look or of the clothes kept with it): what the game filled in from the outfit it keeps for them
+    // isn't counted. Only what's meant to be there is: the clothes kept with the look, and the head, body and hair.
+    std::string gone, filled;
+    for (const metaped::Worn& x : before) {
+        if (std::any_of(after.begin(), after.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) continue;
+        const bool meant = metaped::bodyPart(x.cat) || metaped::hair(x.cat) ||
+                           std::any_of(g_custom[w].add.begin(), g_custom[w].add.end(), [&x](const metaped::Worn& y) { return y.item == x.item; });
+        (meant ? gone : filled) += util::fmt(" %08X", x.item);
+    }
+    if (!filled.empty()) util::log("wear look: %s: not counted (the game's own fill-ins, not the look's or kept with it):%s", whoName(w), filled.c_str());
     const bool head = std::any_of(now.begin(), now.end(), [](const metaped::Component& c) { return c.cat == 0x378AD10Cu || c.cat == 0xC43CD230u || c.cat == 0x61326BC9u; });
     util::log("wear look: %s: the look built again as a whole: %zu pieces before, %zu after, %zu -> %zu components%s%s", whoName(w), before.size(), after.size(),
               pre.size(), now.size(), gone.empty() ? "" : ", gone:", gone.c_str());
