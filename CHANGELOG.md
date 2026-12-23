@@ -52,6 +52,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Headbands on hairstyles**: Straight Lob & Wide Headband (Black, Cedar, Taupe) and the like bring their headband. The game
   takes a headband off when the hair goes on, so the hair goes on first now, and a headband, pin or clip that came off goes
   back on. They're kept in saves and codes and through loads too.
+- **Hair colour and hairstyles show at once**: a colour or hairstyle picked from the Wardrobe's list over someone's look, or
+  over a swapped face or body, only showed after something else rebuilt the character, like Take Off Everything. The
+  character is now built again right after the pick. The colour sliders work as before.
+- **An older hairstyle no longer comes back over the one you just picked** when the game's own wardrobe catches up late.
 
 ## 1.3.8 - 2026-12-23
 

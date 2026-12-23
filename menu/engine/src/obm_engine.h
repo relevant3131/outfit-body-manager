@@ -1342,6 +1342,7 @@ void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
 int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it
 int putRank(uint32_t cat);  // 1.3.9: the order pieces go on in: 0 hair, 1 anything, 2 what sits in the hair (headbands, pins), 3 colours
+bool putOnLately(uint32_t item, double secs);  // 1.3.9: this piece went on from the menu in the last SECS seconds
 double hairChangedAt();  // 1.3.2: when a hair piece or colour last went on or came off by a pick or an outfit (util::now())
 // 1.3.2: Character Looks' switches (Jamie: "Locking the hairstyles, tattoos, makeup etc when applying a character look"):
 // what of the lead's own stays when a look goes on. Saved with the Wardrobe's settings.

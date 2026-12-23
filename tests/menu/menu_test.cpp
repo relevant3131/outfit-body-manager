@@ -142,8 +142,9 @@ static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so
 namespace jobs { int runPosted(); }
 namespace bodyshape { std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
-namespace wardrobe { bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
-namespace metaped { extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
+namespace wearlook { void testReset(); }
+namespace wardrobe { void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
+namespace metaped { extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
@@ -171,6 +172,9 @@ uint64_t* nativeCall() {
                 if (c->second == 0x864B03AEu)  // hair going on takes a headband off (Nate's log, 23 Dec 03:27:20)
                     for (size_t i = metaped::simLook.size(); i-- > 0;)
                         if (metaped::simLook[i] == 0x5438003Cu) metaped::simLook.erase(metaped::simLook.begin() + i), metaped::simDefs.erase(metaped::simDefs.begin() + i);
+                if (c->second == 0x83BC550Au)  // one hair colour: a new one takes the old one's place (the same log, 03:27:51: 30 -> 30)
+                    for (size_t i = metaped::simLook.size(); i-- > 0;)
+                        if (metaped::simLook[i] == c->second && metaped::simDefs[i] != item) metaped::simLook.erase(metaped::simLook.begin() + i), metaped::simDefs.erase(metaped::simDefs.begin() + i);
                 bool there = false;
                 for (uint64_t d : metaped::simDefs) there |= uint32_t(d) == item;
                 if (!there) metaped::simLook.push_back(c->second), metaped::simDefs.push_back(item);
@@ -887,6 +891,43 @@ int main() {
         wardrobe::copyOnto(lucia, saved, "a saved ped");
         CHECK(wears(band) && wears(lobHair) && wears(colour), "a saved ped's headband and hair colour stay on over its hair");
         kits::simKits.clear(), g_fakeCat.clear();
+        metaped::simLook.clear(), metaped::simDefs.clear();
+        metaped::simOn = simWas;
+        g_fakeGame = g_fakeMe = g_waitAdvances = false;
+    }
+
+    printf("== hair colour shows at once (1.3.9)\n");
+    {
+        // Nate: "hair will only change color/refresh when you remove all clothing option"
+        g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
+        const bool simWas = metaped::simOn;
+        metaped::simOn = true;
+        const uint32_t kBodyCat = 0x3817131Du, kHead = 0x378AD10Cu, kHair = 0x864B03AEu, kHairColour = 0x83BC550Au;
+        const uint32_t colour = 0xEC21F1BDu, oldColour = 0x027FD085u, hair = 0xC0000001u;
+        g_fakeCat = {{colour, kHairColour}, {oldColour, kHairColour}, {hair, kHair}};
+        Ped lucia{};
+        lucia.a = 0x1234;
+        auto wears = [&](uint32_t it) { return std::find(metaped::simDefs.begin(), metaped::simDefs.end(), uint64_t(it)) != metaped::simDefs.end(); };
+        auto start = [&] {
+            metaped::simLook = {kHead, kBodyCat, kHair, kHairColour}, metaped::simDefs = {0, 0, hair, oldColour};
+            metaped::simRebuilds = 0;
+        };
+        const std::string lookIni = g_root + "mods/OutfitBodyManager/wear_look.ini";
+        for (const bool look : {true, false}) {
+            FILE* o = fopen(lookIni.c_str(), "wb");
+            if (look) fputs("lucia_model=1122334455667788\nlucia_look=12\nlucia_on=1\n", o);
+            fclose(o);
+            wearlook::testReset();
+            start();
+            wardrobe::testPicked(lucia, colour, false);
+            CHECK(metaped::simRebuilds == 1 && wears(colour) && !wears(oldColour) && wears(hair), "a hair colour picked %s: built again so it shows (%d build)",
+                  look ? "over someone's look" : "without a look", metaped::simRebuilds);
+        }
+        CHECK(wardrobe::putOnLately(colour, 60.0) && !wardrobe::putOnLately(0x12121212u, 60.0), "a pick is known for a while, so the game's wardrobe catching up late doesn't undo a newer one");
+        metaped::simRebuild = nullptr;
+        remove(lookIni.c_str());
+        wearlook::testReset();
+        g_fakeCat.clear();
         metaped::simLook.clear(), metaped::simDefs.clear();
         metaped::simOn = simWas;
         g_fakeGame = g_fakeMe = g_waitAdvances = false;

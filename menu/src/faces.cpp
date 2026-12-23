@@ -2037,6 +2037,12 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
             return;
         }
     }
+    // 1.3.9 (Nate's log, 03:27:20 to 03:27:28: Flicked Bob picked, then Wavy Side Part, and the first one came back over it):
+    // the wardrobe shows a pick of ours a while after it went on, when another one has already taken its place
+    if (std::all_of(on.begin(), on.end(), [](uint32_t it) { return wardrobe::putOnLately(it, 60.0); })) {
+        util::log("swap: %s's wardrobe shows %zu pieces on that were picked here a moment ago (it caught up late): left alone", whoName(w), on.size());
+        return;
+    }
     util::log("swap: %s's own wardrobe changed over the look: %zu on, %zu off: put on the look", whoName(w), on.size(), off.size());
     post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off, items] { wardrobe::lookFollowsWardrobe(game::me(), on, off, items); });
 }
