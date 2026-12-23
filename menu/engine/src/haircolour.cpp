@@ -67,6 +67,7 @@ double g_wantAt = 0;
 // is only drawn when the game builds the look (Take Off Everything builds it). After a pick, once the colour is written,
 // the look is built again as a whole once, with what's on now.
 bool g_redraw = false;
+bool g_redrawSkip = false;  // 1.3.8: commit() from pickerChose: no build
 
 #if defined(_WIN32) && defined(_MSC_VER)
 bool readable(uint64_t p, size_t n) {
@@ -194,6 +195,7 @@ void loadSets() {
     std::stable_partition(v.begin(), v.end(), [](const Colour& c) { return c.r >= c.g && c.g + 8 >= c.b; });
     g_sets = v;
     util::log("hair colour: %zu colour sets in the game", g_sets.size());
+    metaped::tagsReady();  // 1.3.8: our own unlock's state, in the log at startup
 #endif
 }
 std::wstring iniPath() { return util::dataDir() + L"haircolour.ini"; }
@@ -252,7 +254,8 @@ void commit() {
                 if (g_pick[w][t] >= 0) util::log("hair colour: %s's %s: colour set %08X", w ? "Jason" : "Lucia", t ? "facial hair" : "hair", g_sets[size_t(g_pick[w][t])].name);
             }
     g_next = 0;
-    g_redraw = true;
+    g_redraw = !g_redrawSkip;
+    g_redrawSkip = false;
     save();
 }
 void choose(int w, int t, int i, bool now) {
@@ -263,6 +266,19 @@ void choose(int w, int t, int i, bool now) {
 }  // namespace
 
 bool supported() { return check(); }
+
+bool pickerChose(int lead, int t) {
+    if ((lead != 0 && lead != 1) || (t != 0 && t != 1)) return false;
+    load();
+    const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
+    if (cur < 0) return false;
+    g_want[lead][t] = -1;
+    g_pick[lead][t] = -1;
+    g_redrawSkip = true;  // the list colour just went on is drawn: no build for the sliders' change
+    commit();
+    util::log("hair colour: %s's %s slider colour let go: the Wardrobe list's colour is the one now", lead ? "Jason" : "Lucia", t ? "facial hair" : "hair");
+    return true;
+}
 
 // 1.3.3 (Hanna: "incorrect hair color ... spawning on saved peds"): a colour picked in Any Hair Colour stays on through
 // clothes changes, so an outfit + body put on with its own hair showed the picked colour, not its own. It goes back to
@@ -327,9 +343,22 @@ void tick(double now) {
     if (g_redraw && !jobs::busy()) {
         g_redraw = false;
         const Ped me = game::me();
-        jobs::post("Drawing the hair in its new colour", [me] {
+        const bool head = g_pick[w][0] >= 0, face = g_pick[w][1] >= 0;
+        jobs::post("Drawing the hair in its new colour", [me, head, face] {
             if (!game::exists(me) || !(me == game::me())) return;
-            wardrobe::rebuildKeeping(me, "hair colour");
+            // 1.3.8 (Nate: "i did red and it just flashed red"; his log: the sliders' colour set written, then the Wardrobe
+            // list's colour 6FCE18C7 put on again over it by the build after): the last choice wins. A slider colour takes
+            // off the list colour of the same hair, and the build after it doesn't put list colours on again.
+            std::vector<metaped::Worn> on;
+            metaped::worn(me, &on, nullptr);
+            for (const metaped::Worn& x : on) {
+                const int kind = placeKind(x.cat);
+                const std::string n = metaped::name(x.cat);
+                if (!x.item || n.find("color") == std::string::npos || !((kind == 0 && head) || (kind == 1 && face))) continue;
+                metaped::removeItem(me, x.item, nullptr);
+                util::log("hair colour: the Wardrobe list's colour %08X (%s) taken off: the sliders' colour is the one now", x.item, n.c_str());
+            }
+            wardrobe::rebuildKeeping(me, "hair colour", false);
         });
     }
 #else

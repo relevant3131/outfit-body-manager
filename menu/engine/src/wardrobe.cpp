@@ -1431,6 +1431,25 @@ void takeAll() {
                 for (uint32_t c : back)
                     (std::find(now.begin(), now.end(), c) != now.end() ? r.returned : r.removed).push_back(c);
             }
+            // 1.3.8 (Nate's log, larp folder: necklaces and tshirts "2 of 2 still back" three times, while the same two came off
+            // one at a time by the wardrobe's way at 23:06:38): what the game still puts back comes off the wardrobe's way,
+            // piece by piece (the game no longer counts it as worn, so it has nothing to fill the place from). Once, no retries.
+            if (!r.returned.empty()) {
+                int tried = 0;
+                for (const metaped::Worn& x : before)
+                    if (x.item && catalog(x.item) && std::find(r.returned.begin(), r.returned.end(), x.cat) != r.returned.end()) {
+                        ++tried;
+                        setPieceByWardrobe(x.item, itemName(x.item), false);
+                    }
+                if (tried && metaped::read(target, &now, nullptr)) {
+                    const std::vector<uint32_t> still = r.returned;
+                    r.returned.clear();
+                    for (uint32_t c : still)
+                        (std::find(now.begin(), now.end(), c) != now.end() ? r.returned : r.removed).push_back(c);
+                }
+                util::log("wardrobe: %s: %d pieces the game put back taken off the wardrobe's way: %zu still on [%s]", who.c_str(), tried,
+                          r.returned.size(), metaped::list(r.returned).c_str());
+            }
         }
         if (story && r.ok) {  // keepWorn picks the game's own from these when they go back
             Stripped& st = g_ownStripped[who == "Jason" ? 1 : 2];
@@ -2645,6 +2664,10 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     // A hair or brow colour colours the catalog's hairstyles; most peds' own hair isn't one of them.
     const CatItem* ci = catalog(id);
     const std::string catName = ci ? kCats[ci->parts].name : "";
+    // 1.3.8 (Nate: Jet Black and Intense Red "didn't work"): a slider colour kept from before is written on the hair
+    // every moment and drew over the list's colour. The last choice wins: the sliders' colour is let go.
+    if ((catName == "Hair Color" || catName == "Facial Hair & Brow Color") && p == game::me())
+        haircolour::pickerChose(game::lead(), catName == "Hair Color" ? 0 : 1);
     bool ownHair = false;
     if (catName == "Hair Color" || catName == "Facial Hair & Brow Color")
         for (const metaped::Worn& x : w) {
@@ -3522,6 +3545,7 @@ std::vector<metaped::Worn> theirClothes(const Ped& from) {
 bool g_stopAtRefusal = false;  // 1.3.1: copyClothes stops at the first piece the game refuses (copyOnto tries another way)
 bool g_noBake = false;         // 1.3.1: copyClothes doesn't build the look again (underLook puts the look back on itself)
 bool g_stoppedAtRefusal = false;
+bool g_copyRolledBack = false;  // 1.3.8
 int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const std::string& what) {
     const std::string who = pedLabel(me);
     const bool inLook = wearlook::lookOn(me);
@@ -3543,6 +3567,22 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
             util::log("wardrobe: %s on %s: the game refuses pieces over this look: stopped after %d on (the rest would be refused too)", what.c_str(), who.c_str(), on);
             return int(theirs.size()) - on;
         }
+    }
+    if (failed > 0 && on > 0 && failed > on && !g_stopAtRefusal) {
+        // 1.3.8 (Nate's log: Camila's outfit 19, 1 on and 5 refused, then 4 of Lucia's pieces off and a green tick, half
+        // dressed): when most of it won't go on, what went on comes off again and what it replaced goes back by its key
+        std::vector<metaped::Worn> before = everyPiece(me);  // what's on now (theirs that went on, and what stayed)
+        int undone = 0, back = 0;
+        for (const metaped::Worn& x : before)
+            if (std::find(had.begin(), had.end(), x.item) == had.end() && !metaped::bodyPart(x.cat) &&
+                takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true))
+                ++undone;
+        g_bakeHold = false;
+        util::log("wardrobe: %s %s %s: only %d of %d pieces went on: put back as it was (%d taken off again)", what.c_str(),
+                  inLook ? "over the look of" : "on", who.c_str(), on, on + failed, undone);
+        (void)back;
+        g_copyRolledBack = true;
+        return failed + on;
     }
     if (g_stoppedAtRefusal || (failed > 0 && on == 0)) {  // 1.3.1 (Nate: left naked): nothing of theirs went on, so nothing of yours comes off
         g_bakeHold = false;
@@ -6741,7 +6781,9 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
     Ped who0 = me;
     const bool inLook = alive(me) && wearlook::lookOn(me);
     g_stopAtRefusal = inLook;
+    g_copyRolledBack = false;
     int left = copyClothes(me, pieces, what);
+    if (g_copyRolledBack) { g_stopAtRefusal = false; return left; }  // 1.3.8: put back as it was; no second try
     g_stopAtRefusal = false;
     if (inLook && g_stoppedAtRefusal) {  // 1.3.1: built afresh in the look (as a load does), then the whole list again
         std::string why;
@@ -6787,6 +6829,15 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
     return left;
 }
 void countRefusal() { ++g_refusals; }
+bool lastCopyRolledBack() { return g_copyRolledBack; }
+int piecesWornNow(const Ped& p, const std::vector<metaped::Worn>& pieces) {
+    if (!alive(p)) return 0;
+    const std::vector<metaped::Worn> now = everyPiece(p);
+    int n = 0;
+    for (const metaped::Worn& x : pieces)
+        if (metaped::name(x.cat) != "haircolor" && (wearsPiece(now, x.item) || (x.keyAt >= 0 && x.key.lo && wearsPiece(now, uint32_t(x.key.lo))))) ++n;
+    return n;
+}
 double hairChangedAt() { return g_hairChangedAt; }
 // 1.3.2 (Nate: "when i loaded in everything stayed but my hair color. its always the fucking hair color"): a hair colour
 // is drawn only when it goes on where no colour is, after the hair. So each one on p comes off and goes on again.
@@ -6814,7 +6865,7 @@ int redrawHairColour(const Ped& p) {
 // fix; Ednight: tattoos gone after an outfit + body went on). The build decides again what the clothes hide (a torso or
 // arms left hidden after clothes changed piece by piece come back) and draws the hair in its colour; a piece the build
 // dropped (tattoos, makeup or anything put on by key) goes back on after it. Worker. How many went back on; -1 not built.
-int rebuildKeeping(const Ped& p, const char* what) {
+int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
     if (!alive(p)) return -1;
     std::vector<metaped::Worn> before, after;
     metaped::worn(p, &before, nullptr);
@@ -6836,7 +6887,7 @@ int rebuildKeeping(const Ped& p, const char* what) {
         if (wearKeys(p, {k}, nullptr) > 0) ++back;
         else util::log("wardrobe: %s: %08X (%s) the build dropped didn't go back on", what, x.item, metaped::name(x.cat).c_str());
     }
-    redrawHairColour(p);
+    if (redrawColours) redrawHairColour(p);  // 1.3.8: not after a slider colour (it put the list colour back over it)
     util::log("wardrobe: %s: %s built again as a whole%s, %d pieces it dropped put back (%d tried)", what, pedLabel(p).c_str(),
               built ? "" : (" (the game didn't build it: " + why + ")").c_str(), back, tried);
     return built ? back : -1;

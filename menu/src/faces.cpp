@@ -524,7 +524,10 @@ int fixHair(const Ped& me, const std::vector<Worn>& want, const char* when) {
     for (const Worn& x : want) {
         const auto it = std::find_if(on.begin(), on.end(), [&x](const Worn& y) { return y.item == x.item; });
         if (it == on.end() || (keyed(x) && keyed(*it) && !sameKey(x, *it))) {
-            if (keyed(x)) put.push_back(x);
+            Worn y = x;
+            metaped::PieceKey k;
+            if (!keyed(y) && metaped::pieceKey(me, y.item, &k, nullptr)) y.key = k, y.keyAt = 0;  // 1.3.8: the game's key builder, now
+            if (keyed(y)) put.push_back(y);
             else util::log("swap: hair piece %08X (%s) is gone and has no key to put it back", x.item, metaped::name(x.cat).c_str());
             if (it != on.end()) off.push_back(it->item);  // the same piece in another colour
         }
@@ -677,6 +680,9 @@ bool compose(int w, const State& s) {
     auto hasSkin = [](const std::vector<Worn>& v) { return std::any_of(v.begin(), v.end(), [](const Worn& x) { return x.cat == kSkin; }); };
     const bool bodySkin = g_bodySkin && body.on() && (body.byLook || hasSkin(body.pieces));
     const bool faceSkin = !bodySkin && g_faceSkin && face.on() && (face.byLook || hasSkin(face.pieces));
+    // 1.3.8 (Nate: "applying her skintone didnt work"; his log said nothing about it either way)
+    if (body.on() && g_bodySkin) util::log("swap: Apply Their Skin Tone on: %s", bodySkin ? (body.byLook ? "theirs comes with their look" : "their skin tone piece goes on") : "they have no skin tone piece to bring");
+    else if (face.on() && g_faceSkin) util::log("swap: Apply Their Skin Tone (face) on: %s", faceSkin ? "theirs goes on" : "they have no skin tone piece to bring");
     std::vector<Worn> want;
     bool keep[2] = {false, false};  // the look's own face parts / body layers stay
     bool ownBack[2] = {false, false};  // 1.2.0: their own face / body goes back on now (after someone else's)
@@ -756,7 +762,17 @@ bool compose(int w, const State& s) {
     // a swapped body's shape (chest, hips, belly...): their body controls as Body Shape's values; your own sliders back
     // with your own body
     const Part& wasBody = L.now.part[BODY];
-    if (body.on() && !body.shape.empty()) bodyshape::matchBody(bodyFrom(body.shape), whoKey(w));
+    // 1.3.8 (Nate's log: their body layers "didn't go on", then the sizes matched to hers at 100%): their sizes go on only
+    // with their body. Body layers that didn't go on leave your own sizes as they are.
+    bool bodyIn = true;
+    if (body.on() && !body.byLook) {
+        std::vector<Worn> nowOn;
+        metaped::worn(me, &nowOn, nullptr);
+        for (const Worn& x : want)
+            if (ofKind(BODY, x.cat) && x.cat != kSkin && metaped::buildPart(x.cat) && !hasItem(nowOn, x.item)) bodyIn = false;
+        if (!bodyIn) util::log("swap: %s's body layers didn't go on: their sizes left off too", whoName(w));
+    }
+    if (body.on() && !body.shape.empty() && bodyIn) bodyshape::matchBody(bodyFrom(body.shape), whoKey(w));
     else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev, whoKey(w));
     // your hair as it was (colour and all), now and for a while after (the game can build it again in a moment)
     fixHair(me, hairWant, "after the swap");
@@ -782,6 +798,7 @@ bool compose(int w, const State& s) {
         // 1.2.0: kept as it is, nothing said and nothing put back by itself (Nate: "let players do what they want. and if
         // they fuck up theres the undo button"): Undo steps back to before it
         util::log("swap: %s's %s didn't fully go on as asked (%d pieces failed): kept, Undo steps back", whoName(w), missing.c_str(), failed);
+        util::notify("Their %s didn't fully go on: the game refused %d of its pieces. Undo puts yours back.", missing.c_str(), failed);  // 1.3.8: said, not only logged
     }
     if (failed) util::log("swap: %d of %s's pieces didn't go back on", failed, whoName(w));
     {  // Clothes of yours that didn't stay on. A piece can show a moment late, so it's looked for again (up to 1.5 s) and put
@@ -2702,9 +2719,16 @@ void wearReady(uint64_t model, int look, const std::string& name) {
                 if (pieces.empty()) util::notify("%s has no clothes to put on.", name.c_str());
                 else {
                     g_title = util::fmt("Putting on %s", name.c_str());
-                    const int left = wardrobe::copyOnto(me, pieces, name);
+                    int left = wardrobe::copyOnto(me, pieces, name);
                     g_title.clear();
+                    // 1.3.8 (Nate's log: 1 on, 5 refused, a green tick): what's really on is counted before anything is said
+                    int wanted = 0;
+                    for (const Worn& x : pieces) wanted += metaped::name(x.cat) != "haircolor";
+                    const int onNow = left < 0 ? 0 : wardrobe::piecesWornNow(me, pieces);
+                    if (left >= 0) left = std::max(left, wanted - onNow);
                     if (left < 0) util::notify("%s didn't go on. Try it again in a moment.", name.c_str());
+                    else if (wardrobe::lastCopyRolledBack())
+                        util::notify("%s didn't go on: the game refused %d of its %d pieces, so your clothes stay as they were.", name.c_str(), left, wanted);
                     else {
                         if (g_rmHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
                             Lead& L = g_lead[w];
@@ -2715,7 +2739,10 @@ void wearReady(uint64_t model, int look, const std::string& name) {
                             L.hairUntil = util::now() + 20.0;
                             L.hairFixes = 0;
                         }
-                        util::toast("You're wearing %s. Save it in My Outfits to keep it; Undo or Put My Outfit Back undoes it.", name.c_str());
+                        if (left > 0)
+                            util::notify("You're wearing %s, except %d of its pieces the game wouldn't put on. Undo puts your outfit back.", name.c_str(), left);
+                        else
+                            util::toast("You're wearing %s. Save it in My Outfits to keep it; Undo or Put My Outfit Back undoes it.", name.c_str());
                         if (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook)
                             metaped::worn(me, &g_lead[w].mine, nullptr);  // the clothes over a swap's look are these now
                     }

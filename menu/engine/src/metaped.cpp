@@ -784,6 +784,11 @@ bool pieceKey(const Ped& p, uint32_t item, PieceKey* out, std::string* why, uint
     if (!canWear(why)) return false;
     uint64_t ped = 0, meta = 0;
     if (!objects(p, &ped, &meta, why)) return false;
+    // 1.3.8 (Nate's logs on a setup with only our mod: Camila's pieces "no key", the shoes keyed once and not 4 s later):
+    // the piece's content tag is switched on before its key is asked for, not only before it goes on. The game refills
+    // the switched-on set from the played body's own pieces, so a piece of another body has no key until its tag is on
+    // (on the setups where this worked, another mod kept the tags on).
+    allowPiece(item, pack ? pack : 0x44E21C90u);
     alignas(16) uint8_t key[16] = {};
     uint32_t gender = 0;
     const int r = guardedKey(ped, item, pack, key, &gender);
@@ -924,6 +929,7 @@ bool remove(const Ped&, const std::vector<uint32_t>& cats, std::string* why) {
 int simLoadRequests = 2;
 std::map<uint32_t, int> simRequests;
 std::set<uint32_t> simNoKey;  // items the game has no key for on this body
+extern std::set<uint32_t> simTagged, simTagsOn;  // 1.3.8: content tags (below)
 std::set<uint32_t> simKeyless;  // items whose record holds no key (a story model's own pieces)
 std::set<uint32_t> simNoLoad;   // items the game takes requests for but never loads (0.12.0: NPC kit keys in game)
 bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
@@ -956,7 +962,8 @@ std::set<uint32_t> simDefaultPackOnly;  // pieces outside the catalog: the key b
 bool pieceKey(const Ped&, uint32_t item, PieceKey* out, std::string* why, uint32_t pack) {
     *out = PieceKey{};
     if (!supported(why)) return false;
-    if (!item || simNoKey.count(item) || (pack && pack != 0x44E21C90u && simNoKey.count(pack)) ||
+    allowPiece(item, pack ? pack : 0x44E21C90u);  // 1.3.8, as in the game build
+    if (!item || (simTagged.count(item) && !simTagsOn.count(item)) || simNoKey.count(item) || (pack && pack != 0x44E21C90u && simNoKey.count(pack)) ||
         ((!pack || pack == 0x44E21C90u) && simDefaultPackOnly.count(item))) { if (why) *why = "the game has no such piece for this body"; return false; }
     out->lo = item;
     out->hi = 0xFF0F0001u;
@@ -1023,6 +1030,28 @@ int guardedTag(uint32_t item, uint32_t variant, uint64_t* tagOut, bool* switched
 #endif
 }  // namespace
 void tagsOff();
+// 1.3.8 (Nate: "our mod is standalone and only requires vicehook"): whether our own unlock of other bodies' pieces (their
+// content tags switched on) can run in this game. Checked once; said in the log once, at startup.
+bool tagsReady() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (g_tagState) return g_tagState > 0;
+    if (!check()) return false;
+    const bool a = sameOrHooked("tag piece", kTagPieceRva, kTagPieceSig, sizeof kTagPieceSig);
+    const bool b = sameOrHooked("tag on", kTagOnRva, kTagOnSig, sizeof kTagOnSig);
+    const bool c = sameOrHooked("tag off", kTagOffRva, kTagOffSig, sizeof kTagOffSig);
+    g_tagState = a && b && c ? 1 : -1;
+    util::log("metaped: our own unlock of other bodies' pieces (content tags): %s", g_tagState > 0 ? "ready" :
+              "NOT ready (the game's code isn't the expected one, bytes above): pieces made for other bodies may be refused");
+    return g_tagState > 0;
+#else
+    return simOn;
+#endif
+}
+#if !(defined(_WIN32) && defined(_MSC_VER))
+// The simulator as a game with no other mod: a tagged piece has no key until its tag is on; the game refills the set.
+std::set<uint32_t> simTagged, simTagsOn;
+int simTagSwitches = 0;
+#endif
 void allowPiece(uint32_t item, uint32_t variant) {
 #if defined(_WIN32) && defined(_MSC_VER)
     if (!item || g_tagState < 0 || !check()) return;
@@ -1032,12 +1061,7 @@ void allowPiece(uint32_t item, uint32_t variant) {
     // each time it goes on, or a piece let on once was refused after the next refill.
     const uint64_t askKey = (uint64_t(item) << 32) | variant;
     if (g_tagAsked.count(askKey)) return;
-    if (g_tagState == 0) {
-        const bool ok = sameLogged("tag piece", kTagPieceRva, kTagPieceSig, sizeof kTagPieceSig) &&
-                        sameLogged("tag on", kTagOnRva, kTagOnSig, sizeof kTagOnSig) && sameLogged("tag off", kTagOffRva, kTagOffSig, sizeof kTagOffSig);
-        g_tagState = ok ? 1 : -1;
-        if (!ok) return util::log("metaped: content tags left alone (the game's code isn't the expected one)");
-    }
+    if (g_tagState == 0 && !tagsReady()) return;
     uint64_t tag = 0;
     bool switched = false;
     const int r = guardedTag(item, variant, &tag, &switched);
@@ -1053,7 +1077,11 @@ void allowPiece(uint32_t item, uint32_t variant) {
         util::log("metaped: %08X:%08X needs content tag %016llX: switched on", item, variant, (unsigned long long)tag);
     }
 #else
-    (void)item, (void)variant;
+    (void)variant;
+    if (simOn && simTagged.count(item) && simTagsOn.insert(item).second) {
+        ++simTagSwitches;
+        util::log("metaped: %08X:%08X needs content tag (sim): switched on", item, variant ? variant : 0x44E21C90u);
+    }
 #endif
 }
 void tagsOff() {

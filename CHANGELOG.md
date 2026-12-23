@@ -4,6 +4,22 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.8 (not released yet)
 
+- **Works with ViceHook alone again: pieces made for other bodies get their keys**: ready-made outfits, a face or body
+  from someone, and their hair were refused ("no key: the game has no such piece for this body") on a setup with no other
+  mod. Our own unlock (switching on the piece's content tag) only ran after the key was asked for, so it never ran for
+  those pieces, and another mod had been doing it on the setups where this worked. It now runs before every key, also
+  after the game refills its list. The log says at startup whether it's ready.
+- **Hair colour: the last choice wins**: a colour from the sliders was undone a moment later by the Wardrobe list's colour
+  put back on (the red flash), and a colour from the list was drawn over by a slider colour kept from before. Picking in
+  one now lets go of the other, and the build after a slider colour no longer puts list colours back.
+- **Take Off Everything**: clothes the game kept putting back come off the wardrobe's way, piece by piece, once.
+- **Ready-made outfits**: when most of its pieces won't go on, your clothes are put back as they were and it says so; a
+  partly refused one says how many pieces didn't go on. No more green tick when it didn't work.
+- **Body Swap**: their sizes go on only with their body; the log says what Apply Their Skin Tone did; a body that didn't
+  fully go on is said, not only logged.
+- **Save to the Game's Wardrobe**: the saved outfits are read before anything is added to your inventory, and when this
+  copy of the game's saved-outfit code isn't one the menu knows, Wardrobe Slots says so plainly instead of offering
+  Read Again. The log shows the bytes it found.
 - **Body hair from someone stays on under a clothes-only outfit**: putting on Pool Boy (clothes only) took it off for good,
   because chest, body, arm and leg hair weren't counted as the person's own, like hair and tattoos are. Now they are, so
   clothes-only outfits, Keep It On and Character Looks' Keep My Facial Hair leave them on. The log also says when the

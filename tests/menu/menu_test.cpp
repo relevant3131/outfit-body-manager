@@ -357,6 +357,25 @@ int main() {
         CHECK(library::keepMissing(list, {a, b, hair}) == 0 && library::keepMissing(list, {a}) == 1 && library::keepMissing(list, {}) == 2,
               "Keep It On counts the outfit's missing clothes, not its hair");
     }
+    {   // 1.3.8 (Nate's logs with only our mod: Camila's pieces "no key", the shoes keyed once and not 4 s later): a game
+        // with no other mod loaded. A piece made for another body has no key until its content tag is on, and the game
+        // refills the switched-on set from the played body's own pieces. Our own unlock switches it on before every key.
+        const bool was = metaped::simOn;
+        metaped::simOn = true;
+        metaped::simTagged = {0x569E4E2Du, 0xBD93C8EAu};  // Camila's dress and shoes
+        metaped::simTagsOn.clear();
+        metaped::simTagSwitches = 0;
+        metaped::PieceKey k;
+        std::string why;
+        const bool first = metaped::pieceKey(game::me(), 0xBD93C8EAu, &k, &why, 0x44E21C90u);
+        metaped::simTagsOn.clear();  // the game refills the set (Nate's log: a few pieces taken off in between)
+        const bool again = metaped::pieceKey(game::me(), 0xBD93C8EAu, &k, &why, 0x44E21C90u);
+        const bool dress = metaped::pieceKey(game::me(), 0x569E4E2Du, &k, &why);
+        CHECK(first && again && dress && metaped::simTagSwitches == 3,
+              "a piece made for another body gets its key with only our mod loaded, also after the game refills its content tags");
+        metaped::simTagged.clear(), metaped::simTagsOn.clear();
+        metaped::simOn = was;
+    }
     goTo("Rename...");
     key(VK_RETURN);
     frames(2);

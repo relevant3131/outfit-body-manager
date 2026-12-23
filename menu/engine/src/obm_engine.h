@@ -786,6 +786,9 @@ void rows(ui::Menu& m);
 void tick(double now);  // UI fiber, every frame
 bool gameOwn(int lead);  // 1.3.3: Any Hair Colour back to the game's own for lead 0 Lucia / 1 Jason (true: one was on)
 int placeKind(uint32_t place);  // 1.3.6: 0 the head's hair (and colour), 1 beard, brows, chest hair (and colour), -1 neither
+// 1.3.8: a colour from the Wardrobe's colour lists went on for lead (t 0 the head's hair, 1 facial hair and brows): the
+// sliders' colour for it is let go, so the last choice of the two is the one drawn (true: one was on)
+bool pickerChose(int lead, int t);
 }  // namespace haircolour
 namespace research {
 bool* on();
@@ -1007,6 +1010,14 @@ bool requestPiece(const PieceKey& k, std::string* why = nullptr);    // ask the 
 // 1.3.2: the content tag a piece needs switched on (clothes made for another body); off again at unload.
 void allowPiece(uint32_t item, uint32_t variant = 0);
 void tagsOff();
+bool tagsReady();  // 1.3.8: our own unlock of other bodies' pieces can run (checked once, logged once)
+#if !(defined(_WIN32) && defined(_MSC_VER))
+// 1.3.8, the simulator as a game with no other mod loaded: a tagged piece has no key until its content tag is switched on;
+// clearing simTagsOn is the game refilling the switched-on set from the played body's own pieces
+extern std::set<uint32_t> simTagged, simTagsOn;
+extern int simTagSwitches;
+extern bool simOn;
+#endif
 bool wearPiece(const Ped& p, const PieceKey& k);                     // a loaded piece on, through the game's script command
 bool wearPieceAs(const Ped& p, const PieceKey& k, bool last);       // 1.3.1: the same, the command's last flag given
 void removePiece(const Ped& p, uint32_t item);                       // an item off, through the game's script command
@@ -1304,11 +1315,15 @@ void setLiveWhen(bool (*liveOnly)());
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  // who: "jason" / "lucia"; outfit: 1:1 list
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
+// 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
+bool lastCopyRolledBack();
+// 1.3.8: how many of these pieces p really wears now (by item or by its key's item), hair colours left out
+int piecesWornNow(const Ped& p, const std::vector<metaped::Worn>& pieces);
 // 1.3.1, worker: a piece refused over a look: the look's files asked for again and the piece tried for 2 s (key may be
 // null: only the asking). True when it went on.
 bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& name);
 void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
-int rebuildKeeping(const Ped& p, const char* what);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)
+int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it
 double hairChangedAt();  // 1.3.2: when a hair piece or colour last went on or came off by a pick or an outfit (util::now())
 // 1.3.2: Character Looks' switches (Jamie: "Locking the hairstyles, tattoos, makeup etc when applying a character look"):
