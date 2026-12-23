@@ -656,8 +656,25 @@ bool compose(int w, const State& s) {
             const auto k = L.hairKeys.find(x.item);
             if (k != L.hairKeys.end()) x = k->second;
         }
-    const std::vector<Worn> hairWant = hairOf(L, mine);  // held as it is now, colour and all
+    std::vector<Worn> hairWant = hairOf(L, mine);  // held as it is now, colour and all
     std::string why;
+    // 1.3.8 (Nate: "i tried getting her face and my hair disappeared"; his log: "4C940760 (hair) didn't go on", then "is
+    // gone and has no key to put it back"): before a look goes on (it builds the head and hair anew), every piece of
+    // your hair needs a way back on. One with no key yet is keyed by the game now; if one still has none, nothing changes.
+    const bool newLook = lookWanted && (lookWanted != lookNow || lookIndex != lookIndexNow);
+    if (newLook)
+        for (Worn& x : hairWant) {
+            if (keyed(x) || metaped::name(x.cat) != "hair") continue;
+            metaped::PieceKey k;
+            if (metaped::pieceKey(me, x.item, &k, nullptr)) {
+                x.key = k, x.keyAt = 0;
+                L.hairKeys[x.item] = x;
+                continue;
+            }
+            util::log("swap: hair piece %08X has no key: the swap stops before anything changes", x.item);
+            util::notify("Your hair couldn't be put back after this, so nothing was changed. Try another hairstyle first.");
+            return false;
+        }
     if (lookWanted != lookNow || (lookWanted && lookIndex != lookIndexNow)) {
         if (oursWas && wearlook::takeOff(nullptr, false) < 0) return false;  // it said why
         if (lookWanted) {
@@ -688,7 +705,12 @@ bool compose(int w, const State& s) {
     bool ownBack[2] = {false, false};  // 1.2.0: their own face / body goes back on now (after someone else's)
     for (int k = 0; k < 2; ++k) {
         const Part& p = s.part[k];
-        if (p.on() && p.byLook) keep[k] = true;
+        // 1.3.8 (Nate's log, 23:07:59: a body swap from the person whose face he had, over that face's look: their body
+        // layers "didn't go on" one by one, and the sizes went on anyway): their body is the look's own body already, so it
+        // stays as the look built it, from a state the game made, not pieces put on over it
+        const bool sameLook = k == BODY && p.on() && !p.byLook && face.on() && face.byLook && p.model && p.model == face.model;
+        if (sameLook) util::log("swap: %s's body comes with their look, which is on for their face: kept as the look built it", p.name.c_str());
+        if (p.on() && (p.byLook || sameLook)) keep[k] = true;
         else if (p.on() && p.matched) {  // your own body, their skin tone (if it has a key), their shape by the sliders
             for (const Worn& x : ownPart(L, k, mine))
                 if (x.cat != kSkin || !(bodySkin || faceSkin)) want.push_back(x);
@@ -776,6 +798,9 @@ bool compose(int w, const State& s) {
     else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev, whoKey(w));
     // your hair as it was (colour and all), now and for a while after (the game can build it again in a moment)
     fixHair(me, hairWant, "after the swap");
+    // 1.3.8: a hair the game refused to put back leaves you with the last hairstyle you picked, never with none
+    if (!wardrobe::hairBackIfNone(me, "after the swap"))
+        util::notify("Your hair didn't go back on. Pick a hairstyle in the Wardrobe, or Undo.");
     L.hairWant = hairWant;
     L.hairUntil = util::now() + 20.0;
     L.hairFixes = 0;

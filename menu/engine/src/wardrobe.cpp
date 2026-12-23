@@ -1109,8 +1109,11 @@ bool (*g_liveWhen)() = nullptr;
 std::vector<metaped::Worn> g_lookStripped;  // OBM 1.2.0: what Take Off Everything took off a look (Put Clothes Back)
 Ped g_lookStrippedPed;
 // The Wardrobe's own way: the piece in Jason's or Lucia's wardrobe, and the look built from it (worker fiber).
+uint32_t g_lastHairstyle[2] = {0, 0};  // 1.3.8: the last hairstyle that went on the wardrobe's way (0 Lucia, 1 Jason)
 void setPieceByWardrobe(uint32_t id, std::string name, bool on) {
     if (!reload()) return util::notify("Wardrobe unavailable: %s", i18n::tr(g_cWhy).c_str());
+    if (on && catalog(id) && std::string(kCats[catalog(id)->parts].name) == "Hairstyles" && (game::lead() == 0 || game::lead() == 1))
+        g_lastHairstyle[game::lead()] = id;
     std::vector<uint32_t> wentOn, cameOff;
     // #75: the live-look pieces on now. A wardrobe change that builds the look drops them all (the build only knows
     // the wardrobe), so the ones the new piece doesn't take the place of go back on afterwards.
@@ -6830,6 +6833,28 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
 }
 void countRefusal() { ++g_refusals; }
 bool lastCopyRolledBack() { return g_copyRolledBack; }
+// 1.3.8 (Nate: "i tried getting her face and my hair disappeared"): never left with no hair. When the lead you play has
+// no hair piece on, the last hairstyle that went on the wardrobe's way goes back on that way (the way that held on a
+// setup with only our mod). Worker. True when hair is on afterwards.
+bool hairBackIfNone(const Ped& p, const char* why) {
+    if (!alive(p) || p != game::me()) return false;
+    auto hasHair = [&p] {
+        for (const metaped::Worn& x : everyPiece(p))
+            if (x.item && metaped::name(x.cat) == "hair") return true;
+        return false;
+    };
+    if (hasHair()) return true;
+    const int w = game::lead();
+    const uint32_t id = w == 0 || w == 1 ? g_lastHairstyle[w] : 0;
+    if (!id) {
+        util::log("wardrobe: %s: no hair on and no hairstyle known to put back", why);
+        return false;
+    }
+    setPieceByWardrobe(id, itemName(id), true);
+    const bool on = hasHair();
+    util::log("wardrobe: %s: no hair on: the last hairstyle %08X put back the wardrobe's way: %s", why, id, on ? "on" : "still none");
+    return on;
+}
 int piecesWornNow(const Ped& p, const std::vector<metaped::Worn>& pieces) {
     if (!alive(p)) return 0;
     const std::vector<metaped::Worn> now = everyPiece(p);

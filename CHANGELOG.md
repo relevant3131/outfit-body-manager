@@ -15,6 +15,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Take Off Everything**: clothes the game kept putting back come off the wardrobe's way, piece by piece, once.
 - **Ready-made outfits**: when most of its pieces won't go on, your clothes are put back as they were and it says so; a
   partly refused one says how many pieces didn't go on. No more green tick when it didn't work.
+- **Face Swap keeps your hair**: before a face's look goes on, every piece of your hair must have a way back on (the game
+  keys it now if it had no key kept); if one has none, nothing changes and it says so. If the game still refuses your hair
+  afterwards, the last hairstyle you picked goes back on the wardrobe's way, so you're never left with no hair.
+- **Body Swap over a Face Swap** from the same person: their body comes with the look already on for their face, as the
+  game built it, instead of body pieces put on one by one over it (which the game refused).
 - **Body Swap**: their sizes go on only with their body; the log says what Apply Their Skin Tone did; a body that didn't
   fully go on is said, not only logged.
 - **Save to the Game's Wardrobe**: the saved outfits are read before anything is added to your inventory, and when this

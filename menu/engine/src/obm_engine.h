@@ -1317,6 +1317,8 @@ bool serviceWear(const std::string& who, const std::string& outfit, const std::s
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();
+// 1.3.8: no hair on the lead you play: the last hairstyle from the wardrobe goes back on its way (worker; true: hair on)
+bool hairBackIfNone(const Ped& p, const char* why);
 // 1.3.8: how many of these pieces p really wears now (by item or by its key's item), hair colours left out
 int piecesWornNow(const Ped& p, const std::vector<metaped::Worn>& pieces);
 // 1.3.1, worker: a piece refused over a look: the look's files asked for again and the piece tried for 2 s (key may be
