@@ -137,6 +137,7 @@ static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfi
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
+namespace bodyshape { float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace wardrobe { std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
 namespace metaped { extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
@@ -698,6 +699,26 @@ int main() {
     bodyshape::setBodyText(before);
     CHECK(bodyshape::bodyText() == before, "the sliders from before come back");
     bodyshape::simSet(false, 1);
+    // 1.3.9: another writer over the same body control
+    {
+        const float none = std::nanf("");
+        int n = 0;
+        std::string said;
+        float v = bodyshape::testHold(0.4f, 20, [&](double) { return none; }, &n, &said);
+        CHECK(v == 0.4f && n == 1 && said.empty(), "a body control nothing else sets is written once and stays");
+        n = 0, said.clear();
+        v = bodyshape::testHold(0.4f, 20, [&](double t) { return t < 1.8 ? 0.1f : none; }, &n, &said);
+        CHECK(v == 0.4f && said == "other;back;" , "another mod that stops just after we gave up: the slider holds again (%s)", said.c_str());
+        n = 0, said.clear();
+        v = bodyshape::testHold(0.4f, 60, [&](double t) { return t < 25 ? 0.1f : none; }, &n, &said);
+        CHECK(v == 0.4f && said == "other;back;", "one that stops 25 s later too (%s)", said.c_str());
+        n = 0, said.clear();
+        v = bodyshape::testHold(0.4f, 600, [&](double) { return 0.1f; }, &n, &said);
+        CHECK(v == 0.1f && n == 45 + 8 && said == "other;left;", "one that never stops: 8 single tries, then left alone (%d writes, %s)", n, said.c_str());
+        n = 0, said.clear();
+        v = bodyshape::testHold(0.4f, 600, [&](double t) { return 0.2f + 0.1f * float(std::sin(t * 3)); }, &n, &said);
+        CHECK(n == 45 && said == "moving;", "one the game's animation moves is never tried again (%d writes, %s)", n, said.c_str());
+    }
 
     printf("== every page opens and draws\n");
     std::set<int> seen;

@@ -17,7 +17,7 @@
 //   type 0x2DEEFADD. The game's setter 0x04F95310 (store, id, value) writes one. Many controls have a "more" and a
 //   "less" input; one slider here drives both. Values are written on top of the character's own (read once, kept in
 //   bodyshape.ini), and written again whenever the game puts its own back; a control the game keeps setting (one its
-//   animation drives) is left to the game.
+//   animation drives) is left to the game, one another mod keeps setting is tried again later.
 //   Size. Rows 1 and 2 of the ped's entity matrix (+0x40) hold "size - 1" in their spare w slots (+0x1C, +0x2C), and so
 //   do three more matrices the ped owns (+0x28 -> +0x160 and +0x1E0, +0x38 -> +0x50). The game puts them back, so they
 //   are held every frame. Never below the character's own size (Lucia 0.942).
@@ -1592,8 +1592,67 @@ void poseJobCallback(uintptr_t job) {
 uintptr_t g_ped = 0;            // the ped the values were last written to
 int g_pedWho = -1;
 std::map<uint32_t, float> g_written;  // body controls we wrote, and what
-std::map<uint32_t, std::pair<int, double>> g_fights;
-std::set<uint32_t> g_letGo;
+// A control something else sets too. 1.3.9 (a tester's log, 23 Dec): a body type's sliders and another mod's own body sliders
+// both held the same 24 controls, each writing over the other every frame, and both gave up within 0.2 s of each other. A
+// control given up on was then left until a slider moved, even when nobody was setting it any more. Now it's watched, and
+// once its value has stood still for a second it's written once and looked at again: held if it stays, else tried later
+// and later, kTries times. A value that keeps moving is the game's own animation, and is never tried (the body would
+// twitch).
+struct Rival {
+    int n = 0;              // times set back since `since`
+    double since = 0;
+    float seen = 0;         // the value it was last set back to
+    int moved = 0;          // how often that value was another one
+    bool off = false;       // given up on, watched
+    bool trying = false;    // written once: does it stay?
+    int tries = 0;          // until a slider moves
+    double next = 0, still = 0;
+};
+constexpr int kFights = 45, kTries = 8;
+enum Hold { H_KEPT, H_WRITE, H_GIVEUP, H_BACK, H_LEFT };
+// One frame of one control: what to do about `value` when `want` should be there.
+Hold holdStep(Rival& r, bool has, float value, float want, double now) {
+    const bool on = has && std::fabs(value - want) <= 1e-4f;
+    if (!r.off) {
+        if (on) return H_KEPT;
+        if (now - r.since > 3.0) r.n = 0, r.moved = 0, r.since = now;
+        if (r.n && std::fabs(value - r.seen) > 1e-4f) ++r.moved;
+        r.seen = value;
+        if (++r.n <= kFights) return H_WRITE;
+        r.off = true, r.trying = false;
+        r.still = now, r.next = now + 1.0;
+        return H_GIVEUP;
+    }
+    if (on) {
+        if (!r.trying) return H_KEPT;
+        const int tries = r.tries;
+        r = Rival{};
+        r.tries = tries;
+        return H_BACK;
+    }
+    if (r.trying) {  // set back again: later
+        r.trying = false;
+        r.next = now + std::min(30.0, double(1 << std::min(r.tries, 5)));
+        r.seen = value, r.still = now;
+        return r.tries >= kTries ? H_LEFT : H_KEPT;
+    }
+    if (!has || std::fabs(value - r.seen) > 1e-4f) {
+        r.seen = value, r.still = now;
+        return H_KEPT;
+    }
+    if (r.tries >= kTries || now < r.next || now - r.still < 1.0) return H_KEPT;
+    r.trying = true;
+    ++r.tries;
+    return H_WRITE;
+}
+std::map<uint32_t, Rival> g_rivals;
+// "belly_fat (less)": a control's name in the log
+std::string controlName(uint32_t id) {
+    for (const Control& c : kControls)
+        if (c.more == id) return c.key;
+        else if (c.less && c.less == id) return std::string(c.key) + " (less)";
+    return util::fmt("%08X", id);
+}
 bool g_sizeWritten = false;
 bool g_poseOk = false;          // the pose hook is in place and the callbacks attached
 int g_poseTries = 0;
@@ -1699,20 +1758,24 @@ void applyBody(uintptr_t ped, Shape& sh, double now) {
         if (b != sh.base.end()) guardedSet(store, it->first, b->second);
         it = g_written.erase(it);
     }
+    std::string gaveUp, moving, back, left;  // said once a frame, all of them on a line
+    int nUp = 0, nMoving = 0, nBack = 0, nLeft = 0;
+    double took = 0;
+    auto add = [](std::string& to, int& n, const std::string& what) { to += (n++ ? ", " : "") + what; };
     for (const auto& w : want) {
-        if (g_letGo.count(w.first)) continue;
         const Dof* d = nullptr;
         for (const Dof& x : g_dofs) if (x.id == w.first) { d = &x; break; }
         if (!d) continue;
-        if (d->has && std::fabs(d->value - w.second) <= 1e-4f) continue;
-        // a control the game sets back again and again is one its animation drives: holding it makes the body twitch
-        auto& f = g_fights[w.first];
-        if (now - f.second > 3.0) f = {0, now};
-        if (++f.first > 45) {
-            g_letGo.insert(w.first);
-            util::log("bodyshape: the game keeps setting control %08X back (%d times in %.1f s): left to the game", w.first, f.first, now - f.second);
-            continue;
-        }
+        // a control something else sets back again and again: holding it makes the body twitch
+        Rival& r = g_rivals[w.first];
+        const Hold h = holdStep(r, d->has, d->value, w.second, now);
+        if (h == H_GIVEUP) {
+            took = std::max(took, now - r.since);
+            const std::string what = controlName(w.first) + util::fmt(" %.2f, not %.2f", double(d->value), double(w.second));
+            r.moved > 2 ? add(moving, nMoving, what) : add(gaveUp, nUp, what);
+        } else if (h == H_BACK) add(back, nBack, controlName(w.first));
+        else if (h == H_LEFT) add(left, nLeft, controlName(w.first));
+        if (h != H_WRITE) continue;
         // 1.3.3 (Jamie Cross: "resetting the anatomy doesn't fully reset it, it's still enlarged"): the character's own
         // values are read once, when the first slider moves; a control that wasn't on the body then (the anatomy piece
         // under clothes) had no own value to go back to, so a reset left ours on. The value it has before our first
@@ -1724,6 +1787,21 @@ void applyBody(uintptr_t ped, Shape& sh, double now) {
         }
         if (guardedSet(store, w.first, w.second)) g_written[w.first] = w.second;
     }
+    // in pieces, so a long list isn't cut off
+    auto say = [](const std::string& head, const std::string& list) {
+        for (size_t at = 0; at < list.size();) {
+            size_t end = list.size() - at > 700 ? list.rfind(", ", at + 700) : std::string::npos;
+            if (end == std::string::npos || end <= at) end = list.size();
+            util::log("bodyshape: %s: %s", head.c_str(), list.substr(at, end - at).c_str());
+            at = end + (end < list.size() ? 2 : 0);
+        }
+    };
+    if (nUp) say(util::fmt("%d controls set back %d times in %.1f s, always to the same value (another mod's body sliders on the same "
+                           "parts?): left alone, then tried again", nUp, kFights + 1, took), gaveUp);
+    if (nMoving) say(util::fmt("%d controls set back %d times in %.1f s, to a value that moves (the game's own animation): left to the game",
+                               nMoving, kFights + 1, took), moving);
+    if (nBack) say(util::fmt("%d controls tried again and they stay: your sliders hold", nBack), back);
+    if (nLeft) say(util::fmt("%d controls still set back after %d tries: left alone until a slider moves", nLeft, kTries), left);
 }
 
 // The pose features (face, bounce, fit, standing): bound again when a value changed, and once a second if the
@@ -1812,6 +1890,24 @@ bool supported(std::string* why) {
     return false;
 #endif
 }
+// The tests: another writer over one control for `seconds` at 30 frames a second, after us each frame. theirs(t): what it
+// writes then, NaN when it writes nothing. The value at the end, how often we wrote, and what was said.
+float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said) {
+    Rival r;
+    float v = 0.f;
+    *writes = 0;
+    for (int i = 0; i < int(seconds * 30); ++i) {
+        const double t = 100.0 + i / 30.0;
+        const Hold h = holdStep(r, true, v, want, t);
+        if (h == H_WRITE) v = want, ++*writes;
+        if (h == H_GIVEUP) *said += r.moved > 2 ? "moving;" : "other;";
+        if (h == H_BACK) *said += "back;";
+        if (h == H_LEFT) *said += "left;";
+        const float o = theirs(t - 100.0);
+        if (!std::isnan(o)) v = o;
+    }
+    return v;
+}
 void simSet(bool on, int who) {
     g_simOn = on;
     g_simWho = who == JASON ? JASON : LUCIA;
@@ -1876,8 +1972,7 @@ void tick(double now) {
         }
         if (ped == g_ped && g_pedWho >= 0 && g_sizeWritten && g_s[g_pedWho].own > 0) sizeSet(ped, g_s[g_pedWho].own - 1.f);
         g_written.clear();
-        g_fights.clear();
-        g_letGo.clear();
+        g_rivals.clear();
         g_sizeWritten = false;
         g_ped = ped, g_pedWho = who;
         g_boundSkel = 0;
@@ -1900,10 +1995,7 @@ void tick(double now) {
             g_baseRead = true;
         }
     }
-    if (g_bodyDirty) {  // a slider moved: controls the game took back are tried again
-        g_letGo.clear();
-        g_fights.clear();
-    }
+    if (g_bodyDirty) g_rivals.clear();  // a slider moved: controls something else took back are tried again
     if ((anyBody(sh) && g_baseRead) || !g_written.empty()) applyBody(ped, sh, now);
     // size: held every frame (the game puts its own back); back to the character's own once. Not before the
     // character's own size is known (it's the floor).

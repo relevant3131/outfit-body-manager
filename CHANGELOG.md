@@ -28,6 +28,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   listed between the tattoos as if they came off like clothes.
 - **Picking a piece while another one is still going on**: a clothes row that still said Wearing now puts that piece on, instead
   of trying to take off something that was already gone and saying the game keeps it on. Picking a row twice is over at once.
+- **Body sliders hold beside another mod's body sliders**: when both set the same parts of the body, ours gave up after about
+  two seconds and stayed off until you moved a slider, even once the other one had stopped. They're now tried again on
+  their own, without making the body twitch, and the log names the sliders and what they were set back to.
 - **Director > Dress Them** shows Who and whose clothes change; with You picked, Clothing says it's your own Wardrobe.
 - **Full Swap** on Face & Body, beside Face Swap and Body Swap: anyone from the list (Choose Someone) or the person near you
   becomes you, face, body, skin, hair and clothes, to customize from there. Undo puts you back. It takes the place of Clone
