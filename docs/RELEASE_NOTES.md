@@ -4,6 +4,21 @@ yet, it offers to download it and put it in that folder for you. In game hold **
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
 `-portable.zip`, then `bash install.sh`.)
 
+New in 1.3.7:
+
+- **Body hair stays on**: body hair you took from someone used to come off when the game changed your clothes by itself
+  (a mission, for example) and only came back after sleeping or a load. Now it goes back on whenever the game takes it
+  off. If you take it off yourself (an outfit, Undo, the Wardrobe or Back to My Own), it stays off.
+- **Story and mission outfits in the game's wardrobe (a try)**: outfits with mission pieces, like Pool Boy, couldn't be
+  saved there. Save to the Game's Wardrobe now has **Story and Mission Outfits (Try)**. It asks the game to let your
+  character own those pieces, and saves the outfit only if every piece is owned. The game may say no; then nothing is
+  saved and no slot is used. Pieces it does keep may stay in your inventory for good, and missions that use that outfit
+  might act oddly. Keep a save first. My Outfits always keeps these outfits as they are.
+- **Known limits**: Face Swap, Clone Someone Near You and Face Shape are still marked TESTING.
+
+Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
+<!-- discord-end -->
+
 New in 1.3.6:
 
 - **Saving is clearer**: Home now starts with **My Characters**, your whole look (face, body, hair and clothes) saved
@@ -18,9 +33,6 @@ New in 1.3.6:
   keep in a saved outfit, and My Outfits keeps those as they are.
 - A clothes-only outfit no longer says a piece "wouldn't change" because of your own beard or brow colour.
 - **Known limits**: Face Swap, Clone Someone Near You and Face Shape are still marked TESTING.
-
-Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
-<!-- discord-end -->
 
 New in 1.3.5:
 

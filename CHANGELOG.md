@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.7 (not released yet)
+## 1.3.7 - 2026-12-23
 
 - **Body hair from someone stays on when the game changes your clothes**: it used to go back on only after a fade (sleep,
   a load, a respawn). Now it goes back on whenever it's found off and nothing in the menu took it off (an outfit, Undo,
@@ -12,7 +12,7 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   each is in ViceHook.log) and asks before anything changes. If you go on, the game is asked to let the character own
   them, and the outfit is saved as a new one only when every piece is owned; otherwise nothing is saved, no outfit is
   emptied and no slot is taken. Pieces the game keeps stay in the inventory for good, and missions that use the outfit
-  might act oddly: the question says so. Not tried in game yet.
+  might act oddly: the question says so.
 
 ## 1.3.6 - 2026-12-23
 
