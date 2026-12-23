@@ -123,7 +123,7 @@ function RunnerModsOf($dir) {
     if (-not (Test-Path -LiteralPath $d -PathType Container)) { continue }
     foreach ($fi in @(Get-ChildItem -LiteralPath $d -Filter "*.exe" -File)) {
       $r = RunnerOf $fi.Name
-      if ($r) { return @((Beside $d)[0], (LabelFor $r $d)) }
+      if ($r) { return @(@(Beside $d)[0], (LabelFor $r $d)) }
     }
   }
   return $null
