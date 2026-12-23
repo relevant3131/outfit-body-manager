@@ -136,6 +136,8 @@ static bool g_fakeGame = false, g_fakeLock = false;
 static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfit
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
+static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
+namespace metaped { extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
@@ -157,6 +159,11 @@ uint64_t* nativeCall() {
             if (g_fakeLock && held && held != item) { ++g_fakeRefused; break; }
             if (g_fakeLock) held = item;  // the piece put on becomes the outfit the game holds for her
             g_fakeWorn.insert(item);
+            if (const auto c = g_fakeCat.find(item); c != g_fakeCat.end() && metaped::simOn) {
+                bool there = false;
+                for (uint64_t d : metaped::simDefs) there |= uint32_t(d) == item;
+                if (!there) metaped::simLook.push_back(c->second), metaped::simDefs.push_back(item);
+            }
             g_ret[0] = 1;
             break;
         }
@@ -167,7 +174,8 @@ uint64_t* nativeCall() {
 BOOL nativeExists(uint64_t) { return FALSE; }
 void scriptRegister(HMODULE, void (*)()) {}
 void scriptUnregister(HMODULE) {}
-void scriptWait(DWORD) {}
+static bool g_waitAdvances = false;  // 1.3.9: worker code called straight from a test: its waits move the clock on
+void scriptWait(DWORD ms) { if (g_waitAdvances) g_simTime += (ms ? ms : 1) / 1000.0; }
 BOOL spawnObject(uint64_t, Vector3, Object*) { return FALSE; }
 BOOL spawnPed(uint64_t, Vector3, float, Ped*) { return FALSE; }
 BOOL spawnVehicle(uint64_t, Vector3, float, Vehicle*) { return FALSE; }
@@ -405,6 +413,50 @@ int main() {
         CHECK(on == 6 && g_fakeRefused == 0 && g_fakeHeld[0xD058819Fu] == 0,
               "with the held-outfit lock (only our mod loaded), all 6 of Camila's pieces go on one after another (%d on, %d refused)", on, g_fakeRefused);
         g_fakeGame = g_fakeLock = false;
+    }
+    {   // 1.3.9 (Nate: "i applied some makeup and my outfit completely reset"; his logs: a build fills in pieces from the
+        // outfit the game keeps for her): the stand-in game's build drops what was put on and fills in from that kept
+        // outfit. Built again "keeping everything", she ends up wearing exactly what she wore before: the dropped pieces
+        // back, the kept outfit's fill-ins off.
+        g_fakeGame = true, g_fakeLock = false, g_waitAdvances = true;
+        g_fakeHeld.clear(), g_fakeWorn.clear(), g_fakeRefused = 0, g_fakeCat.clear();
+        const bool simWas = metaped::simOn;
+        metaped::simOn = true;
+        Ped lucia{};
+        lucia.a = 0x1234;
+        const uint32_t kBody = 0x3817131Du, kTops = 0x11110001u, kPants = 0x11110002u, kTat = 0x11110003u, kJacket = 0x11110004u;
+        const uint32_t top = 0xA0000001u, pants = 0xA0000002u, tattoo = 0xA0000003u, keptJacket = 0xA0000004u;
+        g_fakeCat = {{top, kTops}, {pants, kPants}, {tattoo, kTat}, {keptJacket, kJacket}};
+        metaped::simLook = {kBody, kTops, kPants, kTat};
+        metaped::simDefs = {0, top, pants, tattoo};
+        metaped::simRebuild = [&](const Ped&) {  // the game's build: her top, and the kept outfit's jacket over what she wore
+            metaped::simLook = {kBody, kTops, kJacket};
+            metaped::simDefs = {0, top, keptJacket};
+            return true;
+        };
+        wardrobe::rebuildKeeping(lucia, "test", false);
+        std::vector<metaped::Worn> on;
+        metaped::worn(lucia, &on, nullptr);
+        auto wears = [&on](uint32_t it) { return std::any_of(on.begin(), on.end(), [it](const metaped::Worn& x) { return x.item == it; }); };
+        CHECK(wears(top) && wears(pants) && wears(tattoo) && !wears(keptJacket),
+              "a build that fills in from the outfit the game keeps leaves her as she was (pants %d, tattoo %d back; kept jacket %s)",
+              wears(pants), wears(tattoo), wears(keptJacket) ? "still on" : "off");
+        // the hair colour drawn again while the game holds another outfit for her (Nate's log on 1.3.8, 00:44:46: refused)
+        metaped::simRebuild = nullptr;
+        g_fakeLock = true;
+        const uint32_t kHairColour = 0x83BC550Au, colour = 0xAFA8B4C2u, heldOther = 0xB94AF440u;
+        g_fakeCat[colour] = kHairColour;
+        metaped::simLook = {kBody, kHairColour};
+        metaped::simDefs = {0, colour};
+        g_fakeHeld[0xD058819Fu] = heldOther;
+        g_fakeRefused = 0;
+        const int redrawn = wardrobe::redrawHairColour(lucia);
+        CHECK(redrawn == 1 && g_fakeRefused == 0 && g_fakeHeld[0xD058819Fu] == heldOther,
+              "the hair colour is drawn again while the game holds another outfit for her, and that outfit is held again after (%d on, %d refused)",
+              redrawn, g_fakeRefused);
+        metaped::simLook.clear(), metaped::simDefs.clear(), g_fakeCat.clear();
+        metaped::simOn = simWas;
+        g_fakeGame = g_fakeLock = g_waitAdvances = false;
     }
     {   // 1.3.8 (Nate's logs with only our mod: Camila's pieces "no key", the shoes keyed once and not 4 s later): a game
         // with no other mod loaded. A piece made for another body has no key until its content tag is on, and the game

@@ -7091,6 +7091,19 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
         if (wearKeys(p, {k}, nullptr) > 0) ++back;
         else util::log("wardrobe: %s: %08X (%s) the build dropped didn't go back on", what, x.item, metaped::name(x.cat).c_str());
     }
+    // 1.3.9 (Nate: "i applied some makeup and my outfit completely reset"; his logs: a build filled in clothes from the outfit
+    // the game keeps for her): what the build put on that wasn't on before comes off again (never the body, hair or its colour)
+    int filled = 0;
+    if (built && alive(p)) {
+        std::vector<metaped::Worn> now;
+        metaped::worn(p, &now, nullptr);
+        std::string list;
+        for (const metaped::Worn& x : now) {
+            if (!x.item || metaped::bodyPart(x.cat) || metaped::hair(x.cat) || haircolour::placeKind(x.cat) >= 0 || wearsPiece(before, x.item)) continue;
+            if (metaped::removeItem(p, x.item, nullptr)) ++filled, list += util::fmt(" %08X", x.item);
+        }
+        if (filled) util::log("wardrobe: %s: %d pieces the build filled in (from the outfit the game keeps) taken off again:%s", what, filled, list.c_str());
+    }
     if (redrawColours) redrawHairColour(p);  // 1.3.8: not after a slider colour (it put the list colour back over it)
     util::log("wardrobe: %s: %s built again as a whole%s, %d pieces it dropped put back (%d tried)", what, pedLabel(p).c_str(),
               built ? "" : (" (the game didn't build it: " + why + ")").c_str(), back, tried);
