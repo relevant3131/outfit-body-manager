@@ -568,6 +568,58 @@ int fixHair(const Ped& me, const std::vector<Worn>& want, const char* when) {
     util::log("swap: hair put back as it was (%s):%s", when, what.c_str());
     return int(put.size() + off.size());
 }
+}  // namespace
+// 1.3.9 (Nate: "hair color and style should be tied to outfit saves"), worker: the hair saved with an outfit on `me`, in place
+// of the hair on now: the style, what sits in it, and the colours; with no style in the save, its colours only. Beards and
+// brows stay. A style the game refuses leaves the hair as it was (never bald). true: it wears what was saved.
+bool giveHair(const Ped& me, const std::vector<metaped::Worn>& saved, const std::string& name) {
+    std::vector<Worn> on, want, colours;
+    if (saved.empty() || !game::exists(me) || !metaped::worn(me, &on, nullptr)) return false;
+    bool style = false;
+    bool headColour = false;
+    for (const Worn& x : saved) {
+        if (wardrobe::hairColourPiece(x)) colours.push_back(x), headColour = headColour || wardrobe::headHair(x.item, x.cat);
+        else style = true;
+    }
+    std::vector<Worn> before;
+    for (const Worn& x : on)
+        if (hairish(x.cat) || wardrobe::hairColourPiece(x)) before.push_back(x);
+    int changed = 0;
+    bool ok = true;
+    if (style) {
+        for (const Worn& x : before)  // a beard stays; the colours change below
+            if (!wardrobe::headHair(x.item, x.cat) || wardrobe::hairColourPiece(x)) want.push_back(x);
+        for (const Worn& x : saved)
+            if (!wardrobe::hairColourPiece(x)) want.push_back(x);
+        changed = fixHair(me, want, name.c_str());
+        std::vector<Worn> now, missing;
+        metaped::worn(me, &now, nullptr);
+        for (const Worn& x : saved)
+            if (metaped::hair(x.cat) && wardrobe::headHair(x.item, x.cat) && !wardrobe::hairColourPiece(x) && !hasItem(now, x.item)) missing.push_back(x);
+        if (!missing.empty() && wearBatch(me, missing) > 0) {
+            util::log("swap: %s: its hairstyle didn't go on (%zu pieces): the hair from before put back", name.c_str(), missing.size());
+            fixHair(me, before, "the outfit's hairstyle was refused");
+            ok = false;
+        } else if (!headColour) {  // saved in the style's own colour: the one from the outfit before comes off
+            for (const Worn& x : now)
+                if (wardrobe::hairColourPiece(x) && wardrobe::headHair(x.item, x.cat) && metaped::removeItem(me, x.item, nullptr))
+                    util::log("swap: %s: saved with no hair colour: %08X taken off", name.c_str(), x.item);
+        }
+    }
+    const int coloured = wardrobe::wearColours(me, colours, name);
+    if (wearlook::lookOn(me)) {  // kept with the look, so its next build has this hair and not the one before
+        std::vector<Worn> now;
+        metaped::worn(me, &now, nullptr);
+        for (const Worn& x : before)
+            if (!hasItem(now, x.item)) wearlook::pieceOff(me, x.item);
+        for (const Worn& x : now)
+            if ((hairish(x.cat) || wardrobe::hairColourPiece(x)) && !hasItem(before, x.item)) wearlook::pieceOn(me, x);
+    }
+    if (changed) wardrobe::redrawHairColour(me);
+    if (style || !colours.empty()) wardrobe::hairChangedNow();
+    return ok && coloured == int(colours.size());
+}
+namespace {
 // 1.1.3: worker: lead w's own face, body and skin as the game makes them, read off a hidden ped of their own model (not
 // off the character, who can be wearing someone else's face or look: players got Mandy or Valentina back from Default
 // Lucia). Kept as their own. HAIR: their own hair and its colour, by key. false: the game didn't make the ped.
@@ -2392,15 +2444,15 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
         if (metaped::listable(x.cat) && !metaped::hair(x.cat)) pieces.push_back(x);
         else if (withHair && hairish(x.cat)) pieces.push_back(x);  // 1.1.1: an outfit + body's hair and its colour, as saved
     }
-    // 1.3.9 (Nate: "the hair color is not saving to outfits"): an outfit saved with its hair colour gives it to the hair they
-    // have now; the hairstyle stays. One from before 1.3.9 leaves the colour too, as it did.
-    const std::vector<Worn> colours = withHair ? std::vector<Worn>{} : wardrobe::savedColours(list);
+    // 1.3.9 (Nate: "hair color and style should be tied to outfit saves"): an outfit saved with its hair brings it. One from
+    // before 1.3.9 leaves the hair as it is, as it did.
+    const std::vector<Worn> hairSaved = withHair ? std::vector<Worn>{} : wardrobe::savedHair(list);
     if (pieces.empty()) return false;
     const int w0 = game::lead();
     if (w0 < 0) return false;
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
-    if (!jobs::post("Putting on an outfit", [pieces, name, withHair, colours] {
+    if (!jobs::post("Putting on an outfit", [pieces, name, withHair, hairSaved] {
             const int w = game::lead();
             const Ped me = game::me();
             const double t0 = util::now();
@@ -2457,7 +2509,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever
                 // was there before the outfit goes back in each place the outfit should have filled and didn't.
                 giveBack(me, name, pieces, before, left > 0);
-                if (left >= 0 && !colours.empty()) wardrobe::wearColours(me, colours, name);  // before the build below, which draws it
+                if (left >= 0 && !hairSaved.empty()) giveHair(me, hairSaved, name);  // before the build below, which draws it
                 // 1.3.3 (Hanna: "Unwanted Piercings and various other jewelry ... when spawning a saved outfit + body"): an
                 // outfit + body is a whole look, so jewellery, piercings, hats, glasses and masks it doesn't have (left from
                 // before, or brought by the face's look) come off. Clothes, shoes and bags it lacks stay (nobody is left bare).
@@ -2491,7 +2543,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     util::log("swap: %s: built again with %s (%s), %.1f s since the job started", name.c_str(), withHair ? "its hair" : "the hair on now",
                               withHair ? "a character" : "an outfit", util::now() - t0);
                 }
-                if (withHair || !colours.empty()) {  // the hair (or its colour) that just went on is the one held now (the swap's hair watch put the old one back)
+                if (withHair || !hairSaved.empty()) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
                     std::vector<Worn> on;
                     metaped::worn(me, &on, nullptr);
                     learnHair(L, on);
@@ -2508,6 +2560,11 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     const std::vector<Worn> now = [] { std::vector<Worn> v; metaped::worn(game::me(), &v, nullptr); return v; }();
                     for (const Worn& x : pieces)
                         if (metaped::name(x.cat) != "haircolor" && !hasItem(now, x.item) && !(keyed(x) && hasItem(now, uint32_t(x.key.lo)))) {
+                            ++notCount;
+                            if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item);
+                        }
+                    for (const Worn& x : hairSaved)  // 1.3.9: its hairstyle too
+                        if (metaped::hair(x.cat) && !wardrobe::hairColourPiece(x) && !hasItem(now, x.item) && !(keyed(x) && hasItem(now, uint32_t(x.key.lo)))) {
                             ++notCount;
                             if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item);
                         }

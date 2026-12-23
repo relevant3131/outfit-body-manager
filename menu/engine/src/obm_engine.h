@@ -1358,15 +1358,20 @@ bool* lookKeepMakeup();
 int addToGameWardrobe(const std::string& list, int* notAdded);
 // 1.3.2 (Jamie: "save outfits as garment-only"): the outfit list without hair, beards, their colours, brows, makeup,
 // nails, tattoos or chest hair, marked so that putting it on leaves those as they are.
-std::string clothesOnly(const std::string& list, bool hairColour = false);  // hairColour (1.3.9): with the hair's colour, which goes on with the clothes
-// 1.3.9: the hair colour in an outfit's list. "hairset:<hair>:<facial hair>" (the sliders' colour sets) says that the colour is
-// part of the outfit; a clothes-only list has the colour lists' pieces as "haircol:item:category:key". Versions before 1.3.9
-// leave both out (neither is a piece to them), and a list without a hairset leaves the hair's colour as it is.
-bool hasHairColour(const std::string& list);
-std::vector<metaped::Worn> savedColours(const std::string& list);  // the colour pieces, when it has one
+std::string clothesOnly(const std::string& list, bool withHair = false);  // withHair (1.3.9): with the hairstyle and its colour
+// 1.3.9 (Nate: "hair color and style should be tied to outfit saves"): the hair in an outfit's list. "hairset:<hair>:<facial
+// hair>" (the sliders' colour sets, 0 none) says that the hairstyle and colour are part of the outfit; a clothes-only list has
+// their pieces as "hair:item:category:key" (and "hair:item" for one of the wardrobe's). Versions before 1.3.9 leave both out
+// (neither is a piece to them), and a list without a hairset leaves the hair as it is, unless it's a whole 1:1 list on your own.
+bool outfitHasHair(const std::string& list);
+bool hairColourPiece(const metaped::Worn& x);  // a piece of the colour lists (not a hairstyle's)
+std::vector<metaped::Worn> savedHair(const std::string& list);  // the hair's pieces and colours, when it has them
 int wearColours(const Ped& p, const std::vector<metaped::Worn>& colours, const std::string& what);  // worker: those on, in place of the ones there; how many are on
-// the hair, makeup... on them now as a list (`person`), with the saved hair colours in place of the ones on
-std::string colouredPerson(const std::string& person, const std::vector<metaped::Worn>& on, const std::vector<metaped::Worn>& colours);
+// the hair, makeup... on them now as a list (`person`), with the hair saved in `list` in place of the hair on: style, headband
+// and colour when it has a style, else its colours only. Beards, brows, makeup and tattoos stay.
+std::string personWithHair(const std::string& person, const std::vector<metaped::Worn>& on, const std::string& list);
+bool headHair(uint32_t item, uint32_t cat);  // the head's hairstyle, what sits in it, and its colour
+void hairChangedNow();                       // the hair on now is the hair held after a swap (see hairChangedAt)
 bool savedSets(const std::string& list, uint32_t* hair, uint32_t* facial);
 bool isClothesOnly(const std::string& list);
 // 1.3.2: every hair colour (or facial hair & brow colour) the lead you play can wear, in colour order, with names; and

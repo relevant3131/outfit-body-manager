@@ -960,36 +960,43 @@ int main() {
         g_fakeGame = g_fakeMe = g_waitAdvances = false;
     }
 
-    printf("== outfits keep their hair colour (1.3.9)\n");
+    printf("== outfits keep their hairstyle and colour (1.3.9)\n");
     {
-        // Nate: "the hair color is not saving to outfits tho it is changing in real time"
+        // Nate: "the hair color is not saving to outfits tho it is changing in real time", "hair color and style should be tied
+        // to outfit saves. i noticed it isnt changing when switching to other saved outfits"
         const uint32_t kHairColour = 0x83BC550Au, kHair = 0x864B03AEu, kBodyCat = 0x3817131Du, kShirt = 0x1B3E549Cu, kTee = 0xB7174333u;
         const uint32_t copper = 0xEC21F1BDu, bleach = 0xF9EB6D74u, hair = 0xC0000001u, shirt = 0xB0000003u, tee = 0xB0000001u;
+        const uint32_t hair2 = 0xC0000002u, band = 0xC0000003u, hair0 = 0xC0000004u, kPin = 0x5438003Cu, skirt = 0xB0000009u;
         const uint32_t setA = 0xEA420001u, setB = 0xF345C68Cu, setF = 0xCB3BD4AFu;
         const std::string copperPiece = "EC21F1BD:83BC550A:44E21C90EC21F1BD:FF0F0411:1", shirtPiece = "=B0000003:1B3E549C:12345678B0000003:FF0F0411:1";
         const std::string full = shirtPiece + ",=C0000001:864B03AE:44E21C90C0000001:FF0F0411:1,=" + copperPiece + ",hairset:EA420001:00000000";
         // the list
         const std::string with = wardrobe::clothesOnly(full, true), without = wardrobe::clothesOnly(full, false);
-        CHECK(with == "only:clothes," + shirtPiece + ",haircol:" + copperPiece + ",hairset:EA420001:00000000", "clothes only, with its hair colour and no hairstyle (%s)", with.c_str());
-        CHECK(without == "only:clothes," + shirtPiece && !wardrobe::hasHairColour(without), "Save Hair Color off: as before (%s)", without.c_str());
+        CHECK(with == "only:clothes," + shirtPiece + ",hair:C0000001:864B03AE:44E21C90C0000001:FF0F0411:1,hair:" + copperPiece + ",hairset:EA420001:00000000", "clothes only, with its hairstyle and colour (%s)", with.c_str());
+        CHECK(without == "only:clothes," + shirtPiece && !wardrobe::outfitHasHair(without), "Save Hair off: as before (%s)", without.c_str());
         CHECK(wardrobe::clothesOnly(with, true) == with && wardrobe::testCatalogColour(copper), "twice is the same");
-        std::vector<metaped::Worn> cs = wardrobe::savedColours(with), cf = wardrobe::savedColours(full);
-        CHECK(cs.size() == 1 && cs[0].item == copper && cs[0].cat == kHairColour && cs[0].keyAt >= 0 && cs[0].key.lo == 0x44E21C90EC21F1BDull && cf.size() == 1 && cf[0].item == copper,
-              "the colour comes back out with its key");
-        CHECK(wardrobe::savedColours("only:clothes," + shirtPiece).empty() && wardrobe::savedColours(shirtPiece + ",=" + copperPiece).empty(), "an outfit from before 1.3.9 leaves the hair's colour as it is");
+        std::vector<metaped::Worn> cs = wardrobe::savedHair(with), cf = wardrobe::savedHair(full);
+        CHECK(cs.size() == 2 && cs[0].item == hair && cs[0].cat == kHair && cs[1].item == copper && cs[1].cat == kHairColour && cs[1].keyAt >= 0 &&
+                  cs[1].key.lo == 0x44E21C90EC21F1BDull && cf.size() == 2 && cf[1].item == copper, "the style and colour come back out with their keys");
+        CHECK(wardrobe::savedHair("only:clothes," + shirtPiece).empty() && wardrobe::savedHair(shirtPiece + ",=" + copperPiece).empty(), "an outfit from before 1.3.9 leaves the hair as it is");
         uint32_t a = 0, b = 0;
         CHECK(wardrobe::savedSets(with, &a, &b) && a == setA && b == 0, "the sliders' colour comes back out");
-        // on your own character: the hair, makeup and so on she has now stay, the saved colour takes the place of hers
-        metaped::Worn onHair, onBleach;
-        onHair.item = hair, onHair.cat = kHair, onBleach.item = bleach, onBleach.cat = kHairColour;
-        const std::string person = wardrobe::colouredPerson(",F9EB6D74,=C0000001:864B03AE,=F9EB6D74:83BC550A,=11112222:9F7CE58F", {onHair, onBleach}, cs);
-        CHECK(person == ",=C0000001:864B03AE,=11112222:9F7CE58F,=" + copperPiece, "her own hair stays, in the outfit's colour (%s)", person.c_str());
+        // on your own character: the beard, makeup and so on she has now stay, the outfit's hair takes the place of hers
+        metaped::Worn onHair, onBleach, onBand;
+        onHair.item = hair2, onHair.cat = kHair, onBleach.item = bleach, onBleach.cat = kHairColour, onBand.item = band, onBand.cat = kPin;
+        const std::vector<metaped::Worn> onNow = {onHair, onBleach, onBand};
+        const std::string now = ",F9EB6D74,=C0000002:864B03AE,=C0000003:5438003C,=F9EB6D74:83BC550A,=11112222:9F7CE58F";
+        std::string person = wardrobe::personWithHair(now, onNow, with);
+        CHECK(person == ",=11112222:9F7CE58F,=C0000001:864B03AE:44E21C90C0000001:FF0F0411:1,=" + copperPiece, "her hair, headband and colour make way for the outfit's (%s)", person.c_str());
+        person = wardrobe::personWithHair(now, onNow, "only:clothes,hair:EC21F1BD,hair:" + copperPiece + ",hairset:00000000:00000000");
+        CHECK(person == ",=C0000002:864B03AE,=C0000003:5438003C,=11112222:9F7CE58F,EC21F1BD,=" + copperPiece, "one with only a colour leaves the style (%s)", person.c_str());
+        CHECK(wardrobe::personWithHair(now, onNow, without) == now, "one from before leaves it all");
         // over a swapped body, through My Outfits
         g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
         g_fakeHeld.clear(), g_fakeWorn.clear();
         const bool simWas = metaped::simOn;
         metaped::simOn = true;
-        g_fakeCat = {{copper, kHairColour}, {bleach, kHairColour}, {hair, kHair}, {shirt, kShirt}, {tee, kTee}};
+        g_fakeCat = {{copper, kHairColour}, {bleach, kHairColour}, {hair, kHair}, {hair2, kHair}, {hair0, kHair}, {band, kPin}, {shirt, kShirt}, {tee, kTee}, {skirt, kShirt}};
         haircolour::testSets({setA, setB, setF});
         auto wears = [&](uint32_t it) { return std::any_of(metaped::simDefs.begin(), metaped::simDefs.end(), [it](uint64_t d) { return uint32_t(d) == it; }); };
         const std::string outfits = g_root + "mods/OutfitBodyManager/library/outfits/", bodies = g_root + "mods/OutfitBodyManager/library/bodies/";
@@ -1000,7 +1007,11 @@ int main() {
         };
         file("hc-new.json", "Copper Outfit", with);
         file("hc-old.json", "Older Outfit", "only:clothes," + shirtPiece);
-        file("hc-off.json", "Plain Copper", "only:clothes," + shirtPiece + ",haircol:" + copperPiece + ",hairset:00000000:00000000");
+        const std::string second = "only:clothes,=B0000009:1B3E549C:12345678B0000009:FF0F0411:1,hair:C0000002:864B03AE:44E21C90C0000002:FF0F0411:1,"
+                                   "hair:C0000003:5438003C:44E21C90C0000003:FF0F0411:1,hair:F9EB6D74:83BC550A:44E21C90F9EB6D74:FF0F0411:1,hairset:00000000:00000000";
+        file("hc-second.json", "Second Outfit", second);
+        file("hc-natural.json", "Natural Outfit", "only:clothes," + shirtPiece + ",hair:C0000004:864B03AE:44E21C90C0000004:FF0F0411:1,hairset:00000000:00000000");
+        file("hc-off.json", "Plain Copper", "only:clothes," + shirtPiece + ",hair:" + copperPiece + ",hairset:00000000:00000000");
         auto putOn = [&](const char* list, const std::string& name) {
             while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
             goTo(list);
@@ -1009,36 +1020,66 @@ int main() {
             const bool there = goTo(name);
             key(VK_RETURN);
             frames(1);
-            if (std::string(list) == "My Outfits" && !wears(shirt)) key(VK_RETURN);  // "Select again to put it on"
+            if (!jobs::runPosted() && std::string(list) == "My Outfits") key(VK_RETURN);  // "Select again to put it on"
             jobs::runPosted();
             frames(2);
             jobs::runPosted();
             return there;
         };
-        auto start = [&] { metaped::simLook = {kBodyCat, kHair, kHairColour, kTee}, metaped::simDefs = {0, hair, bleach, tee}; };
+        auto start = [&] { metaped::simLook = {kBodyCat, kHair, kHairColour, kTee}, metaped::simDefs = {0, hair0, bleach, tee}; };
         start();
         haircolour::choosePair(0, setB, setF, "test");
         bool there = putOn("My Outfits", "Older Outfit");
         haircolour::chosen(0, &a, &b);
-        CHECK(there && wears(shirt) && wears(bleach) && !wears(copper) && a == setB && b == setF, "an older outfit: the clothes on, the hair's colour as it was (%08X %08X)", a, b);
+        CHECK(there && wears(shirt) && wears(bleach) && !wears(copper) && wears(hair0) && a == setB && b == setF, "an older outfit: the clothes on, the hair as it was (%08X %08X)", a, b);
         start();
         there = putOn("My Outfits", "Copper Outfit");
         haircolour::chosen(0, &a, &b);
-        CHECK(there && wears(shirt) && wears(copper) && !wears(bleach) && wears(hair) && a == setA && b == 0, "an outfit with its hair colour gives it to the hair that's on (sliders %08X %08X)", a, b);
+        CHECK(there && wears(shirt) && wears(copper) && !wears(bleach) && wears(hair) && !wears(hair0) && a == setA && b == 0, "an outfit brings its hairstyle and colour (sliders %08X %08X)", a, b);
         for (int i = 0; i < 300; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
-        CHECK(wears(copper) && !wears(bleach), "and it stays");
+        CHECK(wears(copper) && !wears(bleach) && wears(hair) && !wears(hair0), "and they stay");
+        for (int turn = 0; turn < 3; ++turn) {  // back and forth, with the menu's own watches running between
+            putOn("My Outfits", "Second Outfit");
+            for (int i = 0; i < 100; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
+            haircolour::chosen(0, &a, &b);
+            CHECK(wears(skirt) && wears(hair2) && wears(band) && wears(bleach) && !wears(hair) && !wears(copper) && a == 0 && b == 0, "switched to the second: its hair, headband and colour (%d)", turn + 1);
+            putOn("My Outfits", turn == 2 ? "Natural Outfit" : "Copper Outfit");
+            for (int i = 0; i < 100; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
+            haircolour::chosen(0, &a, &b);
+            if (turn == 2) CHECK(wears(hair0) && !wears(hair2) && !wears(band) && !wears(bleach) && !wears(copper), "one saved with no colour piece: its style, and the last outfit's colour off");
+            else CHECK(wears(shirt) && wears(hair) && wears(copper) && !wears(hair2) && !wears(band) && !wears(bleach) && a == setA, "and back to the first: its own (%d)", turn + 1);
+        }
         start();
         there = putOn("My Outfits", "Plain Copper");
         haircolour::chosen(0, &a, &b);
-        CHECK(there && wears(copper) && a == 0 && b == 0, "one saved with a colour from the list lets the sliders' colour go");
+        CHECK(there && wears(copper) && wears(hair0) && a == 0 && b == 0, "one saved with a colour from the list lets the sliders' colour go");
         g_fakeNever = {copper};
         start();
         putOn("My Outfits", "Copper Outfit");
         CHECK(wears(shirt) && wears(bleach) && wears(hair), "a colour the game refuses: the hair keeps the one it had");
+        g_fakeNever = {hair};
+        start();
+        putOn("My Outfits", "Copper Outfit");
+        CHECK(wears(shirt) && wears(hair0) && !wears(hair), "a hairstyle the game refuses: the one from before stays on, never bald");
         g_fakeNever.clear();
         // a character, with its own hair: its own colour, the sliders' too
         bodyshape::simSet(true, 1);
         const std::string wasText = bodyshape::bodyText(), both = g_root + "mods/OutfitBodyManager/library/both/";
+        // Undo after an outfit: the hair from before it too
+        auto settle = [&](int n) { for (int i = 0; i < n; ++i) frame(), faces::tick(g_simTime), jobs::runPosted(); };
+        settle(2000);  // past the time the hair is held after a change
+        start();
+        haircolour::choosePair(0, setB, setF, "test");
+        settle(400);
+        const size_t steps = library::undoSteps();
+        putOn("My Outfits", "Copper Outfit");
+        settle(400);
+        const bool changed = wears(hair) && wears(copper), step = library::undoSteps() == steps + 1;
+        library::undoLast();
+        settle(400);
+        haircolour::chosen(0, &a, &b);
+        CHECK(changed && step && wears(hair0) && wears(bleach) && wears(tee) && !wears(hair) && !wears(copper) && a == setB && b == setF,
+              "Undo puts the hair, its colour and the clothes back (%d step, sliders %08X %08X)", int(library::undoSteps() - steps), a, b);
         for (const bool marked : {true, false}) {
             const std::string f = both + (marked ? "hc-look.json" : "hc-old-look.json"), title = marked ? "Copper Look" : "Older Copper Look";
             FILE* o = fopen(f.c_str(), "wb");
@@ -1075,7 +1116,7 @@ int main() {
         haircolour::choosePair(0, 0x11111111u, 0, "test");
         haircolour::chosen(0, &a, &b);
         CHECK(a == setB && b == 0, "a colour set this game doesn't have leaves the hair as it is");
-        for (const char* n : {"hc-new.json", "hc-old.json", "hc-off.json"}) remove((outfits + n).c_str());
+        for (const char* n : {"hc-new.json", "hc-old.json", "hc-off.json", "hc-second.json", "hc-natural.json"}) remove((outfits + n).c_str());
         for (const char* n : {"someone-body-1.json", "lucia-body-1.json"}) remove((bodies + n).c_str());
         haircolour::testSets({});
         faces::forgetSwaps(0);

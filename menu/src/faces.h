@@ -41,6 +41,7 @@ std::string nameOfId(const std::string& id);  // "cs_valentina" -> "Valentina"
 bool bodySwappedNow();       // 1.2.0: the character you play has someone else's body
 bool swappedNow();           // the character you play has a swapped face or body
 std::string cleanOutfit(const std::string& list);  // a saved outfit without the person in it (a swap's look, face and body pieces)
+bool giveHair(const Ped& me, const std::vector<metaped::Worn>& saved, const std::string& name);  // 1.3.9, worker: an outfit's hair in place of the hair on now
 bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair = false);  // its clothes (and with withHair its hair) over the swap, no fresh build (false: no 1:1 list)
 bool listHasHair(const std::string& list);
 void cloneRow(ui::Menu& m);   // 1.2.0, Face & Body: Clone Someone Near You
