@@ -56,8 +56,13 @@ int main() {
     body(base + "bodies/", "athletic.json", "Athletic");
     body(base + "bodies/", "curvy.json", "Curvy");
     body(base + "bodies/", "vicki-body-1.json", "Vicki Body 1");
-    saveFile(base + "both/neon-look.json", "{\"type\":\"both\",\"format\":1,\"name\":\"Neon Look\",\"who\":\"lucia\",\"outfit\":\"12510F45\","
-                                           "\"shape\":{\"body\":{\"belly_fat\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n");
+    // 1.3.6: My Characters (the files stay in both/)
+    for (const char* ch : {"Neon Look", "Valentina Look 1", "Night Out", "Beach Babe"}) {
+        std::string f = ch;
+        for (char& c : f) c = c == ' ' ? '-' : char(tolower(c));
+        saveFile(base + "both/" + f + ".json", std::string("{\"type\":\"both\",\"format\":1,\"name\":\"") + ch + "\",\"who\":\"lucia\",\"outfit\":\"12510F45\","
+                 "\"shape\":{\"body\":{\"belly_fat\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n");
+    }
     saveFile(g_root + "mods/OutfitBodyManager/settings.ini", "layout=2\nslots_moved=1\n");
     // 1.3.3: a few saved scenes and themes for My Scenes and My Themes
     if (system(("mkdir -p '" + base + "scenes' '" + base + "themes'").c_str())) return 2;
@@ -167,13 +172,14 @@ int main() {
         for (const char* c : {"Story Characters", "Celebrities & Cameos", "Story Missions", "Beach", "Nightlife"})
             m.link(c, people, "Everyone in this group, with their outfits.");
     });
-    int home = -1, wardrobe = -1, outfits = -1, bodies = -1, faceBody = -1, makeup = -1, slots = -1;
+    int home = -1, wardrobe = -1, outfits = -1, bodies = -1, faceBody = -1, makeup = -1, slots = -1, characters = -1;
     for (int id = 0; id < ui::menuCount(); ++id) {
         const std::string t = ui::get(id).title, im = ui::get(id).image;
         if (t == "Home" && home < 0) home = id;
         if (t == "Wardrobe" && wardrobe < 0) wardrobe = id;
         if (t == "My Outfits" && outfits < 0) outfits = id;
         if (t == "My Body Types" && bodies < 0) bodies = id;
+        if (t == "My Characters" && characters < 0) characters = id;
         if (im == "face_body" && faceBody < 0) faceBody = id;
         if (im == "face_makeup" && makeup < 0) makeup = id;
         if (t == "Save to the Game's Wardrobe" && slots < 0) slots = id;
@@ -189,6 +195,7 @@ int main() {
     shot({}, 6, "home");
     shot({outfits}, 2, "my-outfits");
     shot({bodies}, 2, "my-body-types");
+    shot({characters}, 0, "my-characters");
     shot({outfits, slots}, 0, "save-to-game");
     shot({shape}, 0, "body-shape");
     shot({shape2}, 6, "body-shape-2");

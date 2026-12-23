@@ -286,10 +286,10 @@ def build(frames, shots, out):
 
     # 5. saves and share codes
     img = backdrop(51)
-    words(img, "SAVES & SHARING", "Save every look", "Outfits, body types, or both together, kept in\nfolders and shared as codes that never expire.\nSave an outfit into the game's own wardrobe too.",
-          ["My Outfits", "Share Codes", "Game Wardrobe"])
-    place(img, cut["my-outfits"][0], 890, 140, S2)
-    place(img, cut["save-to-game"][0], 1350, 420, S2)
+    words(img, "SAVES & SHARING", "Save every look", "Your whole character, or just the outfit or the\nbody, kept in folders and shared as codes that\nnever expire. Into the game's own wardrobe too.",
+          ["My Characters", "My Outfits", "Share Codes"])
+    place(img, cut["my-characters"][0], 890, 140, S2)
+    place(img, cut["my-body-types"][0], 1350, 380, S2)
     save("gallery-5-saves-sharing", img)
 
     # 6. the Director

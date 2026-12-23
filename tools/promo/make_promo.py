@@ -296,12 +296,12 @@ def build(frames, shots, out):
     place(img, cut["body-swap"][0], 1405, 380, S2)
     save("3-body-swap", img)
 
-    # 4. saving: My Outfits and the game's own wardrobe
+    # 4. saving (1.3.6): My Characters, the whole look, then My Outfits, the clothes that change on it
     img = artwork(1800, 31)
-    words(img, "YOUR LIBRARY", "Save every look", "Outfits, body types, or both together, shared as codes\nthat never expire. Save an outfit straight into\nthe game's own wardrobe too.",
-          ["My Outfits", "My Body Types", "Game wardrobe"], FOOT)
-    place(img, cut["my-outfits"][0], 905, 140, S2)
-    place(img, cut["save-to-game"][0], 1405, 420, S2)
+    words(img, "YOUR LIBRARY", "Save every look", "Your whole character, or just the outfit or the\nbody, shared as codes that never expire. Save an\noutfit into the game's own wardrobe too.",
+          ["My Characters", "My Outfits", "My Body Types"], FOOT)
+    place(img, cut["my-characters"][0], 905, 140, S2)
+    place(img, cut["my-body-types"][0], 1405, 380, S2)
     save("4-library", img)
 
     # 5. the Wardrobe and Ready-Made Outfits

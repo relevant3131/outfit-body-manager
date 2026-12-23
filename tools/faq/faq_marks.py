@@ -86,9 +86,9 @@ def main():
     done = Image.open(shots / "app-imported.png")
 
     # 1: save it in the game's menu (Home and My Outfits from the promo pictures, 1920x1080)
-    im = card(1, "Save your look in game", "R3 + d-pad Left (or F3)  >  My Outfits  >  Save What I'm Wearing")
-    place(im, hero, (1152, 170, 1676, 600), (60, 200), 520, [((1162, 280, 1666, 316), "a", "below")])
-    place(im, lib, (908, 140, 1372, 560), (700, 170), 520, [((915, 238, 1362, 270), "b", "below")])
+    im = card(1, "Save your look in game", "R3 + d-pad Left (or F3)  >  My Characters  >  Save My Character")
+    place(im, hero, (1152, 170, 1676, 600), (60, 200), 520, [((1162, 297, 1666, 337), "a", "below")])
+    place(im, lib, (908, 140, 1372, 560), (700, 170), 520, [((915, 270, 1362, 306), "b", "below")])
     foot(im)
     im.save(out / "1-save.png")
 
