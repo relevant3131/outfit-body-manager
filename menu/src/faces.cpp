@@ -1921,6 +1921,14 @@ void tick(double now) {
         if (!read) {
         } else if (!missing) {
             g_bodyHairGone[w] = -1;
+            // 1.3.8 (a 1.3.7 log couldn't tell whether it stayed on through the game's change at 22:15:16): said once for
+            // each change of clothes while it's kept
+            static uint64_t lastSig[2] = {0, 0};
+            uint64_t sig = 1;  // in any order
+            for (const Worn& x : on) sig += (uint64_t(x.item) + 0x9E3779B97F4A7C15ull) * 0xBF58476D1CE4E5B9ull;
+            if (lastSig[w] && sig != lastSig[w])
+                util::log("body hair: %s's clothes changed and their body hair is still on (%zu pieces)", whoName(w), g_bodyHairOn[w].size());
+            lastSig[w] = sig;
         } else if (g_bodyHairGone[w] < 0) {
             const bool ours = (now - busyAt < 3.0 && busyAt - g_bodyHairPutAt[w] > 1.0) || now - g_menuPressAt < 3.0;
             if (ours && fadeAt <= g_bodyHairAt[w]) {  // taken off by something of ours: they meant it

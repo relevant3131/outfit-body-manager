@@ -884,13 +884,8 @@ int saveAsNewOutfit(const Ped& p, std::string* why = nullptr);
 // 1.3.3 (Jamie Cross): -1 when p wears pieces that aren't the character's own (the game would drop the saved outfit and
 // keep its slot taken; why says which), else how many catalogue pieces were put in their inventory first. Worker fiber.
 int readyForGameSave(const Ped& p, std::string* why = nullptr);
-// 1.3.7 (Jamie Cross: Pool Boy and other mission outfits in the game's wardrobe). missionPieces: the clothes on p that the
-// character doesn't own and that no shop, award or unlock list of the game has (story or mission pieces), each logged
-// with what the game counts of it; nothing changes. addMissionPieces: the character asked to own each of them (the give,
-// then the booking a shop makes, as for any other piece); how many are owned afterwards. There's no taking them back.
-// Worker fiber.
-std::vector<uint32_t> missionPieces(const Ped& p);
-int addMissionPieces(const Ped& p, const std::vector<uint32_t>& pieces);
+// 1.3.8: Story and Mission Outfits (Try), 1.3.7, is gone: in a 1.3.7 log the game refused every Pool Boy piece (the give
+// dropped each one and the booking found no slot for it), so pieces outside the game's clothing lists can't be owned.
 // 1.3.3: the 11 saved-outfit slots (n 1-11, 6 the one the wardrobe never lists). state: 0 empty, 1 an outfit the wardrobe
 // shows, 2 a name with no clothes, 3 clothes with no name, 4 something in the never-listed slot. ours: this menu saved it.
 struct GameSlot { int n = 0; uint32_t key = 0, label = 0, number = 0; int pieces = 0, state = 0; bool worn = false, hidden = false, ours = false; };

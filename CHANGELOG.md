@@ -4,6 +4,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.8 (not released yet)
 
+- **Body hair from someone stays on under a clothes-only outfit**: putting on Pool Boy (clothes only) took it off for good,
+  because chest, body, arm and leg hair weren't counted as the person's own, like hair and tattoos are. Now they are, so
+  clothes-only outfits, Keep It On and Character Looks' Keep My Facial Hair leave them on. The log also says when the
+  clothes change and the body hair is still on.
+- **Story and Mission Outfits (Try) is gone**: in a player's log the game refused every Pool Boy piece, the hat too (it
+  has no place for them in the character's inventory), so the row could only fail. Saving such an outfit to the game's
+  wardrobe now says so, and points to Keep It On.
 - **Keep It On**, on a saved outfit's or character's page: puts it on, and puts it back on after sleeping, a load or a
   respawn, never during a mission (once the mission is over). For outfits the game's own wardrobe can't keep, like
   story and mission outfits (Pool Boy and the like): their pieces are in none of the clothing lists the game lets a

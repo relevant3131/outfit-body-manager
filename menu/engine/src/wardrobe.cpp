@@ -5808,42 +5808,9 @@ int readyForGameSave(const Ped& p, std::string* why) {
         *why = util::fmt("%d %s on %s (%s first) %s, not one%s %s can own, so the game would drop a saved outfit like that and "
                          "keep its slot taken. My Outfits keeps this outfit as it is%s", bad, one ? "piece" : "pieces", whoName(),
                          example.c_str(), what, one ? "" : "s", whoName(),
-                         story ? ", or try Story and Mission Outfits on Save to the Game's Wardrobe" : "");
+                         story ? ". Keep It On, on its page in My Outfits, puts it back on after sleeping or a load" : "");
     }
     return bad ? -1 : given;
-}
-// 1.3.7: see obm_engine.h. ViceHook's itemCount (newer than 0.18.0) is read for the log only: -1 when it can't say.
-int vhItemCount(const Ped& p, uint32_t item) {
-    using Fn = int (*)(Ped, uint32_t);
-    static Fn f = [] {
-        HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
-        return vh ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(vh, "itemCount"))) : nullptr;
-    }();
-    return f && alive(p) ? f(p, item) : -1;
-}
-std::vector<uint32_t> missionPieces(const Ped& p) {
-    reload();
-    std::vector<uint32_t> out;
-    for (const metaped::Worn& x : everyPiece(p)) {
-        if (!isClothingCat(x.cat) || owned(x.item) || catalog(x.item)) continue;
-        if (std::find(out.begin(), out.end(), x.item) != out.end()) continue;
-        out.push_back(x.item);
-        util::log("wardrobe: mission piece %08X (%s): in none of the game's shop, award or unlock lists; the game counts %d of it on %s",
-                  x.item, metaped::name(x.cat).c_str(), vhItemCount(storyPed(), x.item), whoName());
-    }
-    return out;
-}
-int addMissionPieces(const Ped& p, const std::vector<uint32_t>& pieces) {
-    (void)p;
-    int have = 0;
-    for (uint32_t id : pieces) {
-        const bool ok = ensureOwned(id);  // the give, then the booking a shop makes; each logs what the game answered
-        util::log("wardrobe: mission piece %08X: %s (the game counts %d now)", id, ok ? "owned now" : "the game didn't keep it",
-                  vhItemCount(storyPed(), id));
-        if (ok) ++have;
-    }
-    util::log("wardrobe: mission pieces: %d of %zu owned", have, pieces.size());
-    return have;
 }
 namespace {
 std::wstring ourSlotsPath() { return util::dataDir() + L"game_slots.ini"; }
@@ -6878,7 +6845,23 @@ int personGroup(uint32_t item, uint32_t cat) {
     // 1.3.6 (Jamie Cross, Army Marauder Shirtless, clothes only: "1 piece not as saved", 435C1AA9:B0D52151): the hair and
     // facial hair places the hair colour code knows, some of which the game's category names don't tell
     if (const int k = haircolour::placeKind(cat); k >= 0) return k;
+    // 1.3.8 (Pool Boy, clothes only, in a 1.3.7 log: Body Hair From Someone came off at 22:43:39): chest, body, arm and leg
+    // hair and their colours are the person's too, so a clothes-only outfit keeps them (the faces code's list, 1.3.3)
+    static const uint32_t kHairOfBody[] = {
+        0x775184B7u, 0x49EE9212u, 0xFB4967A8u,  // chesthair (alt, proxy)
+        0xA228CC57u, 0x2B3F474Eu, 0x487DDE35u,  // bodyhair
+        0x1A6F9D53u, 0xE0CEB27Cu, 0xD766E162u,  // bodyhaircolor
+        0x904BB7CEu, 0x85960AFBu, 0xB3228FA4u,  // leghair
+        0x926F8865u, 0x6465BA80u, 0xD91CEEDFu,  // leghaircolor
+    };
+    if (std::find(std::begin(kHairOfBody), std::end(kHairOfBody), cat) != std::end(kHairOfBody)) return 1;
     const std::string n = metaped::name(cat);
+    {
+        const std::string l = util::lower(n);
+        if (l.find("chesthair") != std::string::npos || l.find("bodyhair") != std::string::npos || l.find("armhair") != std::string::npos ||
+            l.find("leghair") != std::string::npos)
+            return 1;
+    }
     if (n.find("beard") != std::string::npos) return 1;
     if (metaped::hair(cat) || n == "haircolor" || n.find("hairstrands") != std::string::npos) return 0;
     if (n.rfind("makeup", 0) == 0 || n == "brows" || n == "browscolor") return 3;
