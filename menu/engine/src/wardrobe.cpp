@@ -5917,10 +5917,9 @@ int readyForGameSave(const Ped& p, std::string* why) {
         const char* what = story ? (one ? "is a story or mission piece" : "are story or mission pieces")
                            : other ? (one ? "is made for the other lead" : "are made for the other lead")
                                    : (one ? "wasn't taken by the game" : "weren't taken by the game");
-        *why = util::fmt("%d %s on %s (%s first) %s, not one%s %s can own, so the game would drop a saved outfit like that and "
-                         "keep its slot taken. My Outfits keeps this outfit as it is%s", bad, one ? "piece" : "pieces", whoName(),
-                         example.c_str(), what, one ? "" : "s", whoName(),
-                         story ? ". Keep It On, on its page in My Outfits, puts it back on after sleeping or a load" : "");
+        // 1.3.8: short enough to show whole (it was cut at "My ....")
+        *why = util::fmt("%d %s (%s first) %s the game won't keep in its wardrobe. Save it in My Outfits instead%s", bad,
+                         one ? "piece" : "pieces", example.c_str(), what, story ? ", and use Keep It On" : "");
     }
     return bad ? -1 : given;
 }

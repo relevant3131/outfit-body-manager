@@ -641,7 +641,10 @@ int saveReason() {
     if (game::transformed()) return g_holdModel ? kModel : kNoReason;  // a model: the lead's look isn't what's saved
     const int w = game::lead();
     // 1.3.8 (Nate's log: an autosave went ahead 6 s after a restore that left 18 pieces wrong)
-    if (g_restoring || (w >= 0 && g_brokenSince[w] >= 0) || ((w == 0 || w == 1) && g_restoreFailed[w])) return kBroken;  // and while a restore runs: never a save of half a repair
+    if (g_restoring || (w >= 0 && g_brokenSince[w] >= 0) || ((w == 0 || w == 1) && g_restoreFailed[w])) return kBroken;
+    // 1.3.8 (Nate's log: an autosave went through in the middle of the way back's loop, 00:08:43): never while the menu is
+    // changing the lead you play
+    if (w >= 0 && jobs::busy()) return kUnchecked;  // and while a restore runs: never a save of half a repair
     // Not read since a new ped or a job of the engine's (a look changed): a save waits for that read (bounded: a look
     // The engine can't read never keeps the saves waiting)
     if (w >= 0 && g_uncheckedSince >= 0 && util::now() - g_uncheckedSince < kUncheckedHold) return kUnchecked;

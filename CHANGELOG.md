@@ -16,6 +16,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Makeup, hairstyles and colours from the Wardrobe keep your clothes**: they go on the wardrobe's way, which dressed you
   again in the outfit the game keeps (clothes you'd taken off came back). Now only the new piece's place changes: anything
   that came back comes off, anything dropped goes back on.
+- **Saves wait while the menu is changing your character** (an autosave went through in the middle of a way back).
+- **Shorter messages** where they were cut off (saving to the game's wardrobe), and the way back no longer blames a
+  mission when that wasn't the cause.
 - **Hairstyle From Someone is gone** from Face & Body. Saves and codes with a hairstyle taken that way still load.
 - **Take Off Everything**: clothes the game kept putting back come off the wardrobe's way, piece by piece, once.
 - **Ready-made outfits**: when most of its pieces won't go on, your clothes are put back as they were and it says so; a

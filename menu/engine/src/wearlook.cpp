@@ -1551,8 +1551,7 @@ void revert() {
         if (ok) { g_back[w].restored = true; g_back[w].settled.clear(); save(); }
         if (ok) util::notify(i18n::tr("%s looks like themselves again").c_str(), i18n::tr(whoName(w)).c_str());
         if (ok) swapBackSaying();  // 0.12.0: and back into the lead Match Body swapped you from
-        if (!ok) util::notify(i18n::tr("The game keeps dressing %s in that look: press Restore Original Character again outside a mission "
-                                   "or cutscene (ViceHook.log, \"way back\")").c_str(), i18n::tr(whoName(w)).c_str());
+        if (!ok) util::notify(i18n::tr("%s isn't fully back as themselves yet. Press Restore Original Character again, or load a save").c_str(), i18n::tr(whoName(w)).c_str());
         ui::refresh();
     });
 }
@@ -1636,8 +1635,7 @@ int takeOff(std::string* whoOut, bool forOutfit) {
         save();
     }
     if (!ok)
-        util::notify(i18n::tr("The game keeps dressing %s in that look: press Restore Original Character again outside a mission "
-                              "or cutscene (ViceHook.log, \"way back\")").c_str(), i18n::tr(whoName(w)).c_str());
+        util::notify(i18n::tr("%s isn't fully back as themselves yet. Press Restore Original Character again, or load a save").c_str(), i18n::tr(whoName(w)).c_str());
     ui::refresh();
     return ok ? 1 : -1;
 }
