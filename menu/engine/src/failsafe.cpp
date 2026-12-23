@@ -468,7 +468,10 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
         repairBody(w, me, s.empty() ? nullptr : &s);
         healthNow(me, w, &h);
     }
-    const bool ok = whole(h, w);
+    // 1.3.8 (Nate's picture: "restoring turned me into this random lady", 18 pieces refused, and the message said to
+    // save): a restore with pieces the game refused is not a restore. Nothing is written as the outfit the game holds,
+    // and nobody is told to save; the message says to load an earlier save instead.
+    const bool ok = whole(h, w) && (s.empty() || left.empty());
     if (game::exists(me) && !player::state().invisible) ENTITY::SET_ENTITY_VISIBLE(me, TRUE);
     std::vector<metaped::Worn> raw;
     readRaw(me, &raw);
@@ -490,16 +493,19 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
                          dateOf(s).c_str(), (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         return true;
     }
+    if (!ok && whole(h, w)) {
+        util::log("failsafe: %s's restore didn't fully work: %zu pieces refused; nothing written as their held outfit", whoName(w), left.size());
+        util::notify(i18n::tr("Restore Character didn't fully work: the game refused %d of %s's pieces. Don't save the game now: load an earlier save to get them back as they were").c_str(),
+                     int(left.size()), i18n::tr(whoName(w)).c_str());
+        return false;
+    }
     if (!ok) {
-        util::notify(i18n::tr("Restore Character: %s still has %s. The save's record of them is damaged: load an earlier save (ViceHook.log, \"failsafe\")").c_str(),
+        util::notify(i18n::tr("Restore Character: %s still has %s. Don't save the game now: load an earlier save (ViceHook.log, \"failsafe\")").c_str(),
                      i18n::tr(whoName(w)).c_str(), i18n::tr(missingText(h, w, false)).c_str());
         return false;
     }
     if (s.empty())
         util::notify(i18n::tr("%s's head and body are back (their own look). Save the game now so it stays in your save").c_str(), i18n::tr(whoName(w)).c_str());
-    else if (!left.empty())
-        util::notify(i18n::tr("%s is restored from the restore point of %s, except %d piece%s the game wouldn't put back. Save the game now so it stays in your save").c_str(),
-                     i18n::tr(whoName(w)).c_str(), dateOf(s).c_str(), int(left.size()), i18n::plural((long long)left.size()));
     else
         util::notify(i18n::tr("%s is restored from the restore point of %s. Save the game now so it stays in your save").c_str(), i18n::tr(whoName(w)).c_str(),
                      dateOf(s).c_str());

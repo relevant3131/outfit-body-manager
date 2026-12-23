@@ -5802,14 +5802,40 @@ uint32_t wornSavedSlot(const Ped& p) {
 namespace {
 struct SlotInfo { uint32_t handle = 0xFFFFFFFFu, label = 0, number = 0; int pieces = 0; };
 // 1.3.8: why, when the game's outfit pool code isn't one this menu knows (it stays so for the session)
-const char kSlotsUnreadable[] = "this copy of the game has its saved-outfit code changed (another mod or the runner may have "
-                                "hooked it), so the saved outfits can't be read here. Nothing was changed. My Outfits keeps your outfits";
+const char kSlotsUnreadable[] = "this game setup changes the code that reads saved outfits, so they can't be read here. "
+                                "Nothing was changed; My Outfits keeps yours";
 bool readSlot(uint32_t ch, uint32_t key, SlotInfo* s) {
     s->handle = uint32_t(vh::invoke<int>(0x0E21C2761D0FB0EBull, ch, key));
     s->label = uint32_t(vh::invoke<int>(0xD8FB6FBC27A4DA76ull, ch, key));
     s->number = uint32_t(vh::invoke<int>(0x0ACC0AA2A49B0ABFull, ch, key));
     s->pieces = s->handle == 0xFFFFFFFFu ? 0 : kits::itemCount(s->handle);
     return s->pieces >= 0;
+}
+// 1.3.8: read through another module's hook (kits::hooked), nothing is written to the saved outfits until a read is
+// proven right this session: the outfit worn, or one the game named, read twice with the same collection and the same
+// 1 to 255 pieces. A changed hook that read wrong would show here, before anything is written.
+int g_provenRead[2] = {0, 0};  // 0 Lucia, 1 Jason: 1 proven
+bool provenRead(uint32_t ch, std::string* why) {
+    if (!kits::hooked()) return true;
+    const int i = ch == kJason ? 1 : 0;
+    if (g_provenRead[i] > 0) return true;
+    static const uint32_t kAll[11] = {0x563E915Au, 0x6D89BEDCu, 0x880274E1u, 0x9C0B9D3Bu, 0x9DC7A0B3u, 0xA1205245u,
+                                      0xB8A05664u, 0xCA6379EAu, 0xE251A9C6u, 0xFD375F91u, 0xFEFD631Du};
+    std::vector<uint32_t> keys = {uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, FALSE))};
+    keys.insert(keys.end(), std::begin(kAll), std::end(kAll));
+    for (uint32_t k : keys) {
+        SlotInfo a, b;
+        if (!readSlot(ch, k, &a) || (k != keys[0] && a.label != 0xCBE62F7Cu)) continue;
+        WAIT(0);
+        if (readSlot(ch, k, &b) && a.handle == b.handle && a.handle != 0xFFFFFFFFu && a.pieces == b.pieces && a.pieces >= 1 && a.pieces <= 255) {
+            g_provenRead[i] = 1;
+            util::log("wardrobe: saved outfits read through the hook proven: slot %08X, %d pieces, twice the same", k, a.pieces);
+            return true;
+        }
+    }
+    util::log("wardrobe: saved outfits read through the hook not proven yet (no worn or named outfit read the same twice): nothing written");
+    if (why) *why = "the game's saved outfits can be read here but not yet checked, so nothing was changed. Wear one of your saved outfits from the game's wardrobe, then try again";
+    return false;
 }
 }  // namespace
 // 1.3.3 (Jamie Cross on 1.3.2: outfits "exported but don't show up in the in-game wardrobe. in fact, it tells me I'm
@@ -5883,6 +5909,10 @@ int saveAsNewOutfit(const Ped& p, std::string* why) {
     // 1.3.8 (Nate's log: 4 pieces added to Lucia's inventory, then "couldn't be read"): the saved outfits are read first,
     // and nothing is added to the inventory when they can't be
     if (!kits::usable()) return no(kSlotsUnreadable);
+    {
+        std::string w;
+        if (!provenRead(ch, &w)) { if (why) *why = w; return -1; }
+    }
     const uint32_t active = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, FALSE));
     const uint32_t other = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, TRUE));
     SlotInfo slots[10];
@@ -5943,6 +5973,7 @@ bool saveIntoSlot(const Ped& p, uint32_t slot, std::string* why) {
             if (why) *why = kits::usable() ? "the game's saved outfits couldn't be read just now" : kSlotsUnreadable;
             return false;
         }
+        if (!provenRead(lead == 1 ? kJason : kLucia, why)) return false;
     }
     if (readyForGameSave(p, why) < 0) return false;  // 1.3.3: only what the game can keep (Jamie Cross)
     SlotSave s;
@@ -6011,6 +6042,11 @@ bool clearGameSlot(const Ped& p, uint32_t key, std::string* why) {
     const int lead = game::leadOfPed(p);
     if (lead != 0 && lead != 1) return no("only Jason and Lucia have saved outfits");
     const uint32_t ch = lead == 1 ? kJason : kLucia;
+    if (!kits::usable()) return no(kSlotsUnreadable);  // 1.3.8
+    {
+        std::string pw;
+        if (!provenRead(ch, &pw)) { if (why) *why = pw; return false; }
+    }
     std::string w;
     GameSlot g;
     bool found = false;

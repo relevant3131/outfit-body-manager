@@ -39,29 +39,49 @@ bool readable(uint64_t p, size_t n) {
 }
 bool same(uint64_t rva, const uint8_t* sig, size_t n) { return readable(g_base + rva, n) && memcmp(reinterpret_cast<const void*>(g_base + rva), sig, n) == 0; }
 // 1.3.8 (Nate's log, ViceHook 0.30.0 on larp: "the game's outfit pool code isn't the expected one", the same game image as
-// on runners where it reads): the routine as expected, or the one form another hook leaves that's recognised for sure: a
-// 5-byte jump (E9) over its first whole instructions (hooked = their length), the rest byte for byte as expected, and the
-// jump going out of the game's image to memory that runs. A call there goes through that hook into the game's routine.
-// Anything else stays off, and its first 16 bytes go in the log.
-bool sameOrHooked(const char* what, uint64_t rva, const uint8_t* sig, size_t n, size_t hooked) {
+// on the setups where it reads): the routine as expected, or hooked by another module in one of the known forms: a jump
+// written over its first whole instructions (E9 rel32; FF 25 with its address; mov rax, imm64 / jmp rax), any NOPs or
+// INT3s after it, the rest of the routine byte for byte as expected from the first instruction boundary past the jump,
+// and the jump going out of the game's image to memory that runs. The game's own callers go through that hook, and a call
+// from here does the same. Anything else stays off, and its first 16 bytes go in the log. `cuts`: the routine's
+// instruction boundaries within the signature.
+bool g_hookedAny = false;
+bool sameOrHooked(const char* what, uint64_t rva, const uint8_t* sig, size_t n, std::initializer_list<size_t> cuts) {
     if (same(rva, sig, n)) return true;
     const uint64_t at = g_base + rva;
-    if (!readable(at, n)) return util::log("kits: %s at game+%llX can't be read", what, (unsigned long long)rva), false;
-    uint8_t b[16] = {};
-    memcpy(b, reinterpret_cast<const void*>(at), n < 16 ? n : 16);
+    if (!readable(at, n + 16)) return util::log("kits: %s at game+%llX can't be read", what, (unsigned long long)rva), false;
+    const uint8_t* b = reinterpret_cast<const uint8_t*>(at);
     std::string hex;
-    for (size_t i = 0; i < n && i < 16; ++i) hex += util::fmt("%02x ", b[i]);
-    if (b[0] == 0xE9 && hooked >= 5 && hooked < n && memcmp(b + hooked, sig + hooked, n - hooked) == 0) {
+    for (size_t i = 0; i < 16; ++i) hex += util::fmt("%02x ", b[i]);
+    size_t len = 0;
+    uint64_t to = 0;
+    if (b[0] == 0xE9) {
         int32_t rel = 0;
         memcpy(&rel, b + 1, 4);
-        const uint64_t to = at + 5 + int64_t(rel);
+        len = 5, to = at + 5 + int64_t(rel);
+    } else if (b[0] == 0xFF && b[1] == 0x25) {
+        int32_t rel = 0;
+        memcpy(&rel, b + 2, 4);
+        const uint64_t slot = rel ? at + 6 + int64_t(rel) : at + 6;
+        if (readable(slot, 8)) memcpy(&to, reinterpret_cast<const void*>(slot), 8);
+        len = rel ? 6 : 14;
+    } else if (b[0] == 0x48 && b[1] == 0xB8 && b[10] == 0xFF && b[11] == 0xE0) {
+        memcpy(&to, b + 2, 8);
+        len = 12;
+    }
+    if (len) {
+        while (len < n && (b[len] == 0x90 || b[len] == 0xCC)) ++len;  // NOPs or INT3s over the rest of what the jump replaced
+        size_t from = n;  // the first instruction boundary at or past the jump and its padding
+        for (size_t c : cuts)
+            if (c >= len && c < from) from = c;
         MEMORY_BASIC_INFORMATION mi;
-        const bool runs = VirtualQuery(reinterpret_cast<void*>(to), &mi, sizeof(mi)) && mi.State == MEM_COMMIT &&
+        const bool runs = to && VirtualQuery(reinterpret_cast<void*>(to), &mi, sizeof(mi)) && mi.State == MEM_COMMIT &&
                           (mi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
         const bool outside = to < g_base || to >= g_base + kImageSize;
-        if (runs && outside) {
-            util::log("kits: %s is hooked by another module (a jump to %llX over its first %zu bytes, the rest as expected): used through it",
-                      what, (unsigned long long)to, hooked);
+        if (runs && outside && memcmp(b + from, sig + from, n - from) == 0) {
+            g_hookedAny = true;
+            util::log("kits: %s is hooked by another module (%s, a jump to %llX over its first %zu bytes, the rest as expected): "
+                      "read through it; changes wait for a proven read", what, hex.c_str(), (unsigned long long)to, from);
             return true;
         }
     }
@@ -80,9 +100,9 @@ bool check() {
     memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
     if (stamp != OBM_GAME_BUILD || size != kImageSize) return util::log("kits: off: not game build 1.0.2.1"), false;
     // each is looked at (and logged), not only up to the first that differs; whole instructions: lookup 3+6, enter 2+2+1, leave 3+3
-    const bool lookup = sameOrHooked("the outfit pool lookup", kLookupRva, kLookupSig, sizeof kLookupSig, 9);
-    const bool enter = sameOrHooked("the pool lock's enter", kEnterRva, kEnterSig, sizeof kEnterSig, 5);
-    const bool leave = sameOrHooked("the pool lock's leave", kLeaveRva, kLeaveSig, sizeof kLeaveSig, 6);
+    const bool lookup = sameOrHooked("the outfit pool lookup", kLookupRva, kLookupSig, sizeof kLookupSig, {3, 9, 11, 14});
+    const bool enter = sameOrHooked("the pool lock's enter", kEnterRva, kEnterSig, sizeof kEnterSig, {2, 4, 5, 6, 7, 8, 12, 15});
+    const bool leave = sameOrHooked("the pool lock's leave", kLeaveRva, kLeaveSig, sizeof kLeaveSig, {3, 6, 8});
     if (!lookup || !enter || !leave) return util::log("kits: off: the game's outfit pool code isn't the expected one"), false;
     g_state = 1;
     return true;
@@ -140,6 +160,7 @@ std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t varian
     return v;
 }
 bool usable() { return check(); }
+bool hooked() { return check() && g_hookedAny; }
 int itemCount(uint32_t c) {
     if ((c & 0xFFFF) == 0xFFFF) return 0;
     if (!check()) return -1;
@@ -150,6 +171,7 @@ int itemCount(uint32_t c) {
 std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t, uint32_t) { return {}; }
 int itemCount(uint32_t) { return -1; }
 bool usable() { return false; }
+bool hooked() { return false; }
 #endif
 
 }  // namespace kits

@@ -1032,6 +1032,7 @@ namespace kits {
 std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant = 0);
 int itemCount(uint32_t collection);  // how many pieces an outfit collection holds (no collection: 0), -1 unreadable
 bool usable();  // 1.3.8: the outfit pool can be read in this game (false: the code isn't one this menu knows, for the session)
+bool hooked();  // 1.3.8: it's read through another module's hook (changes to the saved outfits wait for a proven read)
 }
 // Restore Character (Failsafe) (failsafe.cpp, 0.12.0; #149, discussion #140, #101): a restore point per lead, taken when
 // a session starts and before its first change, only from a whole look (a head and a body), kept in restore_point.ini;
