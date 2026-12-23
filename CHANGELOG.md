@@ -20,6 +20,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   left her own body refused, a restore turned her into a mix of two people). A held outfit that's just the piece put on
   is let go at once, every look call lets go of the held outfit first (the call that changes a person in a split second
   in Character Looks), and over a look your own pieces go on with it let go, then the whole look is written once.
+- **A swap the game refuses is taken back**: when the game refuses pieces of a face or body swap, you're put back as you were
+  at once and it says so, so the next swap starts from a whole character (no more swaps stacked on a half-done one).
 - **Restore Character never says to save a broken character**: when the game refuses pieces, it says the restore didn't
   fully work, to load an earlier save, writes nothing for the game to keep, and the game's saves wait until a restore works
   or a save is loaded. Swaps no longer show a tick saying the rest stayed when pieces were refused.
