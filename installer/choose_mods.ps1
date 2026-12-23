@@ -28,14 +28,106 @@ function Full($p) {
 }
 function Same($a, $b) { return $a -and $b -and ($a.ToLowerInvariant() -eq $b.ToLowerInvariant()) }
 
-# The runners' own mods folders (as ViceHook's installer knows them).
+# The runners' own mods folders. 1.3.5: from runners.json, the list the app and the Linux installer read too (one more
+# runner is one more entry there), and the mods folder beside each runner program found on this PC.
 $runners = [ordered]@{}
-$runners[(Full (Join-Path $la "victory\mods"))] = "VIctory"
-if ($env:DARNER_HOME) { $runners[(Full (Join-Path $env:DARNER_HOME "mods"))] = "Darner" }
-$runners[(Full (Join-Path $la "darner\mods"))] = "Darner"
-$runners[(Full (Join-Path $la "larp\mods"))] = "LARP"
-if ($env:LARP_MODS_DIR) { $runners[(Full $env:LARP_MODS_DIR)] = "LARP" }
-$runners[(Full (Join-Path $la "VODKA\mods"))] = "VODKA"
+$spec = $null
+try { $spec = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "runners.json")) | ConvertFrom-Json } catch { }
+function Expand-T($t) {
+  $o = $t
+  foreach ($m in [regex]::Matches($t, '%([A-Za-z0-9_()]+)%')) {
+    $v = [Environment]::GetEnvironmentVariable($m.Groups[1].Value)
+    if (-not $v) { return $null }
+    $o = $o.Replace($m.Value, $v)
+  }
+  if (-not $o) { return $null }
+  return $o
+}
+function RunnerOf($name) {
+  if (-not $spec) { return $null }
+  foreach ($r in $spec.runners) { foreach ($pat in @($r.exes)) { if ($pat -and ($name -like $pat)) { return $r } } }
+  return $null
+}
+function Beside($exeDir) {
+  $o = @()
+  if ((Split-Path $exeDir -Leaf) -eq "bin") { $o += (Join-Path (Split-Path $exeDir -Parent) "mods") }
+  $o += (Join-Path $exeDir "mods")
+  return $o
+}
+function LabelFor($r, $exeDir) {
+  $root = if ((Split-Path $exeDir -Leaf) -eq "bin") { Split-Path $exeDir -Parent } else { $exeDir }
+  foreach ($x in $spec.runners) { foreach ($m in @($x.marks)) { if ($m -and (Test-Path -LiteralPath (Join-Path $root $m))) { return $x.name } } }
+  return $r.name
+}
+function AddRunner($dir, $name) { $f = Full $dir; if ($f -and -not $runners.Contains($f)) { $runners[$f] = $name } }
+if ($spec) {
+  foreach ($r in $spec.runners) {
+    foreach ($rel in @($r.appdata)) { if ($rel -and $la) { AddRunner (Join-Path $la $rel) $r.name } }
+    foreach ($e in @($r.env)) { if ($e) { $v = [Environment]::GetEnvironmentVariable($e[0]); if ($v) { AddRunner $(if ($e[1]) { Join-Path $v $e[1] } else { $v }) $r.name } } }
+    foreach ($c in @($r.config)) {
+      if (-not $c) { continue }
+      $cf = Expand-T $c[0]
+      if ($cf -and (Test-Path -LiteralPath $cf)) {
+        try { $o = [IO.File]::ReadAllText($cf) | ConvertFrom-Json; foreach ($k in $c[1].Split('.')) { $o = $o.$k }; if ($o -is [string] -and $o) { AddRunner $o $r.name } } catch { }
+      }
+    }
+  }
+} else {
+  $runners[(Full (Join-Path $la "victory\mods"))] = "VIctory"
+  if ($env:DARNER_HOME) { $runners[(Full (Join-Path $env:DARNER_HOME "mods"))] = "Darner" }
+  $runners[(Full (Join-Path $la "darner\mods"))] = "Darner"
+  $runners[(Full (Join-Path $la "larp\mods"))] = "LARP"
+  if ($env:LARP_MODS_DIR) { $runners[(Full $env:LARP_MODS_DIR)] = "LARP" }
+  $runners[(Full (Join-Path $la "VODKA\mods"))] = "VODKA"
+}
+# The runners' programs, wherever they are (a few folders deep in the places runners get put): the mods folder beside
+# each that has one. A breadth-first walk with a limit, so it takes a few seconds at most.
+function FindRunners {
+  if (-not $spec) { return }
+  $skip = @{}; foreach ($n in @($spec.skip)) { $skip[$n.ToLowerInvariant()] = 1 }
+  $roots = @()
+  foreach ($f in @($spec.find_in)) {
+    if ($f.dir -eq "drives") {
+      if ($env:OBM_TEST_DRIVES) { foreach ($d in $env:OBM_TEST_DRIVES.Split(';')) { $roots += ,@($d, [int]$f.depth) } }  # the tests' stand-in drives
+      else { foreach ($d in [IO.DriveInfo]::GetDrives()) { if ($d.DriveType -eq 'Fixed' -and $d.IsReady) { $roots += ,@($d.RootDirectory.FullName, [int]$f.depth) } } }
+    } else { $p = Expand-T $f.dir; if ($p -and (Test-Path -LiteralPath $p -PathType Container)) { $roots += ,@($p, [int]$f.depth) } }
+  }
+  $most = if ($spec.most_folders) { [int]$spec.most_folders } else { 40000 }
+  $q = New-Object System.Collections.Generic.Queue[object]
+  $seenD = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  foreach ($r in $roots) { $q.Enqueue(@($r[0], 0, $r[1])) }
+  $n = 0
+  while ($q.Count -and $n -lt $most) {
+    $item = $q.Dequeue(); $dir = $item[0]; $depth = $item[1]; $lim = $item[2]
+    if (-not $seenD.Add($dir)) { continue }
+    $n++
+    try {
+      foreach ($fi in [IO.Directory]::EnumerateFiles($dir, "*.exe")) {
+        $r = RunnerOf ([IO.Path]::GetFileName($fi))
+        if ($r) { foreach ($m in (Beside $dir)) { if (Test-Path -LiteralPath $m -PathType Container) { AddRunner $m (LabelFor $r $dir) } } }
+      }
+      if ($depth -lt $lim) {
+        foreach ($sub in [IO.Directory]::EnumerateDirectories($dir)) {
+          $leaf = [IO.Path]::GetFileName($sub)
+          if ($skip.ContainsKey($leaf.ToLowerInvariant()) -or $leaf.StartsWith('.')) { continue }
+          if ([IO.File]::GetAttributes($sub) -band [IO.FileAttributes]::ReparsePoint) { continue }
+          $q.Enqueue(@($sub, ($depth + 1), $lim))
+        }
+      }
+    } catch { }
+  }
+}
+# A runner's own folder (its program in it, in its bin folder or in target\release): the mods folder it loads first.
+function RunnerModsOf($dir) {
+  foreach ($d in @($dir, (Join-Path $dir "bin"), (Join-Path $dir "target\release"))) {
+    if (-not (Test-Path -LiteralPath $d -PathType Container)) { continue }
+    foreach ($fi in @(Get-ChildItem -LiteralPath $d -Filter "*.exe" -File)) {
+      $r = RunnerOf $fi.Name
+      if ($r) { return @((Beside $d)[0], (LabelFor $r $d)) }
+    }
+  }
+  return $null
+}
 
 # Where the game really loaded the menu from last time (the menu writes it down when it starts, since 1.1.1).
 $loaded = $null
@@ -46,7 +138,7 @@ if (Test-Path -LiteralPath $lf) {
 }
 
 function Inspect($dir) {
-  $i = [ordered]@{ Dir = $dir; VH = $false; Asi = 0; Obm = $false; Runner = ""; Loaded = $false; Exe = $false }
+  $i = [ordered]@{ Dir = $dir; VH = $false; Asi = 0; Obm = $false; Runner = ""; Loaded = $false; Exe = $false; Vise = $false }
   $i.VH = Test-Path -LiteralPath (Join-Path $dir "ViceHook.dll")
   $i.Obm = Test-Path -LiteralPath (Join-Path $dir "OutfitBodyManager.asi")
   $i.Asi = @(Get-ChildItem -LiteralPath $dir -Filter "*.asi" -File | Where-Object { $_.Name -notlike "OutfitBodyManager*" -and $_.Name -ne "OutfitManager.asi" }).Count
@@ -54,6 +146,8 @@ function Inspect($dir) {
   $i.Loaded = Same $loaded $dir
   $parent = Split-Path $dir -Parent
   if ($parent) { $i.Exe = @(Get-ChildItem -LiteralPath $parent -Filter "*.exe" -File).Count -gt 0 }
+  # 1.3.5: VISE beside the runner (vise_core.dll) brings its own ViceHook.dll: no second one goes in (install.bat)
+  if ($parent) { $i.Vise = (Test-Path -LiteralPath (Join-Path $parent "vise_core.dll")) -or (Test-Path -LiteralPath (Join-Path $parent "bin\vise_core.dll")) -or ((Split-Path $dir -Leaf) -eq "plugins" -and (Test-Path -LiteralPath (Join-Path $parent "vise_core.dll"))) }
   return [pscustomobject]$i
 }
 function Signs($i) {
@@ -62,9 +156,10 @@ function Signs($i) {
   if ($i.VH) { $s += "ViceHook.dll is in it" }
   if ($i.Asi -gt 0) { $s += "$($i.Asi) other mod$(if ($i.Asi -ne 1) {'s'}) (.asi)" }
   if ($i.Runner) { $s += "it's $($i.Runner)'s mods folder" }
+  if ($i.Vise) { $s += "VISE is installed for this runner (it has its own ViceHook)" }
   return $s
 }
-function Score($i) { return ([int]$i.Loaded * 100) + ([int]$i.VH * 20) + [math]::Min($i.Asi, 9) + ([int]($i.Runner -ne "") * 1) + [int]$i.Obm }
+function Score($i) { return ([int]$i.Loaded * 100) + ([int]($i.VH -or $i.Vise) * 20) + [math]::Min($i.Asi, 9) + ([int]($i.Runner -ne "") * 1) + [int]$i.Obm }
 
 # A folder that can't be the mods folder: why, or "" when it can be.
 function Wrong($dir) {
@@ -101,7 +196,14 @@ if ($Given) {
   $g = Full $Given
   if ($g -and (Test-Path -LiteralPath $g -PathType Container)) {
     $i = Inspect $g
-    if (-not (Signs $i).Count -and (Test-Path -LiteralPath (Join-Path $g "mods") -PathType Container)) { $g = Full (Join-Path $g "mods"); $i = Inspect $g }
+    if (-not (Signs $i).Count -and -not $i.Obm) {
+      $rm = RunnerModsOf $g
+      if ($rm) {
+        if (-not (Test-Path -LiteralPath $rm[0])) { New-Item -ItemType Directory -Force -Path $rm[0] | Out-Null }
+        AddRunner $rm[0] $rm[1]
+        $g = Full $rm[0]; $i = Inspect $g
+      } elseif (Test-Path -LiteralPath (Join-Path $g "mods") -PathType Container) { $g = Full (Join-Path $g "mods"); $i = Inspect $g }
+    }
     $why = Wrong $g
     if ($why) {
       Write-Host "  $g can't be your mods folder: $why."
@@ -120,6 +222,7 @@ if ($Given) {
 }
 
 # The folders found on this PC.
+if ($spec) { Write-Host "  Looking for your runner's mods folders..."; FindRunners }
 $cands = New-Object System.Collections.Generic.List[string]
 function Add($p) { $f = Full $p; if ($f -and (Test-Path -LiteralPath $f -PathType Container) -and -not ($cands | Where-Object { Same $_ $f })) { $cands.Add($f) } }
 if ($loaded) { Add $loaded }
@@ -186,7 +289,14 @@ while ($true) {
   if (-not $pick -or -not (Test-Path -LiteralPath $pick -PathType Container)) { Write-Host "  That folder doesn't exist. Try again."; Write-Host ""; continue }
   # The runner's own folder picked: its mods folder is the one.
   $i = Inspect $pick
-  if (-not (Signs $i).Count -and (Test-Path -LiteralPath (Join-Path $pick "mods") -PathType Container)) {
+  $rm = if (-not (Signs $i).Count -and -not $i.Obm) { RunnerModsOf $pick } else { $null }
+  if ($rm) {
+    if (-not (Test-Path -LiteralPath $rm[0])) { New-Item -ItemType Directory -Force -Path $rm[0] | Out-Null }
+    AddRunner $rm[0] $rm[1]
+    $pick = Full $rm[0]
+    Write-Host "  That's $($rm[1])'s folder. Using the mods folder it loads: $pick"
+    $i = Inspect $pick
+  } elseif (-not (Signs $i).Count -and (Test-Path -LiteralPath (Join-Path $pick "mods") -PathType Container)) {
     $pick = Full (Join-Path $pick "mods")
     Write-Host "  Using the mods folder in it: $pick"
     $i = Inspect $pick

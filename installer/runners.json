@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "about": [
+    "Where each runner loads mods from: one list that install.bat (choose_mods.ps1), update.bat, the app and the Linux",
+    "installer (runners.py) all read. A new runner is one more entry here.",
+    "name: what the player is shown. appdata: mods folders under %LOCALAPPDATA% (in a Wine or Proton prefix on Linux, under",
+    "its AppData/Local). env: an environment variable that names a folder, and the subfolder in it that is the mods folder",
+    "(\"\" for the folder itself). exes: the runner's program files (wildcards *): wherever one is found, the mods folder",
+    "beside its folder is used, and for a program in a bin folder the one beside bin first, the order the runners load them",
+    "in. config: a JSON file of the runner's launcher and the key that names an extra mods folder. native_linux: a program",
+    "that runs as a Linux program, which can't load Windows plugins like this menu.",
+    "find_in: folders searched for the runners' programs, as deep as depth. Drives: every fixed drive (Windows only)."
+  ],
+  "runners": [
+    {"name": "PengVIn", "exes": ["pengvin*.exe"], "native_linux": ["pengvin", "pengvin-linux"]},
+    {"name": "larp-more-better", "exes": ["larp-launcher*.exe"], "marks": ["lmb.toml"]},
+    {"name": "larp", "appdata": ["larp\\mods"], "exes": ["larp.exe", "larp-znver5.exe"]},
+    {"name": "VODKA", "appdata": ["VODKA\\mods"], "env": [["LARP_MODS_DIR", ""]], "exes": ["vodka.exe"],
+     "config": [["%APPDATA%\\app.skuza.vodka\\launcher-config.json", "paths.modsDir"]]},
+    {"name": "victory-bogdy", "exes": ["victory-amd*.exe"]},
+    {"name": "VIctory", "appdata": ["victory\\mods"], "env": [["VICTORY_HOME", "mods"]], "exes": ["victory*.exe"]},
+    {"name": "ReVive", "appdata": ["VictoryX\\mods"], "exes": ["revive-runtime*.exe", "revive.exe"]},
+    {"name": "Kelvaroq", "appdata": ["Kelvaroq\\mods"]},
+    {"name": "clancy-larp", "appdata": ["clancy\\mods"], "exes": ["clancy.exe", "Clancy Launcher.exe"]},
+    {"name": "Darner", "appdata": ["darner\\mods"], "env": [["DARNER_HOME", "mods"]], "exes": ["darner*.exe"]}
+  ],
+  "find_in": [
+    {"dir": "%LOCALAPPDATA%\\AmericasLauncher\\sources", "depth": 4},
+    {"dir": "%LOCALAPPDATA%\\VIctoryBogdy", "depth": 4},
+    {"dir": "%LOCALAPPDATA%\\Programs", "depth": 3},
+    {"dir": "%USERPROFILE%", "depth": 4},
+    {"dir": "drives", "depth": 4}
+  ],
+  "skip": ["Windows", "$Recycle.Bin", "System Volume Information", "ProgramData", "AppData", "node_modules", ".git",
+           "Program Files", "Program Files (x86)", "Users", "steamapps", "shader-cache", "cache", "saves", "logs",
+           "OutfitBodyManager", "Kerosene", "ViceHook-backup"],
+  "most_folders": 40000
+}

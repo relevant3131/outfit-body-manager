@@ -60,7 +60,10 @@ Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windo
 Copy-Item "$Work\pyidist\OutfitBodyManager\*" $Stage -Recurse -Force
 
 Step "Scripts, docs and licences"
-foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt")) { Copy-Item "installer\$f" $Stage }
+foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt", "runners.json", "install.sh")) { Copy-Item "installer\$f" $Stage }
+# 1.3.5: the Linux installer (install.sh runs runners.py with the system's python3) and its steps
+Copy-Item app\runners.py "$Stage\runners.py"
+Copy-Item docs\LINUX.txt "$Stage\LINUX.txt"
 $Version | Set-Content -Encoding ascii "$Stage\version.txt"
 Copy-Item docs\README.txt "$Stage\README.txt"
 Copy-Item CHANGELOG.md "$Stage\CHANGELOG.md"

@@ -13,6 +13,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python app/omcore.py
+      - name: Where the runners load mods from (1.3.5)
+        run: python app/test_runners.py
       - run: python -m py_compile app/outfit_manager.py scripts/announce_discord.py
       - name: The Discord release post (no network)
         run: python scripts/announce_discord.py --test

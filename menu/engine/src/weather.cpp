@@ -519,7 +519,7 @@ int g_cbCount = 0;
 struct CbHit { uint64_t at; float was; };
 std::vector<CbHit> g_cbHits;
 bool g_test1 = false, g_test2 = false;  // Test A, Test B
-bool g_feetOn = false;  // Snow at Your Feet (the file snow_feet.on), read when the page is made
+bool g_feetOn = true;  // Snow at Your Feet (1.3.5: on unless the file snow_feet.off is there), read when the page is made
 bool g_test1On = false;
 uint8_t g_cbData[3][0x70] = {};  // the three buffers' data as the game made it
 uint64_t g_cbObj[3] = {}, g_cbPtr[3] = {}, g_cbGpu[3] = {};
@@ -790,6 +790,7 @@ struct Feet {
     int faults = 0;
     bool liveTried = false;
     char why[160] = {};
+    bool safetyOff = false;  // 1.3.5: turned off at this start (the last one didn't get past starting)
 } g_feet;
 alignas(16) uint8_t g_feetData[3][0x70];
 alignas(16) uint8_t g_feetDesc[3][0x40];
@@ -839,13 +840,26 @@ uint64_t packDetour(uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
 
 DWORD WINAPI feetHookMain(LPVOID) {
     const ULONGLONG t0 = GetTickCount64();
-    // 1.3.3 release: off unless the player turned it on (Snow Settings > Snow at Your Feet, a file beside the plugin),
-    // since it runs while the game boots and hadn't been tried in game when 1.3.3 shipped
-    if (GetFileAttributesW((util::dataDir() + L"snow_feet.on").c_str()) == INVALID_FILE_ATTRIBUTES) {
+    // 1.3.5 (Nate, Dec 23: on by default, once it worked in his game on 1.3.4): on unless the player turned it off
+    // (snow_feet.off beside the plugin). A safety: snow_feet.starting is written before the hook goes in and deleted
+    // once the game has run for 20 s (bootReport). Found at the next start, that start never got that far (the game
+    // closed while starting), so it's turned off and the player is told once.
+    const std::wstring dir = util::dataDir();
+    if (GetFileAttributesW((dir + L"snow_feet.off").c_str()) != INVALID_FILE_ATTRIBUTES) {
         snprintf(g_feet.why, sizeof g_feet.why, "off (Snow Settings > Snow at Your Feet)");
         g_feet.hook = -1;
         return 0;
     }
+    if (GetFileAttributesW((dir + L"snow_feet.starting").c_str()) != INVALID_FILE_ATTRIBUTES) {
+        if (FILE* h = _wfopen((dir + L"snow_feet.off").c_str(), L"wb")) fclose(h);
+        DeleteFileW((dir + L"snow_feet.starting").c_str());
+        DeleteFileW((dir + L"snow_feet.on").c_str());
+        snprintf(g_feet.why, sizeof g_feet.why, "turned off: the game closed while starting last time, with it on");
+        g_feet.safetyOff = true;
+        g_feet.hook = -1;
+        return 0;
+    }
+    if (FILE* h = _wfopen((dir + L"snow_feet.starting").c_str(), L"wb")) fclose(h);
     uint64_t base = 0;
     while (GetTickCount64() - t0 < 120000) {  // the game image and ViceHook, up to 2 minutes
         base = uint64_t(getGameImage(nullptr));
@@ -917,6 +931,23 @@ void feetLive() {
 void bootReport() {
     static bool saidHook = false;
     static int saidFired = 0;
+#if defined(_WIN32) && defined(_MSC_VER)
+    // 1.3.5: the game got this far: the start with Snow at Your Feet on went fine (the safety's marker goes). The
+    // player is told once when the safety turned it off.
+    static double firstTick = -1;
+    static bool markerGone = false, toldOff = false;
+    const double now = util::now();
+    if (firstTick < 0) firstTick = now;
+    if (!markerGone && now - firstTick > 20) {
+        markerGone = true;
+        DeleteFileW((util::dataDir() + L"snow_feet.starting").c_str());
+    }
+    if (g_feet.safetyOff && !toldOff && now - firstTick > 8) {
+        toldOff = true;
+        util::notify("Snow at Your Feet was turned off: the game closed while starting last time, with it on. You can turn it on "
+                     "again in Weather > Snow Settings.");
+    }
+#endif
     if (!saidHook && g_feet.hook != 0) {
         saidHook = true;
         if (g_feet.hook < 0) util::log("weather: snow from your feet: no hook (%s)", g_feet.why);
@@ -1527,22 +1558,23 @@ void addItems(int menu) {
                   "Gradually: the snow settles on the ground, roofs and cars over about a minute. Instantly: it's all there at once.",
                   [] { groundUpdate(); })
             .list("Snow Around You", &g_snowNear, nearWays,
-                  "Fill In: with Snow at Your Feet (Test) on, snow right up to you. The Game's Way: the game's own, with a bare circle around you.",
+                  "Fill In: with Snow at Your Feet on, snow right up to you. The Game's Way: the game's own, with a bare circle around you.",
                   [] { if (g_cover.on) coverKeep(true, util::now()); })
             .list("Snow Cover", &g_coverLook, coverLooks,
                   "Even: the game's own thin cover. Thick Far Away: its winter cover, thicker in the distance.", [] { if (g_cover.on) coverKeep(true, util::now()); })
             .list("Falling Snow", &g_fallNative, fallWays,
                   "White Flakes: the hail effect, white day and night. The Game's Snowfall: its own snow particles (they can look "
                   "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); });
-        g_feetOn = util::fileExists(util::dataDir() + L"snow_feet.on");
-        ui::get(snowSet).toggle("Snow at Your Feet (Test)", &g_feetOn, "Tries to fill the bare circle around you with snow, with Snow "
-                                "Around You on Fill In. It works while the game starts, so restart the game after changing it. If "
-                                "the game won't start, delete snow_feet.on in mods\\OutfitBodyManager.", [] {
-            const std::wstring f = util::dataDir() + L"snow_feet.on";
+        g_feetOn = !util::fileExists(util::dataDir() + L"snow_feet.off");  // 1.3.5: on unless turned off
+        ui::get(snowSet).toggle("Snow at Your Feet", &g_feetOn, "Snow right up to you, with Snow Around You on Fill In (no bare "
+                                "circle). It works while the game starts, so restart the game after changing it. If the game "
+                                "ever closes while starting with it on, it turns itself off.", [] {
+            const std::wstring off = util::dataDir() + L"snow_feet.off";
             if (g_feetOn) {
-                if (FILE* h = _wfopen(f.c_str(), L"wb")) fclose(h);
+                DeleteFileW(off.c_str());
             } else {
-                DeleteFileW(f.c_str());
+                if (FILE* h = _wfopen(off.c_str(), L"wb")) fclose(h);
+                DeleteFileW((util::dataDir() + L"snow_feet.on").c_str());
             }
             util::log("weather: Snow at Your Feet %s (from the next start)", g_feetOn ? "on" : "off");
             util::toast("Restart the game for this to take effect");

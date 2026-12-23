@@ -156,6 +156,12 @@
 
 Your other mods stay where they are. Outfits and body types you've saved are kept through every update.
 
+**Runners:** the installer finds the mods folders of larp-more-better, Vodka and vodka-rdna, victory-bogdy, ReVive,
+LarpCity, Kelvaroq, clancy-larp and VIctory's other forks, and any other runner's mods folder can be picked by hand.
+**Linux and Steam Deck** (PengVIn with its run.sh, and the runners that run under Wine or Proton): it should work,
+testers wanted. Run `bash install.sh` from the portable zip, as `LINUX.txt` in it says. PengVIn's native Linux program
+can't load Windows plugins, so use its run.sh way for mods.
+
 <details>
 <summary><b>Portable zip, updating and uninstalling</b></summary>
 <br>

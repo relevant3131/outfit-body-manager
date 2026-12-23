@@ -97,6 +97,11 @@ if not defined M (
 )
 set "HADMENU=0"
 if exist "%M%\OutfitBodyManager.asi" set "HADMENU=1"
+rem 1.3.5: VISE beside the runner brings its own ViceHook.dll, and two hooks in one runner crash the game: none of ours goes in
+set "VISE="
+if exist "%M%\..\vise_core.dll" set "VISE=1"
+if exist "%M%\..\bin\vise_core.dll" set "VISE=1"
+if defined VISE goto vise_note
 if exist "%M%\ViceHook.dll" goto vh_check
 
 :need_vicehook
@@ -130,6 +135,13 @@ if errorlevel 1 (
   echo  ViceHook wasn't updated. The menu works without it; only Body Part Sizes waits for a newer ViceHook.
   echo  To update it yourself: download it from %VICEHOOK_URL% and put ViceHook.dll into "%M%".
 )
+goto put_menu
+
+:vise_note
+echo.
+echo  VISE is installed for this runner. It brings its own ViceHook, so no second ViceHook goes in (two in one runner
+echo  crash the game^). The menu runs on VISE's. Posing works there; Body Part Sizes needs the real ViceHook 0.28.1 or newer.
+if exist "%M%\ViceHook.dll" echo  !! "%M%" has a ViceHook.dll as well as VISE's. If the game crashes at start, take one of them out.
 goto put_menu
 
 :vh_manual

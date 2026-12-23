@@ -38,6 +38,11 @@ FAQ = [
      f"Download the **Setup.exe** from the [latest release]({RELEASES}), close the game and run it. "
      "Its first page asks for your **mods folder**: pick the one your runner loads mods from. No ViceHook yet? It "
      "offers to download and install it into that folder for you."),
+    ("Does it work on Linux or Steam Deck?",
+     "It should, with runners that run the game under Wine or Proton (PengVIn's run.sh, victory-bogdy, Vodka and "
+     "others), but nobody has tried it there yet: testers wanted. Download the **portable zip**, extract it and run "
+     "`bash install.sh` in it (LINUX.txt has the steps). PengVIn's native Linux program can't load Windows plugins, so "
+     "use its run.sh way for mods."),
     ("How do I open the menu?",
      "Hold **R3** and press **d-pad Left**, or press **F3** on the keyboard. You can change both in **Settings > Controls**."),
     ("How do I save an outfit or a body?",

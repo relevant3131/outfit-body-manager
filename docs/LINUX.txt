@@ -1,0 +1,49 @@
+Outfit & Body Manager on Linux and Steam Deck
+=============================================
+
+The in-game menu is a Windows plugin. It runs where your runner runs the game under Wine or Proton: PengVIn with its
+run.sh, victory-bogdy, Vodka, larp and the other runners on Linux. It should work there, and it hasn't been tried on
+Linux yet, so please tell us in the Discord how it went (with your ViceHook.log).
+
+PengVIn built as a Linux program (the "pengvin" file, started without Wine) can't load Windows plugins, so the menu
+can't run there. Use PengVIn's run.sh way to play with mods.
+
+The desktop app (OutfitBodyManager.exe) is for Windows. Your outfits and body types work without it: save and share
+them in the in-game menu.
+
+
+Install
+-------
+
+1. Extract the whole zip somewhere in your home folder, and close the game.
+2. In a terminal, in that folder:
+
+       bash install.sh
+
+   It lists the mods folders it finds (in your Wine and Proton prefixes, and beside the runner programs in your home
+   folder). Type the number of the one your runner uses.
+
+   Your folder isn't listed?       bash install.sh --mods-folder "/path/to/the/mods/folder"
+   No ViceHook in that folder yet? add --vicehook (it puts in the ViceHook that comes with this download)
+
+3. Start the game. Hold R3 and press d-pad Left, or press F3.
+
+
+By hand
+-------
+
+Copy OutfitBodyManager.asi into the mods folder your runner loads, the one with ViceHook.dll in it. If VISE is
+installed for your runner (vise_core.dll beside the runner program), use VISE's plugins folder and don't add a second
+ViceHook.dll: VISE has its own.
+
+Where runners keep their mods folder, inside the Wine or Proton prefix (drive_c/users/<you>/AppData/Local/...):
+  VIctory and its forks: victory/mods        larp: larp/mods          Vodka: VODKA/mods
+  ReVive: VictoryX/mods                      Kelvaroq: Kelvaroq/mods  clancy-larp: clancy/mods
+Or the "mods" folder beside the runner's program (beside its bin folder when it's in one).
+
+
+Something wrong?
+----------------
+
+Send ViceHook.log (in the mods folder) in the Discord, with what you did just before. It says which runner and which
+ViceHook the game ran with.

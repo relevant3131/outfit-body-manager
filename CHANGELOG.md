@@ -2,6 +2,24 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.3.5 (test build, not released)
+
+- **Snow at Your Feet is on by default** (it worked in game on 1.3.4): when you turn snow on, it reaches your feet with
+  no test setting and no restart. Snow itself stays off until you turn it on. A safety: if the game ever closes while
+  starting with it on, it turns itself off and the menu says so once. Turned off by hand, it stays off. It's left out
+  where the game's code isn't the one it was made for.
+- **The installer finds many more runners**, from one list that the installer, update.bat, the app and the Linux
+  installer share (installer/runners.json): larp-more-better (the mods folder beside its bin folder), Vodka built from
+  source, in a launcher's ports folder or on another drive, vodka-rdna, victory-bogdy, ReVive, LarpCity, Kelvaroq and
+  clancy-larp, besides the folders it found before. A runner's own folder picked by hand means the mods folder it loads,
+  made if it isn't there yet. Players' logs showed four of five real layouts weren't found before (the menu still ran
+  where players put it by hand).
+- **VISE**: where VISE is installed for the runner, no second ViceHook is put in (two in one runner crash the game);
+  the menu runs on VISE's.
+- **Linux and Steam Deck** (should work, testers wanted): `bash install.sh` in the portable zip finds the mods folders
+  in Wine and Proton prefixes and beside runner programs (PengVIn's run.sh way, victory-bogdy and others), and
+  LINUX.txt has the steps. PengVIn's native Linux program can't load Windows plugins, and the installer says so.
+
 ## 1.3.4 - 2026-12-23 (a test release)
 
 - Body Swap with the person near you puts on just their body again, by its pieces, as in 1.3.1. Since 1.3.2 it put on their

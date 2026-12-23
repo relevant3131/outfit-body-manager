@@ -18,9 +18,12 @@ $decoy = Join-Path $fake "Local\larp\mods"  # a runner's mods folder that isn't 
 New-Item -ItemType Directory -Force -Path $tool, $mods, $decoy, "$fake\Local", "$fake\Roaming" | Out-Null
 $env:LOCALAPPDATA = "$fake\Local"
 $env:APPDATA = "$fake\Roaming"
+$drives = Join-Path $root "drives"
+$env:OBM_TEST_DRIVES = "$drives\D;$drives\F"  # stand-in drives for the search for runners (1.3.5), not the PC's own
+New-Item -ItemType Directory -Force -Path "$drives\D", "$drives\F" | Out-Null
 $state = "$fake\Local\OutfitBodyManager"
 
-foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
+foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "runners.json") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
 [IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu")
 [IO.File]::WriteAllText("$tool\OutfitBodyManager.exe", "not-really-an-exe")
 $have = "0.0.0"
@@ -182,6 +185,32 @@ if ($vhOut -match "Couldn't get ViceHook" -and $vhOut -match "(403|rate limit|Un
   & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool "get_vicehook.ps1") -ModsFolder $vhMods -CheckOnly -Need 0.28.1 | Out-Null
   Check "the newest ViceHook counts as new enough for 0.28.1 (1.3.3)" ($LASTEXITCODE -eq 0)
 }
+
+# 11. 1.3.5: the runners' layouts (from players' logs and the runners' own sources), found from runners.json; a runner's
+#     own folder picked by hand means its mods folder (made if missing); VISE gets no second ViceHook.
+function Put($p) { New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null; [IO.File]::WriteAllText($p, "x") }
+$al = "$fake\Local\AmericasLauncher\sources\vodka\target\release"; Put "$al\vodka.exe"; New-Item -ItemType Directory -Force -Path "$al\mods" | Out-Null
+$vl = "$drives\D\ViceLauncher\ports\vodka\app"; Put "$vl\vodka.exe"; New-Item -ItemType Directory -Force -Path "$vl\mods" | Out-Null
+$fv = "$drives\F\VODKA"; Put "$fv\vodka.exe"; New-Item -ItemType Directory -Force -Path "$fv\mods" | Out-Null
+$lmb = "$drives\D\GTA VI\LarpMoreBetter-0.8.0"; Put "$lmb\larp-launcher.exe"; Put "$lmb\bin\larp.exe"; Put "$lmb\lmb.toml"; New-Item -ItemType Directory -Force -Path "$lmb\mods" | Out-Null
+$bog = "$fake\Local\VIctoryBogdy\launcher\versions\2.7.0"; Put "$bog\victory-amd.exe"; New-Item -ItemType Directory -Force -Path "$bog\mods" | Out-Null
+$cl = "$drives\D\Games\Clancy"; Put "$cl\Clancy Launcher.exe"; Put "$cl\bin\clancy.exe"; New-Item -ItemType Directory -Force -Path "$cl\mods" | Out-Null
+New-Item -ItemType Directory -Force -Path "$fake\Local\Kelvaroq\mods", "$fake\Local\VictoryX\mods" | Out-Null
+Remove-Item -LiteralPath "$state\loaded.txt" -ErrorAction SilentlyContinue
+$out = Run "install.bat /nopause" "q`r`n"
+foreach ($c in @(@($al, "VODKA"), @($vl, "VODKA"), @($fv, "VODKA"), @($lmb, "larp-more-better"), @($bog, "victory-bogdy"), @($cl, "clancy-larp"))) {
+  Check "found: $($c[0])\mods ($($c[1]))" (($out -match [regex]::Escape("$($c[0])\mods")) -and ($out -match [regex]::Escape("it's $($c[1])'s mods folder")))
+}
+Check "found: Kelvaroq's folder in AppData" ($out -match [regex]::Escape("$fake\Local\Kelvaroq\mods"))
+Check "found: ReVive's folder in AppData" ($out -match [regex]::Escape("$fake\Local\VictoryX\mods"))
+$fresh = "$drives\D\New Runner & Co\LarpMoreBetter-0.8.1"; Put "$fresh\larp-launcher.exe"; Put "$fresh\bin\larp.exe"; Put "$fresh\lmb.toml"
+$out = Run "install.bat /fromsetup /nopause /mods `"$fresh`"" ""
+Check "larp-more-better's own folder picked: its mods folder, made" (($out -match ("Your mods folder: " + [regex]::Escape("$fresh\mods"))) -and ((Text "$fresh\mods\OutfitBodyManager.asi") -eq "ours-menu"))
+$vr = Join-Path $root "vise runner"; Put "$vr\bin\vise_core.dll"; Put "$vr\bin\larp.exe"; New-Item -ItemType Directory -Force -Path "$vr\mods" | Out-Null
+$out = Run "install.bat /fromsetup /nopause /mods `"$vr\mods`"" "Y`r`n"
+Check "VISE: it says VISE brings its own ViceHook" ($out -match "VISE is installed for this runner")
+Check "VISE: no second ViceHook put in" (-not (Test-Path "$vr\mods\ViceHook.dll"))
+Check "VISE: the menu went in" ((Text "$vr\mods\OutfitBodyManager.asi") -eq "ours-menu")
 
 if ($fails) { Write-Host "$fails check(s) failed"; exit 1 }
 Write-Host "all installer checks passed"

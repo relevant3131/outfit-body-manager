@@ -156,6 +156,16 @@ def find_game_folders():
         if m and str(m).lower() not in seen:
             seen.add(str(m).lower())
             found.append(m.parent)
+    # 1.3.5: the runners' own mods folders and those beside their programs (runners.json, the list install.bat reads
+    # too), where the menu or ViceHook already is
+    try:
+        import runners
+        for m, _name in runners.candidates(runners.load(scripts_dir() / "runners.json")):
+            if GameDir.is_mods(m) and str(m).lower() not in seen:
+                seen.add(str(m).lower())
+                found.append(m.parent)
+    except Exception:  # the search is a help, never a reason for the app not to start
+        pass
     return found
 
 
