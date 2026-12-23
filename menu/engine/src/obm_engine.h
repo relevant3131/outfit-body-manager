@@ -1039,7 +1039,7 @@ inline bool ofTheBody(uint32_t category) { const Place* p = find(category); retu
 // 1.3.2: what a catalog piece (a wardrobe kit) is made of, the game's own pieces (item, variant), read from a scratch
 // outfit; empty when the game won't say. Worker or UI fiber (natives). kits.cpp.
 namespace kits {
-std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant = 0);
+std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant = 0, bool say = true);
 int itemCount(uint32_t collection);  // how many pieces an outfit collection holds (no collection: 0), -1 unreadable
 bool usable();  // 1.3.8: the outfit pool can be read in this game (false: the code isn't one this menu knows, for the session)
 bool hooked();  // 1.3.8: it's read through another module's hook (changes to the saved outfits wait for a proven read)

@@ -421,12 +421,14 @@ std::set<uint32_t> g_giveRefused;  // asked once per session: the give wait is 2
 // "override 8C8642BF" after the gloves), and the first override cleared was kept as "the story outfit": Restore Story
 // Outfit then dressed the character in the gloves.
 std::set<uint32_t> g_given;
+void fitsAfterAll(const Ped& p, uint32_t id);  // 1.3.9: not greyed out after all
 bool showsOn(const std::vector<uint32_t>& on, uint32_t id);  // 1.3.9: on itself, or by the parts it's made of
 void drawnAnew(const Ped& p, uint32_t id, const std::string& name, bool cloth);  // 1.3.9, worker: see there
 bool g_bakeHold = false;  // 0.13.1: a batch of changes to a look from Wear Their Look: one build of the look at the end, not one per piece
 // Outfit & Body Manager 1.1.4: Preview While Browsing. Rest on a piece in a Wardrobe list for a moment and it goes on the
 // character for a look; move on and it comes off again, leave the list and what they wore is back. Select it to keep it.
 bool g_preview = false;  // OBM 1.2.0: off until turned on (it took picked pieces back off in a test build)
+std::vector<uint32_t> g_fitTodo;               // 1.3.9: the open list's hair and makeup rows, still to be looked at (fitTick)
 std::vector<uint32_t> g_rowItem;               // the item each row of the category page stands for (0: none, or worn)
 std::vector<metaped::Worn> g_prevBefore;        // what they wore before the first preview on this page
 uint32_t g_prevItem = 0, g_prevCat = 0;         // the piece on for a look now
@@ -1335,6 +1337,7 @@ void setPiece(uint32_t id, std::string name, bool on) {
                 if (!fallback) return;
                 util::log("wardrobe: %s has no key on %s over the swap: the Wardrobe's own way", name.c_str(), who.c_str());
                 setPieceByWardrobe(id, name, true);
+                if (alive(game::me()) && wearsPiece(everyPiece(game::me()), id)) fitsAfterAll(game::me(), id);
             }));
         }
         return void(jobs::post((i18n::tr("Undressing") + " " + who).c_str(), [p, who, id, name] {
@@ -2468,8 +2471,56 @@ std::map<uint32_t, double> g_putOnAt;  // 1.3.9: when each piece last went on fr
 // greyed out"): a piece the game had no version of for a body, remembered for that body (its model) this session, and
 // marked in the lists so it isn't tried again by mistake.
 std::set<std::pair<uint64_t, uint32_t>> g_noFit;
-void noFit(const Ped& p, uint32_t id) { g_noFit.insert({game::modelOf(p), id}); }
-bool fitsNot(const Ped& p, uint32_t id) { return !g_noFit.empty() && g_noFit.count({game::modelOf(p), id}); }
+// 1.3.9: kept apart for a lead over a look or a swap, where pieces go on by their key: without one the game's own wardrobe
+// can put on what has no key, so a mark from the one says nothing about the other.
+uint64_t fitBody(const Ped& p) { return game::modelOf(p) ^ (p == game::me() && (wearlook::active() || (g_liveWhen && g_liveWhen())) ? 1ull << 63 : 0); }
+void noFit(const Ped& p, uint32_t id) { g_noFit.insert({fitBody(p), id}); }
+bool fitsNot(const Ped& p, uint32_t id) { return !g_noFit.empty() && g_noFit.count({fitBody(p), id}); }
+void fitsAfterAll(const Ped& p, uint32_t id) { g_noFit.erase({fitBody(p), id}); }
+// 1.3.9 (Nate: "certain hairstyles (and other things) say the game has no such piece for this body, not sure if we can just
+// make it work anyway"; "makeup tab says they're not for the body selected for any npc not lucia"): hair, beards, makeup, brows
+// and nails sit on a head, and the game only lists them for the man's or the woman's one. A piece with no key for this body
+// but one for the other is tried by that. Not tattoos: those are painted for one body.
+bool onTheHead(uint32_t id) {
+    const CatItem* c = catalog(id);
+    const std::string n = c ? kCats[c->cat].name : "";
+    return n == "Hairstyles" || n == "Hair Color" || n == "Facial Hair" || n == "Facial Hair & Brow Color" || n == "Makeup" || n == "Eyebrows" || n == "Nails";
+}
+bool g_partOnHead = false;  // a part of such a piece is going on (the part itself is in no list of ours)
+bool otherBodysKey(const Ped& p, uint32_t id, uint32_t pack, metaped::PieceKey* k) {
+    const int g = metaped::bodyGender(p);
+    if (g < 0 || g > 1 || (pack && pack != 0x44E21C90u) || metaped::itemFits(id, 1 - g) != 1) return false;
+    k->lo = uint64_t(id) | (0x44E21C90ull << 32);
+    k->hi = uint32_t(((1 - g) << 4) | 1) | (0x04u << 8) | (0x0Fu << 16) | (0xFFu << 24);  // as extraKey makes them
+    k->gender = 1 - g;
+    return true;
+}
+// 1.3.9 (Nate: "greying out those options instead of saying that"): looked at ahead for the hair, makeup and brow lists, one
+// row a frame while its page is open: a piece the game has a key for, made of parts it has keys for, or with a key for the
+// other body can be tried; one with none of those is greyed out before anyone picks it. A piece the game says nothing
+// about at all isn't greyed: it's tried when it's picked.
+std::set<std::pair<uint64_t, uint32_t>> g_fitSeen;
+struct FitCount { int own = 0, parts = 0, other = 0, none = 0, unknown = 0; std::string names; } g_fitNow;
+void fitLook(const Ped& p, uint32_t id) {
+    if (!alive(p) || !g_fitSeen.insert({fitBody(p), id}).second) return;
+    const int g = metaped::bodyGender(p);
+    metaped::PieceKey k;
+    if (g < 0) return;
+    if (metaped::itemFits(id, g) == 1 || metaped::pieceKey(p, id, &k, nullptr)) return void(++g_fitNow.own);
+    const auto parts = kits::expand(id, 0, false);
+    bool any = false, others = metaped::itemFits(id, 1 - g) == 1;
+    for (const auto& x : parts) {
+        if (x.first == id) continue;
+        any |= metaped::itemFits(x.first, g) == 1 || metaped::pieceKey(p, x.first, &k, nullptr, x.second);
+        others |= metaped::itemFits(x.first, 1 - g) == 1;
+    }
+    if (any) return void(++g_fitNow.parts);
+    if (others) return void(++g_fitNow.other);
+    if (parts.empty()) return void(++g_fitNow.unknown);
+    ++g_fitNow.none;
+    if (g_fitNow.none <= 12) g_fitNow.names += util::fmt(" %08X(%s)", id, itemName(id).c_str());
+    noFit(p, id);
+}
 // 1.3.9 (Nate: "straight lob & wide headband hairstyles don't have the actual headbands with them"; his log, 03:27:18 to
 // 03:27:20: a headband in its own place, 5438003C, gone as soon as a hairstyle went on): the game takes a headband, a pin or
 // a clip off when hair goes on, so hair first, those after it, colours last (a hair put on takes its colour away too).
@@ -2540,7 +2591,8 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         // itself and more parts goes on by its parts too, each by its own key
         if (!parts.empty() && (!self || parts.size() > 1) && (!keyed || parts.size() > 1)) {
             int on = 0, tried = 0;
-            const bool held = g_bakeHold;
+            const bool held = g_bakeHold, headWas = g_partOnHead;
+            g_partOnHead = headWas || onTheHead(id);
             g_bakeHold = true;  // 1.3.9: one build at the end, not one a part
             std::vector<std::pair<uint32_t, uint32_t>> went;
             for (const auto& x : parts) {
@@ -2571,6 +2623,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                 util::log("wardrobe: %s on %s: parts another part took off, put on again:%s", name.c_str(), who.c_str(), lost.c_str());
             }
             g_bakeHold = held;
+            g_partOnHead = headWas;
             bool covers = false;
             std::string isOn;
             if (!went.empty()) {  // this is what "on" means for it: its own name never shows on the character
@@ -2588,17 +2641,31 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         }
         if (!keyed && !parts.empty() && (!self || parts.size() > 1)) {
             noFit(p, id);
-            return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr("the game refused its parts").c_str()));
+            if (!quiet) ui::refresh();  // 1.3.9: greyed out in its list
+            return false;
         }
+    }
+    bool byOther = false;  // 1.3.9: by the other body's key (otherBodysKey)
+    if (!keyed && (onTheHead(id) || g_partOnHead) && otherBodysKey(p, id, pack, &k)) {
+        keyed = byOther = true;
+        util::log("wardrobe: %s on %s: %08X has no key for this body, only for the other one: tried by that", name.c_str(), who.c_str(), id);
     }
     if (!keyed) {
         util::log("wardrobe: %s on %s: no key: %s", name.c_str(), who.c_str(), why.c_str());
         // 1.3.3 (Hanna: makeup is "not for the body" of anyone but Lucia): the catalog's makeup is made for Jason's and
         // Lucia's faces; say where makeup for someone else is
-        if (p != game::me() && util::lower(itemGroup(id)).find("makeup") != std::string::npos)
+        if (why.find("no such piece") != std::string::npos) noFit(p, id);
+        static bool pointed = false;  // 1.3.9: said once a session; the rows are greyed out after that
+        if (!pointed && !quiet && p != game::me() && util::lower(itemGroup(id)).find("makeup") != std::string::npos) {
+            pointed = true;
+            ui::refresh();
             return say(util::fmt(i18n::tr("%s: %s is made for Lucia's and Jason's faces. Director > Dress Them > Makeup From Someone "
                                           "puts another person's makeup on them.").c_str(), who.c_str(), name.c_str()));
-        if (why.find("no such piece") != std::string::npos) noFit(p, id);
+        }
+        if (fitsNot(p, id)) {  // 1.3.9 (Nate): greyed out in its list instead of a notice
+            if (!quiet) ui::refresh();
+            return false;
+        }
         return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
     }
     if (g_forceGender >= 0) {  // 1.3.1: the other gender's key (see wearOnPed)
@@ -2767,6 +2834,10 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                     back += metaped::wearPiece(p, x.key) ? 1 : 0;
             util::log("wardrobe: %s on %s: the game wouldn't put it on this body (%d piece%s it took off put back)", name.c_str(), who.c_str(),
                       back, back == 1 ? "" : "s");
+            if (byOther) {
+                noFit(p, id);
+                if (!quiet) ui::refresh();
+            }
             return false;
         }
     }
@@ -4302,7 +4373,7 @@ void themeRows(ui::Menu& m, int t, bool male, bool both) {
                      if (g_extraStory) return setPiece(id, l, true);
                      livePut(id, l);
                  });
-        if (fitsNot(game::me(), id)) m.val([] { return i18n::tr("Not for This Body"); });
+        if (fitsNot(g_extraStory ? game::me() : liveTarget(), id)) m.na();  // 1.3.9: greyed out
     }
 }
 
@@ -4391,6 +4462,7 @@ void buildLiveMenus() {
         const std::string f = util::lower(m.filter), catName = kCats[g_liveCatIdx].name;
         const int group = kCats[g_liveCatIdx].group;
         const Ped p = liveTarget();
+        g_fitTodo.clear();
         std::vector<uint32_t> on;  // what the ped wears now, read once for the page
         if (alive(p))
             for (const Piece& q : piecesOn(p)) on.push_back(q.item);
@@ -4404,7 +4476,9 @@ void buildLiveMenus() {
             m.action(l, util::fmt(i18n::tr(wearing ? "Wearing it now: select to take it off. Item 0x%08X.%s" : "Select to put it on. Item 0x%08X.%s").c_str(), idv,
                                   c.gender == 1 ? i18n::tr(" Men's.").c_str() : c.gender == 2 ? i18n::tr(" Women's.").c_str() : "") + flagNote(c),
                      [idv, l, wearing] { if (wearing) liveOff(idv, 0, l); else livePut(idv, l); })
-                .val([wearing, no = !wearing && fitsNot(p, idv)] { return i18n::tr(wearing ? "Wearing" : no ? "Not for This Body" : "Put On"); });
+                .val([wearing] { return i18n::tr(wearing ? "Wearing" : "Put On"); });
+            if (!wearing && fitsNot(p, idv)) m.val(nullptr).na();  // 1.3.9: greyed out
+            if (!wearing && group == 1) g_fitTodo.push_back(idv);
         }
     };
     ui::get(g_liveWearing).rebuild = [](ui::Menu& m) {
@@ -5471,6 +5545,7 @@ int buildMenu() {
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         const std::string f = util::lower(m.filter);
         const std::string catName = kCats[g_cat].name;
+        g_fitTodo.clear();
         g_rowItem.clear();
         std::vector<std::pair<uint32_t, uint32_t>> live = storyLivePieces();  // on the live look, not in the wardrobe (0.10.0)
         // Outfit & Body Manager 1.1.4: "Wearing" is what's on the character right now, read off them once for the page.
@@ -5516,7 +5591,10 @@ int buildMenu() {
                 .val([worn, has] { return i18n::tr(worn ? "Wearing" : has ? "Owned" : "Add"); })
                 .thing("clothing", util::fmt("%08X", idv));  // 1.2.0: its picture beside the menu
             g_rowItem.resize(m.items.size(), 0);
-            if (!worn) g_rowItem.back() = idv;
+            const bool grey = !worn && fitsNot(sp, idv);
+            if (grey) m.val(nullptr).na();  // 1.3.9 (Nate: "greying out those options instead of saying that")
+            else if (!worn) g_rowItem.back() = idv;
+            if (!worn && kCats[c.cat].group == 1) g_fitTodo.push_back(idv);
         }
         g_rowItem.resize(m.items.size(), 0);
     };
@@ -5866,12 +5944,35 @@ bool previewNow(uint32_t* item, Ped* who, int* part, double* since) {
     return alive(g_prevWho);
 }
 void previewPause(bool on) { g_prevPaused = on; }
+// UI fiber: see fitLook.
+void fitTick() {
+    if (g_fitTodo.empty() || !ui::isOpen() || jobs::busy()) return;
+    const int page = ui::currentMenu();
+    if (page != g_catMenu && page != g_liveCat) return;
+    const Ped p = page == g_catMenu ? persPed() : liveTarget();
+    if (!alive(p) || !metaped::canWear(nullptr)) return;
+    while (!g_fitTodo.empty()) {
+        const uint32_t id = g_fitTodo.back();
+        g_fitTodo.pop_back();
+        if (g_fitSeen.count({fitBody(p), id})) continue;
+        fitLook(p, id);
+        break;
+    }
+    if (!g_fitTodo.empty()) return;
+    const FitCount c = g_fitNow;
+    g_fitNow = FitCount{};
+    if (c.own + c.parts + c.other + c.none + c.unknown == 0) return;
+    util::log("wardrobe: %s: looked at ahead for %s: %d by their own key, %d by their parts, %d only by the other body's key, %d the game says nothing about, "
+              "%d with no way on, greyed out%s%s", ui::get(page).title.c_str(), pedLabel(p).c_str(), c.own, c.parts, c.other, c.unknown, c.none, c.none ? ":" : "", c.names.c_str());
+    if (c.none) ui::refresh();
+}
 
 void tick(double now) {
     pinTick(now);
     liveTick(now);
     previewTick(now);
     hairPickerTick(now);
+    fitTick();
     if (!g_keep || now < g_keepNext) return;
     g_keepNext = now + kKeepEvery;
     if (jobs::busy()) return;
@@ -6999,7 +7100,9 @@ std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts) {
     for (const Piece& q : piecesUnlisted(p, bodyParts)) v.push_back(pieceName(q.item, q.cat));
     return v;
 }
-bool testWear(const Ped& p, uint32_t item) { return wearOnPed(p, "Lucia", item, itemName(item), true, 0); }
+int testFit(const Ped& p, uint32_t item) { fitLook(p, item); return fitsNot(p, item) ? 0 : 1; }  // looked at ahead: 0 greyed out
+void testFitForget() { g_noFit.clear(), g_fitSeen.clear(); }
+bool testWear(const Ped& p, uint32_t item) { return wearOnPed(p, "Lucia", item, itemName(item), false, 0); }
 void testPicked(const Ped& p, uint32_t item, bool cloth) {
     if (wearOnPed(p, "Lucia", item, itemName(item), true, 0)) drawnAnew(p, item, itemName(item), cloth);
 }

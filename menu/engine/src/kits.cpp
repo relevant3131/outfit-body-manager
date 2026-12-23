@@ -134,7 +134,7 @@ int guardedItems(uint32_t c, Pair* out, int max) {
 }
 }  // namespace
 
-std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant) {
+std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant, bool say) {
     std::vector<std::pair<uint32_t, uint32_t>> v;
     if (!item || !check()) return v;
     if (!variant) variant = 0x44E21C90u;  // a catalog piece's base variant
@@ -156,7 +156,7 @@ std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t varian
     vh::invoke<void>(0x8D7FC24751107432ull, c);
     std::string parts;
     for (const auto& x : v) parts += util::fmt(" %08X:%08X", x.first, x.second);
-    util::log("kits: %08X is made of %zu piece(s):%s%s", item, v.size(), parts.c_str(), in ? "" : " (the game's outfit code refused it)");
+    if (say) util::log("kits: %08X is made of %zu piece(s):%s%s", item, v.size(), parts.c_str(), in ? "" : " (the game's outfit code refused it)");
     return v;
 }
 bool usable() { return check(); }
@@ -169,7 +169,7 @@ int itemCount(uint32_t c) {
 }
 #else
 std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits;  // the simulator: what a catalog piece is made of
-std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t) { const auto it = simKits.find(item); return it == simKits.end() ? std::vector<std::pair<uint32_t, uint32_t>>{} : it->second; }
+std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t, bool) { const auto it = simKits.find(item); return it == simKits.end() ? std::vector<std::pair<uint32_t, uint32_t>>{} : it->second; }
 int itemCount(uint32_t) { return -1; }
 bool usable() { return false; }
 bool hooked() { return false; }

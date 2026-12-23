@@ -137,14 +137,15 @@ static bool g_fakeGame = false, g_fakeLock = false;
 static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfit
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
+static uint32_t g_fakeLastHi = 0;  // the second half of the last key put on (its gender)
 static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her body
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
 namespace jobs { int runPosted(); }
 namespace bodyshape { std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
 namespace wearlook { void testReset(); }
-namespace wardrobe { void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
-namespace metaped { extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
+namespace wardrobe { int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
+namespace metaped { extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
@@ -163,6 +164,7 @@ uint64_t* nativeCall() {
         case 0x12E2F421D207632Dull: g_fakeHeld[arg(0)] = arg(1); break;                      // _SET_PERSCHAR_OUTFIT
         case 0x33E80177B03DA5B6ull: {                                                       // a piece on a ped (by key)
             const uint32_t item = uint32_t(arg(2));
+            g_fakeLastHi = uint32_t(arg(3));
             if (arg(0) != kPed) break;
             uint64_t& held = g_fakeHeld[kLuciaHash];
             if ((g_fakeLock && held && held != item) || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
@@ -952,6 +954,41 @@ int main() {
         remove(lookIni.c_str());
         wearlook::testReset();
         g_fakeCat.clear();
+        metaped::simLook.clear(), metaped::simDefs.clear();
+        metaped::simOn = simWas;
+        g_fakeGame = g_fakeMe = g_waitAdvances = false;
+    }
+
+    printf("== hair and makeup the game has no key for (1.3.9)\n");
+    {
+        // Nate: "certain hairstyles (and other things) say the game has no such piece for this body, not sure if we can just
+        // make it work anyway otherwise greying out those options instead of saying that"
+        g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
+        const bool simWas = metaped::simOn;
+        metaped::simOn = true;
+        const uint32_t kBodyCat = 0x3817131Du, kHair = 0x864B03AEu;
+        const uint32_t lob = 0xA67523E5u, cedar = 0x3BFACEDAu, taupe = 0x29BD2A5Fu, part = 0xC0000011u, partB = 0xC0000012u;
+        g_fakeCat = {{lob, kHair}, {part, kHair}};
+        metaped::simNoKey = {lob, cedar, taupe, part, partB};
+        metaped::simOtherBody = {part};
+        kits::simKits[lob] = {{part, 0x44E21C90u}, {lob, 0x44E21C90u}};      // its part only has the other body's key
+        kits::simKits[cedar] = {{partB, 0x44E21C90u}, {cedar, 0x44E21C90u}};  // its part has none at all
+        Ped lucia{};
+        lucia.a = 0x1234;
+        metaped::simLook = {kBodyCat}, metaped::simDefs = {0};
+        wardrobe::testFitForget();
+        const int a = wardrobe::testFit(lucia, lob), b = wardrobe::testFit(lucia, cedar), c = wardrobe::testFit(lucia, taupe);
+        CHECK(a == 1 && b == 0 && c == 1, "looked at ahead: one with a way on stays, one with none is greyed out, one the game says nothing about stays (%d %d %d)", a, b, c);
+        const size_t logAt = g_log.size();
+        const bool on = wardrobe::testWear(lucia, lob);
+        CHECK(on && std::find(metaped::simDefs.begin(), metaped::simDefs.end(), uint64_t(part)) != metaped::simDefs.end() && ((g_fakeLastHi >> 4) & 15) == 0,
+              "a style made for the other body goes on by that body's key");
+        const bool taupeOn = wardrobe::testWear(lucia, taupe);
+        CHECK(!taupeOn && wardrobe::testFit(lucia, taupe) == 0 &&
+                  std::none_of(g_log.begin() + long(logAt), g_log.end(), [](const std::string& s) { return s.find("can't go on") != std::string::npos; }),
+              "one that turns out to have no way on is greyed out after the try, with nothing said");
+        wardrobe::testFitForget();
+        kits::simKits.clear(), g_fakeCat.clear(), metaped::simNoKey.clear(), metaped::simOtherBody.clear();
         metaped::simLook.clear(), metaped::simDefs.clear();
         metaped::simOn = simWas;
         g_fakeGame = g_fakeMe = g_waitAdvances = false;

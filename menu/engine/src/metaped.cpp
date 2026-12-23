@@ -964,7 +964,8 @@ bool rawPieces(const Ped&, std::vector<RawPiece>* out, std::string* why) { out->
 int simGender = 1;
 int bodyGender(const Ped&) { return simOn ? simGender : -1; }
 std::set<uint32_t> simUnregistered;  // items no registered kit defines (0.12.0): no key, never loaded, until the test registers them
-int itemFits(uint32_t item, int gender) { return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
+std::set<uint32_t> simOtherBody;  // 1.3.9: items with no key for this body (simNoKey) that have one for the other
+int itemFits(uint32_t item, int gender) { if (simOn && gender >= 0 && gender != simGender && simOtherBody.count(item)) return 1; return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
 bool removeItem(const Ped&, uint32_t item, std::string* why) {
     if (!supported(why)) return false;
     for (size_t i = simDefs.size(); i-- > 0;)

@@ -59,6 +59,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Torsos in hoodies**: when the build for a hoodie or jacket left out one small thing (a hair colour, a top under it), the
   whole build was thrown away and the clothes were laid over a body made for the old ones, with parts missing. The build is
   kept now and what it left out goes back on. Clothes picked over a swapped body are built with it too.
+- **Hair, beards, makeup, brows and nails "not for this body"**: a piece the game only lists for the other body is tried by
+  that body's key, on you and on people in the Director. One with no way on is greyed out in its list, mostly before you
+  pick it, instead of a notice each time. The log counts how many of a list can go on, and names the ones that can't.
 
 ## 1.3.8 - 2026-12-23
 
