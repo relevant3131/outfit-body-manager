@@ -16,6 +16,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Makeup, hairstyles and colours from the Wardrobe keep your clothes**: they go on the wardrobe's way, which dressed you
   again in the outfit the game keeps (clothes you'd taken off came back). Now only the new piece's place changes: anything
   that came back comes off, anything dropped goes back on.
+- **Characters from a code keep their clothes and their body's shape**: clothes made for the person whose body or face a
+  character carries (a swimsuit model's underwear, bra, bracelet) get their keys from that person's own looks, and a body
+  matched on your own gets its sizes again (they were left off by mistake).
+- **The way back says what differs** when it can't finish, so a log shows which piece holds it up.
 - **Saves wait while the menu is changing your character** (an autosave went through in the middle of a way back).
 - **Shorter messages** where they were cut off (saving to the game's wardrobe), and the way back no longer blames a
   mission when that wasn't the cause.

@@ -6926,6 +6926,7 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
 void countRefusal() { ++g_refusals; }
 bool lastCopyRolledBack() { return g_copyRolledBack; }
 std::string displayName(uint32_t item) { return itemName(item); }
+bool isCatalog(uint32_t item) { return catalog(item) != nullptr; }
 // 1.3.8 (Nate: "i tried getting her face and my hair disappeared"): never left with no hair. When the lead you play has
 // no hair piece on, the last hairstyle that went on the wardrobe's way goes back on that way (the way that held on a
 // setup with only our mod). Worker. True when hair is on afterwards.
