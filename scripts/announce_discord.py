@@ -26,7 +26,8 @@ COLOR = 0x5B8CFF
 
 def clean_notes(body, limit=3800):
     """GitHub's release notes as Discord shows them: headings to bold, no HTML comments, cut to fit an embed."""
-    text = re.sub(r"<!--.*?-->", "", body or "", flags=re.S)
+    body = (body or "").split("<!-- discord-end -->")[0]  # 1.3.5: the post stops here (older versions' notes stay on GitHub)
+    text = re.sub(r"<!--.*?-->", "", body, flags=re.S)
     lines = []
     for line in text.replace("\r", "").split("\n"):
         m = re.match(r"^#{1,6}\s+(.*)", line)
@@ -142,6 +143,7 @@ def main(argv):
 
 
 def self_test():
+    assert clean_notes("New\n<!-- discord-end -->\nOld") == "New"
     rel = {"tag_name": "v1.2.3", "html_url": "https://github.com/o/r/releases/tag/v1.2.3", "published_at": "2026-12-19T12:00:00Z",
            "body": "<!-- hidden -->\n## What's new\n- @everyone look\n\n\n\n- <@&123> fixed\n" + "x" * 5000,
            "assets": [{"name": "OutfitBodyManager-1.2.3-Setup.exe"}]}

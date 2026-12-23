@@ -20,6 +20,7 @@ New in 1.3.5:
   program can't load Windows plugins, so use its run.sh way. Linux is new: it hasn't been tried in game there yet.
 
 Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
+<!-- discord-end -->
 
 New in 1.3.4:
 
