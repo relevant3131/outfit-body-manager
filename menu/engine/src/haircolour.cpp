@@ -255,6 +255,46 @@ void choose(int w, int t, int i, bool now) {
     g_wantAt = util::now();
     if (now) commit();
 }
+// 1.3.9 (Nate: "the hair color sliders still suck"; his log on 1.3.8: Red 45 to 190 all gave EA420001, 195 to 255 all
+// F345C68C, Green 90 to 255 all CB3BD4AF): the game draws hair only in its own colour sets, so the nearest set to a mixed
+// colour stayed the same over most of a slider. A slider now steps from the colour on to the next set with more (or
+// less) of that colour and the closest of the other two, and shows that set's own red, green and blue. Every step
+// changes the colour until there's no set further that way.
+float g_last[2][2][3] = {};
+bool g_lastSet[2][2] = {};
+int stepTo(int w, int t, int c) {
+    const float* now = g_rgb[w][t];
+    float before[3] = {g_last[w][t][0], g_last[w][t][1], g_last[w][t][2]};
+    const int dir = now[c] > before[c] ? 1 : now[c] < before[c] ? -1 : 0;
+    int cur = g_want[w][t] != -2 ? g_want[w][t] : g_pick[w][t];
+    if (cur < 0 || cur >= int(g_sets.size())) cur = nearest(before);
+    if (cur < 0) return -1;
+    const Colour& from = g_sets[size_t(cur)];
+    const int fc[3] = {from.r, from.g, from.b};
+    int best = -1;
+    double bd = 1e18;
+    if (dir)
+        for (size_t i = 0; i < g_sets.size(); ++i) {
+            const Colour& x = g_sets[i];
+            const int xc[3] = {x.r, x.g, x.b};
+            const int d = xc[c] - fc[c];
+            if (d * dir <= 0) continue;
+            double other = 0;
+            for (int k = 0; k < 3; ++k)
+                if (k != c) other += double(xc[k] - fc[k]) * (xc[k] - fc[k]);
+            const double score = double(d) * d + 4.0 * other;
+            if (score < bd) bd = score, best = int(i);
+        }
+    const int to = best >= 0 ? best : cur;
+    const Colour& x = g_sets[size_t(to)];
+    g_rgb[w][t][0] = x.r, g_rgb[w][t][1] = x.g, g_rgb[w][t][2] = x.b;
+    std::memcpy(g_last[w][t], g_rgb[w][t], sizeof g_last[w][t]);
+    g_lastSet[w][t] = true;
+    static const char* const kName[3] = {"red", "green", "blue"};
+    util::log("hair colour: %s slider %s: colour set %08X -> %08X (#%02X%02X%02X)%s", kName[c], dir > 0 ? "up" : dir < 0 ? "down" : "still",
+              from.name, x.name, x.r, x.g, x.b, best < 0 && dir ? ": no set further that way" : "");
+    return to;
+}
 }  // namespace
 
 bool supported() { return check(); }
@@ -341,6 +381,13 @@ void rows(ui::Menu& m) {
     if (g_sets.empty()) return;
     const int w = game::lead() == 1 ? 1 : 0;
     for (int t = 0; t < 2; ++t) {
+        if (!g_lastSet[w][t]) {  // the sliders start from the colour on (or where they are)
+            const int cur = g_want[w][t] != -2 ? g_want[w][t] : g_pick[w][t];
+            if (cur >= 0 && cur < int(g_sets.size()))
+                g_rgb[w][t][0] = g_sets[size_t(cur)].r, g_rgb[w][t][1] = g_sets[size_t(cur)].g, g_rgb[w][t][2] = g_sets[size_t(cur)].b;
+            std::memcpy(g_last[w][t], g_rgb[w][t], sizeof g_last[w][t]);
+            g_lastSet[w][t] = true;
+        }
         static std::vector<std::string> opts;
         opts.clear();
         opts.push_back("The Game's Own");
@@ -358,6 +405,8 @@ void rows(ui::Menu& m) {
                    if (i >= 0 && i < int(g_sets.size())) {
                        const Colour& c = g_sets[size_t(i)];
                        g_rgb[w][t][0] = c.r, g_rgb[w][t][1] = c.g, g_rgb[w][t][2] = c.b;
+                       std::memcpy(g_last[w][t], g_rgb[w][t], sizeof g_last[w][t]);
+                       g_lastSet[w][t] = true;
                    }
                    choose(w, t, i, false);
                })
@@ -368,14 +417,16 @@ void rows(ui::Menu& m) {
         static const char* const kName[3] = {"Red", "Green", "Blue"};
         for (int c = 0; c < 3; ++c)
             m.real(util::fmt("%s %s", t ? "Facial Hair" : "Hair", kName[c]).c_str(), &g_rgb[w][t][c], 0.f, 255.f, 5.f, "%.0f",
-                   "Mix a colour: the game's colour nearest to it goes on when you select the row, or a second and a half after you "
-                   "stop (the game draws hair only in its own colours, and has hundreds).",
-                   [w, t] {
-                       const int i = nearest(g_rgb[w][t]);
-                       util::log("hair colour: sliders %.0f %.0f %.0f -> colour set %08X", g_rgb[w][t][0], g_rgb[w][t][1], g_rgb[w][t][2], i >= 0 ? g_sets[size_t(i)].name : 0u);
-                       choose(w, t, i, false);
+                   "Steps to the game's next hair colour with more or less of this colour, so every step changes it. It goes on when "
+                   "you select the row, or a second and a half after you stop (the game draws hair only in its own colours).",
+                   [w, t, c] {
+                       const int i = stepTo(w, t, c);
+                       if (i >= 0) choose(w, t, i, false);
                    })
-                .onEnter([w, t] { choose(w, t, nearest(g_rgb[w][t]), true); })
+                .onEnter([w, t] {
+                    const int cur = g_want[w][t] != -2 ? g_want[w][t] : g_pick[w][t];
+                    choose(w, t, cur >= 0 ? cur : nearest(g_rgb[w][t]), true);
+                })
                 .noSave();
     }
 }
