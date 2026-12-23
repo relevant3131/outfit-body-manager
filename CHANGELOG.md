@@ -45,6 +45,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Saved peds keep their own breasts and butt**: putting one on set some of Jason's or Lucia's own body values back over
   that person's shape a moment later. Older saves and codes come back right too, without saving them again.
 - **Body edits stay when a swap goes back on by itself** (after a load, a face change or a rebuild), and Undo brings them back.
+- **Pants on saved peds**: a ped's own pants are found in the look they were saved in (only a person's first 16 looks were
+  read, and people in the street have 40 or more), go on by the key they were saved with when the game's wardrobe has none
+  for this body, and when the game still refuses them, what you had on your legs stays instead of nothing. Pieces taken off
+  for one the game then refused are put back now (they never were). The log says what covers the legs.
 
 ## 1.3.8 - 2026-12-23
 

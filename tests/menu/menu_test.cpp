@@ -137,11 +137,12 @@ static bool g_fakeGame = false, g_fakeLock = false;
 static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfit
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
+static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her body
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
 namespace jobs { int runPosted(); }
 namespace bodyshape { std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace wardrobe { std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
-namespace metaped { extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
+namespace metaped { extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
@@ -162,7 +163,7 @@ uint64_t* nativeCall() {
             const uint32_t item = uint32_t(arg(2));
             if (arg(0) != kPed) break;
             uint64_t& held = g_fakeHeld[kLuciaHash];
-            if (g_fakeLock && held && held != item) { ++g_fakeRefused; break; }
+            if ((g_fakeLock && held && held != item) || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
             if (g_fakeLock) held = item;  // the piece put on becomes the outfit the game holds for her
             g_fakeWorn.insert(item);
             if (const auto c = g_fakeCat.find(item); c != g_fakeCat.end() && metaped::simOn) {
@@ -804,6 +805,50 @@ int main() {
         g_fakeGame = g_fakeMe = g_waitAdvances = false;
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         frames(200);
+    }
+
+    printf("== pants on saved peds (1.3.9)\n");
+    {
+        // Nate: "no pants on some (most) saved peds". Lucia in a top and shorts; a saved ped's shirt and pants go on her.
+        g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
+        const bool simWas = metaped::simOn;
+        metaped::simOn = true;
+        const uint32_t kBodyCat = 0x3817131Du, kTee = 0xB7174333u, kShirt = 0x1B3E549Cu, kPants = 0x1D4C528Au, kShorts = 0x917311A8u;
+        const uint32_t tee = 0xB0000001u, shorts = 0xB0000002u, shirt = 0xB0000003u, pants = 0xB0000004u, belt = 0xB0000005u;
+        g_fakeCat = {{tee, kTee}, {shorts, kShorts}, {shirt, kShirt}, {pants, kPants}, {belt, 0x2BBA24D3u}};
+        auto piece = [](uint32_t item, uint32_t cat) {
+            metaped::Worn x;
+            x.item = item, x.cat = cat;
+            x.key.lo = item | (0x12345678ull << 32), x.key.hi = 0xFF0F0411u, x.key.gender = 1, x.keyAt = 0;
+            return x;
+        };
+        Ped lucia{};
+        lucia.a = 0x1234;
+        auto dressed = [&](std::set<uint32_t> never, std::set<uint32_t> noKey, const char* what) {
+            metaped::simLook = {kBodyCat, 0x44925BFDu, kTee, kShorts};
+            metaped::simDefs = {0, 0, tee, shorts};
+            g_fakeNever = never, metaped::simNoKey = noKey;
+            wardrobe::copyOnto(lucia, {piece(shirt, kShirt), piece(belt, 0x2BBA24D3u), piece(pants, kPants)}, what);
+            std::vector<metaped::Worn> on;
+            metaped::worn(lucia, &on, nullptr);
+            std::set<uint32_t> s;
+            for (const metaped::Worn& x : on) s.insert(x.item);
+            return s;
+        };
+        std::set<uint32_t> s = dressed({}, {}, "a saved ped");
+        CHECK(s.count(shirt) && s.count(pants) && !s.count(shorts), "their shirt and pants go on in place of hers");
+        s = dressed({}, {pants}, "a saved ped");
+        CHECK(s.count(shirt) && s.count(pants) && !s.count(shorts), "pants the game's key builder has no key for go on by the key they were saved with");
+        s = dressed({pants}, {}, "a saved ped");
+        CHECK(s.count(shirt) && !s.count(pants) && s.count(shorts), "pants the game refuses on her body: her shorts stay (%d), not bare legs", int(s.count(shorts)));
+        s = dressed({pants, shirt, belt}, {}, "a saved ped");
+        CHECK(s.count(tee) && s.count(shorts), "all of it refused: she keeps what she wore");
+        CHECK(metaped::coverage(kPants) == 2 && metaped::coverage(0xDAB87ACEu) == 2 && metaped::coverage(0x98647411u) == 3 && metaped::coverage(0x768BC00Au) == 0,
+              "pants, skirts and a dress cover the legs, underwear doesn't");
+        g_fakeNever.clear(), metaped::simNoKey.clear(), g_fakeCat.clear();
+        metaped::simLook.clear(), metaped::simDefs.clear();
+        metaped::simOn = simWas;
+        g_fakeGame = g_fakeMe = g_waitAdvances = false;
     }
 
     printf("== every page opens and draws\n");

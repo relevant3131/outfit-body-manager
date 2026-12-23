@@ -1003,6 +1003,7 @@ bool buildPart(uint32_t category);         // of the body parts, the ones only a
 bool bodyPart(uint32_t category);          // body layers, head, eyes, teeth, lashes, nails, a story model's skin tone and make-up: never listed or taken off
 bool hair(uint32_t category);              // hair and beards (a ped's own hair may have no key: only replaced, never just taken off)
 bool listable(uint32_t category);          // clothing, accessories, hair and beards: a piece in it can be listed and taken off without baring the body
+unsigned coverage(uint32_t category);      // 1.3.9: what a garment covers: 1 the top, 2 the legs, 4 the feet, 8 a layer over a top; 0 none
 bool covers(uint32_t category);            // clothing that covers the body (only taken off a ped with a body under it)
 int itemFits(uint32_t item, int gender);   // 1: the item has a version for that body (the game's key builder), 0 no, -1 unknown
 int pieceLoaded(const PieceKey& k);                                  // 1 loaded, 0 not yet, -1 unavailable

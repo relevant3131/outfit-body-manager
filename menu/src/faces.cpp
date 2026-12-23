@@ -2323,6 +2323,35 @@ bool listHasHair(const std::string& list) {
 // character is built again as it is now (rebuildKeeping), as since 1.3.3 for a character and since 1.3.6 for an outfit. false: the outfit has no 1:1 list (saved before 0.11.0), so it goes on the usual way.
 int rmKind(uint32_t cat);  // below
 bool makeupCat(uint32_t cat);  // below
+// Worker: the places PIECES should have filled and that are empty now get back what was there BEFORE. 1.3.9 (Nate: "no
+// pants on some (most) saved peds"): a place is the part of the body, not only the category (pants refused: the shorts,
+// skirt or dress from before go back), and the legs are looked at after every outfit, also when the game said all went on.
+int giveBack(const Ped& me, const std::string& name, const std::vector<Worn>& pieces, const std::vector<Worn>& before, bool someFailed) {
+    std::vector<Worn> now, back;
+    if (!game::exists(me) || !metaped::worn(me, &now, nullptr) || now.empty()) return 0;
+    unsigned covered = 0, wanted = 0;
+    std::string legs;
+    for (const Worn& y : now) {
+        covered |= metaped::coverage(y.cat);
+        if (y.item && (metaped::coverage(y.cat) & 2)) legs += util::fmt(" %08X(%s)", y.item, metaped::name(y.cat).c_str());
+    }
+    for (const Worn& x : pieces) wanted |= metaped::coverage(x.cat);
+    const unsigned bare = wanted & ~covered;
+    auto filled = [&now](uint32_t cat) { return std::any_of(now.begin(), now.end(), [cat](const Worn& y) { return y.cat == cat && y.item; }); };
+    for (const Worn& b : before) {
+        if (!b.item || hasItem(now, b.item) || hasItem(back, b.item) || isFace(b.cat) || isBody(b.cat) || hairish(b.cat)) continue;
+        const bool sameCat = someFailed && !filled(b.cat) && std::any_of(pieces.begin(), pieces.end(), [&b](const Worn& x) { return x.cat == b.cat; });
+        if (sameCat || (metaped::coverage(b.cat) & bare)) back.push_back(b);
+    }
+    util::log("swap: %s: legs covered by%s%s", name.c_str(), legs.empty() ? " NOTHING" : legs.c_str(), (wanted & 2) ? "" : " (the save has no pants, shorts, skirt or dress)");
+    if (back.empty()) return 0;
+    const int failed = wearBatch(me, back);
+    if (wearlook::lookOn(me))
+        for (const Worn& x : back) wearlook::pieceOn(me, x);
+    util::log("swap: %s: %zu places the game left empty (pieces it refused on this body) given back what was there: %d didn't go on",
+              name.c_str(), back.size(), failed);
+    return int(back.size()) - failed;
+}
 bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair) {
     std::vector<Worn> pieces;
     for (const std::string& raw : util::split(list, ',')) {
@@ -2363,19 +2392,30 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 std::vector<Worn> pieces2 = pieces;
                 {
                     const Lead& L0 = g_lead[w];
-                    std::vector<uint64_t> donors;
+                    std::vector<std::pair<uint64_t, int>> donors;  // 1.3.9: and the look of theirs that's on
                     for (int k = 0; k < 2; ++k)
-                        if (L0.now.part[k].on() && L0.now.part[k].model) donors.push_back(L0.now.part[k].model);
+                        if (L0.now.part[k].on() && L0.now.part[k].model) donors.push_back({L0.now.part[k].model, L0.now.part[k].byLook ? L0.now.part[k].look : 0});
                     auto missing = [&pieces2] {
                         int n = 0;
                         for (const Worn& x : pieces2) n += !keyed(x) && !wardrobe::isCatalog(x.item);
                         return n;
                     };
                     int found = 0, read = 0;
-                    for (uint64_t m : donors) {
+                    std::set<std::pair<uint64_t, int>> seen;
+                    for (const auto& dn : donors) {
                         if (!missing()) break;
-                        const int looksN = std::min(16, std::max(0, looks::countOf(me, m, nullptr)));
-                        for (int look = 0; look < looksN && missing(); ++look) {
+                        const uint64_t m = dn.first;
+                        // 1.3.9 (Nate: "no pants on some (most) saved peds"): only their first 16 looks were read, and people in
+                        // the street have 40 to 128: one saved in look 23 had no key for its pants. The look they were saved in
+                        // comes first now, and the first 16 after it.
+                        const int count = std::max(0, looks::countOf(me, m, nullptr));
+                        std::vector<int> order;
+                        if (dn.second < count) order.push_back(dn.second);
+                        for (int i = 0; i < std::min(16, count); ++i)
+                            if (i != dn.second) order.push_back(i);
+                        for (int look : order) {
+                            if (!missing()) break;
+                            if (!seen.insert({m, look}).second) continue;
                             std::vector<Worn> v;
                             if (!wearlook::piecesOfModel(m, look, &v)) continue;
                             ++read;
@@ -2393,21 +2433,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 // 1.3.3 (Hanna: "no pants on some saved peds"; her log never came, so this is the likely cause): a piece of
                 // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever
                 // was there before the outfit goes back in each place the outfit should have filled and didn't.
-                if (left > 0 && game::exists(me)) {
-                    std::vector<Worn> now, back;
-                    metaped::worn(me, &now, nullptr);
-                    auto filled = [&now](uint32_t cat) { return std::any_of(now.begin(), now.end(), [cat](const Worn& y) { return y.cat == cat && y.item; }); };
-                    for (const Worn& x : pieces) {
-                        if (filled(x.cat) || hairish(x.cat)) continue;
-                        for (const Worn& b : before)
-                            if (b.cat == x.cat && b.item && !hasItem(back, b.item)) back.push_back(b);
-                    }
-                    if (!back.empty()) {
-                        const int failed = wearBatch(me, back);
-                        util::log("swap: %s: %zu places the game left empty (pieces it refused on this body) given back what was there: %d didn't go on",
-                                  name.c_str(), back.size(), failed);
-                    }
-                }
+                giveBack(me, name, pieces, before, left > 0);
                 // 1.3.3 (Hanna: "Unwanted Piercings and various other jewelry ... when spawning a saved outfit + body"): an
                 // outfit + body is a whole look, so jewellery, piercings, hats, glasses and masks it doesn't have (left from
                 // before, or brought by the face's look) come off. Clothes, shoes and bags it lacks stay (nobody is left bare).
@@ -2436,6 +2462,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     // 1.3.4 (Ednight: "load the my outfit + body but tattoos are gone"): the build could drop pieces put on
                     // by key (tattoos, makeup): they go back on after it
                     wardrobe::rebuildKeeping(me, name.c_str());
+                    giveBack(game::me(), name, pieces, before, false);  // 1.3.9: the build can drop the pants too
                     if (off) util::log("swap: %s: %d accessories it doesn't have taken off", name.c_str(), off);
                     util::log("swap: %s: built again with %s (%s), %.1f s since the job started", name.c_str(), withHair ? "its hair" : "the hair on now",
                               withHair ? "a character" : "an outfit", util::now() - t0);

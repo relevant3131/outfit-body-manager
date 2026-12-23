@@ -2707,7 +2707,10 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
             // really not on: what came off for it goes back on, and nothing is said (no limits: try anything, Undo is there)
             int back = 0;
             for (const metaped::Worn& x : offWorn)
-                if (std::find(off.begin(), off.end(), x.item) != off.end() && x.keyAt >= 0 && x.key.lo) back += metaped::wearPiece(p, x.key) ? 1 : 0;
+                // 1.3.9 (Nate: "no pants on some saved peds"): `off` holds categories, and was looked through for the item, so
+                // nothing ever went back: pants the game refused left the legs bare
+                if (x.item && std::find(off.begin(), off.end(), x.cat) != off.end() && x.keyAt >= 0 && x.key.lo && !wearsPiece(nowOn, x.item))
+                    back += metaped::wearPiece(p, x.key) ? 1 : 0;
             util::log("wardrobe: %s on %s: the game wouldn't put it on this body (%d piece%s it took off put back)", name.c_str(), who.c_str(),
                       back, back == 1 ? "" : "s");
             return false;
@@ -3682,6 +3685,34 @@ std::vector<metaped::Worn> theirClothes(const Ped& from) {
 // those are only replaced, so nobody is left bare). In a look each is recorded as a change to the look (kept with it,
 // put back with it after a load or a restart) and the look is built again once at the end, so no part of the body goes
 // invisible. How many pieces the game wouldn't put on; -1 when the look wouldn't build with them (it said so).
+// 1.3.9: a piece by the very key it was worn with (Undo has done this since 1.3.3): the game's key builder only knows some
+// packs, and a ped's own pants are often in one it doesn't. In place of what it covers; the old goes back if it won't go on.
+bool wearByOwnKey(const Ped& p, const metaped::Worn& x, const std::string& what) {
+    if (x.keyAt < 0 || !x.key.lo || !alive(p)) return false;
+    const int g = metaped::bodyGender(p);
+    if (g >= 0 && x.key.gender >= 0 && x.key.gender != g) return false;  // made for the other body
+    metaped::requestPiece(x.key, nullptr);
+    for (int i = 0; i < 20 && alive(p) && metaped::pieceLoaded(x.key) == 0; ++i) WAIT(100);
+    std::vector<metaped::Worn> old;
+    const bool leg = metaped::coverage(x.cat) & 2, top = metaped::coverage(x.cat) & 1;
+    for (const metaped::Worn& y : everyPiece(p)) {
+        const unsigned c = metaped::coverage(y.cat);
+        if (y.item && !metaped::bodyPart(y.cat) && (y.cat == x.cat || (leg && (c & 2)) || (top && (c & 1)))) old.push_back(y);
+    }
+    for (const metaped::Worn& y : old) metaped::removeItem(p, y.item, nullptr);
+    if (!old.empty()) for (int i = 0; i < 3; ++i) WAIT(0);
+    bool on = false;
+    for (int i = 0; i < 10 && alive(p) && !(on = metaped::wearPiece(p, x.key)); ++i) WAIT(100);
+    if (!on && alive(p)) on = wearsPiece(everyPiece(p), x.item);
+    int back = 0;
+    if (!on)
+        for (const metaped::Worn& y : old)
+            if (y.keyAt >= 0 && y.key.lo) back += metaped::wearPiece(p, y.key) ? 1 : 0;
+    if (on && wearlook::lookOn(p)) wearlook::pieceOn(p, x);
+    util::log("wardrobe: %s: %08X (%s) by the key it was worn with: %s%s", what.c_str(), x.item, metaped::name(x.cat).c_str(), on ? "on" : "refused",
+              on || old.empty() ? "" : util::fmt(" (%d of %zu pieces it took off put back)", back, old.size()).c_str());
+    return on;
+}
 bool g_stopAtRefusal = false;  // 1.3.1: copyClothes stops at the first piece the game refuses (copyOnto tries another way)
 bool g_noBake = false;         // 1.3.1: copyClothes doesn't build the look again (underLook puts the look back on itself)
 bool g_stoppedAtRefusal = false;
@@ -3693,14 +3724,20 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
     g_stoppedAtRefusal = false;
     g_bakeHold = true;
     std::vector<uint32_t> had;  // 1.3.1: what was on before; a piece that went on as another item (Glasses 3 as Aviators
-    for (const metaped::Worn& x : everyPiece(me)) had.push_back(x.item);  // Shades 1) isn't taken off again below
+    const std::vector<metaped::Worn> hadOn = everyPiece(me);
+    for (const metaped::Worn& x : hadOn) had.push_back(x.item);  // Shades 1) isn't taken off again below
+    std::vector<metaped::Worn> notOn;  // 1.3.9
     for (const metaped::Worn& x : theirs) {  // what they have, on
         if (!alive(me)) break;
         if (wearsPiece(everyPiece(me), x.item)) continue;
         const uint32_t pack = catalog(x.item) || x.keyAt < 0 ? 0 : uint32_t(x.key.lo >> 32);
         const int refusedBefore = g_refusals;
         if (wearOnPed(me, who, x.item, pieceName(x.item, x.cat), true, pack)) ++on;
-        else ++failed, util::log("wardrobe: %s's %08X (%s) didn't go on %s", what.c_str(), x.item, metaped::name(x.cat).c_str(), who.c_str());
+        else if (g_refusals == refusedBefore && wearByOwnKey(me, x, what)) ++on;  // 1.3.9: no key by the game's builder
+        else {
+            ++failed, notOn.push_back(x);
+            util::log("wardrobe: %s's %08X (%s) didn't go on %s", what.c_str(), x.item, metaped::name(x.cat).c_str(), who.c_str());
+        }
         if (g_stopAtRefusal && g_refusals != refusedBefore) {
             g_stoppedAtRefusal = true;
             g_bakeHold = false;
@@ -3717,10 +3754,16 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
             if (std::find(had.begin(), had.end(), x.item) == had.end() && !metaped::bodyPart(x.cat) &&
                 takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true))
                 ++undone;
+        // 1.3.9: what they took the place of goes back on by its key (it was only counted, so the legs could stay bare)
+        for (const metaped::Worn& x : hadOn)
+            if (x.item && !metaped::bodyPart(x.cat) && metaped::listable(x.cat) && x.keyAt >= 0 && x.key.lo && alive(me) && !wearsPiece(everyPiece(me), x.item) &&
+                metaped::wearPiece(me, x.key)) {
+                ++back;
+                if (inLook) wearlook::pieceOn(me, x);
+            }
         g_bakeHold = false;
-        util::log("wardrobe: %s %s %s: only %d of %d pieces went on: put back as it was (%d taken off again)", what.c_str(),
-                  inLook ? "over the look of" : "on", who.c_str(), on, on + failed, undone);
-        (void)back;
+        util::log("wardrobe: %s %s %s: only %d of %d pieces went on: put back as it was (%d taken off again, %d back on)", what.c_str(),
+                  inLook ? "over the look of" : "on", who.c_str(), on, on + failed, undone, back);
         g_copyRolledBack = true;
         return failed + on;
     }
@@ -3729,8 +3772,22 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
         util::log("wardrobe: %s %s %s: %d on, %d the game wouldn't put on: what's on now stays on", what.c_str(), inLook ? "over the look of" : "on", who.c_str(), on, failed);
         return failed;
     }
+    // 1.3.9 (Nate: "no pants on some (most) saved peds"): a garment of theirs that didn't go on leaves yours in its place: the
+    // same category, or whatever covers the same part of the body (their pants refused: your shorts stay)
+    unsigned bare = 0;
+    for (const metaped::Worn& x : notOn) bare |= metaped::coverage(x.cat);
+    for (const metaped::Worn& x : everyPiece(me))
+        if (x.item && std::find(had.begin(), had.end(), x.item) == had.end()) bare &= ~metaped::coverage(x.cat);
+    for (const metaped::Worn& x : everyPiece(me))
+        if (x.item && wearsPiece(theirs, x.item)) bare &= ~metaped::coverage(x.cat);
     for (const metaped::Worn& x : everyPiece(me)) {  // what they don't have, off
         if (!alive(me)) break;
+        if (x.item && ((metaped::coverage(x.cat) & bare) ||
+                       std::any_of(notOn.begin(), notOn.end(), [&x](const metaped::Worn& y) { return y.cat == x.cat; }))) {
+            if (!wearsPiece(theirs, x.item))
+                util::log("wardrobe: %s: %08X (%s) stays: their own piece for that place didn't go on", what.c_str(), x.item, metaped::name(x.cat).c_str());
+            continue;
+        }
         if (metaped::bodyPart(x.cat) || !(metaped::listable(x.cat) || catalog(x.item)) || metaped::hair(x.cat) || wearsPiece(theirs, x.item)) continue;
         if (std::find(had.begin(), had.end(), x.item) == had.end()) continue;  // put on just now, for one of theirs
         if (takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true)) ++off;

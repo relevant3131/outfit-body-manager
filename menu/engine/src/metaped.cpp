@@ -164,6 +164,20 @@ std::string name(uint32_t h) {
     return util::fmt("%08X", h);
 }
 
+// 1.3.9 (Nate: "no pants on some (most) saved peds"): the same place on the body has many categories (pants, shorts, a
+// skirt, a dress), so "are the legs covered" can't be asked by category.
+unsigned coverage(uint32_t c) {
+    static const std::map<std::string, unsigned> kOf = {
+        {"shirts", 1}, {"tshirts", 1}, {"tanktops", 1}, {"sweatshirts", 1}, {"hoodies", 1}, {"dress", 3}, {"costume", 3}, {"cycling", 3},
+        {"fullbody", 3}, {"swimsuit", 3}, {"pants", 2}, {"shorts", 2}, {"skirts", 2}, {"shoes", 4}, {"boots", 4},
+        {"jackets", 8}, {"coats", 8}, {"vests", 8}, {"gilets", 8}};
+    std::string n = name(c);
+    for (const char* pre : {"proxy", "alt"})
+        if (n.rfind(pre, 0) == 0) { n = n.substr(strlen(pre)); break; }
+    const auto it = kOf.find(n);
+    return it == kOf.end() ? 0u : it->second;
+}
+
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
 constexpr uint32_t kImageSize = 0x0B06D000u;

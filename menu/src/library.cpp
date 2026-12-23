@@ -218,6 +218,20 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
     }
     if (k != BODIES && faces::swappedNow()) *data = faces::cleanOutfit(*data);  // 1.1.0: the clothes, not the swapped person
     if (k == OUTFITS && g_clothesOnly) *data = wardrobe::clothesOnly(*data);  // 1.3.2
+    if (k != BODIES) {  // 1.3.9 (Nate: "no pants on some (most) saved peds"): what the save has for the legs, for the next log
+        int n = 0;
+        std::string legs;
+        for (const std::string& raw : util::split(*data, ',')) {
+            const std::string t = util::trim(raw);
+            if (t.empty()) continue;
+            ++n;
+            const std::vector<std::string> f = util::split(t.substr(1), ':');
+            if (t[0] != '=' || f.size() < 2) continue;
+            const uint32_t cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
+            if (metaped::coverage(cat) & 2) legs += " " + f[0] + "(" + metaped::name(cat) + (f.size() >= 5 ? ", with its key)" : ", no key)");
+        }
+        util::log("library: %s: %d pieces to save, legs covered by%s", thing(k), n, legs.empty() ? " NOTHING in the list" : legs.c_str());
+    }
     if (k == OUTFITS) return true;
     json::Value shape;
     if (!bodyshape::serviceGet("", &shape, &why)) {
