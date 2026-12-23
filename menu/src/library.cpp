@@ -592,8 +592,9 @@ void gameSlotsPage(ui::Menu& m) {
         return;
     }
     if (g_gameSlots.empty()) {
-        m.info("Couldn't read them", g_gameSlotsWhy.empty() ? "Try again in a moment." : g_gameSlotsWhy);
-        m.action("Read Again", "Reads the game's saved outfits again.", [] { g_gameSlotsRead = false; readGameSlots(); ui::refresh(); });
+        m.info("Couldn't read them", g_gameSlotsWhy.empty() ? "Try again in a moment." : g_gameSlotsWhy + ".");
+        if (kits::usable())  // 1.3.8: a read again can't help when the game's code isn't one this menu knows
+            m.action("Read Again", "Reads the game's saved outfits again.", [] { g_gameSlotsRead = false; readGameSlots(); ui::refresh(); });
         return;
     }
     int hidden = 0, used = 0;

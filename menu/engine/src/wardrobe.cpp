@@ -5758,6 +5758,9 @@ uint32_t wornSavedSlot(const Ped& p) {
 // neither).
 namespace {
 struct SlotInfo { uint32_t handle = 0xFFFFFFFFu, label = 0, number = 0; int pieces = 0; };
+// 1.3.8: why, when the game's outfit pool code isn't one this menu knows (it stays so for the session)
+const char kSlotsUnreadable[] = "this copy of the game has its saved-outfit code changed (another mod or the runner may have "
+                                "hooked it), so the saved outfits can't be read here. Nothing was changed. My Outfits keeps your outfits";
 bool readSlot(uint32_t ch, uint32_t key, SlotInfo* s) {
     s->handle = uint32_t(vh::invoke<int>(0x0E21C2761D0FB0EBull, ch, key));
     s->label = uint32_t(vh::invoke<int>(0xD8FB6FBC27A4DA76ull, ch, key));
@@ -5834,7 +5837,9 @@ int saveAsNewOutfit(const Ped& p, std::string* why) {
     const int lead = game::leadOfPed(p);
     if (lead != 0 && lead != 1) return no("only Jason and Lucia have saved outfits");
     const uint32_t ch = lead == 1 ? kJason : kLucia;
-    if (readyForGameSave(p, why) < 0) return -1;  // 1.3.3: only what the game can keep (Jamie Cross)
+    // 1.3.8 (Nate's log: 4 pieces added to Lucia's inventory, then "couldn't be read"): the saved outfits are read first,
+    // and nothing is added to the inventory when they can't be
+    if (!kits::usable()) return no(kSlotsUnreadable);
     const uint32_t active = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, FALSE));
     const uint32_t other = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, TRUE));
     SlotInfo slots[10];
@@ -5843,6 +5848,7 @@ int saveAsNewOutfit(const Ped& p, std::string* why) {
         if (!readSlot(ch, kSavedSlots[i], &slots[i])) return no("the game's saved outfits couldn't be read just now");
         if (slots[i].label == 0xCBE62F7Cu && slots[i].number < 12) used[slots[i].number] = true;
     }
+    if (readyForGameSave(p, why) < 0) return -1;  // 1.3.3: only what the game can keep (Jamie Cross); after the read (1.3.8)
     int freeAt = -1;
     for (int i = 0; i < 10 && freeAt < 0; ++i) {
         const SlotInfo& s = slots[i];
@@ -5888,6 +5894,13 @@ bool saveIntoSlot(const Ped& p, uint32_t slot, std::string* why) {
     if (lead != 0 && lead != 1) { if (why) *why = "only Jason and Lucia have saved outfits"; return false; }
     if (!isSavedSlot(slot)) { if (why) *why = "no such slot"; return false; }
     const int n = int(std::find(std::begin(kSavedSlots), std::end(kSavedSlots), slot) - std::begin(kSavedSlots)) + 1;
+    {   // 1.3.8: the slot read first, as for a new outfit: nothing is added to the inventory when it can't be
+        SlotInfo first;
+        if (!kits::usable() || !readSlot(lead == 1 ? kJason : kLucia, slot, &first)) {
+            if (why) *why = kits::usable() ? "the game's saved outfits couldn't be read just now" : kSlotsUnreadable;
+            return false;
+        }
+    }
     if (readyForGameSave(p, why) < 0) return false;  // 1.3.3: only what the game can keep (Jamie Cross)
     SlotSave s;
     s.character = lead == 1 ? kJason : kLucia;
@@ -5932,6 +5945,7 @@ std::vector<GameSlot> gameSlots(const Ped& p, std::string* why) {
     std::vector<GameSlot> out;
     const int lead = game::leadOfPed(p);
     if (lead != 0 && lead != 1) { if (why) *why = "only Jason and Lucia have saved outfits"; return out; }
+    if (!kits::usable()) { if (why) *why = kSlotsUnreadable; return out; }  // 1.3.8
     const uint32_t ch = lead == 1 ? kJason : kLucia;
     const uint32_t active = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, FALSE));
     const uint32_t other = uint32_t(vh::invoke<int>(0x191BF9A5317725A0ull, ch, TRUE));

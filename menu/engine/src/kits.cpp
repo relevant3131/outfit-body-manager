@@ -38,6 +38,36 @@ bool readable(uint64_t p, size_t n) {
     return true;
 }
 bool same(uint64_t rva, const uint8_t* sig, size_t n) { return readable(g_base + rva, n) && memcmp(reinterpret_cast<const void*>(g_base + rva), sig, n) == 0; }
+// 1.3.8 (Nate's log, ViceHook 0.30.0 on larp: "the game's outfit pool code isn't the expected one", the same game image as
+// on runners where it reads): the routine as expected, or the one form another hook leaves that's recognised for sure: a
+// 5-byte jump (E9) over its first whole instructions (hooked = their length), the rest byte for byte as expected, and the
+// jump going out of the game's image to memory that runs. A call there goes through that hook into the game's routine.
+// Anything else stays off, and its first 16 bytes go in the log.
+bool sameOrHooked(const char* what, uint64_t rva, const uint8_t* sig, size_t n, size_t hooked) {
+    if (same(rva, sig, n)) return true;
+    const uint64_t at = g_base + rva;
+    if (!readable(at, n)) return util::log("kits: %s at game+%llX can't be read", what, (unsigned long long)rva), false;
+    uint8_t b[16] = {};
+    memcpy(b, reinterpret_cast<const void*>(at), n < 16 ? n : 16);
+    std::string hex;
+    for (size_t i = 0; i < n && i < 16; ++i) hex += util::fmt("%02x ", b[i]);
+    if (b[0] == 0xE9 && hooked >= 5 && hooked < n && memcmp(b + hooked, sig + hooked, n - hooked) == 0) {
+        int32_t rel = 0;
+        memcpy(&rel, b + 1, 4);
+        const uint64_t to = at + 5 + int64_t(rel);
+        MEMORY_BASIC_INFORMATION mi;
+        const bool runs = VirtualQuery(reinterpret_cast<void*>(to), &mi, sizeof(mi)) && mi.State == MEM_COMMIT &&
+                          (mi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
+        const bool outside = to < g_base || to >= g_base + kImageSize;
+        if (runs && outside) {
+            util::log("kits: %s is hooked by another module (a jump to %llX over its first %zu bytes, the rest as expected): used through it",
+                      what, (unsigned long long)to, hooked);
+            return true;
+        }
+    }
+    util::log("kits: %s at game+%llX isn't the expected code: %s", what, (unsigned long long)rva, hex.c_str());
+    return false;
+}
 bool check() {
     if (g_state) return g_state > 0;
     g_state = -1;
@@ -49,8 +79,11 @@ bool check() {
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
     memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
     if (stamp != OBM_GAME_BUILD || size != kImageSize) return util::log("kits: off: not game build 1.0.2.1"), false;
-    if (!same(kLookupRva, kLookupSig, sizeof kLookupSig) || !same(kEnterRva, kEnterSig, sizeof kEnterSig) || !same(kLeaveRva, kLeaveSig, sizeof kLeaveSig))
-        return util::log("kits: off: the game's outfit pool code isn't the expected one"), false;
+    // each is looked at (and logged), not only up to the first that differs; whole instructions: lookup 3+6, enter 2+2+1, leave 3+3
+    const bool lookup = sameOrHooked("the outfit pool lookup", kLookupRva, kLookupSig, sizeof kLookupSig, 9);
+    const bool enter = sameOrHooked("the pool lock's enter", kEnterRva, kEnterSig, sizeof kEnterSig, 5);
+    const bool leave = sameOrHooked("the pool lock's leave", kLeaveRva, kLeaveSig, sizeof kLeaveSig, 6);
+    if (!lookup || !enter || !leave) return util::log("kits: off: the game's outfit pool code isn't the expected one"), false;
     g_state = 1;
     return true;
 }
@@ -106,6 +139,7 @@ std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t varian
     util::log("kits: %08X is made of %zu piece(s):%s%s", item, v.size(), parts.c_str(), in ? "" : " (the game's outfit code refused it)");
     return v;
 }
+bool usable() { return check(); }
 int itemCount(uint32_t c) {
     if ((c & 0xFFFF) == 0xFFFF) return 0;
     if (!check()) return -1;
@@ -115,6 +149,7 @@ int itemCount(uint32_t c) {
 #else
 std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t, uint32_t) { return {}; }
 int itemCount(uint32_t) { return -1; }
+bool usable() { return false; }
 #endif
 
 }  // namespace kits
