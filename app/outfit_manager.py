@@ -1164,8 +1164,9 @@ class Versions(Dialog):
             "made first.")
     # What a version up to 1.3.2 can't do with what 1.3.3 and later save (checked with 1.3.2's own app and menu)
     LOST_132 = ("1.3.2 doesn't show folders, poses, scenes, themes or Body Part Sizes, and has no weather. They're kept for when you "
-                "update again. Renaming or changing something there takes it out of its folder. To come up from 1.3.2 again, "
-                "use the download page: 1.3.2 has no Versions window.")
+                "update again. Renaming or changing something there takes it out of its folder. Looks made from other people's "
+                "pieces may not all go on there. If you use VISE, say no when its installer offers ViceHook. To come up from "
+                "1.3.2 again, use the download page: it has no Versions window.")
 
     def __init__(self, app):
         super().__init__(app, f"{APP_NAME} - Versions", 640)
