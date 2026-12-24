@@ -1078,10 +1078,13 @@ int applyStyle(int w, const std::vector<Worn>& style, bool whole = false) {
     Lead& L = g_lead[w];
     Ped me = game::me();
     const int g = metaped::bodyGender(me);
+    // 1.3.9: a style or tattoo of the game's people picked with Both Genders on goes by the other body's key: it's this body's all
+    // the same when the save was made on it (the rest of it has this body's keys), and not one from Jason's save on Lucia
+    const bool onThis = std::any_of(style.begin(), style.end(), [g](const Worn& x) { return keyed(x) && x.key.gender == g && !wardrobe::peoplesPiece(x.item); });
     std::vector<Worn> want, stay;  // stay (1.3.9): worn when it was saved, with no key: never put on, never taken off
     for (const Worn& x : style)
         if (!keyed(x)) stay.push_back(x);
-        else if (g < 0 || x.key.gender < 0 || x.key.gender == g) want.push_back(x);
+        else if (g < 0 || x.key.gender < 0 || x.key.gender == g || (onThis && wardrobe::peoplesPiece(x.item))) want.push_back(x);
         else util::log("swap: %08X (%s) of the body type is made for the other body: left out", x.item, metaped::name(x.cat).c_str());
     if (want.empty() && !whole) return 0;
     step("Putting on the hair, make-up and the rest");

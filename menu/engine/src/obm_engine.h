@@ -1345,6 +1345,7 @@ bool lastCopyRolledBack();
 std::string displayName(uint32_t item);
 void setOnPieceOff(void (*fn)(const Ped& p, uint32_t item));  // 1.3.9: told when a piece comes off a ped in the Wardrobe
 bool isCatalog(uint32_t item);  // 1.3.8: a piece of the Wardrobe's own lists  // 1.3.8: a piece's name as the Wardrobe shows it ("Boots 3", or the category and hash)
+bool peoplesPiece(uint32_t item);                 // 1.3.9: hair, a beard, a colour, makeup or a tattoo only the game's own people wear (Hair & Body > More ...)
 // 1.3.8: no hair on the lead you play: the last hairstyle from the wardrobe goes back on its way (worker; true: hair on)
 bool hairBackIfNone(const Ped& p, const char* why);
 // 1.3.8: how many of these pieces p really wears now (by item or by its key's item), hair colours left out

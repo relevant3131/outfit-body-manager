@@ -167,7 +167,10 @@ namespace bodyshape { std::string testEvery(int w, float add); std::vector<uint3
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::function<void(const Ped&, int)> simDress; }
-namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
+namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
+                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); bool testIsCatalog(uint32_t item); }  // 1.3.9
+namespace metaped { extern std::set<uint32_t> simUnregistered; }
+namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
@@ -849,6 +852,204 @@ static void loadTests() {
         CHECK(isOn(cTat), "and the outfit saved with it brings it back when it's picked");
         settle(300);
     }
+    printf("== what only the game's own people wear (1.3.9)\n");
+    {
+        // Nate: "theres way more hair styles in that mod than this one. can we get all of those into this menu?", "yes also do this
+        // for all cosmetics ... i want all in the game not just purchasable ... again remember what we talked about with how outfits
+        // save and all that". A piece: list, group, name, item, 1 men 2 women 0 both, pack.
+        std::vector<std::vector<std::string>> people;
+        wardrobe::testPeople(&people);
+        auto itemOf = [](const std::vector<std::string>& r) { return uint32_t(strtoul(r[3].c_str(), nullptr, 16)); };
+        std::map<std::string, int> count;
+        std::set<uint32_t> items;
+        std::set<std::string> names;
+        std::map<uint64_t, std::vector<uint32_t>> brings;  // who -> what they bring in
+        int twice = 0, listed = 0, nobody = 0, child = 0, unnamed = 0, stranger = 0, otherPack = 0, wrongSex = 0;
+        for (const auto& r : people) {
+            const uint32_t it = itemOf(r);
+            ++count[r[0]];
+            twice += !items.insert(it).second, listed += wardrobe::testIsCatalog(it), unnamed += r[1].empty() || r[2].empty(), otherPack += r[5] != "44E21C90";
+            for (const char* g : {"1", "2"})
+                if (r[4] == "0" || r[4] == g) twice += !names.insert(r[0] + "/" + g + "/" + r[2]).second;
+            const std::vector<uint64_t> who = wardrobe::testPinsOf(it);
+            nobody += who.empty();
+            bool own = false;
+            for (uint64_t m : who) {
+                const char b = wearlook::bodyOf(m);
+                child += b == 'k' || b == 'i', stranger += b == 0;
+                own |= r[4] == "0" || ((b == 'm' || b == 'M') ? r[4] == "1" : r[4] == "2");
+                brings[m].push_back(it);
+            }
+            wrongSex += !own;
+        }
+        CHECK(count["Hairstyles"] >= 400 && count["Facial Hair"] >= 90 && count["Hair Color"] >= 200 && count["Facial Hair & Brow Color"] >= 100 && count["Makeup"] >= 280 && count["Tattoos"] >= 1500 && count.size() == 6,
+              "in the lists: %d hairstyles, %d beards, %d hair and %d beard colours, %d makeup, %d tattoos", count["Hairstyles"], count["Facial Hair"], count["Hair Color"],
+              count["Facial Hair & Brow Color"], count["Makeup"], count["Tattoos"]);
+        CHECK(!twice && !listed && !unnamed && !otherPack && items.count(0x02B84EE7u) && items.count(0x87327A77u),
+              "each once, with a name and a group of its own, none of them in the shops' lists already (from Nate's logs: Lucia's story hair and the cloned person's tattoo are there; %d %d %d %d)", twice, listed, unnamed, otherPack);
+        CHECK(!nobody && !child && !stranger && !wrongSex && wardrobe::testPinsSorted(), "each is brought in by grown people of the game who wear it (%d %d %d %d)", nobody, child, stranger, wrongSex);
+        // the pages: a list gets one row more, that one its groups, a group its pieces
+        const std::map<std::string, uint32_t> placeOf = {{"Hairstyles", kHair}, {"Hair Color", kHairColour}, {"Makeup", kLips}, {"Tattoos", kTattoo}, {"Facial Hair", 0x44D2709Fu}, {"Facial Hair & Brow Color", 0x435C1AA9u}};
+        for (const auto& r : people) g_fakeCat[itemOf(r)] = placeOf.at(r[0]);
+        auto letGo = [&] { metaped::simUnregistered = items, metaped::simRequests.clear(); };  // as in the game: it knows none of them until somebody who wears one is in
+        letGo();
+        looks::simPin = [&](uint64_t model) { for (uint32_t it : brings[model]) metaped::simUnregistered.erase(it); };
+        auto home = [&] { while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK); };
+        auto openPage = [&](const std::vector<std::string>& way) {
+            home();
+            for (const std::string& w : way) {
+                if (!goTo(w)) {
+                    printf("        no row \"%s\" on %s:", w.c_str(), page().title.c_str());
+                    for (const ui::Item& i : page().items) printf(" [%s]", i.label.c_str());
+                    printf("\n");
+                    return false;
+                }
+                key(VK_RETURN), frames(2);
+            }
+            return true;
+        };
+        auto rowName = [](const std::vector<std::string>& r, bool both) { return both && r[4] != "0" ? r[2] + (r[4] == "1" ? " (Men's)" : " (Women's)") : r[2]; };
+        auto pickOn = [&](const std::vector<std::string>& r, bool both) {  // through the pages, as a player does
+            const std::string list = r[0] == "Facial Hair & Brow Color" ? "Facial Hair Color" : r[0];
+            std::vector<std::string> way = {"Wardrobe", "Hair & Body"};
+            if (list != "Hair Color") way.push_back(list);
+            way.push_back("More " + list + (list.size() > 5 && list.substr(list.size() - 5) == "Color" ? "s" : "")), way.push_back(r[1]);
+            if (!openPage(way) || !goTo(rowName(r, both))) return false;
+            key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted();
+            return true;
+        };
+        auto two = [&](const char* list, bool men) {  // two pieces of a list from two groups
+            std::vector<std::vector<std::string>> v;
+            for (const auto& r : people)
+                if (r[0] == list && (r[4] == "0" || r[4] == (men ? "1" : "2")) && (v.empty() || r[1] != v[0][1])) { v.push_back(r); if (v.size() == 2) break; }
+            return v;
+        };
+        load("My Characters", "Load Cleo Clean"), settle(400);
+        openPage({"Wardrobe", "Hair & Body"});
+        CHECK(rowOf("Hairstyles") >= 0 && rowOf("More Hair Colors") == rowOf("Hairstyles") + 1 && rowOf("More Hairstyles") < 0 && rowOf("More Tattoos") < 0,
+              "Hair & Body itself has one new row, the colours, which had no page (%zu rows)", page().items.size());
+        capture("9a-hair-and-body");
+        openPage({"Wardrobe", "Hair & Body", "Hairstyles"});
+        const int moreAt = rowOf("More Hairstyles"), firstStyle = rowOf("Beachy Waves");
+        CHECK(moreAt >= 0 && moreAt < 4 && firstStyle > moreAt, "Hairstyles: one new row above the list, which is as it was (%d, %d)", moreAt, firstStyle);
+        capture("9b-hairstyles");
+        goTo("More Hairstyles"), key(VK_RETURN), frames(2);
+        CHECK(page().title == "More Hairstyles" && page().items.size() < 20 && rowOf("Ponytails & Pigtails") > 0 && rowOf("Story Characters") == int(page().items.size()) - 1, "the groups, on one short page (%zu rows)", page().items.size());
+        capture("9c-more-hairstyles");
+        goTo("Ponytails & Pigtails"), key(VK_RETURN), frames(2);
+        CHECK(page().title == "Ponytails & Pigtails" && page().items.size() > 25 && page().items.size() < 50, "a group's hairstyles (%zu rows)", page().items.size());
+        capture("9d-ponytails");
+        openPage({"Wardrobe", "Clothing", "Extra Pieces"});
+        CHECK(rowOf("Hairstyles") < 0 && rowOf("Tattoos") < 0, "none of them among the clothes");
+        // each kind: on through the pages, saved, off, and back by the save; what was taken off stays off
+        struct Kind { const char* list; bool men; };
+        const Kind kinds[] = {Kind{"Hairstyles", false}, Kind{"Hair Color", false}, Kind{"Makeup", false}, Kind{"Tattoos", false}, Kind{"Hairstyles", true}, Kind{"Facial Hair", true}, Kind{"Facial Hair & Brow Color", true}};
+        CHECK(!system(("mkdir -p '" + g_root + "people-saves'").c_str()), "a folder for the saves");
+        for (const Kind& k : kinds) {
+            const auto v = two(k.list, k.men);
+            const std::string what = std::string(k.list) + (k.men ? " (men's, with Both Genders)" : "");
+            CHECK(v.size() == 2, "%s: two to try", what.c_str());
+            if (v.size() != 2) continue;
+            wardrobe::testBothGenders(k.men);
+            const uint32_t a = itemOf(v[0]), b = itemOf(v[1]);
+            const bool stays = v[0][0] != "Makeup" && v[0][0] != "Tattoos" && v[0][0] != "Facial Hair";  // no row takes hair or a colour off, as on the lists' own pages
+            load("My Characters", "Load Cleo Clean"), settle(300);
+            letGo();
+            const size_t logAt = g_log.size();
+            const bool there = pickOn(v[0], k.men);
+            const std::string line = "wardrobe: " + rowName(v[0], k.men) + " on Lucia: key ", sex = v[0][4] == "2" ? " gender 0," : " gender 1,";
+            const bool ownKey = std::any_of(g_log.begin() + long(logAt), g_log.end(), [&](const std::string& s) { return s.find(line) != std::string::npos && s.find(sex) != std::string::npos; });
+            CHECK(there && isOn(a) && ownKey, "%s: \"%s\" goes on from its page, made for %s", what.c_str(), v[0][2].c_str(), v[0][4] == "0" ? "both" : k.men ? "men" : "women");
+            const int at = rowOf(rowName(v[0], k.men));
+            CHECK(at >= 0 && page().items[size_t(at)].value && page().items[size_t(at)].value() == "Wearing", "%s: its row says it's on", what.c_str());
+            std::string inOutfit, inCharacter, without;
+            const std::string o1 = saveNow(true, "", &inOutfit), c1 = saveNow(false, "", &inCharacter);
+            CHECK(o1.find(v[0][3]) != std::string::npos && c1.find(v[0][3]) != std::string::npos, "%s: it's in the outfit and in the character", what.c_str());
+            for (int f = 0; f < 2; ++f) {  // for tests/menu/codes.py: each made into a share code and read back
+                FILE* out = fopen((g_root + "people-saves/" + (f ? "character" : "outfit") + (k.men ? "-men-" : "-") + std::to_string(&k - kinds) + "-" + v[0][3] + ".json").c_str(), "wb");
+                if (out) fputs((f ? c1 : o1).c_str(), out), fclose(out);
+            }
+            settle(100);
+            auto swapTo = [&] {  // the other one instead
+                const bool ok = pickOn(v[1], k.men);
+                if (isOn(a)) off(a);  // (the stand-in keeps two in one place; the game puts the new one in the old one's)
+                return ok && isOn(b) && !isOn(a);
+            };
+            CHECK(swapTo(), "%s: another one, \"%s\"", what.c_str(), v[1][2].c_str());
+            for (const char* list : {"My Outfits", "My Characters"}) {
+                letGo();  // the game has let go of whoever brought it in
+                load(list, list[3] == 'O' ? inOutfit : inCharacter), settle(100);
+                CHECK(isOn(a) && !isOn(b), "%s: %s bring it back, and not the other one", what.c_str(), list);
+                swapTo();
+            }
+            if (stays) continue;
+            pickOn(v[1], k.men);  // its row again: off
+            CHECK(!isOn(b), "%s: its row takes it off", what.c_str());
+            const std::string o2 = saveNow(true, "", &without);
+            CHECK(!o2.empty() && o2.find(v[1][3]) == std::string::npos && o2.find(v[0][3]) == std::string::npos, "%s: what was taken off isn't in the next save", what.c_str());
+            pickOn(v[0], k.men);
+            CHECK(isOn(a), "%s: on again", what.c_str());
+            load("My Outfits", without), settle(100);
+            CHECK(!isOn(a) && !isOn(b), "%s: and it stays off with that save", what.c_str());
+        }
+        wardrobe::testBothGenders(false);
+        // Preview While Browsing works on these pages too: on while the cursor rests on one, off again after it
+        {
+            faces::forgetSwaps(0);
+            remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
+            wearlook::testReset();
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});  // (it isn't for a character in someone's look)
+            const auto v = two("Tattoos", false)[0];
+            openPage({"Wardrobe", "Hair & Body", "Tattoos", "More Tattoos", v[1]});
+            goTo("Preview While Browsing"), key(VK_RETURN);
+            auto rest = [&] { for (int i = 0; i < 60; ++i) frame(), wardrobe::tick(g_simTime), jobs::runPosted(); };
+            const int first = rowOf(v[2]);
+            goTo(v[2]), rest();
+            const bool shown = first >= 0 && isOn(itemOf(v));
+            key(VK_DOWN), rest();
+            const bool moved = !isOn(itemOf(v));
+            home(), rest();
+            int left = 0;
+            for (const auto& r : people) left += isOn(itemOf(r));
+            CHECK(shown && moved && !left, "Preview While Browsing: a tattoo shows while the cursor rests on it, and is gone after (%d %d %d)", shown, moved, left);
+            openPage({"Wardrobe", "Hair & Body", "Tattoos"}), goTo("Preview While Browsing"), key(VK_RETURN);
+        }
+        // on Lucia as herself: a build of the game's own (a shirt picked, a hair colour drawn) knows none of them; they stay on
+        {
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+            const auto tat = two("Tattoos", false)[0], lip = two("Makeup", false)[1], hair = two("Hairstyles", false)[0], hair2 = two("Hairstyles", false)[1];
+            const bool all = pickOn(tat, false) && pickOn(lip, false) && pickOn(hair, false) && isOn(itemOf(tat)) && isOn(itemOf(lip)) && isOn(itemOf(hair));
+            auto fresh = [&] { dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes}); };
+            metaped::simRebuild = [&](const Ped&) { fresh(); return true; };
+            wardrobe::rebuildKeeping(lucia, "a build");
+            const bool drawn = isOn(itemOf(tat)) && isOn(itemOf(lip)) && isOn(itemOf(hair));
+            metaped::simRebuild = nullptr;
+            const int back = wardrobe::testPeopleKept(fresh, lTee, true);
+            CHECK(all && drawn && back == 3 && isOn(itemOf(tat)) && isOn(itemOf(lip)) && isOn(itemOf(hair)), "a tattoo, makeup and a hairstyle stay on when the game builds her again (%d %d %d)", all, drawn, back);
+            const int other = wardrobe::testPeopleKept([&] { fresh(); }, itemOf(hair2), true), gone = wardrobe::testPeopleKept(fresh, itemOf(tat), false);
+            CHECK(other == 2 && !isOn(itemOf(hair)) && gone == 1 && !isOn(itemOf(tat)) && isOn(itemOf(lip)), "but not the hairstyle another one took the place of, nor a tattoo taken off (%d %d)", other, gone);
+        }
+        // one made for the other body in a character: this body's all the same, when the save was made on it
+        const auto odd = two("Hairstyles", false)[1];
+        const std::string st = "\"" + odd[3] + ":864B03AE:44E21C90" + odd[3] + ":FF0F0401:0\"";
+        character("ld-odd.json", "Load Odd Hair", tokens({tank, hat, cutoffs}), shapeOf(kCleo, 0, style({cLips}) + "," + st, true));
+        character("ld-other.json", "Load Other Body", tokens({tank, hat, cutoffs}), shapeOf(kCleo, 0, st, true));
+        made.push_back(both + "ld-odd.json"), made.push_back(both + "ld-other.json");
+        load("My Characters", "Load Odd Hair"), settle(100);
+        const bool oddOn = isOn(itemOf(odd));
+        load("My Characters", "Load Cleo Clean"), settle(300);
+        off(itemOf(odd));
+        load("My Characters", "Load Other Body"), settle(100);
+        CHECK(oddOn && !isOn(itemOf(odd)), "a style made for the other body is kept in the save it was worn in, and left out when the whole save is for the other body");
+        // one the game has nobody for any more: the hair from before stays
+        load("My Characters", "Load Cleo Clean"), settle(300);
+        const auto gone = two("Hairstyles", false)[0];
+        letGo(), looks::simPin = nullptr;
+        pickOn(gone, false);
+        CHECK(!isOn(itemOf(gone)) && isOn(cHair), "a hairstyle nobody brings in: not on, and the hair she had is still there");
+        looks::simPinned.clear(), metaped::simUnregistered.clear();
+        home();
+    }
     for (const std::string& f : made) remove(f.c_str());
     for (const char* f : {"ld-anna.json", "ld-anna-old.json", "ld-bea.json", "ld-pants.json"}) remove((both + f).c_str());
     remove((outfits + "ld-outfit.json").c_str()), remove((bodies + "ld-body.json").c_str());
@@ -1103,7 +1304,7 @@ int main() {
         std::sort(rows.begin(), rows.end());
         std::string all;
         for (const std::string& r : rows) all += " [" + r + "]";
-        CHECK(rows == std::vector<std::string>({"Makeup, whole face", "Tattoo: upper left arm", "Unnamed piece 76DC7729"}) && body == 9,
+        CHECK(rows == std::vector<std::string>({"Full Face Makeup 41", "Left Upper Arm Tattoo 43", "Unnamed piece 76DC7729"}) && body == 9,
               "Nate's cloned person: the tattoo's row says where it is, the body's shape isn't offered (%d of the body):%s", body, all.c_str());
         CHECK(std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) { return s.find("9AB1C4DE(tattooarmuprlt):87327A77") != std::string::npos && s.find("C3F0FF7D(no name):76DC7729") != std::string::npos; }),
               "and the log names each place, with the one that has no name yet");

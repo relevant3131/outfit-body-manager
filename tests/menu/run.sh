@@ -16,6 +16,7 @@ done
 g++ $FLAGS -Wall -Wno-class-memaccess $INC "$ROOT/tests/menu/menu_test.cpp" "$WORK"/obj/*.o -o "$WORK/menu_test" -lpthread
 rm -rf "$WORK/run" && mkdir -p "$WORK/run/mods"
 OBM_TEST_ROOT="$WORK/run/" "$WORK/menu_test"
+python3 "$ROOT/tests/menu/codes.py" "$WORK/run/people-saves"
 # the menu as a library, loaded from separate files, so each copy has its own memory (as two loaded plugins have)
 g++ -shared -Wl,-Bsymbolic "$WORK"/obj/*.o -o "$WORK/copy1.so" -lpthread
 for n in 2 3 4; do cp "$WORK/copy1.so" "$WORK/copy$n.so"; done

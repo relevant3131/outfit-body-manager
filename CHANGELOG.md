@@ -4,6 +4,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.9 (not released yet)
 
+- **Every hairstyle the game's own people wear**: 419 that no shop sells, for men and women, the story characters' too, behind
+  one new row on the Hairstyles page, More Hairstyles, sorted into groups (Bobs, Braids & Cornrows, Dreadlocks, Ponytails...).
+  The same row on Facial Hair, Facial Hair Color, Makeup and Tattoos, and More Hair Colors on Hair & Body: 99 beards, 337
+  hair and beard colors, 291 makeup and 1,504 tattoos, sorted by kind or by where on the body they go. Preview While Browsing,
+  Search and Both Genders work there too. They're saved in outfits, characters and share codes like any other piece, and one
+  you take off stays off. The lists themselves are as they were.
+- **Lipstick, eyeliner and eye shadow a person came with can be taken off** in Wearing Now (they were put straight back as part
+  of the face), and tattoos and makeup of the game's people have names there.
 - **Saved characters and outfits load much faster**: a load goes straight to the save you picked. The clothes and hair you had
   on aren't put back first, changing from one saved person to another no longer goes by way of your own Jason or Lucia, all
   the clothes load together, and the character is built once at the end, not two to four times.
