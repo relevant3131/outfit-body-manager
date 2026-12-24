@@ -74,7 +74,7 @@ jobs:
       - run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test_installer_windows.ps1
   test-build:
     name: Test build (Setup.exe and portable zip, not published)
-    if: github.ref != 'refs/heads/main'
+    if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/rollback-check'
     runs-on: windows-2022
     permissions:
       contents: write  # the draft release below (drafts are only seen by people with access to the repo)
