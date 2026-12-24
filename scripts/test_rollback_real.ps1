@@ -85,7 +85,8 @@ Write-Host "saves and settings: $($saves.Keys -join ', ')"
 function RunNew($what, $a) {  # this branch's update.bat, as the app runs it
   Copy-Item -Force "installer\update.bat" (Join-Path $tool "update.bat")
   $ErrorActionPreference = "Continue"
-  try { $o = ("`r`n`r`n`r`n" | & cmd.exe /d /s /c "`"`"$tool\update.bat`" $a`"" 2>&1 | Out-String) } finally { $ErrorActionPreference = "Stop" }
+  $argv = @("tests\rollback\run_update.py", (Join-Path $tool "update.bat")) + @($a -split ' ' | Where-Object { $_ })
+  try { $o = (& python @argv 2>&1 | Out-String) } finally { $ErrorActionPreference = "Stop" }
   Write-Host "----- $what"; Write-Host $o
   return $o
 }

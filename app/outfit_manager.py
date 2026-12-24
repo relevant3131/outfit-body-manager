@@ -197,12 +197,17 @@ def open_path(p):
         webbrowser.open(p.as_uri())
 
 
+def script_command(path, *args):
+    """The command line that runs a .bat (Windows). args: plain words, no spaces."""
+    # /s and a pair of quotes around it all: cmd takes off that pair and nothing else, so a folder like "Games (x86) & co" is safe
+    return 'cmd.exe /d /s /c "' + " ".join([f'"{path}"', *args]) + '"'
+
+
 def run_script(path, *args):
-    """A .bat in its own console window (Windows), so its questions can be answered there. args: plain words, no spaces."""
+    """A .bat in its own console window (Windows), so its questions can be answered there."""
     if os.name == "nt":
         import subprocess
-        # /s and a pair of quotes around it all: cmd takes off that pair and nothing else, so a folder like "Games (x86)" is safe
-        subprocess.Popen('cmd.exe /s /c "' + " ".join([f'"{path}"', *args]) + '"', cwd=str(path.parent), creationflags=subprocess.CREATE_NEW_CONSOLE)
+        subprocess.Popen(script_command(path, *args), cwd=str(path.parent), creationflags=subprocess.CREATE_NEW_CONSOLE)
     else:
         open_path(path)
 
