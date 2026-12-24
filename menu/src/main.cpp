@@ -13,6 +13,7 @@
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
 #include "obm_engine.h"
+#include "channel.h"
 #include "director.h"
 #include "themes.h"
 #include "faces.h"
@@ -120,7 +121,7 @@ int buildSettings() {
                  [] { omui::confirm("Put every setting back to how it came?", "Reset", onResetYes, nullptr); });
     };
     ui::get(about).rebuild = [](ui::Menu& m) {
-        m.info("Version", "Outfit & Body Manager.", [] { return std::string(OM_VERSION); });
+        channel::row(m);  // the version, and the way back to the stable one
         m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads OutfitBodyManager.asi).",
                [] { const uint32_t v = getHookVersion(); return util::fmt("%u.%u.%u", (v >> 16) & 255, (v >> 8) & 255, v & 255); });  // 1.3.4: was hex (001C01)
         m.info("Discord", "Shared outfits, body types and creations: discord.gg/kd5SGZCt8M");
@@ -371,6 +372,7 @@ void uiMain() {
             util::toast("There are no limits: try anything you want. If something breaks, press Undo (%s) and report it in the Discord.",
                         omui::undoKeysText().c_str());
         }
+        channel::tick();           // once, on a version above the stable one: go back to it, or stay
         models::validateSome(40);
         game::learnRotationUnits();
         wardrobe::tick(now);

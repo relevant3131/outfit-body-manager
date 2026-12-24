@@ -34,7 +34,8 @@ def shot(app, folder, name):
 
 
 def release(version, zip_asset=True):
-    assets = [{"name": f"OutfitBodyManager-{version}-portable.zip", "browser_download_url": "https://example.invalid/x.zip"}] if zip_asset else []
+    assets = [{"name": f"OutfitBodyManager-{version}-portable.zip", "browser_download_url": "https://example.invalid/x.zip"},
+              {"name": f"OutfitBodyManager-{version}-SHA256SUMS.txt"}] if zip_asset else []
     return {"tag_name": "v" + version, "html_url": "https://github.com/x/y/releases/tag/v" + version, "draft": False,
             "prerelease": False, "body": "Fixes", "assets": assets}
 
@@ -134,22 +135,63 @@ def main():
     pump(app, 0.3)
 
     # the update banner: not for the same version, yes for a newer one
-    app.check_update(fetch=lambda: release(outfit_manager.VERSION))
-    pump(app, 1.0)
-    assert app.banner_card is None
-    app.check_update(fetch=lambda: release("9.9.9", zip_asset=False))  # a release without the app's files is no update
-    pump(app, 1.0)
-    assert app.banner_card is None
+    from omcore import NEWER, STABLE, read_channel
+    data = game / "mods" / "OutfitBodyManager"
+    outfit_manager.VERSION = "1.3.2"
+
+    def asked(*fetched, version=None):
+        """The banner after asking GitHub, as text ("" none), with the app as `version`."""
+        app.hide_banner()
+        outfit_manager.VERSION = version or outfit_manager.VERSION
+        app.check_update(fetch=lambda: fetched)
+        pump(app, 1.2, until=lambda: app.banner_card is not None)
+        pump(app, 0.4)
+        if app.banner_card is None:
+            return ""
+        return " ".join(w.cget("text") for w in app.banner_card.inner.winfo_children() if w.winfo_class() == "Label")
+    both = (release("1.3.2"), [release("1.3.8.1"), release("1.3.8"), release("1.3.2")])
+    assert asked(*both) == "" and app.choices[NEWER]["version"] == "1.3.8.1"
+    assert asked(release("9.9.9", zip_asset=False), []) == ""  # a release without the app's files is no update
     app.check_update(fetch=lambda: (_ for _ in ()).throw(OSError("offline")))
     pump(app, 1.0)
     assert app.banner_card is None
-    app.check_update(fetch=lambda: release("9.9.9"))
-    assert pump(app, 3.0, until=lambda: app.banner_card is not None), "no update banner"
-    pump(app, 0.5)
-    assert app.update_info["version"] == "9.9.9"
+    assert "9.9.9 is out" in asked(release("9.9.9"), []) and app.update_info["version"] == "9.9.9"
     shot(app, shots, "banner")
+
+    # a version above the stable one: offered the way back, and Stay is remembered (the game's menu reads the same file)
+    assert "1.3.2 is the stable" in asked(*both, version="1.3.8.1") and read_channel(data)["stable"] == "1.3.2"
+    shot(app, shots, "banner-back")
+    app.stay_here()
+    assert asked(*both) == "" and read_channel(data)["channel"] == NEWER and outfit_manager.load_config()["channel"] == NEWER
+    assert "1.3.8.1 is out" in asked(*both, version="1.3.8")  # chose the newer one: told about newer ones only
     app.hide_banner()
-    assert app.banner_card is None
+    ran = []
+    outfit_manager.run_script = lambda path, *a: ran.append((path.name, *a))
+    (Path(tmp) / "tool").mkdir()
+    (Path(tmp) / "tool" / "update.bat").write_text("")
+    outfit_manager.scripts_dir = lambda: Path(tmp) / "tool"
+    outfit_manager.VERSION = "1.3.8.1"
+    d = outfit_manager.Versions(app)
+    pump(app, 0.5)
+    shot(app, shots, "versions")
+    assert list(d.buttons) == [STABLE]  # the one you have has no button
+    before = {p.name: p.read_bytes() for p in lib.folder(OUTFITS).glob("*.json")}
+    d.go(app.choices[STABLE])
+    pump(app, 0.3)
+    assert ran == [("update.bat", "/version", "1.3.2")] and read_channel(data)["channel"] == STABLE
+    copies = list((cfg / "backups").iterdir())
+    assert len(copies) == 1 and {p.name: p.read_bytes() for p in (copies[0] / "library" / "outfits").glob("*.json")} == before
+    outfit_manager.VERSION = "1.3.2"
+    d = outfit_manager.Versions(app)
+    pump(app, 0.3)
+    assert list(d.buttons) == [NEWER]
+    d.go(app.choices[NEWER])
+    assert ran[-1] == ("update.bat", "/version", "1.3.8.1") and read_channel(data)["channel"] == NEWER
+    app.choices = {STABLE: None, NEWER: None}
+    d = outfit_manager.Versions(app)  # offline: it says so
+    pump(app, 0.3)
+    assert not d.buttons
+    d.destroy()
 
     # share window
     app.set_kind(OUTFITS)

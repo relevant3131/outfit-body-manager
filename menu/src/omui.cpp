@@ -371,7 +371,9 @@ Modal g_modal = Modal::None;
 std::string g_modalPrompt, g_modalText, g_modalYes;
 int g_modalSel = 1;  // Confirm: 0 the action, 1 cancel (selected first: a stray press does nothing)
 std::function<void(const std::string&)> g_textDone;
-std::function<void()> g_confirmDone;
+std::string g_modalNo = "Cancel";                 // the second answer's words
+bool g_modalCalm = false;                         // neither answer is a dangerous one (choose)
+std::function<void()> g_confirmDone, g_confirmNo;  // g_confirmNo: what the second answer does (nothing for a confirm)
 void (*g_keyDone)(int) = nullptr;
 
 // ---- Notifications ---------------------------------------------------------------------------------------------------
@@ -671,8 +673,17 @@ void confirm(const std::string& question, const std::string& yes, void (*done)(v
     g_modal = Modal::Confirm;
     g_modalPrompt = question;
     g_modalYes = yes;
+    g_modalNo = "Cancel";
+    g_modalCalm = false;
     g_modalSel = 1;
     g_confirmDone = [done, ctx] { if (done) done(ctx); };
+    g_confirmNo = nullptr;
+}
+void choose(const std::string& question, const std::string& one, void (*doOne)(void*), const std::string& two, void (*doTwo)(void*), void* ctx) {
+    confirm(question, one, doOne, ctx);
+    g_modalNo = two;
+    g_modalCalm = true;
+    g_confirmNo = [doTwo, ctx] { if (doTwo) doTwo(ctx); };
 }
 }  // namespace omui
 
@@ -1704,18 +1715,19 @@ void drawModal(float alpha) {
         text(g_usingPad ? std::string("Type on the keyboard.  A Done   B Cancel") : std::string("Enter Done    Esc Cancel"),
              cx + 20 * s, cy + 140 * s, 13.5f * s, withAlpha(C_MUTED, alpha));
     } else if (g_modal == Modal::Confirm) {
-        const std::vector<std::string> wrapped = wrap(g_modalPrompt, cw - 40 * s, 17.f * s, 3);
+        const std::vector<std::string> wrapped = wrap(g_modalPrompt, cw - 40 * s, 17.f * s, g_modalCalm ? 5 : 3);
         const float ch = 70 * s + float(wrapped.size()) * 22 * s + 2 * 50 * s;
         rrect(cx, cy, cw, ch, 14 * s, withAlpha(0x151C2BFF, alpha));
         for (size_t i = 0; i < wrapped.size(); ++i)
             text(wrapped[i], cx + 20 * s, cy + 30 * s + float(i) * 22 * s, 17.f * s, withAlpha(C_TEXT, alpha));
         const float by = cy + 44 * s + float(wrapped.size()) * 22 * s;
-        const std::string opts[2] = {g_modalYes, "Cancel"};
+        const std::string opts[2] = {g_modalYes, g_modalNo};
+        const uint32_t first = g_modalCalm ? C_TEXT : C_BAD, firstLit = g_modalCalm ? accent : C_BAD;
         for (int i = 0; i < 2; ++i) {
             const float y = by + float(i) * 50 * s;
             const bool sel = i == g_modalSel;
-            rrect(cx + 14 * s, y, cw - 28 * s, 42 * s, 10 * s, withAlpha(sel ? ((i == 0 ? C_BAD : accent) & 0xFFFFFF00u) | 0x40 : 0xFFFFFF08, alpha));
-            text(opts[i], cx + 32 * s, y + 21 * s, 17.f * s, withAlpha(i == 0 ? C_BAD : C_TEXT, alpha));
+            rrect(cx + 14 * s, y, cw - 28 * s, 42 * s, 10 * s, withAlpha(sel ? ((i == 0 ? firstLit : accent) & 0xFFFFFF00u) | 0x40 : 0xFFFFFF08, alpha));
+            text(opts[i], cx + 32 * s, y + 21 * s, 17.f * s, withAlpha(i == 0 ? first : C_TEXT, alpha));
         }
     } else if (g_modal == Modal::Key) {
         const float ch = 120 * s;
@@ -1842,11 +1854,9 @@ void handleModal(float dt) {
         if (up || down) g_modalSel = 1 - g_modalSel;
         if (enter) {
             g_modal = Modal::None;
-            if (g_modalSel == 0) {
-                auto done = std::move(g_confirmDone);
-                g_confirmDone = nullptr;
-                if (done) done();
-            }
+            auto done = std::move(g_modalSel == 0 ? g_confirmDone : g_confirmNo);
+            g_confirmDone = nullptr, g_confirmNo = nullptr;
+            if (done) done();
         } else if (esc || keyEvent(VK_BACK)) {
             g_modal = Modal::None;
         }
@@ -1991,4 +2001,5 @@ bool workingShown() {
     return g_work.on;
 }
 bool confirmShown() { return g_modal == Modal::Confirm; }
+bool modalShown() { return g_modal != Modal::None; }
 }  // namespace omui

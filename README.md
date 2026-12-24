@@ -142,7 +142,7 @@
 <table>
   <tr>
     <td align="center"><h3>1</h3></td>
-    <td>Download <b><code>OutfitBodyManager-&lt;version&gt;-Setup.exe</code></b> from <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Releases</a></b>.</td>
+    <td>Download <b><code>OutfitBodyManager-&lt;version&gt;-Setup.exe</code></b> from <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">the stable release</a></b> (recommended). Newer, unstable versions are on the <a href="https://github.com/relevant3131/outfit-body-manager/releases">Releases</a> page.</td>
   </tr>
   <tr>
     <td align="center"><h3>2</h3></td>

@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 if (-not $Version) { $Version = (Get-Content VERSION -TotalCount 1).Trim() }
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be x.y.z (got '$Version')" }
+if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "VERSION must be x.y.z or x.y.z.n (got '$Version')" }
 $Dist = Join-Path $Root "dist"
 $Stage = Join-Path $Dist "OutfitBodyManager"
 $Work = Join-Path $Root "build"
@@ -27,7 +27,7 @@ function Run($exe, [string[]]$a) { & $exe @a; if ($LASTEXITCODE -ne 0) { throw "
 
 Step "OutfitBodyManager.asi $Version"
 $parts = $Version.Split('.')
-$verBin = "$($parts[0]),$($parts[1]),$($parts[2]),0"
+$verBin = "$($parts[0]),$($parts[1]),$($parts[2]),$(if ($parts.Count -gt 3) { $parts[3] } else { 0 })"
 @(
   "// The tool's version (scripts/build_release.ps1 writes this file from VERSION for each release).",
   "#pragma once", "#define OM_VERSION `"$Version`"", "#define OM_VER_BIN $verBin", "#define OM_VER_STR `"$Version`""

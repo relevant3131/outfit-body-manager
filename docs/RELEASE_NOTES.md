@@ -1,8 +1,18 @@
+**This is a newer version, and it's unstable: things can break.** The stable, recommended version is
+[1.3.2](https://github.com/relevant3131/outfit-body-manager/releases/tag/v1.3.2). You can go back to it any time from
+Versions in the app, and your saves and codes stay.
+
 **Download `OutfitBodyManager-<version>-Setup.exe`**, close the game and run it. Its first page asks for the mods folder
 your runner loads mods from: everything goes in there. If you don't have [ViceHook](https://github.com/0x000NULL/vicehook)
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
 `-portable.zip`, then `bash install.sh`.)
+
+New in 1.3.8.1:
+
+- **Versions** in the app: the stable version and the newer one, and one press to go from one to the other. Your saves are
+  copied first.
+- On a version above the stable one, the app and the in-game menu offer the way back once. Pick Stay and they don't ask again.
 
 New in 1.3.8:
 

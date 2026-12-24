@@ -3,10 +3,12 @@ name: Release
 # released yet, the build is published as v<VERSION> (GitHub makes the tag); otherwise it's only built, as a check.
 # Releasing = change VERSION, add a CHANGELOG entry, push. A new release is then posted in the Discord updates channel
 # (pinging the @updates role) when the DISCORD_BOT_TOKEN secret is set.
+# CHANNEL says what the release is. "newer": published beside the stable version, which stays GitHub's "latest" (what the
+# app calls stable, and what update.bat gets on its own). "stable": it becomes the latest. Anything else stops here.
 on:
   push:
     branches: [main]
-    paths: [VERSION, menu/**, app/**, installer/**, scripts/build_release.ps1, docs/**, assets/**,
+    paths: [VERSION, CHANNEL, menu/**, app/**, installer/**, scripts/build_release.ps1, docs/**, assets/**,
             .github/workflows/release.yml]
   workflow_dispatch:
 permissions:
@@ -30,6 +32,9 @@ jobs:
         run: |
           $v = (Get-Content VERSION -TotalCount 1).Trim()
           "version=$v" >> $env:GITHUB_OUTPUT
+          $c = (Get-Content CHANNEL -TotalCount 1).Trim()
+          if ($c -notin 'stable', 'newer') { throw "CHANNEL must be stable or newer (got '$c')" }
+          "latest=$(if ($c -eq 'stable') { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
           gh release view "v$v" --repo "${{ github.repository }}" *> $null
           if ($LASTEXITCODE -eq 0) { "exists=1" >> $env:GITHUB_OUTPUT; Write-Host "v$v is already released: building only" }
           $global:LASTEXITCODE = 0
@@ -60,7 +65,7 @@ jobs:
         run: |
           $v = "${{ steps.v.outputs.version }}"
           $files = (Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' }).FullName
-          gh release create "v$v" @files --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Outfit & Body Manager $v" --notes-file docs/RELEASE_NOTES.md
+          gh release create "v$v" @files --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Outfit & Body Manager $v" --notes-file docs/RELEASE_NOTES.md --latest=${{ steps.v.outputs.latest }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "tag=v$v" >> $env:GITHUB_OUTPUT
   discord:

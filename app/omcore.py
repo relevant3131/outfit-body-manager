@@ -30,6 +30,7 @@ DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
 VICEHOOK_URL = "https://github.com/0x000NULL/vicehook/releases/latest"  # the in-game menu needs ViceHook
 REPO = "relevant3131/outfit-body-manager"  # where releases come from (update.cfg next to the app can name another)
 RELEASES_API = "https://api.github.com/repos/{repo}/releases/latest"
+RELEASES_LIST_API = "https://api.github.com/repos/{repo}/releases?per_page=30"
 
 OUTFITS, BODIES, BOTH = "outfits", "bodies", "both"
 # 1.3.3 (Nate: "outfits/body/outfitsandbody/poses/scenes/themes all in the app"): the Director's poses and scenes and the
@@ -821,27 +822,110 @@ def decode(code: str) -> Item:
 # ---------------------------------------------------------------------------------------------------------------------
 
 def _vtuple(v):
-    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)", str(v).strip())
-    return tuple(int(x) for x in m.groups()) if m else None
+    """"1.3.8" or "v1.3.8.1" as numbers to compare (1.3.8 and 1.3.8.0 are the same), else None."""
+    m = re.match(r"^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?(?![\d.])", str(v).strip())
+    return tuple(int(x or 0) for x in m.groups()) if m else None
 
 
-def update_offer(release, current):
-    """GitHub's latest release (its API's JSON) against the running version. -> {"version", "url", "notes"} when there's
-    one to install, else None. Like update.bat: any other version is offered (releases were renumbered once), but only a
-    full release that has the portable zip update.bat installs."""
-    if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
+def _vtext(t):
+    return ".".join(map(str, t if t[3] else t[:3]))
+
+
+# Stable and newer versions (Nate: "let everyone know ... 1.3.2 is the stable recommended release but they can optionally
+# update ... but its unstable. also an option to go back"). Which version is stable is only ever what GitHub marks as this
+# repo's latest release, so changing it needs no new build. The newer one is the highest version above it that's published.
+# The app downloads nothing itself: update.bat gets the version picked from this repo's releases and checks its SHA-256.
+STABLE, NEWER = "stable", "newer"
+
+
+def release_info(release, repo):
+    """{"version", "url"} for one published release of `repo` that update.bat can install and check, else None."""
+    if not isinstance(release, dict) or release.get("draft"):
         return None
-    tag = _vtuple(release.get("tag_name", ""))
-    have = _vtuple(current)
-    if not tag or not have or tag == have:
+    tag = str(release.get("tag_name", ""))
+    v = _vtuple(tag) if re.match(r"^v\d+(\.\d+){2,3}$", tag) else None
+    if not v:
         return None
-    assets = [a.get("name", "") for a in release.get("assets") or [] if isinstance(a, dict)]
-    if not any(re.match(r"^OutfitBodyManager-.*-portable\.zip$", n) for n in assets):
+    names = {a.get("name") for a in release.get("assets") or [] if isinstance(a, dict)}
+    if not {f"OutfitBodyManager-{tag[1:]}-portable.zip", f"OutfitBodyManager-{tag[1:]}-SHA256SUMS.txt"} <= names:
         return None
-    notes = [ln.strip(" -*#") for ln in str(release.get("body") or "").splitlines() if ln.strip(" -*#")]
-    url = release.get("html_url", "")
-    return {"version": ".".join(map(str, tag)), "url": url if str(url).startswith("https://github.com/") else "",
-            "notes": notes[0][:140] if notes else ""}
+    return {"version": tag[1:], "url": f"https://github.com/{repo}/releases/tag/{tag}"}
+
+
+def version_choices(latest, releases, repo):
+    """-> {"stable": info or None, "newer": info or None}; newer only when it's above the stable one."""
+    stable = release_info(latest, repo)
+    if stable and latest.get("prerelease"):
+        stable = None
+    newer = None
+    for r in releases if isinstance(releases, list) else []:
+        i = release_info(r, repo)
+        if i and stable and _vtuple(i["version"]) > _vtuple((newer or stable)["version"]):
+            newer = i
+    return {STABLE: stable, NEWER: newer}
+
+
+def version_prompt(choices, current, channel):
+    """What to say when the app starts: ("back", info) on a version above the stable one that wasn't chosen, ("update",
+    info) for one that's newer on the side the player is on, else None. channel: what the player chose ("" nothing yet)."""
+    have, stable, newer = _vtuple(current), choices.get(STABLE), choices.get(NEWER)
+    if not have or not stable:
+        return None
+    if have < _vtuple(stable["version"]):
+        return "update", stable
+    if have == _vtuple(stable["version"]):
+        return None
+    if channel != NEWER:
+        return "back", stable
+    if newer and _vtuple(newer["version"]) > have:
+        return "update", newer
+    return None
+
+
+def read_channel(data_dir) -> dict:
+    """channel.ini in the menu's folder: the player's choice and the stable version, shared by the app and the menu
+    (menu/src/channel.cpp), so saying no in one is a no in both."""
+    out = {}
+    try:
+        for ln in (Path(data_dir) / "channel.ini").read_text("utf-8", errors="replace").splitlines():
+            k, eq, v = ln.partition("=")
+            if eq and not ln.startswith("#"):
+                out[k.strip()] = v.strip()
+    except OSError:
+        pass
+    if out.get("channel") not in (STABLE, NEWER):
+        out.pop("channel", None)
+    if not _vtuple(out.get("stable", "")):
+        out.pop("stable", None)
+    return out
+
+
+def write_channel(data_dir, **kw):
+    d = {**read_channel(data_dir), **{k: v for k, v in kw.items() if v is not None}}
+    if d == read_channel(data_dir) or not Path(data_dir).is_dir():
+        return
+    write_atomic(Path(data_dir) / "channel.ini", "# Outfit & Body Manager: the stable version, and which one you chose\n" +
+                 "".join(f"{k}={v}\n" for k, v in sorted(d.items())))
+
+
+def back_up_saves(data_dir, to, current, keep=5):
+    """A copy of everything the menu keeps (saves, settings) before another version goes in. -> its folder, or None when
+    there's nothing to copy. Only this app's own copies are ever cleared, the oldest first."""
+    src = Path(data_dir)
+    if not src.is_dir() or not any(src.iterdir()):
+        return None
+    to = Path(to)
+    base = time.strftime("%Y-%m-%d %H.%M.%S") + f" from {current}"
+    dest, n = to / base, 2
+    while dest.exists():
+        dest, n = to / f"{base} ({n})", n + 1
+    part = to / (dest.name + ".part")
+    shutil.copytree(src, part)
+    part.rename(dest)
+    ours = sorted(p for p in to.iterdir() if p.is_dir() and re.match(r"^\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d from ", p.name) and not p.name.endswith(".part"))
+    for old in [p for p in ours if p != dest][:-(keep - 1)]:
+        shutil.rmtree(old, ignore_errors=True)
+    return dest
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1110,12 +1194,37 @@ if __name__ == "__main__":
         # an outfit saved as someone else keeps that in its code (for the heads-up)
         assert decode(encode(Item(kind=OUTFITS, name="As Vicki", who="lucia", outfit=o.outfit, face_of="cs_vicki"))).face_of == "cs_vicki"
         # updates: another version with the portable zip is offered; the same one, drafts and zip-less ones aren't
-        rel = {"tag_name": "v1.2.0", "html_url": "https://github.com/x/y/releases/tag/v1.2.0", "body": "## New\n- Faster menu",
-               "assets": [{"name": "OutfitBodyManager-1.2.0-portable.zip"}, {"name": "OutfitBodyManager-1.2.0-Setup.exe"}]}
-        assert update_offer(rel, "1.0.0") == {"version": "1.2.0", "url": rel["html_url"], "notes": "New"}
-        assert update_offer(rel, "1.2.0") is None and update_offer({**rel, "draft": True}, "1.0.0") is None
-        assert update_offer({**rel, "assets": []}, "1.0.0") is None and update_offer({**rel, "tag_name": "nope"}, "1.0.0") is None
-        assert update_offer(rel, "1.3.0")["version"] == "1.2.0"  # renumbered releases still reach everyone
+        # stable and newer: which is which comes only from this repo's own releases
+        def rl(v, **kw):
+            return {"tag_name": "v" + v, "assets": [{"name": f"OutfitBodyManager-{v}-portable.zip"}, {"name": f"OutfitBodyManager-{v}-SHA256SUMS.txt"}], **kw}
+        every = [rl("1.3.9", draft=True), rl("1.3.8"), rl("1.3.8.1", prerelease=True), rl("1.3.2"), rl("1.3.1"), {"tag_name": "nightly-9.9.9"}, None]
+        ch = version_choices(rl("1.3.2"), every, "o/r")
+        assert ch == {STABLE: {"version": "1.3.2", "url": "https://github.com/o/r/releases/tag/v1.3.2"},
+                      NEWER: {"version": "1.3.8.1", "url": "https://github.com/o/r/releases/tag/v1.3.8.1"}}, ch
+        assert version_choices(rl("1.3.8.1"), every, "o/r")[NEWER] is None  # the newest is the stable one: no choice to make
+        assert version_choices({**rl("1.3.2"), "assets": rl("1.3.2")["assets"][:1]}, every, "o/r")[STABLE] is None  # no SHA-256 list
+        assert version_choices(None, None, "o/r") == {STABLE: None, NEWER: None}
+        for v in ("1.3.3", "1.3.8", "1.3.8.1"):
+            assert version_prompt(ch, v, "")[0] == "back" and version_prompt(ch, v, STABLE)[1]["version"] == "1.3.2"
+        assert version_prompt(ch, "1.3.8.1", NEWER) is None  # said no: never asked again
+        assert version_prompt(ch, "1.3.8", NEWER) == ("update", ch[NEWER])
+        assert version_prompt(ch, "1.3.2", "") is None and version_prompt(ch, "1.3.2", NEWER) is None
+        assert version_prompt(ch, "1.3.0", "") == ("update", ch[STABLE]) and version_prompt({STABLE: None, NEWER: None}, "1.3.8", "") is None
+        assert _vtuple("1.3.8") == _vtuple("v1.3.8.0") < _vtuple("1.3.8.1") < _vtuple("1.3.9") and _vtuple("1.3") is None
+        tc = Path(tmp) / "channel"
+        dd = tc / "mods" / "OutfitBodyManager"
+        write_channel(dd, channel=NEWER)
+        assert not dd.exists()  # no menu folder: nothing is made
+        (dd / "library" / "outfits").mkdir(parents=True)
+        (dd / "library" / "outfits" / "a.json").write_text("{}")
+        write_channel(dd, stable="1.3.2")
+        write_channel(dd, channel=NEWER)
+        assert read_channel(dd) == {"stable": "1.3.2", "channel": NEWER}
+        (dd / "channel.ini").write_text("channel=evil\nstable=x\n")
+        assert read_channel(dd) == {}
+        for _ in range(7):
+            made = back_up_saves(dd, tc / "backups", "1.3.8.1")
+        assert (made / "library" / "outfits" / "a.json").read_text() == "{}" and len(list((tc / "backups").iterdir())) == 5
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
         raw = json.dumps(old).encode()

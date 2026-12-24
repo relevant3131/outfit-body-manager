@@ -21,7 +21,8 @@ from tkinter import filedialog, messagebox, ttk
 
 from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POSES, RELEASES_API, REPO, SCENES, THEMES, CodeError,
                     FONTS, HEADER_STYLES, ICON_STYLES, READY_THEMES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, GameDir, Item,
-                    Library, decode, encode, migrate_old_library, person_name, theme_look, update_offer)
+                    Library, decode, encode, migrate_old_library, person_name, theme_look, version_choices,
+                    version_prompt, read_channel, write_channel, back_up_saves, STABLE, NEWER, RELEASES_LIST_API)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
@@ -196,11 +197,12 @@ def open_path(p):
         webbrowser.open(p.as_uri())
 
 
-def run_script(path):
-    """A .bat in its own console window (Windows), so its questions can be answered there."""
+def run_script(path, *args):
+    """A .bat in its own console window (Windows), so its questions can be answered there. args: plain words, no spaces."""
     if os.name == "nt":
         import subprocess
-        subprocess.Popen(["cmd.exe", "/c", str(path)], cwd=str(path.parent), creationflags=subprocess.CREATE_NEW_CONSOLE)
+        # /s and a pair of quotes around it all: cmd takes off that pair and nothing else, so a folder like "Games (x86)" is safe
+        subprocess.Popen('cmd.exe /s /c "' + " ".join([f'"{path}"', *args]) + '"', cwd=str(path.parent), creationflags=subprocess.CREATE_NEW_CONSOLE)
     else:
         open_path(path)
 
@@ -1156,6 +1158,59 @@ class QuickStart(Dialog):
             pass
 
 
+class Versions(Dialog):
+    """The stable version and a newer one, side by side: which you have, and one press to the other."""
+    KEPT = ("Your saves stay: outfits, body types, characters and settings aren't touched, and codes keep working. A copy is "
+            "made first.")
+    # What a version up to 1.3.2 can't do with what 1.3.3 and later save (checked with 1.3.2's own app and menu)
+    LOST_132 = ("1.3.2 doesn't show folders, poses, scenes, themes or Body Part Sizes, and has no weather. They're kept for when you "
+                "update again. Renaming or changing something there takes it out of its folder. To come up from 1.3.2 again, "
+                "use the download page: 1.3.2 has no Versions window.")
+
+    def __init__(self, app):
+        super().__init__(app, f"{APP_NAME} - Versions", 640)
+        self.app = app
+        box = tk.Frame(self, bg=BG)
+        box.pack(fill="both", expand=True, padx=28, pady=(22, 0))
+        self.heading(box, "Versions", f"You're on {VERSION}.")
+        stable, newer = app.choices[STABLE], app.choices[NEWER]
+        self.buttons = {}
+        if not stable:
+            tk.Label(box, text="Couldn't ask GitHub which versions there are. Check your internet, then open the app again.", bg=BG,
+                     fg=TEXT2, font=(FONT, 10), anchor="w", justify="left", wraplength=580).pack(fill="x", pady=(16, 0))
+        for kind, info, title, text in (
+                (STABLE, stable, "Stable (recommended)", "The one that's known to work well."),
+                (NEWER, newer, "Newer, unstable", "The newest features first. Things can break, and you can go back here.")):
+            if not info:
+                continue
+            card = Card(box, pad=16, auto=True)
+            card.pack(fill="x", pady=(16 if kind == STABLE else 10, 0))
+            head = tk.Frame(card.inner, bg=CARD)
+            head.pack(fill="x")
+            tk.Label(head, text=info["version"], bg=CARD, fg=TEXT, font=semi(13)).pack(side="left")
+            tk.Label(head, text="  " + title, bg=CARD, fg=SUCCESS if kind == STABLE else WARN, font=semi(9)).pack(side="left")
+            if info["version"] == VERSION:
+                tk.Label(head, text="You have this one", bg=CARD, fg=MUTED, font=(FONT, 9)).pack(side="right")
+            else:
+                b = Button(head, f"Switch to {info['version']}", lambda i=info: self.go(i), "primary" if kind == STABLE else "secondary", size="sm")
+                b.pack(side="right")
+                self.buttons[kind] = b
+            Button(head, "What's in it", lambda i=info: webbrowser.open(i["url"]), "ghost", size="sm").pack(side="right", padx=(0, 6))
+            tk.Label(card.inner, text=text, bg=CARD, fg=TEXT2, font=(FONT, 9), anchor="w", justify="left", wraplength=540).pack(fill="x", pady=(6, 0))
+        if stable:
+            note = self.KEPT + ("\n\n" + self.LOST_132 if stable["version"] == "1.3.2" and VERSION != "1.3.2" else "")
+            tk.Label(box, text=note, bg=BG, fg=TEXT2, font=(FONT, 9), anchor="w", justify="left", wraplength=580).pack(fill="x", pady=(16, 0))
+        foot = tk.Frame(self, bg=BG)
+        foot.pack(fill="x", padx=28, pady=(16, 22))
+        Button(foot, "Close", self.destroy, "secondary").pack(side="right")
+        self.present()
+
+    def go(self, info):
+        self.destroy()
+        self.app.hide_banner()
+        self.app.switch_to(info)
+
+
 class ShareDialog(Dialog):
     def __init__(self, app, item: Item):
         super().__init__(app, "Share", 640)
@@ -1215,6 +1270,7 @@ class App(tk.Tk):
         self.items = {}
         self._stamp = None
         self.update_info = None
+        self.choices = {STABLE: None, NEWER: None}  # what GitHub has: the stable version and a newer, unstable one
         self.banner_card = None
         self.fix_script = "?"
         self.title(APP_NAME)
@@ -1232,6 +1288,7 @@ class App(tk.Tk):
         body.rowconfigure(0, weight=1)
         self.side = Sidebar(body, [("library", "Library", "library")],
                             self.show_view, extras=[("Join the Discord", "discord", self.open_discord),
+                                                    ("Versions", "versions", lambda: Versions(self)),
                                                     ("Quick start", "help", lambda: QuickStart(self)),
                                                     ("About", "about", self.show_about)])
         self.side.grid(row=0, column=0, sticky="nsw")
@@ -1319,7 +1376,8 @@ class App(tk.Tk):
         self.banner = tk.Frame(self.lib_view, bg=BG)
         self.banner.grid(row=0, column=0, sticky="ew", padx=24)
 
-    def show_banner(self, info):
+    def show_banner(self, what, info):
+        """what: "back" (this version is above the stable one and wasn't chosen) or "update" (version_prompt)."""
         if self.banner_card is not None:
             return
         fill = "#16264a"
@@ -1328,15 +1386,25 @@ class App(tk.Tk):
         self.banner_card = card
         row = card.inner
         dot = tk.Canvas(row, width=12, height=12, bg=fill, highlightthickness=0)
-        dot.create_oval(1, 1, 11, 11, fill=SUCCESS, outline="")
+        dot.create_oval(1, 1, 11, 11, fill=WARN if what == "back" else SUCCESS, outline="")
         dot.pack(side="left", padx=(8, 10))
-        tk.Label(row, text=f"Version {info['version']} is out", bg=fill, fg=TEXT, font=semi(11)).pack(side="left")
-        tk.Label(row, text="   You're on " + VERSION + ". Updating keeps your outfits and body types.", bg=fill,
-                 fg=TEXT2, font=(FONT, 10)).pack(side="left")
-        Button(row, "Later", self.hide_banner, "ghost", size="sm").pack(side="right")
-        if info.get("url"):
-            Button(row, "What's new", lambda: webbrowser.open(info["url"]), "secondary", size="sm").pack(side="right", padx=(0, 6))
-        self.update_btn = Button(row, "Update now", self.run_update, "light", size="sm")
+        v = info["version"]
+        if what == "back":
+            title, text = f"{v} is the stable, recommended version", f"   You're on {VERSION}: newer, but unstable. Your saves stay either way."
+        else:
+            title = f"Version {v} is out"
+            text = f"   You're on {VERSION}. Updating keeps your outfits and body types."
+            if self.choices[NEWER] and v == self.choices[NEWER]["version"]:
+                text = f"   Newer, but unstable. You're on {VERSION}. Your saves stay."
+        tk.Label(row, text=title, bg=fill, fg=TEXT, font=semi(11)).pack(side="left")
+        tk.Label(row, text=text, bg=fill, fg=TEXT2, font=(FONT, 10)).pack(side="left")
+        if what == "back":
+            Button(row, f"Stay on {VERSION}", self.stay_here, "ghost", size="sm").pack(side="right")
+        else:
+            Button(row, "Later", self.hide_banner, "ghost", size="sm").pack(side="right")
+        Button(row, "What changes" if what == "back" else "What's new",
+               (lambda: Versions(self)) if what == "back" else (lambda: webbrowser.open(info["url"])), "secondary", size="sm").pack(side="right", padx=(0, 6))
+        self.update_btn = Button(row, f"Go back to {v}" if what == "back" else "Update now", lambda: self.switch_to(info), "light", size="sm")
         self.update_btn.pack(side="right", padx=(0, 6))
         n = [0]
 
@@ -1551,23 +1619,42 @@ class App(tk.Tk):
             return self.say(f"Couldn't run install.bat: {e}", "err")
         self.say("install.bat is running in its own window. This app updates when it's done.", "info")
 
-    # ---- updates ----
+    # ---- updates, and the stable or a newer version ----
+    def data_dir(self):
+        return self.game.data if self.game.found() else None
+
+    def channel(self):
+        """STABLE or NEWER once the player chose (here or in the game's menu), else ""."""
+        c = read_channel(self.data_dir()).get("channel") if self.data_dir() else None
+        return c or self.cfg.get("channel") or ""
+
+    def set_channel(self, c):
+        self.cfg["channel"] = c
+        update_config(channel=c)
+        if self.data_dir():
+            try:
+                write_channel(self.data_dir(), channel=c)
+            except OSError:
+                pass  # the app's own settings still have it
+
     def check_update(self, fetch=None):
-        """Asks GitHub for the newest release on a worker thread; the banner shows when there's another version.
-        fetch() -> the release as a dict (tests pass their own)."""
+        """Asks GitHub which version is stable and which is the newest, on a worker thread; the banner shows when there's
+        something to say (version_prompt). fetch() -> (the latest release, the list of releases) (tests pass their own)."""
         if self.cfg.get("update_check") is False:
             return
-        box = {}
+        repo, box = release_repo(), {}
 
         def get():
-            req = urllib.request.Request(RELEASES_API.format(repo=release_repo()),
-                                         headers={"User-Agent": "OutfitBodyManager-app", "Accept": "application/vnd.github+json"})
-            with urllib.request.urlopen(req, timeout=8) as r:
-                return json.loads(r.read().decode("utf-8"))
+            def one(url):
+                req = urllib.request.Request(url.format(repo=repo),
+                                             headers={"User-Agent": "OutfitBodyManager-app", "Accept": "application/vnd.github+json"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    return json.loads(r.read().decode("utf-8"))
+            return one(RELEASES_API), one(RELEASES_LIST_API)
 
         def work():
             try:
-                box["v"] = update_offer((fetch or get)(), VERSION)
+                box["v"] = version_choices(*(fetch or get)(), repo)
             except Exception:
                 box["v"] = None  # offline or GitHub busy: it looks again next time the app starts
             box["done"] = True
@@ -1575,23 +1662,48 @@ class App(tk.Tk):
         def wait():  # tkinter only from this thread
             if not box.get("done"):
                 return self.after(150, wait)
-            if box.get("v"):
-                self.update_info = box["v"]
-                self.show_banner(box["v"])
+            if not box["v"] or not box["v"][STABLE]:
+                return
+            self.choices = box["v"]
+            if self.data_dir():  # the game's menu can't ask GitHub itself: this tells it which version is the stable one
+                try:
+                    write_channel(self.data_dir(), stable=self.choices[STABLE]["version"])
+                except OSError:
+                    pass
+            say = version_prompt(self.choices, VERSION, self.channel())
+            if say:
+                self.update_info = say[1]
+                self.show_banner(*say)
         threading.Thread(target=work, daemon=True).start()
         self.after(150, wait)
 
-    def run_update(self):
+    def stay_here(self):
+        """"Stay on this version": remembered, so neither the app nor the game's menu asks again."""
+        self.set_channel(NEWER)
+        self.hide_banner()
+        self.say(f"You stay on {VERSION}. Versions, on the left, takes you back any time.", "ok")
+
+    def switch_to(self, info):
+        """update.bat with the version picked: it downloads that release from GitHub, checks it and installs it. The saves
+        are copied first."""
         path = scripts_dir() / "update.bat"
         if not path.is_file():
-            if self.update_info and self.update_info.get("url"):
-                webbrowser.open(self.update_info["url"])
+            webbrowser.open(info["url"])
             return self.say("update.bat isn't next to the app, so the download page is open instead.", "warn")
+        if self.data_dir():
+            try:
+                back_up_saves(self.data_dir(), app_dir() / "backups", VERSION)
+            except OSError as e:
+                return self.say(f"Nothing was changed: your saves couldn't be copied first ({e}).", "err")
+        newer = self.choices[NEWER] and info["version"] == self.choices[NEWER]["version"]
+        before = self.channel()
+        self.set_channel(NEWER if newer else STABLE)
         try:
-            run_script(path)
+            run_script(path, "/version", info["version"])
         except OSError as e:
+            self.set_channel(before)
             return self.say(f"Couldn't start the update: {e}", "err")
-        self.say("The update is running in its own window. Close this app so it can replace it.", "info")
+        self.say(f"{info['version']} is going in, in its own window. Close the game first if it's running.", "info")
 
     # ---- the library ----
     def open_library(self, first=False):
@@ -2002,6 +2114,11 @@ def draw_icon(c, name, cx, cy, s, color, bg):
     elif name == "help":
         c.create_oval(cx - 0.42 * s, cy - 0.42 * s, cx + 0.42 * s, cy + 0.42 * s, outline=color, width=w)
         c.create_text(cx, cy + 1, text="?", fill=color, font=(FONT, max(7, int(s * 0.42)), "bold"))
+    elif name == "versions":  # an arrow up and one down
+        for dx, d in ((-0.2, 1), (0.2, -1)):
+            c.create_line(cx + dx * s, cy + 0.38 * s, cx + dx * s, cy - 0.38 * s, fill=color, width=w)
+            c.create_line(cx + (dx - 0.15) * s, cy - d * 0.2 * s, cx + dx * s, cy - d * 0.4 * s, cx + (dx + 0.15) * s, cy - d * 0.2 * s,
+                          fill=color, width=w)
     elif name == "about":
         c.create_oval(cx - 0.42 * s, cy - 0.42 * s, cx + 0.42 * s, cy + 0.42 * s, outline=color, width=w)
         c.create_line(cx, cy - 0.04 * s, cx, cy + 0.24 * s, fill=color, width=w)

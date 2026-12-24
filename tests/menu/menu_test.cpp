@@ -12,6 +12,7 @@
 #include "library.h"
 #include "faces.h"
 #include "omui.h"
+#include "channel.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -722,6 +723,57 @@ int main() {
         CHECK(c == "only:clothes,5A25A67E,=5A25A67E:12345678:44E21C905A25A67E:FF0F0401:0,look:2", "clothes only: %s", c.c_str());
         CHECK(wardrobe::isClothesOnly(c) && !wardrobe::isClothesOnly(l), "clothes only is marked");
         CHECK(wardrobe::clothesOnly(c) == c, "clothes only twice is the same");
+    }
+
+    printf("== the stable version and newer ones\n");
+    {
+        const std::string file = g_root + "mods/OutfitBodyManager/channel.ini";
+        auto put = [&file](const char* t) { FILE* f = fopen(file.c_str(), "wb"); fputs(t, f); fclose(f); };
+        bool early = false;
+        // the game started as `version` with channel.ini as `had`, the menu opened; is it asked?
+        auto start = [&](const char* version, const std::string& had) {
+            while (ui::isOpen()) key(VK_F3);
+            setenv("OBM_TEST_VERSION", version, 1);
+            put(had.c_str());
+            channel::testStart();
+            for (int i = 0; i < 40; ++i) { frame(); channel::tick(); }
+            early = early || omui::confirmShown();
+            key(VK_F3);
+            for (int i = 0; i < 40; ++i) { frame(); channel::tick(); }
+            return omui::confirmShown();
+        };
+        CHECK(channel::compare("1.3.8", "1.3.8.1") < 0 && channel::compare("1.3.8.1", "1.3.9") < 0 && channel::compare("1.3.10", "1.3.9") > 0 &&
+                  channel::compare("1.3.8", "1.3.8.0") == 0 && channel::compare("evil", "1.3.2") == 0, "versions compare by number, four parts too");
+        CHECK(!start("1.3.2", ""), "on 1.3.2 nothing is asked");
+        CHECK(start("1.3.8.1", "") && !early, "above it, it's asked once the menu is open (not before)");
+        frames(2);
+        CHECK(drawn("Go Back to 1.3.2") && drawn("Stay on 1.3.8.1") && drawn("either way"), "both answers name their version, and the whole question is drawn");
+        capture("7-stable-question");
+        key(VK_RETURN);  // Stay is selected first
+        CHECK(!omui::confirmShown() && fileText(file).find("channel=newer") != std::string::npos, "Stay is kept in channel.ini, for the app too");
+        CHECK(!start("1.3.8.1", fileText(file)), "and it isn't asked again");
+        CHECK(start("1.3.8.1", "stable=1.3.5\n"), "a new stable version from the app: asked about that one");
+        frames(2);
+        CHECK(drawn("Go Back to 1.3.5"), "by its name");
+        key(VK_UP);
+        key(VK_RETURN);
+        CHECK(fileText(file).find("channel=stable") != std::string::npos && fileText(file).find("stable=1.3.5") != std::string::npos, "Go Back is kept");
+        frames(3);
+        CHECK(drawn("close the game") || std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) { return s.find("close the game") != std::string::npos; }),
+              "and it says what to do next");
+        CHECK(!start("1.3.8.1", fileText(file)), "once is enough, whatever the answer");
+        CHECK(!start("1.3.8.1", "stable=1.3.9\n"), "below the stable version nothing is asked here (the app says it's out)");
+        CHECK(start("1.3.8.1", "stable=rubbish\n"), "a damaged file: 1.3.2 is still the stable one");
+        key(VK_ESCAPE);
+        CHECK(!omui::confirmShown() && fileText(file).find("channel=") == std::string::npos, "Esc is no answer: nothing chosen");
+        for (int i = 0; i < 6 && page().title != "Home"; ++i) key(VK_BACK);
+        goTo("Settings"), key(VK_RETURN), goTo("About"), key(VK_RETURN);
+        CHECK(rowOf("Go Back to 1.3.2") == 1, "Settings > About has the way back any time");
+        goTo("Go Back to 1.3.2"), key(VK_RETURN);
+        CHECK(omui::confirmShown(), "and asks the same");
+        key(VK_ESCAPE);
+        CHECK(g_bad == 0, "the question draws on the screen");
+        unsetenv("OBM_TEST_VERSION");
     }
 
     printf("%d passed, %d failed\n", g_pass, g_fail);

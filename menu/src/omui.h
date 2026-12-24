@@ -85,6 +85,10 @@ bool padInUse();                           // the last input was on a pad (for t
 void askText(const std::string& prompt, const std::string& initial, void (*done)(const std::string&, void*), void* ctx);
 // A yes / no card over the menu (the dangerous answer last, the safe one selected first).
 void confirm(const std::string& question, const std::string& yes, void (*done)(void*), void* ctx);
+// The same card with two answers that both do something, neither of them dangerous; the second is selected first. B or Esc
+// is no answer: neither runs.
+void choose(const std::string& question, const std::string& one, void (*doOne)(void*), const std::string& two, void (*doTwo)(void*), void* ctx);
+bool modalShown();  // any card over the menu is up: a question, typing, picking a key
 
 // A "working" card for a change that takes a few seconds (Face and Body Swap): what's going on and the step it's on, with
 // a spinner, so a wait never looks like the game hung. Any fiber; an empty title takes it away.

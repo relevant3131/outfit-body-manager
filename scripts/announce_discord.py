@@ -38,8 +38,8 @@ def clean_notes(body, limit=3800):
     return text
 
 
-def build_message(release, repo, role_id=None):
-    """The Discord message for a release (GitHub's API JSON)."""
+def build_message(release, repo, role_id=None, stable=""):
+    """The Discord message for a release (GitHub's API JSON). stable: the stable version's tag, when this isn't it."""
     tag = release.get("tag_name", "")
     version = tag[1:] if tag.startswith("v") else tag
     url = release.get("html_url") or f"https://github.com/{repo}/releases/tag/{tag}"
@@ -52,9 +52,15 @@ def build_message(release, repo, role_id=None):
         "color": COLOR,
         "footer": {"text": f"Download {setup} from the release page" if setup else "Download it from the release page"},
     }
+    other = stable[1:] if stable.startswith("v") and stable != tag else ""
+    if other:
+        embed["title"] = f"Outfit & Body Manager {version} is out (newer, unstable)"
+        embed["footer"]["text"] += f". The stable, recommended version is {other}"
     if release.get("published_at"):
         embed["timestamp"] = release["published_at"]
     content = f"**Outfit & Body Manager {version}** is out: {url}"
+    if other:
+        content = f"**Outfit & Body Manager {version}** (newer, unstable) is out: {url}\nThe stable, recommended version is still **{other}**."
     allowed = {"parse": []}  # nobody but the one role below
     if role_id:
         content = f"<@&{role_id}> " + content
@@ -92,7 +98,7 @@ def main(argv):
     tag = argv[1] if len(argv) > 1 else ""
     repo = os.environ["GITHUB_REPOSITORY"]
     channel = os.environ.get("DISCORD_CHANNEL_ID", "").strip() or DEFAULT_CHANNEL
-    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag) or not re.fullmatch(r"\d{15,22}", channel):
+    if not re.fullmatch(r"v\d+(\.\d+){2,3}", tag) or not re.fullmatch(r"\d{15,22}", channel):
         print(f"::error::Bad tag or channel id: {tag!r} {channel!r}")
         return 1
     gh = {"Accept": "application/vnd.github+json", "User-Agent": "outfit-body-manager-release"}
@@ -130,7 +136,12 @@ def main(argv):
         except urllib.error.HTTPError as e:
             print(f"::error::Discord said {e.code} looking up the server: {e.read().decode('utf-8', 'replace')[:300]}: nothing posted")
             return 1
-    msg = build_message(release, repo, role_id)
+    try:
+        stable = http("GET", f"https://api.github.com/repos/{repo}/releases/latest", gh).get("tag_name", "")
+    except (urllib.error.URLError, ValueError) as e:
+        print(f"::error::Couldn't ask GitHub which version is stable ({e}): nothing posted. Post again with Run workflow.")
+        return 1
+    msg = build_message(release, repo, role_id, stable)
     try:
         sent = http("POST", f"{API}/channels/{channel}/messages", headers, msg)
     except urllib.error.HTTPError as e:
@@ -161,6 +172,9 @@ def self_test():
     assert pick_role([{"id": 1, "name": "x"}], "updates") is None
     assert pick_channel([{"id": 9, "type": 0, "name": "📜changelog"}, {"id": 8, "type": 2, "name": "changelog-voice"}], "changelog")["id"] == 9
     assert pick_channel([{"id": 9, "type": 0, "name": "general"}], "changelog") is None
+    n = build_message(rel, "o/r", "555", "v1.2.0")
+    assert "(newer, unstable)" in n["embeds"][0]["title"] and "still **1.2.0**" in n["content"] and n["content"].startswith("<@&555> ")
+    assert "1.2.0" in n["embeds"][0]["footer"]["text"] and build_message(rel, "o/r", None, "v1.2.3") == m
     m2 = build_message({"tag_name": "v2.0.0", "body": ""}, "o/r")
     assert m2["embeds"][0]["url"] == "https://github.com/o/r/releases/tag/v2.0.0" and m2["embeds"][0]["description"] == ""
     print("announce tests passed")

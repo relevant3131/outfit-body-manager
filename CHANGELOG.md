@@ -1,6 +1,18 @@
 # Changelog
 
-Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
+Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, say in `CHANNEL` whether it's `newer` (beside the stable version, which stays the latest) or `stable`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
+
+## 1.3.8.1 - not released yet
+
+The same as 1.3.8, which is newer but unstable. 1.3.2 is the stable, recommended version.
+
+- **Stable or newer, your choice**: the app has a Versions window (on its left) with the stable version and the newer one,
+  which you have, and one press to the other. What's stable is what GitHub marks as this project's latest release.
+- **On a version above the stable one**, the app and the in-game menu each offer the way back: Go Back, or Stay on the one
+  you have. Stay is remembered, in both. In game it's asked once, never during a mission; the game can't replace the menu
+  while it runs, so it says how, and Settings > About has it any time.
+- **Your saves are copied first** (%APPDATA%\OutfitBodyManager\backups, the last five) before another version goes in.
+- **update.bat** asks before it goes back to a lower version, and takes `/version 1.3.8.1` for one version.
 
 ## 1.3.8 - 2026-12-23
 
