@@ -139,6 +139,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   them back. Every character is checked against what's on when it's saved.
 - **A person's own tight shorts, tights and one-pieces are saved with an outfit**: they're in no Wardrobe list and the game
   files them with the body, so outfits left them out without a word.
+- **Jewellery you take off a person stays off after autosaves, loads and sleeps**: the game could put a necklace, piercing,
+  watch, ring or bracelet of theirs back on by itself while it wrote a save or behind a black screen, and nothing took it
+  off again, or it was taken for one you had picked. What you took off comes off again after those, clothes, tattoos and
+  makeup too. Put it on again, in the menu or in a shop, and it stays on.
 
 ## 1.3.8 - 2026-12-23
 

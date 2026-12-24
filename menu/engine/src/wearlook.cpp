@@ -92,6 +92,7 @@ bool g_keep = true;                 // Keep It On (the watcher)
 bool g_match = true;                // Match Body: a woman's look on Lucia, a man's on Jason (switching first)
 int g_mode = 0;                     // Model Changer > Mode: 0 Wear Their Look, 1 Become Them
 bool g_loaded = false;
+double g_offFrom = -1e9;  // 1.3.9: the screen was last black
 double g_next = 0, g_lastApply = 0, g_winStart = 0, g_controlSince = 0;
 int g_winCount = 0;
 // 1.3.3 (Nate: "when i died and came back my body reset"): when the lead last died. The death and the respawn redress
@@ -1117,6 +1118,21 @@ bool coversAny(const Custom& c) {
 std::vector<metaped::Worn> g_gameDress[2], g_lookDress[2];
 bool g_gameDressSeen[2] = {false, false};
 constexpr size_t kCarryMost = 6;
+// 1.3.9 (Hanna: jewellery taken off keeps coming back on the ped). What you took off a look is on its `off` list, and each
+// build of ours leaves it off. The game dresses the lead by itself too: while it writes a save, and in a load, a sleep or a
+// switch, from the outfit it keeps for them, which can still have it. With the look's head on after that, nothing saw it.
+// Those that are on again on purpose (put on in a shop, by the game's wardrobe) are known from before, and stay.
+std::vector<uint32_t> g_offOn[2];  // on the list, but on: seen in play, or just before a save
+bool g_offCheck[2] = {false, false};  // the game had the screen: look again
+double g_offRead[2] = {-1e9, -1e9};
+double g_offSaving = -1e9;  // a save was let go: what comes on until it's written (20 s at most) isn't on purpose
+std::vector<uint32_t> offButOn(int w, const Ped& p, std::vector<metaped::Worn>* on) {
+    std::vector<uint32_t> v;
+    if (g_custom[w].off.empty() || !piecesOn(p, on)) return v;
+    for (const metaped::Worn& x : *on)
+        if (x.item && has(g_custom[w].off, x.item)) v.push_back(x.item);
+    return v;
+}
 std::vector<metaped::Worn> listableOn(const Ped& p) {
     std::vector<metaped::Worn> v;
     if (!piecesOn(p, &v)) return {};
@@ -1132,7 +1148,8 @@ void carryOver(int w, const Ped& p, bool redressed) {
     if (redressed && g_gameDressSeen[w]) {
         std::vector<metaped::Worn> added, gone;
         for (const metaped::Worn& x : now)
-            if (!hasItem(g_gameDress[w], x.item) && !hasItem(g_lookDress[w], x.item)) added.push_back(x);
+            if (!hasItem(g_gameDress[w], x.item) && !hasItem(g_lookDress[w], x.item) &&
+                (!has(g_custom[w].off, x.item) || has(g_offOn[w], x.item))) added.push_back(x);  // 1.3.9: never one you took off
         for (const metaped::Worn& x : g_gameDress[w])
             if (!hasItem(now, x.item)) gone.push_back(x);
         Custom& c = g_custom[w];
@@ -1930,7 +1947,8 @@ void tick(double now) {
     g_next = now + kEvery;
     const Ped me = game::me();
     const int w = who(me);
-    if (me != g_lastMe) { g_lastMe = me; g_controlSince = now; }  // a new ped (a load, a switch): give the game a moment
+    if (me != g_lastMe) { g_lastMe = me; g_controlSince = now; g_offCheck[0] = g_offCheck[1] = true; }  // a new ped (a load, a switch): give the game a moment
+    if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) g_offCheck[0] = g_offCheck[1] = true, g_offFrom = now;
     const bool timed = perflog::on();
     double t0 = timed ? util::now() : 0;
     for (int i = 0; i < 2; ++i) {  // 1.3.1: each lead's look: its hidden ped kept while it's worn (played or not), under you
@@ -1974,7 +1992,23 @@ void tick(double now) {
     if (timed) t0 = util::now();
     const bool shown = showing(w, me);
     if (timed) perflog::add("wearlook: is the look on", (util::now() - t0) * 1000.0);
-    if (shown) return;
+    if (shown) {
+        if (g_custom[w].off.empty()) { g_offOn[w].clear(), g_offCheck[w] = false; return; }
+        if (g_offCheck[w] ? now - g_offFrom < kAgainAfter || weatherfix::missionNow() == 1 : now - g_offRead[w] < 3.0 || now - g_offSaving < 25.0) return;
+        g_offRead[w] = now;
+        std::vector<metaped::Worn> on;
+        const std::vector<uint32_t> back = offButOn(w, me, &on);
+        const bool check = g_offCheck[w];
+        g_offCheck[w] = false;
+        if (!check) { g_offOn[w] = back; return; }  // in play: on purpose
+        if (std::all_of(back.begin(), back.end(), [w](uint32_t it) { return has(g_offOn[w], it); })) return;
+        jobs::post(i18n::tr("Checking your character").c_str(), [me, w] {
+            bool cover = false;
+            if (game::me() == me && stayOff(me, "the game had the screen", &cover) && cover) bake(me);
+        });
+        return;
+    }
+    g_offCheck[w] = false;  // the look goes on again: it leaves them off itself
     if (g_watching[w]) {
         sayWhatWent(w, me);  // 0.13.1: what the game put back, for the log
         // 0.14.0: every time, one line: how long it stayed on, whether its head went, and what was going on
@@ -2235,7 +2269,7 @@ void resetLook() {
 }
 
 // The simulator: forget what was loaded (a new session).
-void testReset() { g_seenLooks.clear(); g_hasAnchor[0] = g_hasAnchor[1] = false; g_ownLooks.clear(); g_anchorTried[0] = g_anchorTried[1] = -1e9; g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
+void testReset() { g_offOn[0].clear(), g_offOn[1].clear(), g_offCheck[0] = g_offCheck[1] = false, g_offRead[0] = g_offRead[1] = g_offFrom = g_offSaving = -1e9; g_seenLooks.clear(); g_hasAnchor[0] = g_hasAnchor[1] = false; g_ownLooks.clear(); g_anchorTried[0] = g_anchorTried[1] = -1e9; g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
 // Outfit & Body Manager (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
 // on quietly (no Match Body, no notices: the caller says what happened) and records its own changes over it.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also) { return hiddenPieces(model, look, out, &also); }
@@ -2373,6 +2407,29 @@ void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on) {
         if (std::none_of(c.add.begin(), c.add.end(), [&x](const metaped::Worn& y) { return y.item == x.item || (y.key.lo && uint32_t(y.key.lo) == x.item); })) c.add.push_back(x);
     }
     save();
+}
+void afterSave() { g_offSaving = -1e9; }
+void beforeSave(const Ped& p) {  // 1.3.9: a save of the game's is let go
+    const int w = who(p);
+    std::vector<metaped::Worn> on;
+    if (w >= 0 && g_st[w].on) g_offOn[w] = offButOn(w, p, &on), g_offSaving = util::now();
+}
+int stayOff(const Ped& p, const char* when, bool* cover) {
+    const int w = who(p);
+    if (cover) *cover = false;
+    if (w < 0 || !g_st[w].on || g_applying || !game::exists(p)) return 0;
+    std::vector<metaped::Worn> on;
+    const std::vector<uint32_t> back = offButOn(w, p, &on);
+    int n = 0;
+    std::string list;
+    for (const metaped::Worn& x : on) {
+        if (!x.item || !has(back, x.item) || has(g_offOn[w], x.item) || hasItem(g_custom[w].add, x.item) || !(notThePerson(x) || wardrobe::overBody(on, x))) continue;
+        if (!metaped::removeItem(p, x.item, nullptr)) continue;
+        ++n, list += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+        if (cover && metaped::covers(x.cat)) *cover = true;
+    }
+    if (n) util::log("wear look: %s: %d pieces you had taken off were on again after %s: off again:%s", whoName(w), n, when, list.c_str());
+    return n;
 }
 void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off) {
     load();

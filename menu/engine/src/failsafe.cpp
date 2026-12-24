@@ -676,6 +676,8 @@ void saveGuardTick(double now) {
             const Ped me = game::me();
             if (!back && game::exists(me) && wearlook::lookOn(me) && game::lead() == i) {
                 const uint64_t mark = metaped::buildMark(me);  // 1.3.9: before anything of ours touches them
+                bool cover = false;  // 1.3.9 (Hanna: jewellery she took off came back): off again before it's written with them
+                wearlook::stayOff(me, "the save", &cover);
                 std::string kw;
                 const bool kept = wardrobe::keepInSave(me, ch, &kw);
                 // 1.3.4 (Ednight: "i think it was after a autosave"): "ok" only says the outfit was written; what they wear
@@ -698,7 +700,7 @@ void saveGuardTick(double now) {
                 }
                 if (g_markBefore) util::log("failsafe: after the save: %s isn't as before it (%s)", whoName(i), !(g_markPed == me) ? "another ped" : !mark ? "can't be read" : h != 1 ? "head or body" : "the game changed or built them again");
                 if (now - s_from > 600.0) s_from = now, s_count = 0;
-                if (++s_count <= 3) {
+                if (++s_count <= 3 || cover) {  // (a jacket that came off again hid the body under it)
                     const int lead = i;
                     jobs::post("Checking your character after the save", [lead] {
                         const Ped p = game::me();
@@ -711,6 +713,13 @@ void saveGuardTick(double now) {
             }
             g_heldWas[i] = 0;
         }
+        // 1.3.9: with no outfit of theirs held after it, too (nothing left to do after the above)
+        if (const Ped me = game::me(); game::exists(me) && wearlook::lookOn(me)) {
+            bool cover = false;
+            if (wearlook::stayOff(me, "the save", &cover) && cover)
+                jobs::post("Checking your character after the save", [me] { if (game::me() == me) wearlook::bake(me); });
+        }
+        wearlook::afterSave();
         g_saveStep = 0;
         return;
     }
@@ -746,6 +755,7 @@ void saveGuardTick(double now) {
         // The look stays on you; the outfits the game made for it come out of what the save holds while it's written.
         g_markPed = game::me();
         g_markBefore = metaped::buildMark(g_markPed);
+        wearlook::beforeSave(g_markPed);
         for (int i = 0; i < 2; ++i) {
             if (!(wearlook::onMask() & (1 << i))) continue;
             const uint32_t ch = i ? kJason : kLucia;

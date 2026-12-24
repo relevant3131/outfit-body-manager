@@ -512,6 +512,9 @@ void adopt(int w, const std::vector<metaped::Worn>& pieces);  // lead w (1 Jason
 void pieceOn(const Ped& p, const metaped::Worn& piece);       // a piece put on p over their look (item: the one picked; key: as it went on)
 void keepOnly(const Ped& p, const std::vector<uint32_t>& clothes);  // OBM 1.3.1: only these clothes stay kept with the look
 void pieceOff(const Ped& p, uint32_t item);                   // a piece taken off p (one put on over the look, or the look's own)
+void beforeSave(const Ped& p);                               // 1.3.9: a save of the game's is let go: what's on now of what was taken off is on by choice
+void afterSave();                                            // and it's written
+int stayOff(const Ped& p, const char* when, bool* cover);    // 1.3.9: pieces taken off p's look that the game put on again come off (cover: one that hides the body)
 bool customized();                                            // the lead you are wears a look you changed
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
 // Outfit & Body Manager (1.1.0): every piece a hidden ped of `model` wears in look `look` (-1: as the game builds it), with

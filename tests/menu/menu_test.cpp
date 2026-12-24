@@ -178,6 +178,8 @@ static bool invRecord(uint64_t id, uint8_t* out) {
 static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
+namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); }
+static bool g_fadedOut = false;  // the screen is black: a load, a sleep
 static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
 static int fakeSaveRunning() { return g_saveRuns; }
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
@@ -218,6 +220,7 @@ uint64_t* nativeCall() {
     if (!g_fakeGame) return g_ret;
     const uint64_t kLuciaHash = 0xD058819Fu, kPed = 0x1234;
     auto arg = [](size_t i) { return i < g_args.size() ? g_args[i] : 0ull; };
+    if (g_nid == 0x20D007B80AB8D37Full) return g_ret[0] = g_fadedOut, g_ret;  // IS_SCREEN_FADED_OUT
     if (g_crowd) switch (g_nid) {
         case 0x6471F11FF69D8A77ull: g_ret[0] = g_playerNow; return g_ret;                                            // PLAYER_PED_ID
         case 0x6DEF2C9A2589560Cull: g_ret[0] = arg(0) == kPed ? 0x6B13B6B43F959856ull : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0; return g_ret;
@@ -375,6 +378,11 @@ static void loadTests() {
     const uint64_t kCleo = 0x33445566778899AAull;
     const uint32_t kBaseBottoms = 0x4E347DC1u, kBaseTops = util::joaat("basetops"), kUndies = 0x768BC00Au;
     const uint32_t cHead = 0xD3000001u, cEyes = 0xD3000002u, cUp = 0xD3000003u, cLow = 0xD3000004u, cHair = 0xD3000005u, cTee = 0xD3000006u, cPants = 0xD3000007u, cTat = 0x87327A77u, cLips = 0xD3000009u, cBase = 0xD300000Au, cLash = 0xD300000Bu, cMole = 0xD300000Cu;
+    // 1.3.9, jewellery (Hanna: it keeps coming back on the ped): Dee wears one of each, in the lists' places and in the game's others
+    const uint64_t kDee = 0x445566778899AABBull;
+    const uint32_t dHead = 0xD4000001u, dEyes = 0xD4000002u, dUp = 0xD4000003u, dLow = 0xD4000004u, dHair = 0xD4000005u, dTee = 0xD4000006u, dNecklace = 0xD4000011u;
+    const std::vector<std::pair<uint32_t, uint32_t>> dJewels = {{dNecklace, 0x284F1925u}, {0xD4000012u, 0x1B2AE76Cu}, {0xD4000013u, 0x7FE84E9Eu}, {0xD4000014u, 0x7939AA29u}, {0xD4000015u, 0xE42FA6F7u},
+                                                                {0xD4000016u, util::joaat("braceletleft")}, {0xD4000017u, util::joaat("bodychains")}, {0xD4000018u, util::joaat("piercinginvlip")}, {0xD4000019u, util::joaat("anklets")}};
     const uint32_t kLashes = 0xDE72533Bu, kMoles = util::joaat("pigment_moles_body");
     const uint32_t bike = 0xE81453D2u, racer = 0x52BAD828u, bikini = 0x2324EEF2u;
     // pieces: 0xD1.. Anna's, 0xD2.. Bea's, 0xD0.. Lucia's; the rest are the Wardrobe's own, as in the log
@@ -394,10 +402,12 @@ static void loadTests() {
                  {bHead, kHead}, {bEyes, kEyes}, {bUp, kUpper}, {bLow, kLower}, {bHair, kHair}, {bShoes, kShoes}, {bPants, kPants}, {bTee, kTee}, {bTat, kTattoo},
                  {cHead, kHead}, {cEyes, kEyes}, {cUp, kUpper}, {cLow, kLower}, {cHair, kHair}, {cTee, kTee}, {cPants, kPants}, {cTat, kTattoo}, {cLips, kLips}, {cBase, kBaseBottoms}, {cLash, kLashes}, {cMole, kMoles},
                  {bike, kBaseBottoms}, {racer, kBaseTops}, {bikini, kUndies},
+                 {dHead, kHead}, {dEyes, kEyes}, {dUp, kUpper}, {dLow, kLower}, {dHair, kHair}, {dTee, kTee},
                  {lHead, kHead}, {lEyes, kEyes}, {lUp, kUpper}, {lLow, kLower}, {lHair, kHair}, {lTee, kTee}, {lShorts, kShorts}, {lShoes, kShoes}};
+    for (const auto& j : dJewels) g_fakeCat[j.first] = j.second;
     metaped::simKeyless = {aShoes, aSocks, aChain, aRing};  // the four of his log: worn with no key in any of her looks
     metaped::simNoKey = {aShoes, aSocks, aChain, aRing, aPants23, bPants};  // and the game's key builder has none for Lucia
-    looks::simLooks[kAnna] = 17, looks::simLooks[kBea] = 24, looks::simLooks[kCleo] = 3;
+    looks::simLooks[kAnna] = 17, looks::simLooks[kBea] = 24, looks::simLooks[kCleo] = 3, looks::simLooks[kDee] = 2;
     auto lookOfPerson = [&](uint64_t model, int look) {
         std::vector<uint32_t> v;
         if (model == kAnna) {
@@ -409,6 +419,7 @@ static void loadTests() {
             v = {bHead, bEyes, bUp, bLow, bHair, copper, bTat, bShoes, bTee};
             v.push_back(look == 3 ? bPants : cutoffs);
         } else if (model == kCleo) v = {cHead, cEyes, cUp, cLow, cBase, cHair, red, cTat, cLips, cTee, cPants};
+        else if (model == kDee) { v = {dHead, dEyes, dUp, dLow, dHair, red, dTee}; for (const auto& j : dJewels) v.push_back(j.first); }
         else v = {lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes};
         return v;
     };
@@ -448,7 +459,7 @@ static void loadTests() {
     };
     auto shapeOf = [&](uint64_t model, int look, const std::string& styles, bool whole) {
         char part[200], b[900];
-        snprintf(part, sizeof part, "{\"model\":\"0x%016llX\",\"id\":\"\",\"name\":\"%s\",\"pieces\":\"\",\"bylook\":true,\"look\":%d}", (unsigned long long)model, model == kAnna ? "Anna" : model == kCleo ? "Cleo" : "Bea", look);
+        snprintf(part, sizeof part, "{\"model\":\"0x%016llX\",\"id\":\"\",\"name\":\"%s\",\"pieces\":\"\",\"bylook\":true,\"look\":%d}", (unsigned long long)model, model == kAnna ? "Anna" : model == kCleo ? "Cleo" : model == kDee ? "Dee" : "Bea", look);
         snprintf(b, sizeof b, "{\"who\":\"lucia\",\"body\":{},\"size\":100,\"stand\":true,\"face_of\":\"0x%016llX\",\"body_of\":\"0x%016llX\",\"face_part\":%s,\"body_part\":%s,%s\"style\":[%s]}",
                  (unsigned long long)model, (unsigned long long)model, part, part, whole ? "\"whole\":true," : "", styles.c_str());
         return std::string(b);
@@ -973,6 +984,129 @@ static void loadTests() {
         settle(300);
         load("My Outfits", "With Tattoo");
         CHECK(isOn(cTat), "and the outfit saved with it brings it back when it's picked");
+        settle(300);
+    }
+    printf("== jewellery taken off stays off (1.3.9, Hanna: it keeps coming back on the ped)\n");
+    {
+        auto jewels = [&] { int k = 0; for (const auto& j : dJewels) k += isOn(j.first); return k; };
+        auto all = [&] { return jewels() == int(dJewels.size()); };
+        auto none = [&] { return !jewels() && isOn(dHead) && isOn(dHair); };
+        auto fillIn = [&](const Ped&) {  // the game's build fills them in from the outfit it keeps for her
+            for (const auto& j : dJewels)
+                if (!isOn(j.first)) simLook.push_back(j.second), simDefs.push_back(j.first);
+            return true;
+        };
+        auto refuse = [&](const Ped&) { simLook = {kUpper}, simDefs = {dUp}; return true; };
+        auto offAll = [&] { for (const auto& j : dJewels) off(j.first); };
+        auto watch = [&](int k) { for (int i = 0; i < k; ++i) frame(), faces::tick(g_simTime), wearlook::tick(g_simTime), jobs::runPosted(); };
+        std::vector<uint32_t> hers = {tank, hat, cutoffs, dHair, red};
+        for (const auto& j : dJewels) hers.push_back(j.first);
+        wardrobe::setOnPieceOff(faces::pieceTakenOff);  // as the menu does when it starts (faces::init)
+        character("ld-dee.json", "Load Dee", tokens(hers), shapeOf(kDee, 0, style({dHair, red}), true));
+        made.push_back(both + "ld-dee.json");
+        auto dee = [&] { metaped::simRebuild = nullptr, settle(300), load("My Characters", "Load Dee"), watch(600); };
+        dee();
+        CHECK(all(), "on to begin with (%d of %zu)", jewels(), dJewels.size());
+        for (const auto& j : dJewels) {
+            off(j.first);
+            CHECK(!isOn(j.first), "%s comes off", metaped::name(j.second).c_str());
+        }
+        std::string character1, outfit1, stale;
+        for (const auto& j : dJewels) stale += util::fmt("%s%08X", stale.empty() ? "" : ",", j.first);
+        const auto clear = [&](const std::string& text) { return std::none_of(dJewels.begin(), dJewels.end(), [&](const std::pair<uint32_t, uint32_t>& j) { return text.find(util::fmt("%08X", j.first)) != std::string::npos; }); };
+        CHECK(clear(saveNow(false, stale, &character1)), "none of it in the character");
+        CHECK(clear(saveNow(true, stale, &outfit1)), "nor in the outfit");
+        metaped::simRebuild = fillIn;
+        load("My Characters", character1);
+        CHECK(none(), "the character put on again: still off (%d on)", jewels());
+        settle(300);
+        load("My Characters", "Load Anna"), settle(300);
+        load("My Characters", character1);
+        CHECK(none(), "after somebody else, too (%d on)", jewels());
+        settle(300);
+        load("My Characters", "Load Anna"), settle(300);
+        load("My Outfits", outfit1);
+        CHECK(!jewels(), "the outfit over somebody else brings none (%d on)", jewels());
+        settle(300);
+        load("My Characters", character1), settle(300);
+        load("My Outfits", outfit1);
+        CHECK(none(), "the outfit put on: still off (%d on)", jewels());
+        settle(300);
+        put(jeans);
+        CHECK(none() && isOn(jeans), "clothes picked: still off (%d on)", jewels());
+        wardrobe::testPicked(lucia, copper, false), jobs::runPosted();
+        CHECK(none() && isOn(copper), "a hair colour picked: still off (%d on)", jewels());
+        const int looksWas = n.looks;
+        metaped::simRebuild = refuse;
+        wearlook::bake(lucia);
+        CHECK(n.looks > looksWas && none(), "a build that fails puts the whole look on again: still off (%d on)", jewels());
+        // the whole outfit saved with them on, over the person who has them off, and off again
+        dee();
+        offAll();
+        metaped::simRebuild = fillIn;
+        wardrobe::rebuildKeeping(lucia, "after the save");
+        CHECK(none(), "the build after an autosave: still off (%d on)", jewels());
+        // an autosave while which the game dressed her in the outfit it holds for her, with all of it
+        simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(&fakeHoldSaves);
+        simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&fakeSaveRunning);
+        auto safeTick = [](int k) { for (int i = 0; i < k; ++i) frame(), wearlook::tick(g_simTime), failsafe::tick(g_simTime), jobs::runPosted(); };
+        auto autosave = [&](bool dressed, bool holds = true) {
+            metaped::simMark = 0xAAAA, g_fakeHeld[0xD058819Fu] = 0x77770001u;
+            safeTick(30 * 30);
+            g_saveWaits = 1, g_saveRuns = 1;
+            for (int i = 0; i < 900 && g_fakeHeld[0xD058819Fu]; ++i) safeTick(1);
+            g_saveWaits = 0;
+            const bool out = !g_fakeHeld[0xD058819Fu];
+            if (dressed) fillIn(lucia), metaped::simMark = 0xBBBB;
+            if (holds) g_fakeHeld[0xD058819Fu] = 0x77770002u;
+            safeTick(30 * 8), g_saveRuns = 0, safeTick(30 * 6);  // a slow one: eight seconds
+            return out;
+        };
+        metaped::simRebuild = nullptr;
+        CHECK(autosave(false) && none(), "an autosave: still off (%d on)", jewels());
+        bool went = true;
+        for (int i = 0; i < 6; ++i) went &= autosave(true) && none();  // more than the three builds it has in ten minutes
+        CHECK(went, "autosaves in which the game dressed her with it again: off after each (%d on)", jewels());
+        CHECK(autosave(true, false) && none(), "one after which the game holds no outfit for her: off too (%d on)", jewels());
+        simLook.push_back(0x284F1925u), simDefs.push_back(dNecklace), safeTick(300);  // a shop puts the necklace on again
+        CHECK(autosave(true) && isOn(dNecklace) && jewels() == 1, "one put on again in the game before the save stays, the rest is off (%d on)", jewels());
+        off(dNecklace);
+        metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
+        // the game dresses her itself: a look put back, twice, the second time with the jewellery in what it put on
+        dee();
+        offAll();
+        dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes}), watch(600);
+        CHECK(none(), "the game dressed her as herself and the look went back on: still off (%d on)", jewels());
+        dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes, dNecklace}), watch(600);
+        CHECK(none(), "with the necklace in what the game put on: not taken for a pick, still off (%d on)", jewels());
+        // a load, a sleep: the screen goes black and she comes back in the look as the game had kept it, jewellery and all
+        g_fadedOut = true, watch(60);
+        fillIn(lucia);
+        g_fadedOut = false, watch(600);
+        CHECK(none(), "a load that brings her back with it: off again (%d on)", jewels());
+        off(tank), off(hat);
+        simLook.push_back(kTank), simDefs.push_back(tank);  // the top, which hides the body under it
+        watch(600), g_fadedOut = true, watch(60), g_fadedOut = false, metaped::simRebuilds = 0, watch(600);
+        CHECK(isOn(tank) && !metaped::simRebuilds, "a top the game put on in play and still there after a sleep: left alone");
+        off(tank), watch(600), g_fadedOut = true, watch(60);
+        simLook.push_back(kTank), simDefs.push_back(tank);
+        g_fadedOut = false, metaped::simRebuilds = 0, watch(600);
+        CHECK(!isOn(tank) && metaped::simRebuilds == 1 && isOn(dHead), "a top you took off that a load brings back: off again, and she's built once so the body under it shows (%d)", metaped::simRebuilds);
+        simLook.push_back(0x284F1925u), simDefs.push_back(dNecklace), watch(600);
+        g_fadedOut = true, watch(60), g_fadedOut = false, watch(600);
+        CHECK(isOn(dNecklace) && jewels() == 1, "the necklace put on again by a shop of the game: it stays on through a sleep (%d on)", jewels());
+        off(dNecklace);
+        put(dNecklace);
+        watch(600);
+        g_fadedOut = true, watch(60), g_fadedOut = false, watch(600);
+        CHECK(isOn(dNecklace) && jewels() == 1, "the necklace put on again: it stays on (%d on)", jewels());
+        offAll();
+        wearlook::testReset();  // the game starts again
+        dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+        watch(600);
+        CHECK(isOn(dHead) && none(), "the look going on again at game start: still off (%d on)", jewels());
+        dee();
+        CHECK(all(), "and the character saved with it brings it all back (%d on)", jewels());
         settle(300);
     }
     printf("== what only the game's own people wear (1.3.9)\n");
