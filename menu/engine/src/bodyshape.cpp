@@ -407,6 +407,23 @@ bool readable(uintptr_t a, size_t n) {
         return false;
     return a + n <= reinterpret_cast<uintptr_t>(mi.BaseAddress) + mi.RegionSize;
 }
+// 1.3.9: the size is held every frame, and each frame asked Windows about the same few blocks up to a dozen times. A block found
+// readable is remembered for 2 s. Every read and write after it is guarded, and what's there is checked before it's changed.
+bool readableLately(uintptr_t a, size_t n) {
+    struct Block { uintptr_t lo, hi; };
+    static Block known[16];
+    static int count = 0;
+    static double until = 0;
+    const double now = util::now();
+    if (now > until) count = 0, until = now + 2.0;
+    for (int i = 0; i < count; ++i)
+        if (a >= known[i].lo && a + n <= known[i].hi) return true;
+    if (!readable(a, n)) return false;
+    MEMORY_BASIC_INFORMATION mi{};
+    if (count < 16 && VirtualQuery(reinterpret_cast<const void*>(a), &mi, sizeof mi))
+        known[count++] = {reinterpret_cast<uintptr_t>(mi.BaseAddress), reinterpret_cast<uintptr_t>(mi.BaseAddress) + mi.RegionSize};
+    return true;
+}
 bool inImage(uintptr_t a) { return a >= g_base && a < g_base + kImageSize; }
 bool sigOk(const Sig& s) {
     uint8_t now[24] = {};
@@ -434,7 +451,7 @@ bool foreignJump(const Sig& s, uint64_t* toOut = nullptr) {
     return to >= 0x10000 && readable(to, 16);
 }
 bool writeFloat(uintptr_t a, float v) {
-    if (!readable(a, 4)) return false;
+    if (!readableLately(a, 4)) return false;
     __try {
         *reinterpret_cast<volatile float*>(a) = v;
         return true;
@@ -550,7 +567,7 @@ bool sizeSet(uintptr_t ped, float want, float* old = nullptr) {
     bool wrote = false;
     for (int k = 0; k < 4; ++k) {
         float m[16];
-        if (!mats[k] || !readable(mats[k], sizeof m) || !peek(mats[k], m, sizeof m)) continue;
+        if (!mats[k] || !readableLately(mats[k], sizeof m) || !peek(mats[k], m, sizeof m)) continue;
         const float w1 = m[7], w2 = m[11];
         if (!std::isfinite(w1) || !std::isfinite(w2) || std::fabs(w1) > 0.3f || std::fabs(w2) > 0.3f || std::fabs(w1 - w2) > 1e-5f) continue;
         if (std::fabs(m[12] - pm[12]) > 1.f || std::fabs(m[13] - pm[13]) > 1.f || std::fabs(m[14] - pm[14]) > 1.f) continue;

@@ -163,6 +163,16 @@ void move(const float* p, const Marks& m, const float* v, float* d) {
     }
 }
 
+// 1.3.9: how long after the MISSED-th search in a row without the lead's own head the next one starts. The search goes through
+// all of the game's memory. With someone else's face on, their own head is never there, and it ran every 20 s for as long as
+// the game did. The first few still come every 20 s (the head loads a while after the game does), then up to 5 minutes apart;
+// another ped or another head or body on them starts the count over (tick).
+double searchGap(int missed) {
+    double gap = 20.0;
+    for (int i = 4; i < missed && gap < 300.0; ++i) gap *= 2.0;
+    return std::min(gap, 300.0);
+}
+
 #if defined(_WIN32) && defined(_MSC_VER)
 bool rd(uintptr_t a, void* dst, size_t n) {
     SIZE_T got = 0;
@@ -184,6 +194,7 @@ std::thread g_thread;
 std::mutex g_lock;
 std::vector<Hdr> g_found;  // under g_lock
 void search() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);  // 1.3.9: the game's own threads first
     std::vector<Hdr> found;
     MEMORY_BASIC_INFORMATION mbi{};
     uintptr_t a = 0x10000;
@@ -220,6 +231,17 @@ std::vector<Head> g_heads;
 float g_applied[K_COUNT] = {};
 int g_appliedLead = -2;
 double g_nextSearch = 0, g_nextCheck = 0, g_changedAt = 0;
+int g_missed = 0, g_searches = 0;  // searches in a row without the lead's own head; all of them (the log's speed lines)
+// The ped, and which head and body pieces are on: another number when someone else's face goes on or comes off, or after a load.
+uint64_t whoIsOn() {
+    const Ped me = game::me();
+    std::vector<metaped::Component> v;
+    if (!metaped::look(me, &v, nullptr)) return 0;
+    uint64_t h = (me.a ^ (me.b << 1)) * 0x9E3779B97F4A7C15ull;
+    for (const metaped::Component& c : v)
+        if (metaped::bodyPart(c.cat)) h += (c.def + 0x9E3779B97F4A7C15ull) * 0xBF58476D1CE4E5B9ull;  // in any order
+    return h ? h : 1;
+}
 bool g_hooked = false, g_saidNoHead = false, g_saidRefresh = false;
 
 using RefreshFn = uint32_t(__stdcall*)(size_t, size_t);
@@ -448,8 +470,22 @@ void tick(double now) {
         g_changedAt = now - 1;  // put the shape in now
     }
     const bool haveMine = std::any_of(g_heads.begin(), g_heads.end(), [lead](const Head& x) { return x.who == lead && x.marked; });
+    if (haveMine) g_missed = 0;
+    else {
+        static double nextWho = 0;
+        static uint64_t was = 0;
+        if (now >= nextWho) {
+            nextWho = now + 2.0;
+            const uint64_t is = whoIsOn();
+            if (is && is != was) {
+                if (was && g_missed > 1) g_missed = 0, g_nextSearch = std::min(g_nextSearch, now + 2.0);
+                was = is;
+            }
+        }
+    }
     if (!haveMine && g_state == 0 && now >= g_nextSearch) {
-        g_nextSearch = now + 20.0;
+        g_nextSearch = now + searchGap(++g_missed);
+        ++g_searches;
         g_stop = false;
         g_state = 1;
         g_thread = std::thread(search);
@@ -499,7 +535,13 @@ void tick(double now) {
 #endif
 }
 
+#if defined(_WIN32) && defined(_MSC_VER)
+int searches() { return g_searches; }
+#else
+int searches() { return 0; }
+#endif
 #ifdef OBM_TEST
+double testSearchGap(int missed) { return searchGap(missed); }
 // The shapes on a made-up head (tests/menu): the marks found, and each slider moving only its own part.
 bool selfTest(std::string* why) {
     std::vector<float> P;

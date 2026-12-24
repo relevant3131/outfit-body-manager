@@ -28,9 +28,11 @@ function Run($exe, [string[]]$a) { & $exe @a; if ($LASTEXITCODE -ne 0) { throw "
 Step "OutfitBodyManager.asi $Version"
 $parts = $Version.Split('.')
 $verBin = "$($parts[0]),$($parts[1]),$($parts[2]),0"
+$Build = if ($env:GITHUB_SHA) { $env:GITHUB_SHA.Substring(0, 7) } else { "" }  # 1.3.9: the log says which test build it is
 @(
   "// The tool's version (scripts/build_release.ps1 writes this file from VERSION for each release).",
-  "#pragma once", "#define OM_VERSION `"$Version`"", "#define OM_VER_BIN $verBin", "#define OM_VER_STR `"$Version`""
+  "#pragma once", "#define OM_VERSION `"$Version`"", "#define OM_VER_BIN $verBin", "#define OM_VER_STR `"$Version`"",
+  "#define OM_BUILD `"$Build`"  // the commit it was built from, on GitHub"
 ) | Set-Content -Encoding ascii menu\src\omversion.h
 Push-Location menu
 cmd /c "build.bat" | Out-Host

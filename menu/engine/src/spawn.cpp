@@ -524,6 +524,7 @@ int slot() { return g_slot; }
 bool lastTimedOut() { return g_timedOut; }
 size_t pendingLate() { return g_late.size(); }
 
+size_t lateCount() { return g_late.size(); }
 // Every frame, script thread (0.13.1): the creates given up on. One the game has finished is let go of, and what it
 // made deleted; one still running after kLateWatchS stays pinned and is no longer watched.
 void tickLate(double now) {

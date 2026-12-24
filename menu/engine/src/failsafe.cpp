@@ -658,6 +658,8 @@ const char* reasonText(int r) {
     return r == kModel ? "you're not Jason or Lucia" : r == kBroken ? "the lead you play has no head or body"
          : r == kUnchecked ? "the lead you play is checked after a change" : "a look of Wear Their Look is on";
 }
+Ped g_markPed;              // 1.3.9: the lead before a save was let go, and what the game held of them then
+uint64_t g_markBefore = 0;
 void saveGuardTick(double now) {
     if (g_cantHold) return;
     if (g_saveStep == 1) {  // a save let go with the held outfits taken out: once it's written, they go back
@@ -673,6 +675,7 @@ void saveGuardTick(double now) {
             // has what they wear now written again as the outfit the game holds, so the game's outfit and theirs agree
             const Ped me = game::me();
             if (!back && game::exists(me) && wearlook::lookOn(me) && game::lead() == i) {
+                const uint64_t mark = metaped::buildMark(me);  // 1.3.9: before anything of ours touches them
                 std::string kw;
                 const bool kept = wardrobe::keepInSave(me, ch, &kw);
                 // 1.3.4 (Ednight: "i think it was after a autosave"): "ok" only says the outfit was written; what they wear
@@ -683,8 +686,17 @@ void saveGuardTick(double now) {
                 // 1.3.4 (Nate: make a missing torso "harder to happen"): the game made its own outfit for them while the save
                 // was written; the look is built again as a whole once, everything kept, so nothing the clothes hide stays
                 // hidden. At most 3 times in 10 minutes (a save that comes every minute doesn't rebuild them every minute).
+                // 1.3.9 (Nate: less fps; his log, 24 Dec: 03:02:56, 03:03:56 and 03:04:56, a build of about 2 s each after an
+                // autosave that had changed nothing): not when what the game holds of them is the very same as before the
+                // save, piece by piece, and their head and body are on: nothing was built, so nothing can be hidden.
                 static double s_from = -1e9;
                 static int s_count = 0;
+                if (g_markPed == me && g_markBefore && mark == g_markBefore && h == 1) {
+                    util::log("failsafe: after the save: %s is just as before it: not built again", whoName(i));
+                    g_heldWas[i] = 0;
+                    continue;
+                }
+                if (g_markBefore) util::log("failsafe: after the save: %s isn't as before it (%s)", whoName(i), !(g_markPed == me) ? "another ped" : !mark ? "can't be read" : h != 1 ? "head or body" : "the game changed or built them again");
                 if (now - s_from > 600.0) s_from = now, s_count = 0;
                 if (++s_count <= 3) {
                     const int lead = i;
@@ -732,6 +744,8 @@ void saveGuardTick(double now) {
     }
     if (why == kLookOn && !jobs::busy() && !g_restoring && weatherfix::missionNow() != 1) {
         // The look stays on you; the outfits the game made for it come out of what the save holds while it's written.
+        g_markPed = game::me();
+        g_markBefore = metaped::buildMark(g_markPed);
         for (int i = 0; i < 2; ++i) {
             if (!(wearlook::onMask() & (1 << i))) continue;
             const uint32_t ch = i ? kJason : kLucia;

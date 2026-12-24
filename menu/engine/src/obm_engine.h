@@ -480,6 +480,7 @@ int* mode();                                          // Model Changer's choice:
 bool* keep();                                         // Keep It On (the watcher)
 void saveSettings();
 bool active();                                        // the character you are wears a look now
+int hiddenKept(int* moves = nullptr);                 // 1.3.9: hidden peds kept for the looks worn; how often one was moved along
 std::string status();                                 // "Jason as Cal", "Lucia as herself"...
 uint64_t model();                                     // the model whose look your story character wears (0 none)
 int look();
@@ -782,8 +783,10 @@ const int& testAmount();                            // the simulator: the Amount
 namespace facemesh {
 // 1.3.3: the nose, lips and brows sliders, on the played character's own head model in the game's memory
 void tick(double now);  // UI fiber, every frame (nothing while those sliders are all 0)
+int searches();         // 1.3.9: how often the game's memory was searched for the lead's own head this session
 #ifdef OBM_TEST
 bool selfTest(std::string* why);
+double testSearchGap(int missed);
 #endif
 }  // namespace facemesh
 namespace haircolour {
@@ -883,6 +886,7 @@ int inventoryOf(const Ped& p);                                        // -1: not
 // is cleared first (kept for Restore Story Outfit), so the game's next dressing is the wardrobe too.
 bool dressFromWardrobe(bool keepStory = true);
 std::vector<uint32_t> wornItems(bool* ok = nullptr);  // what the wardrobe of the lead you are says they wear (items); *ok: it could be read
+size_t pinCount();                  // 1.3.9: kits kept loaded for pieces picked from the lists (at most 24)
 uint32_t heldOutfit();              // the outfit the game holds for the lead you are now (0 none)
 void clearHeldOutfit();             // the outfit the game holds for the lead you are cleared (kept for Restore Story Outfit)
 // 0.13.1: what p shows now kept as the outfits the game holds for story character `character` (Jason 0x072B3FF4, Lucia
@@ -1009,6 +1013,7 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why = nullptr);
 // (0x60 bytes) and the piece's definition (0x60 bytes). For pieces whose record holds no key `worn` can read.
 struct RawPiece { uint32_t item = 0, cat = 0; uint64_t def = 0, rec = 0; uint8_t entry[0x28] = {}; uint8_t record[0x60] = {}; uint8_t definition[0x60] = {}; bool haveRecord = false, haveDef = false; };
 bool rawPieces(const Ped& p, std::vector<RawPiece>* out, std::string* why = nullptr);
+uint64_t buildMark(const Ped& p);  // 1.3.9: the look on p as the game holds it now, as one number (0 can't be read): the same, not built again
 bool removeItem(const Ped& p, uint32_t item, std::string* why = nullptr);  // one piece off by its item (RemoveMetaPedItem), any ped
 int bodyGender(const Ped& p);              // the gender value the game builds this body's item keys with (-1 unknown)
 uint64_t pedObject(const Ped& p);          // the ped's object (CPed*) from its reference; 0 when unknown (Body Shape)
@@ -1219,7 +1224,8 @@ std::string status();  // Diagnostics (0.13.1): vehicles yes / lent / NO, peds .
 // don't ask again), how many such are waiting, and the per-frame watch that removes what they make when they land.
 bool lastTimedOut();
 size_t pendingLate();
-void tickLate(double now);
+void tickLate(double now);  // every frame
+size_t lateCount();         // 1.3.9: creates given up on that the game may still finish
 }
 // ============================================================================================
 //  HUD widgets (hud.cpp, 0.13.5): what addons draw on the screen (addon API 1.3), each in a box the player places in

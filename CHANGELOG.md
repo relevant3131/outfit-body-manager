@@ -4,6 +4,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.9 (not released yet)
 
+- **Less work in the background**: after an autosave that changed nothing on your character, they aren't built again (about 2
+  seconds each time, up to three times in 10 minutes). The hidden person kept for a look you wear is moved along only when you've
+  gone somewhere, not every 5 seconds, and is made once when the game loads, not twice. Over a swap only the wardrobe of the one
+  you play is read. With the nose, lips or brows sliders set and someone else's face on, the search for your own head comes less and
+  less often, not every 20 seconds for as long as you play. A hidden person the game was too late with is removed.
+- **What the menu costs is in ViceHook.log**: a few lines a minute after the start, then every 5 minutes: frames a second, this
+  mod's own time and what it holds, every plugin's time as ViceHook counts it, and how full the PC is. The first line names the
+  test build it came from.
 - **Every hairstyle the game's own people wear**: 419 that no shop sells, for men and women, the story characters' too, behind
   one new row on the Hairstyles page, More Hairstyles, sorted into groups (Bobs, Braids & Cornrows, Dreadlocks, Ponytails...).
   The same row on Facial Hair, Facial Hair Color, Makeup and Tattoos, and More Hair Colors on Hair & Body: 99 beards, 337

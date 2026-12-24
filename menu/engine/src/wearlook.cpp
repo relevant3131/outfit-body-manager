@@ -428,8 +428,11 @@ std::string named(const std::vector<metaped::Worn>& v) {
 // model's, whose files nothing asked for. So each lead in a look has an anchor, whether they're played or not.
 Ped g_anchor[2];
 uint64_t g_anchorModel[2] = {0, 0};
+int g_anchorLook[2] = {-1, -1};  // 1.3.9: the look it wears, so a second read of the same one uses it
+int g_anchorMoves = 0;
 bool g_hasAnchor[2] = {false, false};
 double g_anchorMoved = 0, g_anchorTried[2] = {-1e9, -1e9};
+constexpr float kAnchorFar = 30.f;  // m from its place under you before it's moved along
 int g_keepFor = -1;  // hiddenPieces: the lead the hidden ped it makes is kept for (-1: deleted as usual)
 void dropAnchor(int i, const char* why) {
     if (!g_hasAnchor[i]) return;
@@ -464,6 +467,15 @@ bool makeHidden(uint64_t model, Ped* out) {
 }
 bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, const std::function<void(const Ped&)>* also = nullptr, int keep = -1) {
     out->clear();
+    // 1.3.9 (Nate's log, 24 Dec, 03:02:14 to 03:02:22: after a load the hidden ped of the look was made and kept, then made
+    // again a second later for the same look, and the first one deleted): the one kept wears that very look, and what it
+    // wears was read already
+    if (keep >= 0 && keep <= 1 && look >= 0 && !also && anchored(keep, model) && g_anchorLook[keep] == look)
+        if (const auto seen = g_seenLooks.find({model, look}); seen != g_seenLooks.end() && !seen->second.empty()) {
+            *out = seen->second;
+            util::log("way back: the hidden ped of 0x%016llX (look %d) is there already for %s's look: used again", (unsigned long long)model, look, keep ? "Jason" : "Lucia");
+            return true;
+        }
     Ped h;
     if (!makeHidden(model, &h)) return false;
     std::vector<metaped::Worn> now;
@@ -489,7 +501,7 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, con
     WAIT(100);
     if (keep >= 0 && keep <= 1 && ok && game::exists(h)) {
         dropAnchor(keep, "another look's kept now");
-        g_anchor[keep] = h, g_anchorModel[keep] = model, g_hasAnchor[keep] = true;
+        g_anchor[keep] = h, g_anchorModel[keep] = model, g_anchorLook[keep] = look, g_hasAnchor[keep] = true;
         util::log("way back: the hidden ped of 0x%016llX (look %d) read and kept while %s wears the look", (unsigned long long)model, look, keep ? "Jason" : "Lucia");
         return !out->empty();
     }
@@ -1942,7 +1954,9 @@ void tick(double now) {
         Vector3 pos = game::coords(me);
         pos.z -= 25.f;
         for (int i = 0; i < 2; ++i)
-            if (g_hasAnchor[i] && game::exists(g_anchor[i])) game::teleport(g_anchor[i], pos);
+            // 1.3.9 (Nate: things around the map load slowly): only once you've gone somewhere. It was put there again every
+            // 5 s with you standing still, and a ped put somewhere can have the game look at what's to be loaded around it.
+            if (g_hasAnchor[i] && game::exists(g_anchor[i]) && game::dist(game::coords(g_anchor[i]), pos) > kAnchorFar) game::teleport(g_anchor[i], pos), ++g_anchorMoves;
     }
     backTick(now);  // the way back: a lead who wears no look kept in their own
     if (timed) perflog::add("wearlook: the way back", (util::now() - t0) * 1000.0);
@@ -2175,6 +2189,11 @@ bool bake(const Ped& p) {
     g_applying = false;
     return ok;
 }
+// 1.3.9, for the log's speed lines: the hidden peds kept, and how often one was moved along
+int hiddenKept(int* moves) {
+    if (moves) *moves = g_anchorMoves;
+    return int(g_hasAnchor[0]) + int(g_hasAnchor[1]);
+}
 // 0.13.1: lead p wears a look of Wear Their Look; and whether the look is being put on now (its own dressing runs).
 bool lookOn(const Ped& p) {
     load();
@@ -2216,7 +2235,7 @@ void resetLook() {
 }
 
 // The simulator: forget what was loaded (a new session).
-void testReset() { g_seenLooks.clear(); g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
+void testReset() { g_seenLooks.clear(); g_hasAnchor[0] = g_hasAnchor[1] = false; g_ownLooks.clear(); g_anchorTried[0] = g_anchorTried[1] = -1e9; g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
 // Outfit & Body Manager (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
 // on quietly (no Match Body, no notices: the caller says what happened) and records its own changes over it.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also) { return hiddenPieces(model, look, out, &also); }

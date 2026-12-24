@@ -9,6 +9,7 @@
 //
 // Build and run: tests/menu/run.sh
 #include "obm_engine.h"
+#include "cost.h"
 #include "library.h"
 #include "faces.h"
 #include "omui.h"
@@ -158,6 +159,27 @@ static bool g_luciaIn = true;
 static std::map<uint64_t, uint64_t> g_peds;  // ped -> model
 static int g_pedsMade = 0, g_respawns = 0;
 static std::function<void()> g_onRespawn;
+static std::map<uint64_t, Vector3> g_where;  // 1.3.9: where each ped is (0, 0, 0 until it's put somewhere)
+// 1.3.9: a story character's inventory: a root, the two characters under it, each with a wardrobe of pieces
+struct InvItem { uint64_t id, parent; uint32_t item; bool worn; };
+static std::vector<InvItem> g_inventory;
+static int g_invAsked = 0;  // records read
+static bool invRecord(uint64_t id, uint8_t* out) {
+    for (const InvItem& x : g_inventory) {
+        if (x.id != id) continue;
+        ++g_invAsked;
+        memset(out, 0, 128);
+        const uint32_t kids = uint32_t(std::count_if(g_inventory.begin(), g_inventory.end(), [id](const InvItem& y) { return y.parent == id; }));
+        memcpy(out, &x.id, 8), memcpy(out + 0x10, &x.item, 4), memcpy(out + 0x14, &x.parent, 8), out[0x28] = x.worn, memcpy(out + 0x38, &kids, 4);
+        return true;
+    }
+    return false;
+}
+static int g_put = 0;                        // times one was put somewhere
+static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
+static int g_saveRuns = 0;
+static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
+static int fakeSaveRunning() { return g_saveRuns; }
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
 namespace jobs { int runPosted(); }
 namespace library { void testSaveBody(); }  // a body type, as Save My Body Type made them up to 1.3.8
@@ -169,7 +191,7 @@ namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); bool testIsCatalog(uint32_t item); }  // 1.3.9
-namespace metaped { extern std::set<uint32_t> simUnregistered; }
+namespace metaped { extern std::set<uint32_t> simUnregistered; extern uint64_t simMark; }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
@@ -177,6 +199,22 @@ static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
 void nativePush64(uint64_t v) { g_args.push_back(v); }
 uint64_t* nativeCall() {
+    if (!g_inventory.empty()) {
+        auto ptr = [](size_t i) { return reinterpret_cast<uint8_t*>(g_args[i]); };
+        if (g_nid == 0x5C09919CEC2DCB5Dull) return g_ret[0] = 7, g_ret;                                   // GET_INVENTORY_ID_FROM_PED
+        if (g_nid == 0xE7A37576779202C1ull) {                                                             // a wardrobe's id
+            for (const InvItem& x : g_inventory) if (x.item == 0x350BCC77u) { memcpy(ptr(4), &x.id, 8); g_ret[0] = 1; break; }
+            return g_ret;
+        }
+        uint64_t id = 0;
+        if (g_nid == 0x3B546F7668FF1710ull) return memcpy(&id, ptr(1), 8), g_ret[0] = invRecord(id, ptr(2)), g_ret;
+        if (g_nid == 0xD4C7C4BB3265B7A0ull) {
+            memcpy(&id, ptr(1), 8);
+            int64_t at = int64_t(int32_t(g_args[2]));
+            for (const InvItem& x : g_inventory) if (x.parent == id && at-- == 0) { g_ret[0] = invRecord(x.id, ptr(3)); break; }
+            return g_ret;
+        }
+    }
     if (!g_fakeGame) return g_ret;
     const uint64_t kLuciaHash = 0xD058819Fu, kPed = 0x1234;
     auto arg = [](size_t i) { return i < g_args.size() ? g_args[i] : 0ull; };
@@ -189,6 +227,8 @@ uint64_t* nativeCall() {
         case 0x066C9A3A33F10EBFull: case 0x42E65B68B32C7387ull:                                                      // DELETE_PED, DELETE_ENTITY
             if (arg(0)) g_peds.erase(*reinterpret_cast<uint64_t*>(arg(0)));
             return g_ret;
+        case 0x6C660BB25792A0F9ull: memcpy(g_ret, &g_where[arg(0)], sizeof(Vector3)); return g_ret;                  // GET_ENTITY_COORDS
+        case 0xF9F5FD94F97BC258ull: ++g_put; memcpy(&g_where[arg(0)], &g_args[2], sizeof(Vector3)); return g_ret;     // SET_ENTITY_COORDS
         case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash && g_luciaIn ? kPed : 0; return g_ret;            // _GET_PERSCHAR_PED_INDEX
         case 0x0AB768C90340657Cull: g_playerNow = arg(1); g_ret[0] = 1; return g_ret;                                 // CHANGE_PLAYER_PED
         case 0x093C2D7884DFB077ull: g_luciaIn = false; return g_ret;                                                  // _FORCE_DESPAWN_PERSCHAR
@@ -550,6 +590,89 @@ static void loadTests() {
     wardrobe::testPicked(lucia, cutoffs, true);
     CHECK(metaped::simRebuilds == 1, "a pick in the Wardrobe after a load builds the look as before (%d)", metaped::simRebuilds);
     settle(300);
+    {   // 1.3.9 (Nate, 24 Dec: less fps, and things around the map load slowly): what's done for a look you wear, and no more
+        auto looksTick = [](int k) { for (int i = 0; i < k; ++i) frame(), wearlook::tick(g_simTime), jobs::runPosted(); };
+        auto hiddenZ = [&] { for (const auto& p : g_peds) if (p.second == kAnna) return g_where[p.first].z; return 0.f; };
+        looksTick(200);
+        int moves0 = 0, moves = 0;
+        CHECK(wearlook::hiddenKept(&moves0) == 1 && hiddenZ() < -20.f, "a look worn: one hidden ped kept, under you");
+        g_put = 0;
+        looksTick(30 * 60);
+        CHECK(g_put == 0 && wearlook::hiddenKept(&moves) == 1 && moves == moves0, "you stand still for a minute: it isn't put there again (before: 12 times)");
+        g_where[0x1234].x = 20.f;
+        looksTick(30 * 10);
+        CHECK(g_put == 0, "a few steps: neither");
+        g_where[0x1234].x = 500.f;
+        looksTick(30 * 6);
+        bool along = false;
+        for (const auto& p : g_peds) along = along || (p.second == kAnna && g_where[p.first].x == 500.f && g_where[p.first].z < -20.f);
+        CHECK(g_put == 1 && along, "you go somewhere: it comes along, once (%d)", g_put);
+        g_where[0x1234].x = 0.f;
+        load("My Characters", "Load Anna Older");
+        settle(300);
+        // the game started again: none kept; one is made for the files, and the look goes on with that one
+        const std::vector<uint64_t> hers = simDefs;
+        for (auto it = g_peds.begin(); it != g_peds.end();) it = it->second == kAnna ? g_peds.erase(it) : std::next(it);
+        dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+        wearlook::testReset();
+        g_pedsMade = 0;
+        looksTick(30 * 40);
+        CHECK(wears(std::vector<uint32_t>(hers.begin(), hers.end())), "after a start the look goes back on, all of it");
+        CHECK(g_pedsMade == 1, "with one hidden ped, not made and then made again (%d)", g_pedsMade);
+    }
+    {   // 1.3.9: over a swap her wardrobe is read every 4 s, one question to the game a piece: his isn't read along with it
+        auto stock = [&](uint64_t base, bool swapped) {  // swapped: another save, where the ids belong to the other one
+            g_inventory = {{base, 0, 0x11111111u, false}, {base + 1, base, 0x4F31C2D3u, false}, {base + 2, base, 0x4F31C2D3u, false},
+                           {base + 3, base + 1, 0x350BCC77u, false}, {base + 4, base + 2, 0x350BCC77u, false}};
+            const uint64_t his = base + (swapped ? 4 : 3), hers = base + (swapped ? 3 : 4);
+            g_inventory.push_back({base + 10, his, 0x28B9713Fu, true}), g_inventory.push_back({base + 11, hers, 0xF31883A7u, true});
+            for (uint32_t i = 0; i < 300; ++i) g_inventory.push_back({base + 1000 + i, his, 0x10000000u + i, i < 5}), g_inventory.push_back({base + 5000 + i, hers, 0x20000000u + i, i < 7});
+        };
+        auto readAs = [&](int who, bool right) {  // the records asked for; -1: not that one's things
+            wardrobe::Contents c;
+            g_invAsked = 0;
+            const bool ok = wardrobe::load(lucia, &c, nullptr, who) && c.male == who && c.items.size() == 301 &&
+                            std::count_if(c.items.begin(), c.items.end(), [](const wardrobe::Owned& x) { return x.worn; }) == (who ? 6 : 8) &&
+                            std::all_of(c.items.begin(), c.items.end(), [who](const wardrobe::Owned& x) { return x.item == (who ? 0x28B9713Fu : 0xF31883A7u) || x.item >> 28 == (who ? 1u : 2u); });
+            return ok == right ? g_invAsked : -1;
+        };
+        stock(0x500000, false);
+        const int first = readAs(0, true), again = readAs(0, true), his = readAs(1, true), hers = readAs(0, true);
+        CHECK(first > 600 && again > 0 && again < 320, "her wardrobe read again: hers alone (%d questions to the game, then %d)", first, again);
+        CHECK(his > 0 && his < 320 && hers > 0 && hers < 320, "his is read when it's his that's wanted");
+        stock(0x500000, true);
+        CHECK(readAs(0, true) > 0 && readAs(1, true) > 0 && readAs(0, true) < 320, "another save, where those are the other one's: still the right one");
+        stock(0x900000, false);
+        CHECK(readAs(1, true) > 0 && readAs(0, true) > 0, "and new ones");
+        g_inventory.clear();
+    }
+    {   // 1.3.9 (his log, 03:02:56, 03:03:56, 03:04:56: about 2 s of building her again after each autosave that had changed nothing)
+        simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(&fakeHoldSaves);
+        simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&fakeSaveRunning);
+        auto safeTick = [](int k) { for (int i = 0; i < k; ++i) frame(), failsafe::tick(g_simTime), jobs::runPosted(); };
+        auto autosave = [&](uint64_t before, uint64_t after) {  // the game's save, and the outfit it makes for her meanwhile
+            metaped::simMark = before;
+            g_fakeHeld[0xD058819Fu] = 0x77770001u;
+            safeTick(30 * 30);
+            metaped::simRebuilds = 0;
+            g_saveWaits = 1, g_saveRuns = 1;
+            for (int i = 0; i < 900 && g_fakeHeld[0xD058819Fu]; ++i) safeTick(1);
+            g_saveWaits = 0;
+            const bool out = !g_fakeHeld[0xD058819Fu];
+            g_fakeHeld[0xD058819Fu] = 0x77770002u, metaped::simMark = after;
+            safeTick(20), g_saveRuns = 0, safeTick(30 * 6);
+            return out ? metaped::simRebuilds : -1;
+        };
+        const std::vector<uint64_t> hers = simDefs;
+        const int same = autosave(0xAAAA, 0xAAAA), other = autosave(0xAAAA, 0xBBBB), unread = autosave(0, 0);
+        CHECK(same == 0, "an autosave that changed nothing on her: not built again (%d)", same);
+        CHECK(other == 1, "one the game built her again in: built as a whole, as before (%d)", other);
+        CHECK(unread == 1, "and when it can't be told: as before (%d)", unread);
+        CHECK(simDefs.size() == hers.size(), "what she wears is the same after all three");
+        metaped::simMark = 0;
+        g_fakeHeld.clear();
+        simVhExports().clear();
+    }
 
     printf("== a save holds what's seen on them, no more and no less (1.3.9)\n");
     auto isOn = [&](uint32_t it) { return std::find(simDefs.begin(), simDefs.end(), uint64_t(it)) != simDefs.end(); };
@@ -2613,6 +2736,36 @@ int main() {
         CHECK(c == "only:clothes,5A25A67E,=5A25A67E:12345678:44E21C905A25A67E:FF0F0401:0,look:2", "clothes only: %s", c.c_str());
         CHECK(wardrobe::isClothesOnly(c) && !wardrobe::isClothesOnly(l), "clothes only is marked");
         CHECK(wardrobe::clothesOnly(c) == c, "clothes only twice is the same");
+    }
+
+    printf("== what it costs, for the log (1.3.9)\n");
+    {
+        CHECK(facemesh::testSearchGap(1) == 20.0 && facemesh::testSearchGap(4) == 20.0 && facemesh::testSearchGap(5) == 40.0 && facemesh::testSearchGap(50) == 300.0,
+              "the search for her own head: every 20 s at first, then further and further apart, 5 minutes at most");
+        auto speedLines = [] { return int(std::count_if(g_log.begin(), g_log.end(), [](const std::string& l) { return l.find("speed: ") != std::string::npos; })); };
+        cost::testReset();
+        const int was = speedLines();
+        const double t0 = g_simTime;
+        auto run = [&](double secs, bool open) {
+            for (const double until = g_simTime + secs; g_simTime < until;) {
+                { cost::Part p("menu"); g_simTime += 0.001; }
+                { cost::Part p("wardrobe"); g_simTime += 0.002; }
+                g_simTime += 0.022;
+                cost::frame(g_simTime, open);
+            }
+        };
+        run(40, false), run(10, true);
+        g_simTime += 0.2, cost::frame(g_simTime, false);  // a slow frame
+        g_simTime += 40, cost::frame(g_simTime, false);   // a loading screen
+        const std::vector<std::string> l = {g_log[g_log.size() - 2], g_log.back()};
+        CHECK(speedLines() == was + 2 && g_simTime - t0 > 60, "nothing in the log for the first minute, then its lines once");
+        CHECK(l[0].find("40.0") != std::string::npos && l[0].find("open 40.0 for 10 s") != std::string::npos && l[0].find("slowest frame 200 ms, 1 over 100 ms") != std::string::npos &&
+                  l[0].find("left out: 1") != std::string::npos, "the frames: %s", l[0].c_str());
+        CHECK(l[1].find("frame: 2.99") != std::string::npos && l[1].find("most of it: wardrobe ") != std::string::npos && l[1].find(", menu ") != std::string::npos, "this mod's part: %s", l[1].c_str());
+        run(290, false);
+        CHECK(speedLines() == was + 2, "then quiet");
+        run(20, false);
+        CHECK(speedLines() == was + 4, "and again after 5 minutes");
     }
 
     printf("%d passed, %d failed\n", g_pass, g_fail);

@@ -652,14 +652,24 @@ int guardedRequest(const uint8_t* key) {
     }
 }
 
+// 1.3.9: with the regions known already, as the reads of the pieces do: this was a VirtualQuery call for each look at a ped,
+// several a second, and on the game's large heaps one can take a while (see readable()'s note above).
+uint32_t guardedEcs(uint64_t ped) {
+    __try {
+        if (!readableIn(g_known, ped + kEcsOff, 4)) return forget(), 0;
+        return *reinterpret_cast<const uint32_t*>(ped + kEcsOff);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return forget(), 0;
+    }
+}
+
 // The ped's object and its MetaPed object, looked up again every time (a ped can be rebuilt or deleted).
 bool objects(const Ped& p, uint64_t* ped, uint64_t* meta, std::string* why) {
     *ped = *meta = 0;
     if (!check()) { if (why) *why = g_why; return false; }
     if (!game::exists(p)) { if (why) *why = "no ped"; return false; }
     *ped = guardedResolve(p.a, p.b);
-    uint32_t ecs = 0;
-    if (*ped && readable(*ped + kEcsOff, 4)) memcpy(&ecs, reinterpret_cast<const void*>(*ped + kEcsOff), 4);
+    const uint32_t ecs = *ped ? guardedEcs(*ped) : 0;
     if (ecs) *meta = guardedMeta(ecs);
     if (!*ped || !*meta) { if (why) *why = g_faulted ? "fault reading the ped (switched off)" : "this ped has no MetaPed look"; return false; }
     return true;
@@ -857,6 +867,17 @@ bool rawPieces(const Ped& p, std::vector<RawPiece>* out, std::string* why) {
     return true;
 }
 
+// 1.3.9: everything the game holds of the look p wears now, as one number: which pieces, where each one's entry and record
+// are and what's in them. A character the game built again has them somewhere else, or other pieces: another number.
+uint64_t buildMark(const Ped& p) {
+    std::vector<RawPiece> v;
+    if (!rawPieces(p, &v, nullptr) || v.empty()) return 0;
+    uint64_t h = 0xCBF29CE484222325ull ^ v.size();
+    auto add = [&h](const void* d, size_t n) { for (size_t i = 0; i < n; ++i) h = (h ^ static_cast<const uint8_t*>(d)[i]) * 0x100000001B3ull; };
+    for (const RawPiece& x : v) add(&x.item, 4), add(&x.cat, 4), add(&x.def, 8), add(&x.rec, 8), add(x.entry, sizeof x.entry), add(x.record, sizeof x.record);
+    return h ? h : 1;
+}
+
 int itemFits(uint32_t item, int gender) {
     if (!canWear(nullptr) || gender < 0 || gender > 1) return -1;
     alignas(16) uint8_t key[16] = {};
@@ -961,6 +982,8 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
     return true;
 }
 bool rawPieces(const Ped&, std::vector<RawPiece>* out, std::string* why) { out->clear(); if (why) *why = "needs game build 1.0.2.1"; return false; }
+uint64_t simMark = 0;  // 1.3.9: 0: can't be read, as before
+uint64_t buildMark(const Ped&) { return simOn ? simMark : 0; }
 int simGender = 1;
 int bodyGender(const Ped&) { return simOn ? simGender : -1; }
 std::set<uint32_t> simUnregistered;  // items no registered kit defines (0.12.0): no key, never loaded, until the test registers them

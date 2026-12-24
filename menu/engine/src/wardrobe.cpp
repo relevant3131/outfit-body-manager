@@ -117,32 +117,45 @@ bool load(const Ped& p, Contents* out, std::string* why, int want) {
         if (why) *why = "inventory root unreadable";
         return false;
     }
+    // 1.3.9: over a swap this ran every 4 s, one call into the game for each piece in both wardrobes. Whose each wardrobe is
+    // stays known by its own id once it was walked, and the other lead's isn't walked again. When the one asked for isn't
+    // among the rest (another save's wardrobes), all of them are, as before.
+    static std::map<std::pair<uint64_t, uint64_t>, int> s_whose;  // 1 Jason, 0 Lucia
     std::vector<Contents> found;
-    for (uint32_t i = 0; i < root.kids() && i < 64; ++i) {
-        Rec c;
-        if (!child(inv, g, int(i), &c) || c.item() != kCharacterItem) continue;
-        for (uint32_t j = 0; j < c.kids() && j < 256; ++j) {
-            Rec w;
-            if (!child(inv, c.guid(), int(j), &w) || w.item() != kWardrobeItem) continue;
-            Contents k;
-            k.inv = inv;
-            k.characterSlot = c.slot();
-            memcpy(k.wardrobe, w.b, 16);
-            for (uint32_t n = 0; n < w.kids() && n < 8192; ++n) {
-                Rec e;
-                if (!child(inv, w.guid(), int(n), &e)) continue;
-                if (e.item() == kMale) k.male = 1;
-                if (e.item() == kFemale) k.male = 0;
-                Owned o;
-                o.item = e.item();
-                o.slot = e.slot();
-                o.worn = e.worn();
-                memcpy(o.guid, e.b, 16);
-                k.items.push_back(o);
+    auto walk = [&](bool all) {
+        bool skipped = false;
+        found.clear();
+        for (uint32_t i = 0; i < root.kids() && i < 64; ++i) {
+            Rec c;
+            if (!child(inv, g, int(i), &c) || c.item() != kCharacterItem) continue;
+            for (uint32_t j = 0; j < c.kids() && j < 256; ++j) {
+                Rec w;
+                if (!child(inv, c.guid(), int(j), &w) || w.item() != kWardrobeItem) continue;
+                Contents k;
+                k.inv = inv;
+                k.characterSlot = c.slot();
+                memcpy(k.wardrobe, w.b, 16);
+                const auto known = s_whose.find({k.wardrobe[0], k.wardrobe[1]});
+                if (!all && known != s_whose.end() && known->second != male) { skipped = true; continue; }
+                for (uint32_t n = 0; n < w.kids() && n < 8192; ++n) {
+                    Rec e;
+                    if (!child(inv, w.guid(), int(n), &e)) continue;
+                    if (e.item() == kMale) k.male = 1;
+                    if (e.item() == kFemale) k.male = 0;
+                    Owned o;
+                    o.item = e.item();
+                    o.slot = e.slot();
+                    o.worn = e.worn();
+                    memcpy(o.guid, e.b, 16);
+                    k.items.push_back(o);
+                }
+                if (k.male >= 0) s_whose[{k.wardrobe[0], k.wardrobe[1]}] = k.male;
+                found.push_back(std::move(k));
             }
-            found.push_back(std::move(k));
         }
-    }
+        return skipped;
+    };
+    if (walk(false) && std::none_of(found.begin(), found.end(), [male](const Contents& c) { return c.male == male; })) walk(true);
     if (found.empty()) {
         if (why) *why = "no character wardrobe found";
         return false;
@@ -7474,6 +7487,7 @@ void testWearExtraStory(uint32_t item, uint32_t pack) {
     jobs::post("Dressing", [p, who, item, l, pack] { wearOnPed(p, who, item, l, false, pack); });
 }
 void testPhoneCase(uint32_t id) { phoneCase(id, itemName(id)); }
+size_t pinCount() { return g_pins.size(); }
 // Kit pins (simulator): how many kits are pinned, and whether `model` is one of them.
 int testPins(uint64_t model) {
     for (const Pin& x : g_pins) if (x.model == model) return int(g_pins.size()) + 1000;

@@ -13,6 +13,7 @@
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
 #include "obm_engine.h"
+#include "cost.h"
 #include "director.h"
 #include "themes.h"
 #include "faces.h"
@@ -314,6 +315,38 @@ void buildMenus() {
     failsafe::setOnRestore(faces::forgetSwaps);             // 1.2.0: a restore forgets the swap (it isn't put back over it)
 }
 
+// One frame of everything, each part timed for the log (cost.cpp).
+void tickAll(double now, float dt) {
+    auto part = [](const char* what, auto&& run) { cost::Part p(what); run(); };
+    part("pad", [] { pads::tick(); });                        // the pad readers; keeping the menu's buttons from the game
+    part("menu", [&] { omui::tick(now, dt); });               // input, the menu, notifications
+    part("library", [&] { library::tick(now); });
+    part("swaps", [&] { faces::tick(now); });                 // a face or skin you picked put back when the game builds the character again
+    static bool saidNoLimits = false;  // 1.2.0, once a session, the first time the menu opens
+    if (!saidNoLimits && ui::isOpen()) {
+        saidNoLimits = true;
+        util::toast("There are no limits: try anything you want. If something breaks, press Undo (%s) and report it in the Discord.",
+                    omui::undoKeysText().c_str());
+    }
+    part("models", [] { models::validateSome(40); });
+    part("other", [&] {
+        game::learnRotationUnits();
+        vspawn::tickLate(now);  // 1.3.9: a hidden ped the game was too late with is removed when it comes, not left in the world
+    });
+    part("wardrobe", [&] { wardrobe::tick(now); });
+    part("looks", [&] { wearlook::tick(now); });              // a look you wore put back when the game dresses Jason or Lucia again
+    part("failsafe", [&] { failsafe::tick(now); });           // each lead's restore point, once a session
+    part("other", [&] { game::transformTick(now); });
+    part("body shape", [&] { bodyshape::tick(now); });        // holds the body shape you set (nothing when nothing is set)
+    part("other", [&] { research::tick(now); });              // Settings > Record the Game's Natives (1.3.2)
+    static bool weatherHooked = false;
+    if (!weatherHooked) weatherHooked = true, util::onPluginUnload([] { weather::shutdown(); });  // the game's own snow look back
+    part("director", [&] { director::tick(now); });           // the Director's live posing and moving (1.3.2)
+    part("face sliders", [&] { facemesh::tick(now); });       // 1.3.3: the nose, lips and brows sliders on the played character's own head model
+    part("weather", [&] { weather::tick(now); });             // 1.3.3: Director > Weather kept
+    part("hair colour", [&] { haircolour::tick(now); });      // Any Hair Colour (1.3.2): the colour picked kept on the hair
+}
+
 void uiMain() {
     if (g_started) return;  // a host that starts the script twice gets one menu
     g_started = true;
@@ -328,8 +361,8 @@ void uiMain() {
     buildMenus();
     instance::heartbeat(util::now());
     WAIT(3000);  // every plugin is loaded by now
-    util::log("v%s ready (game %u, ViceHook %06X): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
-              omui::openKeysText().c_str());
+    util::log("v%s ready (game %u, ViceHook %06X%s): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
+              std::string(OM_BUILD).empty() ? "" : ", build " OM_BUILD, omui::openKeysText().c_str());  // 1.3.9: which test build it is
     util::toast("Outfit & Body Manager %s: %s opens the menu", OM_VERSION, omui::openKeysText().c_str());
 #ifdef _WIN32
     {  // 1.1.1: where the game loaded this menu from, so install.bat and update.bat replace this very file next time
@@ -372,31 +405,9 @@ void uiMain() {
         }
         const float dt = float(std::min(0.1, std::max(0.0, now - last)));
         last = now;
-        pads::tick();          // the pad readers; keeping the menu's buttons from the game
-        omui::tick(now, dt);   // input, the menu, notifications
-        library::tick(now);
-        faces::tick(now);          // a face or skin you picked put back when the game builds the character again
-        static bool saidNoLimits = false;  // 1.2.0, once a session, the first time the menu opens
-        if (!saidNoLimits && ui::isOpen()) {
-            saidNoLimits = true;
-            util::toast("There are no limits: try anything you want. If something breaks, press Undo (%s) and report it in the Discord.",
-                        omui::undoKeysText().c_str());
-        }
-        models::validateSome(40);
-        game::learnRotationUnits();
-        wardrobe::tick(now);
-        wearlook::tick(now);       // a look you wore put back when the game dresses Jason or Lucia again
-        failsafe::tick(now);       // each lead's restore point, once a session
-        game::transformTick(now);
-        bodyshape::tick(now);      // holds the body shape you set (nothing when nothing is set)
-        research::tick(now);
-        static bool weatherHooked = false;
-        if (!weatherHooked) weatherHooked = true, util::onPluginUnload([] { weather::shutdown(); });  // the game's own snow look back
-        director::tick(now);       // the Director's live posing and moving (1.3.2)
-        facemesh::tick(now);       // 1.3.3: the nose, lips and brows sliders on the played character's own head model
-        weather::tick(now);        // 1.3.3: Director > Weather kept
-        haircolour::tick(now);     // Any Hair Colour (1.3.2): the colour picked kept on the hair       // Settings > Record the Game's Natives (1.3.2)
+        tickAll(now, dt);
         wine::frame(now, omui::drewThisFrame());  // under Gamescope: the overlay's last picture cleared
+        cost::frame(now, ui::isOpen());           // 1.3.9: what all this takes, in the log now and then
         WAIT(0);
     }
 }
