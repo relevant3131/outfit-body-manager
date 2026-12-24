@@ -16,6 +16,7 @@ std::string faceSummary();   // the row's value: "Vicki", "" when it's their own
 std::string bodySummary();
 // Body types and share codes: "face_of" / "body_of" (the person's model name, "" for the character's own) in the shape.
 void toShape(json::Value* shape);
+std::vector<std::string> notHeld();  // 1.3.9: tattoos, makeup and the like on them that toShape couldn't put in, by name (once)
 bool partsFromOutfit(const std::string& list, json::Value* shape);  // an outfit + body with no swap: the face and body in its clothes list
 bool partsFromName(const std::string& name, json::Value* shape);  // no face or body at all: whose they were, by the save's name
 json::Value shapeBefore(const json::Value& shape);  // 1.3.9: a save's shape with your own sliders from before its body swap

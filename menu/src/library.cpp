@@ -273,8 +273,14 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
     uint32_t set = 0, facial = 0;
     haircolour::chosen(game::lead(), &set, &facial);
     if (k != BODIES) *data += util::fmt(",hairset:%08X:%08X", set, facial);  // 1.3.9: the hair is part of it (wardrobe::outfitHasHair)
+    // 1.3.9: with no slider colour, the colour the hair is seen in (the list's colour can be worn and not drawn)
+    const uint32_t seen = set ? 0 : haircolour::drawn(game::lead());
+    if (k != BODIES && seen) *data += util::fmt(",hairdrawn:%08X", seen);
     if (k == OUTFITS) *data = wardrobe::clothesOnly(*data, !g_clothesOnly || g_saveHair, !g_clothesOnly);  // 1.3.2; 1.3.9: all the Wardrobe has on them
     if (k != BODIES && faces::swappedNow()) *data = faces::cleanOutfit(*data);  // 1.1.0: the clothes, not the swapped person
+    // 1.3.9 (Nate: "the ONLY thing the saved outifts and character saves should know is what is visually being worn when saved")
+    std::vector<std::string> missed;
+    if (k != BODIES) *data = wardrobe::asWorn(*data, k == OUTFITS && wardrobe::outfitHasHair(*data), k == OUTFITS && wardrobe::outfitHasSelf(*data), &missed);
     if (k != BODIES && wardrobe::outfitHasHair(*data)) {
         std::string pieces;
         for (const metaped::Worn& x : wardrobe::savedHair(*data)) pieces += util::fmt(" %08X", x.item);
@@ -295,17 +301,27 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
             const std::vector<std::string> f = util::split(t.substr(1), ':');
             if (t[0] != '=' || f.size() < 2) continue;
             const uint32_t cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
-            if (metaped::coverage(cat) & 2) legs += " " + f[0] + "(" + metaped::name(cat) + (f.size() >= 5 ? ", with its key)" : ", no key)");
+            if (wardrobe::covers(uint32_t(strtoul(f[0].c_str(), nullptr, 16)), cat) & 2) legs += " " + f[0] + "(" + metaped::name(cat) + (f.size() >= 5 ? ", with its key)" : ", no key)");
         }
         util::log("library: %s: %d pieces to save, legs covered by%s", thing(k), n, legs.empty() ? " NOTHING in the list" : legs.c_str());
     }
-    if (k == OUTFITS) return true;
+    auto tellMissed = [&missed] {  // never left out without a word
+        if (missed.empty()) return;
+        std::string names;
+        for (size_t i = 0; i < missed.size() && i < 3; ++i) names += (i ? ", " : "") + missed[i];
+        if (missed.size() > 3) names += util::fmt(" and %zu more", missed.size() - 3);
+        util::notify("Saved without %s: the game gives no way to put %s back on.", names.c_str(), missed.size() == 1 ? "it" : "them");
+    };
+    if (k == OUTFITS) return tellMissed(), true;
     json::Value shape;
     if (!bodyshape::serviceGet("", &shape, &why)) {
         util::notify("Couldn't read your body shape: %s", why.c_str());
         return false;
     }
     faces::toShape(&shape);  // 1.1.0: the face and body you swapped are part of the body
+    for (const std::string& n : faces::notHeld()) missed.push_back(n);
+    tellMissed();
+    if (k == BODIES && seen) shape.set("hair_drawn", json::Value::string(util::fmt("%08X", seen)));  // 1.3.9
     if (k == BODIES) shape.set("hair_sets", json::Value::string(util::fmt("%08X:%08X", set, facial)));  // 1.3.9: its hair is part of it too
     // 1.3.4 (Ednight: "the body sizes resets too"): Body Part Sizes are part of the body type (older versions and the app
     // pass the key on as it is; a body type without it leaves the sizes you have)
@@ -476,8 +492,11 @@ void putOn(int k, const Entry& e) {
         const std::string sets = k == BODIES ? shape.s("hair_sets") : "";
         if (k == BODIES ? sets.empty() : !wardrobe::savedSets(e.data, &set, &facial)) return;
         if (k == BODIES) wardrobe::savedSets("hairset:" + sets, &set, &facial);
-        jobs::post("Your hair colour", [lead = game::lead(), set, facial, name = e.name] {
-            if (game::lead() == lead) haircolour::choosePair(lead, set, facial, name.c_str());
+        const uint32_t seen = k == BODIES ? uint32_t(strtoul(shape.s("hair_drawn").c_str(), nullptr, 16)) : wardrobe::savedDrawn(e.data);
+        jobs::post("Your hair colour", [lead = game::lead(), set, facial, seen, name = e.name] {
+            if (game::lead() != lead) return;
+            haircolour::choosePair(lead, set, facial, name.c_str());
+            haircolour::seenAs(lead, set ? 0 : seen, name.c_str());
         });
     };
     if (k == BODIES) {
@@ -508,7 +527,10 @@ void putOn(int k, const Entry& e) {
     }
     const bool saveSwapped = k == OUTFITS ? !e.faceOf.empty() || !e.bodyOf.empty() : !shape.s("face_of").empty() || !shape.s("body_of").empty();
     const bool over = saveSwapped || faces::swappedNow();
-    const std::string list = over ? faces::cleanOutfit(e.data) : e.data;
+    std::vector<metaped::Worn> onNow;
+    metaped::worn(game::me(), &onNow, nullptr);
+    const std::string held = wardrobe::olderList(e.data, onNow, e.name);  // 1.3.9: a save from before the tight shorts and tops were in saves
+    const std::string list = over ? faces::cleanOutfit(held) : held;
     if (k == BOTH) {  // the body first (and its face and body swap), then the clothes over it
         if (!bodyshape::serviceSet("", faces::shapeBefore(shape), &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
         faces::fromShape(shape, over ? &list : nullptr);
@@ -1110,7 +1132,7 @@ bool clothesNow(std::vector<metaped::Worn>* out, uint64_t* sig) {
     out->clear();
     std::vector<uint32_t> items;
     for (const metaped::Worn& x : on)
-        if (wardrobe::isClothingCat(x.cat)) out->push_back(x), items.push_back(x.item);
+        if (wardrobe::clothing(x.item, x.cat)) out->push_back(x), items.push_back(x.item);
     std::sort(items.begin(), items.end());
     uint64_t h = 1469598103934665603ull;
     for (uint32_t i : items) h = mix(h, i);

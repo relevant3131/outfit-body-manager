@@ -63,7 +63,6 @@ template <size_t N> bool in(const uint32_t (&a)[N], uint32_t c) { return std::fi
 bool isHead(uint32_t c) { return in(kHeads, c); }
 bool isFace(uint32_t c) { return in(kFace, c); }
 bool isBody(uint32_t c) { return in(kBody, c); }
-bool ofKind(int k, uint32_t c) { return k == FACE ? isFace(c) : isBody(c); }
 // Where a piece sits. The head is one place (heads, altheads, proxyheads) and so is the body (every body layer: a story
 // model's bodyuppers take the place of Lucia's basetops); the rest by their category without alt / proxy.
 std::string place(uint32_t c) {
@@ -74,6 +73,10 @@ std::string place(uint32_t c) {
         if (n.rfind(pre, 0) == 0 && n.size() > strlen(pre)) n = n.substr(strlen(pre));
     return n;
 }
+// 1.3.9: of a piece: clothes the game files with the body's layers (tight shorts, some tops) are clothes, not the person.
+bool isBody(const Worn& x) { return isBody(x.cat) && !wardrobe::baseClothes(x.item, x.cat); }
+bool ofKind(int k, const Worn& x) { return k == FACE ? isFace(x.cat) : isBody(x); }
+std::string place(const Worn& x) { return wardrobe::baseClothes(x.item, x.cat) ? "clothes " + metaped::name(x.cat) : place(x.cat); }
 bool keyed(const Worn& x) { return x.keyAt >= 0 && (x.key.lo || x.key.hi); }
 bool hasItem(const std::vector<Worn>& v, uint32_t item) {
     return std::any_of(v.begin(), v.end(), [item](const Worn& x) { return x.item == item; });
@@ -81,7 +84,7 @@ bool hasItem(const std::vector<Worn>& v, uint32_t item) {
 std::vector<Worn> keyedOf(int k, const std::vector<Worn>& v) {
     std::vector<Worn> out;
     for (const Worn& x : v)
-        if (ofKind(k, x.cat) && keyed(x)) out.push_back(x);
+        if (ofKind(k, x) && keyed(x)) out.push_back(x);
     return out;
 }
 
@@ -462,7 +465,7 @@ bool donor(uint64_t model, Donor* out, bool needBody = false) {
         d.read = true;
         d.pieces.clear();
         for (const Worn& x : v)
-            if ((isFace(x.cat) || isBody(x.cat)) && keyed(x)) d.pieces.push_back(x);
+            if ((isFace(x.cat) || isBody(x)) && keyed(x)) d.pieces.push_back(x);
         d.bodyRead = true;
         d.body = gotBody ? b : bodyshape::PedBody{};
         save();
@@ -481,7 +484,7 @@ bool liveDonor(const Ped& p, Donor* out, std::vector<Worn>* hair = nullptr) {
     out->read = true;
     int built = 0, none = 0;
     for (Worn x : v) {
-        const bool part = isFace(x.cat) || isBody(x.cat);
+        const bool part = isFace(x.cat) || isBody(x);
         if (!x.item || !(part || (hair && hairish(x.cat)))) continue;
         if (!keyed(x)) {
             metaped::PieceKey pk;
@@ -499,7 +502,7 @@ bool liveDonor(const Ped& p, Donor* out, std::vector<Worn>* hair = nullptr) {
 // A part of a person by key, when the game keeps keys for it: the face needs its head, the body a body layer.
 std::vector<Worn> directPart(int k, const Donor& d) {
     std::vector<Worn> v = keyedOf(k, d.pieces);
-    const bool whole = std::any_of(v.begin(), v.end(), [k](const Worn& x) { return k == FACE ? isHead(x.cat) : place(x.cat) == "body"; });
+    const bool whole = std::any_of(v.begin(), v.end(), [k](const Worn& x) { return k == FACE ? isHead(x.cat) : place(x) == "body"; });
     return whole ? v : std::vector<Worn>{};
 }
 Donor ownDonor(const std::vector<Worn>& v) {
@@ -654,7 +657,7 @@ bool gameOwn(int w, const Ped& me, std::vector<Worn>* hair) {
         if (!wearlook::piecesOfModel(game::modelOf(me), look, &v)) continue;
         read = true;
         for (Worn& x : v)
-            if (!keyed(x) && (isFace(x.cat) || isBody(x.cat) || hairish(x.cat))) {
+            if (!keyed(x) && (isFace(x.cat) || isBody(x) || hairish(x.cat))) {
                 metaped::PieceKey k;
                 if (metaped::pieceKey(me, x.item, &k, nullptr)) x.key = k, x.keyAt = 0;
             }
@@ -671,7 +674,7 @@ bool gameOwn(int w, const Ped& me, std::vector<Worn>* hair) {
     bool wrong = false;
     for (int k = 0; k < 2; ++k)
         for (const Worn& x : L.oldOwn[k])
-            if ((k == FACE ? isHead(x.cat) : place(x.cat) == "body") && !hasItem(k == FACE ? f : b, x.item)) wrong = true;
+            if ((k == FACE ? isHead(x.cat) : place(x) == "body") && !hasItem(k == FACE ? f : b, x.item)) wrong = true;
     if (wrong && (std::string(OM_VERSION).rfind("1.1.", 0) == 0 || std::string(OM_VERSION).rfind("1.2.", 0) == 0))
         util::notify("A bug had set Default %s to someone else's face or body. That's fixed: Default %s is %s again.", whoName(w), whoName(w), whoName(w));
     if (wrong) util::log("swap: %s's own face or body kept by an older version wasn't theirs: replaced with the game's", whoName(w));
@@ -705,7 +708,7 @@ void knowOwn(int w, const Ped& me) {
         if (wearlook::piecesOfModel(game::modelOf(me), -1, &v)) {
             for (int k = 0; k < 2; ++k)
                 for (const Worn& x : keyedOf(k, v))
-                    if (!std::any_of(L.own[k].begin(), L.own[k].end(), [&x](const Worn& y) { return place(y.cat) == place(x.cat); }))
+                    if (!std::any_of(L.own[k].begin(), L.own[k].end(), [&x](const Worn& y) { return place(y) == place(x); }))
                         L.own[k].push_back(x);
             for (const Worn& x : v)
                 if (hairish(x.cat) && keyed(x) && !L.hairKeys.count(x.item)) L.hairKeys[x.item] = x;
@@ -752,7 +755,7 @@ bool saveSeesTo(const Worn& x) {
     if (g_loading.hair && hairish(x.cat) && wardrobe::headHair(x.item, x.cat)) return true;  // a beard isn't part of it
     if (!g_loading.clothes) return false;
     return std::find(g_loading.items.begin(), g_loading.items.end(), x.item) != g_loading.items.end() ||
-           (metaped::listable(x.cat) && !metaped::hair(x.cat) && !hairish(x.cat) && !wardrobe::selfPiece(x.item, x.cat));
+           (wardrobe::clothing(x.item, x.cat) && !hairish(x.cat) && !wardrobe::selfPiece(x.item, x.cat));
 }
 void buildOwed(int w) {  // worker: the one build, when nothing after it builds
     if (!g_buildOwed) return;
@@ -884,7 +887,7 @@ bool compose(int w, const State& s) {
         // hair too; nothing of yours goes back over it (Undo and Back to My Own put you back)
     } else if (lookWanted) {
         for (const Worn& x : mine)
-            if (!isFace(x.cat) && !isBody(x.cat) && !saveSeesTo(x)) want.push_back(x);  // clothes, hair, accessories, nails, tattoos
+            if (!isFace(x.cat) && !isBody(x) && !saveSeesTo(x)) want.push_back(x);  // clothes, hair, accessories, nails, tattoos
     } else {
         const std::vector<Worn> hair = hairOf(L, mine);  // your hair, as it was (only goes on if something took it)
         want.insert(want.end(), hair.begin(), hair.end());
@@ -929,7 +932,7 @@ bool compose(int w, const State& s) {
     bool ownOn[2] = {false, false};
     for (const Worn& x : want) {
         if (ownBack[FACE] && isHead(x.cat) && hasItem(on, x.item)) ownOn[FACE] = true;
-        if (ownBack[BODY] && place(x.cat) == "body" && hasItem(on, x.item)) ownOn[BODY] = true;
+        if (ownBack[BODY] && place(x) == "body" && hasItem(on, x.item)) ownOn[BODY] = true;
     }
     for (const Worn& y : on) {
         if (hasItem(want, y.item)) continue;
@@ -938,10 +941,10 @@ bool compose(int w, const State& s) {
             off.push_back(y.item);
             continue;
         }
-        const bool face = isFace(y.cat), bdy = isBody(y.cat);
+        const bool face = isFace(y.cat), bdy = isBody(y);
         if ((face && keep[FACE]) || (bdy && keep[BODY])) continue;
-        const std::string pl = place(y.cat);
-        const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); });
+        const std::string pl = place(y);
+        const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x) == pl && hasItem(on, x.item); });
         // (the head, eyes, teeth, lashes and eyecaps: make-up and brows they picked stay)
         const bool stray = (face && ownOn[FACE] && (isHead(y.cat) || in(kFaceShape, y.cat))) || (bdy && ownOn[BODY]);
         if (replaced || stray || (lookWanted && !face && !bdy && !g_whole && !saveSeesTo(y))) off.push_back(y.item);
@@ -976,7 +979,7 @@ bool compose(int w, const State& s) {
         std::vector<Worn> nowOn;
         metaped::worn(me, &nowOn, nullptr);
         for (const Worn& x : want)
-            if (ofKind(BODY, x.cat) && x.cat != kSkin && metaped::buildPart(x.cat) && !hasItem(nowOn, x.item)) bodyIn = false;
+            if (ofKind(BODY, x) && x.cat != kSkin && metaped::buildPart(x.cat) && !hasItem(nowOn, x.item)) bodyIn = false;
         if (!bodyIn) util::log("swap: %s's body layers didn't go on: their sizes left off too", whoName(w));
     }
     // 1.3.9: the same body put on again (a face change, a load, the game built them again) keeps the sliders as they are
@@ -1000,7 +1003,7 @@ bool compose(int w, const State& s) {
     std::string missing;
     for (int k = 0; k < 2; ++k)
         for (const Worn& x : want)
-            if (ofKind(k, x.cat) && !hasItem(on, x.item)) {
+            if (ofKind(k, x) && !hasItem(on, x.item)) {
                 if (x.cat == kSkin) util::log("swap: the skin tone %08X didn't go on", x.item);
                 else missing = thing(k);
                 if (isHead(x.cat) || metaped::buildPart(x.cat)) g_coreMissing = true;
@@ -1011,7 +1014,7 @@ bool compose(int w, const State& s) {
     L.placed.clear();
     for (int k = 0; k < 2; ++k)
         for (const Worn& x : want)
-            if (ofKind(k, x.cat) && x.cat != kSkin && hasItem(on, x.item)) L.placed.push_back(x.item);
+            if (ofKind(k, x) && x.cat != kSkin && hasItem(on, x.item)) L.placed.push_back(x.item);
     if (!missing.empty()) {
         // 1.2.0: kept as it is, nothing said and nothing put back by itself (Nate: "let players do what they want. and if
         // they fuck up theres the undo button"): Undo steps back to before it
@@ -1075,9 +1078,10 @@ int applyStyle(int w, const std::vector<Worn>& style, bool whole = false) {
     Lead& L = g_lead[w];
     Ped me = game::me();
     const int g = metaped::bodyGender(me);
-    std::vector<Worn> want;
+    std::vector<Worn> want, stay;  // stay (1.3.9): worn when it was saved, with no key: never put on, never taken off
     for (const Worn& x : style)
-        if (g < 0 || x.key.gender < 0 || x.key.gender == g) want.push_back(x);
+        if (!keyed(x)) stay.push_back(x);
+        else if (g < 0 || x.key.gender < 0 || x.key.gender == g) want.push_back(x);
         else util::log("swap: %08X (%s) of the body type is made for the other body: left out", x.item, metaped::name(x.cat).c_str());
     if (want.empty() && !whole) return 0;
     step("Putting on the hair, make-up and the rest");
@@ -1102,9 +1106,9 @@ int applyStyle(int w, const std::vector<Worn>& style, bool whole = false) {
     std::vector<Worn> on;
     metaped::worn(me, &on, nullptr);
     for (const Worn& y : on) {  // what was in a place the body type's pieces took
-        if (!styleCat(y.cat) || hasItem(want, y.item)) continue;
-        const std::string pl = place(y.cat);
-        if (std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); }))
+        if (!styleCat(y.cat) || hasItem(want, y.item) || hasItem(stay, y.item)) continue;
+        const std::string pl = place(y);
+        if (std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x) == pl && hasItem(on, x.item); }))
             metaped::removeItem(me, y.item, nullptr);
     }
     if (whole) {
@@ -1118,11 +1122,11 @@ int applyStyle(int w, const std::vector<Worn>& style, bool whole = false) {
         }
         std::string off;
         for (const Worn& y : on) {
-            if (!y.item || !styleCat(y.cat) || hasItem(want, y.item) || std::any_of(want.begin(), want.end(), [&y](const Worn& x) { return keyed(x) && uint32_t(x.key.lo) == y.item; })) continue;
+            if (!y.item || !styleCat(y.cat) || hasItem(want, y.item) || hasItem(stay, y.item) || std::any_of(want.begin(), want.end(), [&y](const Worn& x) { return keyed(x) && uint32_t(x.key.lo) == y.item; })) continue;
             const bool head = wardrobe::headHair(y.item, y.cat), col = wardrobe::hairColourPiece(y);
             if (!(head ? style2 && (!col || !colour) : col ? false : bodyHairCat(y.cat) || (wardrobe::selfPiece(y.item, y.cat) && !wardrobe::naturalPiece(y.item, y.cat)))) continue;
-            const std::string pl = place(y.cat);  // its own piece for that place was refused: what was there stays
-            if (std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && !hasItem(on, x.item); })) continue;
+            const std::string pl = place(y);  // its own piece for that place was refused: what was there stays
+            if (std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x) == pl && !hasItem(on, x.item); })) continue;
             if (!metaped::removeItem(me, y.item, nullptr)) continue;
             off += util::fmt(" %08X(%s)", y.item, metaped::name(y.cat).c_str());
             wearlook::pieceOff(me, y.item);
@@ -1291,7 +1295,7 @@ int lookOfLive(const Ped& ped, uint64_t model, const Donor& live, int k = FACE) 
     std::vector<uint32_t> body;
     for (const Worn& x : live.pieces) {
         if (isHead(x.cat)) head = x.item;
-        else if (isBody(x.cat) && x.cat != kSkin) body.push_back(x.item);
+        else if (isBody(x) && x.cat != kSkin) body.push_back(x.item);
     }
     if ((k == FACE && !head) || (k == BODY && body.empty() && !head) || !game::exists(ped)) return -1;
     const uint64_t key = model ^ (uint64_t(head) << 1) ^ (uint64_t(k) << 63) ^ (body.empty() ? 0 : uint64_t(body[0]) << 17);
@@ -1558,13 +1562,13 @@ void ownPartExactly(int w, int k) {
     std::vector<Worn> on;
     metaped::worn(me, &on, nullptr);
     const bool partOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) {
-        return (k == FACE ? isHead(x.cat) : place(x.cat) == "body") && hasItem(on, x.item);
+        return (k == FACE ? isHead(x.cat) : place(x) == "body") && hasItem(on, x.item);
     });
     const bool skinOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return x.cat == kSkin && hasItem(on, x.item); });
     int gone = 0;
     for (const Worn& y : on) {
         if (hasItem(want, y.item)) continue;
-        const bool shapePart = k == FACE ? isHead(y.cat) || in(kFaceShape, y.cat) : isBody(y.cat);  // make-up and brows stay
+        const bool shapePart = k == FACE ? isHead(y.cat) || in(kFaceShape, y.cat) : isBody(y);  // make-up and brows stay
         const bool other = y.cat == kSkin ? skinOn : partOn && shapePart;
         if (other) metaped::removeItem(me, y.item, nullptr), ++gone;
     }
@@ -1920,7 +1924,7 @@ bool partsFromOutfit(const std::string& list, json::Value* shape) {
         x.key.hi = uint32_t(strtoul(f[3].c_str(), nullptr, 16));
         x.key.gender = atoi(f[4].c_str());
         x.keyAt = x.key.lo ? 0 : -1;
-        if (x.item && keyed(x) && (isFace(x.cat) || isBody(x.cat))) pieces.push_back(x);
+        if (x.item && keyed(x) && (isFace(x.cat) || isBody(x))) pieces.push_back(x);
     }
     const Donor d = ownDonor(pieces);
     const models::Model* m = model ? models::find(models::PEDS, model) : nullptr;
@@ -1980,14 +1984,18 @@ bool partsFromName(const std::string& name, json::Value* shape) {
     if (!shape->get("style")) shape->set("hair_of", json::Value::string(best->name));
     return true;
 }
+std::vector<std::string> g_notHeld;  // 1.3.9: what the last save couldn't hold, by name
+std::vector<std::string> notHeld() { return std::move(g_notHeld); }
 void toShape(json::Value* shape) {
     const int w = game::lead();
+    g_notHeld.clear();
     if (w < 0 || !shape) return;
     {  // everything that isn't clothes: hair, its colour, make-up, brows, nails, tattoos (by key, for this body)
         const Ped me = game::me();
         std::vector<Worn> on;
         json::Value style = json::Value::array();
         std::string noKey;
+        json::Value kept = json::Value::array();  // 1.3.9: worn, but with no key to put it on by: left on when it's there
         const bool read = metaped::worn(me, &on, nullptr) && !on.empty();
         if (read)
             for (Worn x : on) {
@@ -1998,11 +2006,17 @@ void toShape(json::Value* shape) {
                     metaped::PieceKey pk;
                     if (k != g_lead[w].hairKeys.end()) x = k->second;
                     else if (!metaped::buildPart(x.cat) && metaped::pieceKey(me, x.item, &pk, nullptr)) x.key = pk, x.keyAt = 0;
-                    else { noKey += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str()); continue; }  // no key to put it back on by
+                    else {  // no key to put it back on by
+                        noKey += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+                        if (kept.arr.size() < 64) kept.arr.push_back(json::Value::string(util::fmt("%08X:%08X", x.item, x.cat)));
+                        if (wardrobe::selfPiece(x.item, x.cat) && !wardrobe::naturalPiece(x.item, x.cat) && !wearlook::brings(me, x.item)) g_notHeld.push_back(wardrobe::displayName(x.item));
+                        continue;
+                    }
                 }
                 style.arr.push_back(json::Value::string(styleText(x)));
             }
         shape->set("style", std::move(style));
+        if (!kept.arr.empty()) shape->set("no_key", std::move(kept));
         if (read) shape->set("whole", json::Value::boolean(true));  // 1.3.9: everything of that kind is in it (see applyStyle)
         if (!noKey.empty()) util::log("faces: not in the save (the game has no key for them):%s", noKey.c_str());
     }
@@ -2056,6 +2070,13 @@ void fromShape(const json::Value& shape, const std::string* clothes) {
     for (const json::Value& v : shape.list("style")) {
         Worn x;
         if (v.type == json::Value::String && styleFrom(v.str, &x) && style.size() < 64) style.push_back(x);
+    }
+    for (const json::Value& v : shape.list("no_key")) {  // 1.3.9
+        const std::vector<std::string> t = v.type == json::Value::String ? util::split(v.str, ':') : std::vector<std::string>{};
+        if (t.size() != 2) continue;
+        Worn x;
+        x.item = uint32_t(strtoul(t[0].c_str(), nullptr, 16)), x.cat = uint32_t(strtoul(t[1].c_str(), nullptr, 16)), x.keyAt = -1;
+        if (x.item && style.size() < 128) style.push_back(x);
     }
     Loading loading;  // 1.3.9
     loading.on = true;
@@ -2247,7 +2268,7 @@ bool bodyHairCat(uint32_t cat);  // below
 std::vector<Worn> dressOf(const std::vector<Worn>& on) {
     std::vector<Worn> v;
     for (const Worn& x : on) {
-        if (!x.item || metaped::buildPart(x.cat) || isFace(x.cat) || isBody(x.cat) || bodyHairCat(x.cat)) continue;  // 1.3.3: body hair is the body's
+        if (!x.item || metaped::buildPart(x.cat) || isFace(x.cat) || isBody(x) || bodyHairCat(x.cat)) continue;  // 1.3.3: body hair is the body's
         const std::string n = metaped::name(x.cat);
         if (metaped::listable(x.cat) || hairish(x.cat) || n.rfind("makeup", 0) == 0 || n == "browscolor") v.push_back(x);
     }
@@ -2523,7 +2544,7 @@ std::string cleanOutfit(const std::string& list) {
         if (t[0] == '=') {
             const std::vector<std::string> f = util::split(t.substr(1), ':');
             const uint32_t cat = f.size() >= 2 ? uint32_t(strtoul(f[1].c_str(), nullptr, 16)) : 0;
-            if (isFace(cat) || isBody(cat)) continue;
+            if (isFace(cat) || (isBody(cat) && !wardrobe::baseClothes(uint32_t(strtoul(f[0].c_str(), nullptr, 16)), cat))) continue;
         }
         out += (out.empty() ? "" : ",") + t;
     }
@@ -2553,16 +2574,16 @@ int giveBack(const Ped& me, const std::string& name, const std::vector<Worn>& pi
     unsigned covered = 0, wanted = 0;
     std::string legs;
     for (const Worn& y : now) {
-        covered |= metaped::coverage(y.cat);
-        if (y.item && (metaped::coverage(y.cat) & 2)) legs += util::fmt(" %08X(%s)", y.item, metaped::name(y.cat).c_str());
+        covered |= wardrobe::covers(y.item, y.cat);
+        if (y.item && (wardrobe::covers(y.item, y.cat) & 2)) legs += util::fmt(" %08X(%s)", y.item, metaped::name(y.cat).c_str());
     }
-    for (const Worn& x : pieces) wanted |= metaped::coverage(x.cat);
+    for (const Worn& x : pieces) wanted |= wardrobe::covers(x.item, x.cat);
     const unsigned bare = wanted & ~covered;
     auto filled = [&now](uint32_t cat) { return std::any_of(now.begin(), now.end(), [cat](const Worn& y) { return y.cat == cat && y.item; }); };
     for (const Worn& b : before) {
-        if (!b.item || hasItem(now, b.item) || hasItem(back, b.item) || isFace(b.cat) || isBody(b.cat) || hairish(b.cat)) continue;
+        if (!b.item || hasItem(now, b.item) || hasItem(back, b.item) || isFace(b.cat) || isBody(b) || hairish(b.cat)) continue;
         const bool sameCat = someFailed && !filled(b.cat) && std::any_of(pieces.begin(), pieces.end(), [&b](const Worn& x) { return x.cat == b.cat; });
-        if (sameCat || (metaped::coverage(b.cat) & bare)) back.push_back(b);
+        if (sameCat || (wardrobe::covers(b.item, b.cat) & bare)) back.push_back(b);
     }
     util::log("swap: %s: legs covered by%s%s", name.c_str(), legs.empty() ? " NOTHING" : legs.c_str(), (wanted & 2) ? "" : " (the save has no pants, shorts, skirt or dress)");
     if (back.empty()) return 0;
@@ -2590,7 +2611,7 @@ std::vector<Worn> outfitPieces(const std::string& list, bool withHair) {
             x.keyAt = x.key.lo ? 0 : -1;
         }
         if (!x.item) continue;
-        if ((metaped::listable(x.cat) && !metaped::hair(x.cat)) || wardrobe::loosePiece(x.item, x.cat)) pieces.push_back(x);  // 1.3.9: grillz, anklets, towels too
+        if (wardrobe::clothing(x.item, x.cat) || wardrobe::loosePiece(x.item, x.cat)) pieces.push_back(x);  // 1.3.9: grillz, anklets, towels too
         else if (withHair && hairish(x.cat)) pieces.push_back(x);  // 1.1.1: an outfit + body's hair and its colour, as saved
     }
     return pieces;
@@ -2695,7 +2716,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     int off = 0;
                     if (metaped::worn(me, &on, nullptr))
                         for (const Worn& x : on) {
-                            if (!x.item || cats.count(x.cat) || !metaped::listable(x.cat) || hairish(x.cat) || isFace(x.cat) || isBody(x.cat) ||
+                            if (!x.item || cats.count(x.cat) || !metaped::listable(x.cat) || hairish(x.cat) || isFace(x.cat) || isBody(x) ||
                                 makeupCat(x.cat) || bodyHairCat(x.cat))
                                 continue;
                             const int kind = rmKind(x.cat);
@@ -2709,7 +2730,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     // 1.3.4 (Ednight: "load the my outfit + body but tattoos are gone"): the build could drop pieces put on
                     // by key (tattoos, makeup): they go back on after it
                     if (wearlook::lookOn(me) && metaped::worn(me, &on, nullptr)) {  // 1.3.9: all of it kept with the look
-                        on.erase(std::remove_if(on.begin(), on.end(), [](const Worn& x) { return isFace(x.cat) || isBody(x.cat); }), on.end());
+                        on.erase(std::remove_if(on.begin(), on.end(), [](const Worn& x) { return isFace(x.cat) || isBody(x); }), on.end());
                         wearlook::keepWorn(me, on);
                     }
                     wardrobe::rebuildKeeping(me, name.c_str());
@@ -2809,13 +2830,13 @@ void backToDefault() {
             // 1.2.0: once their own head and body are on, everything else of a face, a body or hair comes off, whatever place
             // it's in (a clone's eyes, teeth or body layers in a place their own has nothing of were left on before)
             const bool headOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return isHead(x.cat) && hasItem(on, x.item); });
-            const bool bodyOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == "body" && hasItem(on, x.item); });
+            const bool bodyOn = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x) == "body" && hasItem(on, x.item); });
             int gone = 0;
             for (const Worn& y : on) {
-                if (!(isFace(y.cat) || isBody(y.cat) || hairish(y.cat)) || hasItem(want, y.item)) continue;
-                const std::string pl = place(y.cat);
-                const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); });
-                const bool stray = (isFace(y.cat) && headOn) || (isBody(y.cat) && bodyOn);
+                if (!(isFace(y.cat) || isBody(y) || hairish(y.cat)) || hasItem(want, y.item)) continue;
+                const std::string pl = place(y);
+                const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x) == pl && hasItem(on, x.item); });
+                const bool stray = (isFace(y.cat) && headOn) || (isBody(y) && bodyOn);
                 if (replaced || stray) metaped::removeItem(me, y.item, nullptr), ++gone;
             }
             if (!headOn || !bodyOn) util::log("swap: %s's own %s didn't go on: what's there was left as it is", whoName(w), !headOn ? "head" : "body");

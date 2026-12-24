@@ -250,9 +250,13 @@ void commit() {
     g_next = 0;
     save();
 }
+}  // namespace
+void seenAs(int lead, uint32_t set, const char* why);  // below
+namespace {
 void choose(int w, int t, int i, bool now) {
     g_want[w][t] = i;
     g_wantAt = util::now();
+    if (t == 0) seenAs(-1, 0, "");
     if (now) commit();
 }
 // 1.3.9 (Nate: "the hair color sliders still suck"; his log on 1.3.8: Red 45 to 190 all gave EA420001, 195 to 255 all
@@ -314,8 +318,10 @@ bool gameOwn(int lead) {
     if (any) util::log("hair colour: %s's Any Hair Colour back to the game's own (an outfit + body with its own hair went on)", lead ? "Jason" : "Lucia");
     return any;
 }
+void seenAs(int lead, uint32_t set, const char* why);
 bool pickerChose(int lead, int t) {
     if ((lead != 0 && lead != 1) || (t != 0 && t != 1)) return false;
+    if (t == 0) seenAs(-1, 0, "");  // 1.3.9: a colour picked now is the one
     load();
     const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
     if (cur < 0) return false;
@@ -324,6 +330,63 @@ bool pickerChose(int lead, int t) {
     return true;
 }
 int placeKind(uint32_t place) { return targetOf(place); }
+#ifdef OBM_TEST
+uint32_t simDrawn = 0;  // the menu test: the colour set the game draws on the head's hair
+#endif
+// 1.3.9 (Nate: "it should have ... dark brown or black hair ... i have ... blonde hair"; the save held the colour piece Golden
+// Blonde): a colour from the Wardrobe's list can be worn and not drawn (the game draws it when it builds the hair), so the
+// name of the set on the hair itself is what's seen. 0: it can't be read, or the strands differ.
+uint32_t drawn(int lead) {
+#ifdef OBM_TEST
+    (void)lead;
+    return simDrawn;
+#elif defined(_WIN32) && defined(_MSC_VER)
+    if ((lead != 0 && lead != 1) || g_state < 0 || game::lead() != lead) return 0;
+    load();
+    if (g_sets.empty() || !check()) return 0;
+    const uint64_t ped = metaped::pedObject(game::me());
+    if (!ped) return 0;
+    Hair hair[128];
+    const int n = guardedHair(ped, hair, 128);
+    if (n < 0) return fault("reading the hair"), 0u;
+    uint32_t one = 0;
+    for (int i = 0; i < n; ++i) {
+        if (hair[i].target != 0) continue;
+        uint32_t cur = 0;
+        if (!guardedName(hair[i].obj, &cur, 0)) return fault("reading a hair's colour"), 0u;
+        if (!cur || (one && cur != one)) return 0;
+        one = cur;
+    }
+    return one;
+#else
+    (void)lead;
+    return 0;
+#endif
+}
+namespace {
+struct Seen { int lead = -1; uint32_t set = 0; double at = 0, until = 0; std::string why; } g_seen;  // the colour a save was seen in
+// Once the hair of a save has had time to be drawn: when it isn't in the colour it was saved in, that colour goes on it.
+void seenTick(double now) {
+    if (g_seen.lead < 0 || now < g_seen.at) return;
+    if (game::lead() != g_seen.lead || now > g_seen.until) { g_seen = Seen{}; return; }
+    const uint32_t is = drawn(g_seen.lead);
+    if (!is) return;  // not there yet
+    const Seen s = g_seen;
+    g_seen = Seen{};
+    if (is == s.set) return;
+    for (size_t i = 0; i < g_sets.size(); ++i)
+        if (g_sets[i].name == s.set) {
+            util::log("hair colour: %s was saved with its hair drawn in %08X, the game draws it in %08X now: %08X put on it", s.why.c_str(), s.set, is, s.set);
+            g_want[s.lead][0] = int(i), g_wantAt = now, g_lastSet[s.lead][0] = false;
+            return commit();
+        }
+}
+}  // namespace
+void seenAs(int lead, uint32_t set, const char* why) {
+    g_seen = Seen{};
+    if ((lead != 0 && lead != 1) || !set) return;
+    g_seen = Seen{lead, set, util::now() + 2.0, util::now() + 12.0, why};
+}
 // 1.3.9 (Nate: "the hair color is not saving to outfits"): the sliders' colour is only written on the hair, it's no piece
 // they wear, so no save held it. A save keeps the names of the game's colour sets (the same in every game).
 void chosen(int lead, uint32_t* hair, uint32_t* facial) {
@@ -369,6 +432,7 @@ void tick(double now) {
     bool waiting = false;
     for (int w = 0; w < 2; ++w) waiting |= g_want[w][0] != -2 || g_want[w][1] != -2;
     if (waiting && now - g_wantAt >= 1.5) commit();
+    seenTick(now);
     static bool s_report = false;  // after a colour is chosen: what hair it found, once (Nate: facial hair colour "doesnt look like it does")
     if (waiting) s_report = true;
 #if defined(_WIN32) && defined(_MSC_VER)

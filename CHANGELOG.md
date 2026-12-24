@@ -102,6 +102,18 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   autosave: when their look goes on again, only what you were wearing just before stays on.
 - **An outfit over someone's look goes on whole** when the game won't build the look with it in one go: its hair, tattoos and
   makeup were skipped then, and so was taking off the jewellery it doesn't have.
+- **Saves hold what you see on the character, nothing else**: an outfit or character keeps exactly the clothes that are on when
+  you press save. Clothes the game's own lists still call worn after you took them off no longer slip in, and when a piece
+  can't be saved the menu names it.
+- **Tight shorts, racerback tops and some bodysuits are saved**: the game files those with the body, so every outfit and
+  character saved without them and came back with bare legs or no top. Take Off Everything and Wearing Now know them too.
+- **Older outfits don't leave the legs bare**: when an outfit from before this version still names shorts it couldn't hold,
+  they go on. When it says nothing about the legs, the bottoms you have on stay. One saved with bare legs from now on
+  stays that way.
+- **The hair color you saw is the one that's saved**: a color picked from the list can be worn without the game drawing it
+  yet, and the save took the list's word for it.
+- **A tattoo you take off stays off**: a tattoo or makeup that came with a person you play as could return after the next
+  saved outfit, hair pick, autosave or game start.
 
 ## 1.3.8 - 2026-12-23
 

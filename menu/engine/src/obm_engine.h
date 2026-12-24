@@ -522,6 +522,7 @@ bool wearStraight(uint64_t model, int index, std::string* why);  // 1.3.9, worke
 int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(const std::vector<metaped::Worn>&)>& done);
 void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on);  // 1.3.9: these are worn over the look: kept with it
 bool lookHas(uint64_t model, int look, uint32_t item);  // 1.3.9: a look read this session has that piece
+bool brings(const Ped& p, uint32_t item);  // 1.3.9: the look on p comes with this piece (as far as it's been read)
 bool rebuildInLook(std::string* why = nullptr);  // 1.3.1, worker: the lead built afresh with their look as the outfit kept for them (as a load does)
 void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // kept with the look
 uint64_t lookModel(const Ped& p);  // the model whose look lead p wears (0 none)
@@ -797,6 +798,10 @@ bool pickerChose(int lead, int t);
 // 1.3.9: the sliders' choice in a save: the two colour sets' names (hair, facial hair; 0 the game's own), and back again
 void chosen(int lead, uint32_t* hair, uint32_t* facial);
 void choosePair(int lead, uint32_t hair, uint32_t facial, const char* why);
+// 1.3.9: the colour set the game draws on the head's hair now (0 unknown); and the one a save was drawn in, put on the hair
+// two seconds after it went on if the game draws another by then (0: none, or let go of).
+uint32_t drawn(int lead);
+void seenAs(int lead, uint32_t set, const char* why);
 }  // namespace haircolour
 namespace research {
 bool* on();
@@ -1394,6 +1399,7 @@ std::string personWithHair(const std::string& person, const std::vector<metaped:
 bool headHair(uint32_t item, uint32_t cat);  // the head's hairstyle, what sits in it, and its colour
 void hairChangedNow();                       // the hair on now is the hair held after a swap (see hairChangedAt)
 bool savedSets(const std::string& list, uint32_t* hair, uint32_t* facial);
+uint32_t savedDrawn(const std::string& list);  // 1.3.9: the colour set the hair was drawn in when it was saved (0 not known)
 bool isClothesOnly(const std::string& list);
 // 1.3.2: every hair colour (or facial hair & brow colour) the lead you play can wear, in colour order, with names; and
 // one put on by its index there (the Hair Color Picker row).
@@ -1409,6 +1415,21 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was);
 void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off, const std::vector<uint32_t>& all = {});
 int makeupPage();  // Outfit & Body Manager 1.3.0: Face & Body > Makeup (makeup, brows, facial hair, their colours)
 bool isClothingCat(uint32_t cat);  // what clothesBack puts back and takes off: clothes and accessories (not hair or the body)
+// 1.3.9 (Nate: "it should have the black shorts ... but i have no pants"): the game files a few of the Wardrobe's clothes with
+// the body's own layers (High Waist Bike Shorts in basebottoms, the racerback tops in basetops, a bodysuit in fullbody), so
+// "is it clothes" is asked of the piece, not of its place alone.
+bool baseClothes(uint32_t item, uint32_t cat);  // one of those
+bool bodyPiece(uint32_t item, uint32_t cat);    // metaped::bodyPart, without those: a part of the person
+bool clothing(uint32_t item, uint32_t cat);     // isClothingCat, with those
+unsigned covers(uint32_t item, uint32_t cat);   // metaped::coverage, with those (a person's own layers cover nothing)
+// 1.3.9 (Nate: "the ONLY thing the saved outifts and character saves should know is what is visually being worn when saved"):
+// a list about to be saved, held against what's on them: a piece the game's wardrobe or the menu's own list says is worn and
+// that isn't on them goes out of it, and it's marked as one that holds every kind of clothes (UNDER below). MISSED: what's
+// on them and not in it, by name (clothes; HAIR and SELF: those too).
+std::string asWorn(const std::string& list, bool hair, bool self, std::vector<std::string>* missed);
+// A list saved before that: clothes it could only name but not hold go on again, and one that says nothing about the legs
+// keeps what covers them now. One saved without anything on the legs stays as it is.
+std::string olderList(const std::string& list, const std::vector<metaped::Worn>& on, const std::string& name);
 int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved outfit's clothes on any person; failed pieces, -2 nothing
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
 // Outfit & Body Manager 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on

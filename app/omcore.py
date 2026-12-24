@@ -259,7 +259,7 @@ class Item:
 
     def pieces(self):
         # 1.3.2: "only:clothes" marks an outfit saved as clothes only (the menu leaves hair and makeup as they are): not a piece
-        return [t for t in self.outfit.split(",") if t and not t.startswith(("only:", "hairset:", "hair:", "self:"))] if self.kind in (OUTFITS, BOTH) else []
+        return [t for t in self.outfit.split(",") if t and not t.startswith(("only:", "hairset:", "hairdrawn:", "hair:", "self:", "under:"))] if self.kind in (OUTFITS, BOTH) else []
 
     def signature(self):
         """What makes two items the same, whatever they're called."""
@@ -1054,7 +1054,7 @@ if __name__ == "__main__":
         withSizes = Item(kind=BODIES, name="Tall", who="lucia", shape={**b.shape, "sizes": sz})
         assert decode(encode(withSizes)).shape.get("sizes") == sz and "sizes" not in decode(encode(b)).shape
         # 1.3.9: an outfit's hair, tattoos and the like travel in its code and aren't counted as clothing
-        coloured = Item(kind=OUTFITS, name="Copper", who="lucia", outfit="only:clothes,self:worn,12510F45,self:87327A77:9AB1C4DE:44E21C9087327A77:FF0F0401:1,hair:C0000001,hair:C0000001:864B03AE:44E21C90C0000001:FF0F0401:0,hair:EC21F1BD:83BC550A:44E21C90EC21F1BD:FF0F0401:0,hairset:EA420001:00000000")
+        coloured = Item(kind=OUTFITS, name="Copper", who="lucia", outfit="only:clothes,self:worn,12510F45,self:87327A77:9AB1C4DE:44E21C9087327A77:FF0F0401:1,hair:C0000001,hair:C0000001:864B03AE:44E21C90C0000001:FF0F0401:0,hair:EC21F1BD:83BC550A:44E21C90EC21F1BD:FF0F0401:0,hairset:EA420001:00000000,hairdrawn:EA420001,under:worn")
         assert decode(encode(coloured)).outfit == coloured.outfit and coloured.pieces() == ["12510F45"]
         # 1.3.9: a swapped body's save holds the sliders as they are, and your own from before the swap apart from them
         edited = Item(kind=BODIES, name="Edited", who="lucia", shape={**b.shape, "own_body": "size=100;belly_fat=20"})
