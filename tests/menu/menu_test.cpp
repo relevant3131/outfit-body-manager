@@ -331,7 +331,8 @@ static void loadTests() {
     // body's layers (Nate's logs: basebottoms, basetops), and briefs
     const uint64_t kCleo = 0x33445566778899AAull;
     const uint32_t kBaseBottoms = 0x4E347DC1u, kBaseTops = util::joaat("basetops"), kUndies = 0x768BC00Au;
-    const uint32_t cHead = 0xD3000001u, cEyes = 0xD3000002u, cUp = 0xD3000003u, cLow = 0xD3000004u, cHair = 0xD3000005u, cTee = 0xD3000006u, cPants = 0xD3000007u, cTat = 0x87327A77u, cLips = 0xD3000009u, cBase = 0xD300000Au;
+    const uint32_t cHead = 0xD3000001u, cEyes = 0xD3000002u, cUp = 0xD3000003u, cLow = 0xD3000004u, cHair = 0xD3000005u, cTee = 0xD3000006u, cPants = 0xD3000007u, cTat = 0x87327A77u, cLips = 0xD3000009u, cBase = 0xD300000Au, cLash = 0xD300000Bu, cMole = 0xD300000Cu;
+    const uint32_t kLashes = 0xDE72533Bu, kMoles = util::joaat("pigment_moles_body");
     const uint32_t bike = 0xE81453D2u, racer = 0x52BAD828u, bikini = 0x2324EEF2u;
     // pieces: 0xD1.. Anna's, 0xD2.. Bea's, 0xD0.. Lucia's; the rest are the Wardrobe's own, as in the log
     const uint32_t jeans = 0xC0A6F1ECu, tank = 0xDD11CE7Bu, shades = 0x815E5587u, hat = 0x4DAFC1C6u, cutoffs = 0xB1D0F5B1u, red = 0x027FD085u, copper = 0xEC21F1BDu;
@@ -348,7 +349,7 @@ static void loadTests() {
     g_fakeCat = {{jeans, kPants}, {tank, kTank}, {shades, kShades}, {hat, kHat}, {cutoffs, kShorts}, {red, kHairColour}, {copper, kHairColour},
                  {aHead, kHead}, {aEyes, kEyes}, {aUp, kUpper}, {aLow, kLower}, {aHair, kHair}, {aShoes, kShoes}, {aSocks, kSocks}, {aChain, kNecklace}, {aRing, kRing}, {aTee, kTee}, {aLips, kLips}, {aTat, kTattoo}, {aPants23, kPants},
                  {bHead, kHead}, {bEyes, kEyes}, {bUp, kUpper}, {bLow, kLower}, {bHair, kHair}, {bShoes, kShoes}, {bPants, kPants}, {bTee, kTee}, {bTat, kTattoo},
-                 {cHead, kHead}, {cEyes, kEyes}, {cUp, kUpper}, {cLow, kLower}, {cHair, kHair}, {cTee, kTee}, {cPants, kPants}, {cTat, kTattoo}, {cLips, kLips}, {cBase, kBaseBottoms},
+                 {cHead, kHead}, {cEyes, kEyes}, {cUp, kUpper}, {cLow, kLower}, {cHair, kHair}, {cTee, kTee}, {cPants, kPants}, {cTat, kTattoo}, {cLips, kLips}, {cBase, kBaseBottoms}, {cLash, kLashes}, {cMole, kMoles},
                  {bike, kBaseBottoms}, {racer, kBaseTops}, {bikini, kUndies},
                  {lHead, kHead}, {lEyes, kEyes}, {lUp, kUpper}, {lLow, kLower}, {lHair, kHair}, {lTee, kTee}, {lShorts, kShorts}, {lShoes, kShoes}};
     metaped::simKeyless = {aShoes, aSocks, aChain, aRing};  // the four of his log: worn with no key in any of her looks
@@ -598,9 +599,21 @@ static void loadTests() {
     std::string text = saveNow(true, "C0A6F1EC,live:B1D0F5B1", &sport);
     CHECK(text.find("=E81453D2:4E347DC1") != std::string::npos && text.find("=DD11CE7B") != std::string::npos && text.find("under:worn") != std::string::npos, "saved as an outfit: with the bike shorts (the game files them with the body)");
     CHECK(text.find("C0A6F1EC") == std::string::npos && text.find("B1D0F5B1") == std::string::npos, "and without the jeans and cut-offs the game's lists still call worn");
-    CHECK(text.find("D300000A") == std::string::npos && text.find("D3000003") == std::string::npos, "and without the person's own body");
+    CHECK(text.find("D3000003") == std::string::npos && text.find("D3000004") == std::string::npos, "and without the person's own body");
+    CHECK(text.find("under:D300000A:4E347DC1:") != std::string::npos && text.find("under:all") != std::string::npos, "the person's own tight shorts, in no Wardrobe list, are told from the body and saved");
     const std::string whole = saveNow(false, "C0A6F1EC", &name2);
     CHECK(whole.find("=E81453D2:4E347DC1") != std::string::npos && whole.find("=C0A6F1EC") == std::string::npos && whole.find(",C0A6F1EC") == std::string::npos && whole.find("\"C0A6F1EC") == std::string::npos, "the same as a character");
+    {   // every piece on her is written down, or comes with her look
+        std::string left;
+        for (uint64_t d : simDefs) {
+            char b[12];
+            snprintf(b, sizeof b, "%08X", uint32_t(d));
+            const bool look = std::find(cBody.begin(), cBody.end(), uint32_t(d)) != cBody.end();
+            if (!look && whole.find(b) == std::string::npos) left += std::string(" ") + b;
+        }
+        CHECK(left.empty() && whole.find("\"bylook\"") != std::string::npos, "a character holds every piece that's on her (missing:%s)", left.c_str());
+        CHECK(!g_log.empty() && std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) { return s.find("all in the save") != std::string::npos && s.find(" but:") == std::string::npos; }), "and the save checked itself against her");
+    }
     settle(300);
     off(bike), put(bikini), put(jeans);
     load("My Outfits", sport);
@@ -664,6 +677,77 @@ static void loadTests() {
         simLook = wasCats, simDefs = wasDefs;
         wardrobe::simCurrent.clear();
         g_fakeCat.erase(odd), metaped::simKeyless.erase(odd), metaped::simNoKey.erase(odd);
+    }
+
+    printf("== a person's own tight clothes, and Body Layers (1.3.9: \"character is everything visible on the character\")\n");
+    {
+        settle(300);
+        load("My Characters", "Load Cleo");
+        settle(300);
+        CHECK(isOn(cBase), "a character from before says nothing about her own tight shorts: they stay as the look brings them");
+        std::string with, without, withChar, withoutChar;
+        text = saveNow(true, "", &with), saveNow(false, "", &withChar);
+        metaped::removeItem(lucia, cBase, nullptr), wearlook::pieceOff(lucia, cBase);
+        const std::string bare = saveNow(true, "", &without), bareChar = saveNow(false, "", &withoutChar);
+        CHECK(text.find("under:D300000A") != std::string::npos && bare.find("D300000A") == std::string::npos && bareChar.find("under:D300000A") == std::string::npos, "saved with them and without them");
+        settle(300);
+        load("My Outfits", with);
+        CHECK(isOn(cBase), "the outfit with them: on");
+        settle(300);
+        load("My Outfits", without);
+        CHECK(!isOn(cBase) && isOn(cLow) && isOn(cUp), "the one without: off, the body itself stays");
+        settle(300);
+        load("My Characters", "Load Anna");
+        settle(300);
+        load("My Characters", withoutChar);
+        CHECK(!isOn(cBase) && isOn(cLow), "the character without them: off, though her look brings them");
+        settle(300);
+        load("My Characters", withChar);
+        CHECK(isOn(cBase), "and the one with them: on");
+        settle(300);
+        load("My Outfits", "Older Quiet");
+        CHECK(isOn(cBase), "an older outfit leaves them alone");
+        settle(300);
+        // Body Layers: lashes and moles on her, the lashes switched off
+        auto key = [&](uint32_t it) { metaped::Worn x; x.item = it, x.cat = g_fakeCat[it], x.key.lo = 0x44E21C9000000000ull | it, x.key.hi = 0xFF0F0411u, x.key.gender = 1, x.keyAt = 0; return x; };
+        const metaped::Worn lash = key(cLash), mole = key(cMole);
+        wardrobe::layersAs(lucia, {}, {lash, mole}, "test");
+        CHECK(isOn(cLash) && isOn(cMole), "two layers on");
+        std::string on1, off1, outfit1;
+        const std::string onText = saveNow(false, "", &on1);
+        wardrobe::layersAs(lucia, {lash, mole}, {}, "test");
+        std::vector<metaped::Worn> offNow, onNow2;
+        wardrobe::layersNow(lucia, &offNow, &onNow2);
+        CHECK(!isOn(cLash) && !isOn(cMole) && offNow.size() == 2, "switched off, and kept off");
+        const std::string offText = saveNow(false, "", &off1), outfitText = saveNow(true, "", &outfit1);
+        auto layersIn = [](const std::string& t, const char* k) { const size_t a = t.find(std::string("\"") + k + "\""); return a == std::string::npos ? std::string("none") : t.substr(a, t.find(']', a) - a); };
+        CHECK(layersIn(onText, "layers_off").find("D300000") == std::string::npos && layersIn(onText, "layers_on").find("D300000B") != std::string::npos, "a character saved with them on says so");
+        CHECK(layersIn(offText, "layers_off").find("D300000B") != std::string::npos && layersIn(offText, "layers_off").find("D300000C") != std::string::npos, "one saved with them off says so");
+        CHECK(outfitText.find("layers") == std::string::npos && outfitText.find("D300000B") == std::string::npos, "an outfit says nothing about them");
+        settle(300);
+        load("My Characters", "Load Cleo");
+        wardrobe::layersNow(lucia, &offNow, &onNow2);
+        CHECK(!isOn(cLash) && offNow.size() == 2, "a character from before leaves the switches as they are");
+        settle(300);
+        load("My Characters", on1);
+        wardrobe::layersNow(lucia, &offNow, &onNow2);
+        CHECK(isOn(cLash) && isOn(cMole) && offNow.empty(), "saved with them on, switched off since: both are back");
+        settle(300);
+        load("My Characters", off1);
+        wardrobe::layersNow(lucia, &offNow, &onNow2);
+        CHECK(!isOn(cLash) && !isOn(cMole) && offNow.size() == 2, "saved with them off, switched on since: off, and kept off");
+        settle(300);
+        load("My Outfits", outfit1);
+        CHECK(!isOn(cLash) && !isOn(cMole), "an outfit doesn't change them");
+        settle(300);
+        load("My Characters", on1);
+        settle(300);
+        library::undoLast(), jobs::runPosted(), jobs::runPosted();
+        wardrobe::layersNow(lucia, &offNow, &onNow2);
+        CHECK(offNow.size() == 2 && !isOn(cLash), "Undo puts the switches back too");
+        wardrobe::layersAs(lucia, {}, {}, "test");
+        settle(300);
+        load("My Characters", "Load Cleo Clean"), settle(300);
     }
 
     printf("== the hair colour a save was seen in (1.3.9)\n");

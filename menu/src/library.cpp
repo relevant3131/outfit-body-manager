@@ -320,6 +320,21 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
     }
     faces::toShape(&shape);  // 1.1.0: the face and body you swapped are part of the body
     for (const std::string& n : faces::notHeld()) missed.push_back(n);
+    if (k == BOTH) {  // 1.3.9 (Nate: "character is everything visible on the character"): the whole save against every piece on them
+        const std::string all = *data + json::write(shape, false);
+        std::vector<metaped::Worn> on;
+        metaped::worn(game::me(), &on, nullptr);
+        std::string own, left;
+        for (const metaped::Worn& x : on) {
+            if (!x.item || all.find(util::fmt("%08X", x.item)) != std::string::npos || wearlook::brings(game::me(), x.item)) continue;
+            const std::string t = util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+            if (wardrobe::bodyPiece(x.item, x.cat)) { own += t; continue; }  // their own face or body: it's there without the save
+            left += t;
+            const std::string n = wardrobe::displayName(x.item);
+            if (std::find(missed.begin(), missed.end(), n) == missed.end()) missed.push_back(n);
+        }
+        util::log("library: character: %zu pieces on them, all in the save%s%s%s%s", on.size(), left.empty() ? "" : " but:", left.c_str(), own.empty() ? "" : "; their own face and body, not written down:", own.c_str());
+    }
     tellMissed();
     if (k == BODIES && seen) shape.set("hair_drawn", json::Value::string(util::fmt("%08X", seen)));  // 1.3.9
     if (k == BODIES) shape.set("hair_sets", json::Value::string(util::fmt("%08X:%08X", set, facial)));  // 1.3.9: its hair is part of it too
@@ -448,11 +463,12 @@ int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on) {
         const std::vector<std::string> f = util::split(t.substr(1), ':');
         if (f.size() < 2) continue;
         const uint32_t item = uint32_t(strtoul(f[0].c_str(), nullptr, 16)), cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
-        if (!item || !metaped::listable(cat) || metaped::hair(cat)) continue;
+        if (!item || !wardrobe::clothing(item, cat)) continue;
         if (!std::any_of(on.begin(), on.end(), [item](const metaped::Worn& x) { return x.item == item; })) ++missing;
     }
     return missing;
 }
+void undoLayers();  // 1.3.9, below: Body Layers from before a character, for Undo
 void undoHair(bool self);  // 1.3.9, below: the hair (self: and tattoos, makeup...) from before an outfit with its own, for Undo
 namespace {
 void putOn(int k, const Entry& e) {
@@ -505,6 +521,8 @@ void putOn(int k, const Entry& e) {
         if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
         shapeAgain();
         colourAgain();
+        undoLayers();
+        faces::layersFrom(shape, e.name);
         return util::toast("\"%s\" is on: face and body. Your clothes stay.", e.name.c_str());
     }
     if (!e.who.empty() && e.who != (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : ""))
@@ -540,14 +558,17 @@ void putOn(int k, const Entry& e) {
     if (over && faces::wearOutfitOver(list, e.name, k == BOTH)) {
         if (k == BOTH) shapeAgain();
         colourAgain();
-        if (k == BOTH) faces::loadDone();
+        if (k == BOTH) faces::loadDone(), undoLayers(), faces::layersFrom(shape, e.name);
         return;
     }
     if (!wardrobe::serviceWear(e.who, list, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
     faces::keepAfterOutfit();  // the face and body you swapped stay on over it (the wardrobe says "Changing into ..." itself)
     if (k == BOTH) shapeAgain();
     colourAgain();
-    if (k == BOTH) faces::loadDone();
+    jobs::post("Your clothes", [held, name = e.name] {  // 1.3.9: a person's own tight clothes, which the wardrobe can't hold
+        if (wardrobe::wearUnder(game::me(), held, name) > 0) wardrobe::rebuildKeeping(game::me(), name.c_str());
+    });
+    if (k == BOTH) faces::loadDone(), undoLayers(), faces::layersFrom(shape, e.name);
 }
 void openItem(int k, const std::string& file);
 void replaceWithCurrent(int k, const std::string& file) {
@@ -1112,7 +1133,8 @@ void buildPages() {
 namespace {
 namespace undo_ {
 enum Kind { SWAP = 0, CLOTHES = 1, SHAPE = 2 };
-struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std::string shape; bool withClothes = false, withHair = false, self = false; uint32_t sets[2] = {0, 0}; };
+struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std::string shape; bool withClothes = false, withHair = false, self = false; uint32_t sets[2] = {0, 0};
+              bool withLayers = false; std::vector<metaped::Worn> layersOff, layersOn; };  // 1.3.9: Body Layers from before a character went on
 // 1.3.9: an outfit that brings its own hair is going on: the hair from before it, for that step
 bool g_hairStep = false, g_selfStep = false;
 std::vector<metaped::Worn> g_hairWas;
@@ -1162,7 +1184,12 @@ bool quiet() {  // not now: nothing to read, or something is still changing them
     double since = 0;
     return wardrobe::previewNow(&item, &who, &part, &since);  // a piece shown while browsing isn't a change yet
 }
+Step g_layersWas;  // 1.3.9: goes with the first step the character going on makes
+double g_layersUntil = 0;
 void push(int w, Step st) {
+    if (g_layersWas.withLayers && util::now() < g_layersUntil)
+        st.withLayers = true, st.layersOff = g_layersWas.layersOff, st.layersOn = g_layersWas.layersOn;
+    g_layersWas = Step{};
     g_stack[w].push_back(std::move(st));
     if (g_stack[w].size() > 30) g_stack[w].erase(g_stack[w].begin());
 }
@@ -1182,7 +1209,18 @@ void tick(double now) {
     const uint64_t ss = shapeSigNow(), sig = mix(cs, ss);
     if (sig != g_sig) { g_sig = sig, g_sigSince = now; return; }
     if (now - g_sigSince < 1.5) return;
-    if (g_have && !g_rebase && !g_hairStep && cs == g_clothesSig && ss == g_shapeSig) return;
+    if (g_have && !g_rebase && !g_hairStep && cs == g_clothesSig && ss == g_shapeSig) {
+        if (!g_layersWas.withLayers || now >= g_layersUntil) return;
+        std::vector<metaped::Worn> off, on;  // a character that changed nothing but the Body Layers
+        wardrobe::layersNow(me, &off, &on);
+        auto items = [](const std::vector<metaped::Worn>& v) { std::vector<uint32_t> i; for (const metaped::Worn& x : v) i.push_back(x.item); std::sort(i.begin(), i.end()); return i; };
+        if (items(off) == items(g_layersWas.layersOff)) { g_layersWas = Step{}; return; }
+        Step st;
+        st.kind = CLOTHES, st.clothes = g_clothes;
+        push(w, st);
+        util::log("undo: Body Layers changed: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+        return;
+    }
     std::string shape = g_shape;
     if ((!g_have || g_rebase || ss != g_shapeSig) && !shapeNow(&shape)) return;
     if (g_have && !g_rebase) {
@@ -1218,6 +1256,12 @@ void undoHair(bool self) {
     haircolour::chosen(w, &g_setsWas[0], &g_setsWas[1]);
     g_hairStep = self || !g_hairWas.empty(), g_selfStep = self;
 }
+void undoLayers() {
+    using namespace undo_;
+    g_layersWas = Step{};
+    wardrobe::layersNow(game::me(), &g_layersWas.layersOff, &g_layersWas.layersOn);
+    g_layersWas.withLayers = true, g_layersUntil = util::now() + 60.0;
+}
 void noteSwap(int w, bool withClothes, const std::vector<metaped::Worn>& hair) {
     using namespace undo_;
     if (w != 0 && w != 1) return;
@@ -1242,6 +1286,18 @@ void undoLast() {
     g_rebase = true;  // where it ends is the current state, not a new step
     util::log("undo: back one step for %s (%s, %zu left)", w == 1 ? "Jason" : "Lucia",
               st.kind == SWAP ? "a swap" : st.kind == CLOTHES ? "clothes" : "body shape", g_stack[w].size());
+    struct Layers {  // after the rest of the step
+        const Step& st;
+        ~Layers() {
+            if (st.withLayers) jobs::post("Undo", [off = st.layersOff, on = st.layersOn] {
+                std::vector<metaped::Worn> back, now, was;  // only the ones the character took off: another person's aren't brought along
+                wardrobe::layersNow(game::me(), &was, &now);
+                for (const metaped::Worn& x : on)
+                    if (std::any_of(was.begin(), was.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) back.push_back(x);
+                wardrobe::layersAs(game::me(), off, back, "Undo");
+            });
+        }
+    } layers{st};
     if (st.kind == SWAP) return faces::undoSwap(st.withClothes ? st.clothes : std::vector<metaped::Worn>{}, st.hair);
     if (st.kind == SHAPE) {
         json::Value v;

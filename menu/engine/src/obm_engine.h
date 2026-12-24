@@ -1429,6 +1429,15 @@ unsigned covers(uint32_t item, uint32_t cat);   // metaped::coverage, with those
 std::string asWorn(const std::string& list, bool hair, bool self, std::vector<std::string>* missed);
 // A list saved before that: clothes it could only name but not hold go on again, and one that says nothing about the legs
 // keeps what covers them now. One saved without anything on the legs stays as it is.
+// A person's own tight shorts, tights, under tops and one-pieces: the game files them with the body's layers too, and they
+// aren't in the Wardrobe's list. Told from the body by what else is on: with the body itself there (bodyuppers and
+// bodylowers) such a piece is worn over it. In a save as under:item:category:key.
+bool overBody(const std::vector<metaped::Worn>& on, const metaped::Worn& x);
+std::vector<metaped::Worn> savedUnder(const std::string& list);
+int wearUnder(const Ped& p, const std::string& list, const std::string& name);  // worker: those on, others of the kind off, when the save says (how many changed)
+// Body Layers in a character: what's kept off on p and really off, and what's on; and both as a save has them. Worker.
+void layersNow(const Ped& p, std::vector<metaped::Worn>* off, std::vector<metaped::Worn>* on);
+int layersAs(const Ped& p, const std::vector<metaped::Worn>& off, const std::vector<metaped::Worn>& on, const std::string& name);
 std::string olderList(const std::string& list, const std::vector<metaped::Worn>& on, const std::string& name);
 int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved outfit's clothes on any person; failed pieces, -2 nothing
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing

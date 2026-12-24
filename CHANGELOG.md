@@ -114,6 +114,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   yet, and the save took the list's word for it.
 - **A tattoo you take off stays off**: a tattoo or makeup that came with a person you play as could return after the next
   saved outfit, hair pick, autosave or game start.
+- **A character holds everything you can see on it**: Body Layers you switched off are saved with it and come back off, and
+  ones that were on come back on. Outfits don't touch them, characters from before leave them as they are, and Undo puts
+  them back. Every character is checked against what's on when it's saved.
+- **A person's own tight shorts, tights and one-pieces are saved with an outfit**: they're in no Wardrobe list and the game
+  files them with the body, so outfits left them out without a word.
 
 ## 1.3.8 - 2026-12-23
 

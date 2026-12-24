@@ -1025,7 +1025,7 @@ bool bakeInner(int w, const Ped& p, std::string* why) {
                            std::any_of(g_custom[w].add.begin(), g_custom[w].add.end(), [&x](const metaped::Worn& y) { return y.item == x.item; });
         (meant ? gone : filled) += util::fmt(" %08X", x.item);
         if (!meant) continue;
-        if (x.keyAt >= 0 && x.key.lo && (!wardrobe::bodyPiece(x.item, x.cat) || haircolour::placeKind(x.cat) >= 0)) dropped.push_back(x);
+        if (x.keyAt >= 0 && x.key.lo && (!wardrobe::bodyPiece(x.item, x.cat) || wardrobe::overBody(before, x) || haircolour::placeKind(x.cat) >= 0)) dropped.push_back(x);
         else ++lostBody;
     }
     if (!filled.empty()) util::log("wear look: %s: not counted (the game's own fill-ins, not the look's or kept with it):%s", whoName(w), filled.c_str());
@@ -1458,7 +1458,7 @@ bool apply(int w, const Ped& p, bool quiet) {
             if (!g_custom[w].off.empty() && piecesOn(p, &on)) {
                 int again = 0;
                 for (const metaped::Worn& x : on)
-                    if (x.item && has(g_custom[w].off, x.item) && notThePerson(x) && metaped::removeItem(p, x.item, nullptr)) ++again;
+                    if (x.item && has(g_custom[w].off, x.item) && (notThePerson(x) || wardrobe::overBody(on, x)) && metaped::removeItem(p, x.item, nullptr)) ++again;
                 if (again) util::log("wear look: %s: %d pieces taken off this look came back with the build: off again", whoName(w), again);
             }
         }
@@ -2136,7 +2136,7 @@ int fillInsOff(int w, const Ped& p, const std::vector<metaped::Worn>& was) {
     int n = 0;
     std::string list;
     for (const metaped::Worn& x : now) {
-        if (!x.item || !notThePerson(x) || std::any_of(was.begin(), was.end(), [&x](const metaped::Worn& y) { return y.item == x.item || uint32_t(y.key.lo) == x.item; })) continue;
+        if (!x.item || !(notThePerson(x) || wardrobe::overBody(now, x)) || std::any_of(was.begin(), was.end(), [&x](const metaped::Worn& y) { return y.item == x.item || uint32_t(y.key.lo) == x.item; })) continue;
         if (metaped::removeItem(p, x.item, nullptr)) ++n, list += util::fmt(" %08X", x.item);
     }
     if (n) util::log("wear look: %s: %d pieces that weren't on before the build taken off again:%s", whoName(w), n, list.c_str());

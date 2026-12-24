@@ -123,7 +123,7 @@ bool styleCat(uint32_t c) {
 std::string styleText(const Worn& x) {
     return util::fmt("%08X:%08X:%016llX:%08X:%d", x.item, x.cat, (unsigned long long)x.key.lo, x.key.hi, x.key.gender);
 }
-bool styleFrom(const std::string& t, Worn* x) {
+bool styleFrom(const std::string& t, Worn* x, bool layer = false) {  // layer (1.3.9): of Body Layers: any place, and maybe no key
     const std::vector<std::string> f = util::split(t, ':');
     if (f.size() != 5 || f[0].size() != 8 || f[1].size() != 8 || f[2].size() != 16 || f[3].size() != 8) return false;
     *x = Worn{};
@@ -132,8 +132,8 @@ bool styleFrom(const std::string& t, Worn* x) {
     x->key.lo = strtoull(f[2].c_str(), nullptr, 16);
     x->key.hi = uint32_t(strtoul(f[3].c_str(), nullptr, 16));
     x->key.gender = atoi(f[4].c_str());
-    x->keyAt = 0;
-    return x->item && x->key.lo && styleCat(x->cat);
+    x->keyAt = x->key.lo ? 0 : -1;
+    return x->item && (layer || (x->key.lo && styleCat(x->cat)));
 }
 
 // ---- State -------------------------------------------------------------------------------------------------------------
@@ -2025,6 +2025,18 @@ void toShape(json::Value* shape) {
         shape->set(k == FACE ? "face_of" : "body_of", json::Value::string(!p.on() ? "" : !p.id.empty() ? p.id : modelText(p.model)));
         if (p.on()) shape->set(k == FACE ? "face_part" : "body_part", partJson(p));
     }
+    {   // 1.3.9 (Nate: "character is everything visible on the character"): Body Layers taken off, and the ones on that the
+        // style above has no place for (lashes)
+        std::vector<Worn> off, on;
+        wardrobe::layersNow(game::me(), &off, &on);
+        json::Value offs = json::Value::array(), ons = json::Value::array();
+        for (const Worn& x : off)
+            if (offs.arr.size() < 64) offs.arr.push_back(json::Value::string(styleText(x)));
+        for (const Worn& x : on)
+            if (!styleCat(x.cat) && keyed(x) && ons.arr.size() < 64) ons.arr.push_back(json::Value::string(styleText(x)));
+        if (!off.empty() || !on.empty()) shape->set("layers_off", std::move(offs));  // also when none is: then none is after a load
+        if (!ons.arr.empty()) shape->set("layers_on", std::move(ons));
+    }
     const Part& b = g_lead[w].now.part[BODY];
     // 1.3.9 (Nate: "body edits not saving on some peds", breast size, muscle, thighs): "body" and "size" are the sliders as
     // they are now, their shape and your edits on it. Up to 1.3.8 the sliders from before the swap were written there, so
@@ -2197,6 +2209,17 @@ void fromShape(const json::Value& shape, const std::string* clothes) {
     }, true);
 }
 // 1.3.9: after everything of a save was asked for: whatever happened on the way, the look is built and nothing stays "loading".
+void layersFrom(const json::Value& shape, const std::string& name) {
+    if (!shape.get("layers_off")) return;  // saved before: the layers stay as they are
+    std::vector<Worn> off, on;
+    for (const json::Value& v : shape.list("layers_off"))
+        if (Worn x; v.type == json::Value::String && styleFrom(v.str, &x, true) && off.size() < 64) off.push_back(x);
+    for (const json::Value& v : shape.list("layers_on"))
+        if (Worn x; v.type == json::Value::String && styleFrom(v.str, &x, true) && on.size() < 64) on.push_back(x);
+    jobs::post("Body layers", [off, on, name, load = g_loadNow] {
+        if (load == g_loadNow) wardrobe::layersAs(game::me(), off, on, name);
+    });
+}
 void loadDone() {
     jobs::post("Finishing the save", [load = g_loadNow] {
         if (load != g_loadNow) return;  // a newer one is on its way
@@ -2666,13 +2689,13 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
     const std::vector<Worn> hairSaved = withHair ? std::vector<Worn>{} : wardrobe::savedHair(list);
     const bool self = !withHair && wardrobe::outfitHasSelf(list);
     const std::vector<Worn> selfSaved = self ? wardrobe::savedSelf(list) : std::vector<Worn>{};
-    if (pieces.empty()) return false;
+    if (pieces.empty() && wardrobe::savedUnder(list).empty()) return false;
     const int w0 = game::lead();
     if (w0 < 0) return false;
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
     ++g_clothesNow;
-    if (!jobs::post("Putting on an outfit", [pieces, name, withHair, hairSaved, self, selfSaved, pick = g_clothesNow] {
+    if (!jobs::post("Putting on an outfit", [pieces, list, name, withHair, hairSaved, self, selfSaved, pick = g_clothesNow] {
             const int w = game::lead();
             const Ped me = game::me();
             const double t0 = util::now();
@@ -2699,6 +2722,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever
                 // was there before the outfit goes back in each place the outfit should have filled and didn't.
                 giveBack(me, name, pieces, before, left > 0);
+                if (left >= 0) wardrobe::wearUnder(me, list, name);
                 if (left >= 0 && !hairSaved.empty()) giveHair(me, hairSaved, name);  // before the build below, which draws it
                 if (left >= 0 && self) giveSelf(me, selfSaved, name);
                 if (withHair && g_loading.hair) wardrobe::hairBackIfNone(me, "after the save");  // 1.3.9: its hair refused: never with none
