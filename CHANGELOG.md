@@ -12,6 +12,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Another outfit for someone you've saved**: Put On and Change Clothes, in a character's options, puts them on and opens
   the Wardrobe; Save My Character then keeps it as a new one. Replace With My Character Now on a body-only save makes it a
   whole character with your clothes.
+- **Title bars in the menu** (on trial): the rows of each page stand in groups under a small bar that says what they're
+  for, like "Your saved looks" and "Undo and fix". The bars can't be picked and moving, scrolling, the mouse and search
+  work as before; on a long page the group's bar stays at the top. No row is gone, some have moved to be with their group.
+- **The options hint shows the d-pad** with Right lit, the button that opens them, in place of the triangle that looked
+  like a play or pause button. Rows you change show Left and Right lit.
 - **Characters from a code keep their clothes and their body's shape**: clothes made for the person whose body or face a
   character carries (a swimsuit model's underwear, bra, bracelet) get their keys from that person's own looks, and a body
   matched on your own gets its sizes again (they were left off by mistake).

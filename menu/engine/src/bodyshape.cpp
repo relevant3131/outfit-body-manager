@@ -2141,9 +2141,16 @@ void groupPage(ui::Menu& m, int g) {
     if (!header(m)) return;
     Shape& s = cur();
     const std::set<uint32_t> have = presentControls();  // empty: not known (no game, loading): every row shows
-    for (int i = 0; i < NC; ++i) {
+    // fat and muscle first, then the shape sliders, each under a title bar (a part with only one kind has none)
+    const auto shown = [&](int i, bool shape) { return kControls[i].group == g && (kControls[i].kind == 0) == shape && (have.empty() || have.count(kControls[i].more)); };
+    bool both[2] = {false, false};
+    for (int i = 0; i < NC; ++i) both[0] = both[0] || shown(i, false), both[1] = both[1] || shown(i, true);
+    const bool bars = both[0] && both[1];
+    for (int j = 0; j < 2 * NC; ++j) {
+        const int i = j % NC;
+        if (bars && i == 0) m.section(j ? "Shape and size" : "Fat and muscle");
+        if (!shown(i, j >= NC)) continue;
         const Control& c = kControls[i];
-        if (c.group != g || (!have.empty() && !have.count(c.more))) continue;
         const bool pair = c.less != 0;
         std::string desc = c.kind == 1 ? "More (right) or less (left) fat here than the character has. Body Fat "
                                          "moves this with the rest."
@@ -2155,6 +2162,7 @@ void groupPage(ui::Menu& m, int g) {
         const float lo = std::string(c.key) == "anatomy_size" ? -25.f : pair ? -100.f : -50.f;
         m.real(c.label, &s.body[i], lo, 150.f, 5.f, "%+.0f%%", desc, [] { g_bodyDirty = true; touch(); }).exp();
     }
+    if (bars) m.section("Start over");
     m.action("Reset This Page", "Every slider on this page back to the character's own.", [g] {
         Shape& s = cur();
         for (int i = 0; i < NC; ++i)

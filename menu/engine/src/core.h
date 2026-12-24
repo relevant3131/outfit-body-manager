@@ -277,6 +277,8 @@ struct Item {
     std::shared_ptr<const RowRef> ref;
     std::shared_ptr<const Thing> thing;  // 0.13.0: the thing this row stands for (Menu::thing), if any
     std::function<uint32_t()> swatch;    // 0.13.5: a colour drawn as a small chip before its value (the Theme Studio)
+    std::string section, sectionNote;    // Outfit & Body Manager: a title bar over this row, and a few words beside it. Drawn only: it's
+                                         // no row of its own, so nothing that counts, selects or remembers rows knows about it
     bool adjustable() const { return type == Type::Toggle || type == Type::Int || type == Type::Float || type == Type::List; }
 };
 
@@ -298,6 +300,7 @@ struct Menu {
     std::function<bool(int from, int to)> reorder;
     bool copies = false;
     bool noSearch = false;  // 0.13.1: Search All doesn't index this page's rows (About: credits and versions, not options)
+    std::string nextSection, nextNote;   // section(): waiting for the next row added
 
     Menu& action(std::string label, std::string desc, std::function<void()> fn);
     Menu& toggle(std::string label, bool* v, std::string desc, std::function<void()> onChange = {});
@@ -324,7 +327,13 @@ struct Menu {
     Menu& rememberUnder(const char* page);       // the last item is remembered under that page's name (it moved off it)
     Menu& thing(const char* kind, std::string id);  // 0.13.0: the last item stands for this thing (favorites::addKind)
     Menu& swatch(std::function<uint32_t()> colour);  // 0.13.5: a chip of this colour before the last item's value
+    Menu& section(std::string title, std::string note = "");  // Outfit & Body Manager: a title bar over the next row added (none added: no bar)
 };
+// Outfit & Body Manager: a page's rows put in groups, in this order, each under its title bar. Rows are named by their key
+// (their English label); a name ending in * is the start of one. Rows no group names go last, under `rest`, in the order
+// they had. A group with no rows on the page has no bar, and a page with a single group has none at all. from: rows before it stay.
+struct Group { std::string title, note; std::vector<std::string> rows; };
+void arrange(Menu& m, const std::vector<Group>& groups, const char* rest, size_t from = 0);
 
 int create(const char* title, const char* image = nullptr);
 Menu& get(int id);

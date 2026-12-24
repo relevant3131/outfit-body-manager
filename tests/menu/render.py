@@ -49,7 +49,8 @@ def render(lines, out):
         g = ImageDraw.Draw(layer)
         k = d["k"]
         if k == "rect":
-            g.rectangle([d["x"] * W, d["y"] * H, (d["x"] + d["w"]) * W - 1, (d["y"] + d["h"]) * H - 1], fill=rgba(d["c"]))
+            x, y = d["x"] * W, d["y"] * H  # at least a pixel: a slider near its end draws thinner ones
+            g.rectangle([x, y, max(x, x + d["w"] * W - 1), max(y, y + d["h"] * H - 1)], fill=rgba(d["c"]))
         elif k == "poly":
             p = d["p"]
             g.polygon([(p[i] * W, p[i + 1] * H) for i in range(0, len(p), 2)], fill=rgba(d["c"]))

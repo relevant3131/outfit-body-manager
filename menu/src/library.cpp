@@ -834,29 +834,32 @@ void listPage(ui::Menu& m, int k) {
     saveOptions(true);
     g_slotKind = -1, g_slotFile.clear();  // from the list: what the character wears now
     const bool o = k == OUTFITS;
+    m.section(o ? "Save what you have on" : "Save who you are now");
     m.action(o ? "Save My Outfit" : "Save My Character",
              o ? "Everything you're wearing now, exactly: clothes, hair, tattoos and makeup, under the next free name (Jason Outfit 3). It goes on whichever character you have."
-               : "Your whole look: face, body, hair and clothes together, as a new character under the next free name (Lucia Look 2). A new "
-                 "outfit for someone saved here: put them on, change their clothes, then save.",
+               : "Your whole look, as a new character under the next free name (Lucia Look 2). Another outfit for someone here? Put them on, "
+                 "change their clothes, then save.",
              [k] { whenSettled([k] { saveNew(k, ""); }); });
+    m.action("Save As...", "The same, under a name you type (on the keyboard).",
+             [k] { omui::askText(k == OUTFITS ? "Name this outfit" : "Name this character", "",
+                                 onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
     if (o)
         m.link("Save My Outfit to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
                "saved outfits in the game: a new one, or over the game-saved outfit they have on.").markNew("1.3.2");
+    if (o) m.section("What a save holds");
     if (o)
         m.toggle("Clothes Only", &g_clothesOnly, "Off: an outfit is saved with everything the Wardrobe has on you: clothes, accessories, hair, facial hair, "
                  "makeup, nails and tattoos, exactly as worn. On: only the clothes and accessories.", [] { saveOptions(false); ui::refresh(); }).markNew("1.3.2");
     if (o && g_clothesOnly)
         m.toggle("Save Hair", &g_saveHair, "On: the hairstyle and hair colour you have (from the lists or the sliders) are saved with the outfit, and "
                  "change with it when you put it on. Off: your hair stays as it is.", [] { saveOptions(false); }).markNew("1.3.9");
-    m.action("Save As...", "The same, under a name you type (on the keyboard).",
-             [k] { omui::askText(k == OUTFITS ? "Name this outfit" : "Name this character", "",
-                                 onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
     // 1.3.3 (Hanna: "folders we can put them in like Vmenu"): the folders first, then what's in none
     const auto all = listed(k);
     std::vector<std::string> folders;
     for (const auto& x : all)
         if (!x.second->folder.empty() && std::find(folders.begin(), folders.end(), x.second->folder) == folders.end()) folders.push_back(x.second->folder);
     std::sort(folders.begin(), folders.end(), [](const std::string& a, const std::string& b) { return lowerStr(a) < lowerStr(b); });
+    m.section("Folders");
     for (const std::string& f : folders) {
         int n = 0;
         for (const auto& x : all) n += x.second->folder == f ? 1 : 0;
@@ -864,11 +867,13 @@ void listPage(ui::Menu& m, int k) {
                [k, f] { g_openFolder[k] = f; })
             .val([n] { return util::fmt("%d", n); });
     }
+    m.section(o ? "Your outfits" : "Your characters", "select one to put it on");
     for (const auto& x : all)
         if (x.second->folder.empty()) entryRow(m, x.first, *x.second);
     if (all.empty())
         m.info(o ? "No saved outfits yet" : "No saved characters yet",
                "Save one with the rows above, or import a share code in the desktop app: it shows up here straight away.");
+    if (k == BOTH) m.section("The game's own", "back to how they came");
     if (k == BOTH)  // 1.1.0: each character's own face and body, always there (not a file: it can't be deleted)
         for (const char* who : {"lucia", "jason"}) {
             const std::string w = who, name = whoName(w);
@@ -891,6 +896,24 @@ void itemPage(ui::Menu& m, int k) {
     m.title = shownName(*e);
     const std::string file = e->file;
     const bool o = k == OUTFITS, b = k == BOTH;
+    const auto keepRow = [&] {
+        if (k == BODIES) return;
+        const bool kept = keptOn(k, *e);
+        m.action(kept ? "Stop Keeping It On" : "Keep It On", kept
+                     ? "It goes back on after sleeping, a load or a respawn now. Select to stop."
+                     : "Puts it on, and puts it back on after sleeping, a load or a respawn, never during a mission. For outfits the "
+                       "game's own wardrobe can't keep, like story and mission outfits. Putting on anything else ends it.",
+                 [k, file] {
+                     const Entry* x = byFile(k, file);
+                     if (!x) return;
+                     const bool now = !keptOn(k, *x);
+                     if (now) putOn(k, *x);
+                     setKeepOn(k, *x, now);
+                     util::toast(now ? "\"%s\" stays on: it goes back on after sleeping, a load or a respawn." : "\"%s\" isn't kept on any more.", x->name.c_str());
+                     ui::refresh();
+                 }).markNew("1.3.8");
+    };
+    m.section("Use it");
     m.action(o ? "Wear" : "Put On",
              o ? "Put this outfit on, every piece exactly as saved." : b ? "Put on this whole character: face, body, hair and clothes."
                                                                        : "Put on this face and body. It was saved as a body type, without clothes: yours stay on.",
@@ -904,15 +927,39 @@ void itemPage(ui::Menu& m, int k) {
             putOn(k, *x);  // for the other lead it says who to play as
             if (theirs && wardrobe::menuId() >= 0) ui::push(wardrobe::menuId());
         });
-    m.action("Rename...", "A new name for it (typed on the keyboard).", [k, file] {
-        const Entry* x = byFile(k, file);
-        omui::askText("Rename", x ? x->name : "", onRenameTyped, new Note{k, file});
-    });
+    keepRow();
+    m.section("Change what it holds");
     m.action(o ? "Replace With What I Have On" : "Replace With My Character Now",
              o ? "Saves what the character wears now under this name, instead of what it held."
              : b ? "Saves your whole look now (face, body, hair and clothes) under this name."
                  : "Saves your whole look now under this name, with your clothes and hair: a whole character, not only a body.",
              [k, file] { whenSettled([k, file] { replaceWithCurrent(k, file); }); });
+    if (k == OUTFITS && wardrobe::isClothesOnly(e->data) && !wardrobe::outfitHasSelf(e->data)) m.info("Clothes Only", wardrobe::outfitHasHair(e->data) ? "Saved without a beard, makeup or tattoos: those stay as they are when it goes on. Its hairstyle and hair colour go on with it."
+                                                                                             : "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
+    m.section("Keep your list tidy");
+    m.action("Rename...", "A new name for it (typed on the keyboard).", [k, file] {
+        const Entry* x = byFile(k, file);
+        omui::askText("Rename", x ? x->name : "", onRenameTyped, new Note{k, file});
+    });
+    m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
+                                                          : "Keeps it at the top of the list, in game and in the desktop app.",
+             [k, file] { togglePin(k, file); });
+    m.action("Move to Folder...", "Type a folder's name: a new one is made, an old one takes it. Leave it empty to take it out of "
+             "its folder.", [k, file] {
+        const Entry* x = byFile(k, file);
+        omui::askText("Folder", x ? x->folder : "", onFolderTyped, new Note{k, file});
+    }).val([k, file] { const Entry* x = byFile(k, file); return x && !x->folder.empty() ? x->folder : std::string("None"); });
+    m.action("Duplicate", "A copy under the next free name, to change without losing this one.", [k, file] { duplicate(k, file); });
+    m.action("Delete", "Deletes it from the library (the desktop app's too). You're asked first.", [k, file] {
+        const Entry* x = byFile(k, file);
+        omui::confirm(util::fmt("Delete \"%s\"? This can't be undone.", x ? x->name.c_str() : ""), "Delete", onDeleteYes, new Note{k, file});
+    });
+    m.section("The game's own wardrobe", "at a safehouse");
+    if (k != BODIES) {
+        g_slotKind = k, g_slotFile = file;  // the slot page saves this one (put on first)
+        m.link("Save as an Outfit in the Game's Wardrobe", g_slotPage, "Puts it on, then saves it as one of the character's own saved "
+               "outfits in the game (a new one, or over the one they have on), so it's at every safehouse wardrobe.").markNew("1.3.2");
+    }
     if (k != BODIES)  // 1.3.2 (Jamie: "Export to In-Game-Wardrobe")
         m.action("Add Its Pieces to the Game's Wardrobe", "Adds each of its clothes to the character's own wardrobe in the game, so they can be picked "
                  "at a safehouse. Hairstyles and hair colours have no place there. To save it as one outfit, use Save as an Outfit in the Game's Wardrobe.", [k, file] {
@@ -929,42 +976,7 @@ void itemPage(ui::Menu& m, int k) {
                 else util::toast("\"%s\": all %d pieces are in your wardrobe now.", name.c_str(), n);
             });
         }).markNew("1.3.2");
-    if (k != BODIES) {
-        g_slotKind = k, g_slotFile = file;  // the slot page saves this one (put on first)
-        m.link("Save as an Outfit in the Game's Wardrobe", g_slotPage, "Puts it on, then saves it as one of the character's own saved "
-               "outfits in the game (a new one, or over the one they have on), so it's at every safehouse wardrobe.").markNew("1.3.2");
-    }
-    if (k != BODIES) {
-        const bool kept = keptOn(k, *e);
-        m.action(kept ? "Stop Keeping It On" : "Keep It On", kept
-                     ? "It goes back on after sleeping, a load or a respawn now. Select to stop."
-                     : "Puts it on, and puts it back on after sleeping, a load or a respawn, never during a mission. For outfits the "
-                       "game's own wardrobe can't keep, like story and mission outfits. Putting on anything else ends it.",
-                 [k, file] {
-                     const Entry* x = byFile(k, file);
-                     if (!x) return;
-                     const bool now = !keptOn(k, *x);
-                     if (now) putOn(k, *x);
-                     setKeepOn(k, *x, now);
-                     util::toast(now ? "\"%s\" stays on: it goes back on after sleeping, a load or a respawn." : "\"%s\" isn't kept on any more.", x->name.c_str());
-                     ui::refresh();
-                 }).markNew("1.3.8");
-    }
-    if (k == OUTFITS && wardrobe::isClothesOnly(e->data) && !wardrobe::outfitHasSelf(e->data)) m.info("Clothes Only", wardrobe::outfitHasHair(e->data) ? "Saved without a beard, makeup or tattoos: those stay as they are when it goes on. Its hairstyle and hair colour go on with it."
-                                                                                             : "Saved without hair, makeup or tattoos: those stay as they are when it goes on.");
-    m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
-                                                          : "Keeps it at the top of the list, in game and in the desktop app.",
-             [k, file] { togglePin(k, file); });
-    m.action("Duplicate", "A copy under the next free name, to change without losing this one.", [k, file] { duplicate(k, file); });
-    m.action("Move to Folder...", "Type a folder's name: a new one is made, an old one takes it. Leave it empty to take it out of "
-             "its folder.", [k, file] {
-        const Entry* x = byFile(k, file);
-        omui::askText("Folder", x ? x->folder : "", onFolderTyped, new Note{k, file});
-    }).val([k, file] { const Entry* x = byFile(k, file); return x && !x->folder.empty() ? x->folder : std::string("None"); });
-    m.action("Delete", "Deletes it from the library (the desktop app's too). You're asked first.", [k, file] {
-        const Entry* x = byFile(k, file);
-        omui::confirm(util::fmt("Delete \"%s\"? This can't be undone.", x ? x->name.c_str() : ""), "Delete", onDeleteYes, new Note{k, file});
-    });
+    m.section("About this save");
     if (!e->who.empty()) m.info("Character", "Who it was saved on.", [who = e->who] { return whoName(who); });
     if (e->created) m.info("Saved", "When it was first saved.", [t = e->created] { return dateText(t); });
     m.info("File", "Its file in the library folder (mods\\OutfitBodyManager\\library).", [f = e->file] { return f; });

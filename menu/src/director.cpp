@@ -1085,6 +1085,7 @@ void loadScene(const json::Value& d, const std::string& name, bool goThere) {
 }
 LibEntry g_scene;  // the scene its page is about
 void scenesPage(ui::Menu& m) {
+    m.section("Save the one you've set up");
     m.action("Save This Scene...", "Everyone in your scene (who, where, outfit, animation, pose and sizes) under a name. The desktop "
              "app shares it as a code.", [] {
         prune();
@@ -1098,6 +1099,7 @@ void scenesPage(ui::Menu& m) {
         });
     });
     const auto list = listLib(L"scenes", "scene");
+    m.section("Your scenes", "select one to load it");
     if (list.empty()) return void(m.info("No saved scenes", "Set a scene, then Save This Scene. Codes from friends go in with the desktop app."));
     for (const LibEntry& e : list)
         m.link(e.name, g_sceneMenu, util::fmt("%zu %s. Load it here or go where it was made.", e.data.list("people").size(),

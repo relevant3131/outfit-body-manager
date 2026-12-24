@@ -179,6 +179,7 @@ void withRestoreRow(int page) {
         if (own) own(m);
         const bool moreLast = !m.items.empty() && m.items.back().label == "More Options";  // the Wardrobe's stays last
         const size_t before = m.items.size();
+        if (std::any_of(m.items.begin(), m.items.end(), [](const ui::Item& it) { return !it.section.empty(); })) m.section("Undo and fix");
         faces::undoRow(m);
         restoreRow(m);
         if (moreLast) std::rotate(m.items.begin() + long(before) - 1, m.items.begin() + long(before), m.items.end());

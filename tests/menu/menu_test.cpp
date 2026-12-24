@@ -57,6 +57,7 @@ BOOL CopyFileW(const wchar_t* a, const wchar_t* b, BOOL failIfExists) {
 
 // ---- The stand-in ViceHook ---------------------------------------------------------------------------------------------
 static int g_draws = 0, g_bad = 0;
+static float g_lowest = 0;  // how far down the screen anything was drawn
 
 static FILE* g_capture = nullptr;  // OBM_TEST_FRAMES: this frame's drawing, one JSON line a call (tests/menu/render.py)
 static std::string jsonText(const char* s) {
@@ -73,6 +74,7 @@ static void checkXY(float x, float y, float w = 0, float h = 0) {
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) || x < -0.05f || y < -0.05f ||
         x + w > 1.05f || y + h > 1.05f || w < 0 || h < 0)
         ++g_bad;
+    g_lowest = std::max(g_lowest, y + h);
 }
 void drawRect(float x, float y, float w, float h, uint32_t c) {
     checkXY(x, y, w, h);
@@ -646,7 +648,7 @@ int main() {
     key(VK_RETURN);
     frames(2);
     CHECK(rowOf("Face Swap") < 0 && rowOf("Outfits") < 0 && rowOf("Body Shape") < 0, "the Wardrobe is clothes only: no Face Swap, Outfits or Body Shape");
-    CHECK(rowOf("Clothing") == 0 && rowOf("Copy Someone's Outfit") == 2 && rowOf("More Options") == int(page().items.size()) - 1 &&
+    CHECK(rowOf("Clothing") == 0 && rowOf("Copy Someone's Outfit") == 4 && rowOf("More Options") == int(page().items.size()) - 1 &&
               rowOf("Both Genders") < 0 && rowOf("Stay Undressed") < 0,
           "the Wardrobe is short: Clothing first, Copy Someone's Outfit in it, switches under More Options");
     goTo("Copy Someone's Outfit");
@@ -655,7 +657,7 @@ int main() {
     CHECK(page().title == "Copy Someone's Outfit" && rowOf("Copy Nearest Person") == 0, "Copy Someone's Outfit opens on Copy Nearest Person");
     capture("4c-copy-outfit");
     key(VK_BACK);
-    CHECK(rowOf("Ready-Made Outfits") == 3, "1.3.0: Ready-Made Outfits sits after Copy Someone's Outfit");
+    CHECK(rowOf("Ready-Made Outfits") == 3, "1.3.0: Ready-Made Outfits sits with Copy Someone's Outfit, under Whole outfits");
     goTo("Ready-Made Outfits");
     key(VK_RETURN);
     frames(2);
@@ -675,7 +677,7 @@ int main() {
     capture("4c-default-bodies");
     key(VK_BACK);
     // 1.2.0: Face & Body holds everything about the person, in the order you'd use it
-    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == 3 && rowOf("Restore Character") == 4, "home: Face & Body after the Wardrobe, then Restore Character");
+    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == 3 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
     {
         std::string why;
         CHECK(facemesh::selfTest(&why), "the nose, lips and brows shapes%s%s", why.empty() ? "" : ": ", why.c_str());
@@ -684,9 +686,9 @@ int main() {
     key(VK_RETURN);
     frames(2);
     CHECK(rowOf("Face Swap") == 0 && rowOf("Body Swap") == 1 && rowOf("Full Swap") == 2 && rowOf("Hairstyle From Someone") < 0 &&
-              rowOf("Body Hair From Someone") == 3 && rowOf("Body Shape") == 4 && rowOf("Body Part Sizes") == 5 && rowOf("Face Shape") == 6 &&
-              rowOf("Makeup") == 7 && rowOf("Undo Last Change") == 8 && rowOf("Reset to My Own") == 9,
-          "Face & Body: Face Swap, Body Swap, Full Swap (next to them, 1.3.9), no Hairstyle From Someone (1.3.8), Body Hair, Body Shape, Body Part Sizes, Face Shape, Makeup, Undo, Reset");
+              rowOf("Body Shape") == 3 && rowOf("Body Part Sizes") == 4 && rowOf("Face Shape") == 5 &&
+              rowOf("Makeup") == 6 && rowOf("Body Hair From Someone") == 7 && rowOf("Undo Last Change") == 8 && rowOf("Reset to My Own") == 9,
+          "Face & Body: Face Swap, Body Swap, Full Swap (next to them, 1.3.9), no Hairstyle From Someone (1.3.8), Body Shape, Body Part Sizes, Face Shape, Makeup, Body Hair, Undo, Reset");
     capture("4c-face-body");
     goTo("Makeup");  // 1.3.0
     key(VK_RETURN);
@@ -1464,6 +1466,101 @@ int main() {
         frames(40);
     }
 
+    printf("== title bars over groups of rows\n");
+    {
+        const int before = ui::currentMenu();
+        // the page they're made with: every row kept once, in the groups' order, the rest last
+        ui::Menu g;
+        for (const char* n : {"Zeta", "Alpha One", "Beta", "Alpha Two", "Stray", "Beta"}) g.action(n, "", [] {});
+        ui::arrange(g, {{"First", "a note", {"Beta", "Alpha *"}}, {"None of these", "", {"Nothing"}}, {"Second", "", {"Zeta"}}}, "The rest");
+        std::string got;
+        for (const ui::Item& it : g.items) got += (it.section.empty() ? "" : "[" + it.section + "]") + it.label + ",";
+        CHECK(got == "[First]Beta,Beta,Alpha One,Alpha Two,[Second]Zeta,[The rest]Stray,", "rows are put in their groups, none lost, none twice, no bar over an empty group (%s)", got.c_str());
+        ui::arrange(g, {{"First", "a note", {"Beta", "Alpha *"}}, {"Second", "", {"Zeta"}}}, "The rest");
+        CHECK(g.items.size() == 6 && g.items[0].section == "First" && g.items[5].section == "The rest", "grouping them again changes nothing");
+        ui::arrange(g, {{"All", "", {"Zeta", "Beta", "Alpha *", "Stray"}}}, "The rest");
+        CHECK(g.items.size() == 6 && g.items[0].section.empty(), "a page with one group has no bar");
+        // Home: the bars are drawn, and moving, the mouse and coming back go past them
+        CHECK(page().title == "Home" && page().items[0].section == "Your saved looks", "home has its bars");
+        frames(2);
+        CHECK(drawn("Your saved looks") && drawn("Change your look") && drawn("Undo and fix") && drawn("This menu"), "and draws them");
+        const int n = int(page().items.size());
+        key(VK_HOME);
+        bool each = true;
+        for (int i = 0; i < n; ++i) each = each && ui::selected() == i, key(VK_DOWN);
+        CHECK(each && ui::selected() == 0, "Down goes row by row past the bars and round to the top (%d rows)", n);
+        key(VK_UP);
+        CHECK(ui::selected() == n - 1 && page().items.back().label == "Settings", "Up from the top is the last row, Settings");
+        // a long page: a row under the mouse is the one that's drawn there, a bar under it is nothing
+        static std::vector<int> hits;
+        const int longId = ui::create("Long", "test_long");
+        ui::get(longId).rebuild = [](ui::Menu& m) {
+            hits.clear();
+            for (int i = 0; i < 60; ++i) {
+                if (i % 7 == 0) m.section(util::fmt("Group %d", i / 7), "note");
+                m.action(util::fmt("Row %d", i), "", [i] { hits.push_back(i); });
+            }
+        };
+        ui::push(longId);
+        frames(2);
+        bool seen = true, titled = true;
+        auto look = [&](int row) {  // the selected row and its group's bar are both in view
+            frames(1);
+            bool r = false, t = false;
+            for (const std::string& s : g_texts) r = r || s == util::fmt("Row %d", row), t = t || s == util::fmt("Group %d", row / 7);
+            seen = seen && r && ui::selected() == row, titled = titled && t;
+        };
+        for (int i = 0; i < 60; ++i) look(i), key(VK_DOWN);
+        for (int i = 59; i >= 0; --i) key(VK_UP), look(i);
+        key(VK_END), look(59);
+        key(VK_HOME), look(0);
+        key(VK_NEXT);
+        const int paged = ui::selected();
+        look(paged);
+        key(VK_PRIOR), look(0);
+        CHECK(seen && titled && paged >= 8 && paged <= 14, "a page of 60 rows in 9 groups: the selected row and its group's title are always in view (a page down: %d rows)", paged);
+        // the mouse all the way down the list: each y clicked twice selects then runs the row drawn there
+        std::set<int> byMouse;
+        int nothing = 0;
+        bool right = true;
+        for (float y = 178.f; y < 800.f; y += 4.f) {
+            key(VK_HOME);
+            hits.clear();
+            const int was = ui::selected();
+            for (int k = 0; k < 2; ++k) {
+                g_mouse.inside = 1, g_mouse.x = 200.f / 1920.f, g_mouse.y = y / 1080.f, g_mouse.buttons = 1;
+                frame();
+                g_mouse.buttons = 0;
+                frame();
+            }
+            if (hits.empty() && ui::selected() == was) ++nothing;
+            else right = right && !hits.empty() && hits.back() == ui::selected(), byMouse.insert(ui::selected());
+        }
+        CHECK(right && int(byMouse.size()) == paged && nothing >= 10, "the mouse runs the row under it and a title bar does nothing (%zu rows, %d spots with none)", byMouse.size(), nothing);
+        g_mouse = VhMouse{};
+        for (int i = 0; i < 20; ++i) key(VK_DOWN);
+        const int kept = ui::selected();
+        ui::push(before), frames(1);
+        key(VK_BACK);
+        look(kept);
+        CHECK(seen && ui::selected() == kept, "back from a page inside it: still on the same row");
+        capture("2e-title-bars-scrolled");
+        // every size of the menu, every height of screen it fits: nothing past the bottom of the screen
+        g_lowest = 0;
+        const int scaleWas = omui::look().scale;
+        for (int sc = 70; sc <= 150; sc += 10) {
+            omui::look().scale = sc;
+            for (int i = 0; i < 60; i += 7) key(VK_NEXT);
+            key(VK_HOME);
+            ui::pop(), frames(2), ui::push(longId), frames(2);
+        }
+        omui::look().scale = scaleWas;
+        CHECK(g_lowest <= 1.f && seen, "at every Menu Size the whole menu is on the screen (lowest %.3f)", g_lowest);
+        ui::pop();
+        frames(2);
+        CHECK(ui::currentMenu() == before, "home again");
+    }
+
     printf("== every page opens and draws\n");
     std::set<int> seen;
     std::vector<int> queue = {ui::currentMenu()};
@@ -1560,7 +1657,7 @@ int main() {
     CHECK(!undoSaid(), "Z alone isn't");
     key(VK_F3);
     frames(3);
-    CHECK(ui::isOpen() && drawn("Undo") && rowOf("Undo Last Change") >= 0 && rowOf("Undo Last Change") == rowOf("Settings") - 1,
+    CHECK(ui::isOpen() && drawn("Undo") && rowOf("Undo Last Change") >= 0 && rowOf("Undo Last Change") < rowOf("Settings"),
           "the footer shows Undo on every page, and home has Undo Last Change before Settings");
     g_padNow.buttons = 0x4000;
     frame();

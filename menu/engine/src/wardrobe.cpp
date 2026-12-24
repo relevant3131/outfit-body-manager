@@ -1773,6 +1773,25 @@ void header(ui::Menu& m) {
     }
 }
 
+// Outfit & Body Manager: the categories' rows under title bars, by where on the body they go (men's and women's names both).
+void groupCategories(ui::Menu& m, int group, size_t from) {
+    static const std::vector<ui::Group> kClothes = {
+        {"Tops and jackets", "", {"T-Shirts*", "Shirts*", "Sweatshirts*", "Hoodies", "Jackets*", "Gilets"}},
+        {"Dresses and one-pieces", "", {"Dresses*", "Bodysuits*", "Swimsuits*", "Coveralls*", "Unitards*"}},
+        {"Pants, shorts and skirts", "", {"Pants", "Shorts*", "Skirts*", "Leggings*", "Base Layer Leggings"}},
+        {"Underwear and swimwear", "", {"Bras*", "Base Layer Tops", "Bikini Bottoms", "Swim Briefs"}},
+        {"Shoes and socks", "", {"Footwear", "Socks"}},
+        {"Head and face", "", {"Headwear", "Helmets", "Masks*", "Eyewear", "Headphones*"}},
+        {"Jewellery and watches", "", {"Chains*", "Necklaces*", "Watches*", "Bracelets", "Rings"}},
+        {"Gloves, bags and armor", "", {"Gloves", "Bags", "Body Armor"}}};
+    static const std::vector<ui::Group> kBody = {
+        {"Hair", "", {"Hairstyles", "Hair Color Picker", "Any Hair Colour", "Hair Red", "Hair Green", "Hair Blue"}},
+        {"Beard, brows and chest hair", "", {"Facial Hair", "Facial Hair Color", "Brow Gel", "Chest Hair", "Facial Hair & Brow Color Picker", "Any Facial Hair & Brow Colour",
+                                             "Facial Hair Red", "Facial Hair Green", "Facial Hair Blue"}},
+        {"Makeup and nails", "", {"Makeup", "Nails"}},
+        {"Tattoos, piercings and grillz", "", {"Tattoos", "Piercings*", "Earrings*", "Grillz"}}};
+    ui::arrange(m, group ? kBody : kClothes, group ? "More" : "Whole outfits and the rest", from);
+}
 void addCategories(ui::Menu& m, int group) {
     std::vector<int> count(size_t(kCatCount), 0), have(size_t(kCatCount), 0);  // one pass over the catalog
     std::vector<uint32_t> live;  // on the live look: listed whatever their gender, as the category page lists them
@@ -4417,6 +4436,7 @@ void buildLiveMenus() {
                "shop-display items, police, SWAT and military gear, uniforms, costumes, and story outfit pieces."),
                [] { g_extraStory = false; })
             .markNew("0.11.0");
+        groupCategories(m, 0, 0);
     };
     g_extraMenu = ui::create("Extra Pieces", "wardrobe_extra");
     g_extraCat = ui::create("Extra Pieces", "wardrobe_extra_group");
@@ -4429,6 +4449,7 @@ void buildLiveMenus() {
                "Some may not fit or show on this body (a notification says so)."));
         // The groups across categories first (the catalog's pieces among them stay in their own categories too).
         const std::string items = i18n::tr("%d items. Select one to put it on.");
+        m.section("By what they're for");
         for (int t = 0; t < kThemeCount + kNamedCount; ++t) {
             const int cnt = int(lists.themes[size_t(t)].size());
             if (!cnt) continue;
@@ -4436,6 +4457,7 @@ void buildLiveMenus() {
             m.link(i18n::tr(themeTitle(t)), g_extraCat, util::fmt(items.c_str(), cnt), [gv] { g_extraGroup = gv; ui::get(g_extraCat).filter.clear(); })
                 .val([cnt] { return util::fmt("%d", cnt); });
         }
+        m.section("By where they go");
         m.info("NPC kit pieces", i18n::tr("Every piece the game puts on NPCs that the catalog doesn't have (vests, "
                "helmets, uniforms, animal costumes...). Pieces made for a big or old body may not fit."));
         for (const auto& [g, rows] : lists.rows) {
@@ -4472,17 +4494,19 @@ void buildLiveMenus() {
             });
         }
     };
-    ui::get(g_liveBody).rebuild = [](ui::Menu& m) { addLiveCategories(m, 1, liveBody()); };
+    ui::get(g_liveBody).rebuild = [](ui::Menu& m) { addLiveCategories(m, 1, liveBody()); groupCategories(m, 1, 0); };
     ui::get(g_liveCat).rebuild = [](ui::Menu& m) {
         if (g_liveCatIdx < 0 || g_liveCatIdx >= kCatCount) return;
         const Body body = liveBody();
         m.title = catTitle(g_liveCatIdx, body.male);
+        m.section("Look through them");
         m.action(util::fmt("Search in %s", i18n::tr(m.title).c_str()), "Filter by name or colour.", [] { search(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         const std::string f = util::lower(m.filter), catName = kCats[g_liveCatIdx].name;
         const int group = kCats[g_liveCatIdx].group;
         const Ped p = liveTarget();
         g_fitTodo.clear();
+        m.section(m.title, "select one to put it on");
         std::vector<uint32_t> on;  // what the ped wears now, read once for the page
         if (alive(p))
             for (const Piece& q : piecesOn(p)) on.push_back(q.item);
@@ -4509,9 +4533,11 @@ void buildLiveMenus() {
         int body = 0;
         const std::vector<Piece> other = piecesUnlisted(p, &body);  // 0.13.1: on them, but nothing the engine can take off
         const std::string who = pedLabel(p), count = util::fmt("%zu", on.size() + other.size());
+        m.section("Who");
         m.info(g_liveMode == Live::Self ? "Character" : "Ped", "Whose clothes these are. This page keeps up with them: "
                "anything put on or taken off shows within a second.", [who] { return who; });
         m.info("Wearing", "Every piece they have on, their own clothes, accessories and hair included.", [count] { return count; });
+        m.section("What they have on", "select one to take it off");
         if (on.empty() && other.empty()) m.info("Wearing Now", why.empty() ? i18n::tr("Nothing that comes off.") : why, [] { return std::string("0"); });
         const std::vector<uint32_t>& mine = addedOn(p);
         for (const Piece& q : on) {
@@ -4555,12 +4581,14 @@ void buildLiveMenus() {
         }
         const int n = int(ids.size());
         const std::string model = modelName(p);
+        m.section("What of yours stays");
         if (g_liveMode != Live::Npc) {  // 1.3.2: what of the lead's own stays when a look goes on
             m.toggle("Keep My Hair", &g_lookKeep[0], "On: a look leaves your hairstyle and hair colour as they are.").markNew("1.3.2");
             m.toggle("Keep My Facial Hair", &g_lookKeep[1], "On: a look leaves your beard, its colour, your brow colour and chest hair as they are.");
             m.toggle("Keep My Tattoos", &g_lookKeep[2], "On: a look leaves your tattoos as they are.");
             m.toggle("Keep My Makeup", &g_lookKeep[3], "On: a look leaves your makeup, brows and nails as they are.");
         }
+        m.section("Looks", "select one to put it on");
         m.action("Next Look", util::fmt("Put on the next of this model's %d looks (after the last one, the first again).", n), [] { liveNextLook(); })
             .val([n] {
                 const int last = liveLastLook();
@@ -5310,6 +5338,7 @@ void buildLayersMenu() {
             return;
         }
         int off = 0;
+        m.section("Layers", "select one to take it off or put it back");
         for (const Layer& l : v) {
             off += !l.on;
             const std::string name = layerName(l.item, l.cat);
@@ -5318,6 +5347,7 @@ void buildLayersMenu() {
                                           : util::fmt(i18n::tr("Taken off by Outfit & Body Manager and kept off. Select to put it back. Item 0x%08X.").c_str(), l.item);
             m.action(name, desc, [l] { layerToggle(l); }).val([on = l.on] { return i18n::tr(on ? "On" : "Off"); });
         }
+        m.section("Put back");
         if (off)
             m.action("Put All Back", "Every layer taken off here goes on again.", [] {
                 Ped q;
@@ -5540,24 +5570,29 @@ int buildMenu() {
     ui::get(clothing).rebuild = [](ui::Menu& m) {
         reload();
         header(m);
+        const size_t from = m.items.size();
         addCategories(m, 0);
         m.link("Extra Pieces", g_extraMenu, i18n::tr("Pieces outside the clothing catalog: NPC gear, uniforms, "
                "costumes, story outfit pieces and phone cases (those go on the phone)."), [] { g_extraStory = true; })
             .markNew("0.12.0");  // 0.12.0: the NPC gear, novelty masks, costumes and the groups are in it
+        groupCategories(m, 0, from);
         // Outfit & Body Manager (vendored change): the engine's "Wear by Hash" link (its Spawn by Hash page) left out.
     };
     ui::get(body).rebuild = [](ui::Menu& m) {
         reload();
         header(m);
+        const size_t from = m.items.size();
         addCategories(m, 1);
         hairPickerRows(m);  // 1.3.2
         haircolour::rows(m);  // 1.3.2: any colour the game has, on any hair
+        groupCategories(m, 1, from);
     };
 
     ui::get(g_catMenu).rebuild = [](ui::Menu& m) {
         if (g_cat < 0 || g_cat >= kCatCount) return;
         reload();
         m.title = catTitle(g_cat, g_male == 1);
+        m.section("Look through them");
         m.toggle("Preview While Browsing", &g_preview, "Rest on a piece for a moment and it goes on the character, and the camera "
                  "turns to show it from the front: move on and it comes off, leave the list and what they wore is back. "
                  "Select a piece to keep it.");
@@ -5567,6 +5602,7 @@ int buildMenu() {
         const std::string catName = kCats[g_cat].name;
         g_fitTodo.clear();
         g_rowItem.clear();
+        m.section(m.title, "select one to put it on");
         std::vector<std::pair<uint32_t, uint32_t>> live = storyLivePieces();  // on the live look, not in the wardrobe (0.10.0)
         // Outfit & Body Manager 1.1.4: "Wearing" is what's on the character right now, read off them once for the page.
         // Before, it was the game's wardrobe record (and the pieces the engine remembered putting on), which a swap, a
@@ -5657,6 +5693,7 @@ int buildMenu() {
         size_t onCount = 0;
         for (const Line& ln : lines) onCount += ln.row >= 0;
         const std::string count = util::fmt("%zu", onCount);
+        m.section("Who");
         m.info("Character", "Whose clothes these are. This page keeps up with them: anything put on or taken off, "
                "in the Wardrobe or by the game, shows within a second.", [] { return whoLabel(); });
         m.info("Wearing", "Every piece they have on, their own clothes, accessories and hair included.", [count] { return count; });
@@ -5677,6 +5714,7 @@ int buildMenu() {
             const std::string la = util::lower(a.label), lb = util::lower(b.label);
             return la != lb ? la < lb : (a.row >= 0 ? rows[a.row].item : a.off.item) < (b.row >= 0 ? rows[b.row].item : b.off.item);
         });
+        m.section("What they have on", "select one to take it off");
         if (lines.empty()) m.info("Wearing Now", "Nothing that comes off.", [] { return std::string("0"); });
         for (const Line& ln : lines) {
             if (ln.row < 0) {

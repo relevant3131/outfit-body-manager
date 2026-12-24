@@ -56,16 +56,21 @@ Item& add(Menu& m, Type t, std::string label, std::string desc) {
     it.key = label;
     it.label = std::move(label);
     it.desc = std::move(desc);
+    it.section = std::move(m.nextSection), it.sectionNote = std::move(m.nextNote);
+    m.nextSection.clear(), m.nextNote.clear();
     m.items.push_back(std::move(it));
     return m.items.back();
 }
 Item* last(Menu& m) { return m.items.empty() ? nullptr : &m.items.back(); }
 void runRebuild(Menu& m) {
-    if (!m.rebuild || g_rebuilding > 4) return;
+    if (!m.rebuild) return omui::groupRows(m);  // made once (Weather)
+    if (g_rebuilding > 4) return;
     ++g_rebuilding;
     m.items.clear();
+    m.nextSection.clear(), m.nextNote.clear();
     auto fn = m.rebuild;  // a rebuild may replace it
     fn(m);
+    omui::groupRows(m);
     --g_rebuilding;
 }
 }  // namespace
@@ -126,6 +131,40 @@ Menu& Menu::thing(const char* kind, std::string id) {
     return *this;
 }
 Menu& Menu::swatch(std::function<uint32_t()> colour) { if (Item* it = last(*this)) it->swatch = std::move(colour); return *this; }
+
+Menu& Menu::section(std::string title, std::string note) {
+    nextSection = std::move(title), nextNote = std::move(note);
+    return *this;
+}
+void arrange(Menu& m, const std::vector<Group>& groups, const char* rest, size_t from) {
+    if (from >= m.items.size()) return;
+    std::vector<Item> in(std::make_move_iterator(m.items.begin() + long(from)), std::make_move_iterator(m.items.end())), out;
+    m.items.resize(from);
+    std::vector<char> used(in.size(), 0);
+    int bars = 0;
+    auto take = [&](size_t i, bool& first, const std::string& title, const std::string& note) {
+        used[i] = 1;
+        in[i].section = first ? title : std::string(), in[i].sectionNote = first ? note : std::string();
+        bars += first && !title.empty();
+        first = false;
+        out.push_back(std::move(in[i]));
+    };
+    for (const Group& g : groups) {
+        bool first = true;
+        for (const std::string& want : g.rows)
+            for (size_t i = 0; i < in.size(); ++i) {
+                if (used[i]) continue;
+                const std::string& k = in[i].key;
+                if (!want.empty() && want.back() == '*' ? k.compare(0, want.size() - 1, want, 0, want.size() - 1) == 0 : k == want) take(i, first, g.title, g.note);
+            }
+    }
+    bool first = true;
+    for (size_t i = 0; i < in.size(); ++i)
+        if (!used[i]) take(i, first, rest ? rest : "", "");
+    if (bars < 2 && !from)
+        for (Item& it : out) it.section.clear(), it.sectionNote.clear();
+    for (Item& it : out) m.items.push_back(std::move(it));
+}
 
 int create(const char* title, const char* image) {
     g_menus.emplace_back();
@@ -386,29 +425,76 @@ Hint g_hint;  // under g_toastLock
 
 // ---- The panel's layout, set each frame ------------------------------------------------------------------------------
 struct Layout {
-    float s, x, y, w, headH, rowH, listY, descY, descH, footY, footH, totalH;
-    int rows;
+    float s, x, y, w, headH, rowH, listY, listH, descY, descH, footY, footH, totalH;
+    int rows;  // how many rows are in view (a page up or down moves by this many)
 };
 Layout g_l{};
+// The rows in view and the title bars over them, set each frame; y from the top of the list. The mouse goes by the same.
+struct RowAt { int item; float y; };
+struct BarAt { std::string title, note; float y; };
+std::vector<RowAt> g_rowsAt;
+std::vector<BarAt> g_barsAt;
 double g_now = 0;
 float g_openAnim = 0.f;  // 0 closed .. 1 open (a short fade and slide)
 bool g_drew = false;
 
-void computeLayout(int itemCount) {
+constexpr float kRowH = 40.f, kBarH = 24.f, kBarOver = 11.f, kBarUnder = 3.f;  // a title bar, the space over it (between groups) and under it
+// The rows from `top` that fit in maxH, each group's title bar over its first row. A list scrolled into a group keeps that
+// group's bar at the top. Returns the first row that isn't in view; rows / bars (both or neither): where each goes.
+int fillList(const ui::Menu& m, int top, float maxH, float s, std::vector<RowAt>* rows, std::vector<BarAt>* bars) {
+    const int n = int(m.items.size());
+    int from = std::max(0, std::min(top, n - 1));
+    while (from > 0 && m.items[size_t(from)].section.empty()) --from;
+    float y = 0;
+    int i = top;
+    for (; i < n; ++i) {
+        const ui::Item& t = m.items[size_t(i == top ? from : i)];
+        const bool bar = !t.section.empty();
+        const float over = !bar ? 0.f : i == top ? 4.f * s : kBarOver * s, need = (bar ? over + (kBarH + kBarUnder) * s : 0.f) + kRowH * s;
+        if (y + need > maxH + 0.5f && i > top) break;
+        if (bar && bars) bars->push_back({t.section, t.sectionNote, y + over});
+        if (rows) rows->push_back({i, y + need - kRowH * s});
+        y += need;
+    }
+    return i;
+}
+void computeLayout(const ui::Menu& m, ui::Frame& fr) {
     Layout& l = g_l;
+    const int n = int(m.items.size());
     l.s = g_winH / 1080.f * float(std::max(70, std::min(150, g_look.scale))) / 100.f;
     // 1.1.0: slimmer (was 480 wide, 46 a row, a 118 header): more of the game shows beside it
     l.w = 440.f * l.s;    // 1.2.0: a header with the logo and the page's icon, rows with icons
     l.headH = 104.f * l.s;
-    l.rowH = 40.f * l.s;
-    l.rows = std::max(1, std::min(itemCount, 12));
+    l.rowH = kRowH * l.s;
     l.descH = 74.f * l.s;
     l.footH = 42.f * l.s;
     const float margin = 36.f * l.s;
     l.x = g_look.side == 0 ? margin : g_winW - margin - l.w;
     l.y = 72.f * l.s;
     l.listY = l.y + l.headH;
-    l.descY = l.listY + l.rows * l.rowH + 10.f * l.s;
+    // the list: every row and bar where they fit, else 12 rows and as much again as five bars take, and never past the
+    // screen's bottom (a large Menu Size: fewer rows, so the description and the buttons stay in view)
+    int nb = 0;
+    for (const ui::Item& it : m.items) nb += !it.section.empty();
+    const float bar = (kBarOver + kBarH + kBarUnder) * l.s;
+    const float all = float(std::max(1, n)) * l.rowH + float(nb) * bar - (n && !m.items[0].section.empty() ? (kBarOver - 4.f) * l.s : 0.f);
+    const float room = g_winH - l.listY - 10.f * l.s - l.descH - l.footH - 30.f * l.s;
+    const float most = std::max(4.f * l.rowH, std::min(room, 12.f * l.rowH + float(std::min(nb, 5)) * bar));
+    l.listH = std::min(all, most);
+    // scrolled so the selected row is in view, with no empty space under the last one
+    if (n) {
+        fr.top = std::max(0, std::min(fr.top, n - 1));
+        if (fr.sel < fr.top) fr.top = std::max(0, fr.sel);
+        if (fr.sel - fr.top > 40) fr.top = fr.sel - 40;
+        while (fr.top < fr.sel && fillList(m, fr.top, l.listH, l.s, nullptr, nullptr) <= fr.sel) ++fr.top;
+        while (fr.top > 0 && fillList(m, fr.top - 1, l.listH, l.s, nullptr, nullptr) >= n) --fr.top;
+    } else {
+        fr.top = 0;
+    }
+    g_rowsAt.clear(), g_barsAt.clear();
+    if (n) fillList(m, fr.top, l.listH, l.s, &g_rowsAt, &g_barsAt);
+    l.rows = std::max(1, int(g_rowsAt.size()));
+    l.descY = l.listY + l.listH + 10.f * l.s;
     l.footY = l.descY + l.descH;
     l.totalH = l.footY + l.footH - l.y;
 }
@@ -1434,7 +1520,7 @@ void drawPanel(float alpha) {
     if (ui::g_stack.empty()) return;
     ui::Frame& fr = ui::g_stack.back();
     ui::Menu& m = ui::get(fr.id);
-    computeLayout(int(m.items.size()));
+    computeLayout(m, fr);
     const Layout& l = g_l;
     const float s = l.s;
     const uint32_t accent = accentColour(), accent2 = violetOf(accent);
@@ -1508,17 +1594,15 @@ void drawPanel(float alpha) {
     rect(x, y + l.headH - 1, l.w, 1, withAlpha(C_LINE, alpha));
 
     // rows
-    if (fr.sel < fr.top) fr.top = fr.sel;
-    if (fr.sel >= fr.top + l.rows) fr.top = fr.sel - l.rows + 1;
-    fr.top = std::max(0, std::min(fr.top, std::max(0, n - l.rows)));
     if (n == 0) text("Nothing here yet", x + l.w / 2, l.listY + l.rowH / 2, 16.f * s, withAlpha(C_MUTED, alpha), 1);
     // the selection's highlight slides to the selected row
-    const float targetY = l.listY + float(fr.sel - fr.top) * l.rowH;
+    float targetY = l.listY;
+    for (const RowAt& r : g_rowsAt) if (r.item == fr.sel) targetY = l.listY + r.y;
     if (g_selFor != fr.id || g_selY < 0) g_selY = targetY, g_selFor = fr.id;
     g_selY += (targetY - g_selY) * std::min(1.f, dt * 22.f);
     if (std::fabs(targetY - g_selY) < 0.5f) g_selY = targetY;
     if (n > 0 && fr.sel >= 0 && fr.sel < n) {
-        const float hy = std::max(l.listY, std::min(l.listY + float(l.rows - 1) * l.rowH, g_selY));
+        const float hy = std::max(l.listY, std::min(l.listY + l.listH - l.rowH, g_selY));
         const float hx = x + 10 * s, hw = l.w - 20 * s, hh = l.rowH - 4 * s, hr = 11.f * s * std::max(0.25f, g_round);
         const uint32_t selC = C_SEL ? C_SEL : accent;
         // 1.3.3: the selection's style (a theme's): soft (the standard), solid, outline, or the bar alone
@@ -1537,10 +1621,18 @@ void drawPanel(float alpha) {
     bool pageIcons = false;
     const bool bulk = bulkPage(m);
     for (const Item& it : m.items) pageIcons = pageIcons || iconOfRow(it, bulk) != I_NONE;
-    for (int r = 0; r < l.rows && fr.top + r < n; ++r) {
-        const int i = fr.top + r;
+    // the title bars: what the rows under each are or do (Nate: "seperated more in the menus with little title bars")
+    for (const BarAt& b : g_barsAt) {
+        const float by = l.listY + b.y, bh = kBarH * s, bx = x + 12 * s, bw = l.w - 24 * s;
+        rrect(bx, by, bw, bh, 7.f * s * g_round, withAlpha((C_TEXT & 0xFFFFFF00u) | 0x12, alpha));
+        text(b.title, bx + 12 * s, by + bh / 2, 12.f * s, withAlpha(mix(accent, C_TEXT, 0.35f), alpha), 0, F_HEAD);
+        const float left = bx + 12 * s + textW(b.title, 12.f * s, F_HEAD) + 14 * s, room = bx + bw - 12 * s - left;
+        if (!b.note.empty() && room > 60 * s) text(fit(b.note, room, 11.f * s), bx + bw - 12 * s, by + bh / 2, 11.f * s, withAlpha(C_MUTED, alpha), 2);
+    }
+    for (const RowAt& at : g_rowsAt) {
+        const int i = at.item;
         Item& it = m.items[size_t(i)];
-        const float ry = l.listY + r * l.rowH, cy = ry + l.rowH / 2;
+        const float ry = l.listY + at.y, cy = ry + l.rowH / 2;
         const bool sel = i == fr.sel;
         const bool na = it.badge == ui::Badge::NA;
         if (!sel && i == g_hoverRow) rrect(x + 10 * s, ry + 2 * s, l.w - 20 * s, l.rowH - 4 * s, 11.f * s, withAlpha(C_ROWHOVER, alpha));
@@ -1616,7 +1708,7 @@ void drawPanel(float alpha) {
     }
     // scroll bar
     if (n > l.rows) {
-        const float trackH = l.rows * l.rowH - 8 * s, barH = std::max(28 * s, trackH * float(l.rows) / float(n));
+        const float trackH = l.listH - 8 * s, barH = std::max(28 * s, trackH * float(l.rows) / float(n));
         const float barY = l.listY + 4 * s + (trackH - barH) * float(fr.top) / float(std::max(1, n - l.rows));
         rrect(x + l.w - 6 * s, l.listY + 4 * s, 3 * s, trackH, 1.5f * s, withAlpha(0xFFFFFF0C, alpha));
         rrect(x + l.w - 6 * s, barY, 3 * s, barH, 1.5f * s, withAlpha((accent & 0xFFFFFF00u) | 0xB0, alpha));
@@ -1916,8 +2008,10 @@ void handleMenu(float dt) {
         const bool overPanel = mx >= g_l.x && mx < g_l.x + g_l.w && my >= g_l.y && my < g_l.y + g_l.totalH;
         if (overPanel) {
             blockGameInput(VH_BLOCK_MOUSE);
-            if (my >= g_l.listY && my < g_l.listY + g_l.rows * g_l.rowH) {
-                const int r = fr.top + int((my - g_l.listY) / g_l.rowH);
+            int r = -1;  // the row under it; a title bar is none
+            for (const RowAt& at : g_rowsAt)
+                if (my >= g_l.listY + at.y && my < g_l.listY + at.y + g_l.rowH) r = at.item;
+            {
                 if (r >= 0 && r < n) {
                     g_hoverRow = r;
                     if ((g_mouse.buttons & 1) && !(g_mousePrev.buttons & 1)) {

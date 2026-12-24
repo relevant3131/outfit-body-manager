@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+namespace ui { struct Menu; }
 namespace omui {
 // ---- Settings (OutfitBodyManager\settings.ini) ------------------------------------------------------------------------
 struct Look {
@@ -93,6 +94,8 @@ bool workingShown();  // the card is up (the simulator's tests)
 bool confirmShown();  // 1.3.7: a yes-or-no question is up (the simulator's tests)
 // 1.3.2: a hint card (title and lines) where the notifications go, until called with an empty title (live posing).
 void hint(const std::string& title, const std::vector<std::string>& lines = {});
+
+void groupRows(ui::Menu& m);  // groups.cpp: the page's rows in groups under title bars, for the pages it knows (after each rebuild)
 
 // Script thread, every frame: input, the open key, the menu and the notifications drawn.
 void tick(double now, float dt);

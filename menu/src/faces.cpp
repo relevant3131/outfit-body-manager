@@ -3094,7 +3094,7 @@ void readyList(ui::Menu& m) {
     m.title = g_rmSearch.empty() ? g_rmCat : "\"" + g_rmSearch + "\"";
     const int sex = g_rmMakeup && !g_rmBodyHair && mkForOther() ? g_mkForSex : sexOfLead(game::lead());
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
-    if (!g_rmMakeup) readySwitches(m);
+    if (!g_rmMakeup) m.section("What comes with it", "off: you keep yours"), readySwitches(m), m.section("People", "select one to see their outfits");
     const std::string q = util::lower(g_rmSearch);
     std::vector<std::pair<std::string, uint64_t>> rows;
     for (const models::Category& c : models::categories(models::PEDS)) {
@@ -3191,7 +3191,9 @@ void readyLooks(ui::Menu& m) {
     m.title = g_rmName.empty() ? "Outfits" : g_rmName + "'s Outfits";
     const uint64_t model = g_rmModel;
     const std::string who = g_rmName.empty() ? "Their" : g_rmName + "'s";
+    m.section("What comes with it", "off: you keep yours");
     readySwitches(m);
+    m.section("Outfits", "select one to put it on");
     m.action("As They Come", "The outfit " + (g_rmName.empty() ? std::string("they") : g_rmName) + " wears when they show up in the world.",
              [model, who] { wearReady(model, -1, who + " outfit"); });
     const auto it = g_rmCount.find(model);
@@ -3201,6 +3203,7 @@ void readyLooks(ui::Menu& m) {
     for (int i = 0; i < n; ++i)
         m.action(util::fmt("Outfit %d", i + 1), "Select: its clothes and accessories go on you. Your face, body and hair stay.",
                  [model, i, who] { wearReady(model, i, util::fmt("%s outfit %d", who.c_str(), i + 1)); });
+    m.section("Put it back");
     if (!g_outfitBefore.empty())
         m.action("Put My Outfit Back", "What you wore before the last outfit you put on here or copied.", [] {
             std::string why;
