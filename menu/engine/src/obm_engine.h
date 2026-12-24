@@ -1168,7 +1168,8 @@ void stopForRemoval(const std::string& id);                     // its shutdown 
 void updateReady(const std::string& id, const std::string& version);  // OBM_EVENT_ADDON_UPDATE_READY
 }  // namespace addons
 namespace instance {
-bool waitForTurn();          // UI fiber, before anything else: returns once this copy runs the game (WAITs meanwhile)
+bool claim();                // OBM 1.3.9, any thread (DllMain too): this copy runs the game when no other does
+bool waitForTurn();          // UI fiber, before anything else: returns once this copy runs the game (WAITs meanwhile); false: it had to wait
 bool heartbeat(double now);  // UI fiber, every frame: false when another copy took the game over (then wait again)
 bool owner();                // this copy runs the game
 bool otherCopyOwns();        // any thread: another copy runs the game now (a hot reload's new copy)

@@ -29,4 +29,15 @@ BOOL ReadFile(HANDLE, void*, DWORD, DWORD*, void*);
 BOOL WriteFile(HANDLE, const void*, DWORD, DWORD*, void*);
 BOOL CloseHandle(HANDLE);
 BOOL CopyFileW(const wchar_t*, const wchar_t*, BOOL);
+// named shared memory (menu/src/instance.cpp): the test program holds it, for every copy of the menu it loads
+typedef long long LONG64;
+#ifndef PAGE_READWRITE
+#define PAGE_READWRITE 4
+#endif
+#define FILE_MAP_ALL_ACCESS 0xF001F
+void* simNamedMemory(const wchar_t* name, size_t size);
+inline HANDLE CreateFileMappingW(HANDLE, void*, DWORD, DWORD, DWORD size, const wchar_t* name) { return (HANDLE)simNamedMemory(name, size); }
+inline void* MapViewOfFile(HANDLE h, DWORD, DWORD, DWORD, size_t) { return (void*)h; }
+inline LONG64 InterlockedCompareExchange64(volatile LONG64* p, LONG64 to, LONG64 was) { return __sync_val_compare_and_swap(p, was, to); }
+inline LONG64 InterlockedIncrement64(volatile LONG64* p) { return __sync_add_and_fetch(p, 1); }
 #endif

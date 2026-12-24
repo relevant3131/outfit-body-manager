@@ -86,6 +86,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Grillz, anklets, body chains, some glasses and towels** go on with an outfit over a swapped face or body (they were
   saved and left out when it went on), and an outfit over a swap no longer takes your tattoos off.
 - **Save waits for a change that's still going on**, so it never holds half an outfit.
+- **The menu running twice**: a launcher that loads the mods folder itself, next to ViceHook, put two copies of the menu in
+  one game. They drew over each other, both took every press (so headphones changed while you picked a top), held different
+  body sliders, and each took the other's picks for the game's own wardrobe. One copy runs now, and any other waits and does
+  nothing. Nothing to remove or move. A log says "loaded twice" when it happened.
+- **The clothes a copied person came in no longer come back** over your own outfit when you pick hair or clothes, or after an
+  autosave: when their look goes on again, only what you were wearing just before stays on.
+- **An outfit over someone's look goes on whole** when the game won't build the look with it in one go: its hair, tattoos and
+  makeup were skipped then, and so was taking off the jewellery it doesn't have.
 
 ## 1.3.8 - 2026-12-23
 

@@ -14,5 +14,20 @@ int main(int argc, char** argv) {
     char why[512] = {};
     const int r = fn(why, sizeof why);
     printf("%s: %s (%d)\n", r == 0 ? "ok" : "FAIL", why, r);
-    return r == 0 ? 0 : 1;
+    if (r) return 1;
+    // 1.3.9: the plugin loaded a second time in the same game (Nate's log: by the launcher and by ViceHook): one copy runs
+    if (argc < 3) return 0;
+    using Runs = int (*)();
+    HMODULE two = LoadLibraryA(argv[2]);
+    if (!two || two == m) { printf("FAIL: couldn't load a second copy, %s (error %lu)\n", argv[2], GetLastError()); return 2; }
+    auto runs1 = reinterpret_cast<Runs>(reinterpret_cast<void*>(GetProcAddress(m, "OBM_CopyRuns")));
+    auto runs2 = reinterpret_cast<Runs>(reinterpret_cast<void*>(GetProcAddress(two, "OBM_CopyRuns")));
+    if (!runs1 || !runs2) { printf("FAIL: no OBM_CopyRuns export\n"); return 2; }
+    const bool one = runs1() == 1 && runs2() == 0;
+    printf("%s: loaded twice: the first copy runs, the second waits\n", one ? "ok" : "FAIL");
+    Sleep(500);  // its start-up thread is done (run.ps1 switches off what would wait for the game)
+    FreeLibrary(m);
+    const bool next = runs2() == 1;
+    printf("%s: the first unloaded: the second may run\n", next ? "ok" : "FAIL");
+    return one && next ? 0 : 1;
 }

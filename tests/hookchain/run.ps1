@@ -14,7 +14,11 @@ if ($LASTEXITCODE) { throw "stub ViceHook.dll didn't build" }
 cl /nologo /EHsc /O2 "$root\tests\hookchain\hookchain.cpp" /Fe:hookchain.exe | Out-Host
 if ($LASTEXITCODE) { throw "hookchain.exe didn't build" }
 Copy-Item "$root\menu\build\OutfitBodyManager.asi" . -Force
-.\hookchain.exe OutfitBodyManager.asi
+Copy-Item OutfitBodyManager.asi SecondCopy.asi -Force
+# Snow at Your Feet off, as a player would: its thread waits for the game, and the test unloads the first copy under it
+New-Item -ItemType Directory -Force OutfitBodyManager | Out-Null
+Set-Content -Encoding ascii OutfitBodyManager\snow_feet.off ""
+.\hookchain.exe OutfitBodyManager.asi SecondCopy.asi
 $r = $LASTEXITCODE
 Pop-Location
 if ($r) { throw "the hook chain test failed" }

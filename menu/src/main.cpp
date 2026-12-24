@@ -26,6 +26,7 @@ extern HMODULE g_module;  // cutouts.cpp
 
 namespace {
 bool g_started = false;
+bool g_booted = false;  // weather::bootWatch ran (not in a copy that waits)
 
 int findPage(const char* image) {
     for (int i = 0; i < ui::menuCount(); ++i)
@@ -315,6 +316,8 @@ void buildMenus() {
 void uiMain() {
     if (g_started) return;  // a host that starts the script twice gets one menu
     g_started = true;
+    instance::waitForTurn();  // 1.3.9: a second copy in the same game waits here, doing nothing
+    if (!g_booted) g_booted = true, weather::bootWatch();
     srand(GetTickCount());
     omui::loadSettings();
     i18n::load();
@@ -322,6 +325,7 @@ void uiMain() {
     library::init();
     faces::init();
     buildMenus();
+    instance::heartbeat(util::now());
     WAIT(3000);  // every plugin is loaded by now
     util::log("v%s ready (game %u, ViceHook %06X): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
               omui::openKeysText().c_str());
@@ -358,6 +362,13 @@ void uiMain() {
     double last = util::now();
     for (;;) {
         const double now = util::now();
+        if (!instance::heartbeat(now)) {  // 1.3.9: another copy took over while this one stood still: hands off
+            util::log("another copy of Outfit & Body Manager runs now: this one stops");
+            pads::shutdown();
+            bodyshape::shutdown(false);
+            weather::shutdown();
+            for (;;) WAIT(1000);
+        }
         const float dt = float(std::min(0.1, std::max(0.0, now - last)));
         last = now;
         pads::tick();          // the pad readers; keeping the menu's buttons from the game
@@ -388,6 +399,9 @@ void uiMain() {
         WAIT(0);
     }
 }
+void onKey(DWORD key, WORD repeats, BYTE scan, BOOL ext, BOOL alt, BOOL wasDown, BOOL isUp) {
+    if (instance::owner()) ui::onKeyboard(key, repeats, scan, ext, alt, wasDown, isUp);
+}
 }  // namespace
 
 #ifdef OBM_TEST
@@ -403,22 +417,30 @@ extern "C" __declspec(dllexport) int OBM_HookChainSelfTest(char* out, int len) {
     return r;
 }
 #endif
+#if defined(_WIN32) && defined(_MSC_VER)
+// 1.3.9: tests/hookchain loads the built plugin twice in one process: 1, this copy runs; 0, it waits for the other
+extern "C" __declspec(dllexport) int OBM_CopyRuns() { return instance::claim() ? 1 : 0; }
+#endif
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     switch (reason) {
     case DLL_PROCESS_ATTACH:
         g_module = module;
         DisableThreadLibraryCalls(module);
-        weather::bootWatch();  // 1.3.3: the snow's distances set before the game makes its buffers
+        if (instance::claim()) g_booted = true, weather::bootWatch();  // 1.3.3: the snow's distances set before the game makes its buffers
         scriptRegister(module, uiMain);
         scriptRegister(module, jobs::workerMain);
-        keyboardHandlerRegister(ui::onKeyboard);
+        keyboardHandlerRegister(onKey);
         break;
     case DLL_PROCESS_DETACH:
         pads::shutdown();                           // the game gets every pad button back (no natives)
         bodyshape::shutdown(reserved != nullptr);   // the pose callbacks off, once no game thread is inside them
-        keyboardHandlerUnregister(ui::onKeyboard);
+        keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
+        instance::release();                        // a copy that waits takes over
         break;
     }
     return TRUE;
 }
+#ifdef OBM_TEST
+extern "C" int obmTestDllMain(void* module, int reason) { return DllMain(HMODULE(module), DWORD(reason), nullptr); }  // tests/menu/two_copies.cpp
+#endif
