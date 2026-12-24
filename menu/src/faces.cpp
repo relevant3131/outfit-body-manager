@@ -2091,7 +2091,7 @@ void fromShape(const json::Value& shape) {
         const bool ok = changed ? change(w, s) : compose(w, s);
         g_noTakeBack = false;
         util::log("faces: face and body %s", ok ? "on" : "didn't go on (see the notice)");
-        if (ok) util::toast("Face and body from the body type are on%s.", L.now.part[BODY].matched ? " (the body matched on yours)" : "");
+        if (ok) util::toast("The saved face and body are on%s.", L.now.part[BODY].matched ? " (the body matched on yours)" : "");
         if (!style.empty() || whole) applyStyle(w, style, whole);
         else if (hairOfModel) {  // 1.1.1: no hair in the save: the hair of the person whose face it is
             const std::vector<Worn> hair = personHair(hairOfModel);
@@ -2666,7 +2666,7 @@ void keepAfterOutfit() {
         }))
         g_keepPending = false;
 }
-// Default Jason / Default Lucia (My Body Types): their own face and body, every Body Shape slider at its start.
+// Default Jason / Default Lucia (My Characters): their own face and body, every Body Shape slider at its start.
 void backToDefault() {
     const int w0 = game::lead();
     run("Your default body", util::fmt("Giving %s their default body", whoName(w0)), [](int w) {

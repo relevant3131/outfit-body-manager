@@ -2,8 +2,8 @@
 // nothing else.
 //
 // Opens with R3 + d-pad Left on a pad (hold R3, press Left) or F3 on the keyboard; both can be changed in Settings.
-//   My Characters / My Outfits / My Body Types   whole looks (outfit + body), named outfits and body types, shared with
-//                                the desktop app (library.cpp)
+//   My Characters / My Outfits   whole looks (outfit + body; saved body types are listed there too) and named outfits,
+//                                shared with the desktop app (library.cpp)
 //   Wardrobe                     every clothing piece, hair and body item, Wearing Now, Body Layers, Character Looks,
 //                                saved outfit slots, Restore Story Outfit (the engine's wardrobe pages)
 //   Body Shape                   fat and muscle per body part, chest, hips, size, face, clothes fit and bounce
@@ -240,7 +240,7 @@ void buildMenus() {
                "Capsik...): pick a person. Undo takes it off again.").markNew("1.3.2");
         if (shapeM >= 0)
             m.link("Body Shape", shapeM, "Every slider: fat and muscle per body part, chest, hips, size, face shape, clothes fit and "
-                   "bounce. Save it in My Body Types.")
+                   "bounce. Saved with My Characters.")
                 .exp();
         // 1.3.3 (NYZADAYZ: face sliders like an RPG creator; the sliders were three pages down in Body Shape)
         // 1.3.3 (Nate: "hows the limb sizing coming?? i want everything to be customizable down the the small details")
@@ -248,7 +248,7 @@ void buildMenus() {
                "arms, hands, legs and feet. Also in the Director, for anyone in your scene.", [] { director::pickMe(); }).markNew("1.3.3");
         if (bodyshape::faceMenu() >= 0)
             m.link("Face Shape", bodyshape::faceMenu(), "Sliders for the head, jaw and chin, cheeks, eyes (size, spacing, height, depth, "
-                   "iris, pupil), ears and neck. Saved in My Body Types and codes.").markNew("1.3.3").testing();
+                   "iris, pupil), ears and neck. Saved with My Characters and codes.").markNew("1.3.3").testing();
         m.link("Makeup", wardrobe::makeupPage(), "Makeup From Someone, then brows, facial hair and their colours.");
         faces::undoRow(m);
         faces::resetRow(m);
@@ -268,14 +268,12 @@ void buildMenus() {
     ui::get(home).rebuild = [=](ui::Menu& m) {
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
-        m.link("My Characters", library::bothPage(), "Your whole look: face, body, hair and clothes, saved together and put on "
-               "together. Save the character you've made here first.")
+        m.link("My Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
+               "you've made here first. Your body types are here too.")
             .val([] { return util::fmt("%d", library::countBoth()); });
         m.link("My Outfits", library::outfitsPage(), "What the Wardrobe has on you: clothes, hair, makeup, tattoos. They go on whichever character you have now, so you "
                "can change outfits once your character is done.")
             .val([] { return util::fmt("%d", library::count(true)); });
-        m.link("My Body Types", library::bodiesPage(), "Just the body: face, body shape, skin and hair, without the clothes.")
-            .val([] { return util::fmt("%d", library::count(false)); });
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
         m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "
@@ -292,7 +290,7 @@ void buildMenus() {
         restoreRow(m);
         m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");
     };
-    for (int page : {library::bothPage(), library::outfitsPage(), library::bodiesPage(), wardrobeM, shapeM}) withRestoreRow(page);
+    for (int page : {library::bothPage(), library::outfitsPage(), wardrobeM, shapeM}) withRestoreRow(page);
     omui::setHome(home);
     omui::setOnAction(faces::stopHairWatch);  // 1.2.0: a hair picked in the Wardrobe isn't put back by the hair watch
     omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere

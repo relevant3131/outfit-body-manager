@@ -68,14 +68,14 @@ def main():
     app.geometry("1400x900+0+0")
     pump(app, 0.8)
     assert app.pill.cget("text").endswith("Ready in game"), app.pill.cget("text")
-    assert app.seg.counts == {OUTFITS: 2, BODIES: 1, BOTH: 1}, app.seg.counts
+    assert app.seg.counts == {OUTFITS: 2, BOTH: 2}, app.seg.counts  # body types are on Characters, as in game
     for k, name in ((OUTFITS, "Beach Day"), (BODIES, "Athletic"), (BOTH, "Beach Look")):
-        app.set_kind(k)
+        app.set_kind(outfit_manager.tab_of(k))
         pump(app, 0.4)
         it = next(i for i in app.items.values() if i.name == name)
-        app.tree.selection_set(it.file)
+        app.tree.selection_set(outfit_manager.key_of(it))
         pump(app, 0.3)
-        assert app.cur and app.cur.name == name, (k, app.cur)
+        assert app.cur and app.cur.name == name and app.cur.kind == k, (k, app.cur)
         assert app.pv_name.cget("text") == name
         shot(app, shots, f"main-{k}")
 
@@ -111,7 +111,7 @@ def main():
     code = encode(Item(kind=BODIES, name="Tall", who="", shape={"size": 115}))
     item = app.import_code(code)
     pump(app, 0.3)
-    assert item and app.kind == BODIES and app.cur and app.cur.name == "Tall", app.cur
+    assert item and item.kind == BODIES and app.kind == BOTH and app.cur and app.cur.name == "Tall", app.cur  # a body type's code lands on Characters
     assert len(Library(lib.root).items(BODIES)) == 2
     app.import_code(code)  # the same again: nothing added twice
     pump(app, 0.3)
@@ -164,7 +164,7 @@ def main():
 
     # the empty state
     app.set_kind(BOTH)
-    for it in list(Library(lib.root).items(BOTH)):
+    for it in list(Library(lib.root).characters()):
         lib.delete(it)
     pump(app, 1.5)
     assert app.empty_lib.winfo_ismapped(), "no empty state"

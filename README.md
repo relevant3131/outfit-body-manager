@@ -49,12 +49,11 @@
     <td width="56%"><img src="media/promo/3-body-swap.png" alt="Body Shape and Body Swap pages"></td>
   </tr>
   <tr>
-    <td width="56%"><img src="media/promo/4-library.png" alt="My Outfits and My Body Types"></td>
+    <td width="56%"><img src="media/promo/4-library.png" alt="My Outfits and My Characters"></td>
     <td>
       <h3>Save every look</h3>
-      <b>My Characters</b> keeps your whole look: face, body, hair and clothes. <b>My Outfits</b> keeps just the
-      clothes, to change once your character is done, and <b>My Body Types</b> just the body. Put any of them back on
-      whenever you want. Pin, rename, duplicate or replace.
+      <b>My Characters</b> keeps your whole look: face, body, hair and clothes. <b>My Outfits</b> keeps what the
+      Wardrobe has on you, to change once your character is done. Put any of them back on whenever you want. Pin, rename, duplicate or replace.
     </td>
   </tr>
   <tr>

@@ -4,6 +4,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.9 (not released yet)
 
+- **One list for saving a person** (on trial): My Body Types is gone, and every body type you saved is on My Characters,
+  marked Body only, with its name, folder, pin and date. It still leaves your clothes on. One with the same name as a
+  character shows as "Name (body)". Nothing is moved or copied on disk, so an older version still finds them all. Body type
+  codes, old and new, land there too. Default Lucia and Default Jason are at the end of the list. The desktop app's
+  Characters tab holds the same, and Combine takes the face and body of any character.
+- **Another outfit for someone you've saved**: Put On and Change Clothes, in a character's options, puts them on and opens
+  the Wardrobe; Save My Character then keeps it as a new one. Replace With My Character Now on a body-only save makes it a
+  whole character with your clothes.
 - **Characters from a code keep their clothes and their body's shape**: clothes made for the person whose body or face a
   character carries (a swimsuit model's underwear, bra, bracelet) get their keys from that person's own looks, and a body
   matched on your own gets its sizes again (they were left off by mistake).

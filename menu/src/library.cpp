@@ -1,5 +1,6 @@
-// Outfit & Body Manager - My Outfits, My Body Types and My Outfit + Body: named outfits, body types and both together,
-// saved, worn, renamed, replaced and deleted in game. The desktop app reads and writes the same files, so both always show the same:
+// Outfit & Body Manager - My Outfits and My Characters: named outfits and whole characters (outfit and body together),
+// saved, worn, renamed, replaced and deleted in game. Body types (bodies\\) have no page of their own any more: they're
+// listed in My Characters (see "One list for saving a person" below). The desktop app reads and writes the same files, so both always show the same:
 //   mods\OutfitBodyManager\library\outfits\<file>.json
 //   mods\OutfitBodyManager\library\bodies\<file>.json
 //   mods\OutfitBodyManager\library\both\<file>.json
@@ -33,7 +34,17 @@ struct Entry {
     bool pinned = false; // 1.1.0: shown at the top of its list ("pinned" in the file, the app's too)
     std::string faceOf, bodyOf;  // 1.1.0, OUTFITS: whose face and body the character had when it was saved ("" their own)
     std::string folder;  // 1.3.3 (Hanna: "folders we can put them in"): "folder" in the file (the app's too), "" none
+    std::string within;  // BODIES: the character (its file in both\\) that took this one's place, "" none: see below
+    std::string shown;   // BODIES: its name on the list, when a character has the same one ("" its own name)
 };
+// ---- One list for saving a person (Nate: "i think there is no point of my body types ... whatever is in my body types for
+// each person that has this mod just move it to my characters") ----------------------------------------------------------
+// My Characters lists both\\ and bodies\\ together. The body types' files stay exactly where and as they are, so:
+//   - nothing is copied or converted: nothing can be lost, and there is nothing to run twice;
+//   - someone who goes back to an older version finds every body type on My Body Types as before;
+//   - body type codes (BODY1-), old and new, go on landing in bodies\\, and so on this list.
+// One put on leaves the clothes that are on, as before. Replace With My Character Now makes it a whole character: a new file
+// in both\\, and "in_character" in the body type's file, which only leaves it off this list (an older version still lists it).
 std::wstring g_dir[KINDS];
 std::vector<Entry> g_lib[KINDS];
 std::vector<std::pair<std::wstring, unsigned long long>> g_seen[KINDS];  // the folder as last read: name, write time ^ size
@@ -63,7 +74,7 @@ int g_folderPage[KINDS] = {-1, -1, -1};
 double g_scanAt = 0;
 
 const char* typeOf(int k) { return k == OUTFITS ? "outfit" : k == BODIES ? "body" : "both"; }
-const char* thing(int k) { return k == OUTFITS ? "outfit" : k == BODIES ? "body type" : "character"; }
+const char* thing(int k) { return k == OUTFITS ? "outfit" : "character"; }
 std::string whoName(const std::string& who) { return who == "jason" ? "Jason" : who == "lucia" ? "Lucia" : "Anyone"; }
 std::string dateText(long long t) {
     if (t <= 0) return "";
@@ -128,6 +139,7 @@ bool readEntry(int k, const std::wstring& file, Entry* e) {
     e->folder = v.s("folder");
     if (util::utf8Len(e->folder) > 32) e->folder = util::utf8Prefix(e->folder, 32);
     if (k == OUTFITS) e->faceOf = v.s("face_of"), e->bodyOf = v.s("body_of");
+    if (k == BODIES) e->within = v.s("in_character");
     if (k != BODIES) e->data = v.s("outfit");
     if (k != OUTFITS) {
         const json::Value* shape = v.get("shape");
@@ -138,6 +150,25 @@ bool readEntry(int k, const std::wstring& file, Entry* e) {
     if (util::utf8Len(e->name) > 64) e->name = util::utf8Prefix(e->name, 64);
     return true;
 }
+// A body type with a character's name shows as "Name (body)" on My Characters, so the two can be told apart. Only on the list:
+// its file and its own name stay as they are.
+void nameBodies() {
+    auto taken = [](const std::string& name, const Entry* but) {
+        for (const Entry& c : g_lib[BOTH])
+            if (lowerStr(c.name) == lowerStr(name)) return true;
+        for (const Entry& b : g_lib[BODIES])
+            if (&b != but && b.within.empty() && lowerStr(b.shown.empty() ? b.name : b.shown) == lowerStr(name)) return true;
+        return false;
+    };
+    for (Entry& b : g_lib[BODIES]) b.shown.clear();
+    for (Entry& b : g_lib[BODIES]) {
+        if (!b.within.empty() || !std::any_of(g_lib[BOTH].begin(), g_lib[BOTH].end(), [&b](const Entry& c) { return lowerStr(c.name) == lowerStr(b.name); })) continue;
+        std::string s = b.name + " (body)";
+        for (int n = 2; taken(s, &b); ++n) s = util::fmt("%s (body %d)", b.name.c_str(), n);
+        b.shown = s;
+    }
+}
+const std::string& shownName(const Entry& e) { return e.shown.empty() ? e.name : e.shown; }
 // Read again when the folder changed (a new file, one changed or gone): from the app, or from the game.
 bool rescan(int k, bool force = false) {
     auto now = listJson(g_dir[k]);
@@ -154,6 +185,7 @@ bool rescan(int k, bool force = false) {
         return x != y ? x < y : a.file < b.file;
     });
     g_lib[k] = std::move(lib);
+    if (k != OUTFITS) nameBodies();
     return true;
 }
 std::string slugOf(const std::string& name) {
@@ -176,7 +208,10 @@ std::string newFile(int k, const std::string& name) {
 }
 bool nameTaken(int k, const std::string& name, const std::string& exceptFile = "") {
     for (const Entry& e : g_lib[k])
-        if (e.file != exceptFile && lowerStr(e.name) == lowerStr(name)) return true;
+        if (e.file != exceptFile && e.within.empty() && lowerStr(e.name) == lowerStr(name)) return true;
+    if (k == OUTFITS) return false;
+    for (const Entry& e : g_lib[k == BOTH ? BODIES : BOTH])  // one list: characters and body types share their names
+        if (e.within.empty() && lowerStr(shownName(e)) == lowerStr(name)) return true;
     return false;
 }
 std::string nextName(int k, const std::string& who) {
@@ -211,6 +246,7 @@ bool writeEntry(int k, const Entry& e) {
     v.set("created", json::Value::number(double(e.created)));
     if (e.pinned) v.set("pinned", json::Value::boolean(true));
     if (!e.folder.empty()) v.set("folder", json::Value::string(e.folder));
+    if (k == BODIES && !e.within.empty()) v.set("in_character", json::Value::string(e.within));
     if (k == OUTFITS && !e.faceOf.empty()) v.set("face_of", json::Value::string(e.faceOf));
     if (k == OUTFITS && !e.bodyOf.empty()) v.set("body_of", json::Value::string(e.bodyOf));
     v.set("saved_by", json::Value::string("game"));
@@ -417,7 +453,7 @@ void putOn(int k, const Entry& e) {
     util::log("library: putting on %s \"%s\" (%s, file %s)", thing(k), e.name.c_str(), whoName(e.who).c_str(), e.file.c_str());
     if (k == OUTFITS && !fitsNow(e)) return;
     json::Value shape;
-    if (k != OUTFITS && !json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" isn't a body type this tool can read", e.name.c_str());
+    if (k != OUTFITS && !json::parse(k == BODIES ? e.data : e.shape, &shape)) return util::notify("\"%s\" has no body this menu can read", e.name.c_str());
     if (k == BODIES && !shape.get("face_of") && !shape.get("body_of") && !shape.get("style")) faces::partsFromName(e.name, &shape);
     // The save's sliders go on twice: once before its body (Back to My Own Body finds your own), once after it, since a body
     // swap puts that person's shape on the sliders. 1.3.9 (Nate: "body edits not saving on some peds", "breasts and butt are
@@ -450,7 +486,7 @@ void putOn(int k, const Entry& e) {
         if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
         shapeAgain();
         colourAgain();
-        return util::toast("Body type \"%s\" applied", e.name.c_str());
+        return util::toast("\"%s\" is on: face and body. Your clothes stay.", e.name.c_str());
     }
     if (!e.who.empty() && e.who != (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : ""))
         return util::notify("\"%s\" is %s's: play as %s to put it on.", e.name.c_str(), whoName(e.who).c_str(), whoName(e.who).c_str());
@@ -489,10 +525,22 @@ void putOn(int k, const Entry& e) {
     if (k == BOTH) shapeAgain();
     colourAgain();
 }
+void openItem(int k, const std::string& file);
 void replaceWithCurrent(int k, const std::string& file) {
     const Entry* old = byFile(k, file);
     if (!old) return;
     Entry e = *old;
+    if (k == BODIES) {  // it becomes a whole character, under its name; the body type's file stays for an older version
+        if (!capture(BOTH, &e.who, &e.data, &e.shape)) return;
+        e.name = shownName(*old), e.shown.clear(), e.file = newFile(BOTH, e.name);
+        if (!writeEntry(BOTH, e)) return util::notify("Couldn't write to the library folder");
+        Entry was = *byFile(BODIES, file);
+        was.within = e.file;
+        writeEntry(BODIES, was);
+        util::log("library: \"%s\" is a whole character now (%s); its body type's file %s stays, off the list", e.name.c_str(), e.file.c_str(), file.c_str());
+        if (ui::currentMenu() == g_itemPage[BODIES]) ui::pop(), openItem(BOTH, e.file);
+        return util::toast("\"%s\" now holds your whole character", e.name.c_str());
+    }
     if (!capture(k, &e.who, &e.data, &e.shape)) return;
     if (k == OUTFITS) faces::swapIds(&e.faceOf, &e.bodyOf);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
@@ -724,40 +772,72 @@ void entryRow(ui::Menu& m, int k, const Entry& e) {
     const bool o = k == OUTFITS, b = k == BOTH;
     const std::string file = e.file;
     std::string desc = o ? "Select to put it on. Right: rename, move to a folder, copy or delete."
-                     : b ? "Select to put on the outfit and the body. Right: rename, move to a folder, copy or delete."
-                         : "Select to apply it. Right: rename, move to a folder, copy or delete.";
+                     : b ? "Select to put on the whole character. Right: rename, move to a folder, copy or delete."
+                         : "Face and body only, saved as a body type: your clothes stay on. Right: rename, move, copy, delete or save your clothes with it.";
     if (o && !asText(e.faceOf, e.bodyOf).empty()) desc += " Saved with " + asText(e.faceOf, e.bodyOf) + ".";
     if (!e.who.empty() || e.created)
         desc += util::fmt(" %s%s%s.", e.who.empty() ? "" : (whoName(e.who) + "'s").c_str(), e.who.empty() || !e.created ? "" : ", ",
                           e.created ? ("saved " + dateText(e.created)).c_str() : "");
-    m.action(e.name, desc, [k, file] {
+    m.action(shownName(e), desc, [k, file] {
          if (const Entry* x = byFile(k, file)) putOn(k, *x);
      })
-        .val([who = e.who, pin = e.pinned, file = e.file] {
-            if (file == g_armedFile && util::now() < g_armedUntil) return std::string("Select again to put it on");
-            const std::string w = who.empty() ? std::string() : whoName(who);
+        .val([who = e.who, pin = e.pinned, file = e.file, body = k == BODIES, o] {
+            if (o && file == g_armedFile && util::now() < g_armedUntil) return std::string("Select again to put it on");
+            const std::string w = body ? std::string("Body only") : who.empty() ? std::string() : whoName(who);
             return pin ? (w.empty() ? std::string("Pinned") : "Pinned  " + w) : w;
         })
         .right([k, file] { openItem(k, file); }, "Options");
-
+}
+// What page k lists, in its order (pinned first, then A to Z): My Characters has the characters and the body types.
+std::vector<std::pair<int, const Entry*>> listed(int k) {
+    std::vector<std::pair<int, const Entry*>> v;
+    for (const Entry& e : g_lib[k]) v.emplace_back(k, &e);
+    if (k != BOTH) return v;
+    for (const Entry& e : g_lib[BODIES])
+        if (e.within.empty()) v.emplace_back(BODIES, &e);
+    std::stable_sort(v.begin(), v.end(), [](const std::pair<int, const Entry*>& a, const std::pair<int, const Entry*>& b) {
+        if (a.second->pinned != b.second->pinned) return a.second->pinned;
+        return lowerStr(shownName(*a.second)) < lowerStr(shownName(*b.second));
+    });
+    return v;
+}
+bool rescanPage(int k) {
+    const bool own = rescan(k), bodies = k == BOTH && rescan(BODIES);
+    return own || bodies;
 }
 void folderPage(ui::Menu& m, int k) {
-    rescan(k);
+    rescanPage(k);
     m.title = g_openFolder[k];
     int n = 0;
-    for (const Entry& e : g_lib[k])
-        if (e.folder == g_openFolder[k]) entryRow(m, k, e), ++n;
+    for (const auto& x : listed(k))
+        if (x.second->folder == g_openFolder[k]) entryRow(m, x.first, *x.second), ++n;
     if (!n) m.info("Empty", "Nothing is in this folder now.");
 }
+// Once, the first time My Characters opens with body types on it: where they are now.
+void sayBodiesMoved() {
+    static bool said = false;
+    const int n = int(listed(BOTH).size() - g_lib[BOTH].size());
+    if (said || !n) return;
+    said = true;
+    const std::wstring path = util::dataDir() + L"moved.ini";
+    util::Ini set;
+    set.load(path);
+    if (set.geti("body_types_told", 0)) return;
+    set.seti("body_types_told", 1);
+    set.save(path, "# Outfit & Body Manager: what the menu has told you once\n");
+    util::log("library: %d body types are listed in My Characters now (their files stay in library\\bodies)", n);
+    util::toast("Your %s here now, marked Body only. Nothing was deleted.", n == 1 ? "body type is" : util::fmt("%d body types are", n).c_str());
+}
 void listPage(ui::Menu& m, int k) {
-    rescan(k);
+    rescanPage(k);
+    if (k == BOTH) sayBodiesMoved();
     saveOptions(true);
     g_slotKind = -1, g_slotFile.clear();  // from the list: what the character wears now
-    const bool o = k == OUTFITS, b = k == BOTH;
-    m.action(o ? "Save My Outfit" : b ? "Save My Character" : "Save My Body Type",
+    const bool o = k == OUTFITS;
+    m.action(o ? "Save My Outfit" : "Save My Character",
              o ? "Everything you're wearing now, exactly: clothes, hair, tattoos and makeup, under the next free name (Jason Outfit 3). It goes on whichever character you have."
-             : b ? "Your whole look: face, body, hair and clothes together, under the next free name (Lucia Look 2)."
-                 : "Just the body: face, body shape, skin and hair, under the next free name.",
+               : "Your whole look: face, body, hair and clothes together, as a new character under the next free name (Lucia Look 2). A new "
+                 "outfit for someone saved here: put them on, change their clothes, then save.",
              [k] { whenSettled([k] { saveNew(k, ""); }); });
     if (o)
         m.link("Save My Outfit to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
@@ -769,58 +849,69 @@ void listPage(ui::Menu& m, int k) {
         m.toggle("Save Hair", &g_saveHair, "On: the hairstyle and hair colour you have (from the lists or the sliders) are saved with the outfit, and "
                  "change with it when you put it on. Off: your hair stays as it is.", [] { saveOptions(false); }).markNew("1.3.9");
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
-             [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body type" : "Name this character", "",
+             [k] { omui::askText(k == OUTFITS ? "Name this outfit" : "Name this character", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
-    if (k == BODIES)  // 1.1.0: each character's own body, always there (not a file: it can't be deleted)
+    // 1.3.3 (Hanna: "folders we can put them in like Vmenu"): the folders first, then what's in none
+    const auto all = listed(k);
+    std::vector<std::string> folders;
+    for (const auto& x : all)
+        if (!x.second->folder.empty() && std::find(folders.begin(), folders.end(), x.second->folder) == folders.end()) folders.push_back(x.second->folder);
+    std::sort(folders.begin(), folders.end(), [](const std::string& a, const std::string& b) { return lowerStr(a) < lowerStr(b); });
+    for (const std::string& f : folders) {
+        int n = 0;
+        for (const auto& x : all) n += x.second->folder == f ? 1 : 0;
+        m.link(f, g_folderPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", n),
+               [k, f] { g_openFolder[k] = f; })
+            .val([n] { return util::fmt("%d", n); });
+    }
+    for (const auto& x : all)
+        if (x.second->folder.empty()) entryRow(m, x.first, *x.second);
+    if (all.empty())
+        m.info(o ? "No saved outfits yet" : "No saved characters yet",
+               "Save one with the rows above, or import a share code in the desktop app: it shows up here straight away.");
+    if (k == BOTH)  // 1.1.0: each character's own face and body, always there (not a file: it can't be deleted)
         for (const char* who : {"lucia", "jason"}) {
             const std::string w = who, name = whoName(w);
             m.action("Default " + name, util::fmt("%s as the game made them: their own face, body, skin and hair, every Body Shape slider at "
-                     "its start, and any look from someone else off. Always here, and can't be deleted.", name.c_str()), [w] {
+                     "its start, and any look from someone else off. Your clothes stay. Always here, and can't be deleted.", name.c_str()), [w] {
                 const int lead = game::lead();
                 if (lead != (w == "jason" ? 1 : 0))
                     return util::notify("Default %s is %s's own body: play as %s to put it on.", whoName(w).c_str(), whoName(w).c_str(), whoName(w).c_str());
                 faces::backToDefault();
             }).val([] { return std::string("Built in"); });
         }
-    // 1.3.3 (Hanna: "folders we can put them in like Vmenu"): the folders first, then what's in none
-    std::vector<std::string> folders;
-    for (const Entry& e : g_lib[k])
-        if (!e.folder.empty() && std::find(folders.begin(), folders.end(), e.folder) == folders.end()) folders.push_back(e.folder);
-    std::sort(folders.begin(), folders.end(), [](const std::string& a, const std::string& b) { return lowerStr(a) < lowerStr(b); });
-    for (const std::string& f : folders) {
-        int n = 0;
-        for (const Entry& e : g_lib[k]) n += e.folder == f ? 1 : 0;
-        m.link(f, g_folderPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", n),
-               [k, f] { g_openFolder[k] = f; })
-            .val([n] { return util::fmt("%d", n); });
-    }
-    for (const Entry& e : g_lib[k])
-        if (e.folder.empty()) entryRow(m, k, e);
-    if (g_lib[k].empty())
-        m.info(o ? "No saved outfits yet" : b ? "No saved characters yet" : "No saved body types yet",
-               "Save one with the rows above, or import a share code in the desktop app: it shows up here straight away.");
 }
 void itemPage(ui::Menu& m, int k) {
     const Entry* e = byFile(k, g_open[k]);
     if (!e) {
-        m.title = k == OUTFITS ? "Outfit" : k == BODIES ? "Body Type" : "Character";
+        m.title = k == OUTFITS ? "Outfit" : "Character";
         m.info("It's gone", "Deleted or renamed outside the game.");
         return;
     }
-    m.title = e->name;
+    m.title = shownName(*e);
     const std::string file = e->file;
     const bool o = k == OUTFITS, b = k == BOTH;
-    m.action(o ? "Wear" : b ? "Put On" : "Apply",
-             o ? "Put this outfit on, every piece exactly as saved." : b ? "Put on this whole character: face, body, hair and clothes." : "Apply this body type.",
+    m.action(o ? "Wear" : "Put On",
+             o ? "Put this outfit on, every piece exactly as saved." : b ? "Put on this whole character: face, body, hair and clothes."
+                                                                       : "Put on this face and body. It was saved as a body type, without clothes: yours stay on.",
              [k, file] { if (const Entry* x = byFile(k, file)) putOn(k, *x); });
+    if (!o)  // a new outfit for someone saved: on, dressed, saved again beside this one
+        m.action("Put On and Change Clothes", "Puts them on and opens the Wardrobe. Dress them, then use Save My Character: it's kept as a new "
+                 "character, and this one stays as it is.", [k, file] {
+            const Entry* x = byFile(k, file);
+            if (!x) return;
+            const bool theirs = k == BODIES || x->who.empty() || x->who == (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : "");
+            putOn(k, *x);  // for the other lead it says who to play as
+            if (theirs && wardrobe::menuId() >= 0) ui::push(wardrobe::menuId());
+        });
     m.action("Rename...", "A new name for it (typed on the keyboard).", [k, file] {
         const Entry* x = byFile(k, file);
         omui::askText("Rename", x ? x->name : "", onRenameTyped, new Note{k, file});
     });
-    m.action(o ? "Replace With What I Have On" : b ? "Replace With My Character Now" : "Replace With My Body Now",
+    m.action(o ? "Replace With What I Have On" : "Replace With My Character Now",
              o ? "Saves what the character wears now under this name, instead of what it held."
              : b ? "Saves your whole look now (face, body, hair and clothes) under this name."
-                 : "Saves the body shape now under this name.",
+                 : "Saves your whole look now under this name, with your clothes and hair: a whole character, not only a body.",
              [k, file] { whenSettled([k, file] { replaceWithCurrent(k, file); }); });
     if (k != BODIES)  // 1.3.2 (Jamie: "Export to In-Game-Wardrobe")
         m.action("Add Its Pieces to the Game's Wardrobe", "Adds each of its clothes to the character's own wardrobe in the game, so they can be picked "
@@ -878,6 +969,11 @@ void itemPage(ui::Menu& m, int k) {
     if (e->created) m.info("Saved", "When it was first saved.", [t = e->created] { return dateText(t); });
     m.info("File", "Its file in the library folder (mods\\OutfitBodyManager\\library).", [f = e->file] { return f; });
 }
+#ifdef OBM_TEST
+}  // namespace
+void testSaveBody() { whenSettled([] { saveNew(BODIES, ""); }); }  // a body type as versions up to 1.3.8 saved them
+namespace {
+#endif
 // 1.1.0: the Wardrobe's own Outfits page is gone (one outfits list). What its slots held (outfits.ini: jason_N, lucia_N,
 // jason_original, lucia_original) moves into My Outfits once, as "Jason Outfit Slot 2" and so on; the slots stay in the
 // file as they were. Done once (settings.ini slots_moved=1); one already in My Outfits isn't added twice.
@@ -929,15 +1025,14 @@ void init() {
         rescan(k, true);
     }
     moveSlots();
-    util::log("library: %zu outfits, %zu body types and %zu characters in %s", g_lib[OUTFITS].size(), g_lib[BODIES].size(),
+    util::log("library: %zu outfits, %zu body types (listed in My Characters) and %zu characters in %s", g_lib[OUTFITS].size(), g_lib[BODIES].size(),
               g_lib[BOTH].size(), util::toUtf8(base).c_str());
 }
 
 int outfitsPage() { return buildPages(), g_page[OUTFITS]; }
-int bodiesPage() { return buildPages(), g_page[BODIES]; }
 int bothPage() { return buildPages(), g_page[BOTH]; }
 int count(bool outfits) { return int(g_lib[outfits ? OUTFITS : BODIES].size()); }
-int countBoth() { return int(g_lib[BOTH].size()); }
+int countBoth() { return int(listed(BOTH).size()); }  // what My Characters lists
 std::vector<std::pair<std::string, std::string>> outfitList() {
     rescan(OUTFITS), rescan(BOTH);
     std::vector<std::pair<std::string, std::string>> out;
@@ -948,14 +1043,15 @@ std::vector<std::pair<std::string, std::string>> outfitList() {
 
 void buildPages() {
     if (g_page[0] >= 0) return;
-    static const char* const kTitle[KINDS] = {"My Outfits", "My Body Types", "My Characters"};
-    static const char* const kImage[KINDS] = {"my_outfits", "my_bodies", "my_both"};
-    static const char* const kItem[KINDS] = {"Outfit", "Body Type", "Character"};
+    static const char* const kTitle[KINDS] = {"My Outfits", "", "My Characters"};  // body types have no page: My Characters lists them
+    static const char* const kImage[KINDS] = {"my_outfits", "", "my_both"};
+    static const char* const kItem[KINDS] = {"Outfit", "Character", "Character"};
     for (int k = 0; k < KINDS; ++k) {
-        g_page[k] = ui::create(kTitle[k], kImage[k]);
         g_itemPage[k] = ui::create(kItem[k]);
-        ui::get(g_page[k]).rebuild = [k](ui::Menu& m) { listPage(m, k); };
         ui::get(g_itemPage[k]).rebuild = [k](ui::Menu& m) { itemPage(m, k); };
+        if (k == BODIES) continue;
+        g_page[k] = ui::create(kTitle[k], kImage[k]);
+        ui::get(g_page[k]).rebuild = [k](ui::Menu& m) { listPage(m, k); };
         g_folderPage[k] = ui::create("Folder", "folder");
         ui::get(g_folderPage[k]).rebuild = [k](ui::Menu& m) { folderPage(m, k); };
     }
@@ -1174,6 +1270,6 @@ void tick(double now) {
     g_scanAt = now;
     const int cur = ui::currentMenu();
     for (int k = 0; k < KINDS; ++k)
-        if (ui::isOpen() && (cur == g_page[k] || cur == g_itemPage[k]) && rescan(k)) ui::refresh();
+        if (ui::isOpen() && cur >= 0 && (cur == g_page[k] || cur == g_itemPage[k]) && rescanPage(k)) ui::refresh();
 }
 }  // namespace library

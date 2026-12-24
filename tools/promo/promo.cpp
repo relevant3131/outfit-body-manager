@@ -129,7 +129,7 @@ int main() {
     const int faceShape = page("Face Shape", [](ui::Menu& m) {
         static const char* const kRows[8] = {"Nose Width", "Nose Length", "Nose Tip Height", "Lip Fullness", "Mouth Width", "Brow Height", "Jaw Width", "Eye Size"};
         for (int i = 0; i < 8; ++i)
-            m.real(kRows[i], &faceVals[i], -100.f, 100.f, 2.f, "%.0f", "Slide it: the face changes as you go. Saved in My Body Types and codes.", [] {});
+            m.real(kRows[i], &faceVals[i], -100.f, 100.f, 2.f, "%.0f", "Slide it: the face changes as you go. Saved with My Characters and codes.", [] {});
     });
     static float shapeVals[6] = {20, -15, 30, 10, 25, -10};
     const int hips = page("Hips & Butt", [](ui::Menu& m) {
@@ -172,13 +172,12 @@ int main() {
         for (const char* c : {"Story Characters", "Celebrities & Cameos", "Story Missions", "Beach", "Nightlife"})
             m.link(c, people, "Everyone in this group, with their outfits.");
     });
-    int home = -1, wardrobe = -1, outfits = -1, bodies = -1, faceBody = -1, makeup = -1, slots = -1, characters = -1;
+    int home = -1, wardrobe = -1, outfits = -1, faceBody = -1, makeup = -1, slots = -1, characters = -1;
     for (int id = 0; id < ui::menuCount(); ++id) {
         const std::string t = ui::get(id).title, im = ui::get(id).image;
         if (t == "Home" && home < 0) home = id;
         if (t == "Wardrobe" && wardrobe < 0) wardrobe = id;
         if (t == "My Outfits" && outfits < 0) outfits = id;
-        if (t == "My Body Types" && bodies < 0) bodies = id;
         if (t == "My Characters" && characters < 0) characters = id;
         if (im == "face_body" && faceBody < 0) faceBody = id;
         if (im == "face_makeup" && makeup < 0) makeup = id;
@@ -194,7 +193,6 @@ int main() {
     }
     shot({}, 6, "home");
     shot({outfits}, 2, "my-outfits");
-    shot({bodies}, 2, "my-body-types");
     shot({characters}, 0, "my-characters");
     shot({outfits, slots}, 0, "save-to-game");
     shot({shape}, 0, "body-shape");

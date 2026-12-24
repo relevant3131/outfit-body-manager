@@ -37,17 +37,17 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
   Up / Down on the d-pad ............. move (the left stick still walks while the menu is open)
   Enter, A ........................... select (wear an outfit, apply a body type, open a page)
   Backspace, Esc, B .................. back (on the first page: close)
-  Left / Right ....................... change a value; on a saved outfit or body type, Right opens its options
+  Left / Right ....................... change a value; on a saved outfit or character, Right opens its options
   LB / RB, Page Up / Page Down ....... a page up or down the list
   The mouse works too: click a row to select it, click again to use it, right-click to go back.
 
   My Characters ...... your whole look: face, body, hair and clothes, saved together and put on at once (an
                        automatic name, or Save As... with a name you type), and with Right: rename, duplicate,
-                       pin to top, replace with what you have on, delete
+                       pin to top, replace with what you have on, delete. For another outfit on someone you've
+                       saved: Put On and Change Clothes, then save. Body types from older versions and from codes
+                       are here too, marked Body only: they leave your clothes on. Default Lucia and Default Jason
+                       (can't be deleted) put a character's own face and body back
   My Outfits ......... just the clothes, the same way; they go on whichever character you have now
-  My Body Types ...... just the body: shape, face and body swaps, hair, make-up, nails and tattoos (everything
-                       but clothes); Default Lucia and Default Jason (can't be deleted) put a character's own
-                       face and body back
   Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Copy Someone's Outfit, Wearing Now,
                        Take Off Everything, Character Looks, Restore Story Outfit (the rest under More Options)
   Body Shape ......... Face Swap and Body Swap (another character's face or body on Jason or Lucia: anyone in the
@@ -56,7 +56,7 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
   Restore Character .. Jason or Lucia back to the restore point taken this session
   Settings ........... keep your face and body swaps after loading, controls, accent colour, side, size, blur, warnings
 
-An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. Body types go on whoever you play.
+An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. A body-only save goes on whoever you play.
 
 
 ON PC

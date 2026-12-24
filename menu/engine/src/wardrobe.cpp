@@ -7173,7 +7173,13 @@ bool wearExactly(const Ped& p, const std::vector<metaped::Worn>& want, const std
 // The outfit is the same list Save Current As writes to outfits.ini (every piece, 1:1), so an addon can keep outfits under
 // its own names and put them back exactly as Wear Outfit N does. UI fiber.
 void setLiveWhen(bool (*liveOnly)()) { g_liveWhen = liveOnly; }
+#ifdef OBM_TEST
+std::string simCurrent;  // the simulator: what Lucia "wears", for a save made there ("": read as in the game)
+#endif
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
+#ifdef OBM_TEST
+    if (!simCurrent.empty()) return *who = "lucia", *outfit = simCurrent, true;
+#endif
     if (!reload()) {
         *why = g_cWhy.empty() ? "the wardrobe can't be read now" : g_cWhy;
         return false;

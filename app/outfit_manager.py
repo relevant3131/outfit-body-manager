@@ -49,14 +49,24 @@ SUCCESS, WARN, DANGER = "#3ecf8e", "#f5b02e", "#ef5b5b"
 DISCORD, DISCORD_HI = "#5865f2", "#6d78f5"
 FONT, FONT_SEMI, MONO = "Segoe UI", "Segoe UI Semibold", "Consolas"
 
-KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Body Types", BOTH: "Characters", POSES: "Poses", SCENES: "Scenes", THEMES: "Themes"}
-KIND_ONE = {OUTFITS: "Outfit", BODIES: "Body type", BOTH: "Character", POSES: "Pose", SCENES: "Scene", THEMES: "Theme"}
-THING = {OUTFITS: "outfit", BODIES: "body type", BOTH: "character", POSES: "pose", SCENES: "scene", THEMES: "theme"}
-MENU_PAGE = {OUTFITS: "My Outfits", BODIES: "My Body Types", BOTH: "My Characters", POSES: "Director  \u203a  Pose  \u203a  My Poses",
+KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Characters", BOTH: "Characters", POSES: "Poses", SCENES: "Scenes", THEMES: "Themes"}
+KIND_ONE = {OUTFITS: "Outfit", BODIES: "Body only", BOTH: "Character", POSES: "Pose", SCENES: "Scene", THEMES: "Theme"}
+THING = {OUTFITS: "outfit", BODIES: "face and body", BOTH: "character", POSES: "pose", SCENES: "scene", THEMES: "theme"}
+MENU_PAGE = {OUTFITS: "My Outfits", BODIES: "My Characters", BOTH: "My Characters", POSES: "Director  \u203a  Pose  \u203a  My Poses",
              SCENES: "Director  \u203a  My Scenes", THEMES: "Settings  \u203a  Appearance  \u203a  Theme"}
 DISCORD_PERKS = ("Outfits, body types and full looks from other players",
                  "Show off yours and see what people think",
                  "Setup help, and update news first")
+
+
+def tab_of(kind):
+    """The library tab an item is on: body types are on Characters, as the game's My Characters lists them."""
+    return BOTH if kind == BODIES else kind
+
+
+def key_of(item):
+    """An item's row in the list: its file, with its kind where one tab holds two (the same file name can be in both)."""
+    return ("body/" if item.kind == BODIES else "") + item.file
 
 
 def pick_fonts(root):
@@ -1050,17 +1060,17 @@ def ask_theme(parent, item=None):
 
 
 def ask_combine(parent, lib):
-    """An outfit and a body type from the library, saved together as one character. -> Item or None."""
-    outfits, bodies = lib.items(OUTFITS), lib.items(BODIES)
+    """An outfit and someone's face and body from the library, saved together as one character. -> Item or None."""
+    outfits, bodies = lib.items(OUTFITS), lib.characters()
     d = Dialog(parent, "Combine", 540)
     box = tk.Frame(d, bg=BG)
     box.pack(fill="both", expand=True, padx=26, pady=(22, 24))
-    d.heading(box, "Put an outfit and a body type together",
+    d.heading(box, "Put an outfit and a body together",
               "In game, My Characters puts both on at once. The outfit decides whose it is (Jason or Lucia).")
     vals = {}
-    for label, items in (("OUTFIT", outfits), ("BODY TYPE", bodies)):
+    for label, items in (("OUTFIT", outfits), ("FACE AND BODY OF", bodies)):
         tk.Label(box, text=label, bg=BG, fg=MUTED, font=semi(8), anchor="w").pack(fill="x", pady=(16, 6))
-        names = [f"{i.name}  ({i.who.capitalize()})" if i.who else i.name for i in items]
+        names = [f"{i.label}  ({i.who.capitalize()})" if i.who else i.label for i in items]
         cb = ttk.Combobox(box, values=names, state="readonly", font=(FONT, 10), style="App.TCombobox")
         if names:
             cb.current(0)
@@ -1072,7 +1082,7 @@ def ask_combine(parent, lib):
     out = {}
 
     def ok(_=None):
-        (ocb, oitems), (bcb, bitems) = vals["OUTFIT"], vals["BODY TYPE"]
+        (ocb, oitems), (bcb, bitems) = vals["OUTFIT"], vals["FACE AND BODY OF"]
         if ocb.current() < 0 or bcb.current() < 0:
             return
         o, b = oitems[ocb.current()], bitems[bcb.current()]
@@ -1382,7 +1392,7 @@ class App(tk.Tk):
         self.lib_count = tk.Label(head, text="", bg=CARD, fg=MUTED, font=(FONT, 9))
         self.lib_count.pack(side="right")
         # 1.3.6: the whole character first, then the outfits that change on it (same files as before)
-        self.seg = Segmented(li, [(BOTH, "Characters"), (OUTFITS, "Outfits"), (BODIES, "Bodies")], self.set_kind)
+        self.seg = Segmented(li, [(BOTH, "Characters"), (OUTFITS, "Outfits")], self.set_kind)
         self.seg.pack(fill="x", pady=(14, 6))
         # 1.3.3: the Director's poses and scenes, and the menu's themes
         self.seg2 = Segmented(li, [(POSES, "Poses"), (SCENES, "Scenes"), (THEMES, "Themes")], self.set_kind)
@@ -1392,7 +1402,7 @@ class App(tk.Tk):
         self.search.bind_entry("<KeyRelease>", lambda e: self.refresh())
         foot = tk.Frame(li, bg=CARD)
         foot.pack(side="bottom", fill="x", pady=(12, 0))
-        self.more_btn = Button(foot, "Combine an outfit and a body type", self.more_action, "secondary", size="sm", icon="+")
+        self.more_btn = Button(foot, "Combine an outfit and a body", self.more_action, "secondary", size="sm", icon="+")
         self.more_btn.pack(side="left")
         holder = tk.Frame(li, bg=CARD)
         holder.pack(fill="both", expand=True)
@@ -1648,15 +1658,16 @@ class App(tk.Tk):
         self.seg2.select(k)
         self.refresh()
 
-    def refresh(self, select_file=None):
-        keep = select_file or (self.cur.file if self.cur and self.cur.kind == self.kind else None)
+    def refresh(self, select=None):
+        keep = select or self.cur
+        keep = key_of(keep) if keep and tab_of(keep.kind) == self.kind else None
         self._stamp = self.lib.stamp() if self.lib else None
         self.tree.delete(*self.tree.get_children())
-        every = self.lib.items(self.kind) if self.lib else []
+        every = (self.lib.characters() if self.kind == BOTH else self.lib.items(self.kind)) if self.lib else []
         q = self.search.value().lower()
-        items = [i for i in every if q in i.name.lower()] if q else every
+        items = [i for i in every if q in i.label.lower()] if q else every
         counts = {k: (len(self.lib.items(k)) if self.lib else 0) for k in (OUTFITS, BODIES, BOTH) + EXTRAS}
-        self.seg.set_counts({k: counts[k] for k in (OUTFITS, BODIES, BOTH)})
+        self.seg.set_counts({OUTFITS: counts[OUTFITS], BOTH: counts[BOTH] + counts[BODIES]})
         self.seg2.set_counts({k: counts[k] for k in EXTRAS})
         if self.seg.sel != self.kind:
             self.seg.select(self.kind, animate=False)
@@ -1665,17 +1676,17 @@ class App(tk.Tk):
         total = sum(counts.values())
         self.lib_count.configure(text=f"{total} saved" if self.lib else "")
         if self.lib and self.kind == BOTH:
-            self.more_btn.set_text("Combine an outfit and a body type")
+            self.more_btn.set_text("Combine an outfit and a body")
             self.more_btn.pack(side="left")
         elif self.lib and self.kind == THEMES:
             self.more_btn.set_text("Make a theme")
             self.more_btn.pack(side="left")
         else:
             self.more_btn.pack_forget()
-        self.items = {i.file: i for i in items}
+        self.items = {key_of(i): i for i in items}
         for n, i in enumerate(items):
-            first = extra_summary(i) if i.kind in EXTRAS else (i.who.capitalize() if i.who else "Anyone")
-            self.tree.insert("", "end", iid=i.file, text=("  \u2605 " if i.pinned else "   ") + i.name, tags=("odd",) if n % 2 else (),
+            first = extra_summary(i) if i.kind in EXTRAS else "Body only" if i.kind == BODIES else (i.who.capitalize() if i.who else "Anyone")
+            self.tree.insert("", "end", iid=key_of(i), text=("  \u2605 " if i.pinned else "   ") + i.label, tags=("odd",) if n % 2 else (),
                              values=(first, "in game" if i.saved_by == "game" else "app"))
         if items:
             self.empty_lib.place_forget()
@@ -1712,7 +1723,7 @@ class App(tk.Tk):
             return
         self.empty.place_forget()
         self.detail.pack(fill="both", expand=True)
-        self.pv_name.configure(text=item.name)
+        self.pv_name.configure(text=item.label)
         self.pin_btn.set_text("Unpin" if item.pinned else "Pin")
         if item.kind == THEMES:
             self.edit_btn.pack(side="left", padx=(6, 0), before=self.pin_btn)
@@ -1740,7 +1751,7 @@ class App(tk.Tk):
             chip(self.chips, text, fg, bg).pack(side="left", padx=(0, 6))
         page = MENU_PAGE[item.kind]
         if item.kind == BODIES:
-            hint = f"In game: open the menu  \u203a  {page}  \u203a  pick it  \u203a  A / Enter applies it to whoever you're playing."
+            hint = f"In game: open the menu  \u203a  {page}  \u203a  pick it  \u203a  A / Enter puts the face and body on whoever you're playing. Your clothes stay."
         else:
             hint = f"In game: open the menu  \u203a  {page}  \u203a  pick it  \u203a  A / Enter puts it on. It's {who}'s, so play as {who}."
         self.hint.configure(text=hint)
@@ -1837,7 +1848,7 @@ class App(tk.Tk):
             item = self.lib.rename(self.cur, new)
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't rename: {e}", "err")
-        self.refresh(select_file=item.file)
+        self.refresh(select=item)
         self.say(f"Renamed to \u201c{item.name}\u201d. The game shows the new name too.", "ok")
 
     def toggle_pin(self):
@@ -1847,7 +1858,7 @@ class App(tk.Tk):
             item = self.lib.set_pinned(self.cur, not self.cur.pinned)
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't change it: {e}", "err")
-        self.refresh(select_file=item.file)
+        self.refresh(select=item)
         self.say(f"\u201c{item.name}\u201d " + ("is pinned to the top, here and in game." if item.pinned else "is back in its place."), "ok")
 
     def duplicate(self):
@@ -1857,7 +1868,7 @@ class App(tk.Tk):
             item = self.lib.duplicate(self.cur)
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't copy it: {e}", "err")
-        self.refresh(select_file=item.file)
+        self.refresh(select=item)
         self.say(f"Made a copy: \u201c{item.name}\u201d. It's in the game's menu too.", "ok")
 
     def delete(self):
@@ -1888,17 +1899,17 @@ class App(tk.Tk):
             return self.say(f"That code doesn't work: {e}", "err")
         same = self.lib.find_same(item)
         self.code_field.set("")
-        self.kind = item.kind
-        self.seg.select(item.kind)
-        self.seg2.select(item.kind)
+        self.kind = tab_of(item.kind)
+        self.seg.select(self.kind)
+        self.seg2.select(self.kind)
         if same:
-            self.refresh(select_file=same.file)
+            self.refresh(select=same)
             return self.say(f"You already have this as \u201c{same.name}\u201d. Nothing was added twice.", "warn")
         try:
             item = self.lib.add(item)
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't save it: {e}", "err")
-        self.refresh(select_file=item.file)
+        self.refresh(select=item)
         self.say(f"Imported \u201c{item.name}\u201d. It's in your game's menu straight away.", "ok")
         return item
 
@@ -1918,7 +1929,7 @@ class App(tk.Tk):
             item = self.lib.add(item)
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't save it: {e}", "err")
-        self.refresh(select_file=item.file)
+        self.refresh(select=item)
         self.say(f"Saved \u201c{item.name}\u201d. In game: Settings \u203a Appearance \u203a Theme \u203a My Themes.", "ok")
 
     def edit_theme(self):
@@ -1934,27 +1945,27 @@ class App(tk.Tk):
             item = self.lib.write(item)
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't save it: {e}", "err")
-        self.refresh(select_file=item.file)
+        self.refresh(select=item)
         self.say(f"Saved \u201c{item.name}\u201d. Put it on again in game to see the change.", "ok")
 
 
     def combine(self):
         if not self.need_lib():
             return
-        if not self.lib.items(OUTFITS) or not self.lib.items(BODIES):
-            return self.say("Save at least one outfit and one body type first, then combine them here.", "warn")
+        if not self.lib.items(OUTFITS) or not self.lib.characters():
+            return self.say("Save at least one outfit and one character first, then combine them here.", "warn")
         item = ask_combine(self, self.lib)
         if not item:
             return
         same = self.lib.find_same(item)
         if same:
-            self.refresh(select_file=same.file)
+            self.refresh(select=same)
             return self.say(f"You already have this as \u201c{same.name}\u201d.", "warn")
         try:
             item = self.lib.add(item)
         except (CodeError, OSError) as e:
             return self.say(f"Couldn't save it: {e}", "err")
-        self.refresh(select_file=item.file)
+        self.refresh(select=item)
         self.say(f"Saved \u201c{item.name}\u201d. In game it's under My Characters.", "ok")
 
     def show_about(self):
