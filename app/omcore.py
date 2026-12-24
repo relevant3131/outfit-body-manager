@@ -259,7 +259,7 @@ class Item:
 
     def pieces(self):
         # 1.3.2: "only:clothes" marks an outfit saved as clothes only (the menu leaves hair and makeup as they are): not a piece
-        return [t for t in self.outfit.split(",") if t and not t.startswith(("only:", "hairset:", "hairdrawn:", "hair:", "self:", "under:"))] if self.kind in (OUTFITS, BOTH) else []
+        return [t for t in self.outfit.split(",") if t and not t.startswith(("only:", "hairset:", "hairdrawn:", "hair:", "self:", "under:", "picked:"))] if self.kind in (OUTFITS, BOTH) else []
 
     def signature(self):
         """What makes two items the same, whatever they're called."""

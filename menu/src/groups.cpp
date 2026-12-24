@@ -39,7 +39,7 @@ const std::map<std::string, Page>& pages() {
         // ---- Face & Body
         {"face_body", {{{"Become someone else", "anyone in the game", {"Face Swap", "Body Swap", "Full Swap"}},
                         {"Shape your own", "a slider for each part", {"Body Shape", "Body Part Sizes", "Face Shape"}},
-                        {"Makeup and body hair", "", {"Makeup", "Body Hair From Someone"}},
+                        {"Makeup, skin and body hair", "", {"Makeup", "Skin Details", "Body Hair", "Body Hair From Someone"}},
                         kUndo}, "More"}},
         {"face_swap", {{{"Whose face", "", {"Choose a Face", "Nearest Person"}},
                         {"Skin", "", {"Apply Their Skin Tone"}},
@@ -50,7 +50,7 @@ const std::map<std::string, Page>& pages() {
         {"swap_pick", {{{"Find someone", "", {"Search by Name..."}}}, "Everyone, by group"}},
         {"makeup_people", {{{"Find someone", "", {"Search by Name..."}}}, "Everyone, by group"}},
         {"face_makeup", {{{"From someone else", "", {"Makeup From Someone"}},
-                          {"Pick your own", "", {"Makeup", "Facial Hair", "Facial Hair Color", "Eyebrows", "Brow Gel"}},
+                          {"Pick your own", "", {"Makeup", "Eyebrows", "Lashes", "Brow Gel", "Facial Hair", "Facial Hair Color"}},
                           {"Take it off", "", {"Remove My Makeup"}}}, "More"}},
         {"body_shape", {{{"The whole body", "", {"Character", "Body Fat", "Body Muscle", "Body Size", "Stand Straight When Taller"}},
                          {"One part at a time", "", {"Chest", "Belly & Waist", "Hips & Butt", "Legs", "Arms & Shoulders", "Back & Neck", "Anatomy"}},

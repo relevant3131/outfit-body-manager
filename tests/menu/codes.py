@@ -16,8 +16,8 @@ for f in files:
     back = decode(encode(Item(kind=kind, name=d["name"], who=d["who"], outfit=d["outfit"], shape=d.get("shape", {}), created=d["created"])))
     want = [t for t in d["outfit"].split(",") if t]
     style = d.get("shape", {}).get("style", [])
-    ok = back.outfit.split(",") == want and back.shape.get("style", []) == style and item in back.outfit + json.dumps(back.shape)
+    ok = back.outfit.split(",") == want and back.shape.get("style", []) == style and back.shape.get("picked") == d.get("shape", {}).get("picked") and item in back.outfit + json.dumps(back.shape)
     print("  ok   " if ok else "  FAIL ", f.stem, "in a share code and back:", len(want), "pieces,", len(style), "of the person")
     bad += not ok
 print(f"{len(files) - bad} codes passed, {bad} failed")
-sys.exit(bad or len(files) < 14)
+sys.exit(bad or len(files) < 23)

@@ -238,6 +238,7 @@ void buildMenus() {
         // 1.3.2 (Jamie Cross: body hair in body customization; Nate: it was "just chillin at the bottom" of Body Shape)
         // 1.3.8 (Nate: "hairstyle from someone can be removed its broken and it sucks"): the row is gone; a hairstyle
         // taken that way in a save or a code still loads (its pieces are kept like any other)
+        wardrobe::bodyRows(m);  // 1.3.9: Body Hair, Skin Details: what the game's people wear, sorted into groups
         m.link("Body Hair From Someone", faces::bodyHairPeoplePage(), "Anyone's body hair on you (Kenton, Nate Bozer, Vinny "
                "Capsik...): pick a person. Undo takes it off again.").markNew("1.3.2");
         if (shapeM >= 0)

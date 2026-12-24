@@ -637,6 +637,7 @@ int giveSelf(const Ped& me, const std::vector<metaped::Worn>& saved, const std::
             if (hasItem(now, x.item)) wearlook::pieceOn(me, x);
     }
     const int off = wardrobe::selfOff(me, saved, name);
+    wardrobe::picksAs(me, on, saved, false, name);  // 1.3.9
     util::log("swap: %s: tattoos, makeup, facial hair and the like as saved: %zu in it, %zu put on, %d didn't go on, %d others off", name.c_str(), saved.size(), put.size(), failed, off);
     return int(put.size()) - failed + off;
 }
@@ -1089,6 +1090,8 @@ int applyStyle(int w, const std::vector<Worn>& style, bool whole = false) {
     if (want.empty() && !whole) return 0;
     step("Putting on the hair, make-up and the rest");
     if (whole) wardrobe::layersWanted(me, want);
+    std::vector<Worn> wasOn;
+    metaped::worn(me, &wasOn, nullptr);
     int failed = wearBatch(me, want);
     if (failed > 0 && wearlook::lookOn(me)) {  // 1.3.1: refused over a look put on in this session: built afresh in it, as a load does
         std::string why;
@@ -1137,6 +1140,7 @@ int applyStyle(int w, const std::vector<Worn>& style, bool whole = false) {
         util::log("swap: the body type is whole: what it doesn't have, off:%s", off.empty() ? " nothing" : off.c_str());
         holdBodyHair(w, bodyHair);  // the body hair watch keeps this one now
     }
+    wardrobe::picksAs(me, wasOn, style, whole, "the body type");  // 1.3.9: brows, lashes, body hair and skin from the lists
     WAIT(0);
     metaped::worn(me, &on, nullptr);
     L.hairWant = hairOf(L, on);  // the hair held after a swap is this one now
@@ -2000,6 +2004,7 @@ void toShape(json::Value* shape) {
         std::string noKey;
         json::Value kept = json::Value::array();  // 1.3.9: worn, but with no key to put it on by: left on when it's there
         const bool read = metaped::worn(me, &on, nullptr) && !on.empty();
+        std::stable_partition(on.begin(), on.end(), [](const Worn& x) { return wardrobe::keptPiece(x.item); });  // 1.3.9: what was picked first (64 at most)
         if (read)
             for (Worn x : on) {
                 if (!x.item || !styleCat(x.cat)) continue;
@@ -2018,6 +2023,10 @@ void toShape(json::Value* shape) {
                 }
                 style.arr.push_back(json::Value::string(styleText(x)));
             }
+        json::Value picked = json::Value::array();  // 1.3.9: of those, the brows, lashes, body hair and skin put on from a list
+        for (const Worn& x : on)
+            if (wardrobe::isPicked(x.item) && picked.arr.size() < 64) picked.arr.push_back(json::Value::string(util::fmt("%08X", x.item)));
+        if (!picked.arr.empty()) shape->set("picked", std::move(picked));
         shape->set("style", std::move(style));
         if (!kept.arr.empty()) shape->set("no_key", std::move(kept));
         if (read) shape->set("whole", json::Value::boolean(true));  // 1.3.9: everything of that kind is in it (see applyStyle)
@@ -2086,6 +2095,8 @@ void fromShape(const json::Value& shape, const std::string* clothes) {
         Worn x;
         if (v.type == json::Value::String && styleFrom(v.str, &x) && style.size() < 64) style.push_back(x);
     }
+    for (const json::Value& v : shape.list("picked"))  // 1.3.9
+        for (Worn& x : style) if (v.type == json::Value::String && x.item == uint32_t(strtoul(v.str.c_str(), nullptr, 16))) x.picked = true;
     for (const json::Value& v : shape.list("no_key")) {  // 1.3.9
         const std::vector<std::string> t = v.type == json::Value::String ? util::split(v.str, ':') : std::vector<std::string>{};
         if (t.size() != 2) continue;
@@ -2294,6 +2305,7 @@ bool bodyHairCat(uint32_t cat);  // below
 std::vector<Worn> dressOf(const std::vector<Worn>& on) {
     std::vector<Worn> v;
     for (const Worn& x : on) {
+        if (x.item && !metaped::buildPart(x.cat) && !isBody(x) && wardrobe::keptPiece(x.item)) { v.push_back(x); continue; }  // 1.3.9: put on from the lists of what the game's people wear
         if (!x.item || metaped::buildPart(x.cat) || isFace(x.cat) || isBody(x) || bodyHairCat(x.cat)) continue;  // 1.3.3: body hair is the body's
         const std::string n = metaped::name(x.cat);
         if (metaped::listable(x.cat) || hairish(x.cat) || n.rfind("makeup", 0) == 0 || n == "browscolor") v.push_back(x);
@@ -2364,6 +2376,41 @@ constexpr int kBodyHairBackMost = 20; // times a session, per lead (a game that 
 namespace {
 void holdBodyHair(int w, const std::vector<Worn>& pieces) {  // 1.3.9: a body type's own body hair (none: nothing to keep)
     g_bodyHairOn[w] = pieces, g_bodyHairAt[w] = util::now(), g_bodyHairBack[w] = 0, g_bodyHairGone[w] = -1;
+}
+// 1.3.9: tattoos, makeup, brows, lashes, body hair and skin put on from the lists of what the game's people wear aren't in the
+// game's wardrobe, so a change of clothes the game makes by itself leaves them out. The ones on are known (read again after each
+// change made here, and after a load), and one that goes with nothing of ours at work goes back on, 20 times a session at most.
+// true: a job was posted.
+bool heldTick(int w, const Ped& me, double now, double busyAt, double fadeAt) {
+    static std::vector<Worn> held[2];
+    static double learnt[2] = {-1, -1}, goneAt[2] = {-1, -1}, putAt = -100;
+    static int back[2] = {0, 0};
+    if (wearlook::lookOn(me)) { held[w].clear(), learnt[w] = now; return false; }  // the look keeps them itself
+    if (now - fadeAt < 8.0) return false;  // what a load lost is put back first (dressTick)
+    const double changed = std::max(wardrobe::peoplesChangedAt(), fadeAt);
+    const bool learn = learnt[w] < changed || learnt[w] < 0;
+    if (!learn && held[w].empty()) return false;
+    std::vector<Worn> on, mine;
+    if (!metaped::worn(me, &on, nullptr) || on.empty()) return false;
+    for (const Worn& x : on) if (keyed(x) && wardrobe::heldPiece(x.item)) mine.push_back(x);
+    std::vector<Worn> gone;
+    for (const Worn& x : held[w]) if (!hasItem(on, x.item)) gone.push_back(x);
+    const bool ours = learn || (now - busyAt < 5.0 && busyAt - putAt > 1.0) || now - g_menuPressAt < 5.0;
+    if (gone.empty() || ours || back[w] >= 20) {
+        held[w] = mine, learnt[w] = now, goneAt[w] = -1;
+        return false;
+    }
+    if (goneAt[w] < 0) { goneAt[w] = now; return false; }
+    if (now - goneAt[w] < 1.5) return false;
+    goneAt[w] = -1, ++back[w];
+    util::log("swap: the game changed %s's clothes and %zu of their tattoos, makeup or skin details went: put back (%d of 20 this session)", whoName(w), gone.size(), back[w]);
+    jobs::post("Putting your tattoos and makeup back", [w, gone] {
+        const Ped p = game::me();
+        if (game::lead() != w || !game::exists(p)) return;
+        if (const int failed = wearBatch(p, gone)) util::log("swap: %d of %zu didn't go back on", failed, gone.size());
+        putAt = util::now() + 0.5;
+    });
+    return true;
 }
 }  // namespace
 void tick(double now) {
@@ -2455,6 +2502,7 @@ void tick(double now) {
             return;
         }
     }
+    if (heldTick(w, me, now, busyAt, fadeAt)) return;
     const bool swapped = L.now.part[FACE].on() || L.now.part[BODY].on();
     auto post = [w](const char* label, const std::string& title, std::function<void()> fn) {
         g_working = true;

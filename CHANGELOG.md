@@ -10,6 +10,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   hair and beard colors, 291 makeup and 1,504 tattoos, sorted by kind or by where on the body they go. Preview While Browsing,
   Search and Both Genders work there too. They're saved in outfits, characters and share codes like any other piece, and one
   you take off stays off. The lists themselves are as they were.
+- **Brows, lashes, body hair and skin details** the game's people wear, 763 of them: Eyebrows and Lashes on Hair & Body; Body Hair
+  (chest, body, legs, armpits...) and Skin Details (freckles, moles, acne, tan lines, sunburn, scars, bruises, dirt, body paint...)
+  on Face & Body, with their colors, in groups. Take one off and your own comes back. Characters and their codes hold all of
+  them, outfits the brows and lashes. The game's own change of clothes doesn't take these, or tattoos and makeup, off for good.
 - **Lipstick, eyeliner and eye shadow a person came with can be taken off** in Wearing Now (they were put straight back as part
   of the face), and tattoos and makeup of the game's people have names there.
 - **Saved characters and outfits load much faster**: a load goes straight to the save you picked. The clothes and hair you had

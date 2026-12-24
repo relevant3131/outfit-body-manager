@@ -1003,7 +1003,7 @@ bool canWear(std::string* why = nullptr);
 // pack 0: the item's default pack (0x44E21C90); another pack keeps a piece from the game's own packs.
 bool pieceKey(const Ped& p, uint32_t item, PieceKey* out, std::string* why = nullptr, uint32_t pack = 0);  // false: no such piece for this body
 // Every piece on the ped: its item and category, and its key when the game's record of it holds a valid one (keyAt >= 0).
-struct Worn { uint32_t item = 0, cat = 0; uint64_t def = 0; PieceKey key; int keyAt = -1; };
+struct Worn { uint32_t item = 0, cat = 0; uint64_t def = 0; PieceKey key; int keyAt = -1; bool picked = false; };  // picked (1.3.9): of a save: put on from a list, not what they came with
 bool worn(const Ped& p, std::vector<Worn>* out, std::string* why = nullptr);
 // The raw bytes behind every piece (lab `mped raw`, 0.12.1): the component's entry (0x28 bytes), the record the entry points to
 // (0x60 bytes) and the piece's definition (0x60 bytes). For pieces whose record holds no key `worn` can read.
@@ -1345,7 +1345,17 @@ bool lastCopyRolledBack();
 std::string displayName(uint32_t item);
 void setOnPieceOff(void (*fn)(const Ped& p, uint32_t item));  // 1.3.9: told when a piece comes off a ped in the Wardrobe
 bool isCatalog(uint32_t item);  // 1.3.8: a piece of the Wardrobe's own lists  // 1.3.8: a piece's name as the Wardrobe shows it ("Boots 3", or the category and hash)
-bool peoplesPiece(uint32_t item);                 // 1.3.9: hair, a beard, a colour, makeup or a tattoo only the game's own people wear (Hair & Body > More ...)
+bool peoplesPiece(uint32_t item);
+// 1.3.9: brows, lashes, body hair and skin details put on from the lists of what the game's people wear. Everyone has some of
+// their own in those places, so what was picked is remembered (picks.ini): it's saved, stays off once it's off, and what was
+// there before comes back when it does.
+bool isPicked(uint32_t item);        // on the lead you are
+bool keptPiece(uint32_t item);       // one of the game's people's that's worn because it was picked, not one of their own
+bool heldPiece(uint32_t item);       // of those: tattoos, makeup, brows, lashes, body hair, skin (not the hair and beard)
+double peoplesChangedAt();           // when one last went on or came off here
+// Worker, after a save went on: `was` is what was on before, `saved` what it holds. Picks it holds are remembered; with
+// `whole`, the ones it doesn't hold come off.
+int picksAs(const Ped& p, const std::vector<metaped::Worn>& was, const std::vector<metaped::Worn>& saved, bool whole, const std::string& name);                 // 1.3.9: hair, a beard, a colour, makeup or a tattoo only the game's own people wear (Hair & Body > More ...)
 // 1.3.8: no hair on the lead you play: the last hairstyle from the wardrobe goes back on its way (worker; true: hair on)
 bool hairBackIfNone(const Ped& p, const char* why);
 // 1.3.8: how many of these pieces p really wears now (by item or by its key's item), hair colours left out
@@ -1415,6 +1425,7 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was);
 // the look, and the look built again once, so the outfit the game holds for them is the new one. Worker.
 void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off, const std::vector<uint32_t>& all = {});
 int makeupPage();  // Outfit & Body Manager 1.3.0: Face & Body > Makeup (makeup, brows, facial hair, their colours)
+void bodyRows(ui::Menu& m);  // 1.3.9: Face & Body > Body Hair, Skin Details: what the game's people wear, sorted into groups
 bool isClothingCat(uint32_t cat);  // what clothesBack puts back and takes off: clothes and accessories (not hair or the body)
 // 1.3.9 (Nate: "it should have the black shorts ... but i have no pants"): the game files a few of the Wardrobe's clothes with
 // the body's own layers (High Waist Bike Shorts in basebottoms, the racerback tops in basetops, a bodysuit in fullbody), so

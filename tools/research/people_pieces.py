@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Adds the hair, beards, colours, makeup and tattoos that only the game's own people wear to wardrobe_catalog.inc.
+"""Adds what only the game's own people wear to wardrobe_catalog.inc: hair, beards, brows, lashes, body hair, their colours,
+makeup, tattoos and skin details (freckles, tan lines, scars, dirt...).
 
     python3 -I people_pieces.py <wardrobe_catalog.inc> <ped_bodies.inc> <places.cpp> <peds.json> <shop hair names.json>
 
 peds.json is the list of who wears what in ragetools/vi-data (research only: nothing of that file is in this repository,
 only the pieces' own numbers, which are the game's). The names are the game's own, found by hashing:
   a hairstyle or beard     groom_<model name, without _full>_001_001   (checked on eleven hairstyles seen on people in game)
-  a hair or beard colour   groomcolor_<hair|beard>_<colour>_NNN
+  brows and lashes         the same (one of each checked)
+  body hair                groom_<model name up to its number>_001_001   (checked on six chest and pubic hair pieces)
+  a colour of any of them  groomcolor_<hair|beard|brows|bodyhair|...>_<colour>_NNN
 Every row gets one or two people whose set of pieces (kit) holds it: the game only knows such a piece while a kit with it
 is in (wardrobe.cpp, kit pins). Rows go at the end of kExtras with kind 5, their group in `variant`; the pins into kKitPins.
 Run on a file that has kind 5 rows already, it takes those out first.
@@ -156,7 +159,7 @@ def colour_names(tgt):
     return out
 SHADE = {"black": "Blacks & Grays", "gray": "Blacks & Grays", "white": "Blacks & Grays", "silver": "Blacks & Grays", "brown": "Browns & Reds",
          "red": "Browns & Reds", "blonde": "Blondes", "platinum": "Blondes"}
-def colours(cat, place, tgt, noun):
+def colours(cat, place, tgt, noun, into=None):  # into: the one group they all go in
     names = colour_names(tgt)
     for p, who in sorted(wear[joaat(place)].items()):
         h = hashed(p)
@@ -166,10 +169,63 @@ def colours(cat, place, tgt, noun):
             words_ = n.split(); hue = next((w for w in words_ if w in SHADE), words_[-1])
             label = " ".join({"bleach": "Bleached", "highlights": "Highlights"}.get(w, w.capitalize()) for w in words_)
             if "Bleached" in label: label = "Bleached " + label.replace(" Bleached", "")
-            add(cat, SHADE.get(hue, "Bright Colors"), label, h, sexes(who), who)
-        else: add(cat, "Unnamed Shades", noun, h, sexes(who), who)
+            shade = SHADE.get(hue, "Bright Colors")
+            add(cat, into % shade if into and "%" in into else into or shade, label, h, sexes(who), who)
+        else: add(cat, into % "Unnamed Shades" if into and "%" in into else into or "Unnamed Shades", noun, h, sexes(who), who)
 colours("Hair Color", "haircolor", "hair", "Hair Color")
 colours("Facial Hair & Brow Color", "beardcolor", "beard", "Beard Color")
+
+# ---- brows, lashes and body hair -----------------------------------------------------------------------------------------
+def worn_in(*names):
+    out = defaultdict(set)
+    for n in names:
+        for p, who in wear[joaat(n)].items(): out[p] |= who
+    return sorted(out.items())
+for p, who in worn_in("brows"):
+    m = re.fullmatch(r"(?:(.+)_)?brows(angle|flat|round)_([fm])[robt]\d_(\d{3})_(short|medium|long)_([a-z])_full", p)
+    if not m: left["Eyebrows", "not brows"] += 1; continue
+    kind = {"angle": "Angled", "flat": "Straight", "round": "Round"}[m[2]]
+    label, group = "%s Brows, %s" % (kind, m[5].capitalize()), kind + " Brows"
+    if m[1]: label, group = owner(m[1]) + " Brows", "Story Characters"
+    add("Eyebrows", group, label, joaat("groom_" + p[:-5] + "_001_001"), 2 if m[3] == "f" else 1, who)
+colours("Eyebrows", "browscolor", "brows", "Brow Color", "Brow Colors: %s")
+for p, who in worn_in("lashes"):
+    m = re.fullmatch(r"(?:(.+)_)?lashes(cat|doll|natural|open)_([fm])[robt]\d_(\d{3})_full", p)
+    if not m: left["Lashes", "not lashes"] += 1; continue
+    label = {"cat": "Cat Eye Lashes", "doll": "Doll Lashes", "natural": "Natural Lashes", "open": "Wide Open Lashes"}[m[2]]
+    if m[1]: label = owner(m[1]) + " Lashes"
+    add("Lashes", "Story Characters" if m[1] else "Lash Styles", label, joaat("groom_" + p[:-5] + "_001_001"), 2 if m[3] == "f" else 1, who)
+colours("Lashes", "lashescolor", "lashes", "Lash Color", "Lash Colors")
+HAIR = {"chesthairfull": "Chest Hair", "bodyhairfull": "Full Body Hair", "leghairfull": "Leg Hair", "armpithairfull": "Armpit Hair", "bodyhairarmpits": "Armpit Hair",
+        "genitalhairfull": "Pubic Hair", "bodyhairgenitals": "Pubic Hair"}
+for p, who in worn_in("chesthair", "bodyhair", "leghair", "armpithair", "genitalhair"):
+    m = re.fullmatch(r"([a-z]+)_([fm])[robt]\d_(\d{3})_(straight|curly|wavy)_(light|regular|thick)_full", p)
+    if not m or m[1] not in HAIR: left["Body Hair", "a costume's"] += 1; continue
+    add("Body Hair", HAIR[m[1]], " ".join(w.capitalize() for w in ("" if m[5] == "regular" else m[5], m[4]) if w) + " " + HAIR[m[1]],
+        joaat("groom_" + "_".join(p.split("_")[:3]) + "_001_001"), 2 if m[2] == "f" else 1, who)
+for tgt, noun in (("chesthair", "Chest Hair"), ("bodyhair", "Body Hair"), ("leghair", "Leg Hair"), ("armpithair", "Armpit Hair"), ("genitalhair", "Pubic Hair"), ("haircaps", "Shaved Head")):
+    colours("Body Hair", tgt + "color", tgt, noun + " Color", noun + " Colors")
+
+# ---- skin ----------------------------------------------------------------------------------------------------------------
+SKIN = {  # the place's name without _head, _body, _legs -> (name, group)
+    "pigment_freckles": ("Freckles", "Freckles"), "pigment_moles": ("Moles", "Moles"), "pigment_mottling": ("Uneven Skin", "Uneven Skin"),
+    "complexion_acne": ("Acne", "Acne & Blemishes"), "complexion_blemish": ("Blemishes", "Acne & Blemishes"), "complexion_pockmarks": ("Pockmarks", "Acne & Blemishes"),
+    "complexion_blackhead": ("Blackheads", "Acne & Blemishes"), "complexion_red": ("Redness", "Redness & Eczema"), "complexion_blush": ("Flushed Skin", "Redness & Eczema"),
+    "complexion_eczema": ("Eczema", "Redness & Eczema"), "complexion_leather": ("Leathery Skin", "Tired & Weathered"), "complexion_tired": ("Tired Skin", "Tired & Weathered"),
+    "complexion_stretchmarks": ("Stretch Marks", "Stretch Marks & Cellulite"), "complexion_cellulite": ("Cellulite", "Stretch Marks & Cellulite"),
+    "environment_suntan": ("Tan Lines", "Tan Lines"), "environment_sunburn": ("Sunburn", "Sunburn & Peeling"), "environment_peeling": ("Peeling Skin", "Sunburn & Peeling"),
+    "environment_wetness": ("Wet Skin", "Dirt, Mud & Water"), "environment_mud": ("Mud", "Dirt, Mud & Water"), "environment_dirt": ("Dirt", "Dirt, Mud & Water"),
+    "blood": ("Blood", "Blood, Bruises & Scars"), "bruise": ("Bruises", "Blood, Bruises & Scars"), "scars": ("Scars", "Blood, Bruises & Scars"), "bodypaint": ("Body Paint", "Body Paint"),
+    "corpseskintone": ("Dead Skin", "Dead Skin"), "corpseblemish": ("Dead Skin Blemishes", "Dead Skin"), "corpsescars": ("Dead Skin Scars", "Dead Skin"),
+    "corpselaceration": ("Dead Skin Cuts", "Dead Skin"), "corpseslippage": ("Loose Dead Skin", "Dead Skin"), "corpsemarbling": ("Marbled Dead Skin", "Dead Skin"),
+    "corpsecapillaries": ("Dead Skin Veins", "Dead Skin"), "corpsedrownedskin": ("Drowned Skin", "Dead Skin"), "complexion_bodyhair": ("Fine Body Hair", None),
+}
+for key, (noun, group) in SKIN.items():
+    for end, at in (("", ""), ("_head", ", Face"), ("_body", ", Body"), ("_legs", ", Legs"), ("_arms", ", Arms")):
+        for p, who in sorted(wear[joaat(key + end)].items()):
+            if hashed(p) is None: continue
+            if group: add("Skin Details", group, noun + at, hashed(p), sexes(who), who)
+            else: add("Body Hair", noun, noun + at, hashed(p), sexes(who), who)
 
 # ---- makeup and tattoos: numbered, by where they go ----------------------------------------------------------------------
 for place, noun, group in (("makeupfacefull", "Full Face Makeup", "Full Face"), ("makeuplipstick", "Lipstick", "Lipstick"), ("makeupeyeliner", "Eyeliner", "Eyeliner"),
@@ -224,7 +280,7 @@ def text(s):
     return index[s]
 out, seen = [], Counter()
 many = Counter((r[0], g, r[2]) for r in rows for g in ((1, 2) if r[4] == 0 else (r[4],)))
-order = sorted(rows, key=lambda r: (r[0], r[1] == "Story Characters", r[1] == "Unnamed Shades", r[1], r[2], r[3]))
+order = sorted(rows, key=lambda r: (r[0], " Colors" in r[1], r[1] == "Story Characters", r[1].endswith("Unnamed Shades"), r[1], r[2], r[3]))
 for cat, group, label, item, gender, who in order:
     gs = (1, 2) if gender == 0 else (gender,)
     n = max(seen[cat, g, label] for g in gs) + 1
@@ -245,7 +301,7 @@ for it, who in pins.items(): have += ["    {0x%08Xu, 0x%016Xull}, // people\n" %
 src = src[:a] + "".join(sorted(have, key=first)) + src[b:]
 open(INC, "w", encoding="utf8").write(src)
 print("rows:", dict(Counter(cats[r[0]] for r in rows)))
-for c in ("Hairstyles", "Hair Color", "Facial Hair", "Facial Hair & Brow Color", "Makeup", "Tattoos"):
+for c in ("Hairstyles", "Hair Color", "Facial Hair", "Facial Hair & Brow Color", "Makeup", "Tattoos", "Eyebrows", "Lashes", "Body Hair", "Skin Details"):
     for g, t in ((1, "men"), (2, "women")):
         v = Counter(r[1] for r in rows if r[0] == cats.index(c) and r[4] in (0, g))
         print(c, t, sum(v.values()), dict(v))
