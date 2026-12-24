@@ -396,7 +396,21 @@ int main() {
     goTo("Beach Day");
     capture("2-my-outfits");
     key(VK_RIGHT);
-    CHECK(page().title == "Beach Day" && rowOf("Wear") == 0 && rowOf("Delete") >= 0, "Right opens its page: Wear, Rename, Replace, Delete");
+    {   // the options hint: the d-pad with Right lit (Right is what opens them; Left does nothing), drawn, not a triangle
+        key(VK_BACK);
+        g_padNow.buttons = 0x0002;  // d-pad Down, so the hints are the pad's
+        frame();
+        g_padNow.buttons = 0;
+        goTo("Beach Day");
+        g_padNow.buttons = 0x0001, frame(), g_padNow.buttons = 0, frame();
+        g_padNow.buttons = 0x0002, frame(), g_padNow.buttons = 0, frames(2);
+        CHECK(omui::padInUse() && drawn("Options") && !drawn("\xE2\x96\xB6"), "on a pad the options hint is the drawn d-pad, no play or pause sign");
+        capture("2d-options-hint-pad");
+        g_padNow.buttons = 0x0004, frame(), g_padNow.buttons = 0, frame();
+        CHECK(page().title == "My Outfits", "d-pad Left opens nothing");
+        g_padNow.buttons = 0x0008, frame(), g_padNow.buttons = 0, frame();
+    }
+    CHECK(page().title == "Beach Day" && rowOf("Wear") == 0 && rowOf("Delete") >= 0, "d-pad Right opens its page: Wear, Rename, Replace, Delete");
     {   // 1.3.8: Keep It On (Jamie Cross: mission outfits the game's wardrobe can't keep)
         CHECK(rowOf("Keep It On") >= 0, "a saved outfit's page has Keep It On");
         goTo("Keep It On");

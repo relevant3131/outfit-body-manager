@@ -1362,10 +1362,29 @@ void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
         break;
     }
 }
-// A key or a button as it looks on the pad or keyboard, then what it does; returns the x after it.
-float drawControl(float x, float cy, const std::string& key, const std::string& what, float s, float alpha, bool pad, int family) {
+// The d-pad with the direction to press lit (Nate, on the triangle that was here: make it look like "left on the d pad" "instead
+// of a pause looking button"). lit: XINPUT_GAMEPAD_DPAD_* bits. Returns its width.
+float drawDpad(float x, float cy, int lit, float s, float alpha) {
+    const float r = 10.5f * s, a = 3.6f * s, cx = x + r;  // half its size, half an arm's width
+    const uint32_t off = withAlpha((C_TEXT & 0xFFFFFF00u) | 0x4C, alpha), on = withAlpha(mix(accentColour(), 0xFFFFFFFF, 0.25f), alpha);
+    rect(cx - a, cy - a, 2 * a, 2 * a, off);
+    auto arm = [&](int bit, float dx, float dy) {
+        const uint32_t c = (lit & bit) ? on : off;
+        const float g = 0.8f * s, len = r - a - g;  // a hair's gap to the middle, so the lit arm stands out
+        if (dx != 0) rrect(dx > 0 ? cx + a + g : cx - r, cy - a, len, 2 * a, 1.6f * s, c);
+        else rrect(cx - a, dy > 0 ? cy + a + g : cy - r, 2 * a, len, 1.6f * s, c);
+    };
+    arm(XINPUT_GAMEPAD_DPAD_UP, 0, -1), arm(XINPUT_GAMEPAD_DPAD_DOWN, 0, 1);
+    arm(XINPUT_GAMEPAD_DPAD_LEFT, -1, 0), arm(XINPUT_GAMEPAD_DPAD_RIGHT, 1, 0);
+    return 2 * r;
+}
+// A key or a button as it looks on the pad or keyboard, then what it does; returns the x after it. dpad: the d-pad with these
+// directions lit in place of a button (on the keyboard: the key).
+float drawControl(float x, float cy, const std::string& key, const std::string& what, float s, float alpha, bool pad, int family, int dpad = 0) {
     const float fs = 11.5f * s;
-    if (pad) {
+    if (pad && dpad) {
+        x += drawDpad(x, cy, dpad, s, alpha);
+    } else if (pad) {
         uint32_t c = 0x6E7790FF;
         if (family == 1) c = key == "Cross" ? 0x5B8CFFFF : key == "Circle" ? 0xFF6B6BFF : key == "Square" ? 0xE58AD8FF : 0x9AA3B5FF;
         else c = key == "A" ? 0x3ECF8EFF : key == "B" ? 0xFF6B6BFF : key == "X" ? 0x5B8CFFFF : key == "Y" ? 0xF5B02EFF : 0x9AA3B5FF;
@@ -1628,8 +1647,8 @@ void drawPanel(float alpha) {
         fx = drawControl(fx, fy, ps ? "Cross" : "A", "Select", s, alpha, true, fam);
         fx = drawControl(fx, fy, ps ? "Circle" : "B", "Back", s, alpha, true, fam);
         fx = drawControl(fx, fy, ps ? "Square" : "X", "Undo", s, alpha, true, fam);
-        if (canAdjust) drawControl(fx, fy, "\xE2\x97\x80 \xE2\x96\xB6", "Change", s, alpha, true, fam);
-        else if (cur && cur->onRight) drawControl(fx, fy, "\xE2\x96\xB6", cur->rightHint, s, alpha, true, fam);
+        if (canAdjust) drawControl(fx, fy, "", "Change", s, alpha, true, fam, XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT);
+        else if (cur && cur->onRight) drawControl(fx, fy, "", cur->rightHint, s, alpha, true, fam, XINPUT_GAMEPAD_DPAD_RIGHT);
     } else {
         fx = drawControl(fx, fy, "Enter", "Select", s, alpha, false, fam);
         fx = drawControl(fx, fy, "Backspace", "Back", s, alpha, false, fam);
