@@ -133,7 +133,9 @@ int getPluginInfo(int, char* name, int cap, uint32_t*) { snprintf(name, size_t(c
 void keyboardHandlerRegister(KeyboardHandler) {}
 void keyboardHandlerUnregister(KeyboardHandler) {}
 static std::vector<std::string> g_log;
+static std::function<void(const char*)> g_onLog;  // a test's own moment in the middle of a job
 void logLine(const char* s) {
+    if (g_onLog) g_onLog(s);
     g_log.push_back(s);
     if (getenv("OBM_TEST_LOG")) printf("    log: %s\n", s);
 }
@@ -148,6 +150,13 @@ static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
 static uint32_t g_fakeLastHi = 0;  // the second half of the last key put on (its gender)
 static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her body
+// 1.3.9, loading a save: other peds too (the hidden ones a look is read off), and Lucia built afresh from the story record
+static bool g_crowd = false;
+static uint64_t g_playerNow = 0x1234, g_nextPed = 0x9000;
+static bool g_luciaIn = true;
+static std::map<uint64_t, uint64_t> g_peds;  // ped -> model
+static int g_pedsMade = 0, g_respawns = 0;
+static std::function<void()> g_onRespawn;
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
 namespace jobs { int runPosted(); }
 namespace library { void testSaveBody(); }  // a body type, as Save My Body Type made them up to 1.3.8
@@ -156,9 +165,9 @@ namespace haircolour { void testSets(const std::vector<uint32_t>& names); }
 namespace bodyshape { std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
 namespace wearlook { void testReset(); }
-namespace looks { extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::function<void(const Ped&, int)> simDress; }
+namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
-namespace metaped { extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
+namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
@@ -167,6 +176,25 @@ uint64_t* nativeCall() {
     if (!g_fakeGame) return g_ret;
     const uint64_t kLuciaHash = 0xD058819Fu, kPed = 0x1234;
     auto arg = [](size_t i) { return i < g_args.size() ? g_args[i] : 0ull; };
+    if (g_crowd) switch (g_nid) {
+        case 0x6471F11FF69D8A77ull: g_ret[0] = g_playerNow; return g_ret;                                            // PLAYER_PED_ID
+        case 0x6DEF2C9A2589560Cull: g_ret[0] = arg(0) == kPed ? 0x6B13B6B43F959856ull : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0; return g_ret;
+        case 0xD1F0E9882BD42914ull: g_ret[0] = (arg(0) == kPed && g_luciaIn) || g_peds.count(arg(0)); return g_ret;  // DOES_ENTITY_EXIST
+        case 0xD225B15A307E896Eull: g_ret[0] = arg(0) == kPed || g_peds.count(arg(0)); return g_ret;                  // IS_ENTITY_A_PED
+        case 0x273014C35F437051ull: case 0x622A2E49ED7C4747ull: g_ret[0] = 1; return g_ret;                          // ready to render; a model loaded
+        case 0x066C9A3A33F10EBFull: case 0x42E65B68B32C7387ull:                                                      // DELETE_PED, DELETE_ENTITY
+            if (arg(0)) g_peds.erase(*reinterpret_cast<uint64_t*>(arg(0)));
+            return g_ret;
+        case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash && g_luciaIn ? kPed : 0; return g_ret;            // _GET_PERSCHAR_PED_INDEX
+        case 0x0AB768C90340657Cull: g_playerNow = arg(1); g_ret[0] = 1; return g_ret;                                 // CHANGE_PLAYER_PED
+        case 0x093C2D7884DFB077ull: g_luciaIn = false; return g_ret;                                                  // _FORCE_DESPAWN_PERSCHAR
+        case 0x88668B8DF3523C56ull:                                                                                   // _FORCE_SPAWN_PERSCHAR
+            if (!g_luciaIn) { g_luciaIn = true, ++g_respawns; if (g_onRespawn) g_onRespawn(); }
+            return g_ret;
+        case 0x9A7C26AEB0891C98ull: g_ret[0] = arg(0); return g_ret;                                                  // _CREATE_PERSISTENT_CHARACTER
+        case 0x6ECCAA0C7FF20C03ull: g_ret[0] = 1; return g_ret;                                                       // _IS_PERSISTENT_CHARACTER_VALID
+        default: break;
+    }
     switch (g_nid) {
         case 0x6471F11FF69D8A77ull: g_ret[0] = g_fakeMe ? kPed : 0; break;                  // PLAYER_PED_ID
         case 0x6DEF2C9A2589560Cull: g_ret[0] = g_fakeMe && arg(0) == kPed ? 0x6B13B6B43F959856ull : 0; break;  // GET_ENTITY_MODEL: her own body
@@ -207,7 +235,14 @@ void scriptUnregister(HMODULE) {}
 static bool g_waitAdvances = false;  // 1.3.9: worker code called straight from a test: its waits move the clock on
 void scriptWait(DWORD ms) { if (g_waitAdvances) g_simTime += (ms ? ms : 1) / 1000.0; }
 BOOL spawnObject(uint64_t, Vector3, Object*) { return FALSE; }
-BOOL spawnPed(uint64_t, Vector3, float, Ped*) { return FALSE; }
+BOOL spawnPed(uint64_t model, Vector3, float, Ped* out) {
+    if (!g_crowd) return FALSE;
+    g_simTime += 0.15;  // about what one takes in Nate's log (24 Dec, 22:11:02 on)
+    ++g_pedsMade;
+    out->a = g_nextPed++;
+    g_peds[out->a] = model;
+    return TRUE;
+}
 BOOL spawnVehicle(uint64_t, Vector3, float, Vehicle*) { return FALSE; }
 struct SimPad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 static SimPad g_padNow{};
@@ -278,6 +313,243 @@ static std::string fileText(const std::string& p) {
     return s;
 }
 static bool fileExists(const std::string& p) { struct stat st; return stat(p.c_str(), &st) == 0; }
+
+// 1.3.9 (Nate: "when spawning a saved ped or outfit it seems to respawn peds a few times and takes around 30 ish seconds to
+// sort itself out", "it should only be focusing on the save you're selecting"): what a load makes and builds, counted, and
+// what's on after it. The people, their looks and the pieces are made up after his log of 24 Dec (22:10:57 to 22:11:31).
+struct LoadCount { int peds = 0, builds = 0, looks = 0, respawns = 0; double secs = 0; };
+static void loadTests() {
+    printf("== loading a save goes straight to it (1.3.9)\n");
+    using metaped::simLook;
+    using metaped::simDefs;
+    const uint32_t kHead = 0x378AD10Cu, kEyes = 0xEA24B45Eu, kUpper = 0x3817131Du, kLower = 0x44925BFDu, kHair = 0x864B03AEu, kHairColour = 0x83BC550Au, kLips = 0x9F7CE58Fu,
+                   kTattoo = 0x9AB1C4DEu, kPants = 0x1D4C528Au, kShorts = 0x917311A8u, kTank = 0x3F50F104u, kTee = 0xB7174333u, kShades = 0xD49A5421u, kHat = 0x9925C067u, kShoes = 0xD7C6BADDu, kSocks = 0x7B420F92u,
+                   kNecklace = 0x284F1925u, kRing = 0x7939AA29u;
+    const uint64_t kAnna = 0x1122334455667788ull, kBea = 0x2233445566778899ull;  // two people in the street, 17 and 24 looks
+    // pieces: 0xD1.. Anna's, 0xD2.. Bea's, 0xD0.. Lucia's; the rest are the Wardrobe's own, as in the log
+    const uint32_t jeans = 0xC0A6F1ECu, tank = 0xDD11CE7Bu, shades = 0x815E5587u, hat = 0x4DAFC1C6u, cutoffs = 0xB1D0F5B1u, red = 0x027FD085u, copper = 0xEC21F1BDu;
+    const uint32_t aHead = 0xD1000001u, aEyes = 0xD1000002u, aUp = 0xD1000003u, aLow = 0xD1000004u, aHair = 0xD1000005u, aShoes = 0xD1000006u, aSocks = 0xD1000007u, aChain = 0xD1000008u, aRing = 0xD1000009u,
+                   aTee = 0xD100000Au, aLips = 0xD100000Bu, aTat = 0xD100000Cu, aPants23 = 0xD100000Du;
+    const uint32_t bHead = 0xD2000001u, bEyes = 0xD2000002u, bUp = 0xD2000003u, bLow = 0xD2000004u, bHair = 0xD2000005u, bShoes = 0xD2000006u, bPants = 0xD2000007u, bTee = 0xD2000008u, bTat = 0xD2000009u;
+    const uint32_t lHead = 0xD0000001u, lEyes = 0xD0000002u, lUp = 0xD0000003u, lLow = 0xD0000004u, lHair = 0xD0000005u, lTee = 0xD0000006u, lShorts = 0xD0000007u, lShoes = 0xD0000008u;
+    g_fakeGame = g_fakeMe = g_crowd = true, g_fakeLock = false, g_waitAdvances = true;
+    g_fakeHeld.clear(), g_fakeWorn.clear(), g_peds.clear(), g_playerNow = 0x1234, g_luciaIn = true;
+    const bool simWas = metaped::simOn;
+    metaped::simOn = looks::simOn = true;
+    bodyshape::simSet(true, 1);
+    const std::string wasText = bodyshape::bodyText();
+    g_fakeCat = {{jeans, kPants}, {tank, kTank}, {shades, kShades}, {hat, kHat}, {cutoffs, kShorts}, {red, kHairColour}, {copper, kHairColour},
+                 {aHead, kHead}, {aEyes, kEyes}, {aUp, kUpper}, {aLow, kLower}, {aHair, kHair}, {aShoes, kShoes}, {aSocks, kSocks}, {aChain, kNecklace}, {aRing, kRing}, {aTee, kTee}, {aLips, kLips}, {aTat, kTattoo}, {aPants23, kPants},
+                 {bHead, kHead}, {bEyes, kEyes}, {bUp, kUpper}, {bLow, kLower}, {bHair, kHair}, {bShoes, kShoes}, {bPants, kPants}, {bTee, kTee}, {bTat, kTattoo},
+                 {lHead, kHead}, {lEyes, kEyes}, {lUp, kUpper}, {lLow, kLower}, {lHair, kHair}, {lTee, kTee}, {lShorts, kShorts}, {lShoes, kShoes}};
+    metaped::simKeyless = {aShoes, aSocks, aChain, aRing};  // the four of his log: worn with no key in any of her looks
+    metaped::simNoKey = {aShoes, aSocks, aChain, aRing, aPants23, bPants};  // and the game's key builder has none for Lucia
+    looks::simLooks[kAnna] = 17, looks::simLooks[kBea] = 24;
+    auto lookOfPerson = [&](uint64_t model, int look) {
+        std::vector<uint32_t> v;
+        if (model == kAnna) {
+            v = {aHead, aEyes, aUp, aLow, aHair, red, aLips};
+            if (look == 12) for (uint32_t x : {aShoes, aSocks, aChain, aRing, aTee, cutoffs}) v.push_back(x);
+            else if (look == 5) for (uint32_t x : {aPants23, aTee}) v.push_back(x);
+            else v.push_back(aTee);
+        } else if (model == kBea) {
+            v = {bHead, bEyes, bUp, bLow, bHair, copper, bTat, bShoes, bTee};
+            v.push_back(look == 3 ? bPants : cutoffs);
+        } else v = {lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes};
+        return v;
+    };
+    static std::map<uint64_t, std::vector<uint32_t>> on;  // the hidden peds' pieces
+    on.clear();
+    auto dressLucia = [&](const std::vector<uint32_t>& items) {
+        simLook.clear(), simDefs.clear();
+        for (uint32_t i : items) simLook.push_back(g_fakeCat[i]), simDefs.push_back(i);
+    };
+    LoadCount n;
+    looks::simDress = [&](const Ped& p, int look) {
+        if (p.a == 0x1234) { ++n.looks; dressLucia(lookOfPerson(looks::simLastDonor, look)); }
+        else on[p.a] = lookOfPerson(g_peds[p.a], look);
+    };
+    metaped::simLookOf = [&](const Ped& p, std::vector<metaped::Component>* out) {
+        if (p.a == 0x1234) return false;
+        if (!on.count(p.a)) on[p.a] = lookOfPerson(g_peds[p.a], 0);
+        for (uint32_t i : on[p.a]) out->push_back({g_fakeCat[i], i});
+        return true;
+    };
+    g_onRespawn = [&] { dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes}); };
+    const std::string both = g_root + "mods/OutfitBodyManager/library/both/", outfits = g_root + "mods/OutfitBodyManager/library/outfits/", bodies = g_root + "mods/OutfitBodyManager/library/bodies/";
+    auto tokens = [&](const std::vector<uint32_t>& items) {  // as Save My Character writes what's worn; no key where the game gave none
+        std::string s;
+        for (uint32_t i : items) {
+            char b[90];
+            if (metaped::simKeyless.count(i) || i == aPants23 || i == bPants) snprintf(b, sizeof b, "%s=%08X:%08X", s.empty() ? "" : ",", i, g_fakeCat[i]);
+            else snprintf(b, sizeof b, "%s=%08X:%08X:44E21C90%08X:FF0F0411:1", s.empty() ? "" : ",", i, g_fakeCat[i], i);
+            s += b;
+        }
+        return s;
+    };
+    auto style = [&](const std::vector<uint32_t>& items) {
+        std::string s;
+        for (uint32_t i : items) { char b[90]; snprintf(b, sizeof b, "%s\"%08X:%08X:44E21C90%08X:FF0F0411:1\"", s.empty() ? "" : ",", i, g_fakeCat[i], i); s += b; }
+        return s;
+    };
+    auto shapeOf = [&](uint64_t model, int look, const std::string& styles, bool whole) {
+        char part[200], b[900];
+        snprintf(part, sizeof part, "{\"model\":\"0x%016llX\",\"id\":\"\",\"name\":\"%s\",\"pieces\":\"\",\"bylook\":true,\"look\":%d}", (unsigned long long)model, model == kAnna ? "Anna" : "Bea", look);
+        snprintf(b, sizeof b, "{\"who\":\"lucia\",\"body\":{},\"size\":100,\"stand\":true,\"face_of\":\"0x%016llX\",\"body_of\":\"0x%016llX\",\"face_part\":%s,\"body_part\":%s,%s\"style\":[%s]}",
+                 (unsigned long long)model, (unsigned long long)model, part, part, whole ? "\"whole\":true," : "", styles.c_str());
+        return std::string(b);
+    };
+    auto character = [&](const char* file, const char* title, const std::string& list, const std::string& shape) {
+        FILE* o = fopen((both + file).c_str(), "wb");
+        fprintf(o, "{\"type\":\"both\",\"format\":1,\"name\":\"%s\",\"who\":\"lucia\",\"outfit\":\"%s\",\"shape\":%s,\"created\":1766000000}\n", title, list.c_str(), shape.c_str());
+        fclose(o);
+    };
+    const std::vector<uint32_t> aBody = {aHead, aEyes, aUp, aLow}, bBody = {bHead, bEyes, bUp, bLow};
+    const std::vector<uint32_t> anna1 = {jeans, tank, shades, hat, aShoes, aSocks, aChain, aRing, aHair, red};  // his "Look 2"
+    character("ld-anna.json", "Load Anna", tokens(anna1), shapeOf(kAnna, 12, style({aHair, red, aLips, aTat}), true));
+    character("ld-anna-old.json", "Load Anna Older", tokens({jeans, tank, aHair, red}), shapeOf(kAnna, 12, style({aHair, red}), false));
+    character("ld-bea.json", "Load Bea", tokens({bPants, bTee, bShoes, shades, bHair, copper}), shapeOf(kBea, 3, style({bHair, copper, bTat}), true));
+    character("ld-pants.json", "Load Far Pants", tokens({aPants23, tank, aHair, red}), shapeOf(kAnna, 9, style({aHair, red}), true));
+    FILE* o = fopen((outfits + "ld-outfit.json").c_str(), "wb");
+    fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"Load Outfit\",\"who\":\"lucia\",\"outfit\":\"only:clothes,%s\",\"face_of\":\"0x1122334455667788\",\"body_of\":\"0x1122334455667788\",\"created\":1766000000}\n",
+            tokens({cutoffs, tank, aShoes, hat}).c_str());
+    fclose(o);
+    o = fopen((bodies + "ld-body.json").c_str(), "wb");
+    fprintf(o, "{\"type\":\"body\",\"format\":1,\"name\":\"Load Body\",\"who\":\"lucia\",\"shape\":%s,\"created\":1766000000}\n", shapeOf(kBea, 3, style({bHair, copper, bTat}), true).c_str());
+    fclose(o);
+    auto settle = [&](int k) { for (int i = 0; i < k; ++i) frame(), faces::tick(g_simTime), jobs::runPosted(); };
+    auto press = [&](const char* list, const std::string& name) {
+        while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+        goTo(list), key(VK_RETURN), frames(3);
+        const bool there = goTo(name);
+        key(VK_RETURN);
+        return there;
+    };
+    auto load = [&](const char* list, const std::string& name) {
+        metaped::simRequests.clear();  // nothing in memory from before
+        metaped::simRebuilds = 0, g_pedsMade = 0, g_respawns = 0, n = LoadCount{};
+        const bool there = press(list, name);
+        const double t0 = g_simTime;
+        if (!jobs::runPosted() && std::string(list) == "My Outfits") key(VK_RETURN);  // "Select again to put it on"
+        jobs::runPosted();
+        n.secs = g_simTime - t0;
+        n.peds = g_pedsMade - g_respawns, n.builds = metaped::simRebuilds, n.respawns = g_respawns;  // a respawn makes a stand-in too
+        frames(2);
+        jobs::runPosted();
+        printf("        %s: %d hidden peds, %d whole builds, %d looks put on, %d respawns, %.1f s of the stand-in's clock\n", name.c_str(), n.peds, n.builds, n.looks, n.respawns, n.secs);
+        return there;
+    };
+    Ped lucia{};
+    lucia.a = 0x1234;
+    auto knowLucia = [&] {  // her own face and body, read once ever (a hidden ped of her model)
+        g_onRespawn();
+        settle(400);
+        load("My Characters", "Load Body");
+        load("My Characters", "Default Lucia");
+        g_onRespawn();
+        settle(400);
+        wearlook::testReset();
+    };
+    auto wears = [&](std::vector<uint32_t> items, std::vector<uint32_t> more = {}) {
+        items.insert(items.end(), more.begin(), more.end());
+        std::set<uint32_t> want(items.begin(), items.end()), now;
+        for (uint64_t d : simDefs) now.insert(uint32_t(d));
+        if (want == now) return true;
+        std::string s = "        on now:";
+        for (uint32_t i : now) { char b[12]; snprintf(b, sizeof b, " %08X", i); s += b; }
+        s += "\n        wanted:";
+        for (uint32_t i : want) { char b[12]; snprintf(b, sizeof b, " %08X", i); s += b; }
+        puts(s.c_str());
+        return false;
+    };
+    const std::vector<uint32_t> annaOn = {jeans, tank, shades, hat, aShoes, aSocks, aChain, aRing, aHair, red, aLips, aTat};
+    // at most: hidden peds, whole builds, looks put on Lucia, times she's built afresh
+    auto most = [&](int peds, int builds, int looks, int respawns) { return n.peds <= peds && n.builds <= builds && n.looks <= looks && n.respawns <= respawns; };
+    knowLucia();
+    // (before: what 5a38575 did in these same cases)
+    bool there = load("My Characters", "Load Anna");
+    CHECK(there && wears(aBody, annaOn), "a character over your own clothes: all of it, the pieces with no key too");
+    CHECK(most(1, 1, 1, 0), "one hidden ped (her look), one build (before: 17 and 4)");
+    settle(300);
+    load("My Characters", "Load Anna");
+    CHECK(wears(aBody, annaOn), "the same one again, as in his log: all of it");
+    CHECK(most(0, 1, 0, 0), "no hidden ped, one build (before: 16 and 3)");
+    {   // a build that fails right after (or a game load) puts the look on again: her clothes are kept with it
+        const int was = n.looks;
+        metaped::simRebuild = [&](const Ped&) { simLook = {kUpper}, simDefs = {aUp}; return true; };
+        wearlook::bake(lucia);
+        metaped::simRebuild = nullptr;
+        CHECK(n.looks > was && wears(aBody, annaOn), "the look on again after it: still all of it");
+    }
+    settle(300);
+    load("My Characters", "Load Bea");
+    CHECK(wears(bBody, {bPants, bTee, bShoes, shades, bHair, copper, bTat}), "from one person to another: all of her, nothing of the first");
+    CHECK(most(1, 1, 1, 0), "straight there: one hidden ped, one build, Lucia herself never in between (before: 2, 4 and once)");
+    settle(300);
+    load("My Characters", "Load Anna");
+    CHECK(wears(aBody, annaOn), "and back to the first");
+    CHECK(most(1, 1, 1, 0), "one hidden ped (it holds her files), one build (before: 18, 4 and built afresh once)");
+    settle(300);
+    load("My Outfits", "Load Outfit");
+    CHECK(wears(aBody, {cutoffs, tank, aShoes, hat, aHair, red, aLips, aTat}), "an outfit over her");
+    CHECK(most(0, 1, 0, 0), "no hidden ped, one build (before: 16 and 2)");
+    settle(300);
+    load("My Characters", "Load Anna");
+    CHECK(wears(aBody, annaOn), "the character again: the socks and jewellery with no key, taken off by the outfit, are back");
+    CHECK(most(0, 1, 1, 0), "no hidden ped, one build (before: 16 and 4)");
+    settle(300);
+    load("My Characters", "Load Far Pants");
+    CHECK(wears(aBody, {aPants23, tank, aHair, red}), "pants with no key that she wears only in another look: on, no bare legs");
+    CHECK(most(2, 1, 1, 0), "two hidden peds, one build (before: 9, 4 and built afresh once)");
+    settle(300);
+    load("My Characters", "Load Body");
+    CHECK(wears(bBody, {aPants23, tank, bHair, copper, bTat}), "a body-only save: your clothes stay");
+    CHECK(most(1, 1, 1, 0), "one hidden ped, one build (before: 1, 2 and built afresh once)");
+    settle(300);
+    load("My Characters", "Load Anna Older");
+    CHECK(wears(aBody, {jeans, tank, aHair, red, aLips, bTat}), "a save from before 1.3.9: what it has goes on, a tattoo it says nothing about stays");
+    CHECK(most(1, 1, 1, 0), "one build (before: 4 and built afresh once)");
+    settle(300);
+    g_fakeNever = {bPants};
+    load("My Characters", "Load Bea");
+    CHECK(wears(bBody, {bPants, bTee, bShoes, shades, bHair, copper, bTat}), "pants the game would refuse by key: they come with the look");
+    settle(300);
+    g_fakeNever = {jeans};
+    load("My Characters", "Load Anna");
+    CHECK(std::find(simDefs.begin(), simDefs.end(), uint64_t(cutoffs)) != simDefs.end() && n.builds <= 1, "jeans the game refuses: the shorts of her look stay on, no bare legs");
+    g_fakeNever.clear();
+    settle(300);
+    // the look call refused from another look: her last one comes off first, as before
+    g_onLog = [](const char* l) { if (strstr(l, "read and kept while Lucia")) looks::simRefusals = 3, g_onLog = nullptr; };  // once her files are held
+    load("My Characters", "Load Bea");
+    CHECK(wears(bBody, {bPants, bTee, bShoes, shades, bHair, copper, bTat}) && n.respawns == 1, "a look the game won't take over another one: by way of Lucia, and all of it on");
+    looks::simRefusals = 0;
+    settle(300);
+    // two picked in a row: only the last one goes on
+    metaped::simRebuilds = 0, n = LoadCount{};
+    press("My Characters", "Load Anna Older"), press("My Characters", "Load Anna"), press("My Characters", "Load Far Pants");
+    jobs::runPosted(), frames(2), jobs::runPosted();
+    CHECK(n.looks == 1 && metaped::simRebuilds == 1 && wears(aBody, {aPants23, tank, aHair, red}), "three picked before the first was on: only the last goes on (%d looks, %d builds)", n.looks, metaped::simRebuilds);
+    settle(300);
+    // nothing stays in "loading": a pick after it builds as ever
+    metaped::simRebuilds = 0;
+    wardrobe::testPicked(lucia, cutoffs, true);
+    CHECK(metaped::simRebuilds == 1, "a pick in the Wardrobe after a load builds the look as before (%d)", metaped::simRebuilds);
+    for (const char* f : {"ld-anna.json", "ld-anna-old.json", "ld-bea.json", "ld-pants.json"}) remove((both + f).c_str());
+    remove((outfits + "ld-outfit.json").c_str()), remove((bodies + "ld-body.json").c_str());
+    faces::forgetSwaps(0);
+    remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
+    wearlook::testReset();
+    bodyshape::setBodyText(wasText);
+    bodyshape::simSet(false, 1);
+    looks::simOn = false, looks::simLooks.clear(), looks::simDress = nullptr;
+    metaped::simLookOf = nullptr, metaped::simKeyless.clear(), metaped::simNoKey.clear(), metaped::simRequests.clear();
+    g_onRespawn = nullptr, g_peds.clear();
+    g_fakeCat.clear(), g_fakeHeld.clear(), simLook.clear(), simDefs.clear();
+    metaped::simOn = simWas;
+    g_fakeGame = g_fakeMe = g_crowd = g_waitAdvances = false;
+    while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+}
 
 int main() {
     const char* r = getenv("OBM_TEST_ROOT");
@@ -1378,6 +1650,7 @@ int main() {
         g_fakeGame = g_fakeMe = g_waitAdvances = false;
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
     }
+    loadTests();
     printf("== hair and makeup the game has no key for (1.3.9)\n");
     {
         // Nate: "certain hairstyles (and other things) say the game has no such piece for this body, not sure if we can just

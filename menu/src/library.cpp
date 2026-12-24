@@ -511,19 +511,21 @@ void putOn(int k, const Entry& e) {
     const std::string list = over ? faces::cleanOutfit(e.data) : e.data;
     if (k == BOTH) {  // the body first (and its face and body swap), then the clothes over it
         if (!bodyshape::serviceSet("", faces::shapeBefore(shape), &why)) return util::notify("Couldn't apply the body: %s", why.c_str());
-        faces::fromShape(shape);
+        faces::fromShape(shape, over ? &list : nullptr);
         if (shape.get("sizes")) director::putLeadSizes(shape.s("sizes"));  // 1.3.4
     }
     if (k == OUTFITS && (wardrobe::outfitHasHair(e.data) || wardrobe::outfitHasSelf(e.data))) undoHair(wardrobe::outfitHasSelf(e.data));  // 1.3.9
     if (over && faces::wearOutfitOver(list, e.name, k == BOTH)) {
         if (k == BOTH) shapeAgain();
         colourAgain();
+        if (k == BOTH) faces::loadDone();
         return;
     }
     if (!wardrobe::serviceWear(e.who, list, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
     faces::keepAfterOutfit();  // the face and body you swapped stay on over it (the wardrobe says "Changing into ..." itself)
     if (k == BOTH) shapeAgain();
     colourAgain();
+    if (k == BOTH) faces::loadDone();
 }
 void openItem(int k, const std::string& file);
 void replaceWithCurrent(int k, const std::string& file) {

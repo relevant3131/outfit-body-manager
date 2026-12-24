@@ -1017,6 +1017,22 @@ std::vector<uint32_t> takeOffLive(const Ped& p, const std::vector<uint32_t>& ite
     util::log("wardrobe: took off in place [%s]", metaped::list(present).c_str());
     return present;
 }
+// 1.3.9 (Nate: "takes around 30 ish seconds to sort itself out"; his log, 22:11:16 to 22:11:20: four pieces, a second
+// each: its files asked for only when its turn came, then 0.6 s of watching the look hold still). While a save goes on
+// (loadingSave): every piece is asked for at the start, a piece counts as on (or off) as soon as the game lists it so, and
+// the look is built once, at the end, by the save's own job.
+bool g_savingOn = false;
+bool listed(const Ped& p, uint32_t item, bool on) {
+    for (int i = 0; i < 12; ++i) {
+        std::vector<metaped::Worn> now;
+        if (metaped::worn(p, &now, nullptr) && !now.empty() &&
+            std::any_of(now.begin(), now.end(), [item](const metaped::Worn& x) { return x.item == item; }) == on)
+            return true;
+        WAIT(i < 4 ? 0 : 50);
+        if (!game::exists(p)) return false;
+    }
+    return false;
+}
 // Worker fiber: wait for an asynchronous look change to land, then hold still for 0.4 s. At most ~3 s.
 bool settle(const Ped& p, const std::vector<metaped::Component>& from, std::vector<metaped::Component>* now) {
     bool changed = false;
@@ -2673,7 +2689,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                 if (std::any_of(went.begin(), went.end(), [&x](const auto& y) { return y.first == x.item; }))
                     covers |= metaped::covers(x.cat), isOn += util::fmt(" %08X(%s)", x.item, hairPin(x.cat) ? "hairaccs" : metaped::name(x.cat).c_str());
             util::log("wardrobe: %s on %s: its kit's %d parts, %d went on; on now:%s", name.c_str(), who.c_str(), tried, on, isOn.c_str());
-            if (on && covers && !g_bakeHold && wearlook::lookOn(p) && !wearlook::applying()) wearlook::bake(p);
+            if (on && covers && !g_bakeHold && !g_savingOn && wearlook::lookOn(p) && !wearlook::applying()) wearlook::bake(p);
             if (on && !quiet) util::notify("%s: %s", who.c_str(), name.c_str()), ui::refresh();
             if (on) return true;
         }
@@ -2815,7 +2831,8 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                 continue;
             }
             anyTaken = worn = true;
-            shows = settle(p, before, &after);
+            if (g_savingOn && tries.size() == 1 && listed(p, uint32_t(key.lo), true)) shows = metaped::look(p, &after, nullptr);
+            else shows = settle(p, before, &after);
             bool more = false;  // another item to try: loaded, or still coming
             for (size_t b = 0; b < tries.size(); ++b) more = more || (mode[b] && (loadedKey[b] || (mode[b] == 2 && !timedOut)));
             if (shows || !more) break;
@@ -2909,7 +2926,8 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         for (uint32_t it : replaced) metaped::removeItem(p, it, nullptr);
         if (!replaced.empty()) {
             std::vector<metaped::Component> mid = after;
-            shows = settle(p, mid, &after) || shows;
+            if (g_savingOn && listed(p, replaced.back(), false)) metaped::look(p, &after, nullptr);
+            else shows = settle(p, mid, &after) || shows;
             std::vector<uint32_t>& mine0 = addedOn(p);
             for (uint32_t it : replaced) mine0.erase(std::remove(mine0.begin(), mine0.end(), it), mine0.end());
         }
@@ -2971,7 +2989,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         wearlook::pieceOn(p, rec);
     }
     // 0.13.1: clothes that cover the body on a look: the look built again as a whole (the body hidden under what's worn now)
-    if (!g_bakeHold && anyCovers(into) && wearlook::lookOn(p) && !wearlook::applying() && !wearlook::bake(p)) return false;
+    if (!g_bakeHold && !g_savingOn && anyCovers(into) && wearlook::lookOn(p) && !wearlook::applying() && !wearlook::bake(p)) return false;
     if (quiet) return true;
     if (ownHair)
         util::notify(i18n::tr("%s: %s is on, but colours only show on the catalog's hairstyles. Put one on from Hair & Body > Hairstyles first").c_str(),
@@ -3073,7 +3091,7 @@ bool takeOffPed(const Ped p, const std::string who, const uint32_t item, const u
                             : util::fmt(i18n::tr("%s: %s is part of the body and didn't go back on. Use Restore Character.").c_str(), who.c_str(), name.c_str()));
         }
     }
-    bool gone = settle(p, before, &after);
+    bool gone = g_savingOn && listed(p, item, false) ? metaped::look(p, &after, nullptr) : settle(p, before, &after);
     const char* how = "by its item";
     if (!gone && cat) {
         int others = 0;  // other pieces in that category stay: only a category holding this piece alone comes off whole
@@ -3089,7 +3107,7 @@ bool takeOffPed(const Ped p, const std::string who, const uint32_t item, const u
     mine.erase(std::remove(mine.begin(), mine.end(), item), mine.end());
     if (gone) wearlook::pieceOff(p, item);  // 0.13.1: off a look from Wear Their Look: kept off it
     if (gone && g_onPieceOff) g_onPieceOff(p, item);  // 1.3.9: off a swap's or clone's pieces too (they'd go back on with it)
-    if (!g_bakeHold && gone && cat && metaped::covers(cat) && wearlook::lookOn(p) && !wearlook::applying() && !wearlook::bake(p)) return false;  // 0.13.1: built again as a whole
+    if (!g_bakeHold && !g_savingOn && gone && cat && metaped::covers(cat) && wearlook::lookOn(p) && !wearlook::applying() && !wearlook::bake(p)) return false;  // 0.13.1: built again as a whole
     util::log("wardrobe: took %s (%08X) off %s %s: look %zu -> %zu components, %s", name.c_str(), item, who.c_str(), how, before.size(), after.size(),
               gone ? "changed" : "unchanged");
     if (quiet) return gone;
@@ -3923,6 +3941,11 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
     const std::vector<metaped::Worn> hadOn = everyPiece(me);
     for (const metaped::Worn& x : hadOn) had.push_back(x.item);  // Shades 1) isn't taken off again below
     std::vector<metaped::Worn> notOn;  // 1.3.9
+    if (g_savingOn)  // their files, all together (one outside the Wardrobe's lists waits for its kit first, in its turn)
+        for (const metaped::Worn& x : theirs) {
+            metaped::PieceKey k;
+            if (catalog(x.item) && !wearsPiece(hadOn, x.item) && metaped::pieceKey(me, x.item, &k, nullptr)) metaped::requestPiece(allLods(k), nullptr);
+        }
     for (const metaped::Worn& x : theirs) {  // what they have, on
         if (!alive(me)) break;
         if (wearsPiece(everyPiece(me), x.item)) continue;
@@ -3991,7 +4014,17 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
     }
     g_bakeHold = false;
     util::log("wardrobe: %s %s %s: %d on, %d off, %d the game wouldn't put on", what.c_str(), inLook ? "over the look of" : "on", who.c_str(), on, off, failed);
-    if (inLook && !g_noBake && (on || off) && alive(me) && !wearlook::bake(me)) {
+    if (g_savingOn && !inLook && (on || off)) {  // no look: the caller's build doesn't wait for the last piece to land by itself
+        std::vector<metaped::Component> a, b;
+        metaped::look(me, &a, nullptr);
+        for (int i = 0, still = 0; i < 20 && still < 3 && alive(me); ++i) {
+            WAIT(100);
+            if (!metaped::look(me, &b, nullptr)) break;
+            still = metaped::differs(a, b) ? 0 : still + 1;
+            a = b;
+        }
+    }
+    if (inLook && !g_noBake && !g_savingOn && (on || off) && alive(me) && !wearlook::bake(me)) {
         // 1.3.9 (Nate's log, 22:11:24: "9 clothing pieces, -1 didn't go on", and what a character does last left out): the
         // clothes stay on when the look won't build with them, so what's missing is counted like any other time
         const std::vector<metaped::Worn> now = everyPiece(me);
@@ -7375,6 +7408,8 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
     }
     return left;
 }
+void loadingSave(bool on) { g_savingOn = on; }
+bool wearOwnKey(const Ped& me, const metaped::Worn& x, const std::string& what) { return wearByOwnKey(me, x, what); }
 void countRefusal() { ++g_refusals; }
 bool lastCopyRolledBack() { return g_copyRolledBack; }
 std::string displayName(uint32_t item) { return itemName(item); }

@@ -20,7 +20,8 @@ bool partsFromOutfit(const std::string& list, json::Value* shape);  // an outfit
 bool partsFromName(const std::string& name, json::Value* shape);  // no face or body at all: whose they were, by the save's name
 json::Value shapeBefore(const json::Value& shape);  // 1.3.9: a save's shape with your own sliders from before its body swap
 bool slidersGoOnAfter(const json::Value& shape, bool swappedBodyNow);  // 1.3.9: its sliders go on again after its body
-void fromShape(const json::Value& shape);  // no such keys (a body type saved before 1.1.0): the face and body stay as they are
+void fromShape(const json::Value& shape, const std::string* clothes = nullptr);  // no such keys (a body type saved before 1.1.0): the face and body stay as they are; clothes (1.3.9): the list wearOutfitOver puts on next
+void loadDone();  // 1.3.9: posted after the last job of a save
 void tick(double now);       // UI fiber, every frame: puts a face or body back when the game builds the character again
 bool* keepOnLoad();          // Settings: the last swaps come back after the game loads (default on)
 void saveSettings();

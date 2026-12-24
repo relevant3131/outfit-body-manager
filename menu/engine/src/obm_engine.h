@@ -517,6 +517,11 @@ bool lookOn(const Ped& p);                                    // lead p wears a 
 // their keys; the ped is made 25 m under you, invisible, and deleted again. Worker fiber.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also = {});  // also: the hidden ped, once built
 int wearQuiet(uint64_t model, int index, std::string* why);  // worker: look `index` of model on you, no notices; 1 on, 0 not (why)
+bool wearStraight(uint64_t model, int index, std::string* why);  // 1.3.9, worker: the same from another look, not by way of themselves (false: not on)
+// 1.3.9, worker: these looks of a model, read off one hidden ped until done says so (how many had to be read)
+int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(const std::vector<metaped::Worn>&)>& done);
+void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on);  // 1.3.9: these are worn over the look: kept with it
+bool lookHas(uint64_t model, int look, uint32_t item);  // 1.3.9: a look read this session has that piece
 bool rebuildInLook(std::string* why = nullptr);  // 1.3.1, worker: the lead built afresh with their look as the outfit kept for them (as a load does)
 void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // kept with the look
 uint64_t lookModel(const Ped& p);  // the model whose look lead p wears (0 none)
@@ -1342,6 +1347,8 @@ int piecesWornNow(const Ped& p, const std::vector<metaped::Worn>& pieces);
 // 1.3.1, worker: a piece refused over a look: the look's files asked for again and the piece tried for 2 s (key may be
 // null: only the asking). True when it went on.
 bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& name);
+void loadingSave(bool on);  // 1.3.9, worker: a save goes on: pieces asked for together, no build of the look until the caller's own at the end
+bool wearOwnKey(const Ped& me, const metaped::Worn& x, const std::string& what);  // 1.3.9, worker: one piece by the key it holds, in place of what covers the same part
 void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
 int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it

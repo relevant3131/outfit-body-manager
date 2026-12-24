@@ -4,6 +4,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.3.9 (not released yet)
 
+- **Saved characters and outfits load much faster**: a load goes straight to the save you picked. The clothes and hair you had
+  on aren't put back first, changing from one saved person to another no longer goes by way of your own Jason or Lucia, all
+  the clothes load together, and the character is built once at the end, not two to four times.
+- **Loading no longer goes through a person's looks for clothes that are on already**: that alone took about 14 seconds. When a
+  piece really needs one, a single hidden ped is used for all of them, and what was read is kept until you close the game.
+- **Shoes, socks and jewellery that only come with a person's look stay on**: putting a saved person on over other clothes used
+  to lose the pieces the game gives no way to put on by themselves.
+- **Picking another save while one is loading** goes to the last one you picked.
 - **One list for saving a person** (on trial): My Body Types is gone, and every body type you saved is on My Characters,
   marked Body only, with its name, folder, pin and date. It still leaves your clothes on. One with the same name as a
   character shows as "Name (body)". Nothing is moved or copied on disk, so an older version still finds them all. Body type

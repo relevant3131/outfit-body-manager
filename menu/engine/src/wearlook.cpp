@@ -434,8 +434,9 @@ void dropAnchor(int i, const char* why) {
     g_anchorModel[i] = 0;
 }
 bool anchored(int i, uint64_t model) { return g_hasAnchor[i] && g_anchorModel[i] == model && game::exists(g_anchor[i]); }
-bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, const std::function<void(const Ped&)>* also = nullptr, int keep = -1) {
-    out->clear();
+// 1.3.9: every look read off a hidden ped, for the session: a save put on again, or its pieces' keys, need no ped then.
+std::map<std::pair<uint64_t, int>, std::vector<metaped::Worn>> g_seenLooks;
+bool makeHidden(uint64_t model, Ped* out) {
     const Ped me = game::me();
     Vector3 pos = game::coords(me);
     pos.z -= 25.f;
@@ -452,6 +453,13 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, con
     ENTITY::SET_ENTITY_INVINCIBLE(h, TRUE);
     game::teleport(h, pos);
     ENTITY::FREEZE_ENTITY_POSITION(h, TRUE);
+    *out = h;
+    return true;
+}
+bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, const std::function<void(const Ped&)>* also = nullptr, int keep = -1) {
+    out->clear();
+    Ped h;
+    if (!makeHidden(model, &h)) return false;
     std::vector<metaped::Worn> now;
     for (int i = 0; i < 40 && !piecesOn(h, &now); ++i) WAIT(50);  // built a moment after it's made
     bool ok = !now.empty();
@@ -467,6 +475,7 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, con
         if (!ok) util::log("way back: look %d of 0x%016llX didn't go on the hidden ped: %s", look, (unsigned long long)model, why.c_str());
     }
     if (ok) *out = now;
+    if (ok && look >= 0) g_seenLooks[{model, look}] = now;
     // Deleted only once its build has landed (IS_PED_READY_TO_RENDER, up to 2 s): a ped deleted while the game still builds
     // its look can take the game down with it.
     for (int i = 0; i < 40 && game::exists(h) && !vh::invoke<BOOL>(0x273014C35F437051ull, h); ++i) WAIT(50);
@@ -482,6 +491,49 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, con
     game::deleteEntity(gone);
     util::log("way back: the hidden ped of 0x%016llX (look %d) read and deleted", (unsigned long long)model, look);
     return ok && !out->empty();
+}
+// 1.3.9 (Nate's log, 24 Dec, 22:11:02 to 22:11:16: 16 hidden peds made, read and deleted, one a look, 14 s): worker, looks
+// of one model read one after another off a single hidden ped, until DONE says it has seen enough. What was read is kept.
+int lookThrough(uint64_t model, const std::vector<int>& looks, const std::function<bool(const std::vector<metaped::Worn>&)>& done) {
+    Ped h;
+    int read = 0;
+    const double t0 = util::now();
+    for (int look : looks) {
+        const auto seen = g_seenLooks.find({model, look});
+        if (seen != g_seenLooks.end()) {
+            if (done(seen->second)) break;
+            continue;
+        }
+        std::vector<metaped::Worn> now;
+        if (!game::exists(h)) {
+            if (read || !makeHidden(model, &h)) break;  // gone in the middle: the rest isn't chased
+            for (int i = 0; i < 40 && !piecesOn(h, &now); ++i) WAIT(50);
+        }
+        piecesOn(h, &now);
+        const std::vector<uint32_t> before = itemsOf(now);
+        std::string why;
+        if (looks::wear(h, look, &why) != looks::Result::Done) {
+            util::log("wear look: look %d of 0x%016llX didn't go on the hidden ped: %s", look, (unsigned long long)model, why.c_str());
+            continue;
+        }
+        ENTITY::SET_ENTITY_VISIBLE(h, FALSE);
+        for (const double until = util::now() + 0.75; itemsOf(now) == before && util::now() < until;) { WAIT(0); piecesOn(h, &now); }
+        WAIT(100);
+        piecesOn(h, &now);
+        // the next look (or the ped's end) only once this one has landed, as in hiddenPieces
+        for (int i = 0; i < 40 && game::exists(h) && !vh::invoke<BOOL>(0x273014C35F437051ull, h); ++i) WAIT(50);
+        if (now.empty()) continue;
+        ++read;
+        g_seenLooks[{model, look}] = now;
+        if (done(now)) break;
+    }
+    if (game::exists(h)) {
+        WAIT(100);
+        Ped gone = h;
+        game::deleteEntity(gone);
+    }
+    if (read) util::log("wear look: %d looks of 0x%016llX read off one hidden ped in %.1f s", read, (unsigned long long)model, util::now() - t0);
+    return read;
 }
 // Worker fiber: what's known for lead w, filled in where it isn't: the worn look's pieces (exact) and their base.
 void know(int w, const Ped& p) {
@@ -2124,7 +2176,7 @@ void resetLook() {
 }
 
 // The simulator: forget what was loaded (a new session).
-void testReset() { g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
+void testReset() { g_seenLooks.clear(); g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
 // Outfit & Body Manager (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
 // on quietly (no Match Body, no notices: the caller says what happened) and records its own changes over it.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also) { return hiddenPieces(model, look, out, &also); }
@@ -2163,6 +2215,45 @@ int wearQuiet(uint64_t model, int index, std::string* why) {
     g_back[w].cleanSig = 0;
     save();
     return 1;
+}
+// 1.3.9 (Nate: "when spawning a saved ped or outfit it seems to respawn peds a few times"): from the look on them straight
+// to another one, as Wear Their Look goes from look to look, with no way back to themselves in between (a fresh build of
+// Jason or Lucia, dressed in their own clothes, that nobody asked to see). Worker. False: it isn't on; the caller takes the
+// last look off first, as before.
+bool wearStraight(uint64_t model, int index, std::string* why) {
+    load();
+    const Ped me = game::me();
+    const int w = who(me);
+    if (w < 0 || !g_st[w].on) return false;
+    const State last = g_st[w];
+    if (wearQuiet(model, index, why) != 1) return false;
+    const auto now = g_ownLooks.find(lookKey(g_st[w].model, g_st[w].look)), was = g_ownLooks.find(lookKey(last.model, last.look));
+    const Ped p = game::me();
+    bool head = false;
+    if (now != g_ownLooks.end() && now->second.read) {
+        for (int i = 0; i < 20 && !head; ++i) {
+            ownOn(p, now->second, &head);
+            if (!head) WAIT(50);
+        }
+        if (!head) {
+            if (why) *why = "its head didn't show over the last look";
+            return false;
+        }
+        // what only the last person had (a beard, a brow piece) in a place this one fills with nothing of theirs
+        int gone = 0;
+        std::vector<metaped::Worn> on;
+        if (was != g_ownLooks.end() && was->second.read && piecesOn(p, &on))
+            for (const metaped::Worn& x : on)
+                if (x.item && has(was->second.items, x.item) && !has(now->second.items, x.item) && !metaped::buildPart(x.cat) && metaped::removeItem(p, x.item, nullptr)) ++gone;
+        if (gone) util::log("wear look: %s: %d pieces of the last look's person taken off", whoName(w), gone);
+    }
+    util::log("wear look: %s straight from %s's look %d to %s's look %d", whoName(w), modelLabel(last.model).c_str(), last.look, modelLabel(model).c_str(), g_st[w].look);
+    return true;
+}
+int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(const std::vector<metaped::Worn>&)>& done) { return lookThrough(model, looks, done); }
+bool lookHas(uint64_t model, int look, uint32_t item) {
+    const auto it = g_seenLooks.find({model, look});
+    return it != g_seenLooks.end() && std::any_of(it->second.begin(), it->second.end(), [item](const metaped::Worn& x) { return x.item == item; });
 }
 // Outfit & Body Manager 1.3.1 (Nate's logs, 20:19 to 22:17): Lucia took clothes over Mandy's look only when she had
 // been built by the game with Mandy's look already the outfit it keeps for her (loaded from a save that held it); put on
@@ -2203,6 +2294,19 @@ bool rebuildInLook(std::string* why) {
               whoName(w), modelLabel(st.model).c_str(), kept ? "ok" : kw.c_str(), built ? "ok" : "FAILED", head ? "on" : "NOT on", n, util::now() - t0);
     if (!built && why) *why = kept ? "the game didn't build them afresh" : kw;
     return built && head;
+}
+// 1.3.9: all of these are worn over the look now: kept with it, so its next time on (a load, a build that fails) has them.
+void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on) {
+    load();
+    const int w = who(p);
+    if (w < 0 || !g_st[w].on) return;
+    Custom& c = g_custom[w];
+    for (const metaped::Worn& x : on) {
+        if (!x.item) continue;
+        c.off.erase(std::remove(c.off.begin(), c.off.end(), x.item), c.off.end());
+        if (std::none_of(c.add.begin(), c.add.end(), [&x](const metaped::Worn& y) { return y.item == x.item || (y.key.lo && uint32_t(y.key.lo) == x.item); })) c.add.push_back(x);
+    }
+    save();
 }
 void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off) {
     load();

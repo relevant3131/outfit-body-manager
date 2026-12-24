@@ -731,6 +731,37 @@ bool keepsSliders(const Part& was, const Part& body) {
 }
 bool g_ownHeadRefused = false;
 bool g_whole = false;  // 1.3.9: Full Swap: the look's own clothes and hair stay (yours aren't put back over it)  // 1.3.9: a body by look, and your own head refused over it (the game keeps the look's head)
+// 1.3.9 (Nate: "when spawning a saved ped or outfit it seems to respawn peds a few times and takes around 30 ish seconds",
+// "it should only be focusing on the save you're selecting"): a save going on, while its jobs run. The clothes and hair on
+// now aren't put back over the save's person only for its own to take their place a moment later, that person's own clothes
+// stay where the save has them (a piece with no key comes no other way), and the look is built once, when all of it is on.
+struct Loading {
+    bool on = false;
+    bool clothes = false;           // the next job puts the save's clothes on
+    bool hair = false;              // the save has a hairstyle of its own
+    bool again = false;             // the same look went on again already
+    std::vector<uint32_t> items;    // what the save's clothes list has
+    std::vector<uint32_t> keyless;  // of those, the ones it holds no key for
+} g_loading;
+int g_loadNow = 0;         // counts the saved people picked: an older one still waiting its turn isn't put on any more
+int g_clothesNow = 0;      // and the ones with clothes, outfits too
+bool g_buildOwed = false;  // a build of the look left for the end
+// a piece the save's own clothes job sees to: puts on, leaves on or takes off
+bool saveSeesTo(const Worn& x) {
+    if (!g_loading.on) return false;
+    if (g_loading.hair && hairish(x.cat) && wardrobe::headHair(x.item, x.cat)) return true;  // a beard isn't part of it
+    if (!g_loading.clothes) return false;
+    return std::find(g_loading.items.begin(), g_loading.items.end(), x.item) != g_loading.items.end() ||
+           (metaped::listable(x.cat) && !metaped::hair(x.cat) && !hairish(x.cat) && !wardrobe::selfPiece(x.item, x.cat));
+}
+void buildOwed(int w) {  // worker: the one build, when nothing after it builds
+    if (!g_buildOwed) return;
+    g_buildOwed = false;
+    const Ped me = game::me();
+    if (!game::exists(me) || !wearlook::lookOn(me)) return;
+    step("Building the look");
+    wardrobe::rebuildKeeping(me, util::fmt("%s's look after the save went on", whoName(w)).c_str());
+}
 bool compose(int w, const State& s) {
     Lead& L = g_lead[w];
     g_composeFailed = 0;
@@ -757,6 +788,18 @@ bool compose(int w, const State& s) {
             if (k != L.hairKeys.end()) x = k->second;
         }
     std::vector<Worn> hairWant = hairOf(L, mine);  // held as it is now, colour and all
+    const bool itsHair = g_loading.on && g_loading.hair && lookWanted;  // 1.3.9: the save's own goes on instead
+    if (itsHair) hairWant.clear();
+    // 1.3.9: the same person is on already, but clothes of theirs that the save has (and no key for) were taken off since:
+    // only their look brings those back
+    bool lookAgain = false;
+    if (g_loading.on && g_loading.clothes && !g_loading.again && lookWanted && lookWanted == lookNow && lookIndex == lookIndexNow) {
+        std::vector<Worn> on;
+        if (metaped::worn(me, &on, nullptr))
+            for (uint32_t it : g_loading.keyless) lookAgain = lookAgain || (!hasItem(on, it) && wearlook::lookHas(lookWanted, lookIndex, it));
+        if (lookAgain) util::log("swap: clothes of %s's look with no key aren't on any more: the look goes on again for them", s.part[FACE].on() ? face.name.c_str() : body.name.c_str());
+        g_loading.again = true;
+    }
     std::string why;
     // 1.3.8 (Nate: "i tried getting her face and my hair disappeared"; his log: "4C940760 (hair) didn't go on", then "is
     // gone and has no key to put it back"): before a look goes on (it builds the head and hair anew), every piece of
@@ -775,16 +818,24 @@ bool compose(int w, const State& s) {
             util::notify("Your hair couldn't be put back after this, so nothing was changed. Try another hairstyle first.");
             return false;
         }
-    if (lookWanted != lookNow || (lookWanted && lookIndex != lookIndexNow)) {
-        if (oursWas && wearlook::takeOff(nullptr, false) < 0) return false;  // it said why
-        if (lookWanted) {
-            const Part& via = face.byLook ? face : body;
+    if (lookWanted != lookNow || (lookWanted && lookIndex != lookIndexNow) || lookAgain) {
+        const Part& via = face.byLook ? face : body;
+        bool straight = false;
+        if (g_loading.on && oursWas && lookWanted) {  // 1.3.9: from one saved person to another, not by way of your own
+            step(util::fmt("Putting on %s", via.name.c_str()));
+            straight = wearlook::wearStraight(lookWanted, lookIndex, &why);
+            if (!straight) util::log("swap: not straight from the last look (%s): that one comes off first", why.c_str());
+        }
+        if (!straight && oursWas && wearlook::takeOff(nullptr, false) < 0) return false;  // it said why
+        if (lookWanted && !straight) {
             step(util::fmt("Putting on %s's %s", via.name.c_str(), face.byLook ? "face" : "body"));
             if (wearlook::wearQuiet(lookWanted, lookIndex, &why) != 1) {
                 util::notify("Couldn't put on %s's %s: %s.", via.name.c_str(), face.byLook ? "face" : "body", why.c_str());
                 if (oursWas) L.now = State{}, L.mine.clear(), save();  // back to themselves (the look came off)
                 return false;
             }
+        }
+        if (lookWanted) {
             for (int i = 0; i < 120 && wearlook::applying(); ++i) WAIT(0);
             for (int i = 0; i < 60 && wearlook::applying(); ++i) WAIT(50);
         }
@@ -833,7 +884,7 @@ bool compose(int w, const State& s) {
         // hair too; nothing of yours goes back over it (Undo and Back to My Own put you back)
     } else if (lookWanted) {
         for (const Worn& x : mine)
-            if (!isFace(x.cat) && !isBody(x.cat)) want.push_back(x);  // clothes, hair, accessories, nails, tattoos
+            if (!isFace(x.cat) && !isBody(x.cat) && !saveSeesTo(x)) want.push_back(x);  // clothes, hair, accessories, nails, tattoos
     } else {
         const std::vector<Worn> hair = hairOf(L, mine);  // your hair, as it was (only goes on if something took it)
         want.insert(want.end(), hair.begin(), hair.end());
@@ -893,7 +944,7 @@ bool compose(int w, const State& s) {
         const bool replaced = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x.cat) == pl && hasItem(on, x.item); });
         // (the head, eyes, teeth, lashes and eyecaps: make-up and brows they picked stay)
         const bool stray = (face && ownOn[FACE] && (isHead(y.cat) || in(kFaceShape, y.cat))) || (bdy && ownOn[BODY]);
-        if (replaced || stray || (lookWanted && !face && !bdy && !g_whole)) off.push_back(y.item);
+        if (replaced || stray || (lookWanted && !face && !bdy && !g_whole && !saveSeesTo(y))) off.push_back(y.item);
     }
     for (uint32_t it : off) metaped::removeItem(me, it, nullptr);
     if (lookWanted) {  // kept with the look: the game builds it this way again
@@ -906,7 +957,8 @@ bool compose(int w, const State& s) {
         // the parts of the body the game had hidden under her clothes stayed hidden. The look is built again as a whole
         // with what's on now (the game decides again what clothes hide), as the Wardrobe does after a change over a look.
         // Not the build from the story record (a mission keeps that from running): this one runs in a mission too.
-        if (!off.empty() || !add.empty()) {
+        if (g_loading.on) g_buildOwed = true;  // 1.3.9: once, with everything of the save on
+        else if (!off.empty() || !add.empty()) {
             step("Building the look with your clothes");
             wardrobe::rebuildKeeping(me, util::fmt("%s's look after the swap", whoName(w)).c_str());
             me = game::me();
@@ -938,7 +990,7 @@ bool compose(int w, const State& s) {
     if (g_whole) hairWant.clear();  // 1.3.9: a full swap keeps their hair
     fixHair(me, hairWant, "after the swap");
     // 1.3.8: a hair the game refused to put back leaves you with the last hairstyle you picked, never with none
-    if (!wardrobe::hairBackIfNone(me, "after the swap"))
+    if (!itsHair && !wardrobe::hairBackIfNone(me, "after the swap"))  // 1.3.9: a save's own hair is still to come
         util::notify("Your hair didn't go back on. Pick a hairstyle in the Wardrobe, or Undo.");
     L.hairWant = hairWant;
     L.hairUntil = util::now() + 20.0;
@@ -954,6 +1006,7 @@ bool compose(int w, const State& s) {
                 if (isHead(x.cat) || metaped::buildPart(x.cat)) g_coreMissing = true;
             }
     if (!lookWanted) L.mine.clear();
+    else if (g_loading.on && g_loading.clothes) L.mine = on;  // 1.3.9: what was on before isn't coming back
     else L.mine = mine;
     L.placed.clear();
     for (int k = 0; k < 2; ++k)
@@ -978,7 +1031,8 @@ bool compose(int w, const State& s) {
         };
         const Part& wb0 = L.now.part[BODY];
         // 1.2.0: only when the body (or a look) changed: a face swap doesn't touch the clothes, and the wait made it slow
-        const bool bodyMoved = lookWanted || oursWas || wb0.model != body.model || wb0.matched != body.matched;
+        const bool bodyMoved = !(g_loading.on && g_loading.clothes) &&  // 1.3.9: the save's own clothes come next
+                               (lookWanted || oursWas || wb0.model != body.model || wb0.matched != body.matched);
         std::vector<Worn> lost = bodyMoved ? lostNow(on) : std::vector<Worn>{};
         for (const double until = util::now() + 1.5; !lost.empty() && util::now() < until;) {
             WAIT(100);
@@ -1995,13 +2049,26 @@ bool slidersGoOnAfter(const json::Value& shape, bool swappedBodyNow) {
     const json::Value* part = shape.get("body_part");
     return part && part->type == json::Value::Object && part->s("shape").empty();
 }
-void fromShape(const json::Value& shape) {
+std::vector<Worn> outfitPieces(const std::string& list, bool withHair);  // below
+void fromShape(const json::Value& shape, const std::string* clothes) {
     const json::Value *f = shape.get("face_of"), *b = shape.get("body_of");
     std::vector<Worn> style;
     for (const json::Value& v : shape.list("style")) {
         Worn x;
         if (v.type == json::Value::String && styleFrom(v.str, &x) && style.size() < 64) style.push_back(x);
     }
+    Loading loading;  // 1.3.9
+    loading.on = true;
+    if (clothes) {
+        const std::vector<Worn> pieces = outfitPieces(*clothes, true);
+        loading.clothes = !pieces.empty();
+        for (const Worn& x : pieces) {
+            loading.items.push_back(x.item);
+            if (!keyed(x) && !wardrobe::isCatalog(x.item)) loading.keyless.push_back(x.item);
+        }
+        for (const Worn& x : pieces) loading.hair = loading.hair || (keyed(x) && metaped::hair(x.cat) && wardrobe::headHair(x.item, x.cat) && !wardrobe::hairColourPiece(x));
+    }
+    for (const Worn& x : style) loading.hair = loading.hair || (keyed(x) && metaped::hair(x.cat) && wardrobe::headHair(x.item, x.cat) && !wardrobe::hairColourPiece(x));
     const bool whole = shape.flag("whole");
     const uint64_t hairOfModel = style.empty() && !whole && !shape.s("hair_of").empty() ? modelFromText(shape.s("hair_of")) : 0;
     const int w = game::lead();
@@ -2040,12 +2107,16 @@ void fromShape(const json::Value& shape) {
         bodyshape::matchBody(bodyFrom(mb.shape), whoKey(w));
         save();
     }
+    const int load = ++g_loadNow;
     // 1.1.1: always put the face and body on, also when the saved state already names the same people. That state can say
     // "Valentina's face" while the character shows their own (the game rebuilt them, or putting it back was paused), and
     // 1.1.0 then did nothing at all: only the clothes of an outfit + body went on.
     run("Changing the face and body", util::fmt("Putting on the face and body for %s", whoName(w)), [asked0 = asked[0], asked1 = asked[1], m0 = models[0], m1 = models[1],
                                                                                                        r0 = ready[0], r1 = ready[1], p0 = parts[0], p1 = parts[1], style, whole,
-                                                                                                       hairOfModel](int w) {
+                                                                                                       hairOfModel, loading, load](int w) {
+        if (load != g_loadNow) return util::log("faces: left out: another save was picked after it");
+        g_loading = loading;
+        struct Done { ~Done() { if (!g_loading.clothes) g_loading = Loading{}; } } done;  // with clothes: until those are on
         State s = g_lead[w].now;
         const bool asked[2] = {asked0, asked1}, ready[2] = {r0, r1};
         const uint64_t models[2] = {m0, m1};
@@ -2098,7 +2169,21 @@ void fromShape(const json::Value& shape) {
             if (hair.empty()) util::log("faces: no hair by key for %s: the hair stays as it is", modelText(hairOfModel).c_str());
             else applyStyle(w, hair);
         }
+        if (!g_loading.clothes) {
+            if (g_loading.hair) wardrobe::hairBackIfNone(game::me(), "after the save");  // its hair refused: never with none
+            buildOwed(w);
+        }
     }, true);
+}
+// 1.3.9: after everything of a save was asked for: whatever happened on the way, the look is built and nothing stays "loading".
+void loadDone() {
+    jobs::post("Finishing the save", [load = g_loadNow] {
+        if (load != g_loadNow) return;  // a newer one is on its way
+        const int w = game::lead();
+        g_loading = Loading{};
+        if (w >= 0) buildOwed(w);
+        g_buildOwed = false;
+    });
 }
 
 // UI fiber, every frame: every 4 s, the face and body you swapped still on? The game builds Jason and Lucia again at times
@@ -2488,7 +2573,7 @@ int giveBack(const Ped& me, const std::string& name, const std::vector<Worn>& pi
               name.c_str(), back.size(), failed);
     return int(back.size()) - failed;
 }
-bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair) {
+std::vector<Worn> outfitPieces(const std::string& list, bool withHair) {
     std::vector<Worn> pieces;
     for (const std::string& raw : util::split(list, ',')) {
         const std::string t = util::trim(raw);
@@ -2508,6 +2593,53 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
         if ((metaped::listable(x.cat) && !metaped::hair(x.cat)) || wardrobe::loosePiece(x.item, x.cat)) pieces.push_back(x);  // 1.3.9: grillz, anklets, towels too
         else if (withHair && hairish(x.cat)) pieces.push_back(x);  // 1.1.1: an outfit + body's hair and its colour, as saved
     }
+    return pieces;
+}
+// Worker, 1.3.9: keys for the pieces of a save that hold none (1.3.8, Nate's Localsexy code: undies E690063B, bra B32AC97E and
+// bracelet 07D6490B "no key"): a piece made for the person whose body or face it carries has no key for Lucia's body in the
+// default pack, but they wear it by one. Not asked for a piece that's on already (Nate's log, 24 Dec, 22:11:02: 16 of her
+// looks read, 14 s, for four pieces she had on). The look they were saved in comes first (1.3.9, Nate: "no pants on some
+// (most) saved peds": one saved in look 23 had none, when only the first 16 were read); the others only for a piece the
+// game itself has no key for. ALSO: those it does have one for too (it went on by that and didn't hold). How many were keyed.
+int keysFromTheirLooks(int w, const Ped& me, std::vector<Worn>* pieces, const std::string& name, bool also) {
+    const Lead& L = g_lead[w];
+    std::vector<Worn> on;
+    metaped::worn(me, &on, nullptr);
+    auto lacks = [&](const Worn& x) { return !keyed(x) && !wardrobe::isCatalog(x.item) && !hasItem(on, x.item); };
+    auto lost = [&](const Worn& x) {
+        metaped::PieceKey k;
+        return lacks(x) && (also || !wardrobe::buildKey(me, x.item, &k));
+    };
+    int found = 0, read = 0;
+    std::set<uint64_t> seen;
+    for (int k = 0; k < 2; ++k) {
+        const Part& p = L.now.part[k];
+        if (!p.on() || !p.model || !seen.insert(p.model).second) continue;
+        const int count = std::max(0, looks::countOf(me, p.model, nullptr));
+        std::vector<int> theirs, others;  // the look of theirs that's on (a face and a body can be from two), then the rest
+        for (const Part& q : L.now.part)
+            if (q.on() && q.model == p.model)
+                if (const int look = q.byLook ? q.look : 0; look < count && std::find(theirs.begin(), theirs.end(), look) == theirs.end()) theirs.push_back(look);
+        auto keyThem = [&](const std::vector<Worn>& v) {
+            for (Worn& x : *pieces)
+                if (lacks(x))
+                    for (const Worn& y : v)
+                        if (y.item == x.item && keyed(y)) { x.key = y.key, x.keyAt = 0, ++found; break; }
+        };
+        if (std::any_of(pieces->begin(), pieces->end(), lacks))
+            read += wearlook::readLooks(p.model, theirs, [&](const std::vector<Worn>& v) { keyThem(v); return !std::any_of(pieces->begin(), pieces->end(), lacks); });
+        if (!std::any_of(pieces->begin(), pieces->end(), lost)) continue;
+        for (int i = 0; i < std::min(16, count); ++i)
+            if (std::find(theirs.begin(), theirs.end(), i) == theirs.end()) others.push_back(i);
+        read += wearlook::readLooks(p.model, others, [&](const std::vector<Worn>& v) { keyThem(v); return !std::any_of(pieces->begin(), pieces->end(), lost); });
+    }
+    const int still = int(std::count_if(pieces->begin(), pieces->end(), lacks));
+    if (read || found || still)
+        util::log("swap: %s: %d pieces with no key keyed from the looks of the person they came from (%d looks read, %d still without)", name.c_str(), found, read, still);
+    return found;
+}
+bool wearOutfitOver(const std::string& list, const std::string& name, bool withHair) {
+    const std::vector<Worn> pieces = outfitPieces(list, withHair);
     // 1.3.9 (Nate: "hair color and style should be tied to outfit saves"): an outfit saved with its hair brings it. One from
     // before 1.3.9 leaves the hair as it is, as it did.
     const std::vector<Worn> hairSaved = withHair ? std::vector<Worn>{} : wardrobe::savedHair(list);
@@ -2518,65 +2650,37 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
     if (w0 < 0) return false;
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
-    if (!jobs::post("Putting on an outfit", [pieces, name, withHair, hairSaved, self, selfSaved] {
+    ++g_clothesNow;
+    if (!jobs::post("Putting on an outfit", [pieces, name, withHair, hairSaved, self, selfSaved, pick = g_clothesNow] {
             const int w = game::lead();
             const Ped me = game::me();
             const double t0 = util::now();
-            if (w >= 0 && game::exists(me)) {
+            if (pick != g_clothesNow) {  // 1.3.9: only the save picked last
+                util::log("swap: %s left out: another save was picked after it", name.c_str());
+            } else if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
                 std::vector<Worn> before;
                 metaped::worn(me, &before, nullptr);
-                // 1.3.8 (Nate's Localsexy code: undies E690063B, bra B32AC97E and bracelet 07D6490B "no key"): a character's
-                // clothes are stored by item and place; a piece made for the person whose body or face it carries has no key
-                // for Lucia's body in the default pack. Their own looks are read (a hidden ped each, as ready-made outfits
-                // are) and such pieces go on by the key they wear them with.
                 std::vector<Worn> pieces2 = pieces;
-                {
-                    const Lead& L0 = g_lead[w];
-                    std::vector<std::pair<uint64_t, int>> donors;  // 1.3.9: and the look of theirs that's on
-                    for (int k = 0; k < 2; ++k)
-                        if (L0.now.part[k].on() && L0.now.part[k].model) donors.push_back({L0.now.part[k].model, L0.now.part[k].byLook ? L0.now.part[k].look : 0});
-                    auto missing = [&pieces2] {
-                        int n = 0;
-                        for (const Worn& x : pieces2) n += !keyed(x) && !wardrobe::isCatalog(x.item);
-                        return n;
-                    };
-                    int found = 0, read = 0;
-                    std::set<std::pair<uint64_t, int>> seen;
-                    for (const auto& dn : donors) {
-                        if (!missing()) break;
-                        const uint64_t m = dn.first;
-                        // 1.3.9 (Nate: "no pants on some (most) saved peds"): only their first 16 looks were read, and people in
-                        // the street have 40 to 128: one saved in look 23 had no key for its pants. The look they were saved in
-                        // comes first now, and the first 16 after it.
-                        const int count = std::max(0, looks::countOf(me, m, nullptr));
-                        std::vector<int> order;
-                        if (dn.second < count) order.push_back(dn.second);
-                        for (int i = 0; i < std::min(16, count); ++i)
-                            if (i != dn.second) order.push_back(i);
-                        for (int look : order) {
-                            if (!missing()) break;
-                            if (!seen.insert({m, look}).second) continue;
-                            std::vector<Worn> v;
-                            if (!wearlook::piecesOfModel(m, look, &v)) continue;
-                            ++read;
-                            for (Worn& x : pieces2)
-                                if (!keyed(x) && !wardrobe::isCatalog(x.item))
-                                    for (const Worn& y : v)
-                                        if (y.item == x.item && keyed(y)) { x.key = y.key, x.keyAt = 0, ++found; break; }
-                        }
-                    }
-                    if (read) util::log("swap: %s: %d pieces with no key keyed from the looks of the person they came from (%d looks read, %d still without)",
-                                        name.c_str(), found, read, missing());
-                }
+                keysFromTheirLooks(w, me, &pieces2, name, false);
+                wardrobe::loadingSave(true);  // 1.3.9: together, and built once at the end (rebuildKeeping below)
+                struct Loaded { ~Loaded() { wardrobe::loadingSave(false); g_loading = Loading{}; } } loaded;
                 int left = wardrobe::copyOnto(me, pieces2, name);  // 1.3.1: refused pieces tried again in there
                 Lead& L = g_lead[w];
+                if (left > 0 && !wardrobe::lastCopyRolledBack() && keysFromTheirLooks(w, me, &pieces2, name, true)) {
+                    std::vector<Worn> now;  // one the game had a key for, but it wouldn't go on by it: by theirs
+                    metaped::worn(me, &now, nullptr);
+                    for (size_t i = 0; i < pieces2.size(); ++i)
+                        if (!keyed(pieces[i]) && keyed(pieces2[i]) && !hasItem(now, pieces2[i].item) && wardrobe::wearOwnKey(me, pieces2[i], name)) --left;
+                    left = std::max(left, 0);
+                }
                 // 1.3.3 (Hanna: "no pants on some saved peds"; her log never came, so this is the likely cause): a piece of
                 // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever
                 // was there before the outfit goes back in each place the outfit should have filled and didn't.
                 giveBack(me, name, pieces, before, left > 0);
                 if (left >= 0 && !hairSaved.empty()) giveHair(me, hairSaved, name);  // before the build below, which draws it
                 if (left >= 0 && self) giveSelf(me, selfSaved, name);
+                if (withHair && g_loading.hair) wardrobe::hairBackIfNone(me, "after the save");  // 1.3.9: its hair refused: never with none
                 // 1.3.3 (Hanna: "Unwanted Piercings and various other jewelry ... when spawning a saved outfit + body"): an
                 // outfit + body is a whole look, so jewellery, piercings, hats, glasses and masks it doesn't have (left from
                 // before, or brought by the face's look) come off. Clothes, shoes and bags it lacks stay (nobody is left bare).
@@ -2604,7 +2708,12 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     // the body under the clothes, and draws the hair with its colour, when it builds a look)
                     // 1.3.4 (Ednight: "load the my outfit + body but tattoos are gone"): the build could drop pieces put on
                     // by key (tattoos, makeup): they go back on after it
+                    if (wearlook::lookOn(me) && metaped::worn(me, &on, nullptr)) {  // 1.3.9: all of it kept with the look
+                        on.erase(std::remove_if(on.begin(), on.end(), [](const Worn& x) { return isFace(x.cat) || isBody(x.cat); }), on.end());
+                        wearlook::keepWorn(me, on);
+                    }
                     wardrobe::rebuildKeeping(me, name.c_str());
+                    g_buildOwed = false;
                     giveBack(game::me(), name, pieces, before, false);  // 1.3.9: the build can drop the pants too
                     if (off) util::log("swap: %s: %d accessories it doesn't have taken off", name.c_str(), off);
                     util::log("swap: %s: built again with %s (%s), %.1f s since the job started", name.c_str(), withHair ? "its hair" : "the hair on now",
