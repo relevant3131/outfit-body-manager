@@ -3991,7 +3991,14 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
     }
     g_bakeHold = false;
     util::log("wardrobe: %s %s %s: %d on, %d off, %d the game wouldn't put on", what.c_str(), inLook ? "over the look of" : "on", who.c_str(), on, off, failed);
-    if (inLook && !g_noBake && (on || off) && alive(me) && !wearlook::bake(me)) return -1;  // the look wouldn't build with it: it said so and put the look back
+    if (inLook && !g_noBake && (on || off) && alive(me) && !wearlook::bake(me)) {
+        // 1.3.9 (Nate's log, 22:11:24: "9 clothing pieces, -1 didn't go on", and what a character does last left out): the
+        // clothes stay on when the look won't build with them, so what's missing is counted like any other time
+        const std::vector<metaped::Worn> now = everyPiece(me);
+        failed = 0;
+        for (const metaped::Worn& x : theirs)
+            if (!wearsPiece(now, x.item) && !(x.keyAt >= 0 && wearsPiece(now, uint32_t(x.key.lo))) && metaped::name(x.cat) != "haircolor") ++failed;
+    }
     return failed;
 }
 void liveWearTheirs() {
@@ -7477,7 +7484,7 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
     // 1.3.9 (Nate: "i applied some makeup and my outfit completely reset"; his logs: a build filled in clothes from the outfit
     // the game keeps for her): what the build put on that wasn't on before comes off again (never the body, hair or its colour)
     int filled = 0;
-    if (built && alive(p)) {
+    if ((built || wearlook::lookOn(p)) && alive(p)) {  // over a look that wouldn't build, too: it went on again piece by piece
         std::vector<metaped::Worn> now;
         metaped::worn(p, &now, nullptr);
         std::string list;
@@ -7489,7 +7496,7 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
     }
     if (redrawColours) redrawHairColour(p);  // 1.3.8: not after a slider colour (it put the list colour back over it)
     util::log("wardrobe: %s: %s built again as a whole%s, %d pieces it dropped put back (%d tried)", what, pedLabel(p).c_str(),
-              built ? "" : (" (the game didn't build it: " + why + ")").c_str(), back, tried);
+              built ? "" : why.empty() ? " (it didn't hold: piece by piece instead)" : (" (the game didn't build it: " + why + ")").c_str(), back, tried);
     return built ? back : -1;
 }
 

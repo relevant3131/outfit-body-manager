@@ -2135,11 +2135,16 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
         // already, the wardrobe is only catching up with what was put on: left alone.
         std::vector<Worn> worn;
         metaped::worn(me, &worn, nullptr);
-        const bool caughtUp = std::all_of(on.begin(), on.end(), [&worn](uint32_t it) {
+        const auto wornNow = [&worn](uint32_t it) {
             return std::any_of(worn.begin(), worn.end(), [it](const Worn& x) { return x.item == it || uint32_t(x.key.lo) == it; });
-        });
-        if (caughtUp) {
-            util::log("swap: %s's wardrobe shows %zu pieces on that are on already, %zu off (it caught up with a change of ours): left alone", whoName(w), on.size(), off.size());
+        };
+        const bool caughtUp = std::all_of(on.begin(), on.end(), wornNow);
+        // 1.3.9: some on already and the rest picked here a moment ago (two picks in a row, seen in one look): ours too
+        const bool ours = !caughtUp && std::any_of(on.begin(), on.end(), wornNow) &&
+                          std::all_of(on.begin(), on.end(), [&](uint32_t it) { return wornNow(it) || wardrobe::putOnLately(it, 60.0); });
+        if (caughtUp || ours) {
+            util::log("swap: %s's wardrobe shows %zu pieces on that are on already%s, %zu off (it caught up with a change of ours): left alone", whoName(w), on.size(),
+                      ours ? " or were picked here a moment ago" : "", off.size());
             return;
         }
     }

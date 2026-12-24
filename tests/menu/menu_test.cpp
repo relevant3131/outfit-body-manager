@@ -55,6 +55,13 @@ BOOL CopyFileW(const wchar_t* a, const wchar_t* b, BOOL failIfExists) {
     return TRUE;
 }
 
+void* simNamedMemory(const wchar_t* name, size_t size) {
+    static std::map<std::wstring, std::vector<char>> all;
+    std::vector<char>& m = all[name];
+    if (m.size() < size) m.resize(size);
+    return m.data();
+}
+
 // ---- The stand-in ViceHook ---------------------------------------------------------------------------------------------
 static int g_draws = 0, g_bad = 0;
 static float g_lowest = 0;  // how far down the screen anything was drawn
@@ -149,6 +156,7 @@ namespace haircolour { void testSets(const std::vector<uint32_t>& names); }
 namespace bodyshape { std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
 namespace wearlook { void testReset(); }
+namespace looks { extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); }
 namespace metaped { extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
@@ -967,6 +975,35 @@ int main() {
         wardrobe::testPicked(lucia, hoodie, true);
         CHECK(std::any_of(g_log.begin() + long(logAt2), g_log.end(), [](const std::string& s) { return s.find("wouldn't build with that change") != std::string::npos; }),
               "a build without a head isn't kept");
+        {   // Nate's log, 24 Dec 03:41 UTC (22:41:32 to 22:41:45 in it): over a cloned person's look, with their hat and shoes off
+            // and his own top on, he picked hair; the build didn't hold, the look went on again and their hat and shoes with it
+            const uint32_t kHat = util::joaat("hats"), kShoes = util::joaat("shoes");
+            const uint32_t theirHair = 0xC0000011u, theirHat = 0xC0000012u, theirShoes = 0xC0000013u, theirTop = 0xC0000014u;
+            wearlook::testReset();
+            looks::simOn = true, looks::simLooks[0x1122334455667788ull] = 16;
+            int dressed = 0;
+            looks::simDress = [&](const Ped&, int) {  // the whole look, as the person came
+                ++dressed;
+                metaped::simLook = {kHead, kBodyCat, kHair, kHairColour, kHat, kShoes, kHoodie};
+                metaped::simDefs = {0, 0, theirHair, oldColour, theirHat, theirShoes, theirTop};
+            };
+            g_fakeCat[theirHat] = kHat;
+            metaped::simLook = {kHead, kBodyCat, kHair, kHairColour}, metaped::simDefs = {0, 0, theirHair, oldColour};
+            metaped::simRebuild = nullptr;
+            wardrobe::testPicked(lucia, tank, true);
+            metaped::simRebuild = [&](const Ped&) { metaped::simLook = {kBodyCat, kHairColour}, metaped::simDefs = {0, oldColour}; return true; };
+            wardrobe::testPicked(lucia, hair, false);
+            if (!dressed) wearlook::bake(lucia);
+            CHECK(dressed > 0 && wears(hair) && wears(tank), "hair picked over a cloned person: a build that fails keeps the hair and your top on");
+            CHECK(!wears(theirHat) && !wears(theirShoes) && !wears(theirTop), "and nothing they were cloned in comes back (hat, shoes, top)");
+            metaped::simRebuild = nullptr;
+            const int was = dressed;
+            wardrobe::testPicked(lucia, theirHat, true);
+            metaped::simRebuild = [&](const Ped&) { metaped::simLook = {kBodyCat}, metaped::simDefs = {0}; return true; };
+            wearlook::bake(lucia);
+            CHECK(dressed > was && wears(theirHat) && !wears(theirShoes), "their hat picked again on purpose stays on");
+            looks::simOn = false, looks::simLooks.clear(), looks::simDress = nullptr;
+        }
         CHECK(wardrobe::putOnLately(hoodie, 60.0) && !wardrobe::putOnLately(0x12121212u, 60.0), "a pick is known for a while, so the game's wardrobe catching up late doesn't undo a newer one");
         metaped::simRebuild = nullptr;
         remove(lookIni.c_str());

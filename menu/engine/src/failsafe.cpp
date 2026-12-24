@@ -692,7 +692,7 @@ void saveGuardTick(double now) {
                         const Ped p = game::me();
                         if (game::lead() != lead || !game::exists(p)) return;
                         const int back = wardrobe::rebuildKeeping(p, "after the save");
-                        util::log("failsafe: after the save: %s built again (%d pieces put back); head and body %s", whoName(lead), back,
+                        util::log("failsafe: after the save: %s %s (%d pieces put back); head and body %s", whoName(lead), back < 0 ? "kept as they were, the build didn't hold" : "built again", std::max(back, 0),
                                   health(p, lead) == 1 ? "on" : "MISSING (Repair Automatically sees to it)");
                     });
                 } else util::log("failsafe: after the save: %s not built again (3 times in 10 minutes already)", whoName(i));

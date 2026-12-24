@@ -742,7 +742,7 @@ void buildWhole(int w, const Ped& p, const std::vector<metaped::Worn>& target) {
 // head and body, and nothing put theirs back (the second lab log of 19 Dec: "The game keeps dressing Lucia in that look",
 // and a restore point taken with the look's head). Their own model's look 0 has their head and body (in game: Lucia's
 // 144E6EE3, 492EEE75, 07D27AF3); its hair and clothes are the wardrobe's and the way back's to put right after the build.
-struct OwnLook { bool tried = false, read = false; std::vector<uint32_t> items; uint32_t head = 0; };
+struct OwnLook { bool tried = false, read = false; std::vector<uint32_t> items; uint32_t head = 0; std::vector<uint32_t> clothes; };  // clothes: 1.3.9
 bool holdInRecord(int w, const Ped& p, const State& st, const OwnLook& o, int rounds, bool back = false);
 // 0.14.0 (third lab log, 19 Dec): written as soon as their own head showed, the game's fill a moment later (read before
 // the write: the look) had put the look's head back, and that was written: Lucia came back with the look's head and body
@@ -1217,6 +1217,7 @@ const OwnLook& ownLook(int w, const State& st) {
     b.cleanSig = 0;
     std::string list;
     for (const metaped::Worn& x : v) {
+        if (x.item && wardrobe::isClothingCat(x.cat)) o.clothes.push_back(x.item);
         if (!(metaped::bodyPart(x.cat) || metaped::hair(x.cat))) continue;
         o.items.push_back(x.item);
         if (isHeadCat(x.cat) && !o.head) o.head = x.item;
@@ -2035,6 +2036,20 @@ void pieceOff(const Ped& p, uint32_t item) {
     save();
     util::log("wear look: %s: %08X taken off %s's look (kept with it: %zu on, %zu off)", whoName(w), item, modelLabel(g_st[w].model).c_str(), c.add.size(), c.off.size());
 }
+// 1.3.9 (Nate's log, 24 Dec 03:41 UTC: hair picked, and the hat, glasses, shoes and jewellery of the person he had cloned were
+// back on over his own outfit): the look's own clothes that weren't worn just now are off it, however they came off (by
+// another mod, by the game, under a piece put on). So the look going on again never brings any of them back.
+void clothesGone(int w, const std::vector<metaped::Worn>& was, const std::vector<uint32_t>& looks) {
+    Custom& c = g_custom[w];
+    std::string list;
+    for (uint32_t it : looks) {
+        auto same = [it](const metaped::Worn& x) { return x.item == it || uint32_t(x.key.lo) == it; };
+        if (std::any_of(was.begin(), was.end(), same) || std::any_of(c.add.begin(), c.add.end(), same) || has(c.off, it)) continue;
+        c.off.push_back(it);
+        list += util::fmt(" %08X", it);
+    }
+    if (!list.empty()) util::log("wear look: %s: clothes of the look that aren't worn any more, kept off it:%s", whoName(w), list.c_str());
+}
 // 0.13.1, worker fiber: a clothes change on the lead's look was just made (wardrobe.cpp): the look built again as a whole.
 // False when the build didn't hold: the look is back as the game makes it, the clothes dropped, and it says so.
 bool bake(const Ped& p) {
@@ -2043,6 +2058,10 @@ bool bake(const Ped& p) {
     if (w < 0 || !g_st[w].on || g_applying) return true;
     g_applying = true;
     std::string why;
+    std::vector<metaped::Worn> was;  // what they wear now, the change made: what they should wear after this too
+    const bool read = piecesOn(p, &was) && !was.empty();
+    if (read)
+        if (const auto o = g_ownLooks.find(lookKey(g_st[w].model, g_st[w].look)); o != g_ownLooks.end() && o->second.read) clothesGone(w, was, o->second.clothes);
     const bool ok = bakeInner(w, p, &why);
     if (!ok) {
         // Outfit & Body Manager 1.3.1 (Nate, a Camila Fuentes outfit over Valentina's face: "it literally worked"): the
@@ -2051,6 +2070,12 @@ bool bake(const Ped& p) {
         const State st = g_st[w];
         std::string wf;
         looks::wearFrom(p, st.model, st.look, &wf);
+        if (std::vector<metaped::Worn> back; read && piecesOn(p, &back)) {  // 1.3.9: of the clothes the look brought, only those worn before stay
+            std::vector<uint32_t> clothes;
+            for (const metaped::Worn& x : back)
+                if (x.item && wardrobe::isClothingCat(x.cat)) clothes.push_back(x.item);
+            clothesGone(w, was, clothes);
+        }
         wardrobe::dressOverLook(p, g_custom[w].add, g_custom[w].off);
         save();
     }
