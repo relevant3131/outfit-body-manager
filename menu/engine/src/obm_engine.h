@@ -532,6 +532,7 @@ int readLooks(uint64_t model, const std::vector<int>& looks, const std::function
 void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on);  // 1.3.9: these are worn over the look: kept with it
 bool lookHas(uint64_t model, int look, uint32_t item);  // 1.3.9: a look read this session has that piece
 bool leftOver(const Ped& p, const metaped::Worn& x);  // 1.3.9: a small part of someone the lead was before the look that's on (eyes, a brow colour)
+bool keptKey(const Ped& p, uint32_t item, metaped::PieceKey* k);  // 1.4.1: the key a piece kept with the look was put on by
 bool tookOff(const Ped& p, uint32_t item);  // 1.3.9: a piece you took off the look that's on
 bool brings(const Ped& p, uint32_t item);  // 1.3.9: the look on p comes with this piece (as far as it's been read)
 bool putOnAgain();  // 1.3.9, worker: the look of the lead you play on again, whole (another mod had built them afresh)
@@ -1028,10 +1029,10 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why = nullptr);
 // The raw bytes behind every piece (lab `mped raw`, 0.12.1): the component's entry (0x28 bytes), the record the entry points to
 // (0x60 bytes) and the piece's definition (0x60 bytes). For pieces whose record holds no key `worn` can read.
 struct RawPiece { uint32_t item = 0, cat = 0; uint64_t def = 0, rec = 0; uint8_t entry[0x28] = {}; uint8_t record[0x60] = {}; uint8_t definition[0x60] = {}; bool haveRecord = false, haveDef = false; };
+std::string rawDiff(const RawPiece& a, const RawPiece& b);  // 1.4.1, for the log: which bytes of the entry and record differ (the first 8)
 bool rawPieces(const Ped& p, std::vector<RawPiece>* out, std::string* why = nullptr);
 uint64_t buildMark(const Ped& p);  // 1.3.9: the look on p as the game holds it now, as one number (0 can't be read): the same, not built again
 bool removeItem(const Ped& p, uint32_t item, std::string* why = nullptr);  // one piece off by its item (RemoveMetaPedItem), any ped
-int builderLods(uint32_t item, int gender);  // 1.4.1, for the log: the LODs (bits) in the key the game's builder makes by itself, -1 unknown
 int bodyGender(const Ped& p);              // the gender value the game builds this body's item keys with (-1 unknown)
 uint64_t pedObject(const Ped& p);          // the ped's object (CPed*) from its reference; 0 when unknown (Body Shape)
 bool buildPart(uint32_t category);         // of the body parts, the ones only a fresh build changes: head, body layers, full body (0.11.1)
@@ -1075,6 +1076,7 @@ inline bool ofTheBody(uint32_t category) { const Place* p = find(category); retu
 // outfit; empty when the game won't say. Worker or UI fiber (natives). kits.cpp.
 namespace kits {
 std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t variant = 0, bool say = true);
+std::vector<std::pair<uint32_t, uint32_t>> wornBy(const Ped& p);  // 1.4.1: what p wears as the game holds it (item, variant), whoever put it on
 int itemCount(uint32_t collection);  // how many pieces an outfit collection holds (no collection: 0), -1 unreadable
 bool usable();  // 1.3.8: the outfit pool can be read in this game (false: the code isn't one this menu knows, for the session)
 bool hooked();  // 1.3.8: it's read through another module's hook (changes to the saved outfits wait for a proven read)
@@ -1413,10 +1415,10 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  
 // 1.3.9, worker: p back in what it wore (was), piece by piece, no build: what's gone goes back on, what came on by itself comes
 // off. cover: a garment or a part of the body was among them, so what clothes hide may be wrong until a build.
 int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const char* what, bool* cover);
-void detailTick(double now);        // 1.4.1, UI fiber: the LODs of what's worn, said 3, 10 and 30 s after a build
+void detailTick(double now);        // 1.4.1, UI fiber: the LODs in memory of what's worn, said 1, 3, 10 and 30 s after a build
 void watchDetail(const Ped& p);
 void askFullDetail(const Ped& p);   // just before that build: their files asked for
-int fullDetail(const Ped& p, const char* what, bool onlyLow);  // 1.4.1, worker, after a whole build: the garments on once more by keys that ask for every LOD; how many
+int fullDetail(const Ped& p, const char* what);  // 1.4.1, worker, after a whole build over a look: the garments on once more by keys that ask for every LOD; how many
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it
 int putRank(uint32_t cat);  // 1.3.9: the order pieces go on in: 0 hair, 1 anything, 2 what sits in the hair (headbands, pins), 3 colours
 bool putOnLately(uint32_t item, double secs);  // 1.3.9: this piece went on from the menu in the last SECS seconds

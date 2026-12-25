@@ -1618,7 +1618,7 @@ bool apply(int w, const Ped& p, bool quiet) {
                     if (x.item && has(g_custom[w].off, x.item) && (notThePerson(x) || wardrobe::overBody(on, x)) && metaped::removeItem(p, x.item, nullptr)) ++again;
                 if (again) util::log("wear look: %s: %d pieces taken off this look came back with the build: off again", whoName(w), again);
             }
-            if (game::exists(p)) wardrobe::fullDetail(p, "after the look's build", false);  // 1.4.1
+            if (game::exists(p)) wardrobe::fullDetail(p, "after the look's build");  // 1.4.1
         }
         g_back[w].guard = true;  // the look's own pieces are read when it's taken off (know)
         g_back[w].paused = false;
@@ -2339,7 +2339,7 @@ bool bake(const Ped& p) {
     const bool ok = bakeInner(w, p, &why);
     if (ok) sharedOff(w, p);
     if (ok && read) fillInsOff(w, p, was);
-    if (ok) wardrobe::fullDetail(p, "after the build", false);  // 1.4.1
+    if (ok) wardrobe::fullDetail(p, "after the build");  // 1.4.1
     if (!ok && (!game::exists(p) || metaped::pedObject(p) != object)) {  // 1.3.9: nothing to save there: another ped by now
         util::log("wear look: %s: built again by something else in the middle of it (%s): left to it", whoName(w), why.c_str());
         g_lastApply = util::now();
@@ -2534,6 +2534,15 @@ bool brings(const Ped& p, uint32_t item) {
 }
 bool leftOver(const Ped& p, const metaped::Worn& x) { load(); return leftOverPart(who(p), x); }
 bool tookOff(const Ped& p, uint32_t item) { load(); const int w = who(p); return w >= 0 && g_st[w].on && has(g_custom[w].off, item); }
+// 1.4.1: the key a piece kept with p's look was put on by (a worn piece's own record often holds none)
+bool keptKey(const Ped& p, uint32_t item, metaped::PieceKey* k) {
+    load();
+    const int w = who(p);
+    if (w < 0 || !item || !g_st[w].on) return false;
+    for (const metaped::Worn& x : g_custom[w].add)
+        if ((x.item == item || uint32_t(x.key.lo) == item) && x.keyAt >= 0 && uint32_t(x.key.lo) == item) return *k = x.key, true;
+    return false;
+}
 bool lookHas(uint64_t model, int look, uint32_t item) {
     const auto it = g_seenLooks.find({model, look});
     return it != g_seenLooks.end() && std::any_of(it->second.begin(), it->second.end(), [item](const metaped::Worn& x) { return x.item == item; });

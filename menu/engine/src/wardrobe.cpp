@@ -502,6 +502,7 @@ bool ensureOwned(uint32_t id);  // worker fiber
 bool exactToken(const std::string& e, std::vector<metaped::Worn>* out);
 std::vector<metaped::Worn> everyPiece(const Ped& p);
 std::string exactTokens(const std::vector<metaped::Worn>& v);
+void keyFromGame(const Ped& p, std::vector<metaped::Worn>* on);
 bool exactly(const Ped& p, const std::vector<metaped::Worn>& want, const std::string& who, std::vector<metaped::Worn>* left);
 bool wearsPiece(const std::vector<metaped::Worn>& on, uint32_t item);
 // 1.3.2 (defined below, with clothesOnly)
@@ -529,7 +530,11 @@ std::string storySaveList() {
     if (wearlook::active() && wearlook::model())
         s += util::fmt("%swear:%016llX:%d", s.empty() ? "" : ",", (unsigned long long)wearlook::model(), wearlook::look());
     const Ped sp = persPed();
-    if (game::exists(sp)) s += exactTokens(everyPiece(sp));
+    if (game::exists(sp)) {
+        std::vector<metaped::Worn> on = everyPiece(sp);
+        keyFromGame(sp, &on);  // 1.4.1
+        s += exactTokens(on);
+    }
     if (!s.empty() && s[0] == ',') s.erase(0, 1);
     return s;
 }
@@ -3510,6 +3515,45 @@ std::string pieceList(const std::vector<metaped::Worn>& v) {
     std::string out;
     for (const metaped::Worn& x : v) out += (out.empty() ? "" : " ") + metaped::name(x.cat) + util::fmt(":%08X", x.item);
     return out.empty() ? "none" : out;
+}
+// 1.4.1 (Nate, 25 Dec: "make sure the menu picks up new clothing even if its from another mod if thats possible and stable"): the
+// clothes and accessories on p with no key in the record and outside the shops' lists, keyed by the variant the game holds of
+// them, whoever put them on. Read off the character in the game, nothing of another mod's. A key is only taken when the game
+// says that its piece is loaded, which a worn one is; and for a piece of our other lists only when they have that variant.
+void keyFromGame(const Ped& p, std::vector<metaped::Worn>* on) {
+    auto wants = [](const metaped::Worn& x) {
+        return x.item && x.cat && (x.keyAt < 0 || !x.key.lo) && !catalog(x.item) && !bodyPiece(x.item, x.cat) && !metaped::hair(x.cat) &&
+               haircolour::placeKind(x.cat) < 0 && personGroup(x.item, x.cat) < 0;
+    };
+    if (!alive(p) || std::none_of(on->begin(), on->end(), wants)) return;
+    const int g = metaped::bodyGender(p);
+    const std::vector<std::pair<uint32_t, uint32_t>> held = g < 0 ? std::vector<std::pair<uint32_t, uint32_t>>{} : kits::wornBy(p);
+    for (metaped::Worn& x : *on) {
+        if (!wants(x)) continue;
+        const char* how = "the game doesn't say its variant";
+        uint32_t variant = 0;
+        for (const auto& h : held) {
+            if (h.first != x.item) continue;
+            variant = h.second ? h.second : 0x44E21C90u;
+            metaped::PieceKey k;
+            k.lo = uint64_t(x.item) | (uint64_t(variant) << 32);
+            k.hi = uint32_t((g << 4) | 1) | (0x04u << 8) | (0x0Fu << 16) | (0xFFu << 24);  // as extraKey makes them
+            k.gender = g;
+            bool in = false;
+            for (uint32_t lods : {0x0Fu, 0x03u, 0x01u, 0x08u}) {
+                metaped::PieceKey one = k;
+                one.hi = (one.hi & ~0x00FF0000u) | (lods << 16);
+                in = in || metaped::pieceLoaded(one) == 1;
+            }
+            if (extra(x.item) && !extra(x.item, variant)) how = "a variant our lists don't have";
+            else if (!in) how = "the game doesn't know its key as a loaded piece";
+            else { x.key = k, x.keyAt = 0, how = "its key found"; break; }
+        }
+        static std::set<uint32_t> said;
+        if (said.insert(x.item).second)
+            util::log("wardrobe: %08X (%s) on %s, whoever put it on: %s list of ours, variant %08X: %s", x.item, metaped::name(x.cat).c_str(), pedLabel(p).c_str(),
+                      extra(x.item) ? "in a" : "in no", variant, how);
+    }
 }
 int wearKeys(const Ped& p, const std::vector<metaped::PieceKey>& keys, std::vector<uint32_t>* missing);
 // A key for a piece whose record holds none, built for p's body: a catalog piece's by the game's key builder, a piece
@@ -8010,119 +8054,151 @@ int redrawHairColour(const Ped& p) {
 
 // 1.4.1 (Nate, 25 Dec: "when i load this one leopard coat it loads then goes to low quality after a few seconds"; his log,
 // 02:33:24 to 02:33:26: the coat on by its key, and two seconds later the whole build). A piece put on by its key asks for every
-// LOD (key byte 10 = 0x0F). The whole build asks with the keys the game makes itself, which have fewer, and what only the piece
-// before it held can then go out of memory. So the garments and accessories go on once more, by their every-LOD key, over the
-// build: nothing comes off first, each takes its own place. Not the body, the head, hair, colours, makeup or tattoos.
-// (That a build leaves fewer is an inference from the game's key builder and the head that came sharp late in 1.2.0. The lines
-// here say it for each piece, and whether it's still so 3, 10 and 30 seconds later.)
-int lodsOf(const metaped::PieceKey& k) { return int((k.hi >> 16) & 0x0Fu); }
+// LOD (key byte 10 = 0x0F). The whole build asks with the keys the game makes itself, which have two of the four (his next log:
+// "the game's own keys ask for 3"), so what only the piece before it held can go out of memory. So the garments and accessories
+// go on once more, by their every-LOD key, over the build: nothing comes off first, each takes its own place. Not the body, the
+// head, hair, colours, makeup or tattoos.
+// The first try (0473ec3) left the coat out: a worn piece's record holds no key in this game, and one was only made for the shops'
+// clothes; the coat is one of the game's other pieces. Now the key it went on by is used, and one left out is named in the log.
+// Which LODs are in memory is asked of the game (the check that says whether a piece is loaded, one LOD at a time): just before
+// the build, after it, after they're on again, and 1, 3, 10 and 30 seconds later. So a log tells whether the build, the game by
+// itself, or neither lets them go.
 bool ofDetail(const metaped::Worn& x) {
     return x.item && x.cat && !bodyPiece(x.item, x.cat) && !metaped::hair(x.cat) && haircolour::placeKind(x.cat) < 0 && personGroup(x.item, x.cat) < 0 &&
            (clothing(x.item, x.cat) || metaped::listable(x.cat) || loosePiece(x.item, x.cat));
 }
-// "D70F19E8(jackets) 3" for each garment: the LODs its key on the ped asks for, one bit each, F all four; ? no key to read.
-std::string detailLine(const std::vector<metaped::Worn>& on, bool all) {
+// The key it's worn by: the ped's own record, else the one it was put on with, else for a piece of our lists one made for this
+// body. None: a person's own piece, which stays as it is (one made here could be another version of it).
+bool detailKey(const Ped& p, const metaped::Worn& x, metaped::PieceKey* k) {
+    if (x.keyAt >= 0 && x.key.lo) return *k = x.key, true;
+    if (wearlook::keptKey(p, x.item, k)) return true;
+    return (catalog(x.item) || extra(x.item)) && builtKey(p, x.item, k, 0);
+}
+std::string pieceTag(const metaped::Worn& x) { return util::fmt("%08X(%s)", x.item, metaped::name(x.cat).c_str()); }
+// "D70F19E8(jackets) F": for each garment and the hair, the LODs of it in memory, one bit each (F: all four); ? no key.
+std::string detailLine(const Ped& p, const std::vector<metaped::Worn>& on) {
     std::string s;
     for (const metaped::Worn& x : on) {
-        if (all ? !(x.item && metaped::hair(x.cat)) && !ofDetail(x) : !ofDetail(x)) continue;
-        s += util::fmt("%s%08X(%s) %s", s.empty() ? "" : ", ", x.item, metaped::name(x.cat).c_str(),
-                       x.keyAt >= 0 && x.key.lo ? util::fmt("%X", lodsOf(x.key)).c_str() : "?");
+        if (!ofDetail(x) && !(x.item && metaped::hair(x.cat))) continue;
+        metaped::PieceKey k;
+        int in = detailKey(p, x, &k) ? 0 : -1;
+        for (uint32_t bit = 1; in >= 0 && bit <= 8; bit <<= 1) {
+            metaped::PieceKey one = k;
+            one.hi = (one.hi & ~0x00FF0000u) | (bit << 16);
+            const int r = metaped::pieceLoaded(one);
+            in = r < 0 ? -1 : in | (r ? int(bit) : 0);
+        }
+        s += util::fmt("%s%s %s", s.empty() ? "" : ", ", pieceTag(x).c_str(), in < 0 ? "?" : util::fmt("%X", unsigned(in)).c_str());
     }
     return s;
 }
-struct DetailWatch { Ped ped; double at = -1; int step = 0; std::string last; } g_detail;
-constexpr double kDetailLooks[] = {3.0, 10.0, 30.0};
-void watchDetail(const Ped& p) { g_detail = DetailWatch{p, util::now(), 0, ""}; }  // for the log only
+// What the game holds of each garment, against the last time it was looked at: which bytes are others now.
+std::vector<metaped::RawPiece> g_detailRaw;
+std::string detailBytes(const Ped& p) {
+    std::vector<metaped::RawPiece> now;
+    if (!metaped::rawPieces(p, &now, nullptr)) return "";
+    std::string s;
+    for (const metaped::RawPiece& y : now) {
+        metaped::Worn w;
+        w.item = y.item, w.cat = y.cat;
+        if (!ofDetail(w)) continue;
+        for (const metaped::RawPiece& x : g_detailRaw)
+            if (x.item == y.item && x.cat == y.cat)
+                if (const std::string d = metaped::rawDiff(x, y); !d.empty()) s += util::fmt(" %s[%s]", pieceTag(w).c_str(), d.c_str());
+    }
+    g_detailRaw = std::move(now);
+    return s;
+}
+struct DetailWatch { Ped ped; double at = -1; int step = 0; } g_detail;
+constexpr double kDetailLooks[] = {1.0, 3.0, 10.0, 30.0};
+void sayDetail(const Ped& p, const char* when) {
+    std::vector<metaped::Worn> on;
+    if (!alive(p) || !metaped::worn(p, &on, nullptr) || on.empty()) return;
+    keyFromGame(p, &on);
+    const std::string levels = detailLine(p, on), bytes = detailBytes(p);
+    if (!levels.empty()) util::log("detail: %s: LODs in memory: %s%s%s", when, levels.c_str(), bytes.empty() ? "" : "; other bytes than last time:", bytes.c_str());
+}
+void watchDetail(const Ped& p) { g_detail = DetailWatch{p, util::now(), 0}; }
 void detailTick(double now) {
     if (g_detail.at < 0 || now < g_detail.at + kDetailLooks[g_detail.step] || jobs::busy()) return;
-    std::vector<metaped::Worn> on;
     if (!alive(g_detail.ped) || g_detail.ped != game::me()) { g_detail.at = -1; return; }
-    if (metaped::worn(g_detail.ped, &on, nullptr) && !on.empty()) {
-        const std::string s = detailLine(on, true);
-        util::log("detail: %.0f s after: %s", now - g_detail.at, s == g_detail.last ? "the same" : s.c_str());
-        g_detail.last = s;
-    }
+    sayDetail(g_detail.ped, util::fmt("%.0f s after", now - g_detail.at).c_str());
     if (++g_detail.step >= int(std::size(kDetailLooks))) g_detail.at = -1;
 }
-// Its own key, or for a piece of the Wardrobe's lists the one the game makes. A person's own piece with no key stays as it is:
-// one made here could be another version of it.
-bool detailKey(const Ped& p, const metaped::Worn& x, metaped::PieceKey* k) {
-    if (x.keyAt >= 0 && x.key.lo) return *k = x.key, true;
-    return catalog(x.item) && metaped::pieceKey(p, x.item, k, nullptr);
-}
+std::vector<uint32_t> g_onBefore;  // the pieces on just before the build: what's on on purpose, taken off once or not
 // Before a build: the same files asked for, so they're in by the time it's done and nobody waits for them after it.
 void askFullDetail(const Ped& p) {
     std::vector<metaped::Worn> on;
+    g_onBefore.clear();
     if (!alive(p) || !metaped::canWear(nullptr) || !metaped::worn(p, &on, nullptr)) return;
+    for (const metaped::Worn& x : on) g_onBefore.push_back(x.item);
+    g_detailRaw.clear();
+    sayDetail(p, "before the build");
+    keyFromGame(p, &on);
     for (const metaped::Worn& x : on) {
         metaped::PieceKey k;
-        if (!ofDetail(x) || !detailKey(p, x, &k)) continue;
-        metaped::requestPiece(allLods(k), nullptr);
+        if (ofDetail(x) && detailKey(p, x, &k)) metaped::requestPiece(allLods(k), nullptr);
     }
 }
-// ONLYLOW: only those whose key on the ped shows fewer LODs. How many went on again.
-int fullDetail(const Ped& p, const char* what, bool onlyLow) {
+int fullDetail(const Ped& p, const char* what) {
     std::vector<metaped::Worn> was, now;
+    const std::vector<uint32_t> before = std::move(g_onBefore);
+    g_onBefore.clear();
+    for (int i = 0; i < 3; ++i) WAIT(0);  // what was just taken off still shows for a frame or two
+    // never one you took off, unless it was on again before the build (another mod can put it back on)
+    auto stays = [&](uint32_t it) { return !wearlook::tookOff(p, it) || std::find(before.begin(), before.end(), it) != before.end(); };
     if (!alive(p) || !metaped::canWear(nullptr) || !metaped::worn(p, &was, nullptr) || was.empty()) return 0;
+    sayDetail(p, what);
+    keyFromGame(p, &was);  // whoever put it on
     const double t0 = util::now();
-    std::vector<metaped::PieceKey> todo;
+    struct Again { metaped::PieceKey key; std::string tag; char done = 0, tries = 0; };
+    std::vector<Again> todo;
+    std::string leftOut, on, refused;
     for (const metaped::Worn& x : was) {
-        if (!ofDetail(x) || wearlook::tookOff(p, x.item)) continue;
+        if (!ofDetail(x) || !stays(x.item)) continue;
         metaped::PieceKey k;
-        if (onlyLow && (x.keyAt < 0 || !x.key.lo || lodsOf(x.key) == 0x0F)) continue;
-        if (!detailKey(p, x, &k)) continue;
-        todo.push_back(allLods(k));
+        if (detailKey(p, x, &k)) todo.push_back({allLods(k), pieceTag(x)});
+        else leftOut += " " + pieceTag(x);
     }
-    const std::string before = detailLine(was, true);
     int n = 0;
-    std::string refused;
     if (!todo.empty()) {
         // the outfit the game holds for a lead can make it refuse every other piece: let go meanwhile, as for a hair colour
         const int lead = game::leadOfPed(p);
         const uint32_t ch = lead == 1 ? 0x072B3FF4u : lead == 0 ? 0xD058819Fu : 0;
         const uint32_t held = ch ? heldOutfitOf(ch) : 0;
         if (held) setHeldOutfitOf(ch, 0);
-        std::vector<char> done(todo.size(), 0), tries(todo.size(), 0);
         size_t left = todo.size();
         for (double nextAsk = 0; left && alive(p) && util::now() - t0 < 1.5;) {
             if (util::now() >= nextAsk) {
                 nextAsk = util::now() + 1.0;
-                for (size_t i = 0; i < todo.size(); ++i)
-                    if (!done[i] && metaped::pieceLoaded(todo[i]) != 1) metaped::requestPiece(todo[i], nullptr);
+                for (const Again& a : todo) if (!a.done && metaped::pieceLoaded(a.key) != 1) metaped::requestPiece(a.key, nullptr);
             }
-            for (size_t i = 0; i < todo.size(); ++i) {
-                if (done[i] || metaped::pieceLoaded(todo[i]) != 1) continue;
-                if (metaped::wearPiece(p, todo[i])) done[i] = 1, --left, ++n;
-                else if (++tries[i] >= 5) done[i] = 2, --left;  // refused: it stays as the build left it
+            for (Again& a : todo) {
+                if (a.done || metaped::pieceLoaded(a.key) != 1) continue;
+                if (metaped::wearPiece(p, a.key)) a.done = 1, --left, ++n;
+                else if (++a.tries >= 5) a.done = 2, --left;  // refused: it stays as the build left it
             }
             if (left) WAIT(50);
         }
-        for (size_t i = 0; i < todo.size(); ++i) if (done[i] != 1) refused += util::fmt(" %08X", uint32_t(todo[i].lo));
+        for (const Again& a : todo) (a.done == 1 ? on : refused) += " " + a.tag + (a.done == 1 ? "" : a.done ? " refused" : " not loaded");
         for (int i = 0; i < 3; ++i) WAIT(0);
         // nothing may be lost by it: what was on is on
         if (alive(p) && metaped::worn(p, &now, nullptr)) {
             std::vector<metaped::PieceKey> lost;
             std::string names;
-            for (const metaped::Worn& x : was)
-                if (x.item && x.keyAt >= 0 && x.key.lo && !metaped::buildPart(x.cat) && !wearsPiece(now, x.item) && !wearlook::tookOff(p, x.item)) lost.push_back(x.key), names += util::fmt(" %08X", x.item);
-            if (!lost.empty()) {
-                const int back = wearKeys(p, lost, nullptr);
-                util::log("detail: %s: %zu pieces went with it:%s: %d put back", what, lost.size(), names.c_str(), back);
-                metaped::worn(p, &now, nullptr);
+            for (const metaped::Worn& x : was) {
+                metaped::PieceKey k;
+                if (x.item && !metaped::buildPart(x.cat) && !wearsPiece(now, x.item) && stays(x.item) && detailKey(p, x, &k)) lost.push_back(k), names += " " + pieceTag(x);
             }
+            if (!lost.empty()) util::log("detail: %s: went with it:%s: %d of %zu put back", what, names.c_str(), wearKeys(p, lost, nullptr), lost.size());
         }
-        if (held && heldOutfitOf(ch) == 0) {
-            std::string kw;
-            if (!(wearlook::lookOn(p) && keepInSave(p, ch, &kw))) setHeldOutfitOf(ch, held);
-        }
-    } else now = was;
-    const std::string after = detailLine(now, true);
-    // the key the game's builder makes by itself: what a build asks with
-    const int ownLods = todo.empty() ? -1 : metaped::builderLods(uint32_t(todo[0].lo), metaped::bodyGender(p));
-    util::log("detail: %s: %d of %zu garments put on again with every LOD over the build in %.2f s%s%s; the game's own keys ask for %s; LODs a piece: %s", what, n, todo.size(),
-              util::now() - t0, refused.empty() ? "" : ", not:", refused.c_str(), ownLods < 0 ? "?" : util::fmt("%X", unsigned(ownLods)).c_str(), before.c_str());
-    if (after != before) util::log("detail: %s: now: %s", what, after.c_str());
-    g_detail = DetailWatch{p, util::now(), 0, after};
+        // back as it was, nothing written in it: a piece another mod put on is only kept when you save it (Nate, 25 Dec)
+        if (held && heldOutfitOf(ch) == 0) setHeldOutfitOf(ch, held);
+    }
+    util::log("detail: %s: on again with every LOD in %.2f s:%s%s%s%s%s", what, util::now() - t0, on.empty() ? " nothing" : on.c_str(), refused.empty() ? "" : "; not:", refused.c_str(),
+              leftOut.empty() ? "" : "; left as built (no key):", leftOut.c_str());
+    sayDetail(p, "on again");
+    watchDetail(p);
     return n;
 }
 
@@ -8169,7 +8245,7 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
         }
         if (filled) util::log("wardrobe: %s: %d pieces the build filled in (from the outfit the game keeps) taken off again:%s", what, filled, list.c_str());
     }
-    if (built && alive(p) && !wearlook::lookOn(p)) fullDetail(p, what, true);  // 1.4.1 (over a look: bake did it)
+    if (built && alive(p) && !wearlook::lookOn(p)) sayDetail(p, "after the build, no look on"), watchDetail(p);  // 1.4.1: only said: not known to need it
     if (redrawColours) redrawHairColour(p);  // 1.3.8: not after a slider colour (it put the list colour back over it)
     util::log("wardrobe: %s: %s built again as a whole%s, %d pieces it dropped put back (%d tried)", what, pedLabel(p).c_str(),
               built ? "" : why.empty() ? " (it didn't hold: piece by piece instead)" : (" (the game didn't build it: " + why + ")").c_str(), back, tried);
@@ -8746,7 +8822,8 @@ int layersAs(const Ped& p, const std::vector<metaped::Worn>& off, const std::vec
 }
 std::string asWorn(const std::string& list, bool hair, bool self, std::vector<std::string>* missed) {
     const Ped p = game::me();
-    const std::vector<metaped::Worn> on = game::exists(p) ? everyPiece(p) : std::vector<metaped::Worn>{};
+    std::vector<metaped::Worn> on = game::exists(p) ? everyPiece(p) : std::vector<metaped::Worn>{};
+    if (!on.empty()) keyFromGame(p, &on);  // 1.4.1
     if (on.empty()) return list;  // what's on them can't be read now: the list as the game gives it
     const bool exact = storyHasExact(list);
     std::string out, dropped;
@@ -8771,7 +8848,7 @@ std::string asWorn(const std::string& list, bool hair, bool self, std::vector<st
     for (const metaped::Worn& x : on) {
         if (std::find(in.begin(), in.end(), x.item) != in.end()) {
             metaped::PieceKey k;  // in it, but by name only: a piece no key is known for goes on again only with its look
-            if (missed && clothing(x.item, x.cat) && !catalog(x.item) && !extra(x.item) && x.keyAt < 0 && !wearlook::lookOn(p) && !buildKey(p, x.item, &k)) {
+            if (missed && clothing(x.item, x.cat) && !catalog(x.item) && !extra(x.item) && x.keyAt < 0 && !wearlook::brings(p, x.item) && !buildKey(p, x.item, &k)) {
                 left += util::fmt(" %08X(%s, no key)", x.item, metaped::name(x.cat).c_str());
                 missed->push_back(displayName(x.item));
             }

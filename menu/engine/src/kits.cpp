@@ -159,6 +159,26 @@ std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t varian
     if (say) util::log("kits: %08X is made of %zu piece(s):%s%s", item, v.size(), parts.c_str(), in ? "" : " (the game's outfit code refused it)");
     return v;
 }
+// 1.4.1: everything a ped wears as the game itself holds it, item and variant, whoever put it on: the game's own copy of the ped
+// into a scratch outfit nobody wears (as a whole build starts, metaped.cpp), read back as above.
+std::vector<std::pair<uint32_t, uint32_t>> wornBy(const Ped& p) {
+    std::vector<std::pair<uint32_t, uint32_t>> v;
+    if (!check() || !game::exists(p)) return v;
+    const uint32_t c = uint32_t(vh::invoke<int>(0xF3C87E2F9F2FF6B1ull));
+    if ((c & 0xFFFF) == 0xFFFF || !c) return v;
+    if (vh::invoke<BOOL>(0x01905CE10F8F2159ull, p, int(c))) {
+        static Pair got[kMaxItems];
+        const int n = guardedItems(c, got, int(kMaxItems));
+        if (n < 0) {
+            g_state = -1;
+            util::log("kits: the outfit pool read faulted: off for this session");
+        }
+        for (int i = 0; i < n; ++i)
+            if (got[i].item) v.emplace_back(got[i].item, got[i].variant);
+    }
+    vh::invoke<void>(0x8D7FC24751107432ull, int(c));
+    return v;
+}
 bool usable() { return check(); }
 bool hooked() { return check() && g_hookedAny; }
 int itemCount(uint32_t c) {
@@ -170,6 +190,8 @@ int itemCount(uint32_t c) {
 #else
 std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits;  // the simulator: what a catalog piece is made of
 std::vector<std::pair<uint32_t, uint32_t>> expand(uint32_t item, uint32_t, bool) { const auto it = simKits.find(item); return it == simKits.end() ? std::vector<std::pair<uint32_t, uint32_t>>{} : it->second; }
+std::map<uint32_t, uint32_t> simWorn;  // 1.4.1, the simulator: the variant of a worn piece as the game holds it
+std::vector<std::pair<uint32_t, uint32_t>> wornBy(const Ped&) { return {simWorn.begin(), simWorn.end()}; }
 int itemCount(uint32_t) { return -1; }
 bool usable() { return false; }
 bool hooked() { return false; }

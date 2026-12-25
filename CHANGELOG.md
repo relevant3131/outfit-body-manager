@@ -6,8 +6,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 - **Clothes stay sharp after a load** (a leopard coat went on sharp and turned to low quality a few seconds later): with someone
   else's face or body on, the character is built once more as a whole after the clothes are on, and that build asks for them in
-  fewer levels of detail. They go on once more over it in every level, all at once, with nothing taken off. The log says each
-  piece's levels right after and 3, 10 and 30 seconds later. Not tried in the game yet.
+  fewer levels of detail. They go on once more over it in every level, all at once, with nothing taken off: the shops' clothes, the
+  ones only in the menu's other lists (the coat is one: the first test build of this left it out), and any other the game tells
+  the exact version of. The log says which levels of each piece are loaded before and after, and 1, 3, 10 and 30 seconds later.
+  Not tried in the game yet.
+- **Clothes another mod put on** are saved with their exact version as the game holds it, whichever mod it was, also the ones in no
+  list of the menu's; one the game can't put back is named when you save, over someone else's look too. They stay only if you save
+  them as an outfit or a character. Nothing of the other mod's is read, only what's on your character.
 
 ## 1.4.0
 

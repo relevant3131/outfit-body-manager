@@ -888,15 +888,6 @@ int itemFits(uint32_t item, int gender) {
     return got == item ? 1 : 0;
 }
 
-int builderLods(uint32_t item, int gender) {
-    if (!canWear(nullptr) || gender < 0 || gender > 1) return -1;
-    alignas(16) uint8_t key[16] = {};
-    uint32_t got = 0;
-    if (guardedBuild(item, uint32_t(gender), key) != 1) return -1;
-    memcpy(&got, key, 4);
-    return got == item ? key[10] & 0x0F : -1;
-}
-
 int bodyGender(const Ped& p) {
     if (!canWear(nullptr)) return -1;
     uint64_t ped = 0, meta = 0;
@@ -981,6 +972,7 @@ extern std::set<uint32_t> simTagged, simTagsOn;  // 1.3.8: content tags (below)
 std::set<uint32_t> simKeyless;  // items whose record holds no key (a story model's own pieces)
 std::map<uint32_t, int> simLods;  // 1.4.1: the LODs a piece on the lead asks for (none here: all); a build of the game's leaves simBuildLods
 int simBuildLods = 0x0F;
+std::map<uint32_t, uint32_t> simVariants;  // 1.4.1: pieces the game only knows by this variant
 std::set<uint32_t> simNoLoad;   // items the game takes requests for but never loads (0.12.0: NPC kit keys in game)
 bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
     out->clear();
@@ -1012,7 +1004,6 @@ bool rawPieces(const Ped& p, std::vector<RawPiece>* out, std::string* why) {
 }
 uint64_t simMark = 0;  // 1.3.9: 0: can't be read, as before
 uint64_t buildMark(const Ped&) { return simOn ? simMark : 0; }
-int builderLods(uint32_t, int) { return simOn ? 3 : -1; }
 int simGender = 1;
 int bodyGender(const Ped&) { return simOn ? simGender : -1; }
 std::set<uint32_t> simUnregistered;  // items no registered kit defines (0.12.0): no key, never loaded, until the test registers them
@@ -1044,8 +1035,12 @@ int pieceLoaded(const PieceKey& k) {
     if (simNoLoad.count(uint32_t(k.lo))) return 0;
     if (simStrict.count(uint32_t(k.lo)) && int((k.hi & 0xFFu) >> 4) != simGender) return 0;
     if (simUnregistered.count(uint32_t(k.lo))) return 0;  // as in game: the request is taken, the entry fails (state 7)
+    if (const auto v = simVariants.find(uint32_t(k.lo)); v != simVariants.end() && v->second != uint32_t(k.lo >> 32)) return 0;
     auto it = simRequests.find(uint32_t(k.lo));
-    return it != simRequests.end() && it->second >= simLoadRequests ? 1 : 0;
+    if (it != simRequests.end() && it->second >= simLoadRequests) return 1;
+    const auto on = simLods.find(uint32_t(k.lo));  // a worn one: the LODs it holds
+    const int lods = int((k.hi >> 16) & 0x0F);
+    return on != simLods.end() && (on->second & lods) == lods ? 1 : 0;
 }
 bool requestPiece(const PieceKey& k, std::string* why) {
     if (!supported(why)) return false;
@@ -1123,6 +1118,16 @@ bool tagsReady() {
 std::set<uint32_t> simTagged, simTagsOn;
 int simTagSwitches = 0;
 #endif
+std::string rawDiff(const RawPiece& a, const RawPiece& b) {
+    std::string s;
+    int said = 0;
+    auto diff = [&](const char* what, const uint8_t* x, const uint8_t* y, size_t n) {
+        for (size_t i = 0; i < n && said < 8; ++i)
+            if (x[i] != y[i]) ++said, s += util::fmt("%s%s+%02X %02X>%02X", s.empty() ? "" : " ", what, unsigned(i), x[i], y[i]);
+    };
+    diff("entry", a.entry, b.entry, sizeof a.entry), diff("record", a.record, b.record, sizeof a.record);
+    return s;
+}
 void allowPiece(uint32_t item, uint32_t variant) {
 #if defined(_WIN32) && defined(_MSC_VER)
     if (!item || g_tagState < 0 || !check()) return;

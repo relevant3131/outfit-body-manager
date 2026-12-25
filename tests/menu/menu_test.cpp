@@ -194,12 +194,12 @@ namespace jobs { int runPosted(); }
 namespace director { void putLeadSizes(const std::string& text); std::string leadSizesText(); }
 namespace haircolour { extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
 namespace bodyshape { void testOwnSize(int who, float own); std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
-namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
+namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
-namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
+namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
@@ -264,6 +264,7 @@ uint64_t* nativeCall() {
         case 0x12E2F421D207632Dull: g_fakeHeld[arg(0)] = arg(1); break;                      // _SET_PERSCHAR_OUTFIT
         case 0x33E80177B03DA5B6ull: {                                                       // a piece on a ped (by key)
             const uint32_t item = uint32_t(arg(2));
+            if (const auto v = metaped::simVariants.find(item); v != metaped::simVariants.end() && v->second != uint32_t(arg(2) >> 32)) break;  // no such variant
             g_fakeLastHi = uint32_t(arg(3));
             if (arg(0) != kPed) break;
             uint64_t& held = g_fakeHeld[kLuciaHash];
@@ -743,7 +744,9 @@ static void loadTests() {
     auto off = [&](uint32_t it) { wardrobe::testTakeOff(lucia, it, g_fakeCat[it]), jobs::runPosted(); };
     const std::vector<uint32_t> cBody = {cHead, cEyes, cUp, cLow, cBase};
     // what the game's wardrobe and record say, as storySaveList writes it: STALE are worn by the wardrobe's list alone
+    bool ownList = false;  // the save's list as the menu itself builds it in the game, keys and all, not the stand-in's
     auto asGame = [&](const std::string& stale) {
+        if (ownList) { wardrobe::simCurrent = wardrobe::testStoryOutfit(); return; }
         std::vector<uint32_t> items;
         for (uint64_t d : simDefs) items.push_back(uint32_t(d));
         wardrobe::simCurrent = (stale.empty() ? "" : stale + ",") + tokens(items);
@@ -937,6 +940,65 @@ static void loadTests() {
         wardrobe::layersAs(lucia, {}, {}, "test");
         settle(300);
         load("My Characters", "Load Cleo Clean"), settle(300);
+    }
+
+    printf("== clothes another mod put on, and their detail (1.4.1)\n");
+    {   // Nate, 25 Dec: the leopard coat, put on with another mod: in our other lists, not the shops', and worn with no key in its
+        // record. And a jacket from the same log that's in no list at all, in a variant only the game knows.
+        const uint32_t coat = 0xD70F19E8u, odd = 0xE1A32478u, lost = 0xE1A32479u, kJackets = 0xB82D0DBAu, kCoats = 0xE06D30CEu, kGloves = 0xEABE0032u;
+        const auto keylessWas = metaped::simKeyless;
+        const auto noKeyWas = metaped::simNoKey;
+        g_fakeCat[coat] = kJackets, g_fakeCat[odd] = kCoats, g_fakeCat[lost] = kGloves;
+        metaped::simKeyless.insert({coat, odd, lost, tank, jeans, hat, shades, cutoffs}), metaped::simNoKey.insert({odd, lost});
+        metaped::simVariants = {{odd, 0x1234ABCDu}};
+        kits::simWorn = {{coat, 0x44E21C90u}, {odd, 0x1234ABCDu}};
+        auto otherMod = [&](uint32_t item) { simLook.push_back(g_fakeCat[item]), simDefs.push_back(item), metaped::simLods[item] = 0x0F; };
+        load("My Characters", "Load Anna"), settle(300);
+        otherMod(coat), otherMod(odd), otherMod(lost);
+        settle(120);
+        std::string said;
+        const auto logWas = g_onLog;
+        std::string name3;
+        ownList = true;
+        const std::string t = saveNow(true, "", &name3);
+        ownList = false;
+        CHECK(t.find("=D70F19E8:B82D0DBA:44E21C90D70F19E8:FF0F0411:1") != std::string::npos, "the coat is saved with the key the game holds for it");
+        CHECK(t.find("=E1A32478:E06D30CE:1234ABCDE1A32478:FF0F0411:1") != std::string::npos, "a jacket in no list of ours is saved too, in its own variant");
+        for (const std::string& l : g_log) if (l.find("worn, but not held by the save") != std::string::npos) said = l;
+        CHECK(said.find("E1A32479") != std::string::npos && said.find("E1A32478") == std::string::npos, "the one the game says nothing about is named, not guessed at: %s", said.c_str());
+        settle(300);
+        metaped::simLods.clear(), metaped::simBuildLods = 3, metaped::simVariants = {{odd, 0x1234ABCDu}};
+        load("My Characters", "Load Anna"), settle(300);
+        CHECK(!isOn(coat) && !isOn(odd), "another character: both off");
+        load("My Outfits", name3);
+        CHECK(isOn(coat) && isOn(odd) && n.builds == 1, "the outfit loaded: both on again, one build");
+        CHECK(metaped::simLods[coat] == 0x0F && metaped::simLods[odd] == 0x0F && metaped::simLods[tank] == 0x0F && metaped::simLods[jeans] == 0x0F,
+              "and in full detail after the build, with no key in any record (%X %X %X %X)", metaped::simLods[coat], metaped::simLods[odd], metaped::simLods[tank], metaped::simLods[jeans]);
+        otherMod(lost), metaped::simLods[lost] = 3;
+        wearlook::bake(lucia);
+        bool named = false;
+        for (const std::string& l : g_log) named = named || (l.find("left as built (no key)") != std::string::npos && l.find("E1A32479") != std::string::npos);
+        CHECK(isOn(lost) && named, "a piece nobody knows the key of stays on as built, and the log names it");
+        // Nate, 25 Dec: what another mod put on is temporary "unless of course you save it as an out fit or character in our menu"
+        settle(300), load("My Characters", "Load Anna"), settle(300);
+        otherMod(coat), metaped::simLods[coat] = 3;
+        wearlook::bake(lucia);
+        metaped::PieceKey none;
+        CHECK(isOn(coat) && metaped::simLods[coat] == 0x0F && !wearlook::keptKey(lucia, coat, &none), "not saved: sharp while it's on, and not kept with the look");
+        const auto heldWas = g_fakeHeld;
+        g_fakeHeld[0xD058819Fu] = 0x9D26590Du;
+        size_t from = g_log.size();
+        wardrobe::fullDetail(lucia, "test");
+        bool wrote = false;
+        for (size_t i = from; i < g_log.size(); ++i) wrote = wrote || g_log[i].find("look kept as the outfits") != std::string::npos;
+        CHECK(g_fakeHeld[0xD058819Fu] == 0x9D26590Du && !wrote, "nor written into the outfit the game holds: that's as it was");
+        g_fakeHeld = heldWas;
+        load("My Characters", "Load Anna"), settle(60);
+        CHECK(!isOn(coat), "the next load: it's off");
+        g_onLog = logWas;
+        metaped::simKeyless = keylessWas, metaped::simNoKey = noKeyWas, metaped::simVariants.clear(), kits::simWorn.clear();
+        metaped::simBuildLods = 0x0F, metaped::simLods.clear();
+        settle(300), load("My Characters", "Load Cleo Clean"), settle(300);
     }
 
     printf("== the hair colour a save was seen in (1.3.9)\n");
