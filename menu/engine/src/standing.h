@@ -41,6 +41,38 @@ struct Move {
     float gap = 0;    // and how far the lower foot was off the ground (a smaller body)
     float floor = 0;  // where a foot's joint is when it stands on the ground (a smaller body; 0: not known)
 };
+// How a foot lies on the ground: which way is up in the left and the right foot's own space, the toes' turns in it, and how much lower
+// the toe's joint is than the foot's.
+struct Sole {
+    float up[2][3] = {{0, 0, 0}, {0, 0, 0}}, toe[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}}, drop = 0;
+    static constexpr int kAll = 15;  // floats in it
+    bool known() const {
+        if (!(drop > 0.005f && drop < 0.12f)) return false;
+        for (const auto& u : up) if (const float n = u[0] * u[0] + u[1] * u[1] + u[2] * u[2]; !(n > 0.97f && n < 1.03f)) return false;
+        for (const auto& t : toe) if (const float n = t[0] * t[0] + t[1] * t[1] + t[2] * t[2] + t[3] * t[3]; !(n > 0.97f && n < 1.03f)) return false;
+        return true;
+    }
+};
+static_assert(sizeof(Sole) == Sole::kAll * sizeof(float), "only floats");
+inline float apart(const float* a, const float* b) {  // two directions, in degrees
+    return std::acos(std::min(1.f, std::max(-1.f, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 57.29578f;
+}
+// The one of several people whose feet lie most like everybody else's (somebody shifting their weight, or in high heels, is out at the
+// end). spread: how far the others' are from it at most, in degrees.
+inline size_t middle(const Sole* s, size_t n, float* spread) {
+    size_t best = 0;
+    float least = 1e9f;
+    for (size_t i = 0; i < n; ++i) {
+        float sum = 0, most = 0;
+        for (size_t j = 0; j < n; ++j)
+            for (int k = 0; k < 2; ++k) {
+                const float d = apart(s[i].up[k], s[j].up[k]);
+                sum += d, most = std::max(most, d);
+            }
+        if (sum < least) least = sum, best = i, *spread = most;
+    }
+    return best;
+}
 constexpr float kAnkle = 0.08f;     // the foot's joint over the sole
 constexpr float kRate = 0.003f;     // the hips move no more than this a pass, so nothing judders within a stride
 constexpr float kNatural = 0.985f;  // a leg somebody stands on, of its whole length
@@ -133,6 +165,58 @@ inline bool level(const float* foot, const float* toe, float floor, float drop, 
     if (!(z > v[2] + 0.003f)) return false;
     to[0] = ux * out, to[1] = uy * out, to[2] = z;
     return true;
+}
+inline void turned(const float* q, const float* v, float* o) {  // v turned by q
+    const float tx = 2 * (q[1] * v[2] - q[2] * v[1]), ty = 2 * (q[2] * v[0] - q[0] * v[2]), tz = 2 * (q[0] * v[1] - q[1] * v[0]);
+    const float x = v[0] + q[3] * tx + (q[1] * tz - q[2] * ty), y = v[1] + q[3] * ty + (q[2] * tx - q[0] * tz), z = v[2] + q[3] * tz + (q[0] * ty - q[1] * tx);
+    o[0] = x, o[1] = y, o[2] = z;
+}
+// Which way is up for a foot, in its own space, on somebody it stands flat for: q the foot's turn, slope the ground's under them.
+inline void soleUp(const float* q, const float* slope, float* up) {
+    const float len = std::sqrt(slope[0] * slope[0] + slope[1] * slope[1] + 1.f), n[3] = {-slope[0] / len, -slope[1] / len, 1 / len};
+    const float back[4] = {-q[0], -q[1], -q[2], q[3]};
+    turned(back, n, up);
+}
+// The whole sole on the ground, heel to toe and side to side. Reaching for ground that's too far away the game tips a foot about the
+// body's side to side axis, not the foot's own: one that points outwards leans over as well, and leveling only the line to its toes
+// leaves it leaning (Nate, 25 Dec: "slanted too"). So the foot's own up goes back to the ground's, by the shortest turn, which keeps
+// where it points. That is the same for everyone of a rig, whatever they have on: the shoes are made around the foot.
+// q, foot, toe: the foot's turn, its joint where it goes, its toe's. up: soleUp's of this foot. floor: Move's. drop: how much lower the
+// toe's joint is than the foot's. on: how much of the way the foot was brought down, 0 to 1. Only a foot whose toes are in the ground
+// is turned: all the way when it stands, and as far as takes the toes out when it's rolling off them. r: the turn, over the foot's
+// own. How far it is, in degrees; 0: none.
+inline float lay(const float* q, const float* foot, const float* toe, const float* up, float floor, float drop, const float* slope, float on, float* r) {
+    r[0] = r[1] = r[2] = 0, r[3] = 1;
+    if (!(floor < 0) || !(on > 0)) return 0;
+    const float len = std::sqrt(slope[0] * slope[0] + slope[1] * slope[1] + 1.f), n[3] = {-slope[0] / len, -slope[1] / len, 1 / len};
+    float a[3];
+    turned(q, up, a);
+    float axis[3] = {a[1] * n[2] - a[2] * n[1], a[2] * n[0] - a[0] * n[2], a[0] * n[1] - a[1] * n[0]};
+    const float s = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]), c = a[0] * n[0] + a[1] * n[1] + a[2] * n[2], all = std::atan2(s, c);
+    if (!(s > 1e-4f) || !(all < 1.4f)) return 0;  // lies already; or it isn't somebody standing
+    for (float& x : axis) x /= s;
+    const float v[3] = {toe[0] - foot[0], toe[1] - foot[1], toe[2] - foot[2]};
+    float t[3];
+    auto turn = [&](float share, float* o) {
+        const float h = all * share / 2, sn = std::sin(h);
+        o[0] = axis[0] * sn, o[1] = axis[1] * sn, o[2] = axis[2] * sn, o[3] = std::cos(h);
+    };
+    auto deep = [&](float share) {  // how far the toe's joint is under where it is on somebody standing there
+        float o[4];
+        turn(share, o);
+        turned(o, v, t);
+        return floor - drop + slope[0] * (foot[0] + t[0]) + slope[1] * (foot[1] + t[1]) - (foot[2] + t[2]);
+    };
+    const float sunk = deep(0);
+    if (!(sunk > 0.002f)) return 0;
+    const float over = foot[2] - (floor + slope[0] * foot[0] + slope[1] * foot[1]);  // the foot's joint over where it stands
+    const float stands = std::min(1.f, std::max(0.f, 1.f - over / 0.05f)) * std::min(1.f, sunk / 0.02f);
+    float lo = 0, hi = 1;
+    if (deep(1) > 0) lo = 1;
+    else for (int i = 0; i < 12; ++i) (deep((lo + hi) / 2) > 0 ? lo : hi) = (lo + hi) / 2;
+    const float share = std::max(stands, lo) * std::min(1.f, on);
+    turn(share, r);
+    return all * share * 57.29578f;
 }
 // How far a foot is tipped, in degrees: the toe's joint under the foot's, against its length. 0 is level with it.
 inline float tipped(const float* foot, const float* toe) {

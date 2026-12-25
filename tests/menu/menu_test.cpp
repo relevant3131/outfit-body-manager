@@ -15,6 +15,7 @@
 #include "omui.h"
 #include "standing.h"
 
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <cstdlib>
@@ -2524,6 +2525,73 @@ int main() {
                 was = z;
             }
             CHECK(smooth, "nothing jumps as a foot tips");
+        }
+        {   // the whole sole (Nate, 25 Dec, on the first try at it: "it is def off in game", "slanted too"): a foot is a slab with a heel, a ball
+            // and two sides, on a bone turned any way in it; the game tips it about the body's side to side axis
+            using std::array;
+            typedef array<float, 4> Q;
+            typedef array<float, 3> V;
+            auto mul = [](const Q& a, const Q& b) {
+                return Q{a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+                         a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]};
+            };
+            auto about = [](float x, float y, float z, float deg) { const float h = deg / 57.29578f / 2, c = std::sin(h); return Q{x * c, y * c, z * c, std::cos(h)}; };
+            auto by = [](const Q& q, const V& v) { V o; standing::turned(q.data(), v.data(), o.data()); return o; };
+            const Q bone = mul(about(0.6f, 0.8f, 0, 71), about(0, 0, 1, 33)), inBone{-bone[0], -bone[1], -bone[2], bone[3]};
+            const float under = -(ground + standing::kAnkle) / 0.92f + standing::kAnkle, drop = 0.061f, flat[2] = {0, 0};
+            const V corners[4] = {{-0.045f, -0.07f, -standing::kAnkle}, {0.045f, -0.07f, -standing::kAnkle}, {-0.05f, 0.15f, -standing::kAnkle}, {0.05f, 0.15f, -standing::kAnkle}}, ball{0.01f, 0.15f, -drop};
+            struct Got { float sole = 0, points = 0, line = 0, toe = 0; };  // the worst corner off the ground, how far it points elsewhere, the worst by the toe's line alone
+            auto stand = [&](float out, float tip, float lift, const float* slope) {
+                Got g;
+                const V n{-slope[0], -slope[1], 1};
+                const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + 1), lean = std::atan2(std::sqrt(n[0] * n[0] + n[1] * n[1]), 1.f) * 57.29578f, sl = std::sqrt(n[0] * n[0] + n[1] * n[1]);
+                const Q level = mul(about(0, 0, 1, out), bone), onHill = sl > 0 ? mul(about(-n[1] / sl, n[0] / sl, 0, lean), level) : level;
+                float up[3];
+                standing::soleUp(level.data(), flat, up);  // seen on somebody on level ground, pointing any way
+                const Q was = mul(about(1, 0, 0, -tip), onHill);
+                V foot{out < 0 ? 0.12f : -0.12f, 0.02f, 0};
+                foot[2] = under + slope[0] * foot[0] + slope[1] * foot[1] + (sl > 0 ? standing::kAnkle * (len - 1) : 0) + lift;
+                auto at = [&](const Q& q, const V& p) { const V o = by(mul(q, inBone), p); return V{foot[0] + o[0], foot[1] + o[1], foot[2] + o[2]}; };
+                auto over = [&](const V& p) { return p[2] - (under - standing::kAnkle + slope[0] * p[0] + slope[1] * p[1]); };
+                const V toe = at(was, ball);
+                Q r;
+                standing::lay(was.data(), foot.data(), toe.data(), up, under, drop, slope, 1, r.data());
+                const Q now = mul(r, was);
+                for (const V& c : corners) g.sole = std::max(g.sole, std::fabs(over(at(now, c))));
+                const V a = at(now, ball), b = at(onHill, ball);
+                g.points = std::fabs(std::atan2(a[0] - foot[0], a[1] - foot[1]) - std::atan2(b[0] - foot[0], b[1] - foot[1])) * 57.29578f, g.toe = over(a);
+                float to[3];
+                if (standing::level(foot.data(), toe.data(), under, drop, slope, 0.083f, to)) {
+                    const V v{toe[0] - foot[0], toe[1] - foot[1], toe[2] - foot[2]};
+                    const float l1 = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), l2 = std::sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+                    V x{(v[1] * to[2] - v[2] * to[1]) / l1 / l2, (v[2] * to[0] - v[0] * to[2]) / l1 / l2, (v[0] * to[1] - v[1] * to[0]) / l1 / l2};
+                    const float sn = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+                    if (sn > 1e-4f) for (const V& c : corners) g.line = std::max(g.line, std::fabs(over(at(mul(about(x[0] / sn, x[1] / sn, x[2] / sn, std::asin(std::min(1.f, sn)) * 57.29578f), was), c))));
+                }
+                return g;
+            };
+            float worst = 0, points = 0, line = 0;
+            for (const float out : {-40.f, -25.f, -8.f, 8.f, 25.f, 40.f}) for (const float tip : {15.f, 27.f, 40.f}) {
+                const Got g = stand(out, tip, 0, flat);
+                worst = std::max(worst, g.sole), points = std::max(points, g.points), line = std::max(line, g.line);
+            }
+            CHECK(worst < 0.002f && points < 2, "feet pointing 8 to 40 degrees out, tipped 15 to 40: heel, ball and both sides on the ground (%.1f mm off at most), pointing where they did (%.1f degrees)", worst * 1000, points);
+            CHECK(line > 0.02f, "(by the line to the toes alone, as in the build before, a corner was %.0f mm off)", line * 1000);
+            const float hill[2] = {0.05f, 0.15f};
+            worst = 0;
+            for (const float out : {-30.f, 30.f}) worst = std::max(worst, stand(out, 27, 0, hill).sole);
+            CHECK(worst < 0.006f, "on a slope they lie on the slope (%.1f mm)", worst * 1000);
+            const Got push = stand(-10, 50, 0.055f, flat), air = stand(-10, 10, 0.10f, flat);
+            CHECK(push.sole > 0.03f && push.toe > standing::kAnkle - drop - 0.003f && air.sole > 0.05f, "a foot rolling off its toes in a step stays rolled, its toes not in the ground, and one in the air isn't touched");
+            // off which of the people near: the one like the others
+            standing::Sole p[4];
+            for (int i = 0; i < 4; ++i) for (int k = 0; k < 2; ++k) {
+                const float t = (i == 2 ? 25.f : float(i)) / 57.29578f;
+                p[i].up[k][0] = std::sin(t), p[i].up[k][2] = std::cos(t), p[i].toe[k][3] = 1, p[i].drop = 0.06f;
+            }
+            float spread = 0;
+            const size_t mid = standing::middle(p, 4, &spread);
+            CHECK(p[0].known() && !standing::Sole{}.known() && (mid == 1 || mid == 3) && spread > 20, "how a foot lies is taken off the person most like the others, not the one in high heels");
         }
         {   // the body built again in the same skeleton, its bones in other places (Nate's log, 25 Dec: bound at 00:18:26 before Jason had
             // a body, built at 00:18:42, and at :45 "legs 3%", hips and feet not moved, the feet tipped 49 degrees)

@@ -290,7 +290,7 @@ struct Shape {
     std::map<uint32_t, float> base;  // the character's own control values, read before anything was written
     float own = 0.f;           // the character's own size factor (0: not read yet)
     float ground = 0.f;        // 1.3.9: how far under them the ground is at a natural size (standing.h; 0: not seen yet)
-    float drop = 0.f, toe[4] = {0.f, 0.f, 0.f, 0.f};  // and how a foot lies on it: how much lower the toe's joint is, how the toe is turned
+    standing::Sole sole;       // and how a foot lies on it, off somebody it was seen on
     bool oldSize = false;      // set by a version that stopped at 97% and at 100% (sizeOfSwap)
 };
 Shape g_s[2];
@@ -324,9 +324,10 @@ void load() {
         s.own = std::isfinite(own) && own > 0.8f && own < 1.25f ? own : 0.f;
         const float ground = ini.getf(p + "ground", 0.f);
         s.ground = std::isfinite(ground) && ground > 0.6f && ground < 1.4f ? ground : 0.f;
-        const float drop = ini.getf(p + "toe_drop", 0.f);
-        s.drop = drop > 0.005f && drop < 0.12f ? drop : 0.f;
-        for (int i = 0; i < 4; ++i) s.toe[i] = ini.getf(p + "toe." + std::to_string(i), 0.f);
+        float sole[standing::Sole::kAll] = {};
+        for (int i = 0; i < standing::Sole::kAll; ++i) sole[i] = ini.getf(p + "sole." + std::to_string(i), 0.f);
+        memcpy(&s.sole, sole, sizeof s.sole);
+        if (!s.sole.known()) s.sole = {};
         s.oldSize = ini.geti(p + "size_worn", 0) == 0;
         const std::string bp = p + "base.";
         for (const auto& kv : ini.kv) {
@@ -352,9 +353,10 @@ void save() {
         if (!s.stand) ini.seti(p + "stand", 0);
         if (s.own > 0) ini.set(p + "own_size", num(s.own));
         if (s.ground > 0) ini.set(p + "ground", num(s.ground));
-        if (s.drop > 0) {
-            ini.set(p + "toe_drop", num(s.drop));
-            for (int i = 0; i < 4; ++i) ini.set(p + "toe." + std::to_string(i), num(s.toe[i]));
+        if (s.sole.known()) {
+            float sole[standing::Sole::kAll];
+            memcpy(sole, &s.sole, sizeof s.sole);
+            for (int i = 0; i < standing::Sole::kAll; ++i) ini.set(p + "sole." + std::to_string(i), num(sole[i]));
         }
         if (!s.oldSize) ini.seti(p + "size_worn", 1);
         for (const auto& b : s.base) { char k[16]; snprintf(k, sizeof k, "%08X", b.first); ini.set(p + "base." + k, num(b.second)); }
@@ -1343,9 +1345,8 @@ bool fitBind(uintptr_t ped, const Shape& sh) {
 std::atomic<uintptr_t> g_hlSkel{0};
 std::atomic<float> g_hlOff{0};       // share of the hip height to lift by; 0 = off
 standing::Bones g_hlBones;           // the root, the legs and the toes (written before g_hlSkel, and only while that's 0)
-// 1.3.9: the toes' turn on the ground (rotation in the foot's own space), how much
-float g_hlToeRest[4] = {};           // lower than the foot's joint they are there; the ground's slope under them
-std::atomic<float> g_hlDrop{standing::kDrop}, g_hlSlope[2] = {};
+standing::Sole g_hlSole;             // 1.3.9: how their feet lie on the ground, once it has been seen on somebody
+std::atomic<float> g_hlSlope[2] = {};  // and the ground's slope under them
 std::atomic<float> g_hlTurned{0};    // how far the last pass turned a foot, in degrees
 float g_hlLast[3] = {};
 bool g_hlSeen = false;
@@ -1588,18 +1589,23 @@ void hipPose(uintptr_t skel) {
         memcpy(lt, o, 16), memcpy(lc, oc, 16), memcpy(lf, of, 16);
     }
     upd(skel);
-    // 1.3.9: down on the ground, the toes the game had reaching for it would be in it: the feet lie flat (standing::level)
+    // 1.3.9: down on the ground, the toes the game had reaching for it would be in it: the soles lie on it (standing::lay; until it's
+    // been seen how a foot lies, only the line to the toes: standing::level)
     float turned = 0;
+    const standing::Sole sole = g_hlSole;
     const float slope[2] = {g_hlSlope[0].load(std::memory_order_relaxed), g_hlSlope[1].load(std::memory_order_relaxed)};
     for (int k = 0; k < 2 && mv.feet > 0; ++k) {
         const int sc = at.leg[k][1], sf = at.leg[k][2], se = at.toe[k];
         if (se < 0) continue;
-        float A[3], B[3], to[3], r[4], q[4], inv[4], o[4], Qc[4];
+        float A[3], B[3], to[3], r[4], q[4], inv[4], o[4], w[4], Qc[4];
         memcpy(A, G(sf) + 4, 12), memcpy(B, G(se) + 4, 12), memcpy(q, G(sf), 16), memcpy(Qc, G(sc), 16);
-        if (!standing::level(A, B, mv.floor, g_hlDrop.load(std::memory_order_relaxed), slope, mv.feet, to)) continue;
-        const float v[3] = {B[0] - A[0], B[1] - A[1], B[2] - A[2]};
-        arc(v, to, r);
-        float w[4];
+        if (sole.known()) {
+            if (standing::lay(q, A, B, sole.up[k], mv.floor, sole.drop, slope, mv.feet / std::max(mv.gap, 1e-3f), r) <= 0) continue;
+        } else {
+            if (!standing::level(A, B, mv.floor, standing::kDrop, slope, mv.feet, to)) continue;
+            const float v[3] = {B[0] - A[0], B[1] - A[1], B[2] - A[2]};
+            arc(v, to, r);
+        }
         qmul(r, q, w);
         inv[0] = -Qc[0], inv[1] = -Qc[1], inv[2] = -Qc[2], inv[3] = Qc[3];
         qmul(inv, w, o);
@@ -1608,9 +1614,10 @@ void hipPose(uintptr_t skel) {
         const float deg = 2 * std::acos(std::min(1.f, std::fabs(r[3]))) * 57.29578f;
         turned = std::max(turned, deg);
         // the toe as it lies on the ground, as far as the foot is on it (not while it pushes off in a step)
-        const float share = std::min(1.f, deg / 12.f) * std::min(1.f, std::max(0.f, 1.f - (A[2] - mv.floor) / 0.05f));
+        const float over = A[2] - (mv.floor + slope[0] * A[0] + slope[1] * A[1]);
+        const float share = std::min(1.f, deg / 12.f) * std::min(1.f, std::max(0.f, 1.f - over / 0.05f));
         float* lt = L(se);
-        const float* rest = g_hlToeRest;
+        const float* rest = sole.toe[k];
         const float d4 = lt[0] * rest[0] + lt[1] * rest[1] + lt[2] * rest[2] + lt[3] * rest[3];
         if (share > 0 && std::fabs(d4) > 0.7f) {  // (0 when it hasn't been seen on anybody)
             float t[4], len = 0;
@@ -1916,21 +1923,38 @@ void applyBody(uintptr_t ped, Shape& sh, double now) {
 // 1.3.9 (Nate, 25 Dec: "the body swap works but im not same hight"): where the ground is under somebody standing at the size the
 // game made them: how far their foot joints are under the point their place is kept at, in the body's own measure. False when they
 // aren't standing still on level ground on both legs, or can't be read.
-struct Foot { float drop = 0, toe[4] = {0, 0, 0, 0}; };  // how a foot lies on the ground: Shape's drop and toe
-bool feetOf(const Skel& s, const standing::Legs& l, Foot* f, float* tip = nullptr) {
-    float drop = 0;
-    for (int k = 0; k < 2; ++k) {
-        const int slot = slotOf(s, boneIndex(s.obj, k ? "skel_r_toe0" : "skel_l_toe0"));
-        float t[3];
-        if (slot < 0 || !peek(s.buf + size_t(s.n + 1 + slot) * 48 + 16, t, 12) || !std::isfinite(t[0] + t[1] + t[2])) return false;
-        if (k == 0 && !peek(s.buf + size_t(slot) * 48, f->toe, 16)) return false;
-        drop += (l.foot[k][2] - t[2]) / 2;
-        if (tip) tip[k] = standing::tipped(l.foot[k], t);
-    }
-    f->drop = drop;
+// How much the ground under somebody rises to their right and ahead of them. False when it can't be read: level, then.
+bool slopeUnder(const Ped& p, float* slope) {
+    slope[0] = slope[1] = 0;
+    Vector3 at = ENTITY::GET_ENTITY_COORDS(p, TRUE);
+    const float z = at.z;
+    alignas(16) float found[4] = {}, normal[4] = {};
+    at.z += 0.3f;
+    if (!MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(at, reinterpret_cast<Any>(found), reinterpret_cast<Any>(normal)) || !std::isfinite(normal[0] + normal[1] + normal[2]) ||
+        !(normal[2] > 0.7f) || !(found[0] > z - 1.6f && found[0] < z - 0.4f))
+        return false;
+    const float h = ENTITY::GET_ENTITY_HEADING(p) / 57.29578f, c = std::cos(h), s = std::sin(h), gx = -normal[0] / normal[2], gy = -normal[1] / normal[2];
+    slope[0] = gx * c + gy * s, slope[1] = gy * c - gx * s;
     return true;
 }
-bool groundUnder(const Ped& p, float* ground, Foot* foot = nullptr) {
+// How somebody's feet lie now, as drawn: what standing::Sole keeps of it, and how far each is tipped. known (may be null): how a foot
+// lies flat; lean: how far each sole is off the ground by that, in degrees.
+bool feetOf(const Skel& s, const standing::Legs& l, const float* slope, standing::Sole* f, float* tip = nullptr, const standing::Sole* known = nullptr, float* lean = nullptr) {
+    f->drop = 0;
+    for (int k = 0; k < 2; ++k) {
+        const int foot = slotOf(s, boneIndex(s.obj, k ? "skel_r_foot" : "skel_l_foot")), toe = slotOf(s, boneIndex(s.obj, k ? "skel_r_toe0" : "skel_l_toe0"));
+        float t[3], q[4];
+        if (foot < 0 || toe < 0 || !peek(s.buf + size_t(s.n + 1 + toe) * 48 + 16, t, 12) || !peek(s.buf + size_t(s.n + 1 + foot) * 48, q, 16) ||
+            !peek(s.buf + size_t(toe) * 48, f->toe[k], 16) || !std::isfinite(t[0] + t[1] + t[2] + q[0] + q[1] + q[2] + q[3]))
+            return false;
+        standing::soleUp(q, slope, f->up[k]);
+        f->drop += (l.foot[k][2] + slope[0] * (t[0] - l.foot[k][0]) + slope[1] * (t[1] - l.foot[k][1]) - t[2]) / 2;
+        if (tip) tip[k] = standing::tipped(l.foot[k], t);
+        if (lean) lean[k] = known && known->known() ? standing::apart(f->up[k], known->up[k]) : 0.f;
+    }
+    return true;
+}
+bool groundUnder(const Ped& p, float* ground, standing::Sole* sole = nullptr) {
     if (!game::exists(p) || ENTITY::IS_ENTITY_DEAD(p) || PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) || ENTITY::IS_ENTITY_IN_AIR(p) ||
         PED::IS_PED_RAGDOLL(p) || ENTITY::GET_ENTITY_SPEED(p) > 0.15f || !g_poseWhy.empty())
         return false;
@@ -1947,11 +1971,14 @@ bool groundUnder(const Ped& p, float* ground, Foot* foot = nullptr) {
     const float z = -(l.foot[0][2] + l.foot[1][2]) / 2;
     if (!(m.legs > 0.93f && m.legs < 1.02f) || std::fabs(l.foot[0][2] - l.foot[1][2]) > 0.03f || !(z > 0.6f && z < 1.4f)) return false;
     *ground = z;
-    if (foot && (!feetOf(s, l, foot) || !(foot->drop > 0.005f && foot->drop < 0.12f))) *foot = Foot{};
+    if (sole) {
+        float slope[2];
+        if (!slopeUnder(p, slope) || std::fabs(slope[0]) + std::fabs(slope[1]) > 0.12f || !feetOf(s, l, slope, sole) || !sole->known()) *sole = {};
+    }
     return true;
 }
 // How they stand now, as drawn: the straighter leg's bend at the knee, and how far it's stretched. False when it can't be read.
-bool standsNow(const Ped& p, float* knee, float* legs, float* tip) {
+bool standsNow(const Ped& p, const standing::Sole& known, float* knee, float* legs, float* tip, float* lean) {
     Skel s;
     if (!openSkel(uintptr_t(metaped::pedObject(p)), s)) return false;
     const char* names[2][3] = {{"skel_l_thigh", "skel_l_calf", "skel_l_foot"}, {"skel_r_thigh", "skel_r_calf", "skel_r_foot"}};
@@ -1963,15 +1990,17 @@ bool standsNow(const Ped& p, float* knee, float* legs, float* tip) {
         }
     *knee = std::max(standing::knee(l, 0), standing::knee(l, 1));
     *legs = standing::move(l, 0, 0, 0).legs;
-    Foot f;
-    if (!feetOf(s, l, &f, tip)) tip[0] = tip[1] = 0;
+    standing::Sole f;
+    float slope[2];
+    slopeUnder(p, slope);
+    if (!feetOf(s, l, slope, &f, tip, &known, lean)) tip[0] = tip[1] = lean[0] = lean[1] = 0;
     return *knee > 0;
 }
 struct SeenGround { float ground = 0, size = 0; double at = -1e9; } g_seenGround;  // of the last person read, for the match that follows
 // UI fiber, once a second while a smaller body waits for it: from three people of their sex near them, the middle one.
 void learnGround(Shape& sh, int who, double now) {
     static double next = 0;
-    struct Saw { float z = 0; Foot foot; };
+    struct Saw { float z = 0; standing::Sole sole; };
     static std::map<uint64_t, Saw> seen;
     static int seenWho = -1, tries = 0;
     if (now < next) return;
@@ -1983,22 +2012,23 @@ void learnGround(Shape& sh, int who, double now) {
         const uint64_t model = game::modelOf(p);
         const char b = wearlook::bodyOf(model);
         Saw a;
-        if (game::leadOfModel(model) >= 0 || (b != sex && b != char(sex - 32)) || !groundUnder(p, &a.z, &a.foot)) continue;
+        if (game::leadOfModel(model) >= 0 || (b != sex && b != char(sex - 32)) || !groundUnder(p, &a.z, &a.sole)) continue;
         seen[metaped::pedObject(p)] = a;
     }
-    if (seen.size() < 3) return;
-    std::vector<Foot> feet;  // how a foot lies, off the one in the middle of them too (high heels and the like are at the ends)
-    for (const auto& x : seen) if (x.second.foot.drop > 0) feet.push_back(x.second.foot);
-    std::sort(feet.begin(), feet.end(), [](const Foot& a, const Foot& b) { return a.drop < b.drop; });
-    if (feet.size() >= 3) sh.drop = feet[feet.size() / 2].drop, memcpy(sh.toe, feet[feet.size() / 2].toe, sizeof sh.toe);
+    const size_t need = sh.ground > 0 && tries > 10 ? 1 : 3;  // (nobody about: one will do for the feet)
+    if (seen.size() < need) return;
+    std::vector<standing::Sole> feet;
+    for (const auto& x : seen) if (x.second.sole.known()) feet.push_back(x.second.sole);
+    float spread = 0;
+    if (feet.size() >= need) sh.sole = feet[standing::middle(feet.data(), feet.size(), &spread)];
     else if (sh.ground > 0) return;
     std::vector<float> v;
     for (const auto& x : seen) v.push_back(x.second.z);
     std::sort(v.begin(), v.end());
     if (sh.ground <= 0) sh.ground = v[v.size() / 2];
     seen.clear();
-    util::log("bodyshape: standing: the ground is %.3f under somebody their own size (%zu people near %s, %.3f to %.3f), the toe's joint %.3f lower than the foot's%s", sh.ground, v.size(), whoName(who), v.front(), v.back(),
-              sh.drop > 0 ? sh.drop : standing::kDrop, sh.drop > 0 ? "" : " (not seen: taken as usual)");
+    util::log("bodyshape: standing: the ground is %.3f under somebody their own size (%zu people near %s, %.3f to %.3f); %s", sh.ground, v.size(), whoName(who), v.front(), v.back(),
+              sh.sole.known() ? util::fmt("their feet, in whatever they have on, lie within %.1f degrees of each other, the toe's joint %.3f lower than the foot's", spread, sh.sole.drop).c_str() : "how their feet lie couldn't be read");
     g_bodyDirty = true;
     touch();
 }
@@ -2036,24 +2066,16 @@ bool watchOnly(const Ped& p, float share, double now) {
     return verdict != 1;
 }
 
-// 1.3.9: for the feet of a smaller body: how much the ground under them rises to their right and ahead, ten times a second.
+// 1.3.9: for the feet of a smaller body, ten times a second.
 void slopeTick(const Ped& p, const Shape& sh, double now) {
     static double next = 0;
-    g_hlDrop.store(sh.drop > 0 ? sh.drop : standing::kDrop);
-    if (sh.drop > 0 && memcmp(g_hlToeRest, sh.toe, sizeof g_hlToeRest) != 0) memcpy(g_hlToeRest, sh.toe, sizeof g_hlToeRest);
+    if (sh.sole.known() && memcmp(&g_hlSole, &sh.sole, sizeof g_hlSole) != 0) g_hlSole = sh.sole;
+    else if (!sh.sole.known() && g_hlSole.known()) g_hlSole = {};
     if (now < next) return;
     next = now + 0.1;
-    float x = 0, y = 0;
-    Vector3 at = ENTITY::GET_ENTITY_COORDS(p, TRUE);
-    const float z = at.z;
-    alignas(16) float found[4] = {}, normal[4] = {};
-    at.z += 0.3f;
-    if (MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(at, reinterpret_cast<Any>(found), reinterpret_cast<Any>(normal)) && std::isfinite(normal[0] + normal[1] + normal[2]) &&
-        normal[2] > 0.7f && found[0] > z - 1.6f && found[0] < z - 0.4f) {
-        const float h = ENTITY::GET_ENTITY_HEADING(p) / 57.29578f, c = std::cos(h), s = std::sin(h), gx = -normal[0] / normal[2], gy = -normal[1] / normal[2];
-        x = gx * c + gy * s, y = gy * c - gx * s;
-    }
-    g_hlSlope[0].store(x), g_hlSlope[1].store(y);
+    float slope[2];
+    slopeUnder(p, slope);
+    g_hlSlope[0].store(slope[0]), g_hlSlope[1].store(slope[1]);
 }
 
 // The pose features (face, bounce, fit, standing): bound again when a value changed, and once a second if the
@@ -2167,7 +2189,7 @@ void sizeTick(const Ped& p, uintptr_t ped, const Shape& sh, int who, float want,
     static int frames = 0, back = 0;
     static double landed = 0;  // and after a look went on, also when that changed none of these (a load: Nate's log, 25 Dec 23:55:47)
     static uint32_t saidTable = 0;
-    static float saidKnee = 0, saidTip = 0;
+    static float saidKnee = 0, saidTip = 0, saidLean = 0;
     static bool same = false;  // only the body was built again: said when they stand differently from the last time
     const double lands = wearlook::landedAt();
     if (std::fabs(want - said) > 0.002f || ped != saidPed || std::fabs(g_gameSize - saidMade) > 0.002f || lands != landed)
@@ -2185,20 +2207,20 @@ void sizeTick(const Ped& p, uintptr_t ped, const Shape& sh, int who, float want,
         if (std::fabs(is - sh.own) > 1e-3f) other = is;
     }
     if (now < at || ENTITY::GET_ENTITY_SPEED(p) > 0.15f || ENTITY::IS_ENTITY_IN_AIR(p) || PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) return;
-    float knee = 0, legs = 0, tip[2] = {0, 0};
-    const bool read = standsNow(p, &knee, &legs, tip);
+    float knee = 0, legs = 0, tip[2] = {0, 0}, lean[2] = {0, 0};
+    const bool read = standsNow(p, sh.sole, &knee, &legs, tip, lean);
     if (read && legs < 0.7f && now < at + 20.0) return;  // sitting, or not posed yet: once they stand
     at = 0;
-    if (same && std::fabs(knee - saidKnee) < 8 && std::fabs(tip[0] - saidTip) < 8) return;
-    saidKnee = knee, saidTip = tip[0];
+    if (same && std::fabs(knee - saidKnee) < 8 && std::fabs(tip[0] - saidTip) < 8 && std::fabs(std::max(lean[0], lean[1]) - saidLean) < 5) return;
+    saidKnee = knee, saidTip = tip[0], saidLean = std::max(lean[0], lean[1]);
     util::log("bodyshape: standing: %s at size %.3f (own %.3f, asked for %.1f%%; the game made them %.3f), the game's height for them %.2f m, their place %.3f m over the ground; not as ours in %d of %d frames%s", whoName(who), is, sh.own,
               sh.size, g_gameSize, PED::_GET_PED_HEIGHT(p), ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(p, FALSE), back, frames, other > 0 ? util::fmt("; something else set %.3f", other).c_str() : "");
     util::log("bodyshape: standing: %s", std::fabs(want - g_gameSize) < 0.006f ? "the game stands them at this very size by itself: hips and feet are the game's"
                                                                                : "the game stands them as somebody of the size it made them: hips and feet are ours to place");
-    util::log("bodyshape: standing: %s; hips moved %.1f cm for a body %+.1f%% off what the game made%s", read ? util::fmt("the knee is at %.0f degrees (180 is dead straight), legs %.0f%% stretched, the feet tipped %.0f and %.0f degrees (the toe under the foot's joint)", knee, legs * 100.f, tip[0], tip[1]).c_str() : "the legs can't be read now",
+    util::log("bodyshape: standing: %s; hips moved %.1f cm for a body %+.1f%% off what the game made%s", read ? util::fmt("the knee is at %.0f degrees (180 is dead straight), legs %.0f%% stretched, the feet tipped %.0f and %.0f degrees (the toe under the foot's joint), the soles %.0f and %.0f degrees off the ground%s", knee, legs * 100.f, tip[0], tip[1], lean[0], lean[1], sh.sole.known() ? "" : " (not known yet)").c_str() : "the legs can't be read now",
               g_hlOff.load() != 0 ? g_hlNow.load() * 100.f : 0.f, g_hlOff.load() * 100.f,
-              g_hlOff.load() != 0 ? util::fmt(" (before ours: legs %.0f%%, feet %.1f cm off the ground; ground %.3f; a foot turned %.0f degrees to lie on it, slope %.2f %.2f, toe %.3f lower%s)", g_hlSaw[0].load() * 100.f, g_hlSaw[1].load() * 100.f, sh.ground,
-                                                     g_hlTurned.load(), g_hlSlope[0].load(), g_hlSlope[1].load(), g_hlDrop.load(), sh.drop > 0 ? "" : ", not seen yet").c_str() : "");
+              g_hlOff.load() != 0 ? util::fmt(" (before ours: legs %.0f%%, feet %.1f cm off the ground; ground %.3f; a foot turned %.0f degrees to lie on it, slope %.2f %.2f)", g_hlSaw[0].load() * 100.f, g_hlSaw[1].load() * 100.f, sh.ground,
+                                                     g_hlTurned.load(), g_hlSlope[0].load(), g_hlSlope[1].load()).c_str() : "");
 }
 }  // namespace
 #endif
@@ -2338,7 +2360,7 @@ void tick(double now) {
     // ground). In somebody's whole look the game made them that size, so there's nothing to wait for.
     const bool less = own * sh.size / 100.f < made * kMinSizePct / 100.f;
     const bool down = less && sh.stand && g_poseOk && g_poseWhy.empty() && !g_poseFault.load();
-    if (own * sh.size / 100.f < made * 0.995f && sh.stand && (sh.ground <= 0 || sh.drop <= 0)) learnGround(sh, who, now);
+    if (own * sh.size / 100.f < made * 0.995f && sh.stand && (sh.ground <= 0 || !sh.sole.known())) learnGround(sh, who, now);
     const float least = down && sh.ground > 0 ? std::max(kLeastSize, own * kLeastPct / 100.f) : std::min(own, made) * kMinSizePct / 100.f;
     const float want = std::min(kMaxSize, std::max(std::min(least, own), own * sh.size / 100.f));
     sizeTick(game::me(), ped, sh, who, want, now);
