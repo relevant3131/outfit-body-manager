@@ -32,6 +32,7 @@
 #include "omui.h"
 
 #include <algorithm>
+#include <utility>
 #include <set>
 #include <iterator>
 #include <cmath>
@@ -154,7 +155,10 @@ struct Part {
     bool inferred = false;   // 1.1.1: read back from an outfit + body's clothes list (not saved): skipped when it's already on
     bool on() const { return model != 0; }
 };
-struct State { Part part[2]; };
+struct State {
+    Part part[2];
+    std::vector<Worn> worn;  // 1.3.9, an Undo step of a clone or Full Swap: everything that was on
+};
 struct Lead {
     State now;
     std::vector<Worn> mine;            // with a look of ours on: everything the character wore before it
@@ -476,8 +480,9 @@ bool donor(uint64_t model, Donor* out, bool needBody = false) {
 // Worker: what a ped in the world has on them, exactly as they are (Nearest Person). 1.1.4: a piece whose record holds
 // no key gets one from the game's key builder for that ped's own body, so their own face and body are what's taken (an
 // ambient ped's pieces often have no key on record, and the swap then took a fresh ped of the model instead: a random
-// face and build, not theirs). HAIR: their hair, its colour and strands, by key, when asked for.
-bool liveDonor(const Ped& p, Donor* out, std::vector<Worn>* hair = nullptr) {
+// face and build, not theirs). STYLE (1.3.9: all of it, not the hair alone): hair and its colour, beard, brows, make-up, nails,
+// tattoos, when asked for; one the game has no key for is in it without.
+bool liveDonor(const Ped& p, Donor* out, std::vector<Worn>* style = nullptr) {
     *out = Donor{};
     std::vector<Worn> v;
     if (!game::exists(p) || !metaped::worn(p, &v, nullptr)) return false;
@@ -485,18 +490,22 @@ bool liveDonor(const Ped& p, Donor* out, std::vector<Worn>* hair = nullptr) {
     int built = 0, none = 0;
     for (Worn x : v) {
         const bool part = isFace(x.cat) || isBody(x);
-        if (!x.item || !(part || (hair && hairish(x.cat)))) continue;
+        if (!x.item || !(part || (style && styleCat(x.cat)))) continue;
         if (!keyed(x)) {
             metaped::PieceKey pk;
-            if (!metaped::pieceKey(p, x.item, &pk, nullptr)) { ++none; continue; }
+            if (!metaped::pieceKey(p, x.item, &pk, nullptr)) {
+                ++none;
+                if (style && styleCat(x.cat)) style->push_back(x);
+                continue;
+            }
             x.key = pk, x.keyAt = 0, ++built;
         }
         if (part) out->pieces.push_back(x);
-        else hair->push_back(x);
+        if (style && styleCat(x.cat)) style->push_back(x);  // lipstick is the face's and make-up both
     }
     out->bodyRead = bodyshape::readPedBody(p, &out->body);
     util::log("swap: read a ped as they are: %zu face and body pieces (%d keyed by the game's key builder, %d with no key)%s",
-              out->pieces.size(), built, none, hair ? util::fmt(", %zu hair pieces", hair->size()).c_str() : "");
+              out->pieces.size(), built, none, style ? util::fmt(", %zu of hair, make-up, tattoos and the like", style->size()).c_str() : "");
     return true;
 }
 // A part of a person by key, when the game keeps keys for it: the face needs its head, the body a body layer.
@@ -822,12 +831,20 @@ bool compose(int w, const State& s) {
             util::notify("Your hair couldn't be put back after this, so nothing was changed. Try another hairstyle first.");
             return false;
         }
+    std::vector<uint32_t> leftOver;  // 1.3.9, straight from one person to the next with Full Swap: what you wore over the last one
     if (lookWanted != lookNow || (lookWanted && lookIndex != lookIndexNow) || lookAgain) {
         const Part& via = face.byLook ? face : body;
         bool straight = false;
-        if (g_loading.on && oursWas && lookWanted) {  // 1.3.9: from one saved person to another, not by way of your own
+        if ((g_loading.on || g_whole) && oursWas && lookWanted) {  // 1.3.9: from one saved person to another, not by way of your own
             step(util::fmt("Putting on %s", via.name.c_str()));
+            std::vector<Worn> last, now;
+            metaped::worn(me, &last, nullptr);
             straight = wearlook::wearStraight(lookWanted, lookIndex, &why);
+            // Full Swap from the list: nothing you had on over the last person stays (a clone's and a save's own are seen to after)
+            if (straight && !g_loading.on && metaped::worn(game::me(), &now, nullptr) &&
+                std::any_of(now.begin(), now.end(), [&](const Worn& x) { return wearlook::lookHas(lookWanted, lookIndex, x.item); }))
+                for (const Worn& x : now)
+                    if (x.item && hasItem(last, x.item) && !isFace(x.cat) && !isBody(x) && !wearlook::lookHas(lookWanted, lookIndex, x.item)) leftOver.push_back(x.item);
             if (!straight) util::log("swap: not straight from the last look (%s): that one comes off first", why.c_str());
         }
         if (!straight && oursWas && wearlook::takeOff(nullptr, false) < 0) return false;  // it said why
@@ -928,6 +945,8 @@ bool compose(int w, const State& s) {
     std::vector<Worn> on;
     metaped::worn(me, &on, nullptr);
     std::vector<uint32_t> off;
+    for (uint32_t it : leftOver)
+        if (hasItem(on, it)) off.push_back(it);
     // 1.2.0: once their own head (or body layer) is back on, nothing of someone else's face (or body) stays, in any place:
     // a person's eyes or teeth in a place their own face has nothing of its own were left on (the eyes stood out).
     bool ownOn[2] = {false, false};
@@ -961,7 +980,7 @@ bool compose(int w, const State& s) {
         // the parts of the body the game had hidden under her clothes stayed hidden. The look is built again as a whole
         // with what's on now (the game decides again what clothes hide), as the Wardrobe does after a change over a look.
         // Not the build from the story record (a mission keeps that from running): this one runs in a mission too.
-        if (g_loading.on) g_buildOwed = true;  // 1.3.9: once, with everything of the save on
+        if (g_loading.on) g_buildOwed = g_buildOwed || !g_whole || !off.empty() || !add.empty();  // 1.3.9: once, with everything of the save on (a clone in their look as it is needs none)
         else if (!off.empty() || !add.empty()) {
             step("Building the look with your clothes");
             wardrobe::rebuildKeeping(me, util::fmt("%s's look after the swap", whoName(w)).c_str());
@@ -1010,7 +1029,7 @@ bool compose(int w, const State& s) {
                 if (isHead(x.cat) || metaped::buildPart(x.cat)) g_coreMissing = true;
             }
     if (!lookWanted) L.mine.clear();
-    else if (g_loading.on && g_loading.clothes) L.mine = on;  // 1.3.9: what was on before isn't coming back
+    else if (g_whole || (g_loading.on && g_loading.clothes)) L.mine = on;  // 1.3.9: what was on before isn't coming back (Undo has it)
     else L.mine = mine;
     L.placed.clear();
     for (int k = 0; k < 2; ++k)
@@ -1035,7 +1054,7 @@ bool compose(int w, const State& s) {
         };
         const Part& wb0 = L.now.part[BODY];
         // 1.2.0: only when the body (or a look) changed: a face swap doesn't touch the clothes, and the wait made it slow
-        const bool bodyMoved = !(g_loading.on && g_loading.clothes) &&  // 1.3.9: the save's own clothes come next
+        const bool bodyMoved = !g_whole && !(g_loading.on && g_loading.clothes) &&  // 1.3.9: the save's own clothes come next; a full swap's are on (yours went back over them)
                                (lookWanted || oursWas || wb0.model != body.model || wb0.matched != body.matched);
         std::vector<Worn> lost = bodyMoved ? lostNow(on) : std::vector<Worn>{};
         for (const double until = util::now() + 1.5; !lost.empty() && util::now() < until;) {
@@ -1244,6 +1263,22 @@ bool change(int w, State s, bool withClothes = false) {
     Lead& L = g_lead[w];
     State was = L.now;
     if (Part& b = was.part[BODY]; b.on() && !b.shape.empty()) b.sliders = bodyshape::bodyText(whoKey(w));  // 1.3.9: Undo brings the edits back too
+    std::vector<Worn> hairWas;
+    if (withClothes) {  // 1.3.9: all of them changes: all of what's on now comes back with Undo
+        metaped::worn(game::me(), &was.worn, nullptr);
+        hairWas = hairOf(L, was.worn);
+    }
+    // 1.3.9: taken back, it's no save going on and nobody's whole look: your own things go back on, and it's built there and then
+    auto takeBack = [&] {
+        const bool whole = std::exchange(g_whole, false);
+        const Loading loading = std::exchange(g_loading, Loading{});
+        State s0 = was;
+        if (!s0.worn.empty() && (s0.part[FACE].byLook || s0.part[BODY].byLook)) L.mine = std::move(s0.worn);
+        s0.worn.clear();
+        const bool ok = compose(w, s0);
+        g_whole = whole, g_loading = loading, g_buildOwed = false;
+        return ok;
+    };
     resolveMix(w, s);
     if (!compose(w, s)) return false;  // 1.2.0: a part that only partly went on stays as it is: an Undo step like any change
     // 1.3.8 (Nate's logs with only our mod: a face swap with 9 of Lucia's own pieces refused, then a body swap stacked on
@@ -1253,7 +1288,7 @@ bool change(int w, State s, bool withClothes = false) {
     // a nail) leave a swap that worked (Nate's log on 5df2d13: 1 and 5 refused, "it worked")
     if (g_composeFailed > 0 && g_coreMissing && !g_noTakeBack) {
         const int refused = g_composeFailed;
-        const bool back = compose(w, was);
+        const bool back = takeBack();
         const bool whole = back && g_composeFailed == 0;
         util::log("swap: %d pieces refused: taken back to how %s was: %s", refused, whoName(w), whole ? "ok" : "NOT fully");
         g_composeFailed = refused;  // no tick
@@ -1267,11 +1302,11 @@ bool change(int w, State s, bool withClothes = false) {
             if (compose(w, m) && g_composeFailed == 0) {
                 L.undo.push_back(was);
                 if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
-                library::noteSwap(w, withClothes, L.hairWant);
+                library::noteSwap(w, withClothes, withClothes ? hairWas : L.hairWant);
                 util::notify("%s's body only comes with their head in the game, so you have their shape and skin tone on your own body.", b.name.c_str());
                 return true;
             }
-            const bool again = compose(w, was) && g_composeFailed == 0;
+            const bool again = takeBack() && g_composeFailed == 0;
             util::log("swap: the matched body didn't fully go on either: taken back: %s", again ? "ok" : "NOT fully");
             g_composeFailed = refused;
             if (!again) return util::notify("The swap didn't go on and %s couldn't be put fully back. Don't save the game: load an earlier save.", whoName(w)), false;
@@ -1286,18 +1321,22 @@ bool change(int w, State s, bool withClothes = false) {
     if (g_composeFailed > 0) util::log("swap: %d small pieces refused, the face and body asked for are on: kept", g_composeFailed), g_composeFailed = 0;
     L.undo.push_back(was);
     if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
-    library::noteSwap(w, withClothes, L.hairWant);  // the hair held through the change: the hair from before it  // 1.2.0: one Undo step (a clone's clothes in it too)
+    library::noteSwap(w, withClothes, withClothes ? hairWas : L.hairWant);  // the hair held through the change: the hair from before it  // 1.2.0: one Undo step (a clone's clothes in it too)
     return true;
 }
 // Worker: a person's face or body as a part (direct, or through their look). `live`: a ped in the world, exactly as they
 // are (Nearest Person). false: said why.
 // 1.3.1: the look of `model` a ped in the world wears (the look whose head is the one on them), -1 not found. Only looks
 // whose files are in are tried (the one they wear is among them), each read off a hidden ped (a second or so).
-std::map<uint64_t, int> g_liveLookSeen;  // by model ^ head item ^ part: found before this session
 // 1.3.2: for a body too (Hannah's log: a body put on by key from a person in the street, then shirts with "no torso
 // underneath or broken textures"), and the look picked by the most pieces in common (their head first for a face, their
 // body layers for a body), from up to 12 of the looks whose files are in.
-int lookOfLive(const Ped& ped, uint64_t model, const Donor& live, int k = FACE) {
+// 1.3.9 (Nate: "when cloning a ped it takes a little while"): all of them read off one hidden ped, which then stays as the one
+// that holds the look's files (each had a ped of its own, about 0.9 s, and one more was made for the files).
+// liveKeyless: what they wear that the game has no key for (a clone): only their look brings those, so the look with their
+// head that has them is looked for, up to 3 looks further.
+const std::vector<Worn>* liveKeyless = nullptr;
+int lookOfLive(int w, const Ped& ped, uint64_t model, const Donor& live, int k = FACE) {
     uint32_t head = 0;
     std::vector<uint32_t> body;
     for (const Worn& x : live.pieces) {
@@ -1305,27 +1344,27 @@ int lookOfLive(const Ped& ped, uint64_t model, const Donor& live, int k = FACE) 
         else if (isBody(x) && x.cat != kSkin) body.push_back(x.item);
     }
     if ((k == FACE && !head) || (k == BODY && body.empty() && !head) || !game::exists(ped)) return -1;
-    const uint64_t key = model ^ (uint64_t(head) << 1) ^ (uint64_t(k) << 63) ^ (body.empty() ? 0 : uint64_t(body[0]) << 17);
-    if (const auto it = g_liveLookSeen.find(key); it != g_liveLookSeen.end()) return it->second;
     std::vector<int> idx;
     if (!looks::loaded(ped, &idx) || idx.empty()) return -1;
+    if (idx.size() > 12) idx.resize(12);
     step("Finding the look they wear");
-    int tried = 0, best = -1, bestScore = 0;
-    for (int i : idx) {
-        if (++tried > 12) break;
-        std::vector<Worn> v;
-        if (!wearlook::piecesOfModel(model, i, &v)) continue;
+    int best = -1, bestScore = 0, since = 0;
+    bool sure = false;
+    wearlook::readLooks(model, idx, [&](int i, const std::vector<Worn>& v) {
         const bool headHit = head && hasItem(v, head);
-        int bodyHits = 0;
-        for (uint32_t b : body) bodyHits += hasItem(v, b) ? 1 : 0;
-        const bool allBody = !body.empty() && bodyHits == int(body.size());
-        if (headHit && (k == FACE || allBody || body.empty())) return g_liveLookSeen[key] = i;
-        const int score = (headHit ? 100 : 0) + bodyHits * 10;
-        if (score > bestScore) bestScore = score, best = i;
-    }
+        int hits = 0;
+        for (uint32_t b : body) hits += hasItem(v, b) ? 1 : 0;
+        int score = (headHit ? 10000 : 0) + hits * 100;
+        size_t only = 0;
+        if (k == FACE && headHit && liveKeyless)
+            for (const Worn& x : *liveKeyless) only += hasItem(v, x.item) ? 1 : 0;
+        if (score + int(only) > bestScore) bestScore = score + int(only), best = i;
+        sure = headHit && (k == FACE || hits == int(body.size())) && (!liveKeyless || only == liveKeyless->size());
+        if (bestScore >= 10000) ++since;
+        return sure || since > 3;
+    }, w);
     // a face: only the look with their head; a body: the one with most of their body layers
-    const int found = k == FACE ? (bestScore >= 100 ? best : -1) : (bestScore >= 10 ? best : -1);
-    return g_liveLookSeen[key] = found;
+    return bestScore >= (k == FACE ? 10000 : 100) ? best : -1;
 }
 const Ped* liveLookPed = nullptr;  // set while partOf reads a ped in the world (lookOfLive)
 bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr) {
@@ -1358,7 +1397,7 @@ bool partOf(int w, int k, uint64_t model, Part* out, const Donor* live = nullptr
     // head comes with a look), after reading up to 12 of their model's looks off hidden peds. A body goes on by its keys
     // again, as in 1.3.1; only a face (and Clone, which takes the face's look) looks for the look they wear.
     if (live && liveLookPed && k == FACE) {
-        const int idx = lookOfLive(*liveLookPed, model, *live, k);
+        const int idx = lookOfLive(w, *liveLookPed, model, *live, k);
         if (idx >= 0) {
             p.byLook = true, p.look = idx, p.pieces.clear();
             util::log("swap: %s wears look %d of their model: their %s goes on with that look", name.c_str(), idx, thing(k));
@@ -1518,24 +1557,105 @@ void cloneNearest() {
     const std::string name = m ? personName(m->name) : "them";
     run("Cloning someone", util::fmt("Cloning %s", name.c_str()), [ped, model, name](int w) {
         if (!game::exists(ped)) return util::notify("They walked off before the clone started. Walk up to someone and try again.");
+        // 1.3.9 (Nate: "when cloning a ped it takes a little while ... see if there is anything you can do to lower the time"):
+        // their look goes on and stays, where your own hair and clothes went back over it (a build of its own) only for theirs
+        // to take their place one by one (another two); then only what they wear otherwise than that look, all of it together,
+        // and one build at the end, or none when they wore the look as it is. The way a saved character goes on.
+        const double t0 = util::now();
+        double last = t0;
+        std::string took;  // for the log: how long each part was
+        auto done = [&](const char* what) {
+            const double t = util::now();
+            took += util::fmt("%s%s %.1f s", took.empty() ? "" : ", ", what, t - last);
+            last = t;
+        };
         step("Reading them as they are");
         Donor live;
-        std::vector<Worn> hair;
-        if (!liveDonor(ped, &live, &hair)) return util::notify("Couldn't read them. Walk up to someone else and try again.");
+        std::vector<Worn> style;
+        if (!liveDonor(ped, &live, &style)) return util::notify("Couldn't read them. Walk up to someone else and try again.");
+        const std::vector<Worn> clothes = wardrobe::clothesOf(ped);  // now: they can walk off while it goes on
+        std::vector<Worn> keyless;
+        for (const Worn& x : clothes) {
+            metaped::PieceKey pk;
+            if (!keyed(x) && !wardrobe::buildKey(game::me(), x.item, &pk)) keyless.push_back(x);
+        }
+        done("reading them");
         State s = g_lead[w].now;
         Part face, body;
-        liveLookPed = &ped;
+        liveLookPed = &ped, liveKeyless = &keyless;
         const bool got = partOf(w, FACE, model, &face, &live) && partOf(w, BODY, model, &body, &live);
-        liveLookPed = nullptr;
+        liveLookPed = nullptr, liveKeyless = nullptr;
         if (!got) return;
+        done("finding their look");
         if (face.byLook) body.byLook = true, body.look = face.look, body.pieces.clear();  // 1.3.1: all of them, in their look
         s.part[FACE] = face, s.part[BODY] = body;
+        struct Going {
+            Going() { g_loading = Loading{}, g_loading.on = g_loading.clothes = g_loading.hair = g_whole = true, g_buildOwed = false; }
+            ~Going() { g_loading = Loading{}, g_whole = g_buildOwed = false, wardrobe::loadingSave(false); }
+        } going;
+        for (const Worn& x : clothes) g_loading.items.push_back(x.item);
+        for (const Worn& x : keyless) g_loading.keyless.push_back(x.item);
         if (!change(w, s, true)) return;
-        if (!hair.empty()) applyStyle(w, hair);
+        g_whole = false;
+        done(face.byLook ? "their look on" : "their face and body on");
+        Ped me = game::me();
+        std::vector<Worn> was, on;
+        metaped::worn(me, &was, nullptr);
+        // their hair, make-up, tattoos and the rest, where they aren't what the look brought
+        const int g = metaped::bodyGender(me);
+        for (Worn& x : style) {
+            if (!keyed(x) || g < 0 || x.key.gender < 0 || x.key.gender == g) continue;
+            metaped::PieceKey pk;  // keyed for their body: for this one, as wearBatch does; with none it's left as it is
+            if (metaped::pieceKey(me, x.item, &pk, nullptr, uint32_t(x.key.lo >> 32)) || metaped::pieceKey(me, x.item, &pk, nullptr)) x.key = pk, x.keyAt = 0;
+            else x.key = metaped::PieceKey{}, x.keyAt = -1;
+        }
+        const bool same = std::all_of(style.begin(), style.end(), [&](const Worn& x) {
+            const auto it = std::find_if(was.begin(), was.end(), [&x](const Worn& y) { return y.item == x.item; });
+            return it == was.end() ? !keyed(x) : !keyed(x) || !keyed(*it) || (x.key.lo == it->key.lo && everyLod(x.key).hi == everyLod(it->key).hi);
+        }) && std::none_of(was.begin(), was.end(), [&](const Worn& y) { return y.item && styleCat(y.cat) && !hasItem(style, y.item) && (hairish(y.cat) || !wardrobe::naturalPiece(y.item, y.cat)); });
+        if (!same) applyStyle(w, style, true), done("hair, make-up and tattoos");
+        me = game::me();
+        if (std::none_of(style.begin(), style.end(), [](const Worn& x) { return hairish(x.cat); })) {  // they've no hair: nor has the clone
+            metaped::worn(me, &on, nullptr);
+            for (const Worn& y : on)
+                if (y.item && hairish(y.cat) && metaped::removeItem(me, y.item, nullptr)) {
+                    wearlook::pieceOff(me, y.item);
+                    util::log("swap: %s has no hair: %08X (%s) off", name.c_str(), y.item, metaped::name(y.cat).c_str());
+                }
+        }
         step("Putting their clothes on");
-        std::string label;
-        const int left = wardrobe::copyOutfitOf(ped, &label);
-        if (left >= 0 && (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook)) metaped::worn(game::me(), &g_lead[w].mine, nullptr);
+        wardrobe::loadingSave(true);  // together, and built once below
+        const int left = wardrobe::copyOutfit(clothes, name);
+        wardrobe::loadingSave(false);
+        done("clothes");
+        me = game::me();
+        metaped::worn(me, &on, nullptr);
+        const bool changed = on.size() != was.size() || !std::all_of(on.begin(), on.end(), [&was](const Worn& x) { return hasItem(was, x.item); });
+        if (changed || g_buildOwed || !wearlook::lookOn(me)) {
+            step("Building the look");
+            if (wearlook::lookOn(me)) {  // all of it kept with the look
+                on.erase(std::remove_if(on.begin(), on.end(), [](const Worn& x) { return isFace(x.cat) || isBody(x); }), on.end());
+                wearlook::keepWorn(me, on);
+            }
+            wardrobe::rebuildKeeping(me, util::fmt("clone of %s", name.c_str()).c_str());
+            me = game::me();
+            done("building");
+        }
+        g_buildOwed = false;
+        if (std::any_of(style.begin(), style.end(), [](const Worn& x) { return metaped::name(x.cat) == "hair"; })) wardrobe::hairBackIfNone(me, "after the clone");  // refused: never with none
+        metaped::worn(me, &on, nullptr);
+        Lead& L = g_lead[w];
+        learnHair(L, on);
+        L.hairWant = hairOf(L, on);
+        L.hairUntil = util::now() + 20.0;
+        L.hairFixes = 0;
+        if ((L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me)) L.mine = on;
+        std::string notOn;
+        for (const std::vector<Worn>* v : {&clothes, static_cast<const std::vector<Worn>*>(&style)})
+            for (const Worn& x : *v)
+                if (!hasItem(on, x.item)) notOn += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+        util::log("swap: clone of %s: %.1f s in all: %s", name.c_str(), util::now() - t0, took.c_str());
+        util::log("swap: clone of %s: %zu clothes and %zu of hair, make-up, tattoos and the like; not on:%s", name.c_str(), clothes.size(), style.size(), notOn.empty() ? " nothing" : notOn.c_str());
         if (left > 0) util::log("swap: clone of %s: %d of their clothing pieces didn't go on", name.c_str(), left);
         util::toast("%s is a clone of %s. Undo puts you back.", whoName(w), name.c_str());
     });
@@ -1600,7 +1720,9 @@ void undoSwap(const std::vector<metaped::Worn>& clothes, const std::vector<metap
     run("Undo", "Undoing the last swap", [clothes, hair](int w) {
         Lead& L = g_lead[w];
         if (!L.undo.empty()) {
-            const State s = L.undo.back();
+            State s = L.undo.back();
+            if (!s.worn.empty()) L.mine = std::move(s.worn);  // 1.3.9: what was on before a clone, its own tattoos and clothes too
+            s.worn.clear();
             if (!compose(w, s)) return util::toast("Couldn't undo the swap. Reset to Original Lucia / Jason puts your own back.");
             L.undo.pop_back();
         } else {
@@ -2722,11 +2844,11 @@ int keysFromTheirLooks(int w, const Ped& me, std::vector<Worn>* pieces, const st
                         if (y.item == x.item && keyed(y)) { x.key = y.key, x.keyAt = 0, ++found; break; }
         };
         if (std::any_of(pieces->begin(), pieces->end(), lacks))
-            read += wearlook::readLooks(p.model, theirs, [&](const std::vector<Worn>& v) { keyThem(v); return !std::any_of(pieces->begin(), pieces->end(), lacks); });
+            read += wearlook::readLooks(p.model, theirs, [&](int, const std::vector<Worn>& v) { keyThem(v); return !std::any_of(pieces->begin(), pieces->end(), lacks); });
         if (!std::any_of(pieces->begin(), pieces->end(), lost)) continue;
         for (int i = 0; i < std::min(16, count); ++i)
             if (std::find(theirs.begin(), theirs.end(), i) == theirs.end()) others.push_back(i);
-        read += wearlook::readLooks(p.model, others, [&](const std::vector<Worn>& v) { keyThem(v); return !std::any_of(pieces->begin(), pieces->end(), lost); });
+        read += wearlook::readLooks(p.model, others, [&](int, const std::vector<Worn>& v) { keyThem(v); return !std::any_of(pieces->begin(), pieces->end(), lost); });
     }
     const int still = int(std::count_if(pieces->begin(), pieces->end(), lacks));
     if (read || found || still)
@@ -3582,4 +3704,7 @@ void resetRow(ui::Menu& m) {
         .saveAs("Reset to My Own");
 }
 std::string personLabel(const std::string& model) { return personName(model); }  // 1.3.2, the Director
+#ifdef OBM_TEST
+void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone
+#endif
 }  // namespace faces

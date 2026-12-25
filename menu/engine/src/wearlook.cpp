@@ -513,14 +513,14 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, con
 }
 // 1.3.9 (Nate's log, 24 Dec, 22:11:02 to 22:11:16: 16 hidden peds made, read and deleted, one a look, 14 s): worker, looks
 // of one model read one after another off a single hidden ped, until DONE says it has seen enough. What was read is kept.
-int lookThrough(uint64_t model, const std::vector<int>& looks, const std::function<bool(const std::vector<metaped::Worn>&)>& done) {
+int lookThrough(uint64_t model, const std::vector<int>& looks, const std::function<bool(int, const std::vector<metaped::Worn>&)>& done, int keep) {
     Ped h;
-    int read = 0;
+    int read = 0, wears = -1;  // wears: the look on the hidden ped, when done said yes to it
     const double t0 = util::now();
     for (int look : looks) {
         const auto seen = g_seenLooks.find({model, look});
         if (seen != g_seenLooks.end()) {
-            if (done(seen->second)) break;
+            if (done(look, seen->second)) break;
             continue;
         }
         std::vector<metaped::Worn> now;
@@ -544,9 +544,12 @@ int lookThrough(uint64_t model, const std::vector<int>& looks, const std::functi
         if (now.empty()) continue;
         ++read;
         g_seenLooks[{model, look}] = now;
-        if (done(now)) break;
+        if (done(look, now)) { wears = look; break; }
     }
-    if (game::exists(h)) {
+    if (game::exists(h) && wears >= 0 && (keep == 0 || keep == 1)) {
+        dropAnchor(keep, "another look's kept now");
+        g_anchor[keep] = h, g_anchorModel[keep] = model, g_anchorLook[keep] = wears, g_hasAnchor[keep] = true;
+    } else if (game::exists(h)) {
         WAIT(100);
         Ped gone = h;
         game::deleteEntity(gone);
@@ -2343,7 +2346,7 @@ bool wearStraight(uint64_t model, int index, std::string* why) {
     util::log("wear look: %s straight from %s's look %d to %s's look %d", whoName(w), modelLabel(last.model).c_str(), last.look, modelLabel(model).c_str(), g_st[w].look);
     return true;
 }
-int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(const std::vector<metaped::Worn>&)>& done) { return lookThrough(model, looks, done); }
+int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int, const std::vector<metaped::Worn>&)>& done, int keep) { return lookThrough(model, looks, done, keep); }
 bool brings(const Ped& p, uint32_t item) {
     load();
     const int w = who(p);

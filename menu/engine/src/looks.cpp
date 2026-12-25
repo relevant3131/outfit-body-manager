@@ -304,6 +304,7 @@ int simDresses = 0, simAsks = 0, simDressCalls = 0;
 uint64_t simLastDonor = 0;  // the model whose look the last dressing put on (0: the ped's own)
 std::function<void(const Ped&, int)> simDress;  // what putting look N on does to the ped's look
 std::set<uint64_t> simPinned;                   // kit pins (0.12.0): the models asked for
+std::map<uint64_t, std::vector<int>> simIn;     // 1.3.9: looks of a model whose files are in already (someone near you wears them)
 std::function<void(uint64_t)> simPin;           // what asking for a model's look does (the test registers its kit's items)
 namespace {
 bool gameCheck(std::string* why) {
@@ -344,7 +345,11 @@ int gameRequest(Held& h, std::string* why) {
     if (h.readyAt <= 0) h.readyAt = util::now() + simLoadSeconds;  // the first ask the game takes starts the load
     return 1;
 }
-int gameResident(const Held& h) { return h.readyAt > 0 && util::now() >= h.readyAt ? 1 : 0; }
+bool inNow(const Held& h) {
+    const auto it = simIn.find(h.donor ? h.donor : game::modelOf(h.ped));
+    return (it != simIn.end() && std::find(it->second.begin(), it->second.end(), h.index) != it->second.end()) || (h.readyAt > 0 && util::now() >= h.readyAt);
+}
+int gameResident(const Held& h) { return inNow(h) ? 1 : 0; }
 int gamePed(const Ped& p, const Target& t, uint64_t* ped) {
     *ped = p.a;
     return game::exists(p) && game::modelOf(p) == t.self ? 1 : 0;
@@ -358,7 +363,7 @@ int gamePin(uint64_t model, std::string* why) {
 }
 int gameDress(uint64_t, const Held& h) {
     ++simDressCalls;
-    if (h.readyAt <= 0 || util::now() < h.readyAt) return 2;
+    if (!inNow(h)) return 2;
     if (simRefusals > 0) { --simRefusals; return 0; }
     ++simDresses;
     simLastDonor = h.donor;

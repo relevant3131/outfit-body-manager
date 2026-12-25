@@ -8639,16 +8639,21 @@ bool serviceWear(const std::string& who, const std::string& outfit, const std::s
 // Outfit & Body Manager (vendored change, 1.1.0): Copy Someone's Outfit. Their clothes and accessories (not their hair)
 // on the character you control, the way Wear Their Clothes does it. Worker fiber. How many pieces the game wouldn't put
 // on; -1 the look wouldn't build with them; -2 they have nothing to copy.
-int copyOutfitOf(const Ped& from, std::string* who) {
-    const Ped me = game::me();
-    if (who) *who = pedLabel(from);
+std::vector<metaped::Worn> clothesOf(const Ped& from) {
     std::vector<metaped::Worn> pieces = theirClothes(from);
     pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [](const metaped::Worn& x) { return metaped::hair(x.cat); }), pieces.end());
+    return pieces;
+}
+int copyOutfit(const std::vector<metaped::Worn>& pieces, const std::string& whose) {
     if (pieces.empty()) return -2;
-    util::log("wardrobe: copy %s's outfit: %zu pieces [%s]", pedLabel(from).c_str(), pieces.size(), pieceList(pieces).c_str());
+    util::log("wardrobe: copy %s's outfit: %zu pieces [%s]", whose.c_str(), pieces.size(), pieceList(pieces).c_str());
     failsafe::beforeChange("Copy Someone's Outfit");
     keepOff("you copied someone's outfit");
-    return copyClothes(me, pieces, util::fmt("%s's outfit", pedLabel(from).c_str()));
+    return copyClothes(game::me(), pieces, util::fmt("%s's outfit", whose.c_str()));
+}
+int copyOutfitOf(const Ped& from, std::string* who) {
+    if (who) *who = pedLabel(from);
+    return copyOutfit(clothesOf(from), pedLabel(from));
 }
 // 1.3.2, the Director: a saved outfit's clothes and accessories on any person (no hair, head, body or makeup: theirs stay).
 // Worker fiber. How many didn't go on (-2 nothing to put on).

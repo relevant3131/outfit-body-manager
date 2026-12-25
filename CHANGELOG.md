@@ -27,6 +27,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Saved characters and outfits load much faster**: a load goes straight to the save you picked. The clothes and hair you had
   on aren't put back first, changing from one saved person to another no longer goes by way of your own Jason or Lucia, all
   the clothes load together, and the character is built once at the end, not two to four times.
+- **Cloning someone near you is quicker**: their look goes on and stays, where your own hair and clothes went back over it
+  first and theirs then took their place one at a time. Their looks are read off one hidden person, not one each. Only what
+  they wear otherwise than their look is put on after, all together, with one build at the end, or none when they wear the
+  look as it is. From one clone to the next no longer goes by way of your own Jason or Lucia. Shoes and jewellery the game has
+  no key for come along, someone with no hair stays so, and Undo brings back everything you had on. ViceHook.log has a line on
+  how long each part of a clone took.
+- **Full Swap keeps their clothes only**: the clothes you had on went back over theirs.
 - **Loading no longer goes through a person's looks for clothes that are on already**: that alone took about 14 seconds. When a
   piece really needs one, a single hidden ped is used for all of them, and what was read is kept until you close the game.
 - **Shoes, socks and jewellery that only come with a person's look stay on**: putting a saved person on over other clothes used

@@ -158,6 +158,7 @@ static uint64_t g_playerNow = 0x1234, g_nextPed = 0x9000;
 static bool g_luciaIn = true;
 static std::map<uint64_t, uint64_t> g_peds;  // ped -> model
 static int g_pedsMade = 0, g_respawns = 0;
+static uint64_t g_street = 0;  // 1.3.9: someone in the street, next to you
 static std::function<void()> g_onRespawn;
 static std::map<uint64_t, Vector3> g_where;  // 1.3.9: where each ped is (0, 0, 0 until it's put somewhere)
 // 1.3.9: a story character's inventory: a root, the two characters under it, each with a wardrobe of pieces
@@ -178,7 +179,7 @@ static bool invRecord(uint64_t id, uint8_t* out) {
 static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
-namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); }
+namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); }
 static bool g_fadedOut = false;  // the screen is black: a load, a sleep
 static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
 static int fakeSaveRunning() { return g_saveRuns; }
@@ -189,7 +190,7 @@ namespace haircolour { extern uint32_t simDrawn; void testSets(const std::vector
 namespace bodyshape { std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
 namespace wearlook { void testReset(); }
-namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::function<void(const Ped&, int)> simDress; }
+namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::set<uint32_t> simUnregistered; extern uint64_t simMark; }
@@ -224,6 +225,9 @@ uint64_t* nativeCall() {
         case 0x6471F11FF69D8A77ull: g_ret[0] = g_playerNow; return g_ret;                                            // PLAYER_PED_ID
         case 0x6DEF2C9A2589560Cull: g_ret[0] = arg(0) == kPed ? 0x6B13B6B43F959856ull : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0; return g_ret;
         case 0xD1F0E9882BD42914ull: g_ret[0] = (arg(0) == kPed && g_luciaIn) || g_peds.count(arg(0)); return g_ret;  // DOES_ENTITY_EXIST
+        case 0x58807E9B3CC54789ull:                                                                                   // GET_CLOSEST_PED
+            if (g_street) *reinterpret_cast<uint64_t*>(g_args[g_args.size() - 5]) = g_street, g_ret[0] = 1;
+            return g_ret;
         case 0xD225B15A307E896Eull: g_ret[0] = arg(0) == kPed || g_peds.count(arg(0)); return g_ret;                  // IS_ENTITY_A_PED
         case 0x273014C35F437051ull: case 0x622A2E49ED7C4747ull: g_ret[0] = 1; return g_ret;                          // ready to render; a model loaded
         case 0x066C9A3A33F10EBFull: case 0x42E65B68B32C7387ull:                                                      // DELETE_PED, DELETE_ENTITY
@@ -1413,6 +1417,95 @@ static void loadTests() {
         CHECK(!isOn(itemOf(gone)) && isOn(cHair), "a hairstyle nobody brings in: not on, and the hair she had is still there");
         looks::simPinned.clear(), metaped::simUnregistered.clear();
         home();
+    }
+    {   // 1.3.9 (Nate: "when cloning a ped it takes a little while ... see if there is anything you can do to lower the time"):
+        // Someone Near You, from the street: what it makes and builds, and that it's them exactly
+        auto clone = [&](uint64_t model, const std::vector<uint32_t>& wearing, const std::vector<int>& filesIn) {
+            g_street = 0x7000, g_peds[g_street] = model, on[g_street] = wearing;
+            looks::simIn.clear(), looks::simIn[model] = filesIn;
+            metaped::simRequests.clear();
+            metaped::simRebuilds = 0, g_pedsMade = 0, g_respawns = 0, n = LoadCount{};
+            while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+            goTo("Face & Body"), key(VK_RETURN), frames(2), goTo("Full Swap"), key(VK_RETURN), frames(2);
+            const bool there = goTo("Someone Near You");
+            key(VK_RETURN);
+            const double t0 = g_simTime;
+            jobs::runPosted();
+            n.secs = g_simTime - t0;
+            n.peds = g_pedsMade - g_respawns, n.builds = metaped::simRebuilds, n.respawns = g_respawns;
+            frames(2);
+            jobs::runPosted();
+            printf("        cloned: %d hidden peds, %d whole builds, %d looks put on, %d respawns, %.1f s of the stand-in's clock\n", n.peds, n.builds, n.looks, n.respawns, n.secs);
+            g_peds.erase(g_street), on.erase(g_street), g_street = 0;
+            return there;
+        };
+        const std::vector<uint32_t> anna12 = lookOfPerson(kAnna, 12), bea3 = lookOfPerson(kBea, 3), mine = {lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes};
+        load("My Characters", "Default Lucia");
+        g_onRespawn();
+        settle(400);
+        wearlook::testReset();
+        faces::forgetSwaps(0);
+        const bool cloned = clone(kAnna, anna12, {3, 5, 12});
+        CHECK(cloned && wears({}, anna12), "someone in the street cloned over your own clothes: all of them, the shoes and jewellery with no key too, nothing of yours");
+        settle(300);
+        CHECK(wears({}, anna12), "and it stays so");
+        CHECK(std::any_of(g_log.begin(), g_log.end(), [](const std::string& x) { return x.find("swap: clone of ") != std::string::npos && x.find("s in all: reading them") != std::string::npos; }), "and the log says how long each part of it took");
+        library::undoLast(), jobs::runPosted(), frames(2), jobs::runPosted();
+        CHECK(wears({}, mine), "Undo: yourself again, in your own clothes and hair");
+        settle(300);
+        CHECK(wears({}, mine), "and that stays so");
+        std::vector<uint32_t> bald = anna12;
+        bald.erase(std::remove_if(bald.begin(), bald.end(), [&](uint32_t x) { return x == aHair || x == red; }), bald.end());
+        clone(kAnna, bald, {12});
+        settle(300);
+        auto has = [&](uint32_t it) { return std::find(metaped::simDefs.begin(), metaped::simDefs.end(), uint64_t(it)) != metaped::simDefs.end(); };
+        CHECK(!has(aHair) && !has(lHair) && has(aHead), "someone with no hair: none of the look's, none of yours");
+        library::undoLast(), jobs::runPosted(), frames(2), jobs::runPosted();
+        CHECK(wears({}, mine), "Undo from there too");
+        clone(kAnna, anna12, {3, 5, 12});
+        CHECK(wears({}, anna12), "the same one again: nothing of theirs has to be read twice");
+        settle(300);
+        clone(kBea, bea3, {3});
+        CHECK(wears({}, bea3), "from one clone to the next: all of the second, nothing of the first");
+        settle(300);
+        // Full Swap from the list over a clone, with a hat picked since: straight across, all of the new one and no hat
+        wardrobe::testPicked(lucia, hat, true);
+        settle(60);
+        g_respawns = 0, metaped::simRebuilds = 0;
+        faces::testWhole(kAnna), jobs::runPosted(), frames(2), jobs::runPosted();
+        CHECK(has(aHead) && has(aHair) && has(aTee) && !has(hat) && !has(bTat) && !has(bTee) && !has(bPants) && !has(bShoes) && !has(bHead) && g_respawns == 0 && metaped::simRebuilds == 0,
+              "Full Swap from someone else to one on the list: all of them, nothing worn over the last one, no way round by Lucia (%d respawns, %d builds)", g_respawns, metaped::simRebuilds);
+        settle(300);
+        CHECK(has(aHead) && !has(hat), "and it stays so");
+        library::undoLast(), jobs::runPosted(), frames(2), jobs::runPosted();
+        CHECK(has(bHead) && has(hat) && has(bTee) && !has(aHead), "Undo: the one before, with the hat");
+        settle(300);
+        clone(kBea, bea3, {3});
+        CHECK(wears({}, bea3), "the same one cloned again: the hat is off");
+        settle(300);
+        // someone who wears what no look of theirs has: another top, pants for the shorts, a hat, a tattoo and no lipstick
+        const std::vector<uint32_t> own = {aHead, aEyes, aUp, aLow, aHair, copper, jeans, tank, hat, aTat};
+        clone(kAnna, own, {3});
+        CHECK(wears({}, own), "clothes, hair colour, tattoo and makeup of no look of theirs: as they are");
+        settle(300);
+        CHECK(wears({}, own), "and it stays so");
+        // undone: back to the one before, twice
+        library::undoLast(), jobs::runPosted(), frames(2), jobs::runPosted();
+        CHECK(wears({}, bea3), "Undo: the clone before it");
+        settle(300);
+        load("My Characters", "Default Lucia");
+        g_onRespawn();
+        settle(400);
+        wearlook::testReset();
+        faces::forgetSwaps(0);
+        // their look not among the files that are in: by their pieces' keys, on her own body
+        clone(kAnna, own, {});
+        CHECK(wears({}, own), "a look that isn't found: every piece of theirs by its key");
+        settle(300);
+        looks::simIn.clear();
+        load("My Characters", "Default Lucia");
+        g_onRespawn();
+        settle(400);
     }
     for (const std::string& f : made) remove(f.c_str());
     for (const char* f : {"ld-anna.json", "ld-anna-old.json", "ld-bea.json", "ld-pants.json"}) remove((both + f).c_str());

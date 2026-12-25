@@ -522,8 +522,9 @@ bool lookOn(const Ped& p);                                    // lead p wears a 
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also = {});  // also: the hidden ped, once built
 int wearQuiet(uint64_t model, int index, std::string* why);  // worker: look `index` of model on you, no notices; 1 on, 0 not (why)
 bool wearStraight(uint64_t model, int index, std::string* why);  // 1.3.9, worker: the same from another look, not by way of themselves (false: not on)
-// 1.3.9, worker: these looks of a model, read off one hidden ped until done says so (how many had to be read)
-int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(const std::vector<metaped::Worn>&)>& done);
+// 1.3.9, worker: these looks of a model, read off one hidden ped until done says so (how many had to be read). keep: lead
+// 0 / 1 is about to wear the look done said yes to: the hidden ped stays, to hold its files, so no other is made for it
+int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int look, const std::vector<metaped::Worn>&)>& done, int keep = -1);
 void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on);  // 1.3.9: these are worn over the look: kept with it
 bool lookHas(uint64_t model, int look, uint32_t item);  // 1.3.9: a look read this session has that piece
 bool brings(const Ped& p, uint32_t item);  // 1.3.9: the look on p comes with this piece (as far as it's been read)
@@ -1462,6 +1463,8 @@ int layersAs(const Ped& p, const std::vector<metaped::Worn>& off, const std::vec
 std::string olderList(const std::string& list, const std::vector<metaped::Worn>& on, const std::string& name);
 int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved outfit's clothes on any person; failed pieces, -2 nothing
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
+std::vector<metaped::Worn> clothesOf(const Ped& from);  // 1.3.9: those clothes, read now
+int copyOutfit(const std::vector<metaped::Worn>& pieces, const std::string& whose);  // 1.3.9, worker: and put on you, as copyOutfitOf does
 // Outfit & Body Manager 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on
 // whom, the part its camera is on (0 whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands) and when it went on; false
 // when none is on, its camera isn't, or one is being changed. previewPause(true): no new piece goes on until false.
