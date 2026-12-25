@@ -39,10 +39,16 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   no key for come along, someone with no hair stays so, and Undo brings back everything you had on. ViceHook.log has a line on
   how long each part of a clone took.
 - **A swap makes you as tall as they are**: Full Swap, Someone Near You and Body Swap, for men and women. Before, a shorter
-  person's height was only taken down to 97% of your own and a taller one's not at all, because the feet hung over the ground or
-  the knees bent. Now the hips go down or up with it, so the feet stay on the ground with the legs straight. Saved characters and
-  bodies keep it; ones saved before keep the height they were saved with. After a swap to a shorter person nobody has been seen
-  standing for, you're at 97% until a few people near you have. ViceHook.log says what the height came to ("standing").
+  person's height was only taken down to 97% of your own and a taller one's not at all. With somebody's whole look on, the game
+  already has you at their size with your feet on the ground, so nothing of the pose is changed. Only a body of another size than
+  that (their body on your own, or Body Size moved by hand) has its hips moved, so the feet stay on the ground with the legs
+  straight. Saved characters and bodies keep their height; one saved before, at 97% or 100%, takes the height of the person it is,
+  as a few percent more bent the knees. ViceHook.log has the size, the height and the knees a few seconds after ("standing").
+- **No turning back and forth without end**: an outfit put on while the game was autosaving could have your old clothes put back
+  over it, and then another mod turned Jason back every 9 seconds while this one put the outfit on again. The outfit you pick stays,
+  the piece that set it off is never on for longer than a moment, a hair color an outfit was saved without no longer throws a whole
+  build away, and when another mod turns you back twice, this one stops and says so once. Clothes that were interrupted
+  are no longer said to have no version for your body. The first change of height takes a third of a second once, not nearly one.
 - **Full swaps go straight to the person you picked, men too**: another mod that looks after Jason or Lucia could take a swapped
   person for a look you'd once worn, for a lash style or a hair and brow color a good part of the game's people share, and turn
   you back while this one put the swap on again, piece by piece, over and over. For those few pieces the nearest one goes on

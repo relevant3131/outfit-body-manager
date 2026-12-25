@@ -1004,8 +1004,10 @@ std::set<uint32_t> simUnregistered;  // items no registered kit defines (0.12.0)
 std::set<uint32_t> simOtherBody;  // 1.3.9: items with no key for this body (simNoKey) that have one for the other
 std::set<uint32_t> simStrict;  // 1.3.9: items the game only knows by a key for this body, as in the game (0 for every body read so far)
 int itemFits(uint32_t item, int gender) { if (simOn && gender >= 0 && gender != simGender && simStrict.count(item)) return 0; if (simOn && gender >= 0 && gender != simGender && simOtherBody.count(item)) return 1; return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
+std::function<bool(uint32_t)> simRemoveLate;  // 1.3.9: a test takes a piece off itself, a frame or two later, as in the game
 bool removeItem(const Ped&, uint32_t item, std::string* why) {
     if (!supported(why)) return false;
+    if (simRemoveLate && simRemoveLate(item)) return true;
     for (size_t i = simDefs.size(); i-- > 0;)
         if (simDefs[i] == item) { simDefs.erase(simDefs.begin() + i); if (i < simLook.size()) simLook.erase(simLook.begin() + i); }
     return true;

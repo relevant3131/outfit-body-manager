@@ -22,6 +22,7 @@ std::vector<std::string> notHeld();  // 1.3.9: tattoos, makeup and the like on t
 bool partsFromOutfit(const std::string& list, json::Value* shape);  // an outfit + body with no swap: the face and body in its clothes list
 bool partsFromName(const std::string& name, json::Value* shape);  // no face or body at all: whose they were, by the save's name
 json::Value shapeBefore(const json::Value& shape);  // 1.3.9: a save's shape with your own sliders from before its body swap
+bool sizeFromSwap(const json::Value& shape);  // 1.3.9: saved before heights were matched: the size its body has now stays
 bool slidersGoOnAfter(const json::Value& shape, bool swappedBodyNow);  // 1.3.9: its sliders go on again after its body
 void fromShape(const json::Value& shape, const std::string* clothes = nullptr);  // no such keys (a body type saved before 1.1.0): the face and body stay as they are; clothes (1.3.9): the list wearOutfitOver puts on next
 void loadDone();  // 1.3.9: posted after the last job of a save

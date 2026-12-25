@@ -482,6 +482,7 @@ int* mode();                                          // Model Changer's choice:
 bool* keep();                                         // Keep It On (the watcher)
 void saveSettings();
 bool active();                                        // the character you are wears a look now
+int changes();                                        // 1.3.9: how often something of ours changed what goes with a look
 int hiddenKept(int* moves = nullptr);                 // 1.3.9: hidden peds kept for the looks worn; how often one was moved along
 std::string status();                                 // "Jason as Cal", "Lucia as herself"...
 uint64_t model();                                     // the model whose look your story character wears (0 none)
@@ -1138,6 +1139,9 @@ void tick(double now, bool swapOn, bool working);  // UI fiber, every frame
 bool waiting(int w);                               // it's still at it: nothing of ours goes on
 double struck(int w);                              // when it last built them again
 bool due(int w);                                   // it's done: what was asked for goes on again (once true)
+bool settled(int w);                               // it turned them back after that too: nothing more goes on until something is picked
+bool settledNow(int w);                            // once true, when it's done with them after that
+void picked(int w);                                // something was picked for lead w: from the start again
 }  // namespace outside
 
 // Character looks (looks.cpp, 0.10.0, pull request #26 by dschmidt10): any ped in one of its own model's looks

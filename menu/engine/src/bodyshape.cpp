@@ -52,6 +52,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <set>
 
@@ -141,6 +142,7 @@ constexpr int NC = int(sizeof kControls / sizeof kControls[0]);
 constexpr float kCtlMin = -0.5f, kCtlMax = 1.5f;    // a control's value is kept inside this
 constexpr float kMaxSize = 1.25f;                   // the largest body size (the floor is the character's own)
 constexpr float kMinSizePct = 97.f;    // 1.3.3: by hand, and for a matched smaller body until where its ground is is known
+[[maybe_unused]] constexpr float kOwnSize[2] = {1.027f, 0.942f};  // Jason's and Lucia's, as the game has them (read off them when they're themselves)
 constexpr float kLeastPct = 85.f;      // 1.3.9: a matched body (Clone, Full Swap, Body Swap) is as small as the grown person it is
 constexpr float kLeastSize = 0.90f;    // and never less than this, whatever a save or a code says: grown people only
 constexpr float kMatchStrength = 0.85f; // 1.3.3 (Nate: a clone's body "a bit exaggerated"): the match a little under theirs
@@ -676,9 +678,12 @@ void buildHook(Hook* h, uintptr_t target, size_t patch, uint64_t magic) {
     h->rf.EndAddress = DWORD(reinterpret_cast<uintptr_t>(p) - base);
     h->rf.UnwindData = DWORD(reinterpret_cast<uintptr_t>(h->unwind) - base);
 }
-// Writes n bytes over code while every other thread is held, and only if none of them is inside the first `guard`
+// Writes over code in up to three places while every other thread is held, and only if none of them is inside any of those
 // bytes. Nothing in the held part allocates or takes a lock. Returns the threads held, or -1/-2/-3.
-int patchCode(uintptr_t target, const uint8_t* bytes, size_t n, size_t guard) {
+// 1.3.9 (Nate's log, 25 Dec 23:31:12.9 to 23:31:13.8: a frame of 908 ms): holding 222 threads takes about 0.3 s, and each of the
+// three hooks did that for itself: they go in together now.
+struct Patch { uintptr_t target = 0; uint8_t bytes[24] = {}; size_t n = 0; };
+int patchCode(const Patch* patches, int places) {
     HANDLE th[1024];
     char held[1024] = {};
     int count = 0;
@@ -699,17 +704,22 @@ int patchCode(uintptr_t target, const uint8_t* bytes, size_t n, size_t guard) {
         if (!held[i]) continue;
         CONTEXT c;
         c.ContextFlags = CONTEXT_CONTROL;
-        if (GetThreadContext(th[i], &c) && c.Rip >= target && c.Rip < target + guard) result = -2;
+        if (GetThreadContext(th[i], &c))
+            for (int k = 0; k < places; ++k)
+                if (c.Rip >= patches[k].target && c.Rip < patches[k].target + patches[k].n) result = -2;
     }
     if (result == 0) {
-        DWORD old = 0;
-        if (VirtualProtect(reinterpret_cast<void*>(target), n, PAGE_EXECUTE_READWRITE, &old)) {
-            memcpy(reinterpret_cast<void*>(target), bytes, n);
-            VirtualProtect(reinterpret_cast<void*>(target), n, old, &old);
-            FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target), n);
-            result = 1;
-        } else
-            result = -3;
+        DWORD old[3] = {};
+        int open = 0;  // all of them can be written, or none is
+        while (open < places && open < 3 && VirtualProtect(reinterpret_cast<void*>(patches[open].target), patches[open].n, PAGE_EXECUTE_READWRITE, &old[open])) ++open;
+        result = open == places ? 1 : -3;
+        for (int k = 0; k < places && result == 1; ++k) memcpy(reinterpret_cast<void*>(patches[k].target), patches[k].bytes, patches[k].n);
+        while (open-- > 0) {  // last first: two of them can be on the same page
+            void* const at = reinterpret_cast<void*>(patches[open].target);
+            DWORD was = 0;
+            VirtualProtect(at, patches[open].n, old[open], &was);
+            FlushInstructionCache(GetCurrentProcess(), at, patches[open].n);
+        }
     }
     for (int i = 0; i < count; ++i) {
         if (held[i]) ResumeThread(th[i]);
@@ -767,8 +777,8 @@ uint64_t allocNear(uintptr_t target) {
         }
     return 0;
 }
-// "" or why not.
-std::string installHook(int which) {
+// Everything a hook needs but the write itself: its bytes in OUT (n 0: it's in place already). "" or why not.
+std::string readyHook(int which, Patch* out) {
     HookSite& s = g_sites[which];
     if (!s.h) s.h = findHook(s);
     const uintptr_t target = g_base + s.sig->rva;
@@ -808,15 +818,32 @@ std::string installHook(int which) {
         SetEnvironmentVariableA(s.env, v);
         s.h = h;
     }
-    uint8_t jmp[24];
-    const size_t k = jumpBytes(s.h, jmp, s.sig->n);
-    int r = -2;
-    for (int tries = 0; tries < 20 && r == -2; ++tries) r = patchCode(target, jmp, k, k);
-    if (r < 0) return r == -1 ? "could not list the game's threads" : r == -2 ? "a game thread stayed inside the routine" : "the game's code can't be changed";
-    s.h->installed = 1;
-    util::log("bodyshape: %s hook in place at %p (stub %p, %d threads held for the write)", s.what, reinterpret_cast<void*>(target), static_cast<void*>(s.h->stub), r);
+    out->target = target;
+    out->n = jumpBytes(s.h, out->bytes, s.sig->n);
     return "";
 }
+// "" or why not. Several at once: all of them go in, or none.
+std::string installHooks(std::initializer_list<int> which) {
+    Patch p[3];
+    int at[3], places = 0;
+    for (int w : which) {
+        if (const std::string why = readyHook(w, &p[places]); !why.empty()) return why;
+        if (p[places].n) at[places++] = w;
+    }
+    if (!places) return "";
+    int r = -2;
+    const double t0 = util::now();
+    for (int tries = 0; tries < 20 && r == -2; ++tries) r = patchCode(p, places);
+    if (r < 0) return r == -1 ? "could not list the game's threads" : r == -2 ? "a game thread stayed inside the routine" : "the game's code can't be changed";
+    for (int k = 0; k < places; ++k) {
+        HookSite& s = g_sites[at[k]];
+        s.h->installed = 1;
+        util::log("bodyshape: %s hook in place at %p (stub %p, %d threads held for the write%s)", s.what, reinterpret_cast<void*>(p[k].target), static_cast<void*>(s.h->stub), r,
+                  k ? ", with the one before" : util::fmt(", %.0f ms", (util::now() - t0) * 1000.0).c_str());
+    }
+    return "";
+}
+std::string installHook(int which) { return installHooks({which}); }
 void attach(int which, void (*cb)(uintptr_t)) {
     Hook* h = g_sites[which].h;
     if (h && h->installed) InterlockedExchangePointer(&h->cb, reinterpret_cast<void*>(cb));
@@ -1677,6 +1704,8 @@ bool g_poseOk = false;          // the pose hook is in place and the callbacks a
 int g_poseTries = 0;
 double g_poseRetryAt = 0;
 bool g_hipJobs = false;         // the two job hooks for standing height
+float g_gameSize = 0;           // 1.3.9: the size the game made the body on screen with (standing::gameSize)
+float g_seenSize = 0, g_setSize = 0;  // what the game last wrote itself, and what we wrote last
 double g_nextBind = 0;
 uintptr_t g_boundSkel = 0;
 int g_boundSlots = 0;
@@ -1845,6 +1874,21 @@ bool groundUnder(const Ped& p, float* ground) {
     *ground = z;
     return true;
 }
+// How they stand now, as drawn: the straighter leg's bend at the knee, and how far it's stretched. False when it can't be read.
+bool standsNow(const Ped& p, float* knee, float* legs) {
+    Skel s;
+    if (!openSkel(uintptr_t(metaped::pedObject(p)), s)) return false;
+    const char* names[2][3] = {{"skel_l_thigh", "skel_l_calf", "skel_l_foot"}, {"skel_r_thigh", "skel_r_calf", "skel_r_foot"}};
+    standing::Legs l;
+    for (int k = 0; k < 2; ++k)
+        for (int j = 0; j < 3; ++j) {
+            const int slot = slotOf(s, boneIndex(s.obj, names[k][j]));
+            if (slot < 0 || !peek(s.buf + size_t(s.n + 1 + slot) * 48 + 16, j == 0 ? l.hip[k] : j == 1 ? l.knee[k] : l.foot[k], 12)) return false;
+        }
+    *knee = std::max(standing::knee(l, 0), standing::knee(l, 1));
+    *legs = standing::move(l, 0, 0, 0).legs;
+    return *knee > 0;
+}
 struct SeenGround { float ground = 0, size = 0; double at = -1e9; } g_seenGround;  // of the last person read, for the match that follows
 // UI fiber, once a second while a smaller body waits for it: from three people of their sex near them, the middle one.
 void learnGround(Shape& sh, int who, double now) {
@@ -1909,7 +1953,8 @@ bool watchOnly(const Ped& p, float share, double now) {
 // The pose features (face, bounce, fit, standing): bound again when a value changed, and once a second if the
 // skeleton changed (a load, a model change, other clothes).
 void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
-    const float own = sh.own > 0 ? sh.own : 1.f;
+    // 1.3.9: next to the size the game made this body with, which is their own with somebody's whole look on, not Jason's or Lucia's
+    const float own = g_gameSize > 0 ? g_gameSize : sh.own > 0 ? sh.own : 1.f;
     const float onPed = sizeNow(ped);
     float hipShare = sh.stand && onPed > 0 ? onPed / own - 1.f : 0.f;
     if (std::fabs(hipShare) < 0.01f || (hipShare < 0 && sh.ground <= 0)) hipShare = 0;  // (1.3.9: down for a smaller body, once its ground is known)
@@ -1927,7 +1972,13 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
     if (!g_poseOk) {
         // a game thread can be inside the routine's first bytes at that moment: tried again a few times, 5 s apart
         if (now < g_poseRetryAt) return;
-        const std::string why = installHook(H_POSE);
+        std::string why = hipShare != 0 && !g_hipJobs ? installHooks({H_POSE, H_COPY, H_POSEJOB}) : std::string("alone");
+        if (why.empty()) {
+            g_hipJobs = true;
+            attach(H_COPY, &copyJobCallback);
+            attach(H_POSEJOB, &poseJobCallback);
+        } else if (why.find("stayed inside") == std::string::npos)
+            why = installHook(H_POSE);
         if (!why.empty()) {
             if (++g_poseTries < 4 && why.find("stayed inside") != std::string::npos) {
                 g_poseRetryAt = now + 5.0;
@@ -1944,8 +1995,7 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
     }
     if (hipShare != 0 && !g_hipJobs) {
         g_hipJobs = true;  // tried once
-        std::string why = installHook(H_COPY);
-        if (why.empty()) why = installHook(H_POSEJOB);
+        const std::string why = installHooks({H_COPY, H_POSEJOB});
         if (why.empty()) {
             attach(H_COPY, &copyJobCallback);
             attach(H_POSEJOB, &poseJobCallback);
@@ -1985,14 +2035,31 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
 // ============================================================================================
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-// 1.3.9, for the log: what the size and the standing came to, a few seconds after they changed, once they stand still; and
-// whether something else sets the size too.
+// What the game made the body with: every frame, before ours is written: a size there that isn't ours is the game's.
+void sizeSeen(uintptr_t ped, const Shape& sh, int who, double now) {
+    static double nextLook = 0;
+    const float is = sizeNow(ped);
+    const bool theirs = is > 0.8f && is < 1.3f && (g_setSize <= 0 || std::fabs(is - g_setSize) > 1e-3f);
+    const bool fresh = theirs && std::fabs(is - g_seenSize) > 1e-3f;
+    if (fresh) g_seenSize = is;
+    if (!fresh && g_gameSize > 0 && now < nextLook) return;
+    nextLook = now + 1.0;
+    const float made = standing::gameSize(sh.own, g_seenSize, g_setSize, PED::_GET_PED_HEIGHT(game::me()));
+    if (std::fabs(made - g_gameSize) > 1e-3f && made > 0) {
+        if (g_gameSize > 0 || std::fabs(made - sh.own) > 1e-3f)
+            util::log("bodyshape: standing: the game has %s at size %.3f now (own %.3f): that's what they stand by", whoName(who), made, sh.own);
+        g_gameSize = made;
+    }
+}
+// 1.3.9, for the log: what the size and the standing came to, a few seconds after they changed (or the game made them anew), once
+// they stand still; and whether something else sets the size too.
 void sizeTick(const Ped& p, uintptr_t ped, const Shape& sh, int who, float want, double now) {
-    static float said = 0, other = 0;
+    static float said = 0, other = 0, saidMade = 0;
     static uintptr_t saidPed = 0;
     static double at = 0;
     static int frames = 0, back = 0;
-    if (std::fabs(want - said) > 0.002f || ped != saidPed) said = want, saidPed = ped, at = std::fabs(want / (sh.own > 0 ? sh.own : 1.f) - 1.f) > 0.005f ? now + 3.0 : 0, frames = back = 0, other = 0;
+    if (std::fabs(want - said) > 0.002f || ped != saidPed || std::fabs(g_gameSize - saidMade) > 0.002f)
+        said = want, saidPed = ped, saidMade = g_gameSize, at = now + 3.0, frames = back = 0, other = 0;
     if (at <= 0) return;
     const float is = sizeNow(ped);
     ++frames;
@@ -2001,11 +2068,15 @@ void sizeTick(const Ped& p, uintptr_t ped, const Shape& sh, int who, float want,
         if (std::fabs(is - sh.own) > 1e-3f) other = is;
     }
     if (now < at || ENTITY::GET_ENTITY_SPEED(p) > 0.15f || ENTITY::IS_ENTITY_IN_AIR(p) || PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) return;
+    float knee = 0, legs = 0;
+    const bool read = standsNow(p, &knee, &legs);
+    if (read && legs < 0.7f && now < at + 20.0) return;  // sitting, or not posed yet: once they stand
     at = 0;
-    util::log("bodyshape: standing: %s at size %.3f (own %.3f, asked for %.1f%%), the game's height for them %.2f m; put back by the game in %d of %d frames%s", whoName(who), want, sh.own,
-              sh.size, PED::_GET_PED_HEIGHT(p), back, frames, other > 0 ? util::fmt("; something else set %.3f", other).c_str() : "");
-    util::log("bodyshape: standing: as the game has them: legs %.0f%% stretched, feet %.1f cm off the ground; hips moved %.1f cm (ground %.3f)%s", g_hlSaw[0].load() * 100.f, g_hlSaw[1].load() * 100.f,
-              g_hlNow.load() * 100.f, sh.ground, sh.size < kMinSizePct && sh.ground <= 0 ? "; kept at 97% until somebody near shows where the ground is" : "");
+    util::log("bodyshape: standing: %s at size %.3f (own %.3f, asked for %.1f%%; the game made them %.3f), the game's height for them %.2f m, their place %.3f m over the ground; not as ours in %d of %d frames%s", whoName(who), is, sh.own,
+              sh.size, g_gameSize, PED::_GET_PED_HEIGHT(p), ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(p, FALSE), back, frames, other > 0 ? util::fmt("; something else set %.3f", other).c_str() : "");
+    util::log("bodyshape: standing: %s; hips moved %.1f cm for a body %+.1f%% off what the game made%s", read ? util::fmt("the knee is at %.0f degrees (180 is dead straight), legs %.0f%% stretched", knee, legs * 100.f).c_str() : "the legs can't be read now",
+              g_hlOff.load() != 0 ? g_hlNow.load() * 100.f : 0.f, g_hlOff.load() * 100.f,
+              g_hlOff.load() != 0 ? util::fmt(" (before ours: legs %.0f%%, feet %.1f cm off the ground; ground %.3f)", g_hlSaw[0].load() * 100.f, g_hlSaw[1].load() * 100.f, sh.ground).c_str() : "");
 }
 }  // namespace
 #endif
@@ -2112,6 +2183,7 @@ void tick(double now) {
         g_written.clear();
         g_rivals.clear();
         g_sizeWritten = false;
+        g_seenSize = g_setSize = g_gameSize = 0;
         g_ped = ped, g_pedWho = who;
         g_boundSkel = 0;
         g_bodyDirty = true;
@@ -2120,7 +2192,7 @@ void tick(double now) {
     // the character's own size and body, read the first time something is set, before anything of ours is on them
     // (kept in bodyshape.ini, so later starts and an Insert reload use the same)
     if (sh.own <= 0 && anyActive(sh)) {
-        const float s = sizeNow(ped);
+        const float s = wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);  // 1.3.9: in somebody's look it's theirs that's there
         if (s > 0.8f && s < 1.25f) {
             sh.own = s;
             util::log("bodyshape: %s's own size is %.3f", whoName(who), s);
@@ -2138,18 +2210,23 @@ void tick(double now) {
     // size: held every frame (the game puts its own back); back to the character's own once. Not before the
     // character's own size is known (it's the floor).
     const float own = sh.own > 0 ? sh.own : 1.f;
-    // 1.3.9: smaller than 97% only once the hips can go down with it (the feet would hang over the ground)
-    const bool down = sh.size < kMinSizePct && sh.stand && g_poseOk && g_poseWhy.empty() && !g_poseFault.load();
-    if (sh.size < 99.5f && sh.stand && sh.ground <= 0) learnGround(sh, who, now);
-    const float least = down && sh.ground > 0 ? std::max(kLeastSize, own * kLeastPct / 100.f) : own * kMinSizePct / 100.f;
+    sizeSeen(ped, sh, who, now);
+    const float made = g_gameSize > 0 ? g_gameSize : own;
+    // 1.3.9: smaller than 97% of what the game made them only once the hips can go down with it (the feet would hang over the
+    // ground). In somebody's whole look the game made them that size, so there's nothing to wait for.
+    const bool less = own * sh.size / 100.f < made * kMinSizePct / 100.f;
+    const bool down = less && sh.stand && g_poseOk && g_poseWhy.empty() && !g_poseFault.load();
+    if (own * sh.size / 100.f < made * 0.995f && sh.stand && sh.ground <= 0) learnGround(sh, who, now);
+    const float least = down && sh.ground > 0 ? std::max(kLeastSize, own * kLeastPct / 100.f) : std::min(own, made) * kMinSizePct / 100.f;
     const float want = std::min(kMaxSize, std::max(std::min(least, own), own * sh.size / 100.f));
     sizeTick(game::me(), ped, sh, who, want, now);
-    if (sh.own > 0 && std::fabs(want - own) > 1e-4f) {
+    // (Jason's or Lucia's own size over somebody's look, picked by hand after theirs: written too, it isn't what the game made)
+    if (sh.own > 0 && (std::fabs(want - own) > 1e-4f || (g_sizeWritten && std::fabs(made - own) > 0.002f))) {
         sizeSet(ped, want - 1.f);
-        g_sizeWritten = true;
+        g_sizeWritten = true, g_setSize = want;
     } else if (g_sizeWritten) {
-        sizeSet(ped, own - 1.f);
-        g_sizeWritten = false;
+        sizeSet(ped, made - 1.f);
+        g_sizeWritten = false, g_setSize = made;
     }
     const bool changed = g_bodyDirty || g_faceDirty || g_fitDirty || g_bounceDirty;
     g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = false;
@@ -2590,7 +2667,7 @@ int matchBody(const PedBody& d, const std::string& whoName_) {
             if ((ped != g_ped || g_written.empty()) && !anyBody(sh))
                 if (const uintptr_t store = storeOf(ped)) readBase(store, sh, who), g_baseRead = ped == g_ped && who == g_pedWho;
             if (sh.own <= 0 && !g_sizeWritten) {
-                const float s = sizeNow(ped);
+                const float s = wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);
                 if (s > 0.8f && s < 1.25f) sh.own = s;
             }
             // 1.3.9: where the ground is: under the very person when they were read standing there, else under the character themselves

@@ -7942,6 +7942,8 @@ int redrawHairColour(const Ped& p) {
 // dropped (tattoos, makeup or anything put on by key) goes back on after it. Worker. How many went back on; -1 not built.
 int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
     if (!alive(p)) return -1;
+    for (int i = 0; i < 3; ++i) WAIT(0);  // 1.3.9: what was just taken off still shows for a frame or two
+    if (!alive(p)) return -1;
     std::vector<metaped::Worn> before, after;
     metaped::worn(p, &before, nullptr);
     std::string why;
@@ -7955,7 +7957,7 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
     // 1.3.9: hair first, a headband after it, colours last; and a hair colour the build dropped goes back on too
     std::stable_sort(before.begin(), before.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return putRank(a.cat) < putRank(b.cat); });
     for (const metaped::Worn& x : before) {
-        if (!x.item || (bodyPiece(x.item, x.cat) && haircolour::placeKind(x.cat) < 0 && !personPiece(x.item)) || wearsPiece(after, x.item)) continue;  // (their lipstick and eyeliner too)
+        if (!x.item || (bodyPiece(x.item, x.cat) && haircolour::placeKind(x.cat) < 0 && !personPiece(x.item)) || wearsPiece(after, x.item) || wearlook::tookOff(p, x.item)) continue;  // (their lipstick and eyeliner too)
         metaped::PieceKey k = x.key;
         if (x.keyAt < 0 || !k.lo) {
             if (!metaped::pieceKey(p, x.item, &k, nullptr)) continue;

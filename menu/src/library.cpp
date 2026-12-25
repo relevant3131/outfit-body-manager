@@ -19,6 +19,7 @@
 #include "omversion.h"
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 
 namespace library {
@@ -479,7 +480,13 @@ void putOnNow(int k, const Entry& e) {
         }
         jobs::post("Your body shape", [shape, name = e.name] {
             std::string why2;
-            if (bodyshape::serviceSet("", shape, &why2)) util::log("library: \"%s\": its Body Shape sliders put on again after the body swap", name.c_str());
+            json::Value now, set = shape;
+            if (faces::sizeFromSwap(shape) && faces::bodySwappedNow() && bodyshape::serviceGet("", &now, &why2) && now.get("size")) {
+                if (std::fabs(now.get("size")->num - (shape.get("size") ? shape.get("size")->num : 100)) > 0.05)
+                    util::log("library: \"%s\": saved before heights were matched (%.0f%%): their own size stays, %.1f%%", name.c_str(), shape.get("size") ? shape.get("size")->num : 100.0, now.get("size")->num);
+                set.set("size", *now.get("size"));
+            }
+            if (bodyshape::serviceSet("", set, &why2)) util::log("library: \"%s\": its Body Shape sliders put on again after the body swap", name.c_str());
             else util::log("library: \"%s\": its Body Shape sliders didn't go on again: %s", name.c_str(), why2.c_str());
         });
     };

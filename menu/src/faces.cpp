@@ -584,6 +584,9 @@ int fixHair(const Ped& me, const std::vector<Worn>& want, const char* when) {
 // 1.3.9 (Nate: "hair color and style should be tied to outfit saves"), worker: the hair saved with an outfit on `me`, in place
 // of the hair on now: the style, what sits in it, and the colours; with no style in the save, its colours only. Beards and
 // brows stay. A style the game refuses leaves the hair as it was (never bald). true: it wears what was saved.
+// Worker, 1.3.9: a piece just taken off is still read as worn for a frame or two. Read in that moment, it was kept with the look
+// again, and a build that rightly left it out counted as one that had lost it (Nate's log, 25 Dec 23:32:16, hair colour CA00E972).
+void settleOff() { for (int i = 0; i < 3; ++i) WAIT(0); }
 bool giveHair(const Ped& me, const std::vector<metaped::Worn>& saved, const std::string& name) {
     std::vector<Worn> on, want, colours;
     if (saved.empty() || !game::exists(me) || !metaped::worn(me, &on, nullptr)) return false;
@@ -614,8 +617,11 @@ bool giveHair(const Ped& me, const std::vector<metaped::Worn>& saved, const std:
             ok = false;
         } else if (!headColour) {  // saved in the style's own colour: the one from the outfit before comes off
             for (const Worn& x : now)
-                if (wardrobe::hairColourPiece(x) && wardrobe::headHair(x.item, x.cat) && metaped::removeItem(me, x.item, nullptr))
+                if (wardrobe::hairColourPiece(x) && wardrobe::headHair(x.item, x.cat) && metaped::removeItem(me, x.item, nullptr)) {
+                    wearlook::pieceOff(me, x.item), ++changed;
                     util::log("swap: %s: saved with no hair colour: %08X taken off", name.c_str(), x.item);
+                }
+            settleOff();
         }
     }
     const int coloured = wardrobe::wearColours(me, colours, name);
@@ -1243,13 +1249,16 @@ struct Redo {
 };
 Redo g_redo[2];
 int g_redoDepth = 0;  // a save's own jobs run: the save says how
+bool g_redoing = false;  // it goes on again after another mod: nobody picked it just now
+std::vector<Worn> g_lastClothes[2];  // the clothes of the outfit put on last, while that's what was picked last
 void redoIs(int w, std::function<void()> fn) {
     if (w >= 0 && !g_redoDepth) g_redo[w].fn = std::move(fn);
 }
 void run(const char* label, const std::string& title, std::function<void(int w)> fn, bool waitTurn = false) {
     const int w = leadNow(waitTurn);
     if (w < 0) return util::log("faces: \"%s\" not started (the notice says why)", label);
-    if (!g_redoDepth) g_redo[w] = Redo{util::now(), -1e9, nullptr};
+    if (!g_redoDepth) g_redo[w] = Redo{util::now(), -1e9, nullptr}, g_lastClothes[w].clear();
+    if (!g_redoing) outside::picked(w);
     g_working = true;
     omui::working(title, g_prefetching ? "Getting ready" : "Starting");
     if (!jobs::post(label, [w, fn, title, what = std::string(label)] {
@@ -2241,6 +2250,7 @@ void toShape(json::Value* shape) {
     // an edit made after a body swap was in no save. Those (what your own body goes back to) are in "own_body" now.
     // Older versions put "body" and "size" on last, so they show the right body from a new save or code too.
     if (b.on() && !b.prev.empty()) shape->set("own_body", json::Value::string(b.prev));
+    if (b.on()) shape->set("size_worn", json::Value::boolean(true));  // their size as it was on, not stopped at 97 or 100 (sizeFromSwap)
 }
 // 1.3.9: SHAPE with the sliders of TEXT (bodyText's) as its "body" and "size".
 void setSliders(json::Value* shape, const std::string& text) {
@@ -2272,6 +2282,14 @@ bool slidersGoOnAfter(const json::Value& shape, bool swappedBodyNow) {
     if (!shape.s("own_body").empty()) return true;
     const json::Value* part = shape.get("body_part");
     return part && part->type == json::Value::Object && part->s("shape").empty();
+}
+// 1.3.9 (Nate, 25 Dec: "my legs are bent too"): a swapped body saved before its height was matched holds 97% (somebody shorter) or
+// 100% (somebody taller), where the menu stopped then. Put back after the swap it had Jason 5% larger than the man he was, on
+// bent knees. The size their body has now stays; saved again, it's in the save.
+bool sizeFromSwap(const json::Value& shape) {
+    const json::Value* z = shape.get("size");
+    const double size = z && z->type == json::Value::Number ? z->num : 100;
+    return !shape.s("body_of").empty() && !shape.flag("size_worn", false) && (std::fabs(size - 97) < 0.05 || std::fabs(size - 100) < 0.05);
 }
 std::vector<Worn> outfitPieces(const std::string& list, bool withHair);  // below
 void fromShape(const json::Value& shape, const std::string* clothes) {
@@ -2623,6 +2641,26 @@ void tick(double now) {
     // once it's done (it went back on piece by piece while the other one took it off, for 20 s)
     if (const int l = game::lead(); l >= 0) {
         if (outside::waiting(l)) return;
+        // 1.3.9: built again after that, too: no third time (Nate: "why is he spawning constantly"). The clothes picked last go on,
+        // as they are and with no build; the rest stays as the other mod left them
+        if (!g_working && !jobs::busy() && outside::settledNow(l)) {
+            g_lead[l].paused = true;
+            if (!g_lastClothes[l].empty())
+                jobs::post("Your clothes", [l, clothes = g_lastClothes[l]] {
+                    const Ped me = game::me();
+                    if (game::lead() != l || !game::exists(me)) return;
+                    std::vector<Worn> on, put;
+                    metaped::worn(me, &on, nullptr);
+                    for (const Worn& x : clothes)
+                        if (!hasItem(on, x.item) && !(keyed(x) && hasItem(on, uint32_t(x.key.lo)))) put.push_back(x);
+                    wardrobe::loadingSave(true);
+                    const int left = put.empty() ? 0 : wardrobe::copyOnto(me, put, "the clothes you picked");
+                    wardrobe::loadingSave(false);
+                    util::log("swap: %s stays as the other mod left them, with the clothes picked last: %zu of %zu weren't on, %d didn't go on", whoName(l), put.size(), clothes.size(), std::max(left, 0));
+                });
+            util::notify("Another mod keeps changing %s back, so the menu stopped trying. Pick it again to try once more.", whoName(l));
+            return;
+        }
         if (!g_working && !jobs::busy() && outside::due(l)) {
             Lead& L = g_lead[l];
             L.paused = false, L.hairFixes = 0, g_winCount = 0;
@@ -2631,15 +2669,21 @@ void tick(double now) {
             const bool about = r.from >= 0 && outside::struck(l) >= r.from && outside::struck(l) - std::max(r.ended, busyAt) < 20.0;
             const bool byLook = L.now.part[FACE].byLook || L.now.part[BODY].byLook;
             if (about && r.fn) {
+                g_redoing = true;
                 r.fn();
-                g_redo[l].fn = r.fn;  // (and once more, should it come to that)
+                g_redoing = false;
+                g_redo[l].fn = r.fn;  // (another load of theirs, much later, should it come to that: outside.cpp says when it's enough)
                 return;
             }
-            if (about && (L.now.part[FACE].on() || L.now.part[BODY].on()))
-                return run("Putting the swap back", util::fmt("Putting %s's face and body back on", whoName(l)), [byLook](int w) {
+            if (about && (L.now.part[FACE].on() || L.now.part[BODY].on())) {
+                g_redoing = true;
+                run("Putting the swap back", util::fmt("Putting %s's face and body back on", whoName(l)), [byLook](int w) {
                     if (byLook) wearlook::putOnAgain();
                     compose(w, g_lead[w].now);
                 });
+                g_redoing = false;
+                return;
+            }
         }
     }
     if (now < g_nextLook) return;
@@ -2806,7 +2850,13 @@ void tick(double now) {
 }
 
 bool* keepOnLoad() { return &g_keepOnLoad; }
-void saveStarts() { ++g_redoDepth; }
+void saveStarts() {
+    ++g_redoDepth;
+    if (const int w = game::lead(); w >= 0) {
+        g_lastClothes[w].clear();
+        if (!g_redoing) outside::picked(w);
+    }
+}
 void saveEnds(std::function<void()> fn) {
     if (--g_redoDepth) return;
     if (const int w = game::lead(); w >= 0) g_redo[w] = Redo{util::now(), util::now(), std::move(fn)};
@@ -2968,6 +3018,10 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 util::log("swap: %s left out: another save was picked after it", name.c_str());
             } else if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
+                const uint64_t object = metaped::pedObject(me);
+                const int changesBefore = game::changes();
+                g_lastClothes[w].clear();
+                for (const Worn& x : pieces) if (wardrobe::clothing(x.item, x.cat)) g_lastClothes[w].push_back(x);
                 std::vector<Worn> before;
                 metaped::worn(me, &before, nullptr);
                 std::vector<Worn> pieces2 = pieces;
@@ -3010,7 +3064,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                                 continue;
                             const int kind = rmKind(x.cat);
                             if (kind != 1 && kind != 2) continue;
-                            if (metaped::removeItem(me, x.item, nullptr)) ++off;
+                            if (metaped::removeItem(me, x.item, nullptr)) ++off, wearlook::pieceOff(me, x.item);
                             util::log("swap: %s: %08X (%s) isn't in it: taken off", name.c_str(), x.item, metaped::name(x.cat).c_str());
                         }
                     // 1.3.3 (Hanna: hair "only change color/refresh when you remove all clothing"; "some torsos do not show in
@@ -3018,6 +3072,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     // the body under the clothes, and draws the hair with its colour, when it builds a look)
                     // 1.3.4 (Ednight: "load the my outfit + body but tattoos are gone"): the build could drop pieces put on
                     // by key (tattoos, makeup): they go back on after it
+                    if (off) settleOff();
                     if (wearlook::lookOn(me) && metaped::worn(me, &on, nullptr)) {  // 1.3.9: all of it kept with the look
                         on.erase(std::remove_if(on.begin(), on.end(), [](const Worn& x) { return isFace(x.cat) || isBody(x); }), on.end());
                         wearlook::keepWorn(me, on);
@@ -3042,6 +3097,10 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 // character there now, and said by name
                 std::string notOn;
                 int notCount = 0;
+                // 1.3.9 (his log, 23:32:20: "the game has no version of them for this body" for eight pieces that had just been
+                // on): another mod built them again in the middle of this, so nothing on them now says what fits
+                const bool cut = game::lead() != w || !game::exists(me) || outside::struck(w) >= t0 || (metaped::pedObject(game::me()) != object && game::changes() == changesBefore);
+                if (cut) left = -2;
                 if (left >= 0) {
                     const std::vector<Worn> now = [] { std::vector<Worn> v; metaped::worn(game::me(), &v, nullptr); return v; }();
                     for (const Worn& x : pieces)
@@ -3057,6 +3116,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     left = std::max(left, notCount);
                 }
                 if (left == 0) util::toast("%s: %s", whoName(w), name.c_str());  // 1.2.0: no "didn't fit" (in the log below)
+                else if (cut) util::log("swap: %s: cut off: something else built %s again meanwhile", name.c_str(), whoName(w));
                 else if (left > 0)
                     util::notify("%s: %s, except %s%s (the game has no version of %s for this body)", whoName(w), name.c_str(), notOn.c_str(),
                                  notCount > 3 ? util::fmt(" and %d more", notCount - 3).c_str() : "", notCount == 1 ? "it" : "them");

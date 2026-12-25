@@ -13,6 +13,9 @@
 //    when the lead was built again right after it, and those are remembered.
 //  * a lead built again by something that isn't the game's own doing (a load, a switch, a death) or ours is left alone until
 //    that's finished, and what was asked for goes on once after it, whole.
+//  * once. When the lead is built again after that too, trying the same thing again would only do the same again (his log, 25 Dec
+//    23:32:11 to 23:32:42, "why is he spawning constantly": every 9 s). They stay as they are then, it's said once, and it's tried
+//    again when something is picked.
 #include "obm_engine.h"
 #include "core.h"
 
@@ -25,7 +28,8 @@ namespace {
 constexpr double kSoon = 20.0;    // built again this soon after a change of ours: about that change
 constexpr double kQuiet = 3.0;    // nothing changed on them for this long: it's finished (its last build comes 2.4 s after the pieces)
 constexpr double kLongest = 14.0; // and waited for no longer than this
-constexpr int kMostWaits = 3;     // in a minute: after that the swap goes back on as it always did
+constexpr double kTried = 90.0;     // built again this soon after what was picked went back on: about that
+constexpr int kMostTries = 3;       // and never more often than this in ten minutes, however far apart
 
 struct Watch {
     uint64_t object = 0;           // the ped they are now
@@ -37,6 +41,9 @@ struct Watch {
     double struckAt = -1e9, startAt = -1e9, movedAt = -1e9, winStart = -1e9;
     int count = 0;                 // in this minute
     bool due = false;              // what was asked for goes on again once it's quiet
+    double triedAt = -1e9, triedFrom = -1e9;  // when it last went back on, and first
+    int tries = 0;
+    bool settled = false, tell = false;
 };
 Watch g_w[2];
 std::set<uint32_t> g_learned[2];   // outside.ini
@@ -243,7 +250,7 @@ void tick(double now, bool swapOn, bool working) {
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() || (game::exists(me) && ENTITY::IS_ENTITY_DEAD(me))) g_gameAt = now;
     if (!onLead(w)) return;  // between two peds: looked at again once they're back
     Watch& o = g_w[w];
-    if (w != g_leadWas) { g_leadWas = w, g_gameAt = now, o.object = 0, o.due = false, o.startAt = -1e9; return; }
+    if (w != g_leadWas) { g_leadWas = w, g_gameAt = now, o.object = 0, o.due = false, o.startAt = -1e9, picked(w); return; }
     const uint64_t object = metaped::pedObject(me);
     const int ours = game::changes();
     const bool another = object && o.object && object != o.object;
@@ -252,6 +259,7 @@ void tick(double now, bool swapOn, bool working) {
     if (!game::changing()) o.ours = ours;
     const bool waiting = o.startAt > -1e8;
     if (!waiting && !working && !another) lateTick(now, w, me, swapOn);
+    if (another && now - g_gameAt < 8.0) picked(w);  // a load or a death: all of it goes on anew
     if (now - o.readAt > (working || waiting ? 0.4 : 2.0) || foreign) {
         o.readAt = now;
         std::vector<metaped::Worn> on;
@@ -295,16 +303,19 @@ void tick(double now, bool swapOn, bool working) {
         util::log("outside: %s was built again by another mod (%d in a minute)%s%s", w ? "Jason" : "Lucia", o.count,
                   learnt.empty() ? "" : ": from now on a near piece goes on instead of", learnt.c_str());
         o.struckAt = now;
-        if (o.count <= kMostWaits) {
-            if (o.startAt < -1e8) o.startAt = now;
-            o.movedAt = now, o.due = true;
+        if (o.startAt < -1e8) o.startAt = now;
+        o.movedAt = now;
+        if (!o.settled && (now - o.triedAt < kTried || (o.tries >= kMostTries && now - o.triedFrom < 600.0))) {
+            o.settled = o.tell = true;
+            util::log("outside: %s was built again after what was picked went back on, too: not tried a third time", w ? "Jason" : "Lucia");
         }
+        o.due = !o.settled;
         o.seen.clear(), o.since.clear();
         return;
     }
     if (waiting && working) o.movedAt = std::max(o.movedAt, now - 1.0);
     if (waiting && !working && (now - o.movedAt > kQuiet || now - o.startAt > kLongest)) {
-        util::log("outside: it's done with %s after %.1f s: what you picked goes back on", w ? "Jason" : "Lucia", now - o.startAt);
+        util::log("outside: it's done with %s after %.1f s: %s", w ? "Jason" : "Lucia", now - o.startAt, o.settled ? "they stay as they are" : "what you picked goes back on");
         o.startAt = -1e9;
     }
 }
@@ -313,7 +324,20 @@ double struck(int w) { return onLead(w) ? g_w[w].struckAt : -1e9; }
 bool due(int w) {
     if (!onLead(w) || waiting(w) || !g_w[w].due) return false;
     g_w[w].due = false;
+    Watch& o = g_w[w];
+    o.triedAt = util::now();
+    if (o.triedAt - o.triedFrom > 600.0) o.triedFrom = o.triedAt, o.tries = 0;
+    ++o.tries;
     return true;
+}
+bool settled(int w) { return onLead(w) && g_w[w].settled; }
+bool settledNow(int w) {
+    if (!settled(w) || waiting(w) || !g_w[w].tell) return false;
+    g_w[w].tell = false;
+    return true;
+}
+void picked(int w) {
+    if (onLead(w)) g_w[w].settled = g_w[w].tell = false, g_w[w].triedAt = g_w[w].triedFrom = -1e9, g_w[w].tries = 0;
 }
 #ifdef OBM_TEST
 void testReset() {

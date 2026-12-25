@@ -18,6 +18,7 @@
 #include <cmath>
 #include <filesystem>
 #include <cstdlib>
+#include <regex>
 #include <set>
 #include <sys/stat.h>
 
@@ -197,7 +198,7 @@ namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
-namespace metaped { extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; }
+namespace metaped { extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
@@ -1789,6 +1790,94 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         g_inCar = true;
         CHECK(autosave([&] { drop(oldEyes), metaped::simMark = 0x100000004ull; }) && metaped::simRebuilds == 0 && n.looks == 0 && wears({}, near(hugo)), "nor after an autosave");
         g_inCar = false, safe(20);
+        metaped::simMark = 0;
+
+        // Nate, 25 Dec 23:32:03 to 23:33:22: "why is he spawning constantly": an outfit put on while an autosave was written; ours
+        // put the old clothes back over it, that build lost pieces, the look went on again with a lash colour the other mod builds
+        // Jason again for, the outfit went on again after that, and so on, every 9 s. As in the game, what's taken off still
+        // shows for two frames, and the look's own pieces come two frames after it's put on
+        {
+            const uint32_t oldTee = 0xD9100001u, oldPants = 0xD9100002u, newTee = 0xD9100003u, newPants = 0xD9100004u, newShades = 0xD9100005u, brown = 0xD9100006u, kGlasses = kShades;
+            g_fakeCat[oldTee] = g_fakeCat[newTee] = kTee, g_fakeCat[oldPants] = g_fakeCat[newPants] = kPants, g_fakeCat[newShades] = kGlasses, g_fakeCat[brown] = 0x83BC550Au;
+            struct Soon { uint32_t item; bool on; int frames; };
+            std::vector<Soon> soon;
+            bool late = false;
+            const auto timeWas = g_onTime;
+            const auto dressNow = looks::simDress;
+            g_onTime = [&] {
+                for (size_t i = soon.size(); i-- > 0;) {
+                    if (--soon[i].frames > 0) continue;
+                    const Soon x = soon[i];
+                    soon.erase(soon.begin() + long(i));
+                    if (!x.on) drop(x.item);
+                    else if (!has(x.item)) add(x.item);
+                }
+                timeWas();
+            };
+            metaped::simRemoveLate = [&](uint32_t it) { if (!late || !has(it) || it == hugo[4]) return false; soon.push_back({it, false, 2}); return true; };
+            looks::simDress = [&](const Ped& p, int look) {
+                dressNow(p, look);
+                if (!late || p.a != 0x1234) return;
+                for (uint32_t it : {natural2, dark1, lash3}) if (has(it)) drop(it), soon.push_back({it, true, 2});
+            };
+            auto outfit = [&](const char* file, const char* title, const std::string& extra) {
+                FILE* o = fopen((outfits + file).c_str(), "wb");
+                fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"%s\",\"who\":\"jason\",\"outfit\":\"only:clothes%s,%s\",\"created\":1766000000}\n", title, extra.c_str(), tokens({newTee, newPants, newShades, hugo[7], hugo[4]}).c_str());
+                fclose(o);
+                made.push_back(outfits + file);
+            };
+            outfit("test-male.json", "Test Male", ",hairset:00000000:00000000");
+            // him, in other clothes and with a hair colour, as in the log
+            auto dressed = [&] {
+                start();
+                other.here = true;
+                street(kHugo, hugo, {0, 2}), live(40);
+                for (const auto& c : std::vector<std::pair<uint32_t, uint32_t>>{{hugo[5], oldTee}, {hugo[6], oldPants}, {0u, brown}}) {
+                    if (c.first) drop(c.first), wearlook::pieceOff(game::me(), c.first);
+                    metaped::Worn x;
+                    x.item = c.second, x.cat = g_fakeCat[x.item], x.key.lo = 0x44E21C9000000000ull | x.item, x.key.hi = 0xFF0F0411u, x.key.gender = 1, x.keyAt = 0;
+                    add(x.item), wearlook::pieceOn(game::me(), x);
+                }
+                live(20);
+                other.builds = 0;
+            };
+            auto pick = [&] { const bool there = press("My Outfits", "Test Male"); if (!jobs::busy()) key(VK_RETURN); return there; };
+            std::vector<uint32_t> want = near(hugo);
+            want[5] = newTee, want[6] = newPants, want.push_back(newShades);
+            dressed();
+            bool there = false;
+            late = true;
+            size_t logs = g_log.size();
+            CHECK(autosave([&] { there = pick(); metaped::simMark = 0x300000009ull; }) && there && wears({}, want), "an outfit put on while an autosave is written: it's on after it, not the clothes from before, and no hair colour it was saved without");
+            CHECK(n.looks == 0 && other.builds == 0 && metaped::simRebuilds <= 2, "with no look put on again and Jason never built by the other mod (%d looks, %d builds of its, %d of ours)", n.looks, other.builds, metaped::simRebuilds);
+            const int buildsBefore = metaped::simRebuilds;
+            safe(120);
+            CHECK(other.builds == 0 && metaped::simRebuilds == buildsBefore && wears({}, want), "and two minutes on nothing has moved");
+            // the build refused for real: the look goes on again, and the shared pieces are off before anyone looks
+            late = false, dressed(), late = true;
+            const auto rebuildWas = metaped::simRebuild;
+            metaped::simRebuild = [&](const Ped&) { return false; };
+            CHECK(pick(), "the outfit again");
+            n = LoadCount{};
+            safe(60);
+            CHECK(n.looks >= 1 && other.builds == 0 && wears({}, want), "a build that fails, so the look goes on again: its lash colour isn't left on, Jason isn't built again (%d looks, %d)", n.looks, other.builds);
+            metaped::simRebuild = rebuildWas;
+            // another mod that turns him back for something nobody can know: once more, then it stops, and says so once
+            late = false, dressed(), late = true;
+            other.donor.insert(newTee), other.builds = 0, logs = g_log.size();
+            pick(), safe(180);
+            auto count = [&](const char* what) { int c = 0; for (size_t i = logs; i < g_log.size(); ++i) c += g_log[i].find(what) != std::string::npos; return c; };
+            const int stopped = other.builds;
+            CHECK(stopped >= 2 && stopped <= 3 && count("the menu stopped trying") == 1, "one that turns him back whatever goes on: put on again once, then left, and said once (%d builds in 3 minutes, said %d times)", stopped, count("the menu stopped trying"));
+            CHECK(count("has no version of") == 0, "and never that his clothes have no version for his body");
+            safe(300);
+            CHECK(other.builds == stopped, "five minutes on: still left alone");
+            other.donor.erase(newTee), other.builds = 0;
+            pick(), safe(60);
+            CHECK(other.builds == 0 && has(newTee) && has(newPants) && has(newShades), "picked again once that's over: it goes on");
+            late = false, soon.clear();
+            metaped::simRemoveLate = nullptr, looks::simDress = dressNow, g_onTime = timeWas;
+        }
         metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
         other.here = false;
 
@@ -2359,6 +2448,23 @@ int main() {
         for (int k = 0; k < 2; ++k) l.hip[k][2] = hipZ, l.knee[k][2] = hipZ - thigh, l.foot[k][2] = hipZ - whole;
         for (int i = 0; i < 100; ++i) p1 = standing::move(l, -0.08f, 0, p1).hips, p2 = standing::move(l, 0, ground, p2).hips;
         CHECK(p1 == 0 && p2 == 0, "their own size, or a ground not seen yet: nothing moves");
+        // 1.3.9: with somebody's look on, the game itself has the lead at their size and their height (Nate's log, 25 Dec 23:33:56)
+        using standing::gameSize;
+        CHECK(gameSize(1.027f, 0, 0, 1.87f) == 1.027f && gameSize(1.027f, 1.027f, 0, 1.87f) == 1.027f, "Jason as himself: his own size");
+        CHECK(gameSize(1.027f, 0.945f, 0.996f, 1.72f) == 0.945f && gameSize(1.027f, 0.945f, 0, 0) == 0.945f && gameSize(1.027f, 1.f, 0.945f, 1.72f) == 0.945f, "in the look of a man of 0.945: that man's");
+        CHECK(gameSize(1.027f, 0.945f, 0, 1.87f) == 1.027f && gameSize(0, 0, 0, 1.8f) == 0 && gameSize(0.942f, 0, 0, 0) == 0.942f, "another mod's size over his own isn't the game's; and with one of them unknown, the other");
+        // as in the log: his knees at the man's own size, at 97% of Jason with the hips lowered (both of them ours), and with neither
+        auto kneeAt = [&](float size, float made, float moved) {  // the game keeps the place at the height for `made`
+            standing::Legs a{};
+            const float floor = -(ground + standing::kAnkle) * made / size, hz = hipZ + moved;
+            for (int k = 0; k < 2; ++k) {
+                const float d = std::min(hz - (floor + standing::kAnkle), whole * 0.9995f), x = (thigh * thigh - calf * calf + d * d) / (2 * d);
+                a.hip[k][2] = hz, a.foot[k][2] = hz - d, a.knee[k][2] = hz - x, a.knee[k][0] = std::sqrt(std::max(0.f, thigh * thigh - x * x));
+            }
+            return standing::knee(a, 0);
+        };
+        const float right = kneeAt(0.945f, 0.945f, 0), wrong = kneeAt(0.996f, 0.945f, -0.03f);
+        CHECK(right > 158 && wrong < right - 20, "the knee of the man in his log: %.0f degrees standing as himself, %.0f as it was", right, wrong);
     }
     // 1.3.9: another writer over the same body control
     {
@@ -2442,6 +2548,28 @@ int main() {
         bodyshape::setBodyText("size=100;belly_fat=-40");
         putOn(name);
         CHECK(bodyshape::bodyText() == edited, "put on again, the edits are there (%s; saved %s)", bodyshape::bodyText().c_str(), edited.c_str());
+        {   // Nate, 25 Dec: "my legs are bent too": a character saved when a match stopped at 97% (or 100%), put on again
+            bodyshape::testOwnSize(1, 1.08f);  // the stand-in's people are 1.0: 92.6% of her
+            int made = 0;
+            auto with = [&](const char* size, bool worn) {
+                const std::string title = "Sized " + std::to_string(++made), was = bodies + "sized-" + std::to_string(made) + ".json";
+                std::string t = std::regex_replace(file, std::regex("\"size\": ?[0-9.]+"), std::string("\"size\":") + size);
+                if (!worn) t = std::regex_replace(t, std::regex(", ?\"size_worn\": ?true|\"size_worn\": ?true, ?"), "");
+                t = std::regex_replace(std::regex_replace(t, std::regex("size=0;"), "size=1;"), std::regex(name), title);
+                if ((t.find("size_worn") != std::string::npos) != worn) return -1.f;
+                FILE* o = fopen(was.c_str(), "wb");
+                fputs(t.c_str(), o), fclose(o);
+                bodyshape::setBodyText("size=100");
+                const bool there = putOn(title);
+                remove(was.c_str());
+                return there ? strtof(bodyshape::bodyText().c_str() + 5, nullptr) : -2.f;
+            };
+            const float old97 = with("97", false), old100 = with("100", false), byHand = with("95", false), now97 = with("97", true);
+            CHECK(std::fabs(old97 - 92.6f) < 0.05f && std::fabs(old100 - 92.6f) < 0.05f, "a save from when a swap stopped at 97%% of your size: the size of the person whose body it is (%.1f%%, %.1f%%)", old97, old100);
+            CHECK(byHand == 95.f && now97 == 97.f, "another size in it, or a save from now on: just that (%.1f%%, %.1f%%)", byHand, now97);
+            bodyshape::testOwnSize(1, 0);
+            bodyshape::setBodyText("size=100;belly_fat=-40"), putOn(name);
+        }
         // the same body put on again by itself (the game built them again) keeps edits made since
         bodyshape::setBodyText(edited + ";belly_fat=50");
         const std::string more = bodyshape::bodyText();

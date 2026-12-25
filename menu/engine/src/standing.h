@@ -6,6 +6,11 @@
 // character's own size, and puts the hips there at the rig's own height. In the body's own measure the ground is therefore nearer
 // for a larger body (its knees bend) and further for a smaller one (its feet can't reach). Everything here is in that measure,
 // up is +z, and 0 is that point.
+//
+// "The character's own size" is the size the game made this body with (gameSize): with somebody's whole look on, that's theirs, and
+// the game keeps their place at their height by itself (Nate's log, 25 Dec 23:33:56: "my legs are bent too": Jason 1.027, 1.87 m;
+// in a look of 0.945 the game itself had him at 0.945 and 1.72 m, and both 97% of Jason and hips moved as if he still were 1.027
+// bent his knees).
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -23,11 +28,35 @@ constexpr float kRate = 0.003f;     // the hips move no more than this a pass, s
 constexpr float kNatural = 0.985f;  // a leg somebody stands on, of its whole length
 constexpr float kLeast = 0.002f, kMost = 0.5f;
 
+constexpr float kHeight = 1.8208f;  // the game's height for a body, in metres, at size 1 (1.027: 1.87 m, 0.945: 1.72 m)
+
+// The size the game made the body with: `seen` is what it last wrote itself (0: nothing yet), `own` the character's own, `set` what
+// this menu wrote (the game writing the very same can't be seen). `height`, the game's own height for them (0: can't be read), tells
+// which of those it goes by; when none fits it, what was seen. 0: nothing is known.
+inline float gameSize(float own, float seen, float set, float height) {
+    const float c[3] = {own, seen, set};
+    auto real = [](float v) { return v > 0.8f && v < 1.3f; };
+    if (height > 1.2f && height < 2.6f) {
+        float best = 0, off = 0.012f;
+        for (const float v : c) {
+            const float e = std::fabs(v * kHeight / height - 1.f);
+            if (real(v) && e < off) best = v, off = e;
+        }
+        if (best > 0) return best;
+    }
+    return real(seen) ? seen : real(own) ? own : 0.f;
+}
 inline float dist3(const float* a, const float* b) {
     const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
     return std::sqrt(x * x + y * y + z * z);
 }
-// off: how much larger (+) or smaller (-) than the character's own size, as a share of it. ground: how far under the point the
+// How far a leg is bent at the knee, in degrees: 180 is dead straight, somebody standing has about 165 to 178.
+inline float knee(const Legs& l, int k) {
+    const float a = dist3(l.hip[k], l.knee[k]), b = dist3(l.knee[k], l.foot[k]), c = dist3(l.hip[k], l.foot[k]);
+    if (!(a > 0.05f) || !(b > 0.05f)) return 0;
+    return std::acos(std::min(1.f, std::max(-1.f, (a * a + b * b - c * c) / (2 * a * b)))) * 57.29578f;
+}
+// off: how much larger (+) or smaller (-) than the size the game made the body with, as a share of it. ground: how far under the point the
 // foot's joint is on somebody standing at their own size (0 not known: a smaller body isn't moved). prev: the hips' last move.
 inline Move move(const Legs& l, float off, float ground, float prev) {
     Move m;
