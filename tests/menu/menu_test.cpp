@@ -154,6 +154,7 @@ static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfi
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
 static uint32_t g_fakeLastHi = 0;  // the second half of the last key put on (its gender)
+static bool g_fakeStuck = false;  // 1.4.1: she takes nothing at all, what's on her neither, until she's built afresh
 static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her body
 // 1.3.9, loading a save: other peds too (the hidden ones a look is read off), and Lucia built afresh from the story record
 static bool g_crowd = false;
@@ -197,7 +198,7 @@ namespace bodyshape { void testOwnSize(int who, float own); std::string testEver
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
-namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
+namespace wardrobe { extern bool simKeeps; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
@@ -248,7 +249,7 @@ uint64_t* nativeCall() {
         case 0x0AB768C90340657Cull: g_playerNow = arg(1); g_ret[0] = 1; return g_ret;                                 // CHANGE_PLAYER_PED
         case 0x093C2D7884DFB077ull: g_luciaIn = false; return g_ret;                                                  // _FORCE_DESPAWN_PERSCHAR
         case 0x88668B8DF3523C56ull:                                                                                   // _FORCE_SPAWN_PERSCHAR
-            if (!g_luciaIn) { g_luciaIn = true, ++g_respawns; if (g_onRespawn) g_onRespawn(); }
+            if (!g_luciaIn) { g_luciaIn = true, g_fakeStuck = false, ++g_respawns; if (g_onRespawn) g_onRespawn(); }
             return g_ret;
         case 0x9A7C26AEB0891C98ull: g_ret[0] = arg(0); return g_ret;                                                  // _CREATE_PERSISTENT_CHARACTER
         case 0x6ECCAA0C7FF20C03ull: g_ret[0] = 1; return g_ret;                                                       // _IS_PERSISTENT_CHARACTER_VALID
@@ -268,7 +269,7 @@ uint64_t* nativeCall() {
             g_fakeLastHi = uint32_t(arg(3));
             if (arg(0) != kPed) break;
             uint64_t& held = g_fakeHeld[kLuciaHash];
-            if ((g_fakeLock && held && held != item) || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
+            if ((g_fakeLock && held && held != item) || g_fakeStuck || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
             if (g_fakeLock) held = item;  // the piece put on becomes the outfit the game holds for her
             g_fakeWorn.insert(item);
             if (metaped::simOn) metaped::simLods[item] = int((g_fakeLastHi >> 16) & 0x0F);
@@ -1223,6 +1224,38 @@ static void loadTests() {
         CHECK(all(), "and the character saved with it brings it all back (%d on)", jewels());
         settle(300);
 
+        printf("== a look the game takes nothing over any more (1.4.1)\n");
+        {   // Nate's log, 25 Dec 03:36: 11 tops picked over a saved character's look, every one refused, what she wore as well
+            metaped::simRebuild = nullptr;
+            settle(300), load("My Characters", "Load Anna"), watch(300);
+            put(cutoffs);
+            CHECK(isOn(cutoffs) && isOn(tank), "a pick over the look goes on");
+            const std::set<uint64_t> had(simDefs.begin(), simDefs.end());
+            wardrobe::simKeeps = true;
+            g_respawns = 0, g_fakeNever = {cPants};
+            put(cPants);
+            CHECK(g_respawns == 0 && !isOn(cPants) && std::set<uint64_t>(simDefs.begin(), simDefs.end()) == had, "one piece refused by itself: nobody is built afresh, all of it stays");
+            g_fakeNever.clear();
+            g_fakeStuck = true;
+            put(aTee);
+            auto want = had;
+            want.insert(aTee);
+            CHECK(g_respawns == 1 && isOn(aHead), "everything refused: built afresh once, in the same look (%d)", g_respawns);
+            const std::set<uint64_t> now(simDefs.begin(), simDefs.end());
+            CHECK(now == want || (want.erase(tank), now == want), "with all she wore, and the piece picked");
+            if (now != want) for (uint64_t d : want) if (!now.count(d)) printf("        missing %08X\n", uint32_t(d));
+            if (now != want) for (uint64_t d : now) if (!want.count(d)) printf("        extra %08X\n", uint32_t(d));
+            g_respawns = 0;
+            put(hat), put(shades);
+            CHECK(g_respawns == 0, "and picks go on as before after it");
+            g_fakeStuck = true, metaped::simRebuild = nullptr;
+            const auto respawn = g_onRespawn;
+            g_onRespawn = [&] { respawn(), g_fakeStuck = true; };  // a build that doesn't help
+            put(cPants), put(racer), put(cPants);
+            CHECK(g_respawns == 1, "a build that doesn't help: not done again at every pick (%d)", g_respawns);
+            g_onRespawn = respawn, g_fakeStuck = false, wardrobe::simKeeps = false;
+            g_simTime += 200.0;
+        }
         printf("== what another mod put on is only on for now, until it's saved here (1.4.1)\n");
         // Nate, 25 Dec: "it onyl temporary saves when you exit their menu. unless of course you save it as an out fit or character
         // in our menu". A hair colour drawn again and the end of an autosave write all she wears as the outfit the game holds for her.

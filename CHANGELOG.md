@@ -22,6 +22,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   Jason or Lucia could bring one back later. What they had taken the place of, pants too, is back once they're gone. Nothing of the other mod's is
   read, only what's on your character. ViceHook.log has a line for each piece that lands without this menu: item, place, variant
   and the list it's in.
+- **When the game stops taking clothes over a saved character** (every top picked was refused, and so was what she had on): a refused
+  pick now checks that with a garment that's on, and if nothing is taken any more the character is built again in the same look, with
+  everything they wear, and the pick has another go. One piece that's refused by itself changes nothing. Not in a mission, and not
+  again for two minutes if it didn't help. Not tried in the game yet.
 - **Clothing Scan, in test builds only** (Settings; for finding the clothes the menu doesn't list yet: thousands of colors and versions
   the game's people wear). It goes through the looks of every grown person in the game, a few at a time on a hidden person, and adds
   each piece it sees to clothes_scan.txt: what it is, who wears it and whether the menu has it. Nothing goes on Jason or Lucia and

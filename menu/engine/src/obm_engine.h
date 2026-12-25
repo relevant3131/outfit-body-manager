@@ -1425,6 +1425,7 @@ int piecesWornNow(const Ped& p, const std::vector<metaped::Worn>& pieces);
 // 1.3.1, worker: a piece refused over a look: the look's files asked for again and the piece tried for 2 s (key may be
 // null: only the asking). True when it went on.
 bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& name);
+bool takesAgain(const Ped& p, const std::string& name);  // 1.4.1, worker: the game takes nothing for the lead you play over their look: built afresh in it
 void loadingSave(bool on);  // 1.3.9, worker: a save goes on: pieces asked for together, no build of the look until the caller's own at the end
 bool wearOwnKey(const Ped& me, const metaped::Worn& x, const std::string& what);  // 1.3.9, worker: one piece by the key it holds, in place of what covers the same part
 void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)

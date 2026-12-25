@@ -2748,6 +2748,7 @@ bool extraKey(const Ped& p, uint32_t id, uint32_t pack, metaped::PieceKey* k) {
 // the game refused every piece, Lucia's and Jason's own clothes too, while over others (Valentina, Raymond) all went on.
 // A key carries a body's gender (byte 8: (gender << 4) | 1, from the lead's own model); the look on them may be one built
 // for the other value. When the game refuses a piece, the same piece is tried with the other value (wearOnPed, below).
+double g_afreshAt = -100;  // when that last built them afresh
 bool g_unjamFailed = false;  // 1.3.1: unjamLook tried in this batch and it didn't help: not again (each try is 2 s)
 bool g_lastRefused = false;  // the last wearOnPedOnce: the game refused a loaded piece
 int g_refusals = 0;          // every refusal this session (copyOnto: did the game refuse any of them)
@@ -3243,7 +3244,8 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
 // this: nothing is built after those, as since 1.3.8, and a list colour has let go of them before this runs.
 // CLOTH: a garment over a face or body swapped by its pieces (Nate: "some torsos do not show in hoodies"): the game only
 // decides which parts of the body a garment hides when it builds. Over a look that build is made as the piece goes on.
-void drawnAnew(const Ped& p, uint32_t id, const std::string& name, bool cloth) {
+void drawnAnew(const Ped& p0, uint32_t id, const std::string& name, bool cloth) {
+    const Ped p = !alive(p0) && util::now() - g_afreshAt < 10.0 ? game::me() : p0;  // 1.4.1: built afresh for this very pick
     if (!alive(p) || p != game::me() || g_bakeHold) return;
     const std::string cn = listName(id);
     const bool hair = cn == "Hairstyles" || cn == "Facial Hair" || cn == "Hair Color" || cn == "Facial Hair & Brow Color";
@@ -3270,11 +3272,14 @@ void drawnAnew(const Ped& p, uint32_t id, const std::string& name, bool cloth) {
 bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack) {
     // 1.3.1: no second try with the other gender's key (Nate's log, 21:05: refused both ways on a body of gender 0; it
     // only made each refusal take twice as long)
-    if (!personPiece(id) || g_prevBusy) return wearOnPedOnce(p, who, id, name, quiet, pack);
+    if (!personPiece(id) || g_prevBusy)
+        return wearOnPedOnce(p, who, id, name, quiet, pack) || (g_lastRefused && !g_prevBusy && takesAgain(p, name) && wearOnPedOnce(game::me(), who, id, name, quiet, pack));
     const std::vector<metaped::Worn> before = pickList(id) && !g_pickBefore.empty() ? g_pickBefore : everyPiece(p);  // 1.3.9
     g_pickBefore.clear();
-    const bool on = wearOnPedOnce(p, who, id, name, quiet, pack);
-    if (on) notePick(p, id, before), g_peoplesAt = util::now();
+    Ped now = p;
+    bool on = wearOnPedOnce(p, who, id, name, quiet, pack);
+    if (!on && g_lastRefused && takesAgain(p, name)) on = wearOnPedOnce(now = game::me(), who, id, name, quiet, pack);
+    if (on) notePick(now, id, before), g_peoplesAt = util::now();
     return on;
 }
 
@@ -6874,10 +6879,16 @@ void guardedLookSave(const Ped* ped, LookSave* s) { lookSaveSteps(ped, s); }
 #endif
 bool g_lookSaveOff = false;  // a fault: not asked again this session
 }  // namespace
+#ifdef OBM_TEST
+bool simKeeps = false;  // the simulator: the game takes the outfit written for them
+#endif
 bool keepInSave(const Ped& p, uint32_t character, std::string* why) {
     if (g_lookSaveOff) { if (why) *why = "the game's outfit calls faulted earlier"; return false; }
     if (!alive(p)) { if (why) *why = "the character isn't here"; return false; }
     wearlook::notePassing(p);  // 1.4.1: all they wear is written, also what you never saved
+#ifdef OBM_TEST
+    if (simKeeps) return true;
+#endif
     LookSave s;
     s.character = character;
     guardedLookSave(&p, &s);
@@ -8086,6 +8097,73 @@ bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& na
     if (key && g_bakeHold) g_unjamFailed = true;  // the rest of this batch (copyClothes) isn't held up 2 s apiece
     return false;
 }
+// Worker: the lead you play built afresh in their look (wearlook::rebuildInLook), then what that build dropped of `was` back on by
+// its key, a hair colour last. False: not built (why).
+bool afreshInLook(const std::string& what, const std::vector<metaped::Worn>& was, std::string* why) {
+    if (!wearlook::rebuildInLook(why)) return false;
+    const Ped who = game::me();
+    std::vector<metaped::PieceKey> back, colours;
+    const std::vector<metaped::Worn> now = everyPiece(who);
+    for (const metaped::Worn& x : was) {
+        if (!x.item || bodyPiece(x.item, x.cat) || wearsPiece(now, x.item) || x.keyAt < 0 || !x.key.lo) continue;
+        (metaped::name(x.cat) == "haircolor" ? colours : back).push_back(x.key);
+    }
+    int put = back.empty() ? 0 : wearKeys(who, back, nullptr);
+    for (const metaped::PieceKey& k : colours) {  // a hair colour after the hair, where it's drawn
+        for (const metaped::Worn& y : everyPiece(who))
+            if (metaped::name(y.cat) == "haircolor") metaped::removeItem(who, y.item, nullptr);
+        put += wearKeys(who, {k}, nullptr);
+    }
+    util::log("wardrobe: %s: built afresh in the look, then %d of %zu pieces it dropped put back as they were", what.c_str(), put,
+              back.size() + colours.size());
+    return true;
+}
+// 1.4.1 (Nate's log, 25 Dec 03:35 to 03:37: over one saved character's look the game refused all 11 tops picked, and the clothes she
+// wore when they went on once more). Is it this piece, or does the game take nothing for them any more? Asked with what they wear
+// already: a garment that's on goes on again by its own key, and changes nothing, unless everything is refused.
+bool takesNothing(const Ped& p) {
+    std::vector<metaped::Worn> on = everyPiece(p);
+    keyAll(p, &on);
+    const int lead = game::leadOfPed(p);
+    const uint32_t ch = lead == 1 ? 0x072B3FF4u : lead == 0 ? 0xD058819Fu : 0;
+    const uint32_t held = ch ? heldOutfitOf(ch) : 0;
+    if (held) setHeldOutfitOf(ch, 0);  // it can refuse whatever isn't in it: not what's asked here
+    int asked = 0;
+    bool taken = false;
+    for (const metaped::Worn& x : on) {
+        if (taken || asked >= 3) break;
+        if (!garment(x) || x.keyAt < 0 || !x.key.lo) continue;
+        const metaped::PieceKey k = allLods(x.key);
+        if (metaped::pieceLoaded(k) != 1) continue;
+        ++asked;
+        taken = metaped::wearPiece(p, k);
+    }
+    if (held && heldOutfitOf(ch) == 0) setHeldOutfitOf(ch, held);
+    return asked > 0 && !taken;
+}
+// 1.4.1, worker: one pick was refused over a look. When the game takes nothing for them any more, they're built afresh in the same
+// look with everything they wear (as an outfit or a character does since 1.3.1), and the pick has another go. Never in a mission,
+// and not again for two minutes when that build didn't help.
+double g_noAfreshUntil = 0;
+bool takesAgain(const Ped& p, const std::string& name) {
+    if (!alive(p) || p != game::me() || g_bakeHold || g_savingOn || g_unjamFailed || util::now() < g_noAfreshUntil || !wearlook::lookOn(p) || wearlook::applying() ||
+        weatherfix::missionNow() == 1 || !takesNothing(p))
+        return false;
+    std::vector<metaped::Worn> was = everyPiece(p);
+    keyAll(p, &was);
+    util::log("wardrobe: %s: the game takes nothing for %s any more, not even what's on: built afresh in the look", name.c_str(), pedLabel(p).c_str());
+    util::notify(i18n::tr("The game stopped taking clothes for %s: building them again, one moment").c_str(), pedLabel(p).c_str());
+    std::string why;
+    g_noAfreshUntil = util::now() + 120.0;
+    if (!afreshInLook(name, was, &why)) {
+        util::log("wardrobe: %s: not built afresh in the look: %s", name.c_str(), why.c_str());
+        return false;
+    }
+    if (takesNothing(game::me())) return util::log("wardrobe: %s: still nothing is taken after it", name.c_str()), false;
+    g_noAfreshUntil = 0;
+    g_afreshAt = util::now();
+    return true;
+}
 // 1.3.1: over a look, the first piece the game refuses (after unjamLook) stops the batch: the rest would each be refused
 // too, a second apiece (a 40-piece code took a minute and a half).
 // 1.3.1 (Nate's log, 22:05: Jeans 41, a piece of another model's kit, refused right after its kit was registered, and
@@ -8107,23 +8185,8 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
         std::string why;
         // 1.3.8 (Nate on 5df2d13: "it reset everything to the girl i copied and put the clothes on after"; the hair colour
         // D04280BC became the look's 213712D7): what's on now is kept, and what the fresh build drops goes back on after it
-        const std::vector<metaped::Worn> was = everyPiece(me);
-        if (wearlook::rebuildInLook(&why)) {
+        if (afreshInLook(what, everyPiece(me), &why)) {
             who0 = game::me();
-            std::vector<metaped::PieceKey> back, colours;
-            const std::vector<metaped::Worn> now = everyPiece(who0);
-            for (const metaped::Worn& x : was) {
-                if (!x.item || bodyPiece(x.item, x.cat) || wearsPiece(now, x.item) || x.keyAt < 0 || !x.key.lo) continue;
-                (metaped::name(x.cat) == "haircolor" ? colours : back).push_back(x.key);
-            }
-            int put = back.empty() ? 0 : wearKeys(who0, back, nullptr);
-            for (const metaped::PieceKey& k : colours) {  // a hair colour after the hair, where it's drawn
-                for (const metaped::Worn& y : everyPiece(who0))
-                    if (metaped::name(y.cat) == "haircolor") metaped::removeItem(who0, y.item, nullptr);
-                put += wearKeys(who0, {k}, nullptr);
-            }
-            util::log("wardrobe: %s: built afresh in the look, then %d of %zu pieces it dropped put back as they were", what.c_str(), put,
-                      back.size() + colours.size());
             g_unjamFailed = true;  // no 2 s waits on this pass
             left = copyClothes(who0, pieces, what);
         } else util::log("wardrobe: %s: not built afresh in the look: %s", what.c_str(), why.c_str());
