@@ -53,7 +53,7 @@
     <td>
       <h3>Save every look</h3>
       <b>My Characters</b> keeps your whole look: face, body, hair and clothes. <b>My Outfits</b> keeps what the
-      Wardrobe has on you, to change once your character is done. Put any of them back on whenever you want. Pin, rename, duplicate or replace.
+      Wardrobe has on you, to change once your character is done, and <b>Bodies</b>, a page in My Characters, just the face and body. Put any of them back on whenever you want. Pin, rename, duplicate or replace.
     </td>
   </tr>
   <tr>

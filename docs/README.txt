@@ -35,18 +35,19 @@ IN GAME
 Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change either in Settings > Controls.
 
   Up / Down on the d-pad ............. move (the left stick still walks while the menu is open)
-  Enter, A ........................... select (wear an outfit, apply a body type, open a page)
+  Enter, A ........................... select (wear an outfit, put on a character, open a page)
   Backspace, Esc, B .................. back (on the first page: close)
-  Left / Right ....................... change a value; on a saved outfit or character, Right opens its options
+  Left / Right ....................... change a value; on a saved outfit, character or body, Right opens its options
   LB / RB, Page Up / Page Down ....... a page up or down the list
   The mouse works too: click a row to select it, click again to use it, right-click to go back.
 
   My Characters ...... your whole look: face, body, hair and clothes, saved together and put on at once (an
                        automatic name, or Save As... with a name you type), and with Right: rename, duplicate,
                        pin to top, replace with what you have on, delete. For another outfit on someone you've
-                       saved: Put On and Change Clothes, then save. Body types from older versions and from codes
-                       are here too, marked Body only: they leave your clothes on. Default Lucia and Default Jason
-                       (can't be deleted) put a character's own face and body back
+                       saved: Put On and Change Clothes, then save. Default Lucia and Default Jason (can't be deleted)
+                       put a character's own face and body back
+  Bodies ............. a page in My Characters: just the face, body, skin and hair, without the clothes. Yours stay on
+                       when you put one on. Body types from older versions and from codes are here
   My Outfits ......... just the clothes, the same way; they go on whichever character you have now
   Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Copy Someone's Outfit, Wearing Now,
                        Take Off Everything, Character Looks, Restore Story Outfit (the rest under More Options)
@@ -56,7 +57,7 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
   Restore Character .. Jason or Lucia back to the restore point taken this session
   Settings ........... keep your face and body swaps after loading, controls, accent colour, side, size, blur, warnings
 
-An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. A body-only save goes on whoever you play.
+An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. A saved body goes on whoever you play.
 
 
 ON PC
@@ -67,7 +68,7 @@ press "Update now".
 
   Share ....... select one, press Share, then Copy code. Paste it in Discord.
   Import ...... paste a code (OUTFIT1-, BODY1- or BOTH1-...) and press Import. It's in the game's menu straight away.
-  Combine ..... on the Characters tab, put an outfit and a body type you have together.
+  Combine ..... on the Characters tab, put an outfit and a body you have together.
   Pin, Duplicate, Rename, Delete: here or in game, both see it.
 
 

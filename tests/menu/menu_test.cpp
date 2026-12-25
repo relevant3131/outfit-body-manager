@@ -184,7 +184,6 @@ static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
 static int fakeSaveRunning() { return g_saveRuns; }
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
 namespace jobs { int runPosted(); }
-namespace library { void testSaveBody(); }  // a body type, as Save My Body Type made them up to 1.3.8
 namespace director { void putLeadSizes(const std::string& text); std::string leadSizesText(); }
 namespace haircolour { extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
 namespace bodyshape { std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
@@ -349,6 +348,11 @@ static bool goTo(const std::string& label) {
     for (int i = 0; i < r; ++i) key(VK_DOWN);
     return ui::selected() == r;
 }
+// To the row of a page of saved things, from Home: Bodies is one page further in, on My Characters.
+static bool goToList(const std::string& list) {
+    if (list == "Bodies") goTo("My Characters"), key(VK_RETURN), frames(3);
+    return goTo(list);
+}
 static std::string fileText(const std::string& p) {
     FILE* f = fopen(p.c_str(), "rb");
     if (!f) return "";
@@ -485,7 +489,7 @@ static void loadTests() {
     auto settle = [&](int k) { for (int i = 0; i < k; ++i) frame(), faces::tick(g_simTime), jobs::runPosted(); };
     auto press = [&](const char* list, const std::string& name) {
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
-        goTo(list), key(VK_RETURN), frames(3);
+        goToList(list), key(VK_RETURN), frames(3);
         const bool there = goTo(name);
         key(VK_RETURN);
         return there;
@@ -509,7 +513,7 @@ static void loadTests() {
     auto knowLucia = [&] {  // her own face and body, read once ever (a hidden ped of her model)
         g_onRespawn();
         settle(400);
-        load("My Characters", "Load Body");
+        load("Bodies", "Load Body");
         load("My Characters", "Default Lucia");
         g_onRespawn();
         settle(400);
@@ -567,7 +571,7 @@ static void loadTests() {
     CHECK(wears(aBody, {aPants23, tank, aHair, red}), "pants with no key that she wears only in another look: on, no bare legs");
     CHECK(most(2, 1, 1, 0), "two hidden peds, one build (before: 9, 4 and built afresh once)");
     settle(300);
-    load("My Characters", "Load Body");
+    load("Bodies", "Load Body");
     CHECK(wears(bBody, {aPants23, tank, bHair, copper, bTat}), "a body-only save: your clothes stay");
     CHECK(most(1, 1, 1, 0), "one hidden ped, one build (before: 1, 2 and built afresh once)");
     settle(300);
@@ -1942,7 +1946,7 @@ int main() {
         fclose(o);
         auto toBodies = [] {
             while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
-            goTo("My Characters");
+            goToList("Bodies");
             key(VK_RETURN);
             frames(3);
         };
@@ -1961,7 +1965,7 @@ int main() {
         bodyshape::setBodyText(theirs + ";belly_fat=35;thigh_muscle=12");
         const std::string edited = bodyshape::bodyText();
         toBodies();
-        library::testSaveBody();
+        goTo("Save My Body"), key(VK_RETURN);
         frames(2);
         std::string file, name;
         for (const char* n : {"someone-body-1.json", "lucia-body-1.json"})
@@ -1978,7 +1982,10 @@ int main() {
         jobs::runPosted();
         for (int i = 0; i < 300; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
         CHECK(bodyshape::bodyText() == more, "edits stay when the swap is put back on by itself (%s)", bodyshape::bodyText().c_str());
-        putOn("Default Lucia");
+        while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+        goTo("My Characters"), key(VK_RETURN), frames(3), goTo("Default Lucia"), key(VK_RETURN);
+        jobs::runPosted();
+        frames(2);
         CHECK(!faces::bodySwappedNow(), "Default Lucia: her own body");
         for (const char* n : {"old-save.json", "someone-body-1.json", "lucia-body-1.json"}) remove((bodies + n).c_str());
         faces::forgetSwaps(0);
@@ -2216,7 +2223,7 @@ int main() {
         file("hc-off.json", "Plain Copper", "only:clothes," + shirtPiece + ",hair:" + copperPiece + ",hairset:00000000:00000000");
         auto putOn = [&](const char* list, const std::string& name) {
             while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
-            goTo(list);
+            goToList(list);
             key(VK_RETURN);
             frames(3);
             const bool there = goTo(name);
@@ -2301,17 +2308,17 @@ int main() {
         // what is saved: a body type, through its page
         haircolour::choosePair(0, setB, setF, "test");
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
-        goTo("My Characters");
+        goToList("Bodies");
         key(VK_RETURN);
         frames(3);
-        library::testSaveBody();
+        goTo("Save My Body"), key(VK_RETURN);
         frames(2);
         std::string saved;
         for (const char* n : {"someone-body-1.json", "lucia-body-1.json"})
             if (fileExists(bodies + n)) saved = n;
         CHECK(!saved.empty() && fileText(bodies + saved).find("F345C68C:CB3BD4AF") != std::string::npos, "a body type is saved with the sliders' colour (%s)", saved.c_str());
         haircolour::choosePair(0, 0, 0, "test");
-        putOn("My Characters", saved[0] == 's' ? "Someone Body 1" : "Lucia Body 1");
+        putOn("Bodies", saved[0] == 's' ? "Someone Body 1" : "Lucia Body 1");
         haircolour::chosen(0, &a, &b);
         CHECK(a == setB && b == setF, "and gives it back (%08X %08X)", a, b);
         haircolour::choosePair(0, 0x11111111u, 0, "test");
@@ -2411,7 +2418,7 @@ int main() {
         auto settle = [&](int n) { for (int i = 0; i < n; ++i) frame(), faces::tick(g_simTime), jobs::runPosted(); };
         auto open = [&](const char* list) {
             while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
-            goTo(list);
+            goToList(list);
             key(VK_RETURN);
             frames(3);
         };
@@ -2456,9 +2463,8 @@ int main() {
         const std::string mine = bodyshape::testEvery(1, 11.f);
         director::putLeadSizes("");
         auto save = [&](const char* as) {
-            open("My Characters");
-            std::vector<std::string> before;
-            library::testSaveBody();
+            open("Bodies");
+            goTo("Save My Body"), key(VK_RETURN);
             frames(2);
             const bool there = fileExists(bodies + as);
             return there ? fileText(bodies + as) : std::string();
@@ -2472,10 +2478,10 @@ int main() {
         const std::string f2 = save("lucia-body-2.json");
         CHECK(mine != other && !f2.empty(), "two different bodies");
         for (int turn = 0; turn < 2; ++turn) {
-            putOn("My Characters", "Lucia Body 1");
+            putOn("Bodies", "Lucia Body 1");
             settle(60);
             CHECK(exactly({shirt, pants, hair, copper, beard, lips, tat, fur, lash}) && bodyshape::testEvery(1, 0) == mine, "the first body: every slider and piece as saved (%d:%s)", turn + 1, onNow().c_str());
-            putOn("My Characters", "Lucia Body 2");
+            putOn("Bodies", "Lucia Body 2");
             settle(60);
             CHECK(exactly({shirt, pants, hair2, bleach, lips2, lash}) && bodyshape::testEvery(1, 0) == other, "the second: every slider and piece as saved, the first's beard, tattoo and body hair off (%d:%s)",
                   turn + 1, onNow().c_str());
@@ -2484,10 +2490,10 @@ int main() {
         director::putLeadSizes("SKEL_L_Thigh:1.100,1.200;SKEL_R_Thigh:1.100,1.200");
         const std::string sized = director::leadSizesText();
         const std::string f3 = save("lucia-body-3.json");
-        putOn("My Characters", "Lucia Body 1");
+        putOn("Bodies", "Lucia Body 1");
         settle(60);
         const std::string none = director::leadSizesText();
-        putOn("My Characters", "Lucia Body 3");
+        putOn("Bodies", "Lucia Body 3");
         settle(60);
         CHECK(!sized.empty() && f3.find(sized) != std::string::npos && none.empty() && director::leadSizesText() == sized, "Body Part Sizes: saved, off with a body that has none, and back (%s)", sized.c_str());
         // one from before 1.3.9 has no "whole": it adds what it has and takes nothing off
@@ -2500,15 +2506,15 @@ int main() {
         fputs(old.c_str(), o), fclose(o);
         dress({shirt, pants, hair, copper, beard, tat, lash});
         settle(1200);
-        putOn("My Characters", "Older Body 2");
+        putOn("Bodies", "Older Body 2");
         settle(60);
         CHECK(wears(beard) && wears(tat) && wears(hair2) && wears(lips2), "an older body type leaves the beard and tattoo that are on, as before (%s)", onNow().c_str());
         // a save pressed while something is still changing waits for it
         remove((bodies + "lucia-body-1.json").c_str());
-        open("My Characters");
+        open("Bodies");
         dress({shirt, hair, copper, lash});
         jobs::post("A change going on", [&] { dress({shirt, hair2, bleach, lash}); });
-        library::testSaveBody();
+        goTo("Save My Body"), key(VK_RETURN);
         const bool waited = !fileExists(bodies + "lucia-body-1.json");
         jobs::runPosted();
         frames(4);
@@ -2562,63 +2568,94 @@ int main() {
         g_fakeGame = g_fakeMe = g_waitAdvances = false;
     }
 
-    printf("== one list for saving a person: body types in My Characters\n");
+    printf("== bodies on their own page in My Characters\n");
     {
-        // Nate: "i think there is no point of my body types ... whatever is in my body types for each person that has this mod
-        // just move it to my characters". Files as 1.3.8 left them: one with a character's name, one pinned in a folder.
+        // Nate's account: "add back the body feature that only saves the body. but put it in the mycharacter category just in its
+        // own sub category ... i dont think it should be on the main page". Files as 1.3.8 left them: one with a character's name,
+        // one pinned, one in a folder; and one the test builds in between had taken off their list ("in_character").
         const std::string lib = g_root + "mods/OutfitBodyManager/library/", bodies = lib + "bodies/", chars = lib + "both/";
         auto put = [](const std::string& path, const std::string& text) { FILE* o = fopen(path.c_str(), "wb"); fputs(text.c_str(), o), fclose(o); };
         const std::string shape = "\"shape\":{\"who\":\"lucia\",\"body\":{\"belly_fat\":20},\"size\":100,\"stand\":true},\"created\":1766000000";
         const std::string same = "{\"type\":\"body\",\"format\":1,\"name\":\"Beach Look\",\"who\":\"lucia\"," + shape + "}\n",
                           curvy = "{\"type\":\"body\",\"format\":1,\"name\":\"Curvy\",\"who\":\"\"," + shape + ",\"pinned\":true}\n",
-                          filed = "{\"type\":\"body\",\"format\":1,\"name\":\"Gym\",\"who\":\"jason\"," + shape + ",\"folder\":\"Shapes\"}\n";
+                          filed = "{\"type\":\"body\",\"format\":1,\"name\":\"Gym\",\"who\":\"jason\"," + shape + ",\"folder\":\"Shapes\"}\n",
+                          within = "{\"type\":\"body\",\"format\":1,\"name\":\"Was Hidden\",\"who\":\"lucia\"," + shape + ",\"in_character\":\"beach-look.json\"}\n";
         if (system(("rm -f '" + bodies + "'*.json '" + chars + "'*.json").c_str())) return 2;  // the tests' before
         put(chars + "beach-look.json", "{\"type\":\"both\",\"format\":1,\"name\":\"Beach Look\",\"who\":\"lucia\",\"outfit\":\"12510F45\"," + shape + "}\n");
-        put(bodies + "beach-look.json", same), put(bodies + "curvy.json", curvy), put(bodies + "gym.json", filed);
+        put(bodies + "beach-look.json", same), put(bodies + "curvy.json", curvy), put(bodies + "gym.json", filed), put(bodies + "was-hidden.json", within);
         const std::string character = fileText(chars + "beach-look.json");
-        auto openList = [] {
+        auto openList = [](const char* list) {
             while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
-            goTo("My Characters");
+            goToList(list);
             key(VK_RETURN);
             frames(3);
         };
         auto rows = [](const std::string& label) { int n = 0; for (const ui::Item& it : page().items) n += it.label == label; return n; };
         for (int time = 0; time < 2; ++time) {  // twice: nothing is listed or made twice
-            openList();
-            CHECK(rows("Beach Look") == 1 && rows("Beach Look (body)") == 1 && rows("Curvy") == 1 && rows("Shapes") == 1 && rows("Gym") == 0 && library::countBoth() == 4,
-                  "My Characters lists the character, the body type with its name (told apart), the pinned one and the folder, once each (%d)", time + 1);
+            openList("My Characters");
+            CHECK(rows("Beach Look") == 1 && !rows("Beach Look (body)") && !rows("Curvy") && !rows("Shapes") && !rows("Gym") && !rows("Was Hidden") && rows("Bodies") == 1 && library::countBoth() == 1,
+                  "My Characters lists whole characters only, and one row to Bodies (%d)", time + 1);
+            bool clean = true;
+            for (const ui::Item& it : page().items) clean = clean && !(it.value && it.value().find("Body only") != std::string::npos);
+            CHECK(clean && page().items[size_t(rowOf("Bodies"))].value() == "4", "nothing there is marked Body only; Bodies says how many are in it");
+            if (!time) capture("2c-my-characters-bodies-row");
+            openList("Bodies");
+            CHECK(page().title == "Bodies" && rowOf("Save My Body") == 0 && rowOf("Save As...") == 1 && rows("Beach Look") == 1 && rows("Curvy") == 1 && rows("Was Hidden") == 1 && rows("Shapes") == 1 &&
+                      !rows("Gym") && !rows("Bodies") && !rows("Default Lucia") && library::count(false) == 4,
+                  "Bodies saves one and lists every one there is, under its own name, once each, the folder's in the folder (%d)", time + 1);
         }
-        CHECK(rowOf("Curvy") < rowOf("Beach Look") && page().items[size_t(rowOf("Curvy"))].value() == "Pinned  Body only", "the pinned one comes first and says it's a body only");
-        CHECK(fileText(bodies + "beach-look.json") == same && fileText(bodies + "curvy.json") == curvy && fileText(bodies + "gym.json") == filed &&
+        CHECK(rowOf("Curvy") < rowOf("Beach Look") && page().items[size_t(rowOf("Curvy"))].value() == "Pinned", "the pinned one comes first (%s)", page().items[size_t(rowOf("Curvy"))].value().c_str());
+        CHECK(fileText(bodies + "beach-look.json") == same && fileText(bodies + "curvy.json") == curvy && fileText(bodies + "gym.json") == filed && fileText(bodies + "was-hidden.json") == within &&
                   fileText(chars + "beach-look.json") == character && !fileExists(chars + "curvy.json") && !fileExists(chars + "gym.json"),
               "every file is exactly as it was, where 1.3.8 looks for it: nothing moved, nothing copied");
-        CHECK(fileText(g_root + "mods/OutfitBodyManager/moved.ini").find("body_types_told=1") != std::string::npos, "where they went was said once");
-        capture("2c-body-types-moved");
+        CHECK(fileText(g_root + "mods/OutfitBodyManager/moved.ini").find("bodies_page_told=1") != std::string::npos, "where they are was said once");
+        capture("2c-bodies");
         goTo("Shapes");
         key(VK_RETURN);
         frames(2);
-        CHECK(page().title == "Shapes" && rowOf("Gym") == 0, "its folder opens, with the body type in it");
+        CHECK(page().title == "Shapes" && rowOf("Gym") == 0, "its folder opens, with the body in it");
         key(VK_BACK);
+        key(VK_BACK);
+        CHECK(page().title == "My Characters", "back from Bodies is My Characters");
         CHECK(rowOf("Default Lucia") > rowOf("Beach Look") && rowOf("Default Jason") > 0, "Default Lucia and Default Jason come after what you've saved");
-        // its options, a rename, and names shared by both kinds
-        goTo("Beach Look (body)");
+        // a character's options still have its new outfit
+        goTo("Beach Look");
         key(VK_RIGHT);
         frames(2);
-        CHECK(page().title == "Beach Look (body)" && rowOf("Put On") == 0 && rowOf("Put On and Change Clothes") == 1 && rowOf("Replace With My Character Now") > 0 && rowOf("Keep It On") < 0,
-              "its options: Put On, Put On and Change Clothes, Replace With My Character Now");
-        goTo("Rename...");
+        CHECK(rowOf("Put On and Change Clothes") == 1 && rowOf("Replace With My Character Now") > 0, "a character's options: Put On and Change Clothes, Replace With My Character Now");
+        // a body's options
+        openList("Bodies");
+        goTo("Beach Look");
+        key(VK_RIGHT);
+        frames(2);
+        CHECK(page().title == "Beach Look" && rowOf("Put On") == 0 && rowOf("Put On and Change Clothes") < 0 && rowOf("Replace With My Body Now") > 0 && rowOf("Rename...") > 0 && rowOf("Move to Folder...") > 0 &&
+                  rowOf("Duplicate") > 0 && rowOf("Delete") > 0 && rowOf("Keep It On") < 0 && rowOf("Save as an Outfit in the Game's Wardrobe") < 0,
+              "a body's options: put on, replace, rename, folder, copy, delete, nothing about clothes");
+        auto rename = [](const char* to) {
+            goTo("Rename...");
+            key(VK_RETURN);
+            for (int i = 0; i < 24; ++i) key(VK_BACK);
+            type(to);
+            key(VK_RETURN);
+            frames(2);
+        };
+        rename("curvy");
+        CHECK(fileText(bodies + "beach-look.json") == same, "a name another body has is refused");
+        rename("slim");
+        CHECK(page().title == "slim" && fileText(bodies + "beach-look.json").find("\"slim\"") != std::string::npos && fileText(chars + "beach-look.json") == character, "renamed, in its own file; the character with the old name is untouched");
+        rename("beach look");
+        CHECK(page().title == "beach look", "a character's name is free for a body");
+        goTo("Move to Folder...");
         key(VK_RETURN);
-        for (int i = 0; i < 12; ++i) key(VK_BACK);
-        type("curvy");
-        key(VK_RETURN);
-        CHECK(fileText(bodies + "beach-look.json") == same, "a name another body type or character has is refused");
-        // Put On and Change Clothes: on, and in the Wardrobe
-        goTo("Put On and Change Clothes");
+        type("shapes");
         key(VK_RETURN);
         frames(2);
-        CHECK(page().title == "Wardrobe", "Put On and Change Clothes opens the Wardrobe");
-        key(VK_BACK);
-        // Replace With My Character Now: a whole character under its name; an older version still has the body type
+        CHECK(fileText(bodies + "beach-look.json").find("\"folder\": \"shapes\"") != std::string::npos, "into a folder");
+        goTo("Duplicate");
+        key(VK_RETURN);
+        frames(2);
+        CHECK(library::count(false) == 5 && fileText(bodies + "beach-look-2.json").find("belly_fat") != std::string::npos, "a copy is a body too");
+        // saved: the face and body as they are now, no clothes; the same over an old one
         g_fakeGame = g_fakeMe = g_waitAdvances = true;
         g_fakeHeld.clear(), g_fakeWorn.clear();
         const bool simWas = metaped::simOn;
@@ -2626,28 +2663,51 @@ int main() {
         metaped::simLook = {0x3817131Du}, metaped::simDefs = {0};
         bodyshape::simSet(true, 1);
         wardrobe::simCurrent = "12510F45,EB888E63";
-        openList();
-        goTo("Beach Look (body)");
+        const std::string wasText = bodyshape::bodyText();
+        bodyshape::setBodyText("size=100;belly_fat=33");
+        openList("My Characters");
+        goTo("Beach Look");
         key(VK_RIGHT);
-        goTo("Replace With My Character Now");
+        goTo("Put On and Change Clothes");
         key(VK_RETURN);
         frames(2);
-        const std::string whole = fileText(chars + "beach-look-body.json"), left = fileText(bodies + "beach-look.json");
-        CHECK(page().title == "Beach Look (body)" && whole.find("\"both\"") != std::string::npos && whole.find("12510F45") != std::string::npos, "it's a whole character now, its options open");
-        CHECK(left.find("\"body\"") != std::string::npos && left.find("\"Beach Look\"") != std::string::npos && left.find("belly_fat") != std::string::npos &&
-                  left.find("beach-look-body.json") != std::string::npos, "and the body type's file is still there for an older version, with what it held");
-        openList();
-        CHECK(rows("Beach Look (body)") == 1 && library::countBoth() == 4, "listed once");
+        CHECK(page().title == "Wardrobe", "Put On and Change Clothes opens the Wardrobe");
+        jobs::runPosted();
+        bodyshape::setBodyText("size=100;belly_fat=33");
+        openList("Bodies");
+        goTo("Save As...");
+        key(VK_RETURN);
+        type("mine");
+        key(VK_RETURN);
+        frames(2);
+        const std::string mine = fileText(bodies + "mine.json");
+        CHECK(mine.find("\"body\"") != std::string::npos && mine.find("\"belly_fat\": 33") != std::string::npos && mine.find("12510F45") == std::string::npos && mine.find("\"outfit\"") == std::string::npos &&
+                  rows("mine") == 1 && library::countBoth() == 1, "Save As... keeps the body as it is now under that name, without the clothes, on Bodies only");
+        bodyshape::setBodyText("size=100;belly_fat=44");
+        goTo("mine");
+        key(VK_RIGHT);
+        goTo("Replace With My Body Now");
+        key(VK_RETURN);
+        frames(2);
+        CHECK(page().title == "mine" && fileText(bodies + "mine.json").find("\"belly_fat\": 44") != std::string::npos && !fileExists(chars + "mine.json"), "Replace With My Body Now: the same body save holds the body you have now");
+        goTo("Delete");
+        key(VK_RETURN);
+        key(VK_UP);
+        key(VK_RETURN);
+        frames(2);
+        CHECK(!fileExists(bodies + "mine.json") && page().title == "Bodies" && !rows("mine"), "deleted, back on Bodies");
+        openList("My Characters");
         goTo("Save My Character");
         key(VK_RETURN);
         frames(2);
-        CHECK(library::countBoth() == 5, "Save My Character keeps a new one beside them");
+        CHECK(library::countBoth() == 2 && library::count(false) == 5, "Save My Character keeps a whole character, and no body");
+        bodyshape::setBodyText(wasText);
         wardrobe::simCurrent.clear();
         bodyshape::simSet(false, 1);
         metaped::simLook.clear(), metaped::simDefs.clear();
         metaped::simOn = simWas;
         g_fakeGame = g_fakeMe = g_waitAdvances = false;
-        if (system(("rm -f '" + bodies + "'*.json '" + chars + "'beach-look-body.json '" + chars + "'*look-1.json").c_str())) return 2;
+        if (system(("rm -f '" + bodies + "'*.json '" + chars + "'*look-1.json").c_str())) return 2;
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         frames(40);
     }

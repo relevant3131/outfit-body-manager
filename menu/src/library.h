@@ -1,4 +1,4 @@
-// Outfit & Body Manager - My Outfits and My Characters, which lists the saved body types too (library.cpp).
+// Outfit & Body Manager - My Outfits, My Characters and its Bodies page (library.cpp).
 #pragma once
 #include <cstddef>
 #include <string>
@@ -7,11 +7,12 @@
 namespace metaped { struct Worn; }
 namespace library {
 void init();          // once, at the start: the folders and the first read
-void buildPages();    // the two pages and their item pages (once)
+void buildPages();    // the three pages and their item pages (once)
 int outfitsPage();
 int bothPage();
-int count(bool outfits);  // true: outfits; false: body types (files, listed or not)
-int countBoth();          // what My Characters lists: characters and body types
+int bodiesPage();       // Bodies, opened from My Characters
+int count(bool outfits);  // true: outfits; false: bodies
+int countBoth();          // characters
 void tick(double now);
 // 1.2.0: Undo for any change to the character you play (clothes, hair, body shape, face and body swaps): the look before
 // the last change back on. Up to 30 steps for each of Jason and Lucia.

@@ -32,14 +32,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Shoes, socks and jewellery that only come with a person's look stay on**: putting a saved person on over other clothes used
   to lose the pieces the game gives no way to put on by themselves.
 - **Picking another save while one is loading** goes to the last one you picked.
-- **One list for saving a person** (on trial): My Body Types is gone, and every body type you saved is on My Characters,
-  marked Body only, with its name, folder, pin and date. It still leaves your clothes on. One with the same name as a
-  character shows as "Name (body)". Nothing is moved or copied on disk, so an older version still finds them all. Body type
-  codes, old and new, land there too. Default Lucia and Default Jason are at the end of the list. The desktop app's
-  Characters tab holds the same, and Combine takes the face and body of any character.
+- **My Characters is for whole characters** (on trial): My Body Types is off the first page. Saving just a body is on **Bodies**, a
+  page inside My Characters: Save My Body, Save As... under a name, folders, and your clothes stay on when you put one on. Every body
+  type you saved is there with its name, folder, pin and date, and nothing is moved or converted on disk, so an older version
+  still finds them all. Body codes, old and new, land there. Default Lucia and Default Jason are at the end of My Characters.
+  The desktop app has the same three tabs, and Combine takes the face and body of any body or character.
 - **Another outfit for someone you've saved**: Put On and Change Clothes, in a character's options, puts them on and opens
-  the Wardrobe; Save My Character then keeps it as a new one. Replace With My Character Now on a body-only save makes it a
-  whole character with your clothes.
+  the Wardrobe; Save My Character then keeps it as a new one.
 - **Title bars in the menu** (on trial): the rows of each page stand in groups under a small bar that says what they're
   for, like "Your saved looks" and "Undo and fix". The bars can't be picked and moving, scrolling, the mouse and search
   work as before; on a long page the group's bar stays at the top. No row is gone, some have moved to be with their group.

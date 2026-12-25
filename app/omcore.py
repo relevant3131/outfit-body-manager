@@ -236,12 +236,6 @@ class Item:
     face_of: str = ""         # OUTFITS: whose face the character had when it was saved (a model name, "" their own)
     body_of: str = ""         # OUTFITS: whose body
     data: dict = field(default_factory=dict)  # POSES, SCENES, THEMES: what the game saved, as it saved it
-    within: str = ""          # BODIES: the character (its file) that took this one's place on My Characters, "" none
-    shown: str = ""           # BODIES: its name on the Characters list when a character has the same one, "" its own
-
-    @property
-    def label(self):
-        return self.shown or self.name
 
     def payload(self):
         if self.kind in EXTRAS:
@@ -475,19 +469,6 @@ class Library:
     def folder(self, kind):
         return self.root / kind
 
-    def characters(self):
-        """My Characters, as the game lists it: the characters and the body types together (menu/src/library.cpp, "One list
-        for saving a person"). The files stay in both\\ and bodies\\, so an older version finds them where it left them."""
-        both, bodies = self.items(BOTH), self.items(BODIES)
-        names, taken = {i.name.lower() for i in both}, {i.name.lower() for i in both + bodies}
-        for b in bodies:
-            if b.name.lower() in names:  # the same name as a character: told apart on the list, the file stays as it is
-                b.shown, n = b.name + " (body)", 2
-                while b.shown.lower() in taken:
-                    b.shown, n = f"{b.name} (body {n})", n + 1
-                taken.add(b.shown.lower())
-        return sorted(both + bodies, key=lambda i: (not i.pinned, i.label.lower(), i.kind, i.file))
-
     def stamp(self):
         """Changes whenever a file is added, changed or removed (to notice the game's saves)."""
         parts = []
@@ -517,30 +498,25 @@ class Library:
                     file=file, saved_by=str(d.get("saved_by", ""))[:16], pinned=d.get("pinned") is True,
                     folder=clean_folder(d.get("folder", "")),
                     face_of=d.get("face_of", "") if isinstance(d.get("face_of", ""), str) else "",
-                    body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "",
-                    within=d.get("in_character", "") if kind == BODIES and isinstance(d.get("in_character", ""), str) else "")
+                    body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "")
         return validate(item)
 
     def items(self, kind):
         out = []
         for p in sorted(self.folder(kind).glob("*.json")):
             try:
-                i = self.read(kind, p.name)
-                if not i.within:  # a body type that became a whole character: its file stays for older versions, off the list
-                    out.append(i)
+                out.append(self.read(kind, p.name))
             except CodeError:
                 continue  # a file that isn't one of ours (or is half written) is left out
         out.sort(key=lambda i: (not i.pinned, i.name.lower(), i.file))
         return out
 
-    def names(self, kind, but=None):
-        """The names taken on the kind's list (characters and body types are one list); but: an item that may keep its own."""
-        items = self.characters() if kind in (BOTH, BODIES) else self.items(kind)
-        return {i.label.lower() for i in items if not (but and i.kind == but.kind and i.file == but.file)}
+    def names(self, kind):
+        return {i.name.lower() for i in self.items(kind)}
 
-    def unique_name(self, kind, name):
+    def unique_name(self, kind, name, except_file=""):
         name = clean_name(name)
-        taken = self.names(kind)
+        taken = {i.name.lower() for i in self.items(kind) if i.file != except_file}
         base, n, out = name, 2, name
         while out.lower() in taken:
             suffix = f" ({n})"
@@ -582,8 +558,6 @@ class Library:
             d["pinned"] = True
         if item.folder and item.kind not in EXTRAS:
             d["folder"] = clean_folder(item.folder)
-        if item.within and item.kind == BODIES:
-            d["in_character"] = item.within
         if item.face_of:
             d["face_of"] = item.face_of
         if item.body_of:
@@ -599,7 +573,7 @@ class Library:
 
     def rename(self, item: Item, name) -> Item:
         name = clean_name(name)
-        if name.lower() in self.names(item.kind, but=item):
+        if name.lower() in {i.name.lower() for i in self.items(item.kind) if i.file != item.file}:
             raise CodeError(f'there\'s already one called "{name}"')
         item.name = name
         return self.write(item)
@@ -1069,19 +1043,13 @@ if __name__ == "__main__":
             raise AssertionError("both without who")
         except CodeError:
             pass
-        # one list for saving a person: characters and body types together, and nobody loses a name or a file
-        same = Item(kind=BODIES, name="Beach Look", who="lucia", shape=b.shape, file="beach-look.json")  # as an older version left it
-        lib.write(same)
-        before = {p: p.read_bytes() for k in (BOTH, BODIES) for p in lib.folder(k).glob("*.json")}
-        for _ in range(2):
-            assert [(i.label, i.kind) for i in lib.characters()] == [("Athletic", BODIES), ("athletic (2)", BODIES), ("Beach Look", BOTH), ("Beach Look (body)", BODIES)]
-        assert before == {p: p.read_bytes() for k in (BOTH, BODIES) for p in lib.folder(k).glob("*.json")}, "looking at the list changed a file"
-        assert lib.unique_name(BOTH, "Athletic") == "Athletic (3)" and lib.unique_name(BODIES, "Beach Look") == "Beach Look (2)"
-        same.within = bo.file  # the game made it a whole character: off the list, its file (and what it holds) still there
-        lib.write(same)
-        assert "Beach Look (body)" not in [i.label for i in lib.characters()] and lib.read(BODIES, same.file).shape == same.shape
-        assert lib.find_same(Item(kind=BODIES, name="x", shape={"size": 77})) is None
-        (lib.folder(BODIES) / same.file).unlink()
+        # bodies and characters are two lists: one name can be on both, and a body file that a 1.3.9 test build had taken off
+        # its list ("in_character") is here like the rest
+        lib.folder(BODIES).joinpath("beach-look.json").write_text(json.dumps({"type": "body", "format": 1, "name": "Beach Look", "who": "lucia",
+                                                                              "shape": b.shape, "in_character": bo.file}), "utf-8")
+        assert [i.name for i in lib.items(BODIES)] == ["Athletic", "athletic (2)", "Beach Look"] and [i.name for i in lib.items(BOTH)] == ["Beach Look"]
+        assert lib.unique_name(BOTH, "Athletic") == "Athletic" and lib.unique_name(BODIES, "Beach Look") == "Beach Look (2)"
+        (lib.folder(BODIES) / "beach-look.json").unlink()
         # codes round-trip, and a copy of a code is the same item
         for it in (o, b, bo):
             code = encode(it)
@@ -1120,8 +1088,8 @@ if __name__ == "__main__":
             bd = decode(codes["body"])
             assert bd.kind == BODIES and bd.shape["body"]["hip_width"] == -40.5 and bd.shape["size"] == 105.0
             assert bd.shape["face"] == {"jaw_width": 10.0} and bd.shape["bounce"] == {"breast": 50.0}
-            landed = lib.add(decode(codes["body"]))  # an old body type's code: on the Characters list, its file where every version looks
-            assert landed.kind == BODIES and (lib.folder(BODIES) / landed.file).is_file() and landed.file in [i.file for i in lib.characters() if i.kind == BODIES]
+            landed = lib.add(decode(codes["body"]))  # an old body code: its file is where every version looks
+            assert (lib.folder(BODIES) / landed.file).is_file() and landed.file in [i.file for i in lib.items(BODIES)]
             lib.delete(landed)
             bt = decode(codes["both"])
             assert bt.kind == BOTH and bt.who == "lucia" and len(bt.pieces()) == 6 and bt.shape["fit"] == {"tops": 3.0}

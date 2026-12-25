@@ -47,7 +47,7 @@ FAQ = [
      "Hold **R3** and press **d-pad Left**, or press **F3** on the keyboard. You can change both in **Settings > Controls**."),
     ("How do I save an outfit or a body?",
      "In the menu: **My Characters > Save My Character** for your whole look (face, body, hair and clothes), or "
-     "**My Outfits > Save My Outfit** for just the outfit. "
+     "**My Outfits > Save My Outfit** for just the outfit. For only the face and body: **My Characters > Bodies > Save My Body**. "
      "**Save As...** lets you type a name."),
     ("How do I export (share) a look?",
      "1. Save it in game (picture 1).\n"
@@ -56,12 +56,12 @@ FAQ = [
     ("How do I import a look?",
      "1. Copy the whole code. It starts with **OUTFIT1-**, **BODY1-** or **BOTH1-**.\n"
      "2. In the app, paste it in **Import a code** and press **Import** (picture 3).\n"
-     "3. It's in the game's menu straight away, even while you play (picture 4): **My Characters** or **My Outfits**. A body "
-     "type's code (BODY1-) lands in **My Characters**, marked Body only."),
-    ("What's the difference between the two?",
+     "3. It's in the game's menu straight away, even while you play (picture 4): **My Characters** or **My Outfits**. A body's "
+     "code (BODY1-) lands in **My Characters > Bodies**."),
+    ("What's the difference between a character, an outfit and a body?",
      "**Character:** your whole look, face, body, hair and clothes together (it used to be called Outfit + Body). "
-     "**Outfit:** just the clothes and accessories, put on whichever character you have. **Body only:** a character "
-     "saved without clothes (a body type from an older version or a code): yours stay on."),
+     "**Outfit:** just the clothes and accessories, put on whichever character you have. **Body:** the face, "
+     "body, skin and hair without the clothes (it used to be called a body type): yours stay on."),
     ("How do I swap faces or bodies?",
      "**Body Shape > Face Swap** or **Body Swap**. Pick anyone in the game, or walk up to someone and choose **Nearest "
      "Person**. **Undo** and **Back to My Own** put yours back."),

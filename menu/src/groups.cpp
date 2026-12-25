@@ -5,7 +5,7 @@
 // One table for the pages whose rows are known by name: a page (its image name, else its title) and its groups, each with the
 // rows in it, in the order they show. Rows no group names go last (an engine row added later is never lost). It only moves
 // rows and puts bars over them (ui::arrange): what a row does isn't touched. Pages that are lists of your own things or of
-// the game's (My Characters, a clothing category, people) set their bars where they make their rows, with ui::Menu::section.
+// the game's (My Characters, Bodies, a clothing category, people) set their bars where they make their rows, with ui::Menu::section.
 #include "obm_engine.h"
 #include "omui.h"
 

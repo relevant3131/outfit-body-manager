@@ -2,7 +2,7 @@
 // nothing else.
 //
 // Opens with R3 + d-pad Left on a pad (hold R3, press Left) or F3 on the keyboard; both can be changed in Settings.
-//   My Characters / My Outfits   whole looks (outfit + body; saved body types are listed there too) and named outfits,
+//   My Characters / My Outfits   whole looks (outfit + body; bodies on their own are a page in there) and named outfits,
 //                                shared with the desktop app (library.cpp)
 //   Wardrobe                     every clothing piece, hair and body item, Wearing Now, Body Layers, Character Looks,
 //                                saved outfit slots, Restore Story Outfit (the engine's wardrobe pages)
@@ -273,7 +273,7 @@ void buildMenus() {
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
         m.link("My Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
-               "you've made here first. Your body types are here too.")
+               "you've made here first. Bodies, in there, saves only the face and body.")
             .val([] { return util::fmt("%d", library::countBoth()); });
         m.link("My Outfits", library::outfitsPage(), "What the Wardrobe has on you: clothes, hair, makeup, tattoos. They go on whichever character you have now, so you "
                "can change outfits once your character is done.")
@@ -294,7 +294,7 @@ void buildMenus() {
         restoreRow(m);
         m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");
     };
-    for (int page : {library::bothPage(), library::outfitsPage(), wardrobeM, shapeM}) withRestoreRow(page);
+    for (int page : {library::bothPage(), library::bodiesPage(), library::outfitsPage(), wardrobeM, shapeM}) withRestoreRow(page);
     omui::setHome(home);
     omui::setOnAction(faces::stopHairWatch);  // 1.2.0: a hair picked in the Wardrobe isn't put back by the hair watch
     omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere
