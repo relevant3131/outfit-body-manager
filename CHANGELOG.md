@@ -23,6 +23,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   read, only what's on your character. ViceHook.log has a line for each piece that lands without this menu: item, place, variant
   and the list it's in.
 
+- **Clothing Scan, in test builds only** (Settings; for finding the clothes the menu doesn't list yet: thousands of colors and versions
+  the game's people wear). It goes through the looks of every grown person in the game, a few at a time on a hidden person, and adds
+  each piece it sees to clothes_scan.txt: what it is, who wears it and whether the menu has it. Nothing goes on Jason or Lucia and
+  nothing is saved. Stop it and carry on whenever you like, after a restart too; it waits during missions, loading screens and driving,
+  and lets anything you pick go first. A release branch's build doesn't have it. tools/research/scan_rows.py makes the menu's rows from
+  the file: no piece twice, the colors of one piece together, each in its own list. Not tried in the game yet.
+
 ## 1.4.0
 
 - **Less work in the background**: after an autosave that changed nothing on your character, they aren't built again (about 2

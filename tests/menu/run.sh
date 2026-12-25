@@ -6,7 +6,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=${1:-"$ROOT/build/menu-test"}
 mkdir -p "$WORK/obj"
 INC="-I$ROOT/tests/menu/shim-extra -I$ROOT/tests/menu/shim -I$ROOT/menu/sdk/vicehook/inc -I$ROOT/menu/engine/src -I$ROOT/menu/src"
-FLAGS="-std=c++17 -O1 -fPIC -fno-gnu-unique -DOBM_TEST -DOBM_COMPILE_CHECK"
+FLAGS="-std=c++17 -O1 -fPIC -fno-gnu-unique -DOBM_TEST -DOBM_COMPILE_CHECK -DOBM_CLOTHES_SCAN=1"
 # the engine (the engine's code, as it is): its own warnings aren't ours to fix
 ls "$ROOT"/menu/engine/src/*.cpp | xargs -P "$(nproc)" -I{} sh -c 'g++ '"$FLAGS"' -w '"$INC"' -c "{}" -o "$0/obj/$(basename "{}" .cpp).o"' "$WORK"
 # ours: warnings on

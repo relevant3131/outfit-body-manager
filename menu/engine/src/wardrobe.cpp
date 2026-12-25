@@ -7771,6 +7771,21 @@ void dressSavedNpc(const Ped& p, int slot) {
     dressPedIn(p, pedLabel(p), s.o, util::fmt(i18n::tr("saved NPC %d").c_str(), slot));
 }
 
+// 1.4.1, for the Clothing Scan of the test builds (clothes_scan.cpp)
+bool ofDetail(const metaped::Worn& x);  // below
+int scanKind(const metaped::Worn& x) {
+    if (!x.item || !x.cat) return -1;
+    if (ofDetail(x)) return 1;
+    if (bodyPiece(x.item, x.cat) || metaped::hair(x.cat) || haircolour::placeKind(x.cat) >= 0 || personGroup(x.item, x.cat) >= 0) return -1;
+    const places::Place* p = places::find(x.cat);
+    return p && p->kind != places::Kind::Item ? -1 : 0;
+}
+int listed(uint32_t item, uint32_t pack) {
+    if (catalog(item)) return !pack || pack == 0x44E21C90u ? 2 : 1;
+    if (extra(item, pack)) return 2;
+    return extra(item) ? 1 : 0;
+}
+
 // ---- Spawn by Hash (0.12.0): any piece by its item hash ----------------------------------------------------------
 // 1 a catalog piece, 2 a piece outside the catalog (Extra Pieces), 0 unknown to the engine (the game may still have it).
 int itemKind(uint32_t id) { return catalog(id) ? 1 : extra(id) ? 2 : 0; }

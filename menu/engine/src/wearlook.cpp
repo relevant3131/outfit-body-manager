@@ -38,6 +38,7 @@
 #include "obm_engine.h"
 
 #include <algorithm>
+#include <cstring>
 
 // 0.14.0: the look written as the outfits the game keeps for the lead (holdInRecord). Checked in game on 19 Dec (Vodka,
 // an early-chapter save): every look held after its second round, and the way back built Jason clean. On in every build;
@@ -318,6 +319,14 @@ char bodyOf(uint64_t model) {
     if (n.find("_f_") != std::string::npos) return 'f';
     if (n.find("_m_") != std::string::npos) return 'm';
     return 0;
+}
+char grownBody(uint64_t model) {  // by the ped data alone: a name says nothing about a child
+    const models::Model* m = models::find(models::PEDS, model);
+    if (!m || m->category.rfind("Animals", 0) == 0) return 0;
+    const uint32_t h = util::joaat(m->name.c_str());
+    const BodyRow* end = kBodies + sizeof(kBodies) / sizeof(kBodies[0]);
+    const BodyRow* r = std::lower_bound(kBodies, end, h, [](const BodyRow& a, uint32_t v) { return a.hash < v; });
+    return r != end && r->hash == h && strchr("mfMFb", r->body) ? r->body : 0;
 }
 namespace {
 // Which lead a body's look fits: 0 Lucia, 1 Jason, -1 either / not known (a child, a model not in the data).
@@ -2595,6 +2604,50 @@ bool wearStraight(uint64_t model, int index, std::string* why) {
     }
     util::log("wear look: %s straight from %s's look %d to %s's look %d", whoName(w), modelLabel(last.model).c_str(), last.look, modelLabel(model).c_str(), g_st[w].look);
     return true;
+}
+int eachLook(uint64_t model, int from, int count, const std::function<bool(int, const Ped&, const std::vector<metaped::Worn>&)>& seen, std::string* why) {
+    Ped h;
+    if (!makeHidden(model, &h)) return -1;
+    auto landed = [&h] { for (int i = 0; i < 40 && game::exists(h) && !vh::invoke<BOOL>(0x273014C35F437051ull, h); ++i) WAIT(50); };
+    std::vector<metaped::Worn> now, again;
+    for (int i = 0; i < 40 && !piecesOn(h, &now); ++i) WAIT(50);
+    int next = from;
+    if (count <= 0) {  // no looks of their own: the one the game makes them in
+        landed();
+        if (piecesOn(h, &now)) seen(0, h, now), next = 1;
+    }
+    for (; next < count && game::exists(h);) {
+        piecesOn(h, &now);
+        const std::vector<uint32_t> before = itemsOf(now);
+        std::string no;
+        const looks::Result r = looks::wear(h, next, &no);
+        if (r == looks::Result::Faulted) { if (why) *why = no; next = -2; break; }
+        if (r != looks::Result::Done) {
+            util::log("wear look: look %d of 0x%016llX didn't go on the hidden ped: %s", next, (unsigned long long)model, no.c_str());
+            if (!game::exists(h)) break;
+            now.clear();
+        } else {
+            ENTITY::SET_ENTITY_VISIBLE(h, FALSE);
+            for (const double until = util::now() + 0.75; itemsOf(now) == before && util::now() < until;) { WAIT(0); piecesOn(h, &now); }
+            landed();
+            for (int i = 0; i < 10; ++i) {  // all of it: the same twice in a row
+                again = now;
+                WAIT(33);
+                if (piecesOn(h, &now) && itemsOf(now) == itemsOf(again)) break;
+            }
+            if (!game::exists(h)) break;
+        }
+        const bool more = seen(next, h, now);
+        ++next;
+        if (!more) break;
+    }
+    if (game::exists(h)) {
+        landed();  // deleted only once its build has landed, as in hiddenPieces
+        WAIT(100);
+        Ped gone = h;
+        game::deleteEntity(gone);
+    }
+    return next;
 }
 int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int, const std::vector<metaped::Worn>&)>& done, int keep, uint32_t head) { return lookThrough(model, looks, done, keep, head); }
 bool brings(const Ped& p, uint32_t item) {

@@ -490,6 +490,10 @@ uint64_t model();                                     // the model whose look yo
 int look();
 bool* match();                                        // Match Body: a woman's look on Lucia, a man's on Jason (switching first)
 char bodyOf(uint64_t model);                          // the model's body: m, f, M / F (XXL), b (bodybuilder), k, i (child); 0 unknown
+char grownBody(uint64_t model);                       // 1.4.1: the same for a grown person the game's ped data lists; 0 for a child, an animal or one it doesn't
+// 1.4.1, worker: looks `from` to `count` - 1 of a model (count 0: as the game makes it), one after another on one hidden ped, until
+// `seen` says stop. The first look not read (`count`, or 1 for a count of 0, at the end); -1 no hidden ped, -2 the look routines are off
+int eachLook(uint64_t model, int from, int count, const std::function<bool(int look, const Ped& h, const std::vector<metaped::Worn>& on)>& seen, std::string* why);
 int start(uint64_t model, int index, std::string* why);   // worker fiber; 1 worn, 0 can't be worn (why: become it instead),
                                                           // -1 refused and said why (the switch to the right lead failed)
 void nextLook(int dir);
@@ -824,6 +828,14 @@ void choosePair(int lead, uint32_t hair, uint32_t facial, const char* why);
 uint32_t drawn(int lead);
 void seenAs(int lead, uint32_t set, const char* why);
 }  // namespace haircolour
+// Clothing Scan (clothes_scan.cpp): what the game's people wear, into a file to send. Only in test builds: the build says so
+// (/DOBM_CLOTHES_SCAN, .github/workflows/ci.yml), so a release never has it.
+#ifndef OBM_CLOTHES_SCAN
+#define OBM_CLOTHES_SCAN 0
+#endif
+#if OBM_CLOTHES_SCAN
+namespace clothesscan { int page(); bool on(); void set(bool want); void tick(double now); }
+#endif
 namespace research {
 bool* on();
 bool recording();
@@ -942,6 +954,8 @@ int buildMenu();
 void tick(double now);
 void testWear(uint32_t id);  // lab: the menu's wear path
 // Spawn by Hash (0.12.0): any piece by its item hash.
+int scanKind(const metaped::Worn& x);         // 1.4.1: 1 a garment or accessory, 0 in a place nothing is known of, -1 the body, hair, colours, makeup, tattoos, skin
+int listed(uint32_t item, uint32_t pack);     // 1.4.1: 2 in our lists (its other items too), 1 only in another variant, 0 not at all
 int itemKind(uint32_t id);                    // 1 catalog piece, 2 Extra Pieces, 0 unknown to the engine (the game may still have it)
 std::string itemLabel(uint32_t id);           // its name, "" when the engine doesn't know it
 std::string itemGroup(uint32_t id);           // its category ("Eyewear"), "" when unknown
