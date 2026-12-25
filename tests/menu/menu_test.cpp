@@ -192,8 +192,8 @@ namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint3
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
-                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); bool testIsCatalog(uint32_t item); }  // 1.3.9
-namespace metaped { extern std::set<uint32_t> simUnregistered; extern uint64_t simMark; }
+                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
+namespace metaped { extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark; }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
@@ -1163,6 +1163,7 @@ static void loadTests() {
         for (const auto& r : people) g_fakeCat[itemOf(r)] = placeFor(r);
         auto letGo = [&] { metaped::simUnregistered = items, metaped::simRequests.clear(); };  // as in the game: it knows none of them until somebody who wears one is in
         letGo();
+        metaped::simStrict = items;  // and only by a key with the body's own value (0 for women and men alike, from Nate's logs)
         looks::simPin = [&](uint64_t model) { for (uint32_t it : brings[model]) metaped::simUnregistered.erase(it); };
         auto home = [&] { while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK); };
         auto openPage = [&](const std::vector<std::string>& way) {
@@ -1227,7 +1228,7 @@ static void loadTests() {
             letGo();
             const size_t logAt = g_log.size();
             const bool there = pickOn(v[0], k.men);
-            const std::string line = "wardrobe: " + rowName(v[0], k.men) + " on Lucia: key ", sex = v[0][4] == "2" ? " gender 0," : " gender 1,";
+            const std::string line = "wardrobe: " + rowName(v[0], k.men) + " on Lucia: key ", sex = " gender " + std::to_string(metaped::simGender) + ",";  // the body's own value, men's pieces too
             const bool ownKey = std::any_of(g_log.begin() + long(logAt), g_log.end(), [&](const std::string& s) { return s.find(line) != std::string::npos && s.find(sex) != std::string::npos; });
             CHECK(there && isOn(a) && ownKey, "%s: \"%s\" goes on from its page, made for %s", what.c_str(), v[0][2].c_str(), v[0][4] == "0" ? "both" : k.men ? "men" : "women");
             const int at = rowOf(rowName(v[0], k.men));
@@ -1389,6 +1390,61 @@ static void loadTests() {
             CHECK(!isOn(a) && isOn(own), "%s: and off for good once it's taken off", what.c_str());
         }
         wardrobe::testBothGenders(false);
+        // Nate's log of 24 Dec, 22:02 to 22:06: Jason in a full swap, chest and body hair picked: "the NPC kit it comes from didn't
+        // load" after 8 to 12 s each. The men's pieces were asked for with a key no body has; and a kit that doesn't come in by
+        // itself now comes in with somebody who wears the piece, as Body Hair From Someone does it.
+        {
+            wardrobe::testBothGenders(true);
+            const int wasGender = metaped::simGender;
+            const auto wasPin = looks::simPin;
+            const auto wasLookOf = metaped::simLookOf;
+            for (const auto& b : brings) looks::simLooks.emplace(b.first, 2);
+            const char* mens[][2] = {{"Body Hair", "Chest Hair"}, {"Body Hair", "Leg Hair"}, {"Body Hair", "Full Body Hair"}, {"Facial Hair", ""}, {"Hairstyles", ""}, {"Tattoos", ""}};
+            for (const auto& m : mens) {
+                std::vector<std::string> r;
+                for (const auto& x : people)
+                    if (r.empty() && x[0] == m[0] && x[4] == "1" && (!*m[1] || x[1].rfind(m[1], 0) == 0)) r = x;
+                CHECK(!r.empty(), "a men's %s, %s", m[0], m[1]);
+                if (r.empty()) continue;
+                const uint32_t it = itemOf(r);
+                std::vector<std::string> way = r[0] == "Body Hair" ? std::vector<std::string>{"Face & Body", "Body Hair", r[1]} : std::vector<std::string>{"Wardrobe", "Hair & Body", r[0], "More " + r[0], r[1]};
+                for (int how = 0; how < 3; ++how) {  // the kit comes in by itself; only with somebody who wears it; not at all
+                    faces::forgetSwaps(0), remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str()), wearlook::testReset(), wardrobe::testForgetKits();
+                    dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+                    if (how) load("My Characters", "Load Cleo Clean"), settle(200);  // as someone else
+                    letGo();
+                    looks::simPin = how ? nullptr : wasPin;
+                    metaped::simLookOf = [&, how](const Ped& p, std::vector<metaped::Component>* out) {
+                        const bool ok = wasLookOf(p, out);
+                        if (ok && how == 1 && brings.count(g_peds[p.a]) && std::count(brings[g_peds[p.a]].begin(), brings[g_peds[p.a]].end(), it)) metaped::simUnregistered.erase(it), out->push_back({g_fakeCat[it], it});
+                        return ok;
+                    };
+                    openPage(way), goTo(rowName(r, true));
+                    const size_t logAt = g_log.size();
+                    const double t0 = g_simTime;
+                    key(VK_RETURN), jobs::runPosted();
+                    const double took = g_simTime - t0;
+                    frames(2);
+                    std::string said;  // the notice
+                    for (size_t i = logAt; i < g_log.size(); ++i) if (g_log[i].find("the game didn't load") != std::string::npos) said += g_log[i];
+if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 9 : 5), "%s, %s: a men's piece goes on %s (%.1f s)", m[0], m[1], how ? "over a swap, by somebody who wears it" : "by the body's own key", took);
+                    else CHECK(!isOn(it) && took < 6, "%s, %s: one the game can't load says so soon (%.1f s)", m[0], m[1], took);
+                    if (how == 1) {  // saved like that, and back with the save when the game knows nothing of it any more
+                        std::string with;
+                        saveNow(false, "", &with);
+                        load("My Characters", "Load Cleo Clean"), settle(200);
+                        const bool gone = !isOn(it);
+                        letGo(), wardrobe::testForgetKits();
+                        load("My Characters", with), settle(200);
+                        CHECK(gone && isOn(it), "%s, %s: and the character saved with it brings it back the same way", m[0], m[1]);
+                    }
+                    if (how == 2) CHECK(said.find("Cleo: ") != std::string::npos && said.find("Lucia") == std::string::npos, "and names who they look like: %s", said.c_str());
+                }
+            }
+            looks::simPin = wasPin, metaped::simLookOf = wasLookOf, metaped::simGender = wasGender;
+            wardrobe::testForgetKits(), wardrobe::testBothGenders(false);
+            load("My Characters", "Load Cleo Clean"), settle(300);
+        }
         // one made for the other body in a character: this body's all the same, when the save was made on it
         const auto odd = two("Hairstyles", false)[1];
         const std::string st = "\"" + odd[3] + ":864B03AE:44E21C90" + odd[3] + ":FF0F0401:0\"";
@@ -1407,7 +1463,7 @@ static void loadTests() {
         letGo(), looks::simPin = nullptr;
         pickOn(gone, false);
         CHECK(!isOn(itemOf(gone)) && isOn(cHair), "a hairstyle nobody brings in: not on, and the hair she had is still there");
-        looks::simPinned.clear(), metaped::simUnregistered.clear();
+        looks::simPinned.clear(), metaped::simUnregistered.clear(), metaped::simStrict.clear();
         home();
     }
     for (const std::string& f : made) remove(f.c_str());

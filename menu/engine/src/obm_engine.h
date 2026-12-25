@@ -1346,6 +1346,7 @@ namespace wardrobe {
 // Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), a Wardrobe pick goes on (or off) the
 // character as they are, with no build of their look from the wardrobe (a build put their own head back over the swap).
 void setLiveWhen(bool (*liveOnly)());
+void setShownName(std::string (*fn)());  // 1.3.9: who the lead you are looks like now ("": themselves), for what is said on screen
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  // who: "jason" / "lucia"; outfit: 1:1 list
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build

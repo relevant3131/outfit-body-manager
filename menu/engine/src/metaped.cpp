@@ -988,7 +988,8 @@ int simGender = 1;
 int bodyGender(const Ped&) { return simOn ? simGender : -1; }
 std::set<uint32_t> simUnregistered;  // items no registered kit defines (0.12.0): no key, never loaded, until the test registers them
 std::set<uint32_t> simOtherBody;  // 1.3.9: items with no key for this body (simNoKey) that have one for the other
-int itemFits(uint32_t item, int gender) { if (simOn && gender >= 0 && gender != simGender && simOtherBody.count(item)) return 1; return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
+std::set<uint32_t> simStrict;  // 1.3.9: items the game only knows by a key for this body, as in the game (0 for every body read so far)
+int itemFits(uint32_t item, int gender) { if (simOn && gender >= 0 && gender != simGender && simStrict.count(item)) return 0; if (simOn && gender >= 0 && gender != simGender && simOtherBody.count(item)) return 1; return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
 bool removeItem(const Ped&, uint32_t item, std::string* why) {
     if (!supported(why)) return false;
     for (size_t i = simDefs.size(); i-- > 0;)
@@ -1010,6 +1011,7 @@ bool pieceKey(const Ped&, uint32_t item, PieceKey* out, std::string* why, uint32
 }
 int pieceLoaded(const PieceKey& k) {
     if (simNoLoad.count(uint32_t(k.lo))) return 0;
+    if (simStrict.count(uint32_t(k.lo)) && int((k.hi & 0xFFu) >> 4) != simGender) return 0;
     if (simUnregistered.count(uint32_t(k.lo))) return 0;  // as in game: the request is taken, the entry fails (state 7)
     auto it = simRequests.find(uint32_t(k.lo));
     return it != simRequests.end() && it->second >= simLoadRequests ? 1 : 0;
