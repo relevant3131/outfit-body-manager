@@ -38,6 +38,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   look as it is. From one clone to the next no longer goes by way of your own Jason or Lucia. Shoes and jewellery the game has
   no key for come along, someone with no hair stays so, and Undo brings back everything you had on. ViceHook.log has a line on
   how long each part of a clone took.
+- **A swap makes you as tall as they are**: Full Swap, Someone Near You and Body Swap, for men and women. Before, a shorter
+  person's height was only taken down to 97% of your own and a taller one's not at all, because the feet hung over the ground or
+  the knees bent. Now the hips go down or up with it, so the feet stay on the ground with the legs straight. Saved characters and
+  bodies keep it; ones saved before keep the height they were saved with. After a swap to a shorter person nobody has been seen
+  standing for, you're at 97% until a few people near you have. ViceHook.log says what the height came to ("standing").
 - **Full swaps go straight to the person you picked, men too**: another mod that looks after Jason or Lucia could take a swapped
   person for a look you'd once worn, for a lash style or a hair and brow color a good part of the game's people share, and turn
   you back while this one put the swap on again, piece by piece, over and over. For those few pieces the nearest one goes on

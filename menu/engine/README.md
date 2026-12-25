@@ -9,7 +9,7 @@ from the files in this folder. It is MIT licensed: `LICENSE` here (its copyright
 | File | What it does for the tool |
 | --- | --- |
 | `wardrobe.cpp`, `wardrobe_catalog.inc` | Every clothing, hair and body item, Wearing Now, Take Off Everything, Body Layers, Character Looks, the saved outfit slots (`outfits.ini`), Restore Story Outfit; reading and wearing an outfit exactly (My Outfits uses it) |
-| `bodyshape.cpp` | Body Shape: body, size, face, fit, bounce; held every frame (My Characters and Bodies use it) |
+| `bodyshape.cpp`, `standing.h` | Body Shape: body, size, face, fit, bounce; held every frame (My Characters and Bodies use it) |
 | `metaped.cpp`, `looks.cpp`, `inventory.cpp` | The game's clothing loader, character looks and inventory, which the wardrobe goes through |
 | `outside.cpp` | Another mod that builds the lead again over a swap: the shared pieces it does that for, a near one instead, and waiting until it's done (`outside.ini`) |
 | `wearlook.cpp`, `failsafe.cpp`, `asplayer.cpp`, `game.cpp`, `models.cpp`, `models_default.inc`, `ped_bodies.inc` | Keeping a look on after the game redresses the character, Restore Character, the player's ped and model handling |

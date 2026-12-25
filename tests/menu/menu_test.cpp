@@ -13,6 +13,7 @@
 #include "library.h"
 #include "faces.h"
 #include "omui.h"
+#include "standing.h"
 
 #include <cmath>
 #include <filesystem>
@@ -190,7 +191,7 @@ static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so
 namespace jobs { int runPosted(); }
 namespace director { void putLeadSizes(const std::string& text); std::string leadSizesText(); }
 namespace haircolour { extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
-namespace bodyshape { std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
+namespace bodyshape { void testOwnSize(int who, float own); std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; }
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
@@ -2281,11 +2282,84 @@ int main() {
     const std::string before = bodyshape::bodyText();
     bodyshape::PedBody them;
     them.size = 1.0f;
-    CHECK(bodyshape::matchBody(them) >= 0 && bodyshape::bodyText().find("size=100") != std::string::npos,
-          "a swapped body's shape leaves Lucia's size as it is (a larger size bent the knees)");
+    bodyshape::testOwnSize(1, 0.942f);
+    auto sizeOf = [&](float theirs, int who) { them.size = theirs; bodyshape::matchBody(them, who ? "lucia" : "jason"); const std::string t = bodyshape::bodyText(who ? "lucia" : "jason"); return strtof(t.c_str() + 5, nullptr); };
+    // Nate, 25 Dec: "the body swap works but im not same hight"
+    const float taller = sizeOf(1.058f, 1), alike = sizeOf(0.942f, 1);
+    CHECK(std::fabs(taller * 0.942f / 100 - 1.058f) < 0.001f && alike == 100.f, "a swap to someone taller than Lucia: as tall as they are (%.1f%%), and to someone of her size: her own", taller);
+    const std::string jason = bodyshape::bodyText("jason");
+    bodyshape::testOwnSize(0, 1.027f);
+    const float shorter = sizeOf(0.945f, 0);
+    CHECK(std::fabs(shorter * 1.027f / 100 - 0.945f) < 0.001f, "the man from his log, 0.945 to Jason's 1.027: all of it, not 97%% (%.1f%%)", shorter);
+    const std::string kept = bodyshape::bodyText("jason");
+    bodyshape::setBodyText("size=97;belly_fat=5", "jason");
+    CHECK(bodyshape::bodyText("jason") == "size=97;belly_fat=5", "an older save's 97%% stays what it was");
+    bodyshape::setBodyText(kept, "jason");
+    CHECK(bodyshape::bodyText("jason") == kept, "a save with their height gives it back (%s)", kept.substr(0, 9).c_str());
+    bodyshape::setBodyText("size=40", "jason");
+    CHECK(bodyshape::bodyText("jason") == "size=85", "a code can't make anyone smaller than a grown person");
+    bodyshape::setBodyText(jason, "jason"), bodyshape::testOwnSize(0, 0);
     bodyshape::setBodyText(before);
     CHECK(bodyshape::bodyText() == before, "the sliders from before come back");
+    bodyshape::testOwnSize(1, 0);
     bodyshape::simSet(false, 1);
+    {   // 1.3.9: standing at another size than one's own, feet on the ground and knees straight. The stand-in keeps the hips at the
+        // rig's height, as the game does, and its legs reach for the ground: bent when it's near, stretched all the way when it isn't
+        const float thigh = 0.44f, calf = 0.43f, whole = thigh + calf, ground = 0.90f, hipZ = -ground + standing::kNatural * whole;
+        struct Got { float sole, legs; };
+        // step: how far apart the feet are along the way; up: the back foot's height in a step; pelvis: the game lowers the hips itself
+        auto stand = [&](float r, float step, float up, bool pelvis, float seat, float* prev, bool settle) {
+            const float floor = -(ground + standing::kAnkle) / r;  // the sole of a foot on the ground
+            standing::Legs l{};
+            float hz = hipZ - seat;
+            if (pelvis && r < 1) hz = std::min(hz, floor + standing::kAnkle + standing::kNatural * whole);
+            standing::Move m;
+            for (int pass = 0; pass < (settle ? 200 : 1); ++pass) {
+                for (int k = 0; k < 2; ++k) {
+                    const float want[3] = {k ? step / 2 : -step / 2, 0, floor + standing::kAnkle + (k ? up : 0)};
+                    l.hip[k][0] = l.hip[k][1] = 0, l.hip[k][2] = hz;
+                    float d[3] = {want[0], 0, want[2] - hz}, n = std::sqrt(d[0] * d[0] + d[2] * d[2]);
+                    const float reach = std::min(n, whole * 0.9995f);
+                    for (int a = 0; a < 3; ++a) l.foot[k][a] = l.hip[k][a] + d[a] / n * reach;
+                    const float x = (thigh * thigh - calf * calf + reach * reach) / (2 * reach), y = std::sqrt(std::max(0.f, thigh * thigh - x * x));
+                    l.knee[k][0] = d[0] / n * x - d[2] / n * y, l.knee[k][1] = 0, l.knee[k][2] = hz + d[2] / n * x + d[0] / n * y;
+                }
+                const float was = *prev;
+                m = standing::move(l, r - 1, ground, *prev);
+                if (std::fabs(m.hips - was) > 0.0051f) return Got{99, 99};  // a jump
+                *prev = m.hips;
+            }
+            const float z = std::min(l.foot[0][2], l.foot[1][2]) - m.feet, h = l.hip[0][2] + m.hips;
+            return Got{(z - standing::kAnkle - floor) * r, (h - z) / whole};  // metres off the ground; how straight the legs are
+        };
+        bool on = true, straight = true, walks = true, sits = true, once = true;
+        std::string said;
+        for (const float r : {0.90f, 0.92f, 0.945f, 0.97f, 1.03f, 1.06f, 1.123f}) {
+            float prev = 0;
+            const Got g = stand(r, 0.12f, 0, false, 0, &prev, true);
+            on &= std::fabs(g.sole) < 0.004f, straight &= g.legs > 0.96f && g.legs < 0.999f;
+            said += util::fmt(" %.0f%%: %.1f cm, %.0f%%;", r * 100, g.sole * 100, g.legs * 100);
+            for (float t = 0; t < 3; t += 0.03f) {
+                const Got w = stand(r, 0.35f * std::fabs(std::sin(t * 4)), 0.10f * std::max(0.f, std::sin(t * 8)), false, 0, &prev, false);
+                walks &= w.sole < 0.03f && w.sole > -0.012f;
+            }
+            float none = 0;
+            stand(r, 0.3f, 0, false, 0.45f, &none, true);
+            sits &= none == 0;
+            prev = 0;
+            const Got p = stand(r, 0.12f, 0, true, 0, &prev, true);
+            once &= std::fabs(p.sole) < 0.004f && p.legs > 0.96f;
+        }
+        CHECK(on && straight, "standing at another size: soles on the ground, legs as straight as anyone's:%s", said.c_str());
+        CHECK(walks, "walking: never into the ground, never off it, and no jump from one moment to the next");
+        CHECK(sits, "sitting, in a car: the hips are left alone");
+        CHECK(once, "and if the game lowers the hips itself, they don't go down twice");
+        float p1 = 0, p2 = 0;
+        standing::Legs l{};
+        for (int k = 0; k < 2; ++k) l.hip[k][2] = hipZ, l.knee[k][2] = hipZ - thigh, l.foot[k][2] = hipZ - whole;
+        for (int i = 0; i < 100; ++i) p1 = standing::move(l, -0.08f, 0, p1).hips, p2 = standing::move(l, 0, ground, p2).hips;
+        CHECK(p1 == 0 && p2 == 0, "their own size, or a ground not seen yet: nothing moves");
+    }
     // 1.3.9: another writer over the same body control
     {
         const float none = std::nanf("");

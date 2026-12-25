@@ -1,0 +1,65 @@
+// Outfit & Body Manager 1.3.9: how far the hips and the feet move so that a body of another size than the character's own stands
+// as it would naturally: feet on the ground, legs as straight as their own. Only the sums, no game in it: bodyshape.cpp's pose hook
+// uses it, and the menu test runs it on a stand-in for the game's legs.
+//
+// The game draws a body of another size around the point its place is kept at, which stays as high over the ground as for the
+// character's own size, and puts the hips there at the rig's own height. In the body's own measure the ground is therefore nearer
+// for a larger body (its knees bend) and further for a smaller one (its feet can't reach). Everything here is in that measure,
+// up is +z, and 0 is that point.
+#pragma once
+#include <algorithm>
+#include <cmath>
+
+namespace standing {
+struct Legs { float hip[2][3], knee[2][3], foot[2][3]; };  // left and right; the foot's joint, not its sole
+struct Move {
+    float hips = 0;   // up (+) or down (-)
+    float feet = 0;   // and how far down the feet go from where the game had them
+    float legs = 0;   // for the log: how far the legs are stretched as the game left them, 1 all the way
+    float gap = 0;    // and how far the lower foot was off the ground (a smaller body)
+};
+constexpr float kAnkle = 0.08f;     // the foot's joint over the sole
+constexpr float kRate = 0.003f;     // the hips move no more than this a pass, so nothing judders within a stride
+constexpr float kNatural = 0.985f;  // a leg somebody stands on, of its whole length
+constexpr float kLeast = 0.002f, kMost = 0.5f;
+
+inline float dist3(const float* a, const float* b) {
+    const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+    return std::sqrt(x * x + y * y + z * z);
+}
+// off: how much larger (+) or smaller (-) than the character's own size, as a share of it. ground: how far under the point the
+// foot's joint is on somebody standing at their own size (0 not known: a smaller body isn't moved). prev: the hips' last move.
+inline Move move(const Legs& l, float off, float ground, float prev) {
+    Move m;
+    const float hip = std::min(l.hip[0][2], l.hip[1][2]) - std::min(l.foot[0][2], l.foot[1][2]);
+    float cap = 1e9f, legs = 0, stretch = 0;
+    for (int k = 0; k < 2; ++k) {
+        const float whole = dist3(l.hip[k], l.knee[k]) + dist3(l.knee[k], l.foot[k]), reach = whole * 0.995f;
+        const float dx = l.foot[k][0] - l.hip[k][0], dy = l.foot[k][1] - l.hip[k][1], dz = l.hip[k][2] - l.foot[k][2];
+        const float room = reach * reach - dx * dx - dy * dy;
+        cap = std::min(cap, room > 0 ? std::sqrt(room) - dz : 0.f);
+        legs = std::max(legs, reach);
+        stretch = std::max(stretch, dist3(l.hip[k], l.foot[k]) - kNatural * whole);
+    }
+    if (!(legs > 0.05f)) return m;
+    m.legs = hip / legs;
+    // only a body standing on its legs is moved: seated, in a car, lying or swimming the hips are where they belong
+    const float up = std::min(1.f, std::max(0.f, (hip * (off > 0 ? 1.f + off : 1.f) / legs - 0.62f) / 0.14f)), s = up * up * (3 - 2 * up);
+    float to = 0;
+    if (off > 0) to = std::min(off * hip * s, cap);  // never further than both legs reach
+    else if (off < 0 && off > -0.3f && ground > 0) {
+        const float all = (ground + kAnkle) * (1.f / (1.f + off) - 1.f);  // how much further the ground is
+        const float under = -(ground + all);                              // the foot's joint when it's on it
+        m.gap = std::min(all, std::max(0.f, std::min(l.foot[0][2], l.foot[1][2]) - under));
+        // the feet onto the ground, and the knees a little off their stop again, as somebody stands
+        to = -(m.gap + std::min(all - m.gap, std::max(0.f, stretch))) * s;
+    }
+    if (!std::isfinite(to) || !std::isfinite(prev)) return Move{};
+    to = prev + std::min(kRate, std::max(-kRate, to - prev));
+    if (std::fabs(to) < kLeast) to = 0;
+    if (std::fabs(to) > kMost) return Move{};
+    m.hips = to;
+    if (to < 0) m.feet = std::min(-to, m.gap * s);
+    return m;
+}
+}  // namespace standing
