@@ -22,7 +22,6 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   Jason or Lucia could bring one back later. What they had taken the place of, pants too, is back once they're gone. Nothing of the other mod's is
   read, only what's on your character. ViceHook.log has a line for each piece that lands without this menu: item, place, variant
   and the list it's in.
-
 - **Clothing Scan, in test builds only** (Settings; for finding the clothes the menu doesn't list yet: thousands of colors and versions
   the game's people wear). It goes through the looks of every grown person in the game, a few at a time on a hidden person, and adds
   each piece it sees to clothes_scan.txt: what it is, who wears it and whether the menu has it. Nothing goes on Jason or Lucia and
