@@ -189,6 +189,7 @@ bool post(const char* label, std::function<void()> fn);  // false: the queue is 
 bool busy();
 size_t queued();  // jobs waiting (not the one running)
 const char* current();
+unsigned ran();   // which job runs now (1.4.1): counts up with each one
 void workerMain();  // script entry of the worker fiber
 }  // namespace jobs
 

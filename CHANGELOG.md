@@ -31,7 +31,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   listed twice, and none is there whose body isn't known, or that's made for a child or another body. The game knows most of
   them only while somebody who wears one is loaded, and who that is isn't known for the new ones: the menu looks among the people who
   wear the piece's other versions and its model, for up to 12 seconds, goes on where it stopped the next time you pick it, and
-  remembers who it was (who_wears.txt). They may not work: not tried in the game yet. A test build's Clothing Scan finds out who wears them first.
+  remembers who it was (who_wears.txt). Going back, closing the menu, picking something else or saving ends that at once, and what
+  you wear isn't touched before the piece is there. A saved outfit or character gets 5 seconds for all such pieces together, and
+  Preview While Browsing doesn't look for them. They may not work: not tried in the game yet. A test build's Clothing Scan finds out who wears them first.
 - **Clothing Scan, in test builds only** (Settings; for finding the clothes the menu doesn't list yet: thousands of colors and versions
   the game's people wear). It goes through the looks of every grown person in the game, a few at a time on a hidden person, and adds
   each piece it sees to clothes_scan.txt: what it is, who wears it and whether the menu has it. Nothing goes on Jason or Lucia and

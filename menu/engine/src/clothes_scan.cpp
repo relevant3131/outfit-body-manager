@@ -165,7 +165,11 @@ bool kitSlice() {
     if (g_nobodys.empty() || g_kits >= int(g_people.size())) return false;
     if (!g_knownOut) {  // what the game knows with nobody asked for goes on as it is: it's no one person's
         g_knownOut = true;
-        for (auto it = g_nobodys.begin(); it != g_nobodys.end();) it = metaped::itemFits(*it, 0) == 1 || metaped::itemFits(*it, 1) == 1 ? g_nobodys.erase(it) : std::next(it);
+        int n = 0;
+        for (auto it = g_nobodys.begin(); it != g_nobodys.end();) {
+            if (++n % 1000 == 0) WAIT(0);  // 25,000 of them: not in one frame
+            it = metaped::itemFits(*it, 0) == 1 || metaped::itemFits(*it, 1) == 1 ? g_nobodys.erase(it) : std::next(it);
+        }
         util::log("clothes scan: %zu of them the game knows already", g_nobodysWere - g_nobodys.size());
     }
     const double t0 = util::now();

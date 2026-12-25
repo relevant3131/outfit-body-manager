@@ -2612,7 +2612,15 @@ const Likely& likely() {
 }
 // Whether model's kit is in: every piece it's known to have can be asked for (1), not yet (0), nothing known of it (-1).
 bool knownNow(uint32_t item) { return metaped::itemFits(item, 0) != 0 || metaped::itemFits(item, 1) != 0; }  // for either body
+#ifdef OBM_TEST
+}  // namespace
+bool simKitsSlow = false;  // the simulator: no kit is in before its time is up
+namespace {
+#endif
 int kitIn(uint64_t model) {
+#ifdef OBM_TEST
+    if (simKitsSlow) return 0;
+#endif
     const auto s = likely().sure.find(model);
     if (s == likely().sure.end()) return -1;
     return std::all_of(s->second.begin(), s->second.end(), knownNow) ? 1 : 0;
@@ -2634,31 +2642,63 @@ std::vector<uint64_t> likelyWearers(uint32_t item, const Ped& p) {
     return v;
 }
 std::map<uint32_t, size_t> g_searched;  // how many of its likely people were asked this session: the next pick carries on after them
+// The search costs up to kSearchAll seconds, and nothing of theirs is touched before it's over. So only a pick of yours gets all of
+// that, and it ends at once when you go back, close the menu, pick something else or save. An outfit, a character or a share code
+// has a few seconds for all of its pieces together; a preview doesn't search. One that was cut short may be tried again right away.
+constexpr double kSearchJob = 5.0, kSearchSay = 1.0;
+bool g_searchCut = false, g_stopLooking = false;
+unsigned g_searchJob = 0;    // the job that's searching (jobs::ran)
+double g_searchSpent = 0;    // and for how long it did, all its pieces together
 // Worker: brings in one likely wearer's kit after another until the game knows the piece. True when it does.
 bool searchKit(uint32_t item, int g, const Ped& p) {
+    g_searchCut = g_stopLooking = false;
+    if (g_prevBusy) {
+        g_searchCut = true, g_kitNote = "select it to look for somebody who wears it";
+        return false;
+    }
+    if (g_searchJob != jobs::ran()) g_searchJob = jobs::ran(), g_searchSpent = 0;
+    const bool pick = g_jobPick != 0;
+    const double most = pick ? kSearchAll : kSearchJob - g_searchSpent;
+    const int page = ui::isOpen() ? ui::currentMenu() : -1;
+    auto left = [&] { return g_stopLooking || superseded() || (pick && page >= 0 && (!ui::isOpen() || ui::currentMenu() != page)); };
     const std::vector<uint64_t> who = likelyWearers(item, p);
     const double t0 = util::now();
+    auto over = [&] { return util::now() - t0 >= most || !game::exists(p) || left(); };
     size_t& at = g_searched[item];
     if (at >= who.size()) at = 0;
     const size_t from = at;
-    for (; at < who.size() && util::now() - t0 < kSearchAll && game::exists(p) && !superseded(); ++at) {
+    bool found = false, said = !pick;
+    for (; at < who.size() && !over(); ++at) {
         const uint64_t model = who[at];
         const double tm = util::now();
         if (looks::pinKit(model, nullptr) <= 0) continue;
         for (;;) {
             const int in = kitIn(model);  // looked at first: the piece can only be missing for good once the kit is in
-            if (metaped::itemFits(item, g) == 1) {
-                whoFound({{item, model}});
-                keepPin(model, item);
-                util::log("wardrobe: kit for %08X: found with model %016llX, the %zu%s asked (%.1f s)", item, (unsigned long long)model, at - from + 1,
-                          at == from ? "st" : at == from + 1 ? "nd" : at == from + 2 ? "rd" : "th", util::now() - t0);
-                return true;
+            if (metaped::itemFits(item, g) == 1) { found = true; break; }
+            if (in == 1 || util::now() - tm >= (in < 0 ? kSearchBlind : kSearchOne) || over()) break;
+            if (!said && util::now() - t0 >= kSearchSay) {
+                said = true;
+                util::notify(i18n::tr("%s: looking for somebody who wears it. Go back to stop.").c_str(), itemName(item).c_str());
             }
-            if (in == 1 || util::now() - tm >= (in < 0 ? kSearchBlind : kSearchOne) || !game::exists(p) || superseded()) break;
             WAIT(50);
         }
+        if (found) break;
     }
-    util::log("wardrobe: kit for %08X: nobody who wears it among %zu of %zu likely people (%.1f s)", item, at - from, who.size(), util::now() - t0);
+    const double took = util::now() - t0;
+    if (!pick) g_searchSpent += took;
+    if (found) {
+        const uint64_t model = who[at];
+        whoFound({{item, model}});
+        keepPin(model, item);
+        util::log("wardrobe: kit for %08X: found with model %016llX, the %zu%s asked (%.1f s)", item, (unsigned long long)model, at - from + 1,
+                  at == from ? "st" : at == from + 1 ? "nd" : at == from + 2 ? "rd" : "th", took);
+        return true;
+    }
+    const bool stopped = left();
+    g_searchCut = stopped || (!pick && at < who.size());
+    g_kitNote = stopped ? "stopped looking for somebody who wears it" : "nobody who wears it was found yet; try again in a minute to look further";
+    util::log("wardrobe: kit for %08X: nobody who wears it among %zu of %zu likely people (%.1f s)%s", item, at - from, who.size(), took,
+              stopped ? ": stopped by you" : g_searchCut ? ": no more time in this job" : "");
     return false;
 }
 bool ensureKit(uint32_t item, int g, const Ped& p) {
@@ -2668,11 +2708,8 @@ bool ensureKit(uint32_t item, int g, const Ped& p) {
     std::vector<uint64_t> models = kitPins(item);
     const bool people = personPiece(item);
     if (people) sameSexFirst(p, &models);  // 1.3.9: worn by both: the people of this body's sex first (a kit only has its own)
-    if (models.empty() && extra(item)) {  // 1.4.1
-        if (searchKit(item, g, p)) return true;
-        if (!superseded()) g_kitNote = "nobody who wears it was found yet; try again in a minute to look further";
-        return false;
-    }
+    g_searchCut = false;
+    if (models.empty() && extra(item)) return searchKit(item, g, p);  // 1.4.1
     if (models.empty()) {
         g_kitNote = "no NPC kit the game has defines it for this body";
         util::log("wardrobe: kit for %08X: the game doesn't know it for gender %d and no kit to register is listed", item, g);
@@ -2770,7 +2807,7 @@ std::vector<char> loadBest(const std::vector<metaped::PieceKey>& keys, const std
             continue;
         }
         refused[i] = (*kitless)[i] = 1;
-        if (!superseded()) {
+        if (!superseded() && !g_searchCut) {
             for (auto f = g_kitFailed.begin(); f != g_kitFailed.end();)  // the ones past their minute say nothing any more
                 f = util::now() - f->second.first >= kKitRetry ? g_kitFailed.erase(f) : std::next(f);
             g_kitFailed[kid] = {util::now(), g_kitNote};
@@ -7955,6 +7992,7 @@ int whoWears(uint64_t model, std::set<uint32_t>* left, std::vector<uint32_t>* fo
 
 // ---- Spawn by Hash (0.12.0): any piece by its item hash ----------------------------------------------------------
 // 1 a catalog piece, 2 a piece outside the catalog (Extra Pieces), 0 unknown to the engine (the game may still have it).
+void stopLooking() { g_stopLooking = true; }
 int itemKind(uint32_t id) { return catalog(id) ? 1 : extra(id) ? 2 : 0; }
 std::string itemLabel(uint32_t id) {
     if (const CatItem* c = catalog(id)) return label(*c);
@@ -8060,6 +8098,7 @@ uint32_t testExtraPick(int kind, int gender, uint32_t* pack) {
         if (kExtras[i].kind == kind && kExtras[i].gender == gender) { if (pack) *pack = kExtras[i].pack; return kExtras[i].item; }
     return 0;
 }
+void testPickExtra(uint32_t item, uint32_t pack) { g_extraStory = true, wearExtra(item, pack, itemName(item)); }  // 1.4.1: as picked from its page
 void testWearExtraStory(uint32_t item, uint32_t pack) {
     const Ped p = persPed();
     const std::string who = whoLabel(), l = itemName(item);

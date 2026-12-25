@@ -199,8 +199,8 @@ namespace bodyshape { void testOwnSize(int who, float own); std::string testEver
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
-namespace wardrobe { extern bool simKeeps; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
-                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testForget(); int testExtraCount(int kind); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
+namespace wardrobe { extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
+                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testPickExtra(uint32_t item, uint32_t pack); void testForget(); int testExtraCount(int kind); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
@@ -2466,6 +2466,37 @@ static void unwornTests() {
     at = g_log.size(), t0 = g_simTime;
     wear();
     CHECK(logged("nobody who wears it") && g_simTime - t0 < 20, "nobody has it: it gives up in time (%.1f s)", g_simTime - t0);
+    // what stops it: back, another change of yours, a save; and it's only a pick that gets all of its time
+    const std::vector<uint32_t> wornThen = metaped::simLook;
+    auto again = [&] { wardrobe::testForget(), metaped::simUnregistered = all, metaped::simRequests.clear(), looks::simPinned.clear(), at = g_log.size(), t0 = g_simTime; };
+    const auto timeWas = g_onTime;
+    auto pick = [&] { wardrobe::testPickExtra(it, 0x44E21C90u); for (int i = 0; i < 20; ++i) jobs::runPosted(), g_simTime += 0.05; };
+    const bool openWas = ui::isOpen();
+    wardrobe::simKitsSlow = true;
+    if (!openWas) key(VK_F3), frames(3);
+    if (goTo("Settings")) key(VK_RETURN), frames(2);
+    const int page0 = ui::currentMenu();
+    again();
+    g_onTime = [&] { if (g_simTime > t0 + 2.0 && ui::currentMenu() == page0) ui::pop(); };
+    pick();
+    CHECK(ui::currentMenu() != page0 && logged("stopped by you") && g_simTime - t0 < 4.0, "going back ends it at once (%.1f s)", g_simTime - t0);
+    g_onTime = nullptr, at = g_log.size(), t0 = g_simTime;
+    pick();
+    CHECK(logged("nobody who wears it") && g_simTime - t0 > 11.0 && g_simTime - t0 < 15.0, "and picked again it looks again, no minute to wait (%.1f s)", g_simTime - t0);
+    again();
+    g_onTime = [&] { if (g_simTime > t0 + 2.0) wardrobe::stopLooking(); };
+    pick();
+    CHECK(logged("stopped by you") && g_simTime - t0 < 4.0, "a save of yours too (%.1f s)", g_simTime - t0);
+    g_onTime = nullptr;
+    again();
+    Ped lucia{};
+    lucia.a = 0x1234;
+    jobs::post("An outfit", [&] { int n = 0; for (uint32_t i : all) if (wardrobe::itemKind(i) == 2 && ++n <= 8) wardrobe::testWear(lucia, i); });
+    jobs::runPosted();
+    CHECK(g_simTime - t0 < 20.0, "an outfit with eight of them: a few seconds in all, not twelve for each (%.1f s)", g_simTime - t0);
+    CHECK(metaped::simLook == wornThen, "and none of it changed anything on her");
+    g_onTime = timeWas, wardrobe::simKitsSlow = false;
+    if (!openWas && ui::isOpen()) key(VK_F3), frames(3);
     metaped::simUnregistered = unregWas, metaped::simRequests.clear(), looks::simPinned.clear();
     metaped::simOn = simWas, looks::simOn = looksWas, g_waitAdvances = advWas, g_fakeGame = gameWas, g_fakeMe = meWas;
     wardrobe::testForget();

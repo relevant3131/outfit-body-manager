@@ -333,6 +333,7 @@ double g_waitUntil = 0;
 bool changing() { return jobs::busy() || omui::workingShown() || wardrobe::pickPending(); }
 void whenSettled(std::function<void()> save) {
     if (!changing()) return save();
+    wardrobe::stopLooking();  // 1.4.1: it isn't on yet, so it isn't waited for
     g_waiting = std::move(save), g_waitUntil = util::now() + 60.0;
     util::log("library: a save waits for the change that's still going on");
     util::toast("Saving as soon as that's on...");
