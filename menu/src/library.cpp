@@ -446,7 +446,13 @@ int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on) {
 void undoLayers();  // 1.3.9, below: Body Layers from before a character, for Undo
 void undoHair(bool self);  // 1.3.9, below: the hair (self: and tattoos, makeup...) from before an outfit with its own, for Undo
 namespace {
+void putOnNow(int k, const Entry& e);
 void putOn(int k, const Entry& e) {
+    faces::saveStarts();
+    putOnNow(k, e);
+    faces::saveEnds([k, e] { putOnNow(k, e); });
+}
+void putOnNow(int k, const Entry& e) {
     std::string why;
     {   // 1.3.8: anything else put on from the menu ends Keep It On for that lead (the kept one itself keeps it)
         keepRead();
@@ -1129,6 +1135,7 @@ bool quiet() {  // not now: nothing to read, or something is still changing them
     const Ped me = game::me();
     if (game::lead() < 0 || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return true;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return true;
+    if (outside::waiting(game::lead())) return g_rebase = true;  // 1.3.9: another mod is changing them, and what you picked goes back on after: no steps of yours
     if (jobs::busy() || omui::workingShown() || wearlook::applying()) return true;
     uint32_t item = 0;
     Ped who;

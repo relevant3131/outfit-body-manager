@@ -7598,7 +7598,7 @@ std::string simCurrent;  // the simulator: what Lucia "wears", for a save made t
 #endif
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 #ifdef OBM_TEST
-    if (!simCurrent.empty()) return *who = "lucia", *outfit = simCurrent, true;
+    if (!simCurrent.empty()) return *who = game::lead() == 1 ? "jason" : "lucia", *outfit = simCurrent, true;
 #endif
     if (!reload()) {
         *why = g_cWhy.empty() ? "the wardrobe can't be read now" : g_cWhy;
@@ -7918,6 +7918,45 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
     util::log("wardrobe: %s: %s built again as a whole%s, %d pieces it dropped put back (%d tried)", what, pedLabel(p).c_str(),
               built ? "" : why.empty() ? " (it didn't hold: piece by piece instead)" : (" (the game didn't build it: " + why + ")").c_str(), back, tried);
     return built ? back : -1;
+}
+
+// 1.3.9 (Nate, 25 Dec: "my game froze and i was out of the car and on the ground after freeze"): after a save of the game's,
+// only what's different.
+int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const char* what, bool* cover) {
+    *cover = false;
+    std::vector<metaped::Worn> now;
+    if (!alive(p) || was.empty() || !metaped::worn(p, &now, nullptr) || now.empty()) return 0;
+    auto covering = [](const metaped::Worn& x) { return metaped::buildPart(x.cat) || metaped::covers(x.cat) || clothing(x.item, x.cat); };
+    std::vector<metaped::Worn> gone;
+    std::string back, off, left;
+    for (const metaped::Worn& x : was) {
+        if (!x.item || wearsPiece(now, x.item) || wearlook::tookOff(p, x.item)) continue;
+        if (wearlook::leftOver(p, x)) { left += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str()); continue; }
+        gone.push_back(x);
+    }
+    const int w = game::leadOfPed(p);
+    outside::replace(outside::instead(w, p, gone), &gone);
+    std::stable_sort(gone.begin(), gone.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return putRank(a.cat) < putRank(b.cat); });
+    int n = 0;
+    for (const metaped::Worn& x : gone) {
+        *cover = *cover || covering(x);
+        if (metaped::buildPart(x.cat)) continue;  // a head or a body layer: a build's
+        metaped::PieceKey k = x.key;
+        if ((x.keyAt < 0 || !k.lo) && !metaped::pieceKey(p, x.item, &k, nullptr)) continue;
+        const bool on = wearKeys(p, {k}, nullptr) > 0;
+        n += on, back += util::fmt(" %08X(%s)%s", x.item, metaped::name(x.cat).c_str(), on ? "" : " refused");
+    }
+    for (const metaped::Worn& x : now) {
+        if (!x.item || wearsPiece(was, x.item) || metaped::buildPart(x.cat) || metaped::hair(x.cat) || haircolour::placeKind(x.cat) >= 0) continue;
+        // a part of the person only where theirs went back on
+        if (bodyPiece(x.item, x.cat) && std::none_of(gone.begin(), gone.end(), [&x](const metaped::Worn& y) { return y.cat == x.cat && y.item != x.item; })) continue;
+        *cover = *cover || covering(x);
+        if (metaped::removeItem(p, x.item, nullptr)) ++n, off += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+    }
+    if (!back.empty() || !off.empty() || !left.empty())
+        util::log("wardrobe: %s: %s: back on:%s; off:%s%s%s", what, pedLabel(p).c_str(), back.empty() ? " nothing" : back.c_str(), off.empty() ? " nothing" : off.c_str(),
+                  left.empty() ? "" : "; left over from someone they were before, not put back:", left.c_str());
+    return n;
 }
 
 // ---- 1.3.2: the person's own pieces (hair, beards, their colours, brows, makeup, nails, tattoos, chest hair) -------------
@@ -8639,6 +8678,28 @@ bool serviceWear(const std::string& who, const std::string& outfit, const std::s
 // Outfit & Body Manager (vendored change, 1.1.0): Copy Someone's Outfit. Their clothes and accessories (not their hair)
 // on the character you control, the way Wear Their Clothes does it. Worker fiber. How many pieces the game wouldn't put
 // on; -1 the look wouldn't build with them; -2 they have nothing to copy.
+std::vector<uint32_t> nearPieces(uint32_t item, int gender) {
+    const ExtraItem* x = extra(item);
+    if (!x || x->kind != kExtraPerson) return {};
+    auto stem = [](const ExtraItem& e) {  // "Dark Brown 1" -> "Dark Brown"
+        std::string n = kStr[e.name];
+        while (!n.empty() && (isdigit((unsigned char)n.back()) || n.back() == ' ')) n.pop_back();
+        return n;
+    };
+    const std::string want = stem(*x);
+    const int at = int(x - kExtras);
+    std::vector<std::pair<int, uint32_t>> v;
+    for (int i = 0; i < kExtraCount; ++i) {
+        const ExtraItem& e = kExtras[i];  // (gender there: 1 men, 2 women, 0 both; a body's: 0 Lucia's keys or both, so only the piece's own counts)
+        if (e.kind != kExtraPerson || e.item == item || e.cat != x->cat || e.variant != x->variant || (e.gender && x->gender && e.gender != x->gender)) continue;
+        if (stem(e) == want && metaped::itemFits(e.item, gender) != 0) v.push_back({std::abs(i - at), e.item});
+    }
+    std::sort(v.begin(), v.end());
+    std::vector<uint32_t> out;
+    for (const auto& p : v)
+        if (out.size() < 4) out.push_back(p.second);
+    return out;
+}
 std::vector<metaped::Worn> clothesOf(const Ped& from) {
     std::vector<metaped::Worn> pieces = theirClothes(from);
     pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [](const metaped::Worn& x) { return metaped::hair(x.cat); }), pieces.end());

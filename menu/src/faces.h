@@ -1,5 +1,6 @@
 // Outfit & Body Manager - Face Swap and Body Swap (faces.cpp): another character's face, or body, on Jason or Lucia.
 #pragma once
+#include <functional>
 #include <string>
 
 namespace json { struct Value; }
@@ -53,6 +54,8 @@ void undoRow(ui::Menu& m);    // Undo Last Change (a swap or a clone)
 void fixRow(ui::Menu& m);     // 1.3.4, Restore Character: Fix Missing Body Parts (built again, everything kept)
 void undoSwap(const std::vector<metaped::Worn>& clothes, const std::vector<metaped::Worn>& hair);
 void stopHairWatch();        // 1.2.0: the player changed something: the hair held after a swap isn't put back over it  // 1.2.0: Undo's swap step (library.cpp): the swap before, and these clothes when not empty
+void saveStarts();            // 1.3.9: a save goes on: its jobs are posted between these two
+void saveEnds(std::function<void()> again);  // and how it goes on again, should another mod build the lead afresh over it
 void forgetSwaps(int w);      // 1.2.0: lead w's swap forgotten as it is (a restore put their own back): not put back
 void resetRow(ui::Menu& m);   // Reset to Original Jason / Lucia (Face & Body, Restore Character)  // an outfit's 1:1 list names the hair it was saved with
 }  // namespace faces

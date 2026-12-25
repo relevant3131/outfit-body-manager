@@ -68,6 +68,8 @@ inline Vector3 toVector3(const engine::Vec3& v) {
 // ============================================================================================
 namespace game {
 Ped me();
+bool changing();           // 1.3.9: a change of ours to the ped you are runs now (built afresh, another model)
+int changes();             // and how many there were
 int player();
 Vehicle vehicle();         // the vehicle the player is using, or none
 bool driverSeat();         // sitting in the driver's seat of a vehicle now (not getting in or out)
@@ -524,10 +526,16 @@ int wearQuiet(uint64_t model, int index, std::string* why);  // worker: look `in
 bool wearStraight(uint64_t model, int index, std::string* why);  // 1.3.9, worker: the same from another look, not by way of themselves (false: not on)
 // 1.3.9, worker: these looks of a model, read off one hidden ped until done says so (how many had to be read). keep: lead
 // 0 / 1 is about to wear the look done said yes to: the hidden ped stays, to hold its files, so no other is made for it
-int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int look, const std::vector<metaped::Worn>&)>& done, int keep = -1);
+int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int look, const std::vector<metaped::Worn>&)>& done, int keep = -1, uint32_t head = 0);  // head: only looks with that head (the others are passed by as soon as theirs is known)
 void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on);  // 1.3.9: these are worn over the look: kept with it
 bool lookHas(uint64_t model, int look, uint32_t item);  // 1.3.9: a look read this session has that piece
+bool leftOver(const Ped& p, const metaped::Worn& x);  // 1.3.9: a small part of someone the lead was before the look that's on (eyes, a brow colour)
+bool tookOff(const Ped& p, uint32_t item);  // 1.3.9: a piece you took off the look that's on
 bool brings(const Ped& p, uint32_t item);  // 1.3.9: the look on p comes with this piece (as far as it's been read)
+bool putOnAgain();  // 1.3.9, worker: the look of the lead you play on again, whole (another mod had built them afresh)
+void selfBefore(const Ped& p, const std::vector<metaped::Worn>& self);  // 1.3.9: what lead p wore as themselves, before any swap of ours: what Restore Original Character gives back
+void selfKept(const Ped& p);  // that's known already, and what's on now is someone they're swapped with
+uint32_t headBefore(const Ped& p);  // the head in that (0 none)
 bool rebuildInLook(std::string* why = nullptr);  // 1.3.1, worker: the lead built afresh with their look as the outfit kept for them (as a load does)
 void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // kept with the look
 uint64_t lookModel(const Ped& p);  // the model whose look lead p wears (0 none)
@@ -882,6 +890,7 @@ bool restore(const Ped& p);                  // back to 2 / 2 / 1 with plain wri
 }  // developer command file (lab.cpp)
 // Clothing, hair and cosmetics of the story characters, through their inventory (wardrobe.cpp).
 namespace wardrobe {
+std::vector<uint32_t> nearPieces(uint32_t item, int gender);  // 1.3.9: the ones like it in the game's own lists (Dark Brown 2 for Dark Brown 1), nearest first
 struct Owned { uint32_t item = 0, slot = 0; bool worn = false; uint64_t guid[2] = {}; };
 struct Contents { int inv = -1; uint32_t characterSlot = 0; int male = -1; uint64_t wardrobe[2] = {}; std::vector<Owned> items; };
 int inventoryOf(const Ped& p);                                        // -1: not a story character
@@ -1115,6 +1124,22 @@ int hookChainSelfTest(std::string* out);  // 1.3.3, Windows: the pose hook chain
 void shutdown(bool processExit);       // DllMain detach: our pose callbacks off (no game calls; waits unless the game is exiting)
 void simSet(bool on, int who);         // the simulator only: the menu acts as if the game were there (who 0 Jason, 1 Lucia)
 }  // namespace bodyshape
+// 1.3.9 (outside.cpp): another mod that looks after the lead too, and turns them back into themselves
+namespace outside {
+struct Instead { uint32_t item, cat; metaped::Worn with; };  // with.item 0: left off
+bool sharedKind(uint32_t cat);                    // lashes, brows and the colours: the kinds many people share
+void read(bool now = false);                      // what other mods' own records of worn looks say (read, never written)
+bool minds(int w, uint32_t item, uint32_t cat);   // a piece one of them turns lead w back for
+void ownPieces(int w, const std::vector<metaped::Worn>& own);  // the lead's own face pieces, with their keys
+std::vector<Instead> instead(int w, const Ped& me, const std::vector<metaped::Worn>& pieces);  // worker: what goes on instead of those among them
+void replace(const std::vector<Instead>& with, std::vector<metaped::Worn>* pieces);            // in a list about to go on
+bool replaceOn(const Ped& p, const std::vector<Instead>& with);                                 // worker: on the ped
+void tick(double now, bool swapOn, bool working);  // UI fiber, every frame
+bool waiting(int w);                               // it's still at it: nothing of ours goes on
+double struck(int w);                              // when it last built them again
+bool due(int w);                                   // it's done: what was asked for goes on again (once true)
+}  // namespace outside
+
 // Character looks (looks.cpp, 0.10.0, pull request #26 by dschmidt10): any ped in one of its own model's looks
 // (outfit:<model>#look=N), including looks the game never picks at random (cs_mandy's look 1). Build 1.0.2.1 only:
 // signature-checked, every call guarded, off after a fault.
@@ -1377,6 +1402,9 @@ void loadingSave(bool on);  // 1.3.9, worker: a save goes on: pieces asked for t
 bool wearOwnKey(const Ped& me, const metaped::Worn& x, const std::string& what);  // 1.3.9, worker: one piece by the key it holds, in place of what covers the same part
 void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
 int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)
+// 1.3.9, worker: p back in what it wore (was), piece by piece, no build: what's gone goes back on, what came on by itself comes
+// off. cover: a garment or a part of the body was among them, so what clothes hide may be wrong until a build.
+int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const char* what, bool* cover);
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it
 int putRank(uint32_t cat);  // 1.3.9: the order pieces go on in: 0 hair, 1 anything, 2 what sits in the hair (headbands, pins), 3 colours
 bool putOnLately(uint32_t item, double secs);  // 1.3.9: this piece went on from the menu in the last SECS seconds

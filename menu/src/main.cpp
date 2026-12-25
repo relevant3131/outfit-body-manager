@@ -321,6 +321,7 @@ void tickAll(double now, float dt) {
     part("pad", [] { pads::tick(); });                        // the pad readers; keeping the menu's buttons from the game
     part("menu", [&] { omui::tick(now, dt); });               // input, the menu, notifications
     part("library", [&] { library::tick(now); });
+    part("swaps", [&] { outside::tick(now, faces::swappedNow() || wearlook::lookOn(game::me()), jobs::busy()); });  // another mod at work on the lead
     part("swaps", [&] { faces::tick(now); });                 // a face or skin you picked put back when the game builds the character again
     static bool saidNoLimits = false;  // 1.2.0, once a session, the first time the menu opens
     if (!saidNoLimits && ui::isOpen()) {

@@ -660,7 +660,64 @@ const char* reasonText(int r) {
 }
 Ped g_markPed;              // 1.3.9: the lead before a save was let go, and what the game held of them then
 uint64_t g_markBefore = 0;
+std::vector<metaped::RawPiece> g_rawBefore;  // the same, piece by piece, to say what's different and do no more than that needs
+std::vector<metaped::Worn> g_wornBefore;
+// A whole build of the lead while they drive, fly, fall or are on a mission can throw them out of the car (Nate, 25 Dec: "my game
+// froze and i was out of the car and on the ground after freeze"): it waits till they're on their feet.
+bool buildFits(const Ped& p) {
+    return game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p) && !PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) && !ENTITY::IS_ENTITY_IN_AIR(p) &&
+           weatherfix::missionNow() != 1 && !CAM::IS_SCREEN_FADED_OUT() && !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() && !outside::waiting(game::leadOfPed(p));
+}
+struct Owed { bool on = false; Ped ped; double at = 0, fits = -1; } g_owed;
+void buildLater(const Ped& p) {
+    if (!g_owed.on) util::log("failsafe: after the save: the whole build waits until %s is on their feet and free", whoName(game::lead()));
+    g_owed.on = true, g_owed.ped = p, g_owed.at = util::now(), g_owed.fits = -1;
+}
+void buildNow(int lead) {  // worker
+    const Ped p = game::me();
+    if (game::lead() != lead || !game::exists(p) || !wearlook::lookOn(p)) return;
+    const int back = wardrobe::rebuildKeeping(p, "after the save");
+    util::log("failsafe: after the save: %s %s (%d pieces put back); head and body %s", whoName(lead), back < 0 ? "kept as they were, the build didn't hold" : "built again", std::max(back, 0),
+              health(p, lead) == 1 ? "on" : "MISSING (Repair Automatically sees to it)");
+}
+void owedTick(double now) {
+    if (!g_owed.on) return;
+    const Ped me = game::me();
+    const int lead = game::lead();
+    // built again meanwhile (a load, a switch, a new look): nothing left to do
+    if (!(me == g_owed.ped) || lead < 0 || !wearlook::lookOn(me) || now - g_owed.at > 1800.0) { g_owed.on = false; return; }
+    if (g_saveStep == 1 || jobs::busy() || g_restoring || !buildFits(me)) { g_owed.fits = -1; return; }
+    if (g_owed.fits < 0) g_owed.fits = now;
+    if (now - g_owed.fits < 2.0) return;
+    g_owed.on = false;
+    jobs::post("Checking your character after the save", [lead] { if (buildFits(game::me())) buildNow(lead); else buildLater(game::me()); });
+}
+// What's different on them from just before the save: false when nothing that shows is. text: for the log.
+struct SaveDiff { bool read = false, pieces = false, build = false; std::string text; };
+SaveDiff saveDiff(const Ped& p) {
+    SaveDiff d;
+    std::vector<metaped::RawPiece> now;
+    if (g_rawBefore.empty() || !metaped::rawPieces(p, &now, nullptr) || now.empty()) return d;
+    d.read = true;
+    std::string gone, come, moved, state;
+    auto name = [](const metaped::RawPiece& x) { return util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str()); };
+    auto find = [](const std::vector<metaped::RawPiece>& v, const metaped::RawPiece& x) {
+        const auto it = std::find_if(v.begin(), v.end(), [&x](const metaped::RawPiece& y) { return y.item == x.item && y.cat == x.cat; });
+        return it == v.end() ? nullptr : &*it;
+    };
+    for (const metaped::RawPiece& x : g_rawBefore) {
+        const metaped::RawPiece* y = find(now, x);
+        if (!y) gone += name(x), d.pieces = true;
+        else if (y->def != x.def || y->rec != x.rec) moved += name(x), d.build = d.build || metaped::covers(x.cat) || metaped::buildPart(x.cat);
+        else if (memcmp(y->entry, x.entry, sizeof x.entry) || memcmp(y->record, x.record, sizeof x.record)) state += name(x);
+    }
+    for (const metaped::RawPiece& x : now) if (!find(g_rawBefore, x)) come += name(x), d.pieces = true;
+    auto part = [&d](const char* what, const std::string& s) { if (!s.empty()) d.text += util::fmt("%s%s%s", d.text.empty() ? "" : "; ", what, s.c_str()); };
+    part("gone:", gone), part("new:", come), part("put on again by the game:", moved), part("the same, only drawn or streamed otherwise:", state);
+    return d;
+}
 void saveGuardTick(double now) {
+    owedTick(now);
     if (g_cantHold) return;
     if (g_saveStep == 1) {  // a save let go with the held outfits taken out: once it's written, they go back
         const int running = g_runningFn ? g_runningFn() : -1;
@@ -698,18 +755,32 @@ void saveGuardTick(double now) {
                     g_heldWas[i] = 0;
                     continue;
                 }
-                if (g_markBefore) util::log("failsafe: after the save: %s isn't as before it (%s)", whoName(i), !(g_markPed == me) ? "another ped" : !mark ? "can't be read" : h != 1 ? "head or body" : "the game changed or built them again");
+                const bool samePed = g_markPed == me;
+                const SaveDiff d = samePed ? saveDiff(me) : SaveDiff{};
+                if (g_markBefore) util::log("failsafe: after the save: %s isn't as before it (%s)%s%s", whoName(i), !samePed ? "another ped" : !mark ? "can't be read" : h != 1 ? "head or body" : "the game changed or built them again",
+                                            d.text.empty() ? "" : ": ", d.text.c_str());
+                // 1.3.9 (Nate's log, 25 Dec 22:22:31 to 22:22:41, driving: a whole build after an autosave, the look put on again
+                // from scratch, another mod's build of Jason over that, and he was out of the car): what's different goes back
+                // piece by piece. A build only when that can be a garment or a part of the body, and only on foot and free.
+                if (samePed && d.read && !d.pieces && !d.build && h == 1 && !cover) {
+                    util::log("failsafe: after the save: %s wears the same pieces: not built again", whoName(i));
+                    g_heldWas[i] = 0;
+                    continue;
+                }
                 if (now - s_from > 600.0) s_from = now, s_count = 0;
-                if (++s_count <= 3 || cover) {  // (a jacket that came off again hid the body under it)
-                    const int lead = i;
-                    jobs::post("Checking your character after the save", [lead] {
-                        const Ped p = game::me();
-                        if (game::lead() != lead || !game::exists(p)) return;
-                        const int back = wardrobe::rebuildKeeping(p, "after the save");
-                        util::log("failsafe: after the save: %s %s (%d pieces put back); head and body %s", whoName(lead), back < 0 ? "kept as they were, the build didn't hold" : "built again", std::max(back, 0),
-                                  health(p, lead) == 1 ? "on" : "MISSING (Repair Automatically sees to it)");
-                    });
-                } else util::log("failsafe: after the save: %s not built again (3 times in 10 minutes already)", whoName(i));
+                const bool may = ++s_count <= 3 || cover;  // (a jacket that came off again hid the body under it)
+                if (!may) util::log("failsafe: after the save: %s not built again (3 times in 10 minutes already)", whoName(i));
+                const bool wants = cover || !d.read || d.build || h != 1;
+                const std::vector<metaped::Worn> was = samePed ? g_wornBefore : std::vector<metaped::Worn>{};
+                jobs::post("Checking your character after the save", [lead = i, was, wants, may] {
+                    const Ped p = game::me();
+                    if (game::lead() != lead || !game::exists(p)) return;
+                    bool covering = false;
+                    wardrobe::putBackPieces(p, was, "after the save", &covering);
+                    if ((!wants && !covering) || !may) return;
+                    if (buildFits(p)) buildNow(lead);
+                    else buildLater(p);
+                });
             }
             g_heldWas[i] = 0;
         }
@@ -717,7 +788,11 @@ void saveGuardTick(double now) {
         if (const Ped me = game::me(); game::exists(me) && wearlook::lookOn(me)) {
             bool cover = false;
             if (wearlook::stayOff(me, "the save", &cover) && cover)
-                jobs::post("Checking your character after the save", [me] { if (game::me() == me) wearlook::bake(me); });
+                jobs::post("Checking your character after the save", [me] {
+                    if (!(game::me() == me)) return;
+                    if (buildFits(me)) wearlook::bake(me);
+                    else buildLater(me);
+                });
         }
         wearlook::afterSave();
         g_saveStep = 0;
@@ -755,6 +830,8 @@ void saveGuardTick(double now) {
         // The look stays on you; the outfits the game made for it come out of what the save holds while it's written.
         g_markPed = game::me();
         g_markBefore = metaped::buildMark(g_markPed);
+        metaped::rawPieces(g_markPed, &g_rawBefore, nullptr);
+        metaped::worn(g_markPed, &g_wornBefore, nullptr);
         wearlook::beforeSave(g_markPed);
         for (int i = 0; i < 2; ++i) {
             if (!(wearlook::onMask() & (1 << i))) continue;

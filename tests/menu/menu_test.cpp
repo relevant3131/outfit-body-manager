@@ -160,6 +160,8 @@ static std::map<uint64_t, uint64_t> g_peds;  // ped -> model
 static int g_pedsMade = 0, g_respawns = 0;
 static uint64_t g_street = 0;  // 1.3.9: someone in the street, next to you
 static std::function<void()> g_onRespawn;
+static uint64_t g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull;  // 1.3.9: ped 0x1234 is Lucia, or Jason
+static std::function<void()> g_onTime;  // 1.3.9: what goes on in the game while the clock runs, also in the middle of a job
 static std::map<uint64_t, Vector3> g_where;  // 1.3.9: where each ped is (0, 0, 0 until it's put somewhere)
 // 1.3.9: a story character's inventory: a root, the two characters under it, each with a wardrobe of pieces
 struct InvItem { uint64_t id, parent; uint32_t item; bool worn; };
@@ -179,7 +181,8 @@ static bool invRecord(uint64_t id, uint8_t* out) {
 static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
-namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); }
+namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); void testPart(int k, uint64_t model); }
+static bool g_inCar = false, g_inAir = false;  // 1.3.9: driving; falling
 static bool g_fadedOut = false;  // the screen is black: a load, a sleep
 static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
 static int fakeSaveRunning() { return g_saveRuns; }
@@ -193,7 +196,8 @@ namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); bool testIsCatalog(uint32_t item); }  // 1.3.9
-namespace metaped { extern std::set<uint32_t> simUnregistered; extern uint64_t simMark; }
+namespace metaped { extern std::set<uint32_t> simUnregistered; extern uint64_t simMark, simObject; }
+namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
@@ -218,12 +222,14 @@ uint64_t* nativeCall() {
         }
     }
     if (!g_fakeGame) return g_ret;
-    const uint64_t kLuciaHash = 0xD058819Fu, kPed = 0x1234;
+    const uint64_t kLuciaHash = g_leadHash, kPed = 0x1234;
     auto arg = [](size_t i) { return i < g_args.size() ? g_args[i] : 0ull; };
     if (g_nid == 0x20D007B80AB8D37Full) return g_ret[0] = g_fadedOut, g_ret;  // IS_SCREEN_FADED_OUT
+    if (g_nid == 0xE2DA35F466854298ull) return g_ret[0] = g_inCar, g_ret;  // IS_PED_IN_ANY_VEHICLE
+    if (g_nid == 0xB68DFF497791C813ull) return g_ret[0] = g_inAir, g_ret;  // IS_ENTITY_IN_AIR
     if (g_crowd) switch (g_nid) {
         case 0x6471F11FF69D8A77ull: g_ret[0] = g_playerNow; return g_ret;                                            // PLAYER_PED_ID
-        case 0x6DEF2C9A2589560Cull: g_ret[0] = arg(0) == kPed ? 0x6B13B6B43F959856ull : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0; return g_ret;
+        case 0x6DEF2C9A2589560Cull: g_ret[0] = arg(0) == kPed ? g_leadModel : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0; return g_ret;
         case 0xD1F0E9882BD42914ull: g_ret[0] = (arg(0) == kPed && g_luciaIn) || g_peds.count(arg(0)); return g_ret;  // DOES_ENTITY_EXIST
         case 0x58807E9B3CC54789ull:                                                                                   // GET_CLOSEST_PED
             if (g_street) *reinterpret_cast<uint64_t*>(g_args[g_args.size() - 5]) = g_street, g_ret[0] = 1;
@@ -283,7 +289,11 @@ BOOL nativeExists(uint64_t) { return FALSE; }
 void scriptRegister(HMODULE, void (*)()) {}
 void scriptUnregister(HMODULE) {}
 static bool g_waitAdvances = false;  // 1.3.9: worker code called straight from a test: its waits move the clock on
-void scriptWait(DWORD ms) { if (g_waitAdvances) g_simTime += (ms ? ms : 1) / 1000.0; }
+void scriptWait(DWORD ms) {
+    if (!g_waitAdvances) return;
+    g_simTime += (ms ? ms : 1) / 1000.0;
+    if (g_onTime) g_onTime();
+}
 BOOL spawnObject(uint64_t, Vector3, Object*) { return FALSE; }
 BOOL spawnPed(uint64_t model, Vector3, float, Ped* out) {
     if (!g_crowd) return FALSE;
@@ -1504,6 +1514,240 @@ static void loadTests() {
         settle(300);
         looks::simIn.clear();
         load("My Characters", "Default Lucia");
+        g_onRespawn();
+        settle(400);
+    }
+    {   // 1.3.9 (Nate, 25 Dec: "the male full swap and full swap with someone near you is sorta broken i see different peds ...
+        // less time and not spawning as older peds and respawning a bunch of times"): Jason, with another mod in the game that
+        // builds him afresh, as himself, whenever it sees a piece of a look he once wore there. It's its own clock: it looks
+        // once a second, and is at it for a few seconds, also while a job of ours runs (22:00:47 to 22:01:09 in his log)
+        const uint32_t kLash = 0x83A664E7u, kLashCol = 0xBB5A1E47u, kBrowCol = 0xBC5D1108u;
+        const uint32_t natural2 = 0x73C1EDB8u, natural3 = 0xC03AB001u, natural1 = 0x4A5DE794u, dark1 = 0x776B20B8u, dark2 = 0xA5A47D2Au, lash3 = 0x72C83830u;  // as in the log
+        const uint32_t jHead = 0xD0100001u, jEyes = 0xD0100002u, jUp = 0xD0100003u, jLow = 0xD0100004u, jHair = 0xD0100005u, jTee = 0xD0100006u, jPants = 0xD0100007u, jShoes = 0xD0100008u,
+                       jLash = 0x5D08BCE5u, jBrowCol = 0xBDBFEF4Du, jLashCol = 0x1AA4451Fu;
+        const uint64_t kHugo = 0x5566778899AABBCCull, kIvan = 0x66778899AABBCCDDull, kMany = 0x778899AABBCCDDEEull;
+        for (const auto& c : std::vector<std::pair<uint32_t, uint32_t>>{{jHead, kHead}, {jEyes, kEyes}, {jUp, kUpper}, {jLow, kLower}, {jHair, kHair}, {jTee, kTee}, {jPants, kPants}, {jShoes, kShoes}, {jLash, kLash}, {jBrowCol, kBrowCol}, {jLashCol, kLashCol},
+                                                                        {natural2, kLash}, {natural3, kLash}, {natural1, kLash}, {dark1, kBrowCol}, {dark2, kBrowCol}, {lash3, kLashCol}, {0x076FA456u, kLashCol}, {0x57BF890Bu, kLashCol}, {0xB729B424u, kLashCol}})
+            g_fakeCat[c.first] = c.second;
+        auto person = [&](uint32_t base, uint32_t head) {  // a man in the street: his own things, and the lashes and colours half of them share
+            const std::vector<uint32_t> cats = {kHead, kEyes, kUpper, kLower, kHair, kTee, kPants, kShoes};
+            std::vector<uint32_t> v;
+            for (size_t i = 0; i < cats.size(); ++i) v.push_back(i ? base + uint32_t(i) + 1 : head), g_fakeCat[v.back()] = cats[i];
+            for (uint32_t x : {natural2, dark1, lash3}) v.push_back(x);
+            return v;
+        };
+        const std::vector<uint32_t> hugo = person(0xD5000000u, 0xD5000001u), ivan = person(0xD6000000u, 0xD6000001u), jason = {jHead, jEyes, jUp, jLow, jHair, jTee, jPants, jShoes, jLash, jBrowCol, jLashCol};
+        auto many = [&](int look) { return person(0xD7000000u + uint32_t(look) * 0x100u, 0xD7000001u + uint32_t(look) * 0x100u); };
+        looks::simLooks[kHugo] = 5, looks::simLooks[kIvan] = 5, looks::simLooks[kMany] = 40;
+        const auto dressWas = looks::simDress;
+        const auto lookWas = metaped::simLookOf;
+        const auto respawnWas = g_onRespawn;
+        auto of = [&](uint64_t model, int look) { return model == kHugo ? hugo : model == kIvan ? ivan : model == kMany ? many(look) : model == g_leadModel ? jason : lookOfPerson(model, look); };
+        looks::simDress = [&](const Ped& p, int look) {
+            if (p.a == 0x1234) ++n.looks, dressLucia(of(looks::simLastDonor, look));
+            else on[p.a] = of(g_peds[p.a], look);
+        };
+        metaped::simLookOf = [&](const Ped& p, std::vector<metaped::Component>* out) {
+            if (p.a == 0x1234) return false;
+            if (!on.count(p.a)) on[p.a] = of(g_peds[p.a], 0);
+            for (uint32_t i : on[p.a]) out->push_back({g_fakeCat[i], i});
+            return true;
+        };
+        g_onRespawn = [&] { ++metaped::simObject, dressLucia(jason); };
+        g_leadHash = 0x072B3FF4u, g_leadModel = 0xFBF1DAE41545B75Dull, metaped::simObject = 1;
+        struct Other { bool here = false; std::set<uint32_t> donor; double next = 0, from = -1; int bad = 0, step = 0, builds = 0, met = 0; } other;
+        bool inJob = false;
+        auto has = [&](uint32_t it) { return std::find(simDefs.begin(), simDefs.end(), uint64_t(it)) != simDefs.end(); };
+        g_onTime = [&] {
+            const double now = g_simTime;
+            if (other.here && other.from < 0 && now >= other.next) {
+                other.next = now + 1.0;
+                const bool sees = std::any_of(simDefs.begin(), simDefs.end(), [&](uint64_t d) { return other.donor.count(uint32_t(d)); });
+                other.bad = sees ? other.bad + 1 : 0;
+                if (other.bad >= 2) other.bad = other.step = 0, other.from = now, ++other.builds, ++metaped::simObject, dressLucia(jason);
+            } else if (other.from >= 0) {
+                static const double at[] = {1.0, 1.4, 1.7, 2.1, 5.0};
+                if (now - other.from >= at[other.step]) {
+                    if (other.step < 4) {  // his own clothes, hair and colours back, piece by piece; a head or a body it can't
+                        std::vector<uint32_t> v;
+                        bool off = false;
+                        for (uint64_t d : simDefs) {
+                            const uint32_t c = g_fakeCat[uint32_t(d)];
+                            if (c == kHead || c == kUpper || c == kLower || c == kEyes || std::count(jason.begin(), jason.end(), uint32_t(d))) v.push_back(uint32_t(d));
+                            else off = true;
+                        }
+                        if (off) {
+                            ++other.met;
+                            for (uint32_t x : jason) if (g_fakeCat[x] != kHead && g_fakeCat[x] != kUpper && g_fakeCat[x] != kLower && g_fakeCat[x] != kEyes && !std::count(v.begin(), v.end(), x)) v.push_back(x);
+                            dressLucia(v);
+                        }
+                    }
+                    if (++other.step == 5) other.from = -1, other.next = now + 1.0;
+                }
+            }
+            outside::tick(now, faces::swappedNow() || wearlook::lookOn(game::me()), inJob);
+        };
+        auto work = [&] { inJob = true; jobs::runPosted(); inJob = false; };
+        auto live = [&](double seconds) {
+            for (const double until = g_simTime + seconds; g_simTime < until;) frame(), g_onTime(), faces::tick(g_simTime), wearlook::tick(g_simTime), work();
+        };
+        double took = 0;
+        auto street = [&](uint64_t model, const std::vector<uint32_t>& wearing, const std::vector<int>& filesIn) {
+            g_street = 0x7000, g_peds[g_street] = model, on[g_street] = wearing;
+            looks::simIn.clear(), looks::simIn[model] = filesIn;
+            metaped::simRebuilds = 0, g_pedsMade = 0, g_respawns = 0, n = LoadCount{}, other.builds = other.met = 0;
+            while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+            goTo("Face & Body"), key(VK_RETURN), frames(2), goTo("Full Swap"), key(VK_RETURN), frames(2), goTo("Someone Near You");
+            const double t0 = g_simTime;
+            key(VK_RETURN), work();
+            took = g_simTime - t0;
+            printf("        cloned: %d hidden peds, %d whole builds, %d looks put on, %d respawns of ours, %d of the other mod's, %.1f s of the stand-in's clock\n", g_pedsMade - g_respawns, metaped::simRebuilds, n.looks, g_respawns, other.builds, took);
+        };
+        auto near = [&](std::vector<uint32_t> v) {  // the same person with the near pieces for the shared ones
+            for (uint32_t& x : v) x = x == natural2 ? natural1 : x == dark1 ? dark2 : x == lash3 ? 0x57BF890Bu : x;
+            return v;
+        };
+        auto start = [&] {
+            other = Other{}, other.donor = {natural2, dark1, lash3, 0xD9000001u};
+            faces::forgetSwaps(1), wearlook::testReset(), outside::testReset();
+            dressLucia(jason), live(12);
+        };
+        const std::string rec = g_root + "mods/AnotherMod/";
+        start();
+        street(kHugo, hugo, {0, 2});
+        live(20);
+        CHECK(wears({}, hugo) && other.builds == 0, "a man cloned on Jason, no other mod there: exactly him, the shared pieces too");
+        street(kIvan, ivan, {1, 3});
+        CHECK(wears({}, ivan) && g_respawns == 0 && metaped::simRebuilds == 0, "and the next man straight after him: no stop as Jason (%d respawns, %d builds)", g_respawns, metaped::simRebuilds);
+        live(20);
+        // Restore Original Character after swap on swap: the real Jason
+        library::undoLast(), work(), live(3), library::undoLast(), work(), live(20);
+        CHECK(wears({}, jason), "Undo twice: Jason, all his own");
+
+        // the other mod there, nothing known of it: it builds him afresh once; ours waits for it, and then he's on, whole
+        start();
+        other.here = true;
+        street(kHugo, hugo, {0, 2});
+        live(40);
+        CHECK(wears({}, near(hugo)), "with the other mod there: him, with the nearest lashes and colours for the three it turns Jason back for");
+        CHECK(other.builds == 1 && other.met <= 2 && outside::testLearned(1) == 3, "it built Jason once, and ours stayed out of its way till it was done (%d builds, %d times something of ours was on again, %d pieces learned)", other.builds, other.met, int(outside::testLearned(1)));
+        live(60);
+        CHECK(other.builds == 1 && wears({}, near(hugo)), "a minute on: still him");
+        street(kIvan, ivan, {1, 3});
+        live(40);
+        CHECK(other.builds == 0 && g_respawns == 0 && wears({}, near(ivan)), "the next man: it leaves him alone from the start");
+        faces::testWhole(kHugo), work(), live(40);
+        CHECK(other.builds == 0 && wears({}, near(hugo)), "Full Swap from the list: the same");
+        // by the pieces' keys, when his look isn't among the files near you
+        street(kIvan, ivan, {});
+        live(40);
+        CHECK(other.builds == 0 && wears({}, near(ivan)), "a man whose look isn't found, by his pieces' keys: the same");
+
+        // the other mod's own record says what it watches for: not even the first time
+        start();
+        other.here = true;
+        CHECK(system(("mkdir -p '" + rec + "'").c_str()) == 0, "another mod's folder");
+        FILE* f = fopen((rec + "wear_look.ini").c_str(), "wb");
+        fprintf(f, "jason_model=5566778899AABBCC\njason_on=0\njason_guard=1\njason_donor=73C1EDB8,776B20B8,72C83830,D9000001,%08X\njason_base=%08X\nlucia_guard=0\n", jHead, jHead);
+        fclose(f);
+        street(kHugo, hugo, {0, 2});
+        CHECK(wears({}, near(hugo)), "its record read: the near pieces are on from the start");
+        live(40);
+        CHECK(other.builds == 0 && wears({}, near(hugo)), "and Jason is never built afresh (%d)", other.builds);
+        // Face Swap, then Body Swap, on Jason
+        library::undoLast(), work(), live(10);
+        faces::testPart(0, kIvan), work(), live(20);
+        CHECK(has(ivan[0]) && has(jUp) && has(jTee) && !has(natural2) && !has(dark1) && !has(lash3) && other.builds == 0, "Face Swap: his face on Jason's body, in Jason's clothes, and it's left alone");
+        faces::testPart(1, kHugo), work(), live(20);
+        CHECK(has(ivan[0]) && has(jTee) && other.builds == 0, "Body Swap after it: left alone too");
+        start();
+        other.here = true;
+
+        // a man saved and put on
+        CHECK(remove((rec + "wear_look.ini").c_str()) == 0, "the record gone again");
+        outside::testReset(), live(12);
+        faces::testWhole(kHugo), work(), live(40);
+        const int once = other.builds;
+        std::string saved;
+        saveNow(false, "", &saved), live(3);
+        street(kIvan, ivan, {1, 3});
+        live(20);
+        other.builds = 0;
+        const bool there = press("My Characters", saved);
+        work(), live(30);
+        CHECK(once == 1 && there && wears({}, near(hugo)) && other.builds == 0, "a man saved, another cloned, the saved one put on (\"%s\"): him, and left alone (%d)", saved.c_str(), other.builds);
+        // Default Jason: himself, all of him, after swap on swap
+        press("My Characters", "Default Jason"), work(), live(30);
+        CHECK(has(jHead) && has(jUp) && has(jLow) && has(jEyes) && !has(hugo[0]) && !has(ivan[0]) && !has(hugo[4]), "Default Jason: himself again");
+        other.here = false;
+
+        // Nate, 25 Dec 22:22:31: "my game froze and i was out of the car and on the ground after freeze": an autosave while he
+        // drove as a swapped man, a whole build after it, the look on again from scratch, and another mod's build over that
+        start();
+        other.here = true;
+        street(kHugo, hugo, {0, 2}), live(40);
+        CHECK(wears({}, near(hugo)), "a man cloned again, the other mod there");
+        simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(&fakeHoldSaves);
+        simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&fakeSaveRunning);
+        const uint64_t kThere = 0x100000001ull;
+        auto safe = [&](double seconds) { for (const double until = g_simTime + seconds; g_simTime < until;) frame(), g_onTime(), faces::tick(g_simTime), wearlook::tick(g_simTime), failsafe::tick(g_simTime), work(); };
+        std::string said;
+        auto autosave = [&](const std::function<void()>& meanwhile) {
+            metaped::simMark = kThere, g_fakeHeld[0x072B3FF4u] = 0x77770001u;
+            safe(700);  // (three builds in ten minutes at most)
+            metaped::simRebuilds = 0, g_respawns = 0, n = LoadCount{}, other.builds = 0;
+            g_saveWaits = 1, g_saveRuns = 1;
+            for (int i = 0; i < 900 && g_fakeHeld[0x072B3FF4u]; ++i) safe(0.03);
+            g_saveWaits = 0;
+            const bool out = !g_fakeHeld[0x072B3FF4u];
+            if (meanwhile) meanwhile();
+            g_fakeHeld[0x072B3FF4u] = 0x77770002u;
+            safe(1), g_saveRuns = 0, safe(15);
+            return out;
+        };
+        auto drop = [&](uint32_t it) { for (size_t i = simDefs.size(); i-- > 0;) if (simDefs[i] == it) simDefs.erase(simDefs.begin() + long(i)), simLook.erase(simLook.begin() + long(i)); };
+        auto add = [&](uint32_t it) { simLook.push_back(g_fakeCat[it]), simDefs.push_back(it); };
+        auto untouched = [&] { return metaped::simRebuilds == 0 && n.looks == 0 && g_respawns == 0 && other.builds == 0; };
+        g_inCar = true;
+        CHECK(autosave([] { metaped::simMark = 0x200000001ull; }) && untouched() && wears({}, near(hugo)), "an autosave while he drives, the same pieces drawn otherwise: nothing built, nothing put on, he's not taken for Jason (%d builds, %d looks, %d of the other mod's)", metaped::simRebuilds, n.looks, other.builds);
+        CHECK(autosave([&] { drop(0x57BF890Bu), add(jLashCol), metaped::simMark = 0x100000002ull; }) && metaped::simRebuilds == 0 && n.looks == 0 && other.builds == 0 && wears({}, near(hugo)),
+              "one that cost him his lash colour, and gave him Jason's: just that put right, no build in the car");
+        CHECK(autosave([&] { drop(hugo[7]), add(jShoes), metaped::simMark = 0x100000003ull; }) && metaped::simRebuilds == 0 && n.looks == 0 && other.builds == 0 && wears({}, near(hugo)),
+              "one that put Jason's shoes on him: his own back, and still no build while he drives");
+        g_inCar = false, g_inAir = true, safe(20);
+        CHECK(metaped::simRebuilds == 0, "nor in the air");
+        g_inAir = false, safe(20);
+        CHECK(metaped::simRebuilds == 1 && n.looks == 0 && wears({}, near(hugo)) && other.builds == 0, "on his feet: the one build it was waiting for (%d)", metaped::simRebuilds);
+        safe(60);
+        CHECK(metaped::simRebuilds == 1, "and only that one");
+        // the eyes of the person he was before, still on him, and lost in a build
+        const uint32_t oldEyes = ivan[1];
+        add(oldEyes);
+        const auto buildWas = metaped::simRebuild;
+        metaped::simRebuild = [&](const Ped&) { drop(oldEyes); return true; };
+        n = LoadCount{};
+        CHECK(wearlook::bake(game::me()) && n.looks == 0 && wears({}, near(hugo)), "eyes left over from the last person, dropped by a build: that build holds, and they don't come back");
+        metaped::simRebuild = buildWas;
+        add(oldEyes);
+        g_inCar = true;
+        CHECK(autosave([&] { drop(oldEyes), metaped::simMark = 0x100000004ull; }) && metaped::simRebuilds == 0 && n.looks == 0 && wears({}, near(hugo)), "nor after an autosave");
+        g_inCar = false, safe(20);
+        metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
+        other.here = false;
+
+        // thirty looks of his model's near you, each with another head: his is the 28th
+        start();
+        std::vector<int> all;
+        for (int i = 0; i < 30; ++i) all.push_back(i);
+        street(kMany, many(27), all);
+        CHECK(wears({}, many(27)) && took < 8.0, "one of thirty of the same model: his very look, in %.1f s (12 looks were read before, 4.5 s, and his wasn't among them)", took);
+        live(20);
+        g_onTime = nullptr;
+        faces::forgetSwaps(1), wearlook::testReset(), outside::testReset();
+        remove((g_root + "mods/OutfitBodyManager/outside.ini").c_str());
+        looks::simDress = dressWas, metaped::simLookOf = lookWas, g_onRespawn = respawnWas;
+        looks::simIn.clear(), g_peds.erase(0x7000), on.erase(0x7000), g_street = 0;
+        g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull, metaped::simObject = 0;
         g_onRespawn();
         settle(400);
     }

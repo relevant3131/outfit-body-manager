@@ -165,6 +165,8 @@ bool g_record[2] = {false, false};
 // are dropped when another look goes on. Pieces put on are kept by the item you picked (its pack in the key's top half).
 struct Custom { std::vector<metaped::Worn> add; std::vector<uint32_t> off; };
 Custom g_custom[2];
+bool g_selfSaid[2] = {false, false};  // 1.3.9: selfBefore said what to give back
+std::vector<outside::Instead> g_instead[2];  // 1.3.9: the look's shared pieces that another mod turns the lead back for, and what's on instead
 double g_backNext = 0;
 bool g_rebuildRefused = false;  // the last restoreLead's fresh build was refused (dead, no record): not the record's doing
 
@@ -513,11 +515,15 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out, con
 }
 // 1.3.9 (Nate's log, 24 Dec, 22:11:02 to 22:11:16: 16 hidden peds made, read and deleted, one a look, 14 s): worker, looks
 // of one model read one after another off a single hidden ped, until DONE says it has seen enough. What was read is kept.
-int lookThrough(uint64_t model, const std::vector<int>& looks, const std::function<bool(int, const std::vector<metaped::Worn>&)>& done, int keep) {
+std::map<std::pair<uint64_t, int>, uint32_t> g_seenHeads;  // 1.3.9: looks known by their head alone (read no further)
+int lookThrough(uint64_t model, const std::vector<int>& looks, const std::function<bool(int, const std::vector<metaped::Worn>&)>& done, int keep, uint32_t head) {
     Ped h;
     int read = 0, wears = -1;  // wears: the look on the hidden ped, when done said yes to it
     const double t0 = util::now();
+    int others = 0;
     for (int look : looks) {
+        if (head && util::now() - t0 > 8.0) break;
+        if (const auto it = g_seenHeads.find({model, look}); head && it != g_seenHeads.end() && it->second != head) continue;
         const auto seen = g_seenLooks.find({model, look});
         if (seen != g_seenLooks.end()) {
             if (done(look, seen->second)) break;
@@ -537,6 +543,17 @@ int lookThrough(uint64_t model, const std::vector<int>& looks, const std::functi
         }
         ENTITY::SET_ENTITY_VISIBLE(h, FALSE);
         for (const double until = util::now() + 0.75; itemsOf(now) == before && util::now() < until;) { WAIT(0); piecesOn(h, &now); }
+        if (head) {  // 1.3.9: only a look with that head is wanted: another's isn't waited for any longer than to know it
+            WAIT(33);
+            piecesOn(h, &now);
+            uint32_t is = 0;
+            for (const metaped::Worn& x : now) if (isHeadCat(x.cat)) is = x.item;
+            if (is && is != head && itemsOf(now) != before) {
+                for (int i = 0; i < 40 && game::exists(h) && !vh::invoke<BOOL>(0x273014C35F437051ull, h); ++i) WAIT(0);
+                g_seenHeads[{model, look}] = is, ++others;
+                continue;
+            }
+        }
         WAIT(100);
         piecesOn(h, &now);
         // the next look (or the ped's end) only once this one has landed, as in hiddenPieces
@@ -554,7 +571,8 @@ int lookThrough(uint64_t model, const std::vector<int>& looks, const std::functi
         Ped gone = h;
         game::deleteEntity(gone);
     }
-    if (read) util::log("wear look: %d looks of 0x%016llX read off one hidden ped in %.1f s", read, (unsigned long long)model, util::now() - t0);
+    if (read || others) util::log("wear look: %d looks of 0x%016llX read off one hidden ped in %.1f s%s", read, (unsigned long long)model, util::now() - t0,
+                                  others ? util::fmt(" (%d more had another head)", others).c_str() : "");
     return read;
 }
 // Worker fiber: what's known for lead w, filled in where it isn't: the worn look's pieces (exact) and their base.
@@ -903,6 +921,33 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
     };
     Diff d;
     bool ok = false;
+    // 1.3.9 (Nate's log, 25 Dec 22:10:07 to 22:10:19: two builds and six dressings, then "isn't back as they were": what was kept
+    // as Jason before the look had the head of someone he'd been swapped with then): the head the story record builds is
+    // theirs. When what was kept has another, the person is as they were built, and only the clothes are as kept.
+    bool looked = false;
+    auto theirOwn = [&]() -> bool {
+        if (looked || !rebuild || target.empty()) return false;
+        looked = true;
+        const Ped q = game::me();
+        std::vector<metaped::Worn> on, own;
+        auto headOf = [](const std::vector<metaped::Worn>& v) {
+            for (const metaped::Worn& x : v) if (isHeadCat(x.cat)) return x.item;
+            return 0u;
+        };
+        if (!piecesOn(q, &on) || !headOf(on) || headOf(on) == headOf(target)) return false;
+        const auto seen = g_seenLooks.find({game::modelOf(q), 0});
+        if (seen != g_seenLooks.end()) own = seen->second;
+        else hiddenPieces(game::modelOf(q), 0, &own);
+        if (headOf(own) != headOf(on)) return false;
+        auto person = [](const metaped::Worn& x) { return !metaped::listable(x.cat) || metaped::hair(x.cat); };
+        std::vector<metaped::Worn> v;
+        for (const metaped::Worn& x : on) if (person(x)) v.push_back(x);
+        for (const metaped::Worn& x : target) if (!person(x)) v.push_back(x);
+        util::log("way back: %s: what was kept from before the look had someone else's head (%08X): their own (%08X) stays, with the clothes from then", whoName(w), headOf(target), headOf(on));
+        target = v;
+        if (first) b.before = v;
+        return true;
+    };
     // One fresh build, then dressing in place: the game can give the new ped the outfit it composed for the look a moment
     // later (in game, 2026-12-11: override 51181400 after each build, the head or body of the look with it), so the
     // outfit it holds is cleared and they're dressed from their wardrobe again, in place (no second build, nothing seen),
@@ -921,6 +966,7 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
             const bool dressed = wardrobe::dressFromWardrobe(false);
             WAIT(250);
             ok = clean(&d);
+            if (!ok && d.body && theirOwn()) ok = clean(&d);
             util::log("way back: %s, build %d, dressing %d (wardrobe %s): %s", whoName(w), round, dress, dressed ? "dressed" : "not dressed",
                       ok ? (d.other ? "clean but for tattoos, makeup or skin detail" : d.kept ? "clean but for body parts the build gives them" : "clean")
                          : (d.body ? ("the head or body differs (" + d.bodyWhy + ")").c_str() : ("left: " + named(d.extra) + "; missing: " + named(d.missing)).c_str()));
@@ -994,6 +1040,21 @@ void pruneCustom(int w, const Ped& p) {
 // from everything the ped wears now (metaped::rebuild: the game's own copy of the ped, its own build), and the result is
 // checked: every piece that was on is still on, and the head is. The watched head / body / hair pieces of the look are
 // known again by their categories (a build makes new ones). False when it didn't hold (why says).
+// 1.3.9 (Nate's log, 25 Dec 22:22:33: a build in a car thrown away and the whole look put on again, for the eyes and the brow
+// colour of the person he'd been before this one): a small part of a person that's neither the look's, nor yours, nor on for
+// another mod's sake, in a place the look has its own piece for. It isn't worth keeping.
+bool leftOverPart(int w, const metaped::Worn& x) {
+    if (w < 0 || !g_st[w].on || !x.item || metaped::buildPart(x.cat) || !(metaped::bodyPart(x.cat) || outside::sharedKind(x.cat)) || metaped::hair(x.cat)) return false;
+    const auto its = g_seenLooks.find({g_st[w].model, g_st[w].look});
+    if (its == g_seenLooks.end()) return false;
+    bool place = false;
+    for (const metaped::Worn& y : its->second) {
+        if (y.item == x.item) return false;
+        place = place || y.cat == x.cat;
+    }
+    return place && std::none_of(g_custom[w].add.begin(), g_custom[w].add.end(), [&x](const metaped::Worn& y) { return y.item == x.item || uint32_t(y.key.lo) == x.item; }) &&
+           std::none_of(g_instead[w].begin(), g_instead[w].end(), [&x](const outside::Instead& i) { return i.with.item == x.item; });
+}
 bool bakeInner(int w, const Ped& p, std::string* why) {
     std::vector<metaped::Worn> before, after;
     if (!piecesOn(p, &before)) { if (why) *why = "what the ped wears can't be read now"; return false; }
@@ -1032,19 +1093,21 @@ bool bakeInner(int w, const Ped& p, std::string* why) {
     // 1.3.9 (Nate's log on 8a58e04, 00:44:33 and 00:45:23: 44 -> 32 and 45 -> 30, "gone" a jacket, undies and rings that
     // were never part of the look or of the clothes kept with it): what the game filled in from the outfit it keeps for them
     // isn't counted. Only what's meant to be there is: the clothes kept with the look, and the head, body and hair.
-    std::string gone, filled;
+    std::string gone, filled, old;
     std::vector<metaped::Worn> dropped;  // 1.3.9: of the meant ones, those that aren't a part of the body
     int lostBody = 0;
     for (const metaped::Worn& x : before) {
         if (std::any_of(after.begin(), after.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) continue;
         const bool meant = metaped::bodyPart(x.cat) || metaped::hair(x.cat) ||
                            std::any_of(g_custom[w].add.begin(), g_custom[w].add.end(), [&x](const metaped::Worn& y) { return y.item == x.item; });
+        if (leftOverPart(w, x)) { old += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str()); continue; }
         (meant ? gone : filled) += util::fmt(" %08X", x.item);
         if (!meant) continue;
         if (x.keyAt >= 0 && x.key.lo && (!wardrobe::bodyPiece(x.item, x.cat) || wardrobe::overBody(before, x) || haircolour::placeKind(x.cat) >= 0)) dropped.push_back(x);
         else ++lostBody;
     }
     if (!filled.empty()) util::log("wear look: %s: not counted (the game's own fill-ins, not the look's or kept with it):%s", whoName(w), filled.c_str());
+    if (!old.empty()) util::log("wear look: %s: left over from someone they were before, not put back:%s", whoName(w), old.c_str());
     const bool head = std::any_of(now.begin(), now.end(), [](const metaped::Component& c) { return c.cat == 0x378AD10Cu || c.cat == 0xC43CD230u || c.cat == 0x61326BC9u; });
     util::log("wear look: %s: the look built again as a whole: %zu pieces before, %zu after, %zu -> %zu components%s%s", whoName(w), before.size(), after.size(),
               pre.size(), now.size(), gone.empty() ? "" : ", gone:", gone.c_str());
@@ -1324,8 +1387,10 @@ int ownOn(const Ped& p, const OwnLook& o, bool* head) {
     *head = false;
     if (!game::exists(p) || !ids(p, &now)) return -1;
     int n = 0;
+    const int w = who(p);
     for (uint32_t it : o.items)
-        if (std::any_of(now.begin(), now.end(), [it](const metaped::Component& c) { return c.def == uint64_t(it); })) {
+        if (std::any_of(now.begin(), now.end(), [it](const metaped::Component& c) { return c.def == uint64_t(it); }) ||
+            (w >= 0 && std::any_of(g_instead[w].begin(), g_instead[w].end(), [it](const outside::Instead& i) { return i.item == it; }))) {
             ++n;
             if (it == o.head) *head = true;
         }
@@ -1357,6 +1422,7 @@ bool holdInRecord(int w, const Ped& p, const State& st, const OwnLook& o, int ro
         int steady = 0, n = 0, last = -2;
         bool head = false;
         for (const double until = util::now() + 2.0; steady < 3 && util::now() < until;) {
+            if (!back) outside::replaceOn(p, g_instead[w]);
             n = ownOn(p, o, &head);
             steady = (head && n >= need && n == last) ? steady + 1 : (head && n >= need ? 1 : 0);
             last = n;
@@ -1408,6 +1474,14 @@ bool apply(int w, const Ped& p, bool quiet) {
         std::vector<metaped::Worn> tmp;
         hiddenPieces(st.model, st.look, &tmp, nullptr, w);
     }
+    // 1.3.9 (Nate's log, 25 Dec 22:07:37: another mod built Jason afresh 1.1 s after a look landed, for two colours in it that
+    // half the game's people share): a near one goes on instead, the moment the look is on, so there's nothing to turn back
+    g_instead[w].clear();
+    if (const auto its = g_seenLooks.find({st.model, st.look}); its != g_seenLooks.end()) {
+        outside::read();
+        g_instead[w] = outside::instead(w, p, its->second);
+        for (const outside::Instead& i : g_instead[w]) if (!has(g_custom[w].off, i.item)) g_custom[w].off.push_back(i.item);
+    }
     const looks::Result r = looks::wearFrom(p, st.model, st.look, &why);
     g_lastApply = util::now();
     if (r == looks::Result::Done) {
@@ -1416,6 +1490,16 @@ bool apply(int w, const Ped& p, bool quiet) {
         bool ready = false;
         for (int i = 0; i < 60 && !(ready = vh::invoke<BOOL>(0x273014C35F437051ull, p) != FALSE); ++i) WAIT(50);
         util::log("wear look: %s's build with %s's look %s after %.2f s", whoName(w), modelLabel(st.model).c_str(), ready ? "finished" : "NOT finished", util::now() - r0);
+        if (!g_instead[w].empty()) {
+            WAIT(0);
+            for (const double until = util::now() + 0.5; util::now() < until;) {  // it shows a frame or two later
+                std::vector<metaped::Worn> on;
+                const bool in = piecesOn(p, &on) && std::any_of(on.begin(), on.end(), [&](const metaped::Worn& x) { return g_instead[w][0].item == x.item; });
+                outside::replaceOn(p, g_instead[w]);
+                if (in) break;
+                WAIT(0);
+            }
+        }
 #if OBM_RECORD_ON
         holdInRecord(w, p, st, ownRec, quiet ? 2 : 3);  // the game's next fill is the look, not the lead's own
 #endif
@@ -1475,7 +1559,11 @@ bool apply(int w, const Ped& p, bool quiet) {
             }
         }
         // 0.13.1: changes to its clothes: the look built again as a whole, so the body is hidden under what's worn now
-        if (coversAny(g_custom[w]) || !g_custom[w].off.empty()) {
+        outside::replaceOn(p, g_instead[w]);
+        const bool offToo = std::any_of(g_custom[w].off.begin(), g_custom[w].off.end(), [w](uint32_t it) {  // (a colour for a colour is no change to the body)
+            return std::none_of(g_instead[w].begin(), g_instead[w].end(), [it](const outside::Instead& i) { return i.item == it; });
+        });
+        if (coversAny(g_custom[w]) || offToo) {
             std::string bw;
             if (!bakeInner(w, p, &bw)) {
                 // Outfit & Body Manager 1.3.1 (Nate: "i said no restrictions why did it revert my entire outfit ... it
@@ -1990,6 +2078,7 @@ void tick(double now) {
         return;
     }
     if (w < 0 || !g_st[w].on || !g_keep || g_paused[w] || g_applying || jobs::busy()) return;
+    if (outside::waiting(w)) return;  // 1.3.9: another mod is at work on them: the look goes back on once it's done
     if (now - g_controlSince < kAfterControl || now - g_lastApply < kAgainAfter) return;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
     if (timed) t0 = util::now();
@@ -2212,6 +2301,7 @@ bool bake(const Ped& p) {
         const State st = g_st[w];
         std::string wf;
         looks::wearFrom(p, st.model, st.look, &wf);
+        outside::replaceOn(p, g_instead[w]);  // 1.3.9: not a second with a piece another mod turns them back for
         if (std::vector<metaped::Worn> back; read && piecesOn(p, &back)) {  // 1.3.9: of the clothes the look brought, only those worn before stay
             std::vector<uint32_t> clothes;
             for (const metaped::Worn& x : back)
@@ -2272,10 +2362,44 @@ void resetLook() {
 }
 
 // The simulator: forget what was loaded (a new session).
-void testReset() { g_offOn[0].clear(), g_offOn[1].clear(), g_offCheck[0] = g_offCheck[1] = false, g_offRead[0] = g_offRead[1] = g_offFrom = g_offSaving = -1e9; g_seenLooks.clear(); g_hasAnchor[0] = g_hasAnchor[1] = false; g_ownLooks.clear(); g_anchorTried[0] = g_anchorTried[1] = -1e9; g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
+void testReset() { g_offOn[0].clear(), g_offOn[1].clear(), g_offCheck[0] = g_offCheck[1] = false, g_offRead[0] = g_offRead[1] = g_offFrom = g_offSaving = -1e9; g_seenLooks.clear(); g_seenHeads.clear(); g_instead[0].clear(), g_instead[1].clear(), g_selfSaid[0] = g_selfSaid[1] = false; g_hasAnchor[0] = g_hasAnchor[1] = false; g_ownLooks.clear(); g_anchorTried[0] = g_anchorTried[1] = -1e9; g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
 // Outfit & Body Manager (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
 // on quietly (no Match Body, no notices: the caller says what happened) and records its own changes over it.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also) { return hiddenPieces(model, look, out, &also); }
+void selfBefore(const Ped& p, const std::vector<metaped::Worn>& self) {
+    load();
+    const int w = who(p);
+    if (w < 0 || g_st[w].on || self.empty()) return;
+    Back& b = g_back[w];
+    std::vector<metaped::Worn> left;
+    lookPieces(b, self, &left, false);
+    if (std::any_of(left.begin(), left.end(), [](const metaped::Worn& x) { return metaped::buildPart(x.cat); })) return;  // a head or body of the last look: not them
+    b.before = self;
+    b.restored = false;
+    b.chosen.clear();
+    g_selfSaid[w] = true;
+    save();
+}
+void selfKept(const Ped& p) {  // it's known already, and what's on now isn't them
+    load();
+    if (const int w = who(p); w >= 0 && !g_st[w].on && !g_back[w].before.empty()) g_selfSaid[w] = true;
+}
+uint32_t headBefore(const Ped& p) {
+    load();
+    const int w = who(p);
+    if (w >= 0)
+        for (const metaped::Worn& x : g_back[w].before)
+            if (isHeadCat(x.cat)) return x.item;
+    return 0;
+}
+bool putOnAgain() {
+    load();
+    const Ped me = game::me();
+    const int w = who(me);
+    if (w < 0 || !g_st[w].on) return false;
+    g_paused[w] = false, g_winCount = 0, g_watching[w] = false;  // nothing they wear now was picked by anyone
+    return apply(w, me, true);
+}
 int wearQuiet(uint64_t model, int index, std::string* why) {
     load();
     failsafe::beforeChange("Face & Body Swap");
@@ -2285,7 +2409,8 @@ int wearQuiet(uint64_t model, int index, std::string* why) {
     std::string lw;
     const int n = looks::countOf(me, model, &lw);
     if (n <= 0) { if (why) *why = n < 0 ? lw : "they have no look of their own in the game's outfit data"; return 0; }
-    if (!g_st[w].on) {  // what they wear now, for the way back (as start does)
+    if (!g_st[w].on && g_selfSaid[w]) g_selfSaid[w] = false;  // 1.3.9: said by the swap (selfBefore): what's on now can be someone else already
+    else if (!g_st[w].on) {  // what they wear now, for the way back (as start does)
         std::vector<metaped::Worn> now, left;
         if (piecesOn(me, &now) && (g_back[w].donor.empty() || leftOver(w, me, &left, true) == 0)) {
             g_back[w].before = now;
@@ -2346,7 +2471,7 @@ bool wearStraight(uint64_t model, int index, std::string* why) {
     util::log("wear look: %s straight from %s's look %d to %s's look %d", whoName(w), modelLabel(last.model).c_str(), last.look, modelLabel(model).c_str(), g_st[w].look);
     return true;
 }
-int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int, const std::vector<metaped::Worn>&)>& done, int keep) { return lookThrough(model, looks, done, keep); }
+int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int, const std::vector<metaped::Worn>&)>& done, int keep, uint32_t head) { return lookThrough(model, looks, done, keep, head); }
 bool brings(const Ped& p, uint32_t item) {
     load();
     const int w = who(p);
@@ -2354,6 +2479,8 @@ bool brings(const Ped& p, uint32_t item) {
     const auto o = g_ownLooks.find(lookKey(g_st[w].model, g_st[w].look));
     return (o != g_ownLooks.end() && (has(o->second.items, item) || has(o->second.clothes, item))) || lookHas(g_st[w].model, g_st[w].look, item);
 }
+bool leftOver(const Ped& p, const metaped::Worn& x) { load(); return leftOverPart(who(p), x); }
+bool tookOff(const Ped& p, uint32_t item) { load(); const int w = who(p); return w >= 0 && g_st[w].on && has(g_custom[w].off, item); }
 bool lookHas(uint64_t model, int look, uint32_t item) {
     const auto it = g_seenLooks.find({model, look});
     return it != g_seenLooks.end() && std::any_of(it->second.begin(), it->second.end(), [item](const metaped::Worn& x) { return x.item == item; });

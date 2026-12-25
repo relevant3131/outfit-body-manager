@@ -916,7 +916,8 @@ bool simOn = false;
 std::vector<uint32_t> simLook;
 int simRemoves = 0;
 bool supported(std::string* why) { if (simOn) return true; if (why) *why = "needs game build 1.0.2.1"; return false; }
-uint64_t pedObject(const Ped&) { return 0; }
+uint64_t simObject = 0;  // 1.3.9: the lead's ped, another one after another mod built them again
+uint64_t pedObject(const Ped&) { return simOn ? simObject : 0; }
 bool read(const Ped&, std::vector<uint32_t>* out, std::string* why) {
     out->clear();
     if (!simOn) { if (why) *why = "needs game build 1.0.2.1"; return false; }
@@ -981,7 +982,20 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
     }
     return true;
 }
-bool rawPieces(const Ped&, std::vector<RawPiece>* out, std::string* why) { out->clear(); if (why) *why = "needs game build 1.0.2.1"; return false; }
+extern uint64_t simMark;  // the lower half: where the pieces are (another one: put on again), the upper: how they're drawn
+bool rawPieces(const Ped& p, std::vector<RawPiece>* out, std::string* why) {
+    out->clear();
+    std::vector<Worn> v;
+    if (!simOn || !simMark || !worn(p, &v, why)) { if (why) *why = "needs game build 1.0.2.1"; return false; }
+    for (const Worn& x : v) {
+        RawPiece r;
+        r.item = x.item, r.cat = x.cat, r.def = x.def, r.rec = uint32_t(simMark), r.haveRecord = true;
+        const uint32_t drawn = uint32_t(simMark >> 32);
+        memcpy(r.entry, &drawn, 4);
+        out->push_back(r);
+    }
+    return true;
+}
 uint64_t simMark = 0;  // 1.3.9: 0: can't be read, as before
 uint64_t buildMark(const Ped&) { return simOn ? simMark : 0; }
 int simGender = 1;

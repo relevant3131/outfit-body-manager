@@ -33,6 +33,17 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   look as it is. From one clone to the next no longer goes by way of your own Jason or Lucia. Shoes and jewellery the game has
   no key for come along, someone with no hair stays so, and Undo brings back everything you had on. ViceHook.log has a line on
   how long each part of a clone took.
+- **Full swaps go straight to the person you picked, men too**: another mod that looks after Jason or Lucia could take a swapped
+  person for a look you'd once worn, for a lash style or a hair and brow color a good part of the game's people share, and turn
+  you back while this one put the swap on again, piece by piece, over and over. For those few pieces the nearest one goes on
+  instead (Dark Brown 2 for Dark Brown 1), so there's nothing to turn back. If it does happen, this mod waits until that's done
+  and puts the swap on once, whole. Nothing in the other mod is changed, and Undo has no extra steps from it. All the looks near
+  you are searched for the one someone wears, not the first 12, each only as far as the head.
+- **Restore Original Character after several swaps** brings back your own Jason or Lucia: what was remembered as them could be
+  someone they'd been swapped with.
+- **No rebuild in the middle of a drive**: after an autosave only the pieces that changed go back on. A whole build, when a garment
+  or a part of the body did change, waits until you're on foot, off missions and not in the air. The eyes or brow color of the
+  person you were before the last swap no longer stay on, or throw a build away. ViceHook.log says what an autosave changed.
 - **Full Swap keeps their clothes only**: the clothes you had on went back over theirs.
 - **Loading no longer goes through a person's looks for clothes that are on already**: that alone took about 14 seconds. When a
   piece really needs one, a single hidden ped is used for all of them, and what was read is kept until you close the game.

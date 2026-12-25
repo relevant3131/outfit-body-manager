@@ -404,7 +404,10 @@ static Ped g_standIn;  // the hidden stand-in holding control during a rebuild (
 struct PlaceAgain { Ped p; Vector3 pos; float h; double until; };
 static PlaceAgain g_placeAgain{};
 static int g_changing = 0;  // a change or restore is running on the worker fiber (it waits); nested ones count
-struct Changing { Changing() { ++g_changing; } ~Changing() { --g_changing; } };  // keep the new ped visible for a moment (the game may re-hide it once)
+static int g_changesMade = 0;  // 1.3.9: how many so far
+bool changing() { return g_changing > 0; }
+int changes() { return g_changesMade; }
+struct Changing { Changing() { ++g_changing; } ~Changing() { --g_changing, ++g_changesMade; } };  // keep the new ped visible for a moment (the game may re-hide it once)
 
 // Story character of a persistent-character hash (spawning it if the game parked it).
 static Ped storyPed(uint32_t hash) {
