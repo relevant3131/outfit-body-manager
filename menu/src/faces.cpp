@@ -1646,8 +1646,8 @@ void cloneNearest() {
         std::vector<Worn> style = who->style;
         const std::vector<Worn>&clothes = who->clothes, &keyless = who->keyless;
         outside::read();
-        const std::vector<outside::Instead> near = outside::instead(w, game::me(), style);
-        outside::replace(near, &style);
+        const std::vector<outside::Instead> nearOnes = outside::instead(w, game::me(), style);
+        outside::replace(nearOnes, &style);
         struct Going {
             Going() { g_loading = Loading{}, g_loading.on = g_loading.clothes = g_loading.hair = g_whole = true, g_buildOwed = false; }
             ~Going() { g_loading = Loading{}, g_whole = g_buildOwed = false, wardrobe::loadingSave(false); }
@@ -1671,7 +1671,7 @@ void cloneNearest() {
         }
         const bool same = std::all_of(style.begin(), style.end(), [&](const Worn& x) {
             const auto it = std::find_if(was.begin(), was.end(), [&x](const Worn& y) { return y.item == x.item; });
-            if (it != was.end() && std::any_of(near.begin(), near.end(), [&x](const outside::Instead& i) { return i.with.item == x.item; })) return true;  // on already, by its key
+            if (it != was.end() && std::any_of(nearOnes.begin(), nearOnes.end(), [&x](const outside::Instead& i) { return i.with.item == x.item; })) return true;  // on already, by its key
             return it == was.end() ? !keyed(x) : !keyed(x) || !keyed(*it) || (x.key.lo == it->key.lo && everyLod(x.key).hi == everyLod(it->key).hi);
         }) && std::none_of(was.begin(), was.end(), [&](const Worn& y) { return y.item && styleCat(y.cat) && !hasItem(style, y.item) && (hairish(y.cat) || !wardrobe::naturalPiece(y.item, y.cat)); });
         if (!same) applyStyle(w, style, true), done("hair, make-up and tattoos");

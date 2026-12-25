@@ -148,10 +148,10 @@ std::vector<Instead> instead(int w, const Ped& me, const std::vector<metaped::Wo
     for (const metaped::Worn& x : pieces) {
         if (!minds(w, x.item, x.cat) || std::any_of(out.begin(), out.end(), [&x](const Instead& i) { return i.item == x.item; })) continue;
         out.push_back({x.item, x.cat, {}});
-        for (uint32_t near : wardrobe::nearPieces(x.item, metaped::bodyGender(me))) {
+        for (uint32_t like : wardrobe::nearPieces(x.item, metaped::bodyGender(me))) {
             metaped::Worn y;
-            y.item = near, y.cat = x.cat;
-            if (minds(w, near, x.cat) || !metaped::pieceKey(me, near, &y.key, nullptr)) continue;
+            y.item = like, y.cat = x.cat;
+            if (minds(w, like, x.cat) || !metaped::pieceKey(me, like, &y.key, nullptr)) continue;
             y.keyAt = 0;
             metaped::requestPiece(y.key, nullptr);
             tries.push_back({out.size() - 1, y, false});
@@ -287,9 +287,9 @@ void tick(double now, bool swapOn, bool working) {
             if (g_learned[w].size() > 200) g_learned[w].clear();
             save();
             for (uint32_t i : fresh)  // asked for now, so they're in when it's our turn
-                for (uint32_t near : wardrobe::nearPieces(i, metaped::bodyGender(me))) {
+                for (uint32_t like : wardrobe::nearPieces(i, metaped::bodyGender(me))) {
                     metaped::PieceKey k;
-                    if (metaped::pieceKey(me, near, &k, nullptr)) metaped::requestPiece(k, nullptr);
+                    if (metaped::pieceKey(me, like, &k, nullptr)) metaped::requestPiece(k, nullptr);
                 }
         }
         util::log("outside: %s was built again by another mod (%d in a minute)%s%s", w ? "Jason" : "Lucia", o.count,
