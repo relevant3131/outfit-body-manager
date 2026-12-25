@@ -79,6 +79,14 @@ What the game's own people wear (Hair & Body > More Hairstyles and the like, Fac
   hairstyles, beards, brows, lashes, body hair and colours were found by hashing here (tools/research/people_pieces.py), and the groups and labels
   in the menu are our own. No file of theirs is included. https://github.com/NotHGM/gta6-hash-database
 
+Every other piece the game's people wear (Extra Pieces and Hair & Body, 1.4.1; research only) - shyncf-source/gta6-runtime-hashes, FrosttysBots/VicePeds (MIT),
+  Kirito1337x/kirito-trainer (MIT), lynxnathan/rage-tools-vi (MIT), ragetools/vi-data and DurtyFree/gta-vi-data-dumps (above)
+  Which pieces the game's people wear, where each goes and which piece it is a color or version of, by the game's own numbers
+  (gta6-runtime-hashes), which ones the game always knows (VicePeds) and which model some of them are (the other three). The
+  body each is made for and the names in the menu were worked out here (tools/research/kit_rows.py). No file of theirs is included.
+  https://github.com/shyncf-source/gta6-runtime-hashes, https://github.com/FrosttysBots/VicePeds,
+  https://github.com/Kirito1337x/kirito-trainer, https://github.com/lynxnathan/rage-tools-vi
+
 Model names (MIT) - ViceViewerVI / OpenVI-CE public GTA VI name list.
 
 Fix Game Weather (research only) - lowbit/ps5-gta6-weather (GPL-3.0), VI-Patch by ZiZc3, TaPiOn- and idarius,

@@ -13,7 +13,7 @@ from the files in this folder. It is MIT licensed: `LICENSE` here (its copyright
 | `metaped.cpp`, `looks.cpp`, `inventory.cpp` | The game's clothing loader, character looks and inventory, which the wardrobe goes through |
 | `outside.cpp` | Another mod that builds the lead again over a swap: the shared pieces it does that for, a near one instead, and waiting until it's done (`outside.ini`) |
 | `wearlook.cpp`, `failsafe.cpp`, `asplayer.cpp`, `game.cpp`, `models.cpp`, `models_default.inc`, `ped_bodies.inc` | Keeping a look on after the game redresses the character, Restore Character, the player's ped and model handling |
-| `clothes_scan.cpp` | Settings > Clothing Scan, in test builds only (`/DOBM_CLOTHES_SCAN`): which clothes the game's people wear, into `clothes_scan.txt`; `tools/research/scan_rows.py` makes the menu's rows out of it |
+| `clothes_scan.cpp` | Settings > Clothing Scan, in test builds only (`/DOBM_CLOTHES_SCAN`): which clothes the game's people wear, into `clothes_scan.txt`; who wears each piece the menu looks for by itself; `tools/research/scan_rows.py` makes the menu's rows and wearers out of it. The rows marked `// kits` in `wardrobe_catalog.inc` are from `tools/research/kit_rows.py` |
 | `engine_vicehook.cpp`, `builds/` | The layer over ViceHook's natives for this game build |
 | `pads.cpp` | Reading Xbox, PlayStation and Switch pads, and keeping the menu's buttons and keys from the game while it's open |
 | `util.cpp`, `json.cpp`, `i18n.cpp`, `jobs.cpp`, `wine.cpp`, `weatherfix.cpp`, `spawn.cpp` | Files, logging, JSON, English text, slow work on a second fiber, Wine / Proton, "is a mission running", spawning |

@@ -953,6 +953,10 @@ void testWear(uint32_t id);  // lab: the menu's wear path
 // Spawn by Hash (0.12.0): any piece by its item hash.
 int scanKind(const metaped::Worn& x);         // 1.4.1: 1 a garment or accessory, 0 in a place nothing is known of, -1 the body, hair, colours, makeup, tattoos, skin
 int listed(uint32_t item, uint32_t pack);     // 1.4.1: 2 in our lists (its other items too), 1 only in another variant, 0 not at all
+#if OBM_CLOTHES_SCAN
+std::set<uint32_t> nobodys();                 // the pieces of our lists nobody is known to wear
+int whoWears(uint64_t model, std::set<uint32_t>* left, std::vector<uint32_t>* found);  // worker: those of `left` the game knows while model's kit is in; -1 its kit can't be asked for
+#endif
 int itemKind(uint32_t id);                    // 1 catalog piece, 2 Extra Pieces, 0 unknown to the engine (the game may still have it)
 std::string itemLabel(uint32_t id);           // its name, "" when the engine doesn't know it
 std::string itemGroup(uint32_t id);           // its category ("Eyewear"), "" when unknown

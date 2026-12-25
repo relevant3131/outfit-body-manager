@@ -43,6 +43,8 @@ struct ThemeItem { uint32_t item, pack; uint8_t theme, extra; };
 struct KitAlt { uint32_t item, pack, alt; };
 // Kit pins (0.12.0): a ped model whose kit defines an item outside the catalog (its key: kit files are named by it).
 struct KitPin { uint32_t item; uint64_t model; };
+// 1.4.1: ped models that wear a piece of this name (kStr) and gender: some of its colors are theirs. Sorted by name and gender.
+struct KitMaybe { uint16_t name; uint8_t gender; uint64_t model; };
 // A piece the game's outfits always put on with another: an animal costume and its head (a novelty mask), 0.12.0.
 struct KitWith { uint32_t item, pack, with, withPack; };
 enum : uint8_t { kFlagLocked = 1, kFlagAward = 2, kFlagUnsold = 4, kFlagStory = 8, kFlagNever = 16 };
@@ -240,9 +242,39 @@ std::vector<uint32_t> kitAlts(uint32_t item, uint32_t pack) {
 // In game (0.12.0): the item an NPC kit piece actually went on by, when it wasn't its own (row item, pack -> item).
 std::map<std::pair<uint32_t, uint32_t>, uint32_t> g_kitWorked;
 const int kKitPinCount = int(sizeof(kKitPins) / sizeof(kKitPins[0]));
+// 1.4.1 (Nate: "i want every piece of clothing in this game in the menu ... theyre not guranteed to work"): the pieces added from
+// the game's own list of what its people wear come without anybody who wears them, and the game knows most of them only while
+// such a person's kit is in. Who that is, once found (searchKit, the Clothing Scan), is kept in who_wears.txt: item, model.
+const wchar_t* const kWhoFile = L"who_wears.txt";
+std::map<uint32_t, uint64_t> g_wearerOf;
+bool g_wearerRead = false;
+void whoLoad() {
+    if (g_wearerRead) return;
+    g_wearerRead = true;
+    for (const std::string& l : util::readLines(util::dataDir() + kWhoFile)) {
+        const uint32_t item = uint32_t(strtoul(l.c_str(), nullptr, 16));
+        const size_t tab = l.find('\t');
+        const uint64_t model = tab == std::string::npos ? 0 : strtoull(l.c_str() + tab + 1, nullptr, 16);
+        if (item && model) g_wearerOf[item] = model;
+    }
+}
+// Worker. What was found: known from now on, and written at the end of the file.
+void whoFound(const std::vector<std::pair<uint32_t, uint64_t>>& found) {
+    whoLoad();
+    std::string add;
+    for (const auto& [item, model] : found) {
+        uint64_t& m = g_wearerOf[item];
+        if (m != model) add += util::fmt("%08X\t%016llX\n", item, (unsigned long long)model);
+        m = model;
+    }
+    if (add.empty()) return;
+    if (FILE* f = _wfopen((util::dataDir() + kWhoFile).c_str(), L"ab")) fwrite(add.data(), 1, add.size(), f), fclose(f);
+}
 // The ped models whose kit defines `item`, best first (kKitPins is sorted by item).
 std::vector<uint64_t> kitPins(uint32_t item) {
     std::vector<uint64_t> v;
+    whoLoad();
+    if (const auto w = g_wearerOf.find(item); w != g_wearerOf.end()) v.push_back(w->second);
     const KitPin* end = kKitPins + kKitPinCount;
     const KitPin* it = std::lower_bound(kKitPins, end, item, [](const KitPin& a, uint32_t b) { return a.item < b; });
     for (; it != end && it->item == item; ++it) if (it->model) v.push_back(it->model);
@@ -2538,6 +2570,93 @@ bool offAWearer(uint32_t item, int g, const Ped& p, const std::vector<uint64_t>&
     return ok;
 }
 // Worker fiber: true when the game knows `item` for body gender g, registering a kit that defines it first if it doesn't.
+// 1.4.1: who may wear a piece nobody is known to wear: the people who wear its other colors (the rows of its name, or of its group
+// under Hair & Body), the ones who wear most of them first, then the ones who wear its model (kKitMaybe). On the pieces whose
+// wearer is known, one of the first eight has it for 6 in 10, one of the first 24 for 7 in 10.
+// of: name << 8 | gender; sure: a model -> pieces its kit has; any: whoever wears the most different pieces, when that's not enough
+struct Likely { std::map<uint32_t, std::vector<uint64_t>> of; std::map<uint64_t, std::vector<uint32_t>> sure; std::vector<uint64_t> any; };
+uint32_t likelyKey(const ExtraItem& x) { return x.kind == kExtraPerson ? uint32_t(x.variant) << 8 | 0x80u : uint32_t(x.name) << 8 | x.gender; }
+const Likely& likely() {
+    static Likely l;
+    if (!l.of.empty()) return l;
+    std::map<uint32_t, std::map<uint64_t, int>> n;
+    std::map<uint64_t, int> all;
+    for (int i = 0; i < kExtraCount; ++i) {
+        const ExtraItem& x = kExtras[i];
+        if (x.kind != kExtraNpcKit && x.kind != kExtraPerson) continue;
+        for (const KitPin* it = std::lower_bound(kKitPins, kKitPins + kKitPinCount, x.item, [](const KitPin& a, uint32_t b) { return a.item < b; });
+             it != kKitPins + kKitPinCount && it->item == x.item; ++it) {
+            if (!it->model) continue;
+            ++n[likelyKey(x)][it->model], ++all[it->model];
+            auto& s = l.sure[it->model];
+            if (s.size() < 3) s.push_back(x.item);
+        }
+    }
+    auto most = [](const std::map<uint64_t, int>& who, std::vector<uint64_t>* out) {
+        std::vector<std::pair<uint64_t, int>> v(who.begin(), who.end());
+        std::stable_sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+        for (const auto& w : v) out->push_back(w.first);
+    };
+    for (const auto& [k, who] : n) most(who, &l.of[k]);
+    most(all, &l.any);
+    for (const KitMaybe& m : kKitMaybe) {
+        if (!m.model) continue;
+        auto& v = l.of[uint32_t(m.name) << 8 | m.gender];
+        if (std::find(v.begin(), v.end(), m.model) == v.end()) v.push_back(m.model);
+    }
+    return l;
+}
+// Whether model's kit is in: every piece it's known to have can be asked for (1), not yet (0), nothing known of it (-1).
+bool knownNow(uint32_t item) { return metaped::itemFits(item, 0) != 0 || metaped::itemFits(item, 1) != 0; }  // for either body
+int kitIn(uint64_t model) {
+    const auto s = likely().sure.find(model);
+    if (s == likely().sure.end()) return -1;
+    return std::all_of(s->second.begin(), s->second.end(), knownNow) ? 1 : 0;
+}
+constexpr double kSearchOne = 1.5, kSearchBlind = 0.6, kSearchAll = 12.0;  // seconds: one model's kit, one nothing is known of, all of them
+constexpr size_t kSearchMost = 40;
+std::vector<uint64_t> likelyWearers(uint32_t item, const Ped& p) {
+    std::vector<uint64_t> v;
+    const ExtraItem* x = extra(item);
+    if (!x) return v;
+    if (const auto l = likely().of.find(likelyKey(*x)); l != likely().of.end()) v = l->second;
+    if (x->kind == kExtraPerson) sameSexFirst(p, &v);
+    for (uint64_t m : likely().any) {  // then the ones with the most different things on, of the body it's made for
+        if (v.size() >= kSearchMost) break;
+        const char b = wearlook::bodyOf(m);
+        if ((!x->gender || (x->gender == 1) == (b == 'm' || b == 'M')) && std::find(v.begin(), v.end(), m) == v.end()) v.push_back(m);
+    }
+    if (v.size() > kSearchMost) v.resize(kSearchMost);
+    return v;
+}
+std::map<uint32_t, size_t> g_searched;  // how many of its likely people were asked this session: the next pick carries on after them
+// Worker: brings in one likely wearer's kit after another until the game knows the piece. True when it does.
+bool searchKit(uint32_t item, int g, const Ped& p) {
+    const std::vector<uint64_t> who = likelyWearers(item, p);
+    const double t0 = util::now();
+    size_t& at = g_searched[item];
+    if (at >= who.size()) at = 0;
+    const size_t from = at;
+    for (; at < who.size() && util::now() - t0 < kSearchAll && game::exists(p) && !superseded(); ++at) {
+        const uint64_t model = who[at];
+        const double tm = util::now();
+        if (looks::pinKit(model, nullptr) <= 0) continue;
+        for (;;) {
+            const int in = kitIn(model);  // looked at first: the piece can only be missing for good once the kit is in
+            if (metaped::itemFits(item, g) == 1) {
+                whoFound({{item, model}});
+                keepPin(model, item);
+                util::log("wardrobe: kit for %08X: found with model %016llX, the %zu%s asked (%.1f s)", item, (unsigned long long)model, at - from + 1,
+                          at == from ? "st" : at == from + 1 ? "nd" : at == from + 2 ? "rd" : "th", util::now() - t0);
+                return true;
+            }
+            if (in == 1 || util::now() - tm >= (in < 0 ? kSearchBlind : kSearchOne) || !game::exists(p) || superseded()) break;
+            WAIT(50);
+        }
+    }
+    util::log("wardrobe: kit for %08X: nobody who wears it among %zu of %zu likely people (%.1f s)", item, at - from, who.size(), util::now() - t0);
+    return false;
+}
 bool ensureKit(uint32_t item, int g, const Ped& p) {
     const int fits = metaped::itemFits(item, g);
     if (fits == 1) notePinned(item);
@@ -2545,6 +2664,11 @@ bool ensureKit(uint32_t item, int g, const Ped& p) {
     std::vector<uint64_t> models = kitPins(item);
     const bool people = personPiece(item);
     if (people) sameSexFirst(p, &models);  // 1.3.9: worn by both: the people of this body's sex first (a kit only has its own)
+    if (models.empty() && extra(item)) {  // 1.4.1
+        if (searchKit(item, g, p)) return true;
+        if (!superseded()) g_kitNote = "nobody who wears it was found yet; try again in a minute to look further";
+        return false;
+    }
     if (models.empty()) {
         g_kitNote = "no NPC kit the game has defines it for this body";
         util::log("wardrobe: kit for %08X: the game doesn't know it for gender %d and no kit to register is listed", item, g);
@@ -4654,7 +4778,7 @@ bool themeFits(const ThemeItem& t, bool male, bool both, int key) {
     const CatItem* c = catalog(t.item);
     return c && !isBody(c->id) && (both || genderFits(*c, male, key));
 }
-// Extra Pieces' lists (0.12.0): which pieces each of its pages lists, worked out in one pass over the 11,379 extra pieces
+// Extra Pieces' lists (0.12.0): which pieces each of its pages lists, worked out in one pass over all the extra pieces
 // and the groups' pieces per body (Jason's / Lucia's or the live ped's, gender, key gender) and Both Genders, then kept
 // for the session. Every open of the page (and every back to it, and every refresh after a piece went on) went through
 // all of them again, and the top page once more for each group.
@@ -7171,6 +7295,8 @@ void testPeople(std::vector<std::vector<std::string>>* rows) {
     }
 }
 std::vector<uint64_t> testPinsOf(uint32_t item) { return kitPins(item); }
+std::vector<uint64_t> testLikely(uint32_t item) { return likelyWearers(item, game::me()); }
+void testForget() { g_wearerOf.clear(), g_wearerRead = false, g_searched.clear(), g_kitFailed.clear(), g_pins.clear(), g_theirKey.clear(); }  // as after a restart
 bool testPinsSorted() { return std::is_sorted(kKitPins, kKitPins + kKitPinCount, [](const KitPin& a, const KitPin& b) { return a.item < b.item; }); }
 int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on) {  // what a wardrobe pick does around its build
     const std::vector<metaped::Worn> were = peoplesOn(game::me());
@@ -7558,6 +7684,36 @@ int listed(uint32_t item, uint32_t pack) {
     if (extra(item, pack)) return 2;
     return extra(item) ? 1 : 0;
 }
+
+#if OBM_CLOTHES_SCAN
+// The pieces nobody is known to wear yet.
+std::set<uint32_t> nobodys() {
+    std::set<uint32_t> v;
+    for (int i = 0; i < kExtraCount; ++i)
+        if ((kExtras[i].kind == kExtraNpcKit || kExtras[i].kind == kExtraPerson) && kitPins(kExtras[i].item).empty()) v.insert(kExtras[i].item);
+    return v;
+}
+// Worker: brings model's kit in and takes the pieces the game knows then out of `left`; they're kept as model's. How many.
+int whoWears(uint64_t model, std::set<uint32_t>* left, std::vector<uint32_t>* found) {
+    if (!wearlook::grownBody(model) || looks::pinKit(model, nullptr) <= 0) return -1;
+    const double most = kitIn(model) < 0 ? kSearchBlind : kSearchOne;
+    for (const double t0 = util::now(); util::now() - t0 < most && kitIn(model) != 1;) WAIT(50);
+    std::vector<std::pair<uint32_t, uint64_t>> v;
+    int n = 0;
+    for (auto it = left->begin(); it != left->end();) {
+        if (++n % 2000 == 0) WAIT(0);
+        if (metaped::itemFits(*it, 0) == 1 || metaped::itemFits(*it, 1) == 1) {
+            v.push_back({*it, model});
+            it = left->erase(it);
+        } else {
+            ++it;
+        }
+    }
+    whoFound(v);
+    if (found) for (const auto& x : v) found->push_back(x.first);
+    return int(v.size());
+}
+#endif
 
 // ---- Spawn by Hash (0.12.0): any piece by its item hash ----------------------------------------------------------
 // 1 a catalog piece, 2 a piece outside the catalog (Extra Pieces), 0 unknown to the engine (the game may still have it).

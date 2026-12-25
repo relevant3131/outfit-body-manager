@@ -13,6 +13,8 @@ Colours of one piece together: rows of one model get one name and number ("Sneak
 after the styles the menu has of it. The model is read from the piece's own data (its name's hash), else from the item's
 name (garment_<model>_NNN_NNN, garment_<model>_NNN_NNN_NNN); with neither it's named after its place ("Shoes From People 3").
 The list it goes in is the one the menu's own pieces in the same place are in. Up to two people who wear it go into kKitPins.
+Rows kit_rows.py added (marked // kits) come without anybody known to wear them: who does goes into kKitPins, and one that turns
+out to look like another piece in the lists becomes that one's other item.
 Rows of an earlier run (marked) are taken out first, so it can be run again on a longer scan.
 """
 import json, os, re, sys
@@ -74,6 +76,7 @@ for e in extras:
 
 # ---- the scan ------------------------------------------------------------------------------------------------------------
 pieces, wearers, run, people, looks = {}, defaultdict(list), 0, {}, 0
+who_has = defaultdict(list)  # item -> people whose kit has it (K)
 for l in open(SCAN, encoding="utf8", errors="replace"):
     v = l.rstrip("\n").split("\t")
     if v[0] == "N": run = int(v[1])
@@ -83,6 +86,8 @@ for l in open(SCAN, encoding="utf8", errors="replace"):
         pieces.setdefault(k, dict(place=int(v[3], 16), slot=v[4], garment=v[6] == "1", body=v[7], run=run,
                                   definition=v[11], record=v[12]))
         wearers[k].append(v[8])
+    elif v[0] == "K":
+        for i in v[2:]: who_has[int(i, 16)].append(v[1])
     elif v[0] == "W" and len(v) >= 5: wearers[int(v[1], 16), int(v[2], 16)].append(v[3])
 print("scan: %d people begun, %d of %d looks read, %d left out, %d pieces" % (len(people), sum(p[1] for p in people.values()),
       sum(max(1, p[0]) for p in people.values()), sum(p[2] for p in people.values()), len(pieces)))
@@ -129,6 +134,13 @@ def same(k):  # the piece's data without its own item: two alike are one look (a
 
 # ---- rows ----------------------------------------------------------------------------------------------------------------
 rows, more, left, first = [], [], Counter(), {}
+unsure = {int(m, 16) for m in re.findall(r"\{0x([0-9A-F]{8})u, 0x[0-9A-F]{8}u, [^}]*\}, // kits\n", src)}
+doubles = {}
+for k in sorted((k for k in pieces if k in have), key=lambda k: (k[0] in unsure, k)):  # the lists' own pieces first
+    s = same(k)
+    if s in first and k[0] in unsure and first[s] != k: doubles[k[0]] = first[s]
+    first.setdefault(s, k)
+listed_first = set(first.values())
 for k in sorted(todo, key=lambda k: (-len(wearers[k]), k)):  # the one most people wear is the row
     s = same(k)
     if s in first:
@@ -140,6 +152,7 @@ for k, p in pieces.items():
     if k not in todo: left["not clothing" if not p["garment"] else "variant not known" if not k[1] else "in the menu already"] += 1
 groups = defaultdict(list)
 for k in first.values():
+    if k in listed_first: continue
     p = pieces[k]; m = model_of(k)
     gender = 2 if p["body"] in "fF" else 1
     cat = where[p["place"]].most_common(1)[0][0] if where[p["place"]] else cats.index("Other")
@@ -161,9 +174,14 @@ for (cat, label, gender), ks in sorted(groups.items()):
 for g, who in ((2, "Lucia"), (1, "Jason")):
     c = Counter(cats[r[0]] for r in rows if r[4] == g)
     print("%s: %d new, %d pieces by shape: %s" % (who, sum(c.values()), len({r[1] for r in rows if r[4] == g}), dict(c.most_common())))
-print("left out:", dict(left), "| model known for", sum(model_of(k) is not None for k in first.values()), "of", len(first))
+print("left out:", dict(left), "| model known for", sum(model_of(k) is not None for k in first.values() if k not in listed_first), "of", len(first) - len(listed_first))
+pinned = {num(r[0]) for r in cells("kKitPins[]")}
+print("pieces nobody was known to wear: %d, somebody found for %d; %d look like another one" % (len(unsure - pinned), len({i for i in unsure - pinned if who_has[i] or wearers[i, BASE]}), len(doubles)))
 if not WRITE: sys.exit(0)
 
+for i, k in doubles.items():
+    src = re.sub(r"[^\n]*\{0x%08Xu, [^\n]*// kits\n" % i, "", src)
+    if sum(m[0] == k for m in more) < MOST_ALTS: more.append((k, i))
 index = {s: i for i, s in reversed(list(enumerate(strs)))}
 new = []
 def text(s):
@@ -200,6 +218,7 @@ add("kStr[]", ['    "%s",%s\n' % (s, MARK) for s in new])
 beside(out)
 merge("kKitAlts[]", ["    {0x%08Xu, 0x%08Xu, 0x%08Xu},%s\n" % (k[0], k[1], a, MARK) for k, a in more])
 pins = {(k[0], w) for r in rows for k in (r[3],) for w in wearers[k][:2]} | {(a, w) for k, a in more for w in wearers[a, k[1]][:1]}
+pins |= {(i, w) for i in unsure - pinned - set(doubles) for w in (who_has[i] + wearers[i, BASE])[:2]}
 merge("kKitPins[]", ["    {0x%08Xu, 0x%016Xull},%s\n" % (i, model_key(w), MARK) for i, w in sorted(pins)])
 open(INC, "w", encoding="utf8").write(src)
 print("written: %d rows, %d other items, %d pins, %d names" % (len(rows), len(more), len(pins), len(new)))

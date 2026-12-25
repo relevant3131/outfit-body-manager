@@ -65,6 +65,7 @@ for k in json.load(open(PEDS))["kits"]:
 def hashed(p): return int(p[5:], 16) if p.startswith("hash_") else None
 
 src = open(INC, encoding="utf8").read()
+if " // kits\n" in src: raise SystemExit("this file has kit_rows.py's rows: run this on one without them, then that again")
 if " // scan\n" in src: raise SystemExit("this file has scan_rows.py's rows: run this on one without them, then that again")
 # take an earlier run's rows out
 src = re.sub(re.escape(MARK) + r"(?:    \{[^\n]*\},\n)*", "", src)

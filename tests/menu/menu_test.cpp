@@ -198,7 +198,7 @@ namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint3
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
-                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
+                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testForget(); int testExtraCount(int kind); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
@@ -1235,15 +1235,22 @@ static void loadTests() {
         std::set<uint32_t> items;
         std::set<std::string> names;
         std::map<uint64_t, std::vector<uint32_t>> brings;  // who -> what they bring in
-        int twice = 0, listed = 0, nobody = 0, child = 0, unnamed = 0, stranger = 0, otherPack = 0, wrongSex = 0;
+        int twice = 0, listed = 0, nobody = 0, unworn = 0, child = 0, unnamed = 0, stranger = 0, otherPack = 0, wrongSex = 0;
         for (const auto& r : people) {
             const uint32_t it = itemOf(r);
             ++count[r[0]];
             twice += !items.insert(it).second, listed += wardrobe::testIsCatalog(it), unnamed += r[1].empty() || r[2].empty(), otherPack += r[5] != "44E21C90";
             for (const char* g : {"1", "2"})
                 if (r[4] == "0" || r[4] == g) twice += !names.insert(r[0] + "/" + g + "/" + r[2]).second;
-            const std::vector<uint64_t> who = wardrobe::testPinsOf(it);
-            nobody += who.empty();
+            std::vector<uint64_t> who = wardrobe::testPinsOf(it);
+            if (who.empty()) {  // 1.4.1: nobody is known to wear it: here the third of the people who may is the one
+                const std::vector<uint64_t> may = wardrobe::testLikely(it);
+                ++unworn, nobody += may.size() < 3;
+                if (may.size() < 3) continue;
+                brings[may[2]].push_back(it);
+                for (uint64_t m : may) child += wearlook::bodyOf(m) == 'k' || wearlook::bodyOf(m) == 'i';
+                continue;
+            }
             bool own = false;
             for (uint64_t m : who) {
                 const char b = wearlook::bodyOf(m);
@@ -1253,12 +1260,12 @@ static void loadTests() {
             }
             wrongSex += !own;
         }
-        CHECK(count["Hairstyles"] >= 400 && count["Facial Hair"] >= 90 && count["Hair Color"] >= 200 && count["Facial Hair & Brow Color"] >= 100 && count["Makeup"] >= 280 && count["Tattoos"] >= 1500 && count["Eyebrows"] >= 110 && count["Lashes"] >= 25 && count["Body Hair"] >= 170 && count["Skin Details"] >= 430 && count.size() == 10,
+        CHECK(count["Hairstyles"] >= 400 && count["Facial Hair"] >= 90 && count["Hair Color"] >= 200 && count["Facial Hair & Brow Color"] >= 100 && count["Makeup"] >= 280 && count["Tattoos"] >= 1500 && count["Eyebrows"] >= 110 && count["Lashes"] >= 25 && count["Body Hair"] >= 170 && count["Skin Details"] >= 430 && count["Nails"] >= 230 && count["Grills"] >= 20 && count.size() == 12,
               "in the lists: %d hairstyles, %d beards, %d hair and %d beard colours, %d makeup, %d tattoos, %d brows, %d lashes, %d body hair, %d skin details", count["Hairstyles"], count["Facial Hair"], count["Hair Color"],
               count["Facial Hair & Brow Color"], count["Makeup"], count["Tattoos"], count["Eyebrows"], count["Lashes"], count["Body Hair"], count["Skin Details"]);
         CHECK(!twice && !listed && !unnamed && !otherPack && items.count(0x02B84EE7u) && items.count(0x87327A77u),
               "each once, with a name and a group of its own, none of them in the shops' lists already (from Nate's logs: Lucia's story hair and the cloned person's tattoo are there; %d %d %d %d)", twice, listed, unnamed, otherPack);
-        CHECK(!nobody && !child && !stranger && !wrongSex && wardrobe::testPinsSorted(), "each is brought in by grown people of the game who wear it (%d %d %d %d)", nobody, child, stranger, wrongSex);
+        CHECK(!nobody && !child && !stranger && !wrongSex && wardrobe::testPinsSorted(), "each is brought in by grown people of the game who wear it, or there are some who may (%d %d %d %d, %d of them)", nobody, child, stranger, wrongSex, unworn);
         // the pages: a list gets one row more, that one its groups, a group its pieces
         const std::map<std::string, uint32_t> placeOf = {{"Hairstyles", kHair}, {"Hair Color", kHairColour}, {"Makeup", kLips}, {"Tattoos", kTattoo}, {"Facial Hair", 0x44D2709Fu}, {"Facial Hair & Brow Color", 0x435C1AA9u}};
         auto placeFor = [&](const std::vector<std::string>& r) -> uint32_t {  // where the game puts one of the new kinds
@@ -2061,7 +2068,51 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
 
 // 1.4.1: the Clothing Scan of the test builds: what grown people wear, off hidden peds, into a file; stopped, carried on, and
 // left where it was by a restart; nothing of the character's own touched
-namespace clothesscan { void testReset(); void testOnly(const std::set<uint64_t>& models); size_t testPeople(); int testNew(); int testRead(); }
+namespace clothesscan { void testReset(); void testOnly(const std::set<uint64_t>& models); size_t testPeople(); size_t testNobodys(); int testKits(); int testNew(); int testRead(); }
+// 1.4.1: the pieces from the game's own list of what its people wear: nobody is known to wear them, so somebody who may is looked for
+static void unwornTests() {
+    printf("== pieces nobody is known to wear (1.4.1)\n");
+    const std::string file = g_root + "mods/OutfitBodyManager/who_wears.txt";
+    remove(file.c_str());
+    wardrobe::testForget();
+    std::vector<uint32_t> in(12);
+    int shown = 0, few = 0, none = 0;
+    const std::set<uint32_t> all = wardrobe::nobodys();
+    for (uint32_t i : all) { const size_t n = wardrobe::testLikely(i).size(); few += n < 8, none += !n, ++shown; }
+    CHECK(shown > 15000 && !none && few == 0, "%d of them, everyone with people who may wear it (%d with fewer than 8)", shown, few);
+    const auto unregWas = metaped::simUnregistered;
+    const bool simWas = metaped::simOn, looksWas = looks::simOn, advWas = g_waitAdvances, gameWas = g_fakeGame, meWas = g_fakeMe;
+    metaped::simOn = looks::simOn = g_waitAdvances = g_fakeGame = g_fakeMe = true;
+    uint32_t it = 0;
+    for (uint32_t i : all) if (wardrobe::itemKind(i) == 2 && wardrobe::itemLabel(i).find("Sneakers") != std::string::npos && wardrobe::testLikely(i).size() > 12) { it = i; break; }
+    CHECK(it != 0, "a pair of sneakers");
+    const std::vector<uint64_t> may = wardrobe::testLikely(it);
+    metaped::simUnregistered = all, metaped::simRequests.clear();
+    looks::simPin = [&](uint64_t m) { if (m == may[9]) metaped::simUnregistered.erase(it); };
+    looks::simPinned.clear();
+    size_t at = g_log.size();
+    auto wear = [&] { wardrobe::testWearExtraStory(it, 0x44E21C90u); for (int i = 0; i < 20; ++i) jobs::runPosted(), g_simTime += 0.05; };
+    auto logged = [&](const char* what) { return std::any_of(g_log.begin() + long(at), g_log.end(), [&](const std::string& l) { return l.find(util::fmt("kit for %08X", it)) != std::string::npos && l.find(what) != std::string::npos; }); };
+    double t0 = g_simTime;
+    wear();
+    CHECK(logged("the 10th asked") && looks::simPinned.count(may[9]) && !looks::simPinned.count(may[10]), "the people who may wear it are asked one after another, until the game knows it (%.1f s)", g_simTime - t0);
+    FILE* f = fopen(file.c_str(), "rb");
+    char b[64] = "";
+    CHECK(f && fgets(b, sizeof b, f) && b == util::fmt("%08X\t%016llX\n", it, (unsigned long long)may[9]), "who it was is kept");
+    if (f) fclose(f);
+    wardrobe::testForget(), metaped::simUnregistered = all, metaped::simRequests.clear(), looks::simPinned.clear();
+    at = g_log.size();
+    wear();
+    CHECK(logged("registered with model") && looks::simPinned.size() == 1, "after a restart only that one is asked");
+    remove(file.c_str());
+    wardrobe::testForget(), metaped::simUnregistered = all, metaped::simRequests.clear(), looks::simPin = nullptr;
+    at = g_log.size(), t0 = g_simTime;
+    wear();
+    CHECK(logged("nobody who wears it") && g_simTime - t0 < 20, "nobody has it: it gives up in time (%.1f s)", g_simTime - t0);
+    metaped::simUnregistered = unregWas, metaped::simRequests.clear(), looks::simPinned.clear();
+    metaped::simOn = simWas, looks::simOn = looksWas, g_waitAdvances = advWas, g_fakeGame = gameWas, g_fakeMe = meWas;
+    wardrobe::testForget();
+}
 static void scanTests() {
     printf("== the clothing scan (1.4.1)\n");
     const uint64_t kNight = util::modelKey("a_f_y_aa_nightlife_sexy_mixed_mid_00"), kGolf = util::modelKey("a_m_o_aa_golfer_sport_mixed_mid_00"), kPolice = util::modelKey("s_m_x_aa_securityguard_00");
@@ -2120,7 +2171,21 @@ static void scanTests() {
     CHECK(lines('C').empty(), "it waits for a loading screen");
     g_fadedOut = false, g_inCar = true, run(3);
     CHECK(lines('C').empty(), "and while you drive");
+    // first of all who wears what: only their kits come in
+    const size_t nobodys = clothesscan::testNobodys();
+    const std::set<uint32_t> unworn = wardrobe::nobodys();
+    CHECK(nobodys == unworn.size() && nobodys > 15000, "the pieces nobody is known to wear (%zu)", nobodys);
+    const auto unregWas = metaped::simUnregistered;
+    metaped::simUnregistered = unworn;
+    const uint32_t hers = *unworn.begin(), his = *std::next(unworn.begin(), 5000);
+    looks::simPin = [&](uint64_t m) { if (m == kNight) metaped::simUnregistered.erase(hers); if (m == kGolf) metaped::simUnregistered.erase(his); };
     g_inCar = false, run(1);
+    CHECK(clothesscan::testKits() == 3 && !clothesscan::testRead() && !g_pedsMade, "everyone's kit is looked at before anybody is made (%d)", clothesscan::testKits());
+    CHECK(clothesscan::testNobodys() == nobodys - 2 && wardrobe::testPinsOf(hers) == std::vector<uint64_t>{kNight} && wardrobe::testPinsOf(his) == std::vector<uint64_t>{kGolf}, "whose they are is known now");
+    const auto kl = lines('K');
+    CHECK(kl.size() == 3 && std::count_if(kl.begin(), kl.end(), [&](const std::string& l) { return l.find(util::fmt("\t%08X", hers)) != std::string::npos; }) == 1, "and in the file (%zu)", kl.size());
+    metaped::simUnregistered = unregWas, looks::simPin = nullptr;
+    run(1);
     const int first = clothesscan::testRead();
     CHECK(first > 1 && first < 30, "a few looks at a time, so what you pick meanwhile isn't held up (%d)", first);
     CHECK(g_peds.empty(), "the hidden ped is deleted after them");
@@ -3938,6 +4003,7 @@ int main() {
         CHECK(wardrobe::clothesOnly(c) == c, "clothes only twice is the same");
     }
 
+    unwornTests();
     scanTests();
     if (!ui::isOpen()) key(VK_F3), frames(3);
     while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);

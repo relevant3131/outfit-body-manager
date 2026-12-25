@@ -13,6 +13,8 @@
 //   C  item, variant, place, its name, listed (2 in our lists, 1 the item in another variant, 0 not at all), a garment (0 / 1),
 //      body, person, look, the definition's address and bytes, the record's bytes
 //   F  person, look         (the game didn't put it on)
+//   K  person, item...      (first of all: which pieces of our lists nobody was known to wear the game knows while they're loaded;
+//      none for most. Also kept in who_wears.txt, so those pieces go on from then on)
 //   W  item, variant, person, look   (up to three more people with it: the game knows such a piece while one of them is loaded)
 // tools/research/scan_rows.py makes the menu's rows out of it.
 #include "obm_engine.h"
@@ -28,11 +30,16 @@ constexpr double kSlice = 6.0;       // seconds of reading in one job: what you 
 constexpr int kMoreWearers = 3;
 const wchar_t* const kFile = L"clothes_scan.txt";
 
-struct Person { std::string name; uint64_t key; char body; int looks = -1, next = 0, tries = 0, triedAt = -1; bool left = false; };
+struct Person { std::string name; uint64_t key; char body; int looks = -1, next = 0, tries = 0, triedAt = -1; bool left = false, kit = false; };
 std::vector<Person> g_people;
 std::map<std::pair<uint32_t, uint32_t>, std::vector<std::string>> g_seen;  // (item, variant) -> who has it on
+std::set<uint32_t> g_nobodys;  // our pieces nobody is known to wear yet
+size_t g_nobodysWere = 0;
+bool g_knownOut = false;
+int g_kits = 0;         // people whose kit was looked at
 int g_new = 0;          // garments in none of our lists
 int g_read = 0, g_readNow = 0;  // looks read; in this run
+double g_kitSpent = 0;
 double g_spent = 0;     // seconds of reading in this run
 bool g_loaded = false, g_on = false, g_counted = false, g_told = false;
 std::string g_now, g_out;  // who is being read; lines not in the file yet
@@ -78,6 +85,9 @@ void load() {
             if (it == byName.end()) continue;
             Person& p = *it->second;
             p.looks = atoi(v[3].c_str()), p.next = atoi(v[4].c_str()), p.left = v.size() > 5 && v[5] == "X", p.tries = 0, p.triedAt = -1;
+        } else if (v[0] == "K" && v.size() >= 2) {
+            const auto it = byName.find(v[1]);
+            if (it != byName.end() && !it->second->kit) it->second->kit = true, ++g_kits;
         } else if (v[0] == "C" && v.size() >= 13) {
             const uint32_t item = uint32_t(strtoul(v[1].c_str(), nullptr, 16)), pack = uint32_t(strtoul(v[2].c_str(), nullptr, 16));
             auto& who = g_seen[{item, pack}];
@@ -90,6 +100,9 @@ void load() {
     for (const Person& p : g_people) g_read += p.next;
     if (!runs) g_out += "# Outfit & Body Manager clothing scan, format 1, game build " + util::fmt("%u", unsigned(OBM_GAME_BUILD)) + "\n";
     g_out += util::fmt("N\t%d\n", runs + 1);
+    g_nobodys = wardrobe::nobodys();
+    g_nobodysWere = g_nobodys.size();
+    util::log("clothes scan: %zu pieces nobody is known to wear, %d people asked for them", g_nobodysWere, g_kits);
     util::log("clothes scan: %zu grown people, %d looks and %zu pieces known from the file, run %d", g_people.size(), g_read, g_seen.size(), runs + 1);
 }
 
@@ -147,9 +160,35 @@ void leave(Person& p, const char* why) {
     g_out += util::fmt("P\t%s\t%c\t%d\t%d\tX\t%s\n", p.name.c_str(), p.body, p.looks, p.next, why);
     util::log("clothes scan: %s left out at look %d: %s", p.name.c_str(), p.next, why);
 }
+// Worker: who wears what, a few people at a time: only their kits are brought in, nobody is made. False when it's through.
+bool kitSlice() {
+    if (g_nobodys.empty() || g_kits >= int(g_people.size())) return false;
+    if (!g_knownOut) {  // what the game knows with nobody asked for goes on as it is: it's no one person's
+        g_knownOut = true;
+        for (auto it = g_nobodys.begin(); it != g_nobodys.end();) it = metaped::itemFits(*it, 0) == 1 || metaped::itemFits(*it, 1) == 1 ? g_nobodys.erase(it) : std::next(it);
+        util::log("clothes scan: %zu of them the game knows already", g_nobodysWere - g_nobodys.size());
+    }
+    const double t0 = util::now();
+    for (Person& p : g_people) {
+        if (p.kit) continue;
+        if (!g_on || jobs::queued() || waits() || util::now() - t0 >= kSlice) break;
+        g_now = models::prettyName(p.name);
+        std::vector<uint32_t> found;
+        wardrobe::whoWears(p.key, &g_nobodys, &found);
+        p.kit = true, ++g_kits;
+        g_out += "K\t" + p.name;
+        for (uint32_t i : found) g_out += util::fmt("\t%08X", i);
+        g_out += "\n";
+    }
+    g_kitSpent += util::now() - t0;
+    flush();
+    if (g_kits >= int(g_people.size())) util::log("clothes scan: everyone's kit looked at: %zu of %zu pieces nobody was known to wear are still nobody's", g_nobodys.size(), g_nobodysWere);
+    return true;
+}
 // Worker: a few looks of the next person who isn't through.
 void slice() {
     load();
+    if (g_on && !waits() && kitSlice()) return;
     if (!g_counted) {  // how many looks there are in all, once a run
         int n = 0;
         for (Person& p : g_people) {
@@ -240,6 +279,8 @@ int page() {
                  [] { set(!g_on); ui::refresh(); });
         m.info("Looks Read", "It waits by itself during missions, loading screens and driving.",
                [] { return g_counted ? util::fmt("%d of %d", g_read, total()) : g_on ? std::string("Counting") : std::string("-"); });
+        m.info("People Checked", "First it finds out who wears the pieces under Extra Pieces that may not work yet. From then on those go on right away.",
+               [] { return g_people.empty() ? std::string("-") : util::fmt("%d of %zu", g_kits, g_people.size()); });
         m.info("Reading Now", "Who is being looked at, or what the scan waits for.", [] { return !g_on ? std::string("Stopped") : g_now.empty() ? std::string("Starting") : g_now; });
         m.info("New Clothes Found", "Clothes in none of this menu's lists yet.", [] { return util::fmt("%d", g_new); });
         m.info("Time Left", "Worked out from how fast it has gone since you started it.", timeLeft);
@@ -250,15 +291,17 @@ int page() {
 }
 #ifdef OBM_TEST
 void testReset() {  // the simulator: as after a restart
-    g_people.clear(), g_seen.clear(), g_out.clear(), g_now.clear();
+    g_kits = 0, g_knownOut = false, g_nobodys.clear(), g_people.clear(), g_seen.clear(), g_out.clear(), g_now.clear();
     g_new = g_read = g_readNow = 0, g_spent = 0, g_loaded = g_on = g_counted = false;
 }
 void testOnly(const std::set<uint64_t>& models) {
     load();
     g_people.erase(std::remove_if(g_people.begin(), g_people.end(), [&](const Person& p) { return !models.count(p.key); }), g_people.end());
-    g_read = 0;
-    for (const Person& p : g_people) g_read += p.next;
+    g_read = g_kits = 0;
+    for (const Person& p : g_people) g_read += p.next, g_kits += p.kit;
 }
+size_t testNobodys() { return g_nobodys.size(); }
+int testKits() { return g_kits; }
 size_t testPeople() { return g_people.size(); }
 int testNew() { return g_new; }
 int testRead() { return g_read; }
