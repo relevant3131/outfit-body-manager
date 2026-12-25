@@ -123,6 +123,7 @@ const Control kControls[] = {
     // The ids are from Z-ROX's rig research as the Modmee Character Editor uses them (credit KLVS and Z-ROX, GPL-3.0).
     // 1.3.3 (Jamie Cross mapped each one in game): named for what it moves and in groups, shaft, glans, scrotum and
     // testicles. The keys stay as they were, so every saved body type and code keeps its values.
+    // 1.4.1 (Jamie Cross): the last two are a pair, left and right, and are named as one.
     {"anatomy_shape7", "Shaft Length", G_ANATOMY, 0x839AE970u, 0xC8FCC966u, 0},
     {"anatomy_shape5", "Shaft Girth", G_ANATOMY, 0x49C09002u, 0xD6DF4831u, 0},
     {"anatomy_shape4", "Shaft Lean (Left / Right)", G_ANATOMY, 0xB5A7726Au, 0x066A10A8u, 0},
@@ -130,7 +131,7 @@ const Control kControls[] = {
     {"anatomy_shape6", "Scrotum Size", G_ANATOMY, 0xBF5C9A93u, 0xF384A7C2u, 0},
     {"anatomy_size", "Scrotum Length", G_ANATOMY, 0x3CE12C84u, 0x2C8C653Fu, 0},
     {"anatomy_shape8", "Left Testicle Size", G_ANATOMY, 0x73510232u, 0xA47AC4DAu, 0},
-    {"anatomy_shape2", "Right Testicle Height", G_ANATOMY, 0x6114497Cu, 0x2D61D570u, 0},
+    {"anatomy_shape2", "Right Testicle Size", G_ANATOMY, 0x6114497Cu, 0x2D61D570u, 0},
 };
 // The anatomy controls may not be filed as body controls in the store: they're read and written by id all the same.
 bool anatomyControl(uint32_t id) {
@@ -139,7 +140,9 @@ bool anatomyControl(uint32_t id) {
     return false;
 }
 constexpr int NC = int(sizeof kControls / sizeof kControls[0]);
-constexpr float kCtlMin = -0.5f, kCtlMax = 1.5f;    // a control's value is kept inside this
+constexpr float kCtlMin = -0.5f, kCtlMax = 1.5f;    // a control's value is kept inside this (or the character's own, when that's further out)
+constexpr float kOwnMost = 4.f;                     // 1.4.1: their own value is kept as it is, as far as this
+float ownValue(float v) { return std::min(kOwnMost, std::max(-kOwnMost, v)); }
 constexpr float kMaxSize = 1.25f;                   // the largest body size (the floor is the character's own)
 constexpr float kMinSizePct = 97.f;    // 1.3.3: by hand, and for a matched smaller body until where its ground is is known
 [[maybe_unused]] constexpr float kOwnSize[2] = {1.027f, 0.942f};  // Jason's and Lucia's, as the game has them (read off them when they're themselves)
@@ -288,11 +291,16 @@ struct Shape {
     float bounce[4] = {0.f, 0.f, 50.f, 50.f};
     bool stand = true;         // a taller body stands on straight legs
     std::map<uint32_t, float> base;  // the character's own control values, read before anything was written
+    // 1.4.1: the ones of those read in somebody else's look: that person's. The sliders matched to them count from there, so they
+    // stay till every slider is back at 0 with the look off. real: what the body has of its own for them, seen meanwhile
+    std::set<uint32_t> lent;
+    std::map<uint32_t, float> real;
     float own = 0.f;           // the character's own size factor (0: not read yet)
     float ground = 0.f;        // 1.3.9: how far under them the ground is at a natural size (standing.h; 0: not seen yet)
     standing::Sole sole;       // and how a foot lies on it, off somebody it was seen on
     bool oldSize = false;      // set by a version that stopped at 97% and at 100% (sizeOfSwap)
 };
+struct Dof { uint32_t id; float value; bool has; };  // one control of a body: its value when it can be read
 Shape g_s[2];
 int g_who = -1;                // whose body is on screen now: JASON, LUCIA, or -1 (none: another model, no game)
 Shape& cur() { return g_s[g_who == JASON ? JASON : LUCIA]; }
@@ -329,12 +337,13 @@ void load() {
         memcpy(&s.sole, sole, sizeof s.sole);
         if (!s.sole.known()) s.sole = {};
         s.oldSize = ini.geti(p + "size_worn", 0) == 0;
-        const std::string bp = p + "base.";
+        const std::string bp = p + "base.", lp = p + "lent.";
         for (const auto& kv : ini.kv) {
+            if (kv.first.compare(0, lp.size(), lp) == 0) s.lent.insert(uint32_t(strtoul(kv.first.c_str() + lp.size(), nullptr, 16)));
             if (kv.first.compare(0, bp.size(), bp) != 0) continue;
             const uint32_t id = uint32_t(strtoul(kv.first.c_str() + bp.size(), nullptr, 16));
             const float v = strtof(kv.second.c_str(), nullptr);
-            if (id && std::isfinite(v) && s.base.size() < 4096) s.base[id] = std::min(kCtlMax, std::max(kCtlMin, v));
+            if (id && std::isfinite(v) && s.base.size() < 4096) s.base[id] = ownValue(v);
         }
     }
 }
@@ -359,6 +368,7 @@ void save() {
             for (int i = 0; i < standing::Sole::kAll; ++i) ini.set(p + "sole." + std::to_string(i), num(sole[i]));
         }
         if (!s.oldSize) ini.seti(p + "size_worn", 1);
+        for (uint32_t id : s.lent) { char k[16]; snprintf(k, sizeof k, "%08X", id); ini.seti(p + "lent." + k, 1); }
         for (const auto& b : s.base) { char k[16]; snprintf(k, sizeof k, "%08X", b.first); ini.set(p + "base." + k, num(b.second)); }
     }
     if (!ini.save(iniPath(), "# Outfit & Body Manager Body Shape (Wardrobe > Body Shape): what you set for Jason and Lucia.\n"
@@ -560,7 +570,6 @@ uintptr_t storeOf(uintptr_t ped) {
     if (!a || !rd(a + 0x18, c) || !c || !rd(c + 0xC0 + t2, i) || i == 0xFF || !rd(c + 0x10 + size_t(i) * 8, s)) return 0;
     return s;
 }
-struct Dof { uint32_t id; float value; bool has; };
 void dofsOf(uintptr_t s, std::vector<Dof>& out) {
     out.clear();
     uintptr_t list = 0, frame = 0;
@@ -1705,7 +1714,6 @@ void poseJobCallback(uintptr_t job) {
 // ============================================================================================
 uintptr_t g_ped = 0;            // the ped the values were last written to
 int g_pedWho = -1;
-std::map<uint32_t, float> g_written;  // body controls we wrote, and what
 // A control something else sets too. 1.3.9 (a tester's log, 23 Dec): a body type's sliders and another mod's own body sliders
 // both held the same 24 controls, each writing over the other every frame, and both gave up within 0.2 s of each other. A
 // control given up on was then left until a slider moved, even when nobody was setting it any more. Now it's watched, and
@@ -1760,6 +1768,17 @@ Hold holdStep(Rival& r, bool has, float value, float want, double now) {
     return H_WRITE;
 }
 std::map<uint32_t, Rival> g_rivals;
+// What we wrote on Jason and on Lucia and haven't put back yet. carried: the game has built them again since, or they were away.
+// 1.4.1 (Jamie Cross: "Setting the sliders to 0 doesn't bring back Jason's own size"): this was forgotten with every new build of
+// them, though the game keeps the values through some, and a control that wasn't on the body at the reset (under clothes) was taken
+// as put back. Now one is only forgotten once it reads as their own again, or as a value of the game's.
+struct Put { float value = 0; bool carried = false; int tries = 0; };
+std::map<uint32_t, Put> g_written[2];
+bool g_ownAgain = false;        // 1.4.1: the first slider moves on a body nothing of ours is on: their own values are read again
+bool oursStill(const std::map<uint32_t, Put>& put, uint32_t id, float value) {
+    const auto it = put.find(id);
+    return it != put.end() && std::fabs(value - it->second.value) <= 1e-3f;
+}
 // "belly_fat (less)": a control's name in the log
 std::string controlName(uint32_t id) {
     for (const Control& c : kControls)
@@ -1782,6 +1801,12 @@ uint32_t g_boundTable = 0;      // 1.3.9: and which bone has which place (tableO
 bool g_said = false;
 bool g_baseRead = false;        // this character's own body was read on this ped
 
+float ownOf(const Shape& sh, uint32_t id) { const auto it = sh.base.find(id); return it != sh.base.end() ? it->second : 0.f; }
+// And what goes back on: their own, never the person's whose look they had on (when it was seen).
+float backTo(const Shape& sh, uint32_t id, bool inLook) {
+    const auto r = sh.real.find(id);
+    return !inLook && r != sh.real.end() ? r->second : ownOf(sh, id);
+}
 // The values each control should have for this character: base + the slider (more / less), clamped.
 void wanted(const Shape& sh, const std::vector<std::pair<uint32_t, bool>>& present, std::map<uint32_t, float>& out) {
     out.clear();
@@ -1789,15 +1814,136 @@ void wanted(const Shape& sh, const std::vector<std::pair<uint32_t, bool>>& prese
         for (auto& p : present) if (p.first == id) return true;
         return false;
     };
-    auto baseOf = [&](uint32_t id) { auto it = sh.base.find(id); return it != sh.base.end() ? it->second : 0.f; };
+    auto to = [&](uint32_t id, float add) {
+        const float own = ownOf(sh, id);
+        return std::min(std::max(kCtlMax, own), std::max(std::min(kCtlMin, own), own + add));
+    };
     for (int i = 0; i < NC; ++i) {
         const Control& c = kControls[i];
         if (!has(c.more) || sh.body[i] == 0) continue;
         const float s = sh.body[i] / 100.f;
         const bool pair = c.less && has(c.less);
-        out[c.more] = std::min(kCtlMax, std::max(kCtlMin, baseOf(c.more) + (pair ? std::max(s, 0.f) : s)));
-        if (pair) out[c.less] = std::min(kCtlMax, std::max(kCtlMin, baseOf(c.less) + std::max(-s, 0.f)));
+        out[c.more] = to(c.more, pair ? std::max(s, 0.f) : s);
+        if (pair) out[c.less] = to(c.less, std::max(-s, 0.f));
     }
+}
+
+bool ours(uint32_t id) {
+    for (const Control& c : kControls)
+        if (c.more == id || (c.less && c.less == id)) return true;
+    return false;
+}
+// Their own values as they are on the body now: the ones not known yet, or all of them again. What's still ours isn't theirs. In
+// somebody else's look it's that person's that's there: good while the look is on, not kept (1.4.1: it was kept as Jason's own for good).
+void learnOwn(Shape& sh, const std::vector<Dof>& dofs, int who, bool inLook, bool again) {
+    int added = 0, changed = 0;
+    for (const Dof& d : dofs) {
+        if (!d.has || !ours(d.id) || oursStill(g_written[who], d.id, d.value)) continue;
+        const float v = ownValue(d.value);
+        if (!inLook && sh.lent.count(d.id)) { sh.real[d.id] = v; continue; }
+        const auto it = sh.base.find(d.id);
+        if (it == sh.base.end()) ++added;
+        else if (again && !inLook && std::fabs(it->second - v) > 1e-3f) ++changed;
+        else continue;
+        sh.base[d.id] = v;
+        if (inLook) sh.lent.insert(d.id);
+    }
+    if (added) util::log("bodyshape: %s's own body read: %d control values kept as the base%s", whoName(who), added, inLook ? " while this look is on" : "");
+    if (changed) util::log("bodyshape: %s's own body read again: %d values are others now", whoName(who), changed);
+    if (added || changed) touch();
+}
+// The look is off and no slider is set: what was read in it isn't theirs.
+void forgetLent(Shape& sh, int who, bool inLook) {
+    if (sh.lent.empty() || inLook || anyBody(sh)) return;
+    if (std::any_of(sh.lent.begin(), sh.lent.end(), [&](uint32_t id) { return g_written[who].count(id) != 0; })) return;  // still to be put back
+    for (uint32_t id : sh.lent) {
+        const auto r = sh.real.find(id);
+        if (r != sh.real.end()) sh.base[id] = r->second;
+        else sh.base.erase(id);
+    }
+    sh.lent.clear(), sh.real.clear();
+    touch();
+}
+bool g_onlyAway = false;  // nothing is set, and what's left to put back isn't on the body now
+// One frame of a body's controls: what's set is held, what isn't any more goes back to their own.
+void stepBody(Shape& sh, const std::vector<Dof>& dofs, int who, bool inLook, double now, const std::function<bool(uint32_t, float)>& set) {
+    std::map<uint32_t, Put>& put = g_written[who];
+    std::vector<std::pair<uint32_t, bool>> present;
+    present.reserve(dofs.size());
+    for (const Dof& d : dofs) present.emplace_back(d.id, d.has);
+    std::map<uint32_t, float> want;
+    wanted(sh, present, want);
+    g_onlyAway = want.empty();
+    std::string stuck;
+    for (auto it = put.begin(); it != put.end();) {
+        Put& p = it->second;
+        const auto at = std::find_if(dofs.begin(), dofs.end(), [&](const Dof& d) { return d.id == it->first; });
+        if (want.count(it->first)) { p.tries = 0, ++it; continue; }
+        if (at == dofs.end() || !at->has) { ++it; continue; }  // not on the body now: when it's back
+        const float own = backTo(sh, it->first, inLook);
+        const bool mine = oursStill(put, it->first, at->value);
+        if (std::fabs(at->value - own) <= 1e-4f || (!mine && (p.carried || p.tries))) { it = put.erase(it); continue; }  // theirs, or the game's
+        g_onlyAway = false;
+        if (++p.tries > kFights) {
+            stuck += (stuck.empty() ? "" : ", ") + controlName(it->first) + util::fmt(" %.2f, not %.2f", double(at->value), double(own));
+            it = put.erase(it);
+            continue;
+        }
+        set(it->first, own);
+        ++it;
+    }
+    if (!stuck.empty()) util::log("bodyshape: the character's own value wouldn't go back on: %s", stuck.c_str());
+    std::string gaveUp, moving, back, left;  // said once a frame, all of them on a line
+    int nUp = 0, nMoving = 0, nBack = 0, nLeft = 0;
+    double took = 0;
+    auto add = [](std::string& to, int& n, const std::string& what) { to += (n++ ? ", " : "") + what; };
+    for (const auto& w : want) {
+        const Dof* d = nullptr;
+        for (const Dof& x : dofs) if (x.id == w.first) { d = &x; break; }
+        if (!d) continue;
+        // a control something else sets back again and again: holding it makes the body twitch
+        Rival& r = g_rivals[w.first];
+        const Hold h = holdStep(r, d->has, d->value, w.second, now);
+        if (h == H_GIVEUP) {
+            took = std::max(took, now - r.since);
+            const std::string what = controlName(w.first) + util::fmt(" %.2f, not %.2f", double(d->value), double(w.second));
+            r.moved > 2 ? add(moving, nMoving, what) : add(gaveUp, nUp, what);
+        } else if (h == H_BACK) add(back, nBack, controlName(w.first));
+        else if (h == H_LEFT) add(left, nLeft, controlName(w.first));
+        if (h != H_WRITE) {
+            if (d->has && std::fabs(d->value - w.second) <= 1e-4f && !put.count(w.first)) put[w.first] = {w.second, false, 0};  // ours from before, as it's to be
+            continue;
+        }
+        // 1.3.3 (Jamie Cross: "resetting the anatomy doesn't fully reset it, it's still enlarged"): the character's own
+        // values are read once, when the first slider moves; a control that wasn't on the body then (the anatomy piece
+        // under clothes) had no own value to go back to, so a reset left ours on. The value it has before our first
+        // write is its own: kept now, so a reset puts it back.
+        const auto was = put.find(w.first);
+        if (!inLook && sh.lent.count(w.first) && d->has && (was == put.end() || was->second.carried) && !oursStill(put, w.first, d->value))
+            sh.real[w.first] = ownValue(d->value);
+        if (!sh.base.count(w.first) && d->has && (was == put.end() || (was->second.carried && !oursStill(put, w.first, d->value)))) {
+            sh.base[w.first] = ownValue(d->value);
+            if (inLook) sh.lent.insert(w.first);
+            util::log("bodyshape: control %08X's own value %.3f kept (it wasn't on the body when the rest were read)", w.first, d->value);
+            touch();
+        }
+        if (set(w.first, w.second)) put[w.first] = {w.second, false, 0};
+    }
+    // in pieces, so a long list isn't cut off
+    auto say = [](const std::string& head, const std::string& list) {
+        for (size_t at = 0; at < list.size();) {
+            size_t end = list.size() - at > 700 ? list.rfind(", ", at + 700) : std::string::npos;
+            if (end == std::string::npos || end <= at) end = list.size();
+            util::log("bodyshape: %s: %s", head.c_str(), list.substr(at, end - at).c_str());
+            at = end + (end < list.size() ? 2 : 0);
+        }
+    };
+    if (nUp) say(util::fmt("%d controls set back %d times in %.1f s, always to the same value (another mod's body sliders on the same "
+                           "parts?): left alone, then tried again", nUp, kFights + 1, took), gaveUp);
+    if (nMoving) say(util::fmt("%d controls set back %d times in %.1f s, to a value that moves (the game's own animation): left to the game",
+                               nMoving, kFights + 1, took), moving);
+    if (nBack) say(util::fmt("%d controls tried again and they stay: your sliders hold", nBack), back);
+    if (nLeft) say(util::fmt("%d controls still set back after %d tries: left alone until a slider moves", nLeft, kTries), left);
 }
 
 #if defined(_WIN32) && defined(_MSC_VER)
@@ -1840,86 +1986,16 @@ int playedWho() {
     return who;
 }
 
-bool ours(uint32_t id) {
-    for (const Control& c : kControls)
-        if (c.more == id || (c.less && c.less == id)) return true;
-    return false;
-}
-void readBase(uintptr_t store, Shape& sh, int who) {
+void readBase(uintptr_t store, Shape& sh, int who, bool again = false) {
     dofsOf(store, g_dofs);
-    int added = 0;
-    for (const Dof& d : g_dofs)
-        if (d.has && ours(d.id) && !sh.base.count(d.id)) {
-            sh.base[d.id] = std::min(kCtlMax, std::max(kCtlMin, d.value));
-            ++added;
-        }
-    if (added) {
-        util::log("bodyshape: %s's own body read: %d control values kept as the base", whoName(who), added);
-        touch();
-    }
+    learnOwn(sh, g_dofs, who, wearlook::lookOn(game::me()), again);
 }
-
 // Every frame while there's something to hold: the body controls, put back when the game resets them.
-void applyBody(uintptr_t ped, Shape& sh, double now) {
+void applyBody(uintptr_t ped, Shape& sh, int who, double now) {
     const uintptr_t store = storeOf(ped);
     if (!store) return;
     dofsOf(store, g_dofs);
-    std::vector<std::pair<uint32_t, bool>> present;
-    present.reserve(g_dofs.size());
-    for (const Dof& d : g_dofs) present.emplace_back(d.id, d.has);
-    std::map<uint32_t, float> want;
-    wanted(sh, present, want);
-    // a control we wrote that is back at its start: the character's own value goes back once, then it's the game's
-    for (auto it = g_written.begin(); it != g_written.end();) {
-        if (want.count(it->first)) { ++it; continue; }
-        auto b = sh.base.find(it->first);
-        if (b != sh.base.end()) guardedSet(store, it->first, b->second);
-        it = g_written.erase(it);
-    }
-    std::string gaveUp, moving, back, left;  // said once a frame, all of them on a line
-    int nUp = 0, nMoving = 0, nBack = 0, nLeft = 0;
-    double took = 0;
-    auto add = [](std::string& to, int& n, const std::string& what) { to += (n++ ? ", " : "") + what; };
-    for (const auto& w : want) {
-        const Dof* d = nullptr;
-        for (const Dof& x : g_dofs) if (x.id == w.first) { d = &x; break; }
-        if (!d) continue;
-        // a control something else sets back again and again: holding it makes the body twitch
-        Rival& r = g_rivals[w.first];
-        const Hold h = holdStep(r, d->has, d->value, w.second, now);
-        if (h == H_GIVEUP) {
-            took = std::max(took, now - r.since);
-            const std::string what = controlName(w.first) + util::fmt(" %.2f, not %.2f", double(d->value), double(w.second));
-            r.moved > 2 ? add(moving, nMoving, what) : add(gaveUp, nUp, what);
-        } else if (h == H_BACK) add(back, nBack, controlName(w.first));
-        else if (h == H_LEFT) add(left, nLeft, controlName(w.first));
-        if (h != H_WRITE) continue;
-        // 1.3.3 (Jamie Cross: "resetting the anatomy doesn't fully reset it, it's still enlarged"): the character's own
-        // values are read once, when the first slider moves; a control that wasn't on the body then (the anatomy piece
-        // under clothes) had no own value to go back to, so a reset left ours on. The value it has before our first
-        // write is its own: kept now, so a reset puts it back.
-        if (!sh.base.count(w.first) && !g_written.count(w.first) && d->has) {
-            sh.base[w.first] = std::min(kCtlMax, std::max(kCtlMin, d->value));
-            util::log("bodyshape: control %08X's own value %.3f kept (it wasn't on the body when the rest were read)", w.first, d->value);
-            touch();
-        }
-        if (guardedSet(store, w.first, w.second)) g_written[w.first] = w.second;
-    }
-    // in pieces, so a long list isn't cut off
-    auto say = [](const std::string& head, const std::string& list) {
-        for (size_t at = 0; at < list.size();) {
-            size_t end = list.size() - at > 700 ? list.rfind(", ", at + 700) : std::string::npos;
-            if (end == std::string::npos || end <= at) end = list.size();
-            util::log("bodyshape: %s: %s", head.c_str(), list.substr(at, end - at).c_str());
-            at = end + (end < list.size() ? 2 : 0);
-        }
-    };
-    if (nUp) say(util::fmt("%d controls set back %d times in %.1f s, always to the same value (another mod's body sliders on the same "
-                           "parts?): left alone, then tried again", nUp, kFights + 1, took), gaveUp);
-    if (nMoving) say(util::fmt("%d controls set back %d times in %.1f s, to a value that moves (the game's own animation): left to the game",
-                               nMoving, kFights + 1, took), moving);
-    if (nBack) say(util::fmt("%d controls tried again and they stay: your sliders hold", nBack), back);
-    if (nLeft) say(util::fmt("%d controls still set back after %d tries: left alone until a slider moves", nLeft, kTries), left);
+    stepBody(sh, g_dofs, who, wearlook::lookOn(game::me()), now, [store](uint32_t id, float v) { return guardedSet(store, id, v); });
 }
 
 // 1.3.9 (Nate, 25 Dec: "the body swap works but im not same hight"): where the ground is under somebody standing at the size the
@@ -2256,6 +2332,45 @@ float testHold(float want, double seconds, const std::function<float(double)>& t
     }
     return v;
 }
+// The menu test: Jason's sliders on a stand-in body. A script of steps; what's on the body after it, per control asked for.
+void testBody(const std::function<void(BodyStand&)>& script) {
+    load();
+    const Shape keep = g_s[JASON];
+    const auto keepPut = g_written[JASON];
+    const auto keepRivals = g_rivals;
+    g_s[JASON] = Shape{}, g_written[JASON].clear(), g_rivals.clear();
+    BodyStand b;
+    double now = 1000;
+    bool read = false;
+    b.slider = [&](const std::string& key, float pct) {
+        for (int i = 0; i < NC; ++i)
+            if (key == kControls[i].key) {
+                g_s[JASON].body[i] = pct;
+                if (g_written[JASON].empty()) g_ownAgain = true;
+            }
+        g_rivals.clear();
+    };
+    b.frames = [&](int n) {
+        Shape& sh = g_s[JASON];
+        for (int k = 0; k < n; ++k, now += 1.0 / 30) {
+            std::vector<Dof> dofs;
+            for (const auto& v : b.values) if (!b.away.count(v.first)) dofs.push_back({v.first, v.second, true});
+            forgetLent(sh, JASON, b.inLook);
+            if ((!read || g_ownAgain) && anyBody(sh)) learnOwn(sh, dofs, JASON, b.inLook, g_ownAgain), read = true, g_ownAgain = false;
+            if (anyBody(sh) || !g_written[JASON].empty()) stepBody(sh, dofs, JASON, b.inLook, now, [&](uint32_t id, float v) { return b.values[id] = v, true; });
+        }
+    };
+    b.newPed = [&] {  // as in tick
+        for (auto& w : g_written[JASON]) w.second.carried = true, w.second.tries = 0;
+        g_rivals.clear(), read = false;
+    };
+    b.restart = [&] {  // the game started again: what's in the file stays
+        g_written[JASON].clear(), g_rivals.clear(), read = false;
+        g_s[JASON].real.clear();
+    };
+    script(b);
+    g_s[JASON] = keep, g_written[JASON] = keepPut, g_rivals = keepRivals, g_ownAgain = false;
+}
 std::vector<uint32_t> testControls(const std::vector<std::string>& keys) {  // the menu test: the controls of these sliders
     std::vector<uint32_t> v;
     for (const std::string& k : keys)
@@ -2292,7 +2407,7 @@ void tick(double now) {
         util::toast("Body Shape: face, fit and bounce switched off after a fault (ViceHook.log)");
     }
     // Nothing set for either character and nothing of ours on the game: nothing to do (not even asking who is played).
-    if (!anyActive(g_s[0]) && !anyActive(g_s[1]) && g_written.empty() && !g_sizeWritten && !g_face.live.load() && !g_bounce.live.load() &&
+    if (!anyActive(g_s[0]) && !anyActive(g_s[1]) && g_written[0].empty() && g_written[1].empty() && !g_sizeWritten && !g_face.live.load() && !g_bounce.live.load() &&
         !g_fit.live.load() && g_hlOff.load() == 0)
         return;
     const int who = playedWho();
@@ -2319,15 +2434,14 @@ void tick(double now) {
     if (!ped) return;
     if (ped != g_ped || who != g_pedWho) {
         // Jason and Lucia can share one ped: what was written for the one played before goes back to that one's own
-        if (ped == g_ped && g_pedWho >= 0 && !g_written.empty()) {
-            const uintptr_t store = storeOf(ped);
-            for (const auto& w : g_written) {
-                auto b = g_s[g_pedWho].base.find(w.first);
-                if (store && b != g_s[g_pedWho].base.end()) guardedSet(store, w.first, b->second);
+        if (ped == g_ped && g_pedWho >= 0 && !g_written[g_pedWho].empty()) {
+            if (const uintptr_t store = storeOf(ped)) {
+                for (const auto& w : g_written[g_pedWho]) guardedSet(store, w.first, backTo(g_s[g_pedWho], w.first, wearlook::lookOn(game::me())));
+                g_written[g_pedWho].clear();
             }
         }
         if (ped == g_ped && g_pedWho >= 0 && g_sizeWritten && g_s[g_pedWho].own > 0) sizeSet(ped, g_s[g_pedWho].own - 1.f);
-        g_written.clear();
+        for (auto& w : g_written[who]) w.second.carried = true, w.second.tries = 0;  // 1.4.1: maybe still on them
         g_rivals.clear();
         g_sizeWritten = false;
         g_seenSize = g_gameSize = 0;
@@ -2348,14 +2462,17 @@ void tick(double now) {
             touch();
         }
     }
-    if (!g_baseRead && anyBody(sh)) {
+    if (!sh.lent.empty()) forgetLent(sh, who, wearlook::lookOn(game::me()));
+    if ((!g_baseRead || g_ownAgain) && anyBody(sh)) {
         if (const uintptr_t store = storeOf(ped)) {
-            readBase(store, sh, who);
-            g_baseRead = true;
+            readBase(store, sh, who, g_ownAgain);
+            g_baseRead = true, g_ownAgain = false;
         }
     }
     if (g_bodyDirty) g_rivals.clear();  // a slider moved: controls something else took back are tried again
-    if ((anyBody(sh) && g_baseRead) || !g_written.empty()) applyBody(ped, sh, now);
+    static double awayUntil = 0;  // what's left to put back isn't on the body now: looked for twice a second
+    if ((anyBody(sh) && g_baseRead) || (!g_written[who].empty() && (!g_onlyAway || g_bodyDirty || now >= awayUntil)))
+        applyBody(ped, sh, who, now), awayUntil = now + 0.5;
     // size: held every frame (the game puts its own back); back to the character's own once. Not before the
     // character's own size is known (it's the floor).
     const float own = sh.own > 0 ? sh.own : 1.f;
@@ -2389,14 +2506,11 @@ void off() {
 #if defined(_WIN32) && defined(_MSC_VER)
     if (g_state > 0 && g_ped && g_pedWho >= 0) {
         if (const uintptr_t store = storeOf(g_ped))
-            for (const auto& w : g_written) {
-                auto b = g_s[g_pedWho].base.find(w.first);
-                if (b != g_s[g_pedWho].base.end()) guardedSet(store, w.first, b->second);
-            }
+            for (const auto& w : g_written[g_pedWho]) guardedSet(store, w.first, backTo(g_s[g_pedWho], w.first, wearlook::lookOn(game::me())));
         if (g_sizeWritten && g_s[g_pedWho].own > 0) sizeSet(g_ped, g_s[g_pedWho].own - 1.f);
         util::log("bodyshape: the character's own body put back");
     }
-    g_written.clear();
+    g_written[0].clear(), g_written[1].clear();
     g_sizeWritten = false;
     g_face.live.store(nullptr);
     g_bounce.live.store(nullptr);
@@ -2499,6 +2613,11 @@ void randomFace(Shape& s) {
     for (int i = 0; i < NF; ++i) s.face[i] = kFace[i].random ? snap(rnd(-60.f, 60.f), 5.f) : 0.f;
 }
 
+void bodyMoved() {
+    if (g_written[g_who == JASON ? JASON : LUCIA].empty()) g_ownAgain = true;
+    g_bodyDirty = true;
+    touch();
+}
 void groupPage(ui::Menu& m, int g) {
     if (!header(m)) return;
     Shape& s = cur();
@@ -2522,7 +2641,7 @@ void groupPage(ui::Menu& m, int g) {
         if (c.group == G_ANATOMY) desc = std::string(c.key) == "anatomy_shape4" ? "Right leans it one way, left the other, from his own."
                                          : "Right is more, left is less than his own.";
         const float lo = std::string(c.key) == "anatomy_size" ? -25.f : pair ? -100.f : -50.f;
-        m.real(c.label, &s.body[i], lo, 150.f, 5.f, "%+.0f%%", desc, [] { g_bodyDirty = true; touch(); }).exp();
+        m.real(c.label, &s.body[i], lo, 150.f, 5.f, "%+.0f%%", desc, bodyMoved).exp();
     }
     if (bars) m.section("Start over");
     m.action("Reset This Page", "Every slider on this page back to the character's own.", [g] {
@@ -2623,9 +2742,9 @@ int buildMenu() {
         m.real("Body Fat", &g_macro[0], -100.f, 120.f, 5.f, "%+.0f%%", "More (right) or less (left) fat everywhere "
                                                                        "at once. The pages below fine-tune each "
                                                                        "part.",
-               [] { setAll(cur(), 1, g_macro[0]); g_bodyDirty = true; touch(); }).exp();
+               [] { setAll(cur(), 1, g_macro[0]); bodyMoved(); }).exp();
         m.real("Body Muscle", &g_macro[1], -40.f, 120.f, 5.f, "%+.0f%%", "Muscle on every body part at once. The pages below fine-tune each part.",
-               [] { setAll(cur(), 2, g_macro[1]); g_bodyDirty = true; touch(); }).exp();
+               [] { setAll(cur(), 2, g_macro[1]); bodyMoved(); }).exp();
         const float own = s.own > 0 ? s.own : 1.f;
         const float maxPct = std::floor(kMaxSize / own * 100.f);
         m.real("Body Size", &s.size, std::min(kMinSizePct, s.size), maxPct, 1.f, "%.0f%%", "The whole body's size, as a share of the "
@@ -2676,9 +2795,11 @@ int buildMenu() {
 void resetAll() {
     for (Shape& s : g_s) {
         const auto base = s.base;
+        const auto lent = s.lent;
+        const auto real = s.real;
         const float own = s.own;
         s = Shape{};
-        s.base = base, s.own = own;
+        s.base = base, s.lent = lent, s.real = real, s.own = own;
     }
     g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = true;
     g_dirtySave = true;
@@ -2813,7 +2934,7 @@ int matchBody(const PedBody& d, const std::string& whoName_) {
     if (played && check() && !g_coreFault.load()) {
         if (const uintptr_t ped = uintptr_t(pedObject())) {
             // the character's own values, if not known yet and nothing of ours is written on them
-            if ((ped != g_ped || g_written.empty()) && !anyBody(sh))
+            if ((ped != g_ped || g_written[who].empty()) && !anyBody(sh))
                 if (const uintptr_t store = storeOf(ped)) readBase(store, sh, who), g_baseRead = ped == g_ped && who == g_pedWho;
             if (sh.own <= 0 && !g_sizeWritten) {
                 const float s = wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);

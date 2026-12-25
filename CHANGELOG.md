@@ -26,6 +26,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   pick now checks that with a garment that's on, and if nothing is taken any more the character is built again in the same look, with
   everything they wear, and the pick has another go. One piece that's refused by itself changes nothing. Not in a mission, and not
   again for two minutes if it didn't help. Not tried in the game yet.
+- **A Body Shape slider back at 0 gives Jason's or Lucia's own body back** (Jamie Cross: "Setting the sliders to 0 doesn't bring back
+  Jason's own size", on the Anatomy sliders; the same for every body slider). Four ways it could go wrong: the game built them again
+  with the slider's value still on, and the menu had forgotten it was its own; the slider was set to 0 while that part wasn't on the
+  body (under clothes); their own value was read while they had somebody else's look on, and kept as theirs for good; and an own
+  value further out than the sliders go was cut off. Their own values are also read again when the first slider moves on a body
+  nothing is set on, so a wrong one kept by an older version mends itself after a restart of the game with every slider at 0. The two
+  testicle sliders have matching names now, Left and Right Testicle Size. Not tried in the game yet.
 - **25,669 more pieces**, in Wardrobe > Extra Pieces and Hair & Body: the other colors and versions of the clothes, shoes, hats, jewelry,
   makeup, nails and tattoos the game's people wear. Clothes stand beside the versions already there (Sneakers 17, style 9). No piece is
   listed twice, and none is there whose body isn't known, or that's made for a child or another body. The game knows most of

@@ -3351,6 +3351,53 @@ int main() {
         CHECK(n == 45 && said == "moving;", "one the game's animation moves is never tried again (%d writes, %s)", n, said.c_str());
     }
 
+    printf("== a body slider back at 0 gives their own back (1.4.1)\n");
+    {   // Jamie Cross, 25 Dec: "Setting the sliders to 0 doesn't bring back Jason's own size"
+        const std::string key = "belly_fat";
+        const uint32_t id = bodyshape::testControls({key})[0];
+        auto is = [](const bodyshape::BodyStand& b, uint32_t i, float v) { return std::fabs(b.values.at(i) - v) < 1e-3f; };
+        bodyshape::testBody([&](bodyshape::BodyStand& b) {
+            b.values = {{id, 0.2f}};
+            b.slider(key, 50), b.frames(5);
+            CHECK(is(b, id, 0.7f), "a slider counts from their own (%.2f)", b.values[id]);
+            b.slider(key, 0), b.frames(5);
+            CHECK(is(b, id, 0.2f), "at 0: their own again (%.2f)", b.values[id]);
+            b.slider(key, 50), b.frames(5), b.newPed(), b.frames(5);
+            b.slider(key, 0), b.frames(5);
+            CHECK(is(b, id, 0.2f), "after the game built them again with our value still on (%.2f)", b.values[id]);
+            b.slider(key, 50), b.frames(5), b.away = {id}, b.slider(key, 0), b.frames(60), b.away.clear(), b.frames(60);
+            CHECK(is(b, id, 0.2f), "set to 0 while that part wasn't on the body: their own once it's back (%.2f)", b.values[id]);
+            b.slider(key, 50), b.frames(5), b.slider(key, 0), b.newPed(), b.values[id] = 0.3f, b.frames(60);
+            CHECK(is(b, id, 0.3f), "a new build with a value of the game's own: left as it is (%.2f)", b.values[id]);
+            b.slider(key, 50), b.frames(5);
+            CHECK(is(b, id, 0.8f), "and the next move counts from that (%.2f)", b.values[id]);
+            b.slider(key, 0), b.frames(5);
+            CHECK(is(b, id, 0.3f), "and goes back to it (%.2f)", b.values[id]);
+        });
+        bodyshape::testBody([&](bodyshape::BodyStand& b) {
+            b.values = {{id, -0.8f}};
+            b.slider(key, 20), b.frames(5);
+            const float set = b.values[id];
+            b.slider(key, 0), b.frames(5);
+            CHECK(std::fabs(set + 0.6f) < 1e-3f && is(b, id, -0.8f), "their own further out than the sliders go: kept as it is (%.2f, %.2f)", set, b.values[id]);
+        });
+        bodyshape::testBody([&](bodyshape::BodyStand& b) {  // first moved in somebody else's look, whose value is 0.6
+            b.values = {{id, 0.6f}}, b.inLook = true;
+            b.slider(key, 20), b.frames(5);
+            CHECK(is(b, id, 0.8f), "in somebody's look a slider counts from theirs (%.2f)", b.values[id]);
+            b.slider(key, 0), b.frames(5);
+            CHECK(is(b, id, 0.6f), "and gives theirs back (%.2f)", b.values[id]);
+            b.slider(key, 20), b.frames(5);
+            b.restart(), b.values[id] = 0.6f, b.frames(5);
+            CHECK(is(b, id, 0.8f), "the same after a restart (%.2f)", b.values[id]);
+            b.inLook = false, b.newPed(), b.values[id] = 0.1f, b.frames(5);
+            b.slider(key, 0), b.frames(5);
+            CHECK(is(b, id, 0.1f), "the look off, then 0: Jason's own, not that person's (%.2f)", b.values[id]);
+            b.slider(key, 50), b.frames(5);
+            CHECK(is(b, id, 0.6f), "and from then on it counts from Jason's own (%.2f)", b.values[id]);
+        });
+    }
+
     printf("== body edits in a save with a swapped body (1.3.9)\n");
     {
         // Nate: "body edits not saving on some peds", "breasts and butt are changing and i didn't change them". A person's

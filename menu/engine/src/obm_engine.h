@@ -1551,6 +1551,18 @@ bool readPedBody(const Ped& p, PedBody* out);
 float testOldSize(float was, float theirs);
 bool sizeOfSwap(float size, const std::string& who);  // 1.3.9: a height an older version stopped short of a swap's: theirs instead, once
 int matchBody(const PedBody& donor, const std::string& who = "");  // who: "jason", "lucia", "" the played one
+#ifdef OBM_TEST
+// The menu test: a stand-in body for Jason's sliders (testBody)
+struct BodyStand {
+    std::map<uint32_t, float> values;  // the controls and what's on them
+    std::set<uint32_t> away;           // not on the body now (under clothes)
+    bool inLook = false;
+    std::function<void(const std::string&, float)> slider;
+    std::function<void(int)> frames;
+    std::function<void()> newPed, restart;
+};
+void testBody(const std::function<void(BodyStand&)>& script);
+#endif
 std::string bodyText(const std::string& who = "");
 void setBodyText(const std::string& text, const std::string& who = "");
 }  // namespace bodyshape
