@@ -888,6 +888,15 @@ int itemFits(uint32_t item, int gender) {
     return got == item ? 1 : 0;
 }
 
+int builderLods(uint32_t item, int gender) {
+    if (!canWear(nullptr) || gender < 0 || gender > 1) return -1;
+    alignas(16) uint8_t key[16] = {};
+    uint32_t got = 0;
+    if (guardedBuild(item, uint32_t(gender), key) != 1) return -1;
+    memcpy(&got, key, 4);
+    return got == item ? key[10] & 0x0F : -1;
+}
+
 int bodyGender(const Ped& p) {
     if (!canWear(nullptr)) return -1;
     uint64_t ped = 0, meta = 0;
@@ -932,12 +941,15 @@ bool dress(const Ped&, const std::vector<uint32_t>& items, std::string* why) {
     if (simDress) simDress(items);
     return true;
 }
+extern std::map<uint32_t, int> simLods;
+extern int simBuildLods;
 int simRebuilds = 0;
 std::function<bool(const Ped&)> simRebuild;  // what the game's rebuild does in the simulator (a test can refuse or change the look)
 bool rebuild(const Ped& p, std::string* why) {
     if (!supported(why)) return false;
     ++simRebuilds;
     if (simRebuild && !simRebuild(p)) { if (why) *why = "the game didn't start the build"; return false; }
+    if (simBuildLods != 0x0F) for (uint64_t d : simDefs) simLods[uint32_t(d)] = simBuildLods;
     return true;
 }
 // A ped other than the one simLook stands for (a hidden ped the engine makes to read a look): its look, when a test gives one.
@@ -967,6 +979,8 @@ std::map<uint32_t, int> simRequests;
 std::set<uint32_t> simNoKey;  // items the game has no key for on this body
 extern std::set<uint32_t> simTagged, simTagsOn;  // 1.3.8: content tags (below)
 std::set<uint32_t> simKeyless;  // items whose record holds no key (a story model's own pieces)
+std::map<uint32_t, int> simLods;  // 1.4.0: the LODs a piece on the lead asks for (none here: all); a build of the game's leaves simBuildLods
+int simBuildLods = 0x0F;
 std::set<uint32_t> simNoLoad;   // items the game takes requests for but never loads (0.12.0: NPC kit keys in game)
 bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
     out->clear();
@@ -977,7 +991,7 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
         w.cat = c.cat;
         w.def = c.def;
         w.item = c.def != c.cat ? uint32_t(c.def) : 0;  // simDefs holds the item; 0 stands for a body part
-        if (w.item && !simKeyless.count(w.item)) { w.key.lo = w.item | (uint64_t(0x44E21C90u) << 32); w.key.hi = 0xFF0F0011u; w.key.gender = 1; w.keyAt = 0; }
+        if (w.item && !simKeyless.count(w.item)) { w.key.lo = w.item | (uint64_t(0x44E21C90u) << 32); w.key.hi = 0xFF000011u | (uint32_t(simLods.count(w.item) ? simLods[w.item] : 0x0F) << 16); w.key.gender = 1; w.keyAt = 0; }
         out->push_back(w);
     }
     return true;
@@ -998,6 +1012,7 @@ bool rawPieces(const Ped& p, std::vector<RawPiece>* out, std::string* why) {
 }
 uint64_t simMark = 0;  // 1.3.9: 0: can't be read, as before
 uint64_t buildMark(const Ped&) { return simOn ? simMark : 0; }
+int builderLods(uint32_t, int) { return simOn ? 3 : -1; }
 int simGender = 1;
 int bodyGender(const Ped&) { return simOn ? simGender : -1; }
 std::set<uint32_t> simUnregistered;  // items no registered kit defines (0.12.0): no key, never loaded, until the test registers them

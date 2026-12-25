@@ -199,7 +199,7 @@ namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
-namespace metaped { extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
+namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
@@ -270,6 +270,7 @@ uint64_t* nativeCall() {
             if ((g_fakeLock && held && held != item) || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
             if (g_fakeLock) held = item;  // the piece put on becomes the outfit the game holds for her
             g_fakeWorn.insert(item);
+            if (metaped::simOn) metaped::simLods[item] = int((g_fakeLastHi >> 16) & 0x0F);
             if (const auto c = g_fakeCat.find(item); c != g_fakeCat.end() && metaped::simOn) {
                 if (c->second == 0x864B03AEu)  // hair going on takes a headband off (Nate's log, 23 Dec 03:27:20)
                     for (size_t i = metaped::simLook.size(); i-- > 0;)
@@ -611,6 +612,36 @@ static void loadTests() {
     CHECK(wears(bBody, {bPants, bTee, bShoes, shades, bHair, copper, bTat}) && n.respawns == 1, "a look the game won't take over another one: by way of Lucia, and all of it on");
     looks::simRefusals = 0;
     settle(300);
+    {   // 1.4.0 (Nate, 25 Dec: a leopard coat "loads then goes to low quality after a few seconds"): the build asks for fewer
+        // LODs than the piece by its key did
+        metaped::simBuildLods = 3;
+        auto lods = [&](uint32_t item) { return metaped::simLods.count(item) ? metaped::simLods[item] : 0x0F; };
+        std::string low;
+        auto sharp = [&](std::vector<uint32_t> items) {
+            low.clear();
+            for (uint32_t i : items) if (lods(i) != 0x0F) { char b[12]; snprintf(b, sizeof b, " %08X", i); low += b; }
+            return low.empty();
+        };
+        load("My Characters", "Load Anna");
+        CHECK(wears(aBody, annaOn) && sharp({jeans, tank, shades, hat}), "a character with a build that lowers the detail: clothes and accessories back to every LOD, nothing lost (low:%s)", low.c_str());
+        CHECK(most(1, 1, 1, 0) && lods(aHead) == 3 && lods(aUp) == 3, "no more builds for it, and the body and head stay as the build made them");
+        settle(300);
+        load("My Outfits", "Load Outfit");
+        CHECK(wears(aBody, {cutoffs, tank, aShoes, hat, aHair, red, aLips, aTat}) && sharp({cutoffs, tank, hat}) && n.builds == 1, "an outfit over her: the same (low:%s)", low.c_str());
+        settle(300);
+        load("My Outfits", "Load Outfit");
+        CHECK(sharp({cutoffs, tank, hat}) && n.builds == 1, "the same outfit picked again, everything on already: sharp too (low:%s)", low.c_str());
+        settle(300);
+        wardrobe::testPicked(lucia, cutoffs, true), wearlook::bake(lucia);
+        CHECK(sharp({cutoffs, tank, hat}), "a pick from a list: the same (low:%s)", low.c_str());
+        g_fakeNever = {hat};  // one the game won't take again: it stays as it is, and nobody waits for long
+        const double t0 = g_simTime;
+        wearlook::bake(lucia);
+        CHECK(wears(aBody, {cutoffs, tank, aShoes, hat, aHair, red, aLips, aTat}) && sharp({cutoffs, tank}) && g_simTime - t0 < 12.0, "one refused stays on as it was (%.1f s)", g_simTime - t0);
+        g_fakeNever.clear();
+        metaped::simBuildLods = 0x0F, metaped::simLods.clear();
+        settle(300);
+    }
     // two picked in a row: only the last one goes on
     metaped::simRebuilds = 0, n = LoadCount{};
     press("My Characters", "Load Anna Older"), press("My Characters", "Load Anna"), press("My Characters", "Load Far Pants");

@@ -1031,6 +1031,7 @@ struct RawPiece { uint32_t item = 0, cat = 0; uint64_t def = 0, rec = 0; uint8_t
 bool rawPieces(const Ped& p, std::vector<RawPiece>* out, std::string* why = nullptr);
 uint64_t buildMark(const Ped& p);  // 1.3.9: the look on p as the game holds it now, as one number (0 can't be read): the same, not built again
 bool removeItem(const Ped& p, uint32_t item, std::string* why = nullptr);  // one piece off by its item (RemoveMetaPedItem), any ped
+int builderLods(uint32_t item, int gender);  // 1.4.0, for the log: the LODs (bits) in the key the game's builder makes by itself, -1 unknown
 int bodyGender(const Ped& p);              // the gender value the game builds this body's item keys with (-1 unknown)
 uint64_t pedObject(const Ped& p);          // the ped's object (CPed*) from its reference; 0 when unknown (Body Shape)
 bool buildPart(uint32_t category);         // of the body parts, the ones only a fresh build changes: head, body layers, full body (0.11.1)
@@ -1412,6 +1413,10 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  
 // 1.3.9, worker: p back in what it wore (was), piece by piece, no build: what's gone goes back on, what came on by itself comes
 // off. cover: a garment or a part of the body was among them, so what clothes hide may be wrong until a build.
 int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const char* what, bool* cover);
+void detailTick(double now);        // 1.4.0, UI fiber: the LODs of what's worn, said 3, 10 and 30 s after a build
+void watchDetail(const Ped& p);
+void askFullDetail(const Ped& p);   // just before that build: their files asked for
+int fullDetail(const Ped& p, const char* what, bool onlyLow);  // 1.4.0, worker, after a whole build: the garments on once more by keys that ask for every LOD; how many
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it
 int putRank(uint32_t cat);  // 1.3.9: the order pieces go on in: 0 hair, 1 anything, 2 what sits in the hair (headbands, pins), 3 colours
 bool putOnLately(uint32_t item, double secs);  // 1.3.9: this piece went on from the menu in the last SECS seconds

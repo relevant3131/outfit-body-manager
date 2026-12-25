@@ -1101,6 +1101,7 @@ bool bakeInner(int w, const Ped& p, std::string* why) {
         }
         return false;
     };
+    wardrobe::askFullDetail(p);  // 1.4.0: in by the time the build is done
     quiet(20);  // the change that was just made has landed
     // 1.3.9: read only now. Something just taken off still shows for a frame or two: read before the wait it counted as worn, and
     // the build that rightly left it out as one that lost it (Nate's log, 23:32:18: "gone: CA00E972", a hair colour taken off)
@@ -1617,6 +1618,7 @@ bool apply(int w, const Ped& p, bool quiet) {
                     if (x.item && has(g_custom[w].off, x.item) && (notThePerson(x) || wardrobe::overBody(on, x)) && metaped::removeItem(p, x.item, nullptr)) ++again;
                 if (again) util::log("wear look: %s: %d pieces taken off this look came back with the build: off again", whoName(w), again);
             }
+            if (game::exists(p)) wardrobe::fullDetail(p, "after the look's build", false);  // 1.4.0
         }
         g_back[w].guard = true;  // the look's own pieces are read when it's taken off (know)
         g_back[w].paused = false;
@@ -2337,6 +2339,7 @@ bool bake(const Ped& p) {
     const bool ok = bakeInner(w, p, &why);
     if (ok) sharedOff(w, p);
     if (ok && read) fillInsOff(w, p, was);
+    if (ok) wardrobe::fullDetail(p, "after the build", false);  // 1.4.0
     if (!ok && (!game::exists(p) || metaped::pedObject(p) != object)) {  // 1.3.9: nothing to save there: another ped by now
         util::log("wear look: %s: built again by something else in the middle of it (%s): left to it", whoName(w), why.c_str());
         g_lastApply = util::now();
