@@ -1137,7 +1137,7 @@ Icon iconOfPage(const std::string& image) {
         {"home", I_HOME}, {"folder", I_LIST}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
         {"body_shape", I_SLIDERS}, {"restore_failsafe", I_RESTORE}, {"settings", I_GEAR}, {"settings_controls", I_PAD},
         {"settings_appearance", I_PALETTE}, {"settings_about", I_INFO}, {"settings_pictures", I_PICTURE},
-        {"face_body", I_FACE}, {"face_swap", I_FACE}, {"body_swap", I_SWAP}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT},
+        {"face_body", I_FACE}, {"face_swap", I_FACE}, {"body_swap", I_SWAP}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT}, {"wardrobe_clothing_search", I_SEARCH},
         {"wardrobe_live_clothing", I_SHIRT}, {"wardrobe_body", I_FACE}, {"wardrobe_live_body", I_FACE},
         {"wardrobe_wearing", I_HANGER}, {"wardrobe_live_wearing", I_HANGER}, {"wardrobe_live_looks", I_SPARKLE},
         {"wardrobe_more", I_GRID}, {"wardrobe_outfits", I_HANGER}, {"wardrobe_live_outfits", I_HANGER},
@@ -1153,7 +1153,7 @@ Icon iconOfPage(const std::string& image) {
 bool bulkPage(const ui::Menu& m) {
     static const char* const kBulk[] = {"director_anim_list", "director_people_list", "director_outfits", "ready_outfits_list",
         "ready_outfits_looks", "swap_list", "swap_pick", "makeup_people", "wardrobe_category", "wardrobe_live_category",
-        "wardrobe_extra_group", "wardrobe_wearing", "wardrobe_live_wearing", "wardrobe_outfits", "wardrobe_live_outfits",
+        "wardrobe_extra_group", "wardrobe_clothing_search", "wardrobe_wearing", "wardrobe_live_wearing", "wardrobe_outfits", "wardrobe_live_outfits",
         "wardrobe_live_looks", "director_poses", "director_scenes", "settings_themes", "wardrobe_outfit_delete", "wardrobe_outfits_delete", "wardrobe_ped", "my_outfits", "my_bodies",
         "my_both"};
     for (const char* b : kBulk)

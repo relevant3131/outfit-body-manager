@@ -1527,6 +1527,205 @@ static void loadTests() {
             const int other = wardrobe::testPeopleKept([&] { fresh(); }, itemOf(hair2), true), gone = wardrobe::testPeopleKept(fresh, itemOf(tat), false);
             CHECK(other == 2 && !isOn(itemOf(hair)) && gone == 1 && !isOn(itemOf(tat)) && isOn(itemOf(lip)), "but not the hairstyle another one took the place of, nor a tattoo taken off (%d %d)", other, gone);
         }
+        // 1.4.1, Search All Clothing (Nate: "a search bar at top of clothing tab", with the extras under "extra pieces - may not work")
+        {
+            wardrobe::testBothGenders(false);
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+            auto lower = [](std::string s) { for (char& ch : s) ch = char(tolower(ch)); return s; };
+            auto val = [&](size_t i) { const ui::Item& it = page().items[i]; return it.value ? it.value() : std::string(); };
+            auto barAt = [&](const std::string& t) { for (size_t i = 0; i < page().items.size(); ++i) if (page().items[i].section == t) return int(i); return -1; };
+            const std::string kExtraBar = "Extra pieces - may not work";
+            auto itemIn = [](const std::string& desc) { const size_t at = desc.find("Item 0x"); return at == std::string::npos ? 0u : uint32_t(strtoul(desc.c_str() + at + 7, nullptr, 16)); };
+            auto look = [&](const char* words) {  // typed on Clothing, as a player does
+                if (page().title != "Clothing") openPage({"Wardrobe", "Clothing"});
+                goTo("Search All Clothing"), key(VK_RETURN), type(words), key(VK_RETURN), frames(2);
+                return page().title == "Search All Clothing";
+            };
+            auto found = [&](const std::string& bar) { const int at = barAt(bar); return at < 0 ? 0 : atoi(page().items[size_t(at)].sectionNote.c_str()); };
+            auto rows = [&](bool extras) {  // the pieces' rows under a bar
+                std::vector<size_t> v;
+                const int from = barAt(extras ? kExtraBar : "Clothing"), next = barAt(kExtraBar);
+                for (size_t i = from < 0 ? page().items.size() : size_t(from); i < page().items.size() && (extras || next < 0 || int(i) < next); ++i)
+                    if (page().items[i].label != "Show More") v.push_back(i);
+                return v;
+            };
+            openPage({"Wardrobe", "Clothing"});
+            std::vector<std::string> was;
+            for (const ui::Item& i : page().items) was.push_back(i.section + "/" + i.label);
+            const int top = rowOf("Search All Clothing");  // (under the line that this stand-in has no wardrobe to read)
+            CHECK(top == 1 && page().items[2].section == "Tops and jackets" && rowOf("Extra Pieces") > 0, "Clothing has the search at its top, over the lists as they were (%zu rows)", was.size());
+            goTo("Search All Clothing"), capture("9k-clothing");
+            // the lists themselves say what there is: each page gone through, against one search
+            int inLists = 0, listPages = 0;
+            const int extraRow = rowOf("Extra Pieces");
+            for (int i = top + 1; i < int(was.size()); ++i) {
+                if (i == extraRow) continue;
+                key(VK_HOME);
+                for (int k = 0; k < i; ++k) key(VK_DOWN);
+                key(VK_RETURN), ++listPages;
+                for (const ui::Item& it : page().items) inLists += lower(it.label).find("leopard") != std::string::npos;
+                key(VK_BACK);
+            }
+            bool each = look("leopard");
+            const std::vector<size_t> leopards = rows(false);
+            for (size_t i : leopards) each = each && lower(page().items[i].label).find("leopard") != std::string::npos && !val(i).empty() && page().items[i].desc.find(". ") != std::string::npos;
+            CHECK(each && inLists > 5 && int(leopards.size()) == inLists && found("Clothing") == inLists && barAt(kExtraBar) < 0 && ui::selected() == int(leopards[0]),
+                  "\"leopard\" finds what the %d lists have with it, %d, with the cursor on the first", listPages, inLists);
+            key(VK_BACK), frames(2);
+            std::vector<std::string> after;
+            for (const ui::Item& i : page().items) after.push_back(i.section + "/" + i.label);
+            CHECK(page().title == "Clothing" && after == was, "Back is back to Clothing as it was");
+            // the extras after the shops', under their own title; each says its list
+            each = look("hoodie");
+            const std::vector<size_t> shop = rows(false), extras = rows(true);
+            for (size_t i : shop) each = each && val(i) == "Hoodies" && page().items[i].desc.rfind("Hoodies. ", 0) == 0;
+            for (size_t i : extras) each = each && !val(i).empty() && page().items[i].desc.find("pack 0x") != std::string::npos;
+            CHECK(each && shop.size() > 20 && extras.size() > 20 && shop.back() < extras.front() && drawn("Hoodies"), "\"hoodie\": %zu of the shops' first, then %zu under \"%s\", each with its list", shop.size(), extras.size(), kExtraBar.c_str());
+            capture("9l-search-hoodie");
+            for (int i = ui::selected(); i < int(extras.front()) + 2; ++i) key(VK_DOWN);
+            capture("9m-search-extras");
+            CHECK(drawn(kExtraBar), "the title is over them on the page");
+            // on and off from the results, the shops' and an extra one (over a look, where a pick needs no wardrobe build: the
+            // stand-in has no wardrobe to build her from)
+            load("My Characters", "Load Cleo Clean"), settle(300);
+            for (const bool ex : {false, true}) {
+                each = look("hoodie");
+                const std::vector<size_t> v = rows(ex);
+                size_t at = v[1];
+                const std::string name = page().items[at].label;
+                const uint32_t id = itemIn(page().items[at].desc);
+                g_fakeCat[id] = kTee;
+                for (int i = ui::selected(); i < int(at); ++i) key(VK_DOWN);
+                key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+                const bool on = isOn(id), says = page().items[at].label == name && val(at) == "Wearing" && ui::selected() == int(at);
+                if (!ex) capture("9n-search-wearing");
+                key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+                CHECK(on && says && !isOn(id) && val(at) == (ex ? val(v[0]) : "Hoodies"), "%s: \"%s\" goes on from the results, says Wearing, and off again (%d %d %d)", ex ? "an extra one" : "one of the shops'", name.c_str(), on, says, isOn(id));
+            }
+            // whose: hers alone, his alone, or both with Both Genders on
+            auto sexes = [&] {
+                int m = 0, w = 0;
+                for (const bool ex : {false, true}) for (size_t i : rows(ex)) {
+                    const std::string& d = page().items[i].desc;
+                    if (!ex) m += d.find(" Men's.") != std::string::npos, w += d.find(" Women's.") != std::string::npos;
+                }
+                return std::make_pair(m, w);
+            };
+            look("jacket");
+            const auto her = sexes();
+            const int herExtras = found(kExtraBar);
+            wardrobe::testBothGenders(true), look("jacket");
+            const int bothFound = found("Clothing"), bothExtras = found(kExtraBar);
+            const bool tagged = page().items[rows(true)[0]].label.find("en's)") != std::string::npos;
+            wardrobe::testBothGenders(false), look("jacket");
+            const int herFound = found("Clothing");
+            g_leadHash = 0x072B3FF4u, g_leadModel = 0xFBF1DAE41545B75Dull;
+            openPage({"Wardrobe", "Clothing"}), look("jacket");
+            const auto his = sexes();
+            const int hisFound = found("Clothing"), hisExtras = found(kExtraBar);
+            g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull;
+            CHECK(!her.first && her.second > 20 && his.first > 20 && !his.second && herFound + hisFound == bothFound && herExtras + hisExtras == bothExtras && tagged,
+                  "Lucia's search lists women's, Jason's men's, and Both Genders all of them with whose they are (%d + %d = %d, extras %d + %d = %d)", herFound, hisFound, bothFound, herExtras, hisExtras, bothExtras);
+            // words: all of them, a list's name counts, how people write them
+            openPage({"Wardrobe", "Clothing"}), each = look("black jacket");
+            for (size_t i : rows(false)) each = each && lower(page().items[i].label).find("black") != std::string::npos && (lower(page().items[i].label).find("jacket") != std::string::npos || page().items[i].desc.rfind("Jackets", 0) == 0);
+            CHECK(each && rows(false).size() > 5, "two words: both, in the name or its list's (%d black jackets)", found("Clothing"));
+            look("grey"), each = found("Clothing") > 50;
+            look("gray"), each = each && found("Clothing") > 50;
+            look("tshirt"), each = each && found("Clothing") > 100 && lower(page().items[rows(false)[0]].label).find("t-shirt") != std::string::npos;
+            look("beanies"), each = each && found("Clothing") > 0;
+            CHECK(each, "grey, tshirt and beanies find the game's Gray, T-Shirt and Beanie");
+            look("shorts"), each = true;
+            for (size_t i : rows(false)) each = each && page().items[i].desc.rfind("Shorts", 0) == 0;
+            CHECK(each && !rows(false).empty(), "\"shorts\" are shorts, not short sleeves");
+            look("police"), each = !rows(true).empty();
+            CHECK(each, "\"police\" finds the extra pieces of that group (%d)", found(kExtraBar));
+            look("red"), each = true;
+            for (size_t i : rows(false)) each = each && std::regex_search(lower(page().items[i].label), std::regex("(^|[^a-z0-9])red"));
+            CHECK(each && rows(false).size() == 60, "\"red\": the red ones before the layered ones");
+            // too many: the first ones, and it says so
+            look("black");
+            const int all = found("Clothing"), show = rowOf("Show More");
+            const std::string note = page().items[size_t(barAt("Clothing"))].sectionNote;
+            const bool capped = rows(false).size() == 60 && show > 0 && val(size_t(show)) == util::fmt("%d left", all - 60) && note == util::fmt("%d found, the first 60 shown", all);
+            for (int i = ui::selected(); i < show; ++i) key(VK_DOWN);
+            capture("9o-search-more");
+            key(VK_RETURN), frames(2);
+            CHECK(all > 200 && capped && rows(false).size() == 120 && ui::selected() == show && page().items[size_t(show)].label != "Show More" && look("black") && rows(false).size() == 60,
+                  "\"black\": %s; Show More goes on from there, and a new search starts afresh", note.c_str());
+            {   // the page is made again after each piece put on: how long that takes with everything in it
+                const timespec t0 = [] { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t; }();
+                look("e");
+                for (int i = 0; i < 20; ++i) ui::refresh();
+                timespec t1;
+                clock_gettime(CLOCK_MONOTONIC, &t1);
+                const double ms = (double(t1.tv_sec - t0.tv_sec) * 1e3 + double(t1.tv_nsec - t0.tv_nsec) / 1e6) / 21;
+                CHECK(found("Clothing") + found(kExtraBar) > 5000 && ms < 100, "a search that finds %d pieces is made in %.1f ms", found("Clothing") + found(kExtraBar), ms);
+            }
+            // nothing, no words, called off, cleared
+            look("zebrafish");
+            CHECK(rows(false).empty() && rows(true).empty() && barAt("Nothing found") > 0, "nothing found says so");
+            capture("9p-search-nothing");
+            goTo("Clear Search"), key(VK_RETURN), frames(2);
+            CHECK(page().title == "Clothing" && rowOf("Search All Clothing") == top, "Clear Search goes back to Clothing");
+            goTo("Search All Clothing"), key(VK_RETURN), type("coat"), key(VK_ESCAPE), frames(2);
+            const bool off1 = page().title == "Clothing";
+            goTo("Search All Clothing"), key(VK_RETURN), key(VK_RETURN), frames(2);
+            CHECK(off1 && page().title == "Clothing", "Esc while typing, or nothing typed, stays on Clothing");
+            look("denim"), goTo("Search Again"), key(VK_RETURN);
+            for (int i = 0; i < 5; ++i) key(VK_BACK);
+            type("leather"), key(VK_RETURN), frames(2);
+            CHECK(page().filter == "leather" && found("Clothing") > 5 && drawn("Search: \"leather\""), "Search Again changes the words (%s)", page().filter.c_str());
+            // the pad: everything but the typing itself
+            auto pad = [&](WORD b) { g_padNow.buttons = b, frame(), g_padNow.buttons = 0, frame(); };
+            const int at0 = ui::selected();
+            pad(0x0002);
+            const int at1 = ui::selected();
+            pad(0x0200);
+            const int at2 = ui::selected();
+            pad(0x0100);
+            const uint32_t padItem = itemIn(page().items[size_t(ui::selected())].desc);
+            g_fakeCat[padItem] = kTee;
+            pad(0x1000), jobs::runPosted(), frames(2), jobs::runPosted();
+            const bool padOn = isOn(padItem);
+            pad(0x2000);
+            const bool padBack = page().title == "Clothing";
+            goTo("Search All Clothing"), pad(0x1000);
+            const bool asks = ui::textInputActive();
+            type("boots"), pad(0x1000), frames(2);
+            CHECK(at1 == at0 + 1 && at2 > at1 + 4 && padOn && padBack && asks && page().filter == "boots", "with a controller: d-pad, LB and RB, A puts on, B goes back, A opens and ends the typing (%d %d %d %d %d)", at1 - at0, at2 - at1, padOn, padBack, asks);
+            faces::forgetSwaps(0);
+            remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
+            wearlook::testReset();
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+            // Preview While Browsing works on the results too
+            look("hoodie"), goTo("Preview While Browsing"), key(VK_RETURN);
+            auto rest = [&] { for (int i = 0; i < 60; ++i) frame(), wardrobe::tick(g_simTime), jobs::runPosted(); };
+            const size_t pv = rows(false)[2];
+            const uint32_t pvItem = itemIn(page().items[pv].desc);
+            g_fakeCat[pvItem] = kTee;
+            for (int i = ui::selected(); i < int(pv); ++i) key(VK_DOWN);
+            rest();
+            const bool shown = isOn(pvItem);
+            key(VK_BACK), rest();
+            CHECK(shown && !isOn(pvItem) && page().title == "Clothing", "Preview While Browsing: on while the cursor rests on a result, gone after");
+            openPage({"Wardrobe", "Clothing", "Hoodies"}), goTo("Preview While Browsing"), key(VK_RETURN);
+            // the same page for somebody else (Director > Dress Them, a model you became)
+            home();
+            wardrobe::pedClothingFor(lucia, "");
+            ui::push(wardrobe::pedClothingMenu()), goTo("Clothing"), key(VK_RETURN), frames(2);
+            const bool theirs = rowOf("Search All Clothing") == 0 && page().items[1].section == "Tops and jackets";
+            look("hoodie");
+            const size_t lv = rows(false)[0];
+            const uint32_t lvItem = itemIn(page().items[lv].desc);
+            g_fakeCat[lvItem] = kTee;
+            key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+            const bool lvOn = isOn(lvItem) && val(lv) == "Wearing";
+            key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+            CHECK(theirs && lvOn && !isOn(lvItem) && !rows(true).empty() && rowOf("Preview While Browsing") < 0 && rowOf("Phone Cases") < 0, "the live pages' Clothing has the same search, on them (%d %d)", theirs, lvOn);
+            home();
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+        }
         // brows, lashes, body hair and skin details: everyone has some of their own in those places (often ones that are in these lists,
         // as here), so one put on is saved, what they came with is theirs, and comes back when a picked one goes
         openPage({"Face & Body"});
