@@ -11,8 +11,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   the exact version of. The log says which levels of each piece are loaded before and after, and 1, 3, 10 and 30 seconds later.
   Not tried in the game yet.
 - **Clothes another mod put on** are saved with their exact version as the game holds it, whichever mod it was, also the ones in no
-  list of the menu's; one the game can't put back is named when you save, over someone else's look too. They stay only if you save
-  them as an outfit or a character. Nothing of the other mod's is read, only what's on your character.
+  list of the menu's; one the game can't put back is named when you save, over someone else's look too. They're only on
+  for now, until you save them as an outfit or a character: with someone else's face or body on, the outfit the game holds for
+  Jason or Lucia could bring one back later. What they had taken the place of, pants too, is back once they're gone. Nothing of the other mod's is read, only what's on your character.
 
 ## 1.4.0
 

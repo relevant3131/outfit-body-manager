@@ -530,6 +530,9 @@ bool wearStraight(uint64_t model, int index, std::string* why);  // 1.3.9, worke
 // 0 / 1 is about to wear the look done said yes to: the hidden ped stays, to hold its files, so no other is made for it
 int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int look, const std::vector<metaped::Worn>&)>& done, int keep = -1, uint32_t head = 0);  // head: only looks with that head (the others are passed by as soon as theirs is known)
 void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on);  // 1.3.9: these are worn over the look: kept with it
+std::vector<uint32_t> passingNow(const Ped& p);  // 1.4.1: clothes on over the look that this menu didn't put on (another mod did): only on for now
+void notePassing(const Ped& p);                  // 1.4.1: those are about to be written in the outfit the game holds: they don't come back from it
+void savedNow(const Ped& p);                     // 1.4.1: what they wear was saved as an outfit or a character: those are kept too
 bool lookHas(uint64_t model, int look, uint32_t item);  // 1.3.9: a look read this session has that piece
 bool leftOver(const Ped& p, const metaped::Worn& x);  // 1.3.9: a small part of someone the lead was before the look that's on (eyes, a brow colour)
 bool keptKey(const Ped& p, uint32_t item, metaped::PieceKey* k);  // 1.4.1: the key a piece kept with the look was put on by
@@ -1418,6 +1421,8 @@ int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const cha
 void detailTick(double now);        // 1.4.1, UI fiber: the LODs in memory of what's worn, said 1, 3, 10 and 30 s after a build
 void watchDetail(const Ped& p);
 void askFullDetail(const Ped& p);   // just before that build: their files asked for
+bool garment(const metaped::Worn& x);  // 1.4.1: clothes or an accessory, nothing of the person
+void keyAll(const Ped& p, std::vector<metaped::Worn>* on);  // 1.4.1: each worn piece's key, where anything knows it
 int fullDetail(const Ped& p, const char* what);  // 1.4.1, worker, after a whole build over a look: the garments on once more by keys that ask for every LOD; how many
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it
 int putRank(uint32_t cat);  // 1.3.9: the order pieces go on in: 0 hair, 1 anything, 2 what sits in the hair (headbands, pins), 3 colours

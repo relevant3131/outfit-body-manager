@@ -1222,6 +1222,87 @@ static void loadTests() {
         dee();
         CHECK(all(), "and the character saved with it brings it all back (%d on)", jewels());
         settle(300);
+
+        printf("== what another mod put on is only on for now, until it's saved here (1.4.1)\n");
+        // Nate, 25 Dec: "it onyl temporary saves when you exit their menu. unless of course you save it as an out fit or character
+        // in our menu". A hair colour drawn again and the end of an autosave write all she wears as the outfit the game holds for her.
+        const uint32_t coat = 0xD70F19E8u, theirs = 0xE1A32480u, kJackets = 0xB82D0DBAu;
+        g_fakeCat[coat] = kJackets, g_fakeCat[theirs] = kPants;
+        kits::simWorn = {{coat, 0x44E21C90u}, {theirs, 0x44E21C90u}};
+        const auto keylessWas = metaped::simKeyless;
+        metaped::simKeyless.insert({coat, theirs});
+        auto otherOn = [&](uint32_t it) { simLook.push_back(g_fakeCat[it]), simDefs.push_back(it); };
+        auto otherOff = [&](uint32_t it) { metaped::removeItem(lucia, it, nullptr); };
+        const std::vector<uint32_t> herself = {lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes};
+        auto redressed = [&](uint32_t with) { auto v = herself; v.push_back(with); dressLucia(v), watch(600); };  // from the outfit the game holds
+        auto filled = [&](uint32_t with) { metaped::simRebuild = [&, with](const Ped&) { if (!isOn(with)) otherOn(with); return true; }; };
+        auto held = [&] { wardrobe::keepInSave(lucia, 0xD058819Fu); };
+        auto legs = [&] { return int(isOn(cPants)) + isOn(jeans) + isOn(cutoffs) + isOn(theirs); };
+        character("ld-cleo-pants.json", "Load Cleo Pants", tokens({tank, hat, cPants, cHair, red}), shapeOf(kCleo, 0, style({cHair, red}), true));
+        character("ld-cleo-jeans.json", "Load Cleo Jeans", tokens({tank, hat, jeans, cHair, red}), shapeOf(kCleo, 0, style({cHair, red}), true));
+        made.push_back(both + "ld-cleo-pants.json"), made.push_back(both + "ld-cleo-jeans.json");
+        auto cleo = [&](const char* name) { metaped::simRebuild = nullptr, settle(300), load("My Characters", name), watch(600); };
+        simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(&fakeHoldSaves);
+        simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&fakeSaveRunning);
+        cleo("Load Cleo Pants");
+        CHECK(isOn(cPants) && isOn(tank) && !isOn(coat), "a character in the look's own pants");
+        otherOn(coat), watch(300), wearlook::bake(lucia), held(), watch(300);
+        CHECK(isOn(coat) && isOn(tank) && legs() == 1, "a coat from another mod: on through a build and a write");
+        g_respawns = 0, metaped::simRebuilds = 0;
+        const int looksThen = n.looks;
+        CHECK(autosave(false) && isOn(coat) && n.looks == looksThen && !g_respawns && metaped::simRebuilds == 0, "and through an autosave: nothing built, nobody respawned");
+        redressed(coat);
+        CHECK(isOn(cHead) && !isOn(coat) && isOn(tank) && legs() == 1, "the game dressed her from what it holds, coat and all: the look is back without it, pants on");
+        otherOn(coat), held(), watch(300);
+        CHECK(isOn(coat), "put on again by that mod: it stays on while you play");
+        otherOff(coat), watch(300), filled(coat);
+        wearlook::bake(lucia), watch(300);
+        CHECK(!isOn(coat), "taken off by it: the next build doesn't bring it back");
+        const bool saved1 = autosave(false);
+        otherOn(coat);  // (the game, while it wrote the save)
+        CHECK(saved1 && isOn(coat), "in play again");
+        otherOff(coat), watch(300);
+        metaped::simRebuild = nullptr;
+        otherOn(coat), held(), watch(300);
+        wearlook::testReset();  // the game starts again, from a save that holds the coat
+        filled(coat), redressed(coat);
+        CHECK(isOn(cHead) && !isOn(coat) && legs() == 1, "after a restart: the look without the coat, pants on");
+        // the other mod's pants in place of the look's own, and in place of saved ones: over, and the ones from before are back
+        for (const auto& [who, own] : std::vector<std::pair<const char*, uint32_t>>{{"Load Cleo Pants", cPants}, {"Load Cleo Jeans", jeans}}) {
+            cleo(who);
+            otherOff(own), otherOn(theirs), watch(300), wearlook::bake(lucia), held(), watch(300);
+            CHECK(isOn(theirs) && legs() == 1, "pants from another mod over %08X", own);
+            put(shades);
+            CHECK(isOn(theirs) && isOn(shades) && legs() == 1, "something picked here meanwhile: they stay on");
+            metaped::simRebuild = refuse;
+            wearlook::bake(lucia);
+            metaped::simRebuild = nullptr;
+            CHECK(isOn(theirs) && legs() == 1, "a build that fails: still on, no bare legs (%d)", legs());
+            redressed(theirs);
+            CHECK(!isOn(theirs) && isOn(own) && legs() == 1 && isOn(shades), "the look on again: %08X is back, never bare legs (%d)", own, legs());
+        }
+        // an outfit with no jacket over it, then one saved with it
+        cleo("Load Cleo Pants");
+        otherOn(coat), held(), watch(300);
+        load("My Outfits", "Load Outfit"), watch(300);
+        redressed(coat);
+        CHECK(!isOn(coat) && isOn(tank) && legs() == 1, "an outfit without a jacket put on under it: the coat still isn't kept");
+        cleo("Load Cleo Pants");
+        otherOn(coat), held(), watch(300);
+        std::string coatName;
+        const std::string withCoat = saveNow(true, "", &coatName);
+        CHECK(withCoat.find("D70F19E8") != std::string::npos, "saved as an outfit: the coat is in it");
+        filled(coat), redressed(coat);
+        CHECK(isOn(coat) && isOn(tank) && legs() == 1, "and from then on it's hers: on again with the look");
+        metaped::simRebuild = nullptr;
+        off(coat), watch(300), filled(coat), redressed(coat);
+        CHECK(!isOn(coat), "taken off here: off for good");
+        metaped::simRebuild = nullptr;
+        load("My Outfits", coatName), watch(300), redressed(lTee);
+        CHECK(isOn(coat) && legs() == 1, "the outfit saved with it brings it, and keeps it");
+        kits::simWorn.clear(), metaped::simKeyless = keylessWas;
+        metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
+        settle(300);
     }
     printf("== what only the game's own people wear (1.3.9)\n");
     {

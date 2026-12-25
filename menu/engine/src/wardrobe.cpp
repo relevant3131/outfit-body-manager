@@ -6651,6 +6651,7 @@ bool g_lookSaveOff = false;  // a fault: not asked again this session
 bool keepInSave(const Ped& p, uint32_t character, std::string* why) {
     if (g_lookSaveOff) { if (why) *why = "the game's outfit calls faulted earlier"; return false; }
     if (!alive(p)) { if (why) *why = "the character isn't here"; return false; }
+    wearlook::notePassing(p);  // 1.4.1: all they wear is written, also what you never saved
     LookSave s;
     s.character = character;
     guardedLookSave(&p, &s);
@@ -8073,6 +8074,11 @@ bool detailKey(const Ped& p, const metaped::Worn& x, metaped::PieceKey* k) {
     if (x.keyAt >= 0 && x.key.lo) return *k = x.key, true;
     if (wearlook::keptKey(p, x.item, k)) return true;
     return (catalog(x.item) || extra(x.item)) && builtKey(p, x.item, k, 0);
+}
+bool garment(const metaped::Worn& x) { return ofDetail(x); }
+void keyAll(const Ped& p, std::vector<metaped::Worn>* on) {
+    keyFromGame(p, on);
+    for (metaped::Worn& x : *on) x.keyAt = detailKey(p, x, &x.key) ? 0 : -1;
 }
 std::string pieceTag(const metaped::Worn& x) { return util::fmt("%08X(%s)", x.item, metaped::name(x.cat).c_str()); }
 // "D70F19E8(jackets) F": for each garment and the hair, the LODs of it in memory, one bit each (F: all four); ? no key.
