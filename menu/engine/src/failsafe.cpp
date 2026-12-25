@@ -712,7 +712,7 @@ SaveDiff saveDiff(const Ped& p) {
         else if (y->def != x.def || y->rec != x.rec) moved += name(x), d.build = d.build || metaped::covers(x.cat) || metaped::buildPart(x.cat);
         else if (memcmp(y->entry, x.entry, sizeof x.entry) || memcmp(y->record, x.record, sizeof x.record)) {
             state += name(x);
-            // 1.4.0: which bytes, so a log can tell a change of detail from anything else (the first 8 of them)
+            // 1.4.1: which bytes, so a log can tell a change of detail from anything else (the first 8 of them)
             std::string bytes;
             int said = 0;
             auto diff = [&](const char* what, const uint8_t* a, const uint8_t* b, size_t n) {

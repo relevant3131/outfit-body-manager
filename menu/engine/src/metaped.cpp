@@ -979,7 +979,7 @@ std::map<uint32_t, int> simRequests;
 std::set<uint32_t> simNoKey;  // items the game has no key for on this body
 extern std::set<uint32_t> simTagged, simTagsOn;  // 1.3.8: content tags (below)
 std::set<uint32_t> simKeyless;  // items whose record holds no key (a story model's own pieces)
-std::map<uint32_t, int> simLods;  // 1.4.0: the LODs a piece on the lead asks for (none here: all); a build of the game's leaves simBuildLods
+std::map<uint32_t, int> simLods;  // 1.4.1: the LODs a piece on the lead asks for (none here: all); a build of the game's leaves simBuildLods
 int simBuildLods = 0x0F;
 std::set<uint32_t> simNoLoad;   // items the game takes requests for but never loads (0.12.0: NPC kit keys in game)
 bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {

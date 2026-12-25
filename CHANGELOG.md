@@ -2,12 +2,15 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.4.0
+## 1.4.1 (not released yet)
 
 - **Clothes stay sharp after a load** (a leopard coat went on sharp and turned to low quality a few seconds later): with someone
   else's face or body on, the character is built once more as a whole after the clothes are on, and that build asks for them in
   fewer levels of detail. They go on once more over it in every level, all at once, with nothing taken off. The log says each
   piece's levels right after and 3, 10 and 30 seconds later. Not tried in the game yet.
+
+## 1.4.0
+
 - **Less work in the background**: after an autosave that changed nothing on your character, they aren't built again (about 2
   seconds each time, up to three times in 10 minutes). The hidden person kept for a look you wear is moved along only when you've
   gone somewhere, not every 5 seconds, and is made once when the game loads, not twice. Over a swap only the wardrobe of the one

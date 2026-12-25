@@ -5427,7 +5427,7 @@ Composed composeStory(const Ped& sp, const std::vector<uint32_t>& items, const s
     util::log("wardrobe: %s in one build: %zu pieces (+%zu outside the catalog, by hand), %zu taken by the build, %zu put on by hand after it, "
               "%zu didn't go on, %zu wardrobe piece%s left out by the game, %.1f s", whoName(), list.size(), outside.size(), c.taken.size(),
               c.byHand.size(), c.missing.size(), c.skipped.size(), c.skipped.size() == 1 ? "" : "s", c.seconds);
-    watchDetail(sp);  // 1.4.0: whether the game's own build keeps clothes sharp on their own body isn't known: said in the log
+    watchDetail(sp);  // 1.4.1: whether the game's own build keeps clothes sharp on their own body isn't known: said in the log
     return c;
 }
 // A phone case (0.11.0): an inventory item that fits the phone's slot (851847C4), not the wardrobe's. It's found in the
@@ -8008,7 +8008,7 @@ int redrawHairColour(const Ped& p) {
     return n;
 }
 
-// 1.4.0 (Nate, 25 Dec: "when i load this one leopard coat it loads then goes to low quality after a few seconds"; his log,
+// 1.4.1 (Nate, 25 Dec: "when i load this one leopard coat it loads then goes to low quality after a few seconds"; his log,
 // 02:33:24 to 02:33:26: the coat on by its key, and two seconds later the whole build). A piece put on by its key asks for every
 // LOD (key byte 10 = 0x0F). The whole build asks with the keys the game makes itself, which have fewer, and what only the piece
 // before it held can then go out of memory. So the garments and accessories go on once more, by their every-LOD key, over the
@@ -8169,7 +8169,7 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
         }
         if (filled) util::log("wardrobe: %s: %d pieces the build filled in (from the outfit the game keeps) taken off again:%s", what, filled, list.c_str());
     }
-    if (built && alive(p) && !wearlook::lookOn(p)) fullDetail(p, what, true);  // 1.4.0 (over a look: bake did it)
+    if (built && alive(p) && !wearlook::lookOn(p)) fullDetail(p, what, true);  // 1.4.1 (over a look: bake did it)
     if (redrawColours) redrawHairColour(p);  // 1.3.8: not after a slider colour (it put the list colour back over it)
     util::log("wardrobe: %s: %s built again as a whole%s, %d pieces it dropped put back (%d tried)", what, pedLabel(p).c_str(),
               built ? "" : why.empty() ? " (it didn't hold: piece by piece instead)" : (" (the game didn't build it: " + why + ")").c_str(), back, tried);

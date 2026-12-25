@@ -612,7 +612,7 @@ static void loadTests() {
     CHECK(wears(bBody, {bPants, bTee, bShoes, shades, bHair, copper, bTat}) && n.respawns == 1, "a look the game won't take over another one: by way of Lucia, and all of it on");
     looks::simRefusals = 0;
     settle(300);
-    {   // 1.4.0 (Nate, 25 Dec: a leopard coat "loads then goes to low quality after a few seconds"): the build asks for fewer
+    {   // 1.4.1 (Nate, 25 Dec: a leopard coat "loads then goes to low quality after a few seconds"): the build asks for fewer
         // LODs than the piece by its key did
         metaped::simBuildLods = 3;
         auto lods = [&](uint32_t item) { return metaped::simLods.count(item) ? metaped::simLods[item] : 0x0F; };
