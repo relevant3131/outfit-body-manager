@@ -69,11 +69,11 @@ Ped bodies and categories (data) - DurtyFree/gta-vi-data-dumps, https://github.c
   src/ped_bodies.inc is generated from its peds.json (game build 1.0.2.1): for each human model, the body it's built on
   and its scale. The ped lists are sorted from the same file.
 
-Names of places on the body (Wearing Now, 1.3.9; research only) - ragetools/vi-data, https://github.com/ragetools/vi-data
+Names of places on the body (Wearing Now, 1.4.0; research only) - ragetools/vi-data, https://github.com/ragetools/vi-data
   Its peds.json lists which places the game's named people have, mostly as bare hashes. The names in places.cpp were
   found by hashing words here and checked against that list. No file of theirs is included.
 
-What the game's own people wear (Hair & Body > More Hairstyles and the like, Face & Body > Skin Details, 1.3.9; research only) - ragetools/vi-data and
+What the game's own people wear (Hair & Body > More Hairstyles and the like, Face & Body > Skin Details, 1.4.0; research only) - ragetools/vi-data and
   DurtyFree/gta-vi-data-dumps (above), and the shop hairstyles' names from NotHGM/gta6-hash-database (MIT)
   vi-data's peds.json says which of the game's people wear which piece, by the game's own numbers. The names of the
   hairstyles, beards, brows, lashes, body hair and colours were found by hashing here (tools/research/people_pieces.py), and the groups and labels

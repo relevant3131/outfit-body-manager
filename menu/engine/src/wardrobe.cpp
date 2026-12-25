@@ -4735,7 +4735,7 @@ void peopleLink(ui::Menu& m, int cat, bool story) {
          ui::get(g_moreMenu).filter.clear();
      })
         .val([n] { return util::fmt("%zu", n); })
-        .markNew("1.3.9");
+        .markNew("1.4.0");
 }
 // Selected: put on, or off again when it's on. Hair stays (another one takes its place), as on the lists' own pages.
 // The lists with no page of the Wardrobe's own: under Hair & Body and Makeup (Eyebrows, Lashes) or Face & Body (group 2).

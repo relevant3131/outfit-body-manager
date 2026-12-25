@@ -33,6 +33,6 @@
   ],
   "skip": ["Windows", "$Recycle.Bin", "System Volume Information", "ProgramData", "AppData", "node_modules", ".git",
            "Program Files", "Program Files (x86)", "Users", "steamapps", "shader-cache", "cache", "saves", "logs",
-           "OutfitBodyManager", "Kerosene", "ViceHook-backup"],
+           "OutfitBodyManager", "ViceHook-backup"],
   "most_folders": 40000
 }

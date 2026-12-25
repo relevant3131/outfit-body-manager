@@ -2,7 +2,7 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.3.9 (not released yet)
+## 1.4.0
 
 - **Less work in the background**: after an autosave that changed nothing on your character, they aren't built again (about 2
   seconds each time, up to three times in 10 minutes). The hidden person kept for a look you wear is moved along only when you've

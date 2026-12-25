@@ -863,7 +863,7 @@ void listPage(ui::Menu& m, int k) {
                  "makeup, nails and tattoos, exactly as worn. On: only the clothes and accessories.", [] { saveOptions(false); ui::refresh(); }).markNew("1.3.2");
     if (o && g_clothesOnly)
         m.toggle("Save Hair", &g_saveHair, "On: the hairstyle and hair colour you have (from the lists or the sliders) are saved with the outfit, and "
-                 "change with it when you put it on. Off: your hair stays as it is.", [] { saveOptions(false); }).markNew("1.3.9");
+                 "change with it when you put it on. Off: your hair stays as it is.", [] { saveOptions(false); }).markNew("1.4.0");
     // 1.3.3 (Hanna: "folders we can put them in like Vmenu"): the folders first, then what's in none
     if (b) {
         m.section("Only a body", "without the clothes");

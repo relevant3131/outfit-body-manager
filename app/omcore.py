@@ -1134,6 +1134,9 @@ if __name__ == "__main__":
         assert update_offer(rel, "1.2.0") is None and update_offer({**rel, "draft": True}, "1.0.0") is None
         assert update_offer({**rel, "assets": []}, "1.0.0") is None and update_offer({**rel, "tag_name": "nope"}, "1.0.0") is None
         assert update_offer(rel, "1.3.0")["version"] == "1.2.0"  # renumbered releases still reach everyone
+        next_ = {**rel, "tag_name": "v1.4.0", "assets": [{"name": "OutfitBodyManager-1.4.0-portable.zip"}]}
+        assert all(update_offer(next_, v)["version"] == "1.4.0" for v in ("1.3.2", "1.3.8", "1.3.9"))  # 1.3.9: test builds only
+        assert update_offer(next_, "1.4.0") is None
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
         raw = json.dumps(old).encode()
