@@ -6958,33 +6958,103 @@ void setHeldOutfitOf(uint32_t character, uint32_t outfit) { vh::invoke<void>(kSe
 // it come off (not the body layers kept off for the lead: Body Layers' own check stands aside while a look is on), and
 // the pieces put on over it go on, the way you put them on (each by the item picked, its kit's other items tried, what
 // it takes the place of off). How many changed.
+// 1.3.9 (Nate, 25 Dec: "he but not she, spawns in nude"): his 20 pieces went on one after another after a load, each asked for only
+// in its turn (0.75 to 1 s) and the clothes behind the skin, the body hair and the tattoos: 13 s without trousers. Lucia had four.
+// Now all of them are asked for before the look goes on, the look's own clothes stay on until yours are in, those that cover the
+// body go on first, and one the game refuses or hasn't loaded doesn't hold up the rest: it's tried again at the end.
+namespace {
+constexpr double kDressWait = 3.0;  // how long the files of all of them together are waited for before one is left for the end
+// The key a piece goes on by, when it can be asked for without its kit being looked for first.
+bool plainKey(const Ped& p, const metaped::Worn& x, metaped::PieceKey* k) {
+    if (catalog(x.item)) {
+        if (!metaped::pieceKey(p, x.item, k, nullptr)) return false;
+    } else {
+        if (x.keyAt < 0 || !x.key.lo || metaped::itemFits(uint32_t(x.key.lo), int((x.key.hi & 0xFFu) >> 4)) == 0) return false;
+        *k = x.key;
+    }
+    *k = allLods(*k);
+    return true;
+}
+bool coversFirst(const metaped::Worn& x) { return metaped::covers(x.cat) && x.cat != kCostumeCat; }  // (a costume takes the hair off: in its turn)
+}  // namespace
+void askFor(const Ped& p, const std::vector<metaped::Worn>& pieces) {
+    if (!alive(p)) return;
+    const std::vector<metaped::Worn> on = everyPiece(p);
+    for (const metaped::Worn& x : pieces) {
+        metaped::PieceKey k;
+        if (!wearsPiece(on, x.item) && plainKey(p, x, &k) && metaped::pieceLoaded(k) != 1) metaped::requestPiece(k, nullptr);
+    }
+}
 int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off) {
     if (!alive(p)) return 0;
     // Body Layers kept off aren't taken off a look (0.13.1, in game: a face layer taken off the look let the game fill
     // the face from the lead's own record, and their own head came back): they're for the lead's own body.
-    const std::vector<uint32_t>& offs = off;
-    if (offs.empty() && add.empty()) return 0;
-    int n = 0;
-    const std::vector<metaped::Worn> on = everyPiece(p);
-    for (uint32_t it : offs)
-        if (wearsPiece(on, it) && metaped::removeItem(p, it, nullptr)) ++n;
-    if (n) for (int i = 0; i < 3; ++i) WAIT(0);
+    if (off.empty() && add.empty()) return 0;
+    struct Batch {  // pieces count as on when the game lists them, no build of the look per piece, and no 2 s for each one refused
+        const bool saving = g_savingOn, hold = g_bakeHold, failed = g_unjamFailed;
+        Batch() { g_savingOn = g_bakeHold = true; }
+        ~Batch() { g_savingOn = saving, g_bakeHold = hold, g_unjamFailed = failed; }
+    } batch;
+    const double t0 = util::now();
     const std::string who = pedLabel(p);
+    int n = 0;
+    auto isOn = [](const std::vector<metaped::Worn>& now, const metaped::Worn& x) {
+        return wearsPiece(now, x.item) || (x.keyAt >= 0 && wearsPiece(now, uint32_t(x.key.lo)));
+    };
+    auto takeOff = [&](bool clothes) {
+        const std::vector<metaped::Worn> on = everyPiece(p);
+        int took = 0;
+        for (const metaped::Worn& x : on)
+            if (x.item && std::find(off.begin(), off.end(), x.item) != off.end() && metaped::covers(x.cat) == clothes && metaped::removeItem(p, x.item, nullptr)) ++took;
+        if (took) for (int i = 0; i < 3; ++i) WAIT(0);
+        n += took;
+    };
+    takeOff(false);
     // 1.3.2 (Nate's log after a load: "Intense Dark Brown ... haircolor", then "Cecilia Chop ... hair": the hair took the
     // colour away): hair colours go on last
     std::vector<metaped::Worn> ordered = add;
     std::stable_sort(ordered.begin(), ordered.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return putRank(a.cat) < putRank(b.cat); });  // 1.3.9: a headband after its hair
+    std::stable_partition(ordered.begin(), ordered.end(), coversFirst);
     const bool colour = std::any_of(ordered.begin(), ordered.end(), [](const metaped::Worn& x) { return metaped::name(x.cat) == "haircolor"; });
+    askFor(p, ordered);
+    auto filesIn = [&](const metaped::Worn& x) {  // false: not in time, for the end
+        metaped::PieceKey k;
+        return !plainKey(p, x, &k) || loadAll({k}, std::max(0.0, t0 + kDressWait - util::now()), p, nullptr)[0] != 0;
+    };
+    for (const metaped::Worn& x : ordered)  // the clothes' files, before the look's own come off
+        if (coversFirst(x) && alive(p)) filesIn(x);
+    if (alive(p)) takeOff(true);
+    auto putOn = [&](const metaped::Worn& x) {
+        const uint32_t pack = catalog(x.item) ? 0 : uint32_t(x.key.lo >> 32);
+        return wearOnPed(p, who, x.item, itemName(x.item), true, pack) || (x.keyAt >= 0 && wearKeys(p, {x.key}, nullptr) > 0);  // by the key it went on with last time
+    };
+    std::vector<metaped::Worn> later;
+    double dressedAt = 0;
     for (const metaped::Worn& x : ordered) {
         if (!alive(p)) break;
-        const std::vector<metaped::Worn> now = everyPiece(p);
-        if (wearsPiece(now, x.item) || (x.keyAt >= 0 && wearsPiece(now, uint32_t(x.key.lo)))) continue;
-        const uint32_t pack = catalog(x.item) ? 0 : uint32_t(x.key.lo >> 32);
-        if (wearOnPed(p, who, x.item, itemName(x.item), true, pack)) ++n;
-        else if (x.keyAt >= 0 && wearKeys(p, {x.key}, nullptr) > 0) ++n;  // by the key it went on with last time
-        else util::log("wardrobe: %08X didn't go back on over %s's look", x.item, who.c_str());
+        if (!dressedAt && !coversFirst(x)) dressedAt = util::now();
+        if (isOn(everyPiece(p), x)) continue;
+        g_unjamFailed = true;  // a refused one isn't worked on now
+        if (filesIn(x) && putOn(x)) ++n;
+        else later.push_back(x);
+    }
+    if (!later.empty() && alive(p)) {
+        const std::vector<metaped::Worn> had = everyPiece(p);
+        int more = 0;
+        g_unjamFailed = false;
+        for (const metaped::Worn& x : later) {
+            if (!alive(p)) break;
+            if (isOn(everyPiece(p), x) || putOn(x)) ++n, ++more;
+            else util::log("wardrobe: %08X didn't go back on over %s's look", x.item, who.c_str());
+        }
+        // one that went on late can have taken off what goes over it (a hairstyle and its headband)
+        for (const metaped::Worn& x : ordered)
+            if (more && alive(p) && isOn(had, x) && !isOn(everyPiece(p), x)) putOn(x);
     }
     if (colour) redrawHairColour(p);
+    if (add.size() > 1)
+        util::log("wardrobe: %s dressed over the look: covered after %.2f s, all %zu pieces after %.2f s, %zu of them left for the end", who.c_str(),
+                  std::max(0.0, dressedAt - t0), add.size(), util::now() - t0, later.size());
     return n;
 }
 bool dressFromWardrobe(bool keepStory) {

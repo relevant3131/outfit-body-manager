@@ -1511,6 +1511,7 @@ bool apply(int w, const Ped& p, bool quiet) {
     const std::vector<uint64_t> old = own ? std::vector<uint64_t>{} : g_expect[w];  // another look on now (a switch)
     ids(p, &before);
     if (own) carryOver(w, p, quiet && g_watching[w]);  // 0.13.1 (#238): what was picked in the game, kept with the look
+    wardrobe::askFor(p, g_custom[w].add);  // 1.3.9: in by the time the look is on: nobody stands there undressed for them
 #if OBM_RECORD_ON
     const OwnLook& ownRec = ownLook(w, st);  // 0.14.0: once a session per look (a hidden ped)
 #endif
@@ -2365,6 +2366,7 @@ bool bake(const Ped& p) {
 }
 // 1.3.9, for the log's speed lines: the hidden peds kept, and how often one was moved along
 int changes() { return g_changes; }
+double landedAt() { return std::max(g_landedAt[0], g_landedAt[1]); }  // when a look last went on
 int hiddenKept(int* moves) {
     if (moves) *moves = g_anchorMoves;
     return int(g_hasAnchor[0]) + int(g_hasAnchor[1]);

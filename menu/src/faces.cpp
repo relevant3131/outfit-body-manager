@@ -2710,6 +2710,8 @@ void tick(double now) {
     if (L.paused || g_working || jobs::busy()) return;
     const Ped me = game::me();
     if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || game::leadOfModel(game::modelOf(me)) != w || wearlook::applying()) return;
+    if (const Part& b = L.now.part[BODY]; !b.on() || !b.shape.empty())  // 1.3.9: 97% or 100% kept from before heights were matched
+        if (bodyshape::sizeOfSwap(b.on() ? bodyFrom(b.shape).size : 0.f, whoKey(w))) util::log("swap: %s's height is that of the body they have on now", whoName(w));
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
     if (!g_bodyHairOn[w].empty() && now - fadeAt > 3.0 && g_bodyHairBack[w] < kBodyHairBackMost) {
         std::vector<Worn> on;

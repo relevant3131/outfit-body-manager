@@ -483,6 +483,7 @@ bool* keep();                                         // Keep It On (the watcher
 void saveSettings();
 bool active();                                        // the character you are wears a look now
 int changes();                                        // 1.3.9: how often something of ours changed what goes with a look
+double landedAt();                                    // and when a look last went on (0: none yet)
 int hiddenKept(int* moves = nullptr);                 // 1.3.9: hidden peds kept for the looks worn; how often one was moved along
 std::string status();                                 // "Jason as Cal", "Lucia as herself"...
 uint64_t model();                                     // the model whose look your story character wears (0 none)
@@ -925,6 +926,7 @@ int readyForGameSave(const Ped& p, std::string* why = nullptr);
 struct GameSlot { int n = 0; uint32_t key = 0, label = 0, number = 0; int pieces = 0, state = 0; bool worn = false, hidden = false, ours = false; };
 std::vector<GameSlot> gameSlots(const Ped& p, std::string* why = nullptr);  // worker fiber; empty: not read
 bool clearGameSlot(const Ped& p, uint32_t key, std::string* why = nullptr);  // worker: a slot the wardrobe can't show, emptied  // 1.3.2: the game's saved outfit p wears now (its slot), 0 none
+void askFor(const Ped& p, const std::vector<metaped::Worn>& pieces);  // 1.3.9, worker: their files, all together, so they're in by the time they go on
 int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // worker: 0.13.1, changes to a look on again
 uint32_t heldOutfitOf(uint32_t character);                   // _GET_PERSCHAR_OUTFIT: the outfit the game holds for them (0 none)
 void setHeldOutfitOf(uint32_t character, uint32_t outfit);   // _SET_PERSCHAR_OUTFIT
@@ -1512,6 +1514,8 @@ bool serviceSet(const std::string& who, const json::Value& shape, std::string* w
 // the sliders as text and back (for the way back).
 struct PedBody { std::map<uint32_t, float> controls; float size = 0.f; };
 bool readPedBody(const Ped& p, PedBody* out);
+float testOldSize(float was, float theirs);
+bool sizeOfSwap(float size, const std::string& who);  // 1.3.9: a height an older version stopped short of a swap's: theirs instead, once
 int matchBody(const PedBody& donor, const std::string& who = "");  // who: "jason", "lucia", "" the played one
 std::string bodyText(const std::string& who = "");
 void setBodyText(const std::string& text, const std::string& who = "");

@@ -22,6 +22,7 @@ struct Move {
     float feet = 0;   // and how far down the feet go from where the game had them
     float legs = 0;   // for the log: how far the legs are stretched as the game left them, 1 all the way
     float gap = 0;    // and how far the lower foot was off the ground (a smaller body)
+    float floor = 0;  // where a foot's joint is when it stands on the ground (a smaller body; 0: not known)
 };
 constexpr float kAnkle = 0.08f;     // the foot's joint over the sole
 constexpr float kRate = 0.003f;     // the hips move no more than this a pass, so nothing judders within a stride
@@ -79,6 +80,7 @@ inline Move move(const Legs& l, float off, float ground, float prev) {
     else if (off < 0 && off > -0.3f && ground > 0) {
         const float all = (ground + kAnkle) * (1.f / (1.f + off) - 1.f);  // how much further the ground is
         const float under = -(ground + all);                              // the foot's joint when it's on it
+        m.floor = under;
         m.gap = std::min(all, std::max(0.f, std::min(l.foot[0][2], l.foot[1][2]) - under));
         // the feet onto the ground, and the knees a little off their stop again, as somebody stands
         to = -(m.gap + std::min(all - m.gap, std::max(0.f, stretch))) * s;
@@ -90,5 +92,34 @@ inline Move move(const Legs& l, float off, float ground, float prev) {
     m.hips = to;
     if (to < 0) m.feet = std::min(-to, m.gap * s);
     return m;
+}
+// The ground too far under a foot, the game stretches the leg and tips the foot, heel up and toes down, to reach it (Nate, 25 Dec:
+// "like hes standing on a ledge"). Once the foot itself is down there the toes would be in the ground: the foot is turned about its
+// joint until they lie on it, and no further. foot, toe: the two joints, the foot already where it goes. floor: Move's. drop: how much
+// lower the toe's joint is than the foot's on somebody standing. slope: how much the ground rises along x and along y. down: how far
+// the foot was moved down. False: nothing to turn. to: from the foot's joint to where the toe's goes.
+constexpr float kDrop = 0.06f;  // until it has been seen on somebody
+inline bool level(const float* foot, const float* toe, float floor, float drop, const float* slope, float down, float* to) {
+    if (!(floor < 0) || !(down > 0)) return false;
+    const float v[3] = {toe[0] - foot[0], toe[1] - foot[1], toe[2] - foot[2]};
+    const float len = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), flat = std::sqrt(v[0] * v[0] + v[1] * v[1]);
+    if (!(len > 0.03f && len < 0.35f) || flat < 0.1f * len) return false;
+    const float ux = v[0] / flat, uy = v[1] / flat;
+    float z = v[2], out = flat;
+    for (int i = 0; i < 4; ++i) {  // further out as it comes up, and the ground there is another height
+        const float ground = floor - drop + slope[0] * (foot[0] + ux * out) + slope[1] * (foot[1] + uy * out);
+        const float rise = std::max(0.f, slope[0] * (foot[0] + ux * out) + slope[1] * (foot[1] + uy * out));
+        z = std::min(std::min(ground - foot[2], v[2] + down + rise + 0.01f), 0.4f * len);
+        z = std::max(z, v[2]);
+        out = std::sqrt(std::max(0.f, len * len - z * z));
+    }
+    if (!(z > v[2] + 0.003f)) return false;
+    to[0] = ux * out, to[1] = uy * out, to[2] = z;
+    return true;
+}
+// How far a foot is tipped, in degrees: the toe's joint under the foot's, against its length. 0 is level with it.
+inline float tipped(const float* foot, const float* toe) {
+    const float d = dist3(foot, toe);
+    return d > 0.03f ? std::asin(std::min(1.f, std::max(-1.f, (foot[2] - toe[2]) / d))) * 57.29578f : 0.f;
 }
 }  // namespace standing

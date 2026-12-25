@@ -201,7 +201,7 @@ namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32
 namespace metaped { extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
-namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
+namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
@@ -1877,6 +1877,57 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
             CHECK(other.builds == 0 && has(newTee) && has(newPants) && has(newShades), "picked again once that's over: it goes on");
             late = false, soon.clear();
             metaped::simRemoveLate = nullptr, looks::simDress = dressNow, g_onTime = timeWas;
+
+            // 1.3.9 (Nate, 25 Dec: "he but not she, spawns in nude"): a load with many details of the skin and the body kept with the
+            // look: his 20 went on one after another, the clothes last, 13 s after the look was on
+            other.here = false;
+            start();
+            street(kHugo, hugo, {0, 2}), live(20);
+            const uint32_t kSpots = 0x7DEF79EAu, hair2 = 0xD9200001u, band = 0xD9200002u, tint = 0xD9200003u, boots = 0xD9200004u, stuck = 0xD9200005u, kBand = 0x5438003Cu;
+            g_fakeCat[hair2] = kHair, g_fakeCat[band] = kBand, g_fakeCat[tint] = 0x83BC550Au, g_fakeCat[boots] = kShoes, g_fakeCat[stuck] = kGlasses;
+            std::vector<std::pair<uint32_t, uint32_t>> kept{{hugo[4], hair2}, {0u, band}};
+            std::vector<uint32_t> skin;
+            for (uint32_t i = 0; i < 14; ++i) g_fakeCat[0xD9300000u + i] = kSpots + i, skin.push_back(0xD9300000u + i), kept.push_back({0u, 0xD9300000u + i});
+            kept.push_back({0u, tint}), kept.push_back({0u, stuck}), kept.push_back({hugo[5], oldTee}), kept.push_back({hugo[6], oldPants}), kept.push_back({hugo[7], boots});
+            for (const auto& c : kept) {
+                if (c.first) drop(c.first), wearlook::pieceOff(game::me(), c.first);
+                metaped::Worn x;
+                x.item = c.second, x.cat = g_fakeCat[x.item], x.key.lo = 0x44E21C9000000000ull | x.item, x.key.hi = 0xFF0F0411u, x.key.gender = 1, x.keyAt = 0;
+                add(x.item), wearlook::pieceOn(game::me(), x);
+            }
+            live(10);
+            const std::set<uint64_t> before(simDefs.begin(), simDefs.end());
+            // the load: himself again, and every file asked for twice (a second) before it's in; the glasses are refused every time
+            metaped::simRequests.clear(), metaped::simLoadRequests = 2;
+            const auto refusedWas = g_fakeNever;
+            const int loadsWas = metaped::simLoadRequests;
+            g_fakeNever.insert(stuck);
+            double landed = 0, bare = 0, all = 0, last = g_simTime;
+            std::string first;
+            g_onTime = [&] {
+                const bool look = has(hugo[0]);
+                if (look && !landed) landed = g_simTime;
+                auto any = [&](uint32_t cat) { return std::any_of(simDefs.begin(), simDefs.end(), [&](uint64_t d) { return g_fakeCat[uint32_t(d)] == cat; }); };
+                if (look && (!any(kPants) || !any(kTee))) bare += g_simTime - last;
+                if (landed && !all && has(oldTee) && has(oldPants) && has(boots) && has(hair2) && has(band) && has(tint) && std::all_of(skin.begin(), skin.end(), has)) all = g_simTime;
+                last = g_simTime;
+                timeWas();
+            };
+            const size_t at = g_log.size();
+            ++metaped::simObject, dressLucia(jason);
+            live(60);
+            CHECK(landed > 0 && bare < 0.5, "a load with 19 pieces kept with the look: never without trousers or a shirt for more than a moment (%.2f s)", bare);
+            CHECK(all > 0 && all - landed < 6.0, "and all of it on %.1f s after the look", all - landed);
+            std::set<uint64_t> after(simDefs.begin(), simDefs.end()), beforeOn = before;
+            beforeOn.erase(stuck);
+            CHECK(after == beforeOn, "the very pieces from before the load, a headband on its hair and the colour with them; only the one the game refuses is missing");
+            size_t tee = 0, spot = 0;
+            for (size_t i = at; i < g_log.size(); ++i) {
+                if (!tee && g_log[i].find("wardrobe: ") != std::string::npos && g_log[i].find("D9100001") != std::string::npos) tee = i;
+                if (!spot && g_log[i].find("D9300000") != std::string::npos) spot = i;
+            }
+            CHECK(tee && spot && tee < spot, "the clothes before the skin");
+            g_fakeNever = refusedWas, metaped::simLoadRequests = loadsWas, g_onTime = timeWas;
         }
         metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
         other.here = false;
@@ -2448,6 +2499,36 @@ int main() {
         for (int k = 0; k < 2; ++k) l.hip[k][2] = hipZ, l.knee[k][2] = hipZ - thigh, l.foot[k][2] = hipZ - whole;
         for (int i = 0; i < 100; ++i) p1 = standing::move(l, -0.08f, 0, p1).hips, p2 = standing::move(l, 0, ground, p2).hips;
         CHECK(p1 == 0 && p2 == 0, "their own size, or a ground not seen yet: nothing moves");
+        {   // the feet (Nate, 25 Dec: "like hes standing on a ledge"): 8.3 cm over the ground the game tips them, toes down, to reach it
+            const float under = -(ground + standing::kAnkle) / 0.92f + standing::kAnkle, sole = 0.15f, natural = 0.055f, flat[2] = {0, 0};
+            auto lie = [&](float tip, float lift, float turn, const float* slope, float down, float* to) {  // to: the toe from the foot, after
+                const float foot[3] = {0.1f, 0.05f, under + lift}, a = tip / 57.29578f, r = turn / 57.29578f;
+                const float toe[3] = {foot[0] + std::cos(a) * sole * std::cos(r), foot[1] + std::cos(a) * sole * std::sin(r), foot[2] - std::sin(a) * sole};
+                for (int i = 0; i < 3; ++i) to[i] = toe[i] - foot[i];
+                return standing::level(foot, toe, under, natural, slope, down, to);
+            };
+            float to[3];
+            const bool turned = lie(60, 0, 90, flat, 0.083f, to);
+            CHECK(turned && std::fabs(to[2] + natural) < 0.002f && std::fabs(to[0]) < 0.001f && to[1] > 0.13f && std::fabs(std::sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]) - sole) < 0.001f,
+                  "a foot tipped 60 degrees and brought down: it lies on the ground, pointing where it did (toe %.1f cm under the ankle)", -to[2] * 100);
+            CHECK(!lie(20, 0, 90, flat, 0.083f, to) && !lie(60, 0, 90, flat, 0, to), "one that lies flat already, or that ours didn't move, isn't touched");
+            const float hill[2] = {0, 0.2f};
+            CHECK(lie(60, 0, 90, hill, 0.083f, to) && std::fabs(to[2] - (0.2f * (0.05f + to[1]) - natural)) < 0.002f, "uphill the toes lie on the slope");
+            CHECK(!lie(35, 0.09f, 90, flat, 0.083f, to), "a foot in the air in a step keeps its pose");
+            CHECK(lie(70, 0.05f, 45, flat, 0.083f, to) && to[2] < -natural - 0.03f && 0.05f + to[2] > -natural - 0.002f, "and one pushing off stays up on its toes, which are on the ground and not in it");
+            float was = 0;
+            bool smooth = true;
+            for (float t = 10; t < 80; t += 0.25f) {
+                const float z = (lie(t, 0, 90, flat, 0.083f, to), to[2]);
+                if (t > 10 && std::fabs(z - was) > 0.004f) smooth = false;
+                was = z;
+            }
+            CHECK(smooth, "nothing jumps as a foot tips");
+        }
+        {   // a swap whose height an older version stopped at 97%, back with every load (Nate's log, 25 Dec 23:55:42)
+            CHECK(bodyshape::testOldSize(97.f, 0.945f) == 92.f && bodyshape::testOldSize(100.f, 1.05f) == 102.2f, "97%% or 100%% kept from before heights were matched: the height of the body they have on");
+            CHECK(bodyshape::testOldSize(97.f, 0.f) == 97.f && bodyshape::testOldSize(94.f, 0.945f) == 94.f, "with no swap on, or a height picked by hand: as it was");
+        }
         // 1.3.9: with somebody's look on, the game itself has the lead at their size and their height (Nate's log, 25 Dec 23:33:56)
         using standing::gameSize;
         CHECK(gameSize(1.027f, 0, 0, 1.87f) == 1.027f && gameSize(1.027f, 1.027f, 0, 1.87f) == 1.027f, "Jason as himself: his own size");
