@@ -166,6 +166,16 @@ bool g_record[2] = {false, false};
 // are dropped when another look goes on. Pieces put on are kept by the item you picked (its pack in the key's top half).
 struct Custom { std::vector<metaped::Worn> add; std::vector<uint32_t> off; };
 Custom g_custom[2];
+// 1.4.1 (Nate, 25 Dec, on what another mod puts on: "it onyl temporary saves when you exit their menu. unless of course you save
+// it as an out fit or character in our menu"): clothes that were on, neither the look's nor put on with this menu, when what the
+// lead wore was written as the outfit the game holds for them (wardrobe::keepInSave writes all of it, and the game dresses them
+// from that). Never taken for a pick of yours, and once they're gone they're off the look like anything taken off, so the game's
+// outfit doesn't bring them back. Kept in wear_look.ini (<lead>_passing): that outfit is in the game's saves.
+std::vector<uint32_t> g_passing[2];
+double g_passRead[2] = {-1e9, -1e9};
+void passedOff(int w, const std::vector<metaped::Worn>& on);
+std::vector<metaped::Worn> passingOf(int w, const std::vector<metaped::Worn>& on);
+bool placeHeld(int w, const std::vector<metaped::Worn>& on, const metaped::Worn& x);
 bool g_selfSaid[2] = {false, false};  // 1.3.9: selfBefore said what to give back
 int g_changes = 0;  // 1.3.9: how often something of ours changed what goes with a look (changes)
 std::vector<outside::Instead> g_instead[2];  // 1.3.9: the look's shared pieces that another mod turns the lead back for, and what's on instead
@@ -237,6 +247,7 @@ void load() {
         g_back[w].settled = items(k + "_settled");
         g_custom[w].add = pieces(k + "_add");
         g_custom[w].off = items(k + "_off");
+        g_passing[w] = items(k + "_passing");
     }
 }
 std::string snapList(const std::vector<metaped::Worn>& v) {
@@ -278,6 +289,7 @@ void save() {
         ini.set(k + "_settled", list(g_back[w].settled));
         ini.set(k + "_add", snapList(g_custom[w].add));
         ini.set(k + "_off", list(g_custom[w].off));
+        ini.set(k + "_passing", list(g_passing[w]));
     }
     ini.save(path(), "# Outfit & Body Manager: Wear Their Look (Model Changer). Jason and Lucia each wear a character's look and stay themselves.\n");
 }
@@ -845,6 +857,7 @@ void buildWhole(int w, const Ped& p, const std::vector<metaped::Worn>& target) {
 // and a restore point taken with the look's head). Their own model's look 0 has their head and body (in game: Lucia's
 // 144E6EE3, 492EEE75, 07D27AF3); its hair and clothes are the wardrobe's and the way back's to put right after the build.
 struct OwnLook { bool tried = false, read = false; std::vector<uint32_t> items; uint32_t head = 0; std::vector<uint32_t> clothes; };  // clothes: 1.3.9
+std::map<uint64_t, OwnLook> g_ownLooks;  // by look (lookKey), for the session
 bool holdInRecord(int w, const Ped& p, const State& st, const OwnLook& o, int rounds, bool back = false);
 // 0.14.0 (third lab log, 19 Dec): written as soon as their own head showed, the game's fill a moment later (read before
 // the write: the look) had put the look's head back, and that was written: Lucia came back with the look's head and body
@@ -1040,8 +1053,8 @@ void pruneCustom(int w, const Ped& p) {
     std::vector<metaped::Worn> on;
     if (!piecesOn(p, &on)) return;
     Custom& c = g_custom[w];
-    c.add.erase(std::remove_if(c.add.begin(), c.add.end(), [&on](const metaped::Worn& x) {
-                    return std::none_of(on.begin(), on.end(), [&x](const metaped::Worn& y) { return y.item == x.item || y.item == uint32_t(x.key.lo); });
+    c.add.erase(std::remove_if(c.add.begin(), c.add.end(), [&](const metaped::Worn& x) {  // 1.4.1: unless one that's only on for now is in its place
+                    return std::none_of(on.begin(), on.end(), [&x](const metaped::Worn& y) { return y.item == x.item || y.item == uint32_t(x.key.lo); }) && !placeHeld(w, on, x);
                 }), c.add.end());
 }
 // 0.13.1, worker fiber: clothes on a look. The game hides the parts of the body that clothes cover when it builds a look, not
@@ -1261,13 +1274,47 @@ std::vector<metaped::Worn> listableOn(const Ped& p) {
 bool hasItem(const std::vector<metaped::Worn>& v, uint32_t item) {
     return std::any_of(v.begin(), v.end(), [item](const metaped::Worn& x) { return x.item == item; });
 }
+// 1.4.1: put on with this menu (kept with the look), or the look's own: 1; neither: 0; the look's clothes aren't known: -1.
+int belongs(int w, uint32_t item) {
+    for (const metaped::Worn& y : g_custom[w].add) if (y.item == item || uint32_t(y.key.lo) == item) return 1;
+    for (const outside::Instead& i : g_instead[w]) if (i.with.item == item) return 1;
+    if (lookHas(g_st[w].model, g_st[w].look, item)) return 1;
+    const auto o = g_ownLooks.find(lookKey(g_st[w].model, g_st[w].look));
+    if (o == g_ownLooks.end() || !o->second.read) return -1;
+    return has(o->second.items, item) || has(o->second.clothes, item);
+}
+// Of what's on, the clothes and accessories that are on only for now (see g_passing).
+std::vector<metaped::Worn> passingOf(int w, const std::vector<metaped::Worn>& on) {
+    std::vector<metaped::Worn> v;
+    if (w < 0 || !g_st[w].on) return v;
+    for (const metaped::Worn& x : on)
+        if (x.item && notThePerson(x) && wardrobe::garment(x) && belongs(w, x.item) == 0 &&
+            (has(g_passing[w], x.item) || (!hasItem(g_lookDress[w], x.item) && !hasItem(g_gameDress[w], x.item)))) v.push_back(x);
+    return v;
+}
+// x isn't on: is one that's only on for now in its place, and nothing of yours? Then x isn't gone for good.
+bool placeHeld(int w, const std::vector<metaped::Worn>& on, const metaped::Worn& x) {
+    if (!x.item || !wardrobe::garment(x)) return false;
+    auto same = [&x](const metaped::Worn& y) { return y.item != x.item && (y.cat == x.cat || (wardrobe::covers(y.item, y.cat) & wardrobe::covers(x.item, x.cat))); };
+    const std::vector<metaped::Worn> now = passingOf(w, on);
+    if (std::none_of(now.begin(), now.end(), same)) return false;
+    return std::none_of(on.begin(), on.end(), [&](const metaped::Worn& y) { return y.item && same(y) && hasItem(g_custom[w].add, y.item); });
+}
+void passedOff(int w, const std::vector<metaped::Worn>& on) {
+    std::string list;
+    for (uint32_t it : g_passing[w])
+        if (!hasItem(on, it) && !has(g_custom[w].off, it) && belongs(w, it) == 0) g_custom[w].off.push_back(it), list += util::fmt(" %08X", it);
+    if (list.empty()) return;
+    save();
+    util::log("wear look: %s: only on for now (not put on with this menu, not saved), and gone: they stay off:%s", whoName(w), list.c_str());
+}
 void carryOver(int w, const Ped& p, bool redressed) {
     const std::vector<metaped::Worn> now = listableOn(p);
     if (now.empty()) return;  // can't be read now: nothing learned, nothing changed
     if (redressed && g_gameDressSeen[w]) {
         std::vector<metaped::Worn> added, gone;
         for (const metaped::Worn& x : now)
-            if (!hasItem(g_gameDress[w], x.item) && !hasItem(g_lookDress[w], x.item) &&
+            if (!hasItem(g_gameDress[w], x.item) && !hasItem(g_lookDress[w], x.item) && !has(g_passing[w], x.item) &&
                 (!has(g_custom[w].off, x.item) || has(g_offOn[w], x.item))) added.push_back(x);  // 1.3.9: never one you took off
         for (const metaped::Worn& x : g_gameDress[w])
             if (!hasItem(now, x.item)) gone.push_back(x);
@@ -1294,6 +1341,8 @@ void carryOver(int w, const Ped& p, bool redressed) {
         }
     }
     g_gameDress[w] = now;
+    // 1.4.1: less what's off the look or only on for now: missing from the game's next dressing, it isn't one you took off there
+    g_gameDress[w].erase(std::remove_if(g_gameDress[w].begin(), g_gameDress[w].end(), [w](const metaped::Worn& x) { return has(g_custom[w].off, x.item) || has(g_passing[w], x.item); }), g_gameDress[w].end());
     g_gameDressSeen[w] = true;
 }
 
@@ -1405,7 +1454,6 @@ void labSample(double now) {
 //  * the fill that comes right after a landing is the one the game read before the write (the last look, or the lead's
 //    own): so the look goes on again once it's written, and that fill is the look. Up to `rounds` times.
 // The way back writes the lead's own head and body into those outfits first (ownRecordBack), and the failsafe too.
-std::map<uint64_t, OwnLook> g_ownLooks;  // by look (lookKey), for the session
 // Worker fiber: the look's own head / body / hair pieces (once a session per look: a hidden ped, about a second).
 const OwnLook& ownLook(int w, const State& st) {
     OwnLook& o = g_ownLooks[lookKey(st.model, st.look)];
@@ -1525,6 +1573,7 @@ bool apply(int w, const Ped& p, bool quiet) {
 #if OBM_RECORD_ON
     const OwnLook& ownRec = ownLook(w, st);  // 0.14.0: once a session per look (a hidden ped)
 #endif
+    passedOff(w, {});  // 1.4.1: the look goes on whole: what was only on for now is over
     if (!anchored(w, st.model)) {  // 1.3.1: its files held by a ped of its model
         std::vector<metaped::Worn> tmp;
         hiddenPieces(st.model, st.look, &tmp, nullptr, w);
@@ -2133,6 +2182,13 @@ void tick(double now) {
     const bool shown = showing(w, me);
     if (timed) perflog::add("wearlook: is the look on", (util::now() - t0) * 1000.0);
     if (shown) {
+        if (!g_offCheck[w] && now - g_offSaving >= 25.0 && weatherfix::missionNow() != 1) wardrobe::sharpTick(me, now);  // 1.4.1
+        // 1.4.1: gone while you play (not while the game writes a save or had the screen): it stays off
+        if (!g_passing[w].empty() && !g_offCheck[w] && now - g_passRead[w] >= 3.0 && now - g_offSaving >= 25.0 && weatherfix::missionNow() != 1) {
+            g_passRead[w] = now;
+            std::vector<metaped::Worn> on;
+            if (piecesOn(me, &on) && !on.empty()) passedOff(w, on);
+        }
         if (g_custom[w].off.empty()) { g_offOn[w].clear(), g_offCheck[w] = false; return; }
         if (g_offCheck[w] ? now - g_offFrom < kAgainAfter || weatherfix::missionNow() == 1 : now - g_offRead[w] < 3.0 || now - g_offSaving < 25.0) return;
         g_offRead[w] = now;
@@ -2266,6 +2322,7 @@ void pieceOn(const Ped& p, const metaped::Worn& x) {
     c.off.erase(std::remove(c.off.begin(), c.off.end(), uint32_t(x.key.lo)), c.off.end());
     c.add.erase(std::remove_if(c.add.begin(), c.add.end(), [&x](const metaped::Worn& y) { return y.item == x.item; }), c.add.end());
     c.add.push_back(x);
+    g_passing[w].erase(std::remove_if(g_passing[w].begin(), g_passing[w].end(), [&x](uint32_t it) { return it == x.item || it == uint32_t(x.key.lo); }), g_passing[w].end());
     ++g_changes;
     pruneCustom(w, p);
     save();
@@ -2310,6 +2367,11 @@ void clothesGone(int w, const std::vector<metaped::Worn>& was, const std::vector
     for (uint32_t it : looks) {
         auto same = [it](const metaped::Worn& x) { return x.item == it || uint32_t(x.key.lo) == it; };
         if (std::any_of(was.begin(), was.end(), same) || std::any_of(c.add.begin(), c.add.end(), same) || has(c.off, it)) continue;
+        // 1.4.1: nor with one that's only on for now in its place: once that's over the look has its own again, and nobody is bare
+        if (const auto its = g_seenLooks.find({g_st[w].model, g_st[w].look}); its != g_seenLooks.end()) {
+            const auto x = std::find_if(its->second.begin(), its->second.end(), same);
+            if (x != its->second.end() && placeHeld(w, was, *x)) continue;
+        }
         c.off.push_back(it);
         list += util::fmt(" %08X", it);
     }
@@ -2343,6 +2405,9 @@ bool bake(const Ped& p) {
     for (int i = 0; i < 3; ++i) WAIT(0);  // 1.3.9: what was just taken off still shows for a frame or two
     std::vector<metaped::Worn> was;  // what they wear now, the change made: what they should wear after this too
     const bool read = piecesOn(p, &was) && !was.empty();
+    if (read) passedOff(w, was);  // 1.4.1
+    std::vector<metaped::Worn> passing = read ? passingOf(w, was) : std::vector<metaped::Worn>{};
+    wardrobe::keyAll(p, &passing);
     if (read)
         if (const auto o = g_ownLooks.find(lookKey(g_st[w].model, g_st[w].look)); o != g_ownLooks.end() && o->second.read) clothesGone(w, was, o->second.clothes);
     const bool ok = bakeInner(w, p, &why);
@@ -2368,7 +2433,14 @@ bool bake(const Ped& p) {
                 if (x.item && notThePerson(x)) clothes.push_back(x.item);
             clothesGone(w, was, clothes);
         }
-        wardrobe::dressOverLook(p, g_custom[w].add, g_custom[w].off);
+        std::vector<metaped::Worn> all = g_custom[w].add;  // 1.4.1: and those that are only on for now, on again as they were
+        for (const metaped::Worn& x : passing) {
+            all.erase(std::remove_if(all.begin(), all.end(), [&](const metaped::Worn& y) { return !hasItem(was, y.item) && !hasItem(was, uint32_t(y.key.lo)) && y.cat == x.cat; }), all.end());
+            all.push_back(x);
+        }
+        std::vector<uint32_t> off = g_custom[w].off;
+        off.erase(std::remove_if(off.begin(), off.end(), [&passing](uint32_t it) { return hasItem(passing, it); }), off.end());
+        wardrobe::dressOverLook(p, all, off);
         if (read) fillInsOff(w, p, was);
         save();
     }
@@ -2424,7 +2496,7 @@ void resetLook() {
 }
 
 // The simulator: forget what was loaded (a new session).
-void testReset() { g_offOn[0].clear(), g_offOn[1].clear(), g_offCheck[0] = g_offCheck[1] = false, g_offRead[0] = g_offRead[1] = g_offFrom = g_offSaving = -1e9; g_seenLooks.clear(); g_seenHeads.clear(); g_instead[0].clear(), g_instead[1].clear(), g_selfSaid[0] = g_selfSaid[1] = false; g_hasAnchor[0] = g_hasAnchor[1] = false; g_ownLooks.clear(); g_anchorTried[0] = g_anchorTried[1] = -1e9; g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
+void testReset() { g_passing[0].clear(), g_passing[1].clear(), g_passRead[0] = g_passRead[1] = -1e9, g_offOn[0].clear(), g_offOn[1].clear(), g_offCheck[0] = g_offCheck[1] = false, g_offRead[0] = g_offRead[1] = g_offFrom = g_offSaving = -1e9; g_seenLooks.clear(); g_seenHeads.clear(); g_instead[0].clear(), g_instead[1].clear(), g_selfSaid[0] = g_selfSaid[1] = false; g_hasAnchor[0] = g_hasAnchor[1] = false; g_ownLooks.clear(); g_anchorTried[0] = g_anchorTried[1] = -1e9; g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
 // Outfit & Body Manager (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
 // on quietly (no Match Body, no notices: the caller says what happened) and records its own changes over it.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also) { return hiddenPieces(model, look, out, &also); }
@@ -2651,13 +2723,49 @@ void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on) {
         if (!x.item || std::any_of(g_instead[w].begin(), g_instead[w].end(), [&x](const outside::Instead& i) { return i.item == x.item; })) continue;
         c.off.erase(std::remove(c.off.begin(), c.off.end(), x.item), c.off.end());
         if (std::none_of(c.add.begin(), c.add.end(), [&x](const metaped::Worn& y) { return y.item == x.item || (y.key.lo && uint32_t(y.key.lo) == x.item); })) c.add.push_back(x);
+        g_passing[w].erase(std::remove(g_passing[w].begin(), g_passing[w].end(), x.item), g_passing[w].end());
     }
     save();
+}
+// 1.4.1: what's on only for now (see g_passing), as items; noted, just before all of what they wear is written as the outfit the
+// game holds; and saved as an outfit or a character by you, so kept with the look like a piece put on with this menu.
+std::vector<uint32_t> passingNow(const Ped& p) {
+    load();
+    const int w = who(p);
+    std::vector<metaped::Worn> on;
+    if (w < 0 || !g_st[w].on || !piecesOn(p, &on)) return {};
+    return itemsOf(passingOf(w, on));
+}
+void notePassing(const Ped& p) {
+    load();
+    const int w = who(p);
+    if (w < 0 || !g_st[w].on || g_applying || !showing(w, p)) return;
+    std::string list;
+    for (uint32_t it : passingNow(p))
+        if (!has(g_passing[w], it)) g_passing[w].push_back(it), list += util::fmt(" %08X", it);
+    if (list.empty()) return;
+    save();
+    util::log("wear look: %s: on, but not put on with this menu and not saved, so only for now:%s", whoName(w), list.c_str());
+}
+void savedNow(const Ped& p) {
+    load();
+    const int w = who(p);
+    std::vector<metaped::Worn> on;
+    if (w < 0 || !g_st[w].on || g_applying || !piecesOn(p, &on)) return;
+    std::vector<metaped::Worn> now = passingOf(w, on);
+    wardrobe::keyAll(p, &now);
+    now.erase(std::remove_if(now.begin(), now.end(), [](const metaped::Worn& x) { return x.keyAt < 0; }), now.end());  // no way to put it back
+    if (now.empty()) return;
+    keepWorn(p, now);
+    std::string list;
+    for (const metaped::Worn& x : now) list += util::fmt(" %08X", x.item);
+    util::log("wear look: %s: saved by you, so kept with the look from now on:%s", whoName(w), list.c_str());
 }
 void afterSave() { g_offSaving = -1e9; }
 void beforeSave(const Ped& p) {  // 1.3.9: a save of the game's is let go
     const int w = who(p);
     std::vector<metaped::Worn> on;
+    if (w >= 0 && g_st[w].on && !g_passing[w].empty() && piecesOn(p, &on) && !on.empty()) passedOff(w, on);  // 1.4.1
     if (w >= 0 && g_st[w].on) g_offOn[w] = offButOn(w, p, &on), g_offSaving = util::now();
 }
 int stayOff(const Ped& p, const char* when, bool* cover) {
@@ -2690,6 +2798,7 @@ void setChanges(const Ped& p, const std::vector<metaped::Worn>& add, const std::
         if (!has(next.off, it) && std::none_of(add.begin(), add.end(), same) && std::none_of(on.begin(), on.end(), same)) next.off.push_back(it);
     }
     g_custom[w] = next;
+    for (const metaped::Worn& x : add) g_passing[w].erase(std::remove(g_passing[w].begin(), g_passing[w].end(), x.item), g_passing[w].end());  // 1.4.1
     save();
 }
 uint64_t lookModel(const Ped& p) {

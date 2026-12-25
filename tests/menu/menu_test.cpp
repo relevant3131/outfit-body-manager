@@ -15,6 +15,7 @@
 #include "omui.h"
 #include "standing.h"
 
+#include <chrono>
 #include <array>
 #include <cmath>
 #include <filesystem>
@@ -154,6 +155,7 @@ static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfi
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
 static uint32_t g_fakeLastHi = 0;  // the second half of the last key put on (its gender)
+static bool g_fakeStuck = false;  // 1.4.1: she takes nothing at all, what's on her neither, until she's built afresh
 static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her body
 // 1.3.9, loading a save: other peds too (the hidden ones a look is read off), and Lucia built afresh from the story record
 static bool g_crowd = false;
@@ -197,7 +199,7 @@ namespace bodyshape { void testOwnSize(int who, float own); std::string testEver
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
-namespace wardrobe { extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
+namespace wardrobe { extern bool simKeeps; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testForget(); int testExtraCount(int kind); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
@@ -248,7 +250,7 @@ uint64_t* nativeCall() {
         case 0x0AB768C90340657Cull: g_playerNow = arg(1); g_ret[0] = 1; return g_ret;                                 // CHANGE_PLAYER_PED
         case 0x093C2D7884DFB077ull: g_luciaIn = false; return g_ret;                                                  // _FORCE_DESPAWN_PERSCHAR
         case 0x88668B8DF3523C56ull:                                                                                   // _FORCE_SPAWN_PERSCHAR
-            if (!g_luciaIn) { g_luciaIn = true, ++g_respawns; if (g_onRespawn) g_onRespawn(); }
+            if (!g_luciaIn) { g_luciaIn = true, g_fakeStuck = false, ++g_respawns; if (g_onRespawn) g_onRespawn(); }
             return g_ret;
         case 0x9A7C26AEB0891C98ull: g_ret[0] = arg(0); return g_ret;                                                  // _CREATE_PERSISTENT_CHARACTER
         case 0x6ECCAA0C7FF20C03ull: g_ret[0] = 1; return g_ret;                                                       // _IS_PERSISTENT_CHARACTER_VALID
@@ -268,7 +270,7 @@ uint64_t* nativeCall() {
             g_fakeLastHi = uint32_t(arg(3));
             if (arg(0) != kPed) break;
             uint64_t& held = g_fakeHeld[kLuciaHash];
-            if ((g_fakeLock && held && held != item) || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
+            if ((g_fakeLock && held && held != item) || g_fakeStuck || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
             if (g_fakeLock) held = item;  // the piece put on becomes the outfit the game holds for her
             g_fakeWorn.insert(item);
             if (metaped::simOn) metaped::simLods[item] = int((g_fakeLastHi >> 16) & 0x0F);
@@ -1222,6 +1224,151 @@ static void loadTests() {
         dee();
         CHECK(all(), "and the character saved with it brings it all back (%d on)", jewels());
         settle(300);
+
+        printf("== a look the game takes nothing over any more (1.4.1)\n");
+        {   // Nate's log, 25 Dec 03:36: 11 tops picked over a saved character's look, every one refused, what she wore as well
+            metaped::simRebuild = nullptr;
+            settle(300), load("My Characters", "Load Anna"), watch(300);
+            put(cutoffs);
+            CHECK(isOn(cutoffs) && isOn(tank), "a pick over the look goes on");
+            const std::set<uint64_t> had(simDefs.begin(), simDefs.end());
+            wardrobe::simKeeps = true;
+            g_respawns = 0, g_fakeNever = {cPants};
+            put(cPants);
+            CHECK(g_respawns == 0 && !isOn(cPants) && std::set<uint64_t>(simDefs.begin(), simDefs.end()) == had, "one piece refused by itself: nobody is built afresh, all of it stays");
+            g_fakeNever.clear();
+            g_fakeStuck = true;
+            put(aTee);
+            auto want = had;
+            want.insert(aTee);
+            CHECK(g_respawns == 1 && isOn(aHead), "everything refused: built afresh once, in the same look (%d)", g_respawns);
+            const std::set<uint64_t> now(simDefs.begin(), simDefs.end());
+            CHECK(now == want || (want.erase(tank), now == want), "with all she wore, and the piece picked");
+            if (now != want) for (uint64_t d : want) if (!now.count(d)) printf("        missing %08X\n", uint32_t(d));
+            if (now != want) for (uint64_t d : now) if (!want.count(d)) printf("        extra %08X\n", uint32_t(d));
+            g_respawns = 0;
+            put(hat), put(shades);
+            CHECK(g_respawns == 0, "and picks go on as before after it");
+            g_fakeStuck = true, metaped::simRebuild = nullptr;
+            const auto respawn = g_onRespawn;
+            g_onRespawn = [&] { respawn(), g_fakeStuck = true; };  // a build that doesn't help
+            put(cPants), put(racer), put(cPants);
+            CHECK(g_respawns == 1, "a build that doesn't help: not done again at every pick (%d)", g_respawns);
+            g_onRespawn = respawn, g_fakeStuck = false, wardrobe::simKeeps = false;
+            g_simTime += 200.0;
+        }
+        printf("== what another mod put on is only on for now, until it's saved here (1.4.1)\n");
+        // Nate, 25 Dec: "it onyl temporary saves when you exit their menu. unless of course you save it as an out fit or character
+        // in our menu". A hair colour drawn again and the end of an autosave write all she wears as the outfit the game holds for her.
+        const uint32_t coat = 0xD70F19E8u, theirs = 0xE1A32480u, kJackets = 0xB82D0DBAu;
+        g_fakeCat[coat] = kJackets, g_fakeCat[theirs] = kPants;
+        kits::simWorn = {{coat, 0x44E21C90u}, {theirs, 0x44E21C90u}};
+        const auto keylessWas = metaped::simKeyless;
+        metaped::simKeyless.insert({coat, theirs});
+        auto otherOn = [&](uint32_t it) { simLook.push_back(g_fakeCat[it]), simDefs.push_back(it); };
+        auto otherOff = [&](uint32_t it) { metaped::removeItem(lucia, it, nullptr); };
+        const std::vector<uint32_t> herself = {lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes};
+        auto redressed = [&](uint32_t with) { auto v = herself; v.push_back(with); dressLucia(v), watch(600); };  // from the outfit the game holds
+        auto filled = [&](uint32_t with) { metaped::simRebuild = [&, with](const Ped&) { if (!isOn(with)) otherOn(with); return true; }; };
+        auto held = [&] { wardrobe::keepInSave(lucia, 0xD058819Fu); };
+        auto legs = [&] { return int(isOn(cPants)) + isOn(jeans) + isOn(cutoffs) + isOn(theirs); };
+        character("ld-cleo-pants.json", "Load Cleo Pants", tokens({tank, hat, cPants, cHair, red}), shapeOf(kCleo, 0, style({cHair, red}), true));
+        character("ld-cleo-jeans.json", "Load Cleo Jeans", tokens({tank, hat, jeans, cHair, red}), shapeOf(kCleo, 0, style({cHair, red}), true));
+        made.push_back(both + "ld-cleo-pants.json"), made.push_back(both + "ld-cleo-jeans.json");
+        auto cleo = [&](const char* name) { metaped::simRebuild = nullptr, settle(300), load("My Characters", name), watch(600); };
+        simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(&fakeHoldSaves);
+        simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&fakeSaveRunning);
+        cleo("Load Cleo Pants");
+        CHECK(isOn(cPants) && isOn(tank) && !isOn(coat), "a character in the look's own pants");
+        otherOn(coat), watch(300), wearlook::bake(lucia), held(), watch(300);
+        CHECK(isOn(coat) && isOn(tank) && legs() == 1, "a coat from another mod: on through a build and a write");
+        g_respawns = 0, metaped::simRebuilds = 0;
+        const int looksThen = n.looks;
+        CHECK(autosave(false) && isOn(coat) && n.looks == looksThen && !g_respawns && metaped::simRebuilds == 0, "and through an autosave: nothing built, nobody respawned");
+        redressed(coat);
+        CHECK(isOn(cHead) && !isOn(coat) && isOn(tank) && legs() == 1, "the game dressed her from what it holds, coat and all: the look is back without it, pants on");
+        otherOn(coat), held(), watch(300);
+        CHECK(isOn(coat), "put on again by that mod: it stays on while you play");
+        otherOff(coat), watch(300), filled(coat);
+        wearlook::bake(lucia), watch(300);
+        CHECK(!isOn(coat), "taken off by it: the next build doesn't bring it back");
+        const bool saved1 = autosave(false);
+        otherOn(coat);  // (the game, while it wrote the save)
+        CHECK(saved1 && isOn(coat), "in play again");
+        otherOff(coat), watch(300);
+        metaped::simRebuild = nullptr;
+        otherOn(coat), held(), watch(300);
+        wearlook::testReset();  // the game starts again, from a save that holds the coat
+        filled(coat), redressed(coat);
+        CHECK(isOn(cHead) && !isOn(coat) && legs() == 1, "after a restart: the look without the coat, pants on");
+        // the other mod's pants in place of the look's own, and in place of saved ones: over, and the ones from before are back
+        for (const auto& [who, own] : std::vector<std::pair<const char*, uint32_t>>{{"Load Cleo Pants", cPants}, {"Load Cleo Jeans", jeans}}) {
+            cleo(who);
+            otherOff(own), otherOn(theirs), watch(300), wearlook::bake(lucia), held(), watch(300);
+            CHECK(isOn(theirs) && legs() == 1, "pants from another mod over %08X", own);
+            put(shades);
+            CHECK(isOn(theirs) && isOn(shades) && legs() == 1, "something picked here meanwhile: they stay on");
+            metaped::simRebuild = refuse;
+            wearlook::bake(lucia);
+            metaped::simRebuild = nullptr;
+            CHECK(isOn(theirs) && legs() == 1, "a build that fails: still on, no bare legs (%d)", legs());
+            redressed(theirs);
+            CHECK(!isOn(theirs) && isOn(own) && legs() == 1 && isOn(shades), "the look on again: %08X is back, never bare legs (%d)", own, legs());
+        }
+        // an outfit with no jacket over it, then one saved with it
+        cleo("Load Cleo Pants");
+        otherOn(coat), held(), watch(300);
+        load("My Outfits", "Load Outfit"), watch(300);
+        redressed(coat);
+        CHECK(!isOn(coat) && isOn(tank) && legs() == 1, "an outfit without a jacket put on under it: the coat still isn't kept");
+        cleo("Load Cleo Pants");
+        otherOn(coat), held(), watch(300);
+        std::string coatName;
+        const std::string withCoat = saveNow(true, "", &coatName);
+        CHECK(withCoat.find("D70F19E8") != std::string::npos, "saved as an outfit: the coat is in it");
+        filled(coat), redressed(coat);
+        CHECK(isOn(coat) && isOn(tank) && legs() == 1, "and from then on it's hers: on again with the look");
+        metaped::simRebuild = nullptr;
+        off(coat), watch(300), filled(coat), redressed(coat);
+        CHECK(!isOn(coat), "taken off here: off for good");
+        metaped::simRebuild = nullptr;
+        load("My Outfits", coatName), watch(300), redressed(lTee);
+        CHECK(isOn(coat) && legs() == 1, "the outfit saved with it brings it, and keeps it");
+        // Nate's log, 25 Dec 03:15:46: the game built her again by itself, with keys that ask for two LODs, and nothing came after it
+        auto logged = [&](size_t from, const std::string& a, const std::string& b) {
+            int k = 0;
+            for (size_t i = from; i < g_log.size(); ++i) k += g_log[i].find(a) != std::string::npos && g_log[i].find(b) != std::string::npos;
+            return k;
+        };
+        metaped::simMark = 0x100000001ull;
+        cleo("Load Cleo Pants");
+        auto gameBuilds = [&](uint64_t mark) { metaped::simMark = mark; for (uint32_t it : {tank, hat, cPants}) metaped::simLods[it] = 3; };
+        gameBuilds(0x200000001ull), metaped::simRebuilds = 0;
+        const int looksNow = n.looks;
+        watch(600);
+        CHECK(metaped::simLods[tank] == 0x0F && metaped::simLods[hat] == 0x0F && metaped::simRebuilds == 0 && n.looks == looksNow && isOn(cPants) && legs() == 1, "built again by the game: her clothes are sharp again, nothing taken off, nothing built (%X %X)", metaped::simLods[tank], metaped::simLods[hat]);
+        gameBuilds(0x200000002ull), watch(600);
+        CHECK(metaped::simLods[tank] == 3, "only drawn otherwise: left alone");
+        size_t from = g_log.size();
+        for (uint64_t i = 3; i < 13; ++i) gameBuilds((i << 32) | 1), watch(600);
+        CHECK(logged(from, "built Lucia again by itself", "") + logged(from, "more than 6 times", "") <= 7 && logged(from, "more than 6 times", "") == 1, "a game that keeps at it: six times in ten minutes at most");
+        metaped::simMark = 0, metaped::simLods.clear();
+        // a line for each piece another mod puts on
+        auto seen = [&](int k) { for (int i = 0; i < k; ++i) frame(), wardrobe::tick(g_simTime), wearlook::tick(g_simTime), jobs::runPosted(); };
+        cleo("Load Cleo Pants"), seen(200), from = g_log.size();
+        CHECK(!logged(from, "not put on with this menu:", ""), "nothing new on: no line");
+        otherOn(coat), seen(120);
+        CHECK(logged(from, "not put on with this menu: D70F19E8 (jackets), variant 44E21C90, in our other lists", "") == 1, "a coat another mod put on: its item, place, variant and list, once");
+        const uint32_t strange = 0xE1A32481u;
+        g_fakeCat[strange] = kTee;
+        otherOn(strange), seen(120);
+        CHECK(logged(from, "not put on with this menu: E1A32481 (tshirts), variant 44E21C90, in no list of ours", "") == 1, "one in no list");
+        put(shades), seen(200);
+        CHECK(!logged(from, "not put on with this menu: 815E5587", ""), "one picked here: no line");
+        otherOff(strange), otherOff(coat);
+        kits::simWorn.clear(), metaped::simKeyless = keylessWas;
+        metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
+        settle(300);
     }
     printf("== what only the game's own people wear (1.3.9)\n");
     {
@@ -1420,6 +1567,216 @@ static void loadTests() {
             CHECK(all && drawn && back == 3 && isOn(itemOf(tat)) && isOn(itemOf(lip)) && isOn(itemOf(hair)), "a tattoo, makeup and a hairstyle stay on when the game builds her again (%d %d %d)", all, drawn, back);
             const int other = wardrobe::testPeopleKept([&] { fresh(); }, itemOf(hair2), true), gone = wardrobe::testPeopleKept(fresh, itemOf(tat), false);
             CHECK(other == 2 && !isOn(itemOf(hair)) && gone == 1 && !isOn(itemOf(tat)) && isOn(itemOf(lip)), "but not the hairstyle another one took the place of, nor a tattoo taken off (%d %d)", other, gone);
+        }
+        // 1.4.1, Search All Clothing (Nate: "a search bar at top of clothing tab", with the extras under "extra pieces - may not work")
+        {
+            wardrobe::testBothGenders(false);
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+            auto lower = [](std::string s) { for (char& ch : s) ch = char(tolower(ch)); return s; };
+            auto val = [&](size_t i) { const ui::Item& it = page().items[i]; return it.value ? it.value() : std::string(); };
+            auto barAt = [&](const std::string& t) { for (size_t i = 0; i < page().items.size(); ++i) if (page().items[i].section == t) return int(i); return -1; };
+            const std::string kExtraBar = "Extra pieces - may not work";
+            auto itemIn = [](const std::string& desc) { const size_t at = desc.find("Item 0x"); return at == std::string::npos ? 0u : uint32_t(strtoul(desc.c_str() + at + 7, nullptr, 16)); };
+            auto look = [&](const char* words) {  // typed on Clothing, as a player does
+                if (page().title != "Clothing") openPage({"Wardrobe", "Clothing"});
+                goTo("Search All Clothing"), key(VK_RETURN), type(words), key(VK_RETURN), frames(2);
+                return page().title == "Search All Clothing";
+            };
+            auto found = [&](const std::string& bar) { const int at = barAt(bar); return at < 0 ? 0 : atoi(page().items[size_t(at)].sectionNote.c_str()); };
+            auto rows = [&](bool extras) {  // the pieces' rows under a bar
+                std::vector<size_t> v;
+                const int from = barAt(extras ? kExtraBar : "Clothing"), next = barAt(kExtraBar);
+                for (size_t i = from < 0 ? page().items.size() : size_t(from); i < page().items.size() && (extras || next < 0 || int(i) < next); ++i)
+                    if (page().items[i].label != "Show More") v.push_back(i);
+                return v;
+            };
+            openPage({"Wardrobe", "Clothing"});
+            std::vector<std::string> was;
+            for (const ui::Item& i : page().items) was.push_back(i.section + "/" + i.label);
+            const int top = rowOf("Search All Clothing");  // (under the line that this stand-in has no wardrobe to read)
+            CHECK(top == 1 && page().items[2].section == "Tops and jackets" && rowOf("Extra Pieces") > 0, "Clothing has the search at its top, over the lists as they were (%zu rows)", was.size());
+            goTo("Search All Clothing"), capture("9k-clothing");
+            // the lists themselves say what there is: each page gone through, against one search
+            int inLists = 0, listPages = 0;
+            const int extraRow = rowOf("Extra Pieces");
+            for (int i = top + 1; i < int(was.size()); ++i) {
+                if (i == extraRow) continue;
+                key(VK_HOME);
+                for (int k = 0; k < i; ++k) key(VK_DOWN);
+                key(VK_RETURN), ++listPages;
+                for (const ui::Item& it : page().items) inLists += lower(it.label).find("leopard") != std::string::npos;
+                key(VK_BACK);
+            }
+            bool each = look("leopard");
+            const std::vector<size_t> leopards = rows(false);
+            for (size_t i : leopards) each = each && lower(page().items[i].label).find("leopard") != std::string::npos && !val(i).empty() && page().items[i].desc.find(". ") != std::string::npos;
+            CHECK(each && inLists > 5 && int(leopards.size()) == inLists && found("Clothing") == inLists && barAt(kExtraBar) < 0 && ui::selected() == int(leopards[0]),
+                  "\"leopard\" finds what the %d lists have with it, %d, with the cursor on the first", listPages, inLists);
+            key(VK_BACK), frames(2);
+            std::vector<std::string> after;
+            for (const ui::Item& i : page().items) after.push_back(i.section + "/" + i.label);
+            CHECK(page().title == "Clothing" && after == was, "Back is back to Clothing as it was");
+            // the extras after the shops', under their own title; each says its list
+            each = look("hoodie");
+            const std::vector<size_t> shop = rows(false), extras = rows(true);
+            for (size_t i : shop) each = each && val(i) == "Hoodies" && page().items[i].desc.rfind("Hoodies. ", 0) == 0;
+            for (size_t i : extras) each = each && !val(i).empty() && page().items[i].desc.find("pack 0x") != std::string::npos;
+            CHECK(each && shop.size() > 20 && extras.size() > 20 && shop.back() < extras.front() && drawn("Hoodies"), "\"hoodie\": %zu of the shops' first, then %zu under \"%s\", each with its list", shop.size(), extras.size(), kExtraBar.c_str());
+            capture("9l-search-hoodie");
+            for (int i = ui::selected(); i < int(extras.front()) + 2; ++i) key(VK_DOWN);
+            capture("9m-search-extras");
+            CHECK(drawn(kExtraBar), "the title is over them on the page");
+            // the pieces kit_rows.py added are found like the rest (a long sleeve top in fishnet is one)
+            each = look("tights base layer top 2");
+            int netted = 0;
+            for (size_t i : rows(true)) netted += itemIn(page().items[i].desc) == 0x11A1BDCFu && val(i) == "T-Shirts";
+            CHECK(each && found(kExtraBar) >= 30 && netted == 1, "the pieces only the game's people wear come up too, under the same title (%d)", found(kExtraBar));
+            {
+                const auto t0 = std::chrono::steady_clock::now();
+                each = look("s");
+                const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                CHECK(each && found(kExtraBar) > 5000, "a letter nearly everything has: %d extras, %.0f ms with the typing", found(kExtraBar), ms);
+            }
+            // on and off from the results, the shops' and an extra one (over a look, where a pick needs no wardrobe build: the
+            // stand-in has no wardrobe to build her from)
+            load("My Characters", "Load Cleo Clean"), settle(300);
+            for (const bool ex : {false, true}) {
+                each = look("hoodie");
+                const std::vector<size_t> v = rows(ex);
+                size_t at = v[1];
+                const std::string name = page().items[at].label;
+                const uint32_t id = itemIn(page().items[at].desc);
+                g_fakeCat[id] = kTee;
+                for (int i = ui::selected(); i < int(at); ++i) key(VK_DOWN);
+                key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+                const bool on = isOn(id), says = page().items[at].label == name && val(at) == "Wearing" && ui::selected() == int(at);
+                if (!ex) capture("9n-search-wearing");
+                key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+                CHECK(on && says && !isOn(id) && val(at) == (ex ? val(v[0]) : "Hoodies"), "%s: \"%s\" goes on from the results, says Wearing, and off again (%d %d %d)", ex ? "an extra one" : "one of the shops'", name.c_str(), on, says, isOn(id));
+            }
+            // whose: hers alone, his alone, or both with Both Genders on
+            auto sexes = [&] {
+                int m = 0, w = 0;
+                for (const bool ex : {false, true}) for (size_t i : rows(ex)) {
+                    const std::string& d = page().items[i].desc;
+                    if (!ex) m += d.find(" Men's.") != std::string::npos, w += d.find(" Women's.") != std::string::npos;
+                }
+                return std::make_pair(m, w);
+            };
+            look("jacket");
+            const auto her = sexes();
+            const int herExtras = found(kExtraBar);
+            wardrobe::testBothGenders(true), look("jacket");
+            const int bothFound = found("Clothing"), bothExtras = found(kExtraBar);
+            const bool tagged = page().items[rows(true)[0]].label.find("en's)") != std::string::npos;
+            wardrobe::testBothGenders(false), look("jacket");
+            const int herFound = found("Clothing");
+            g_leadHash = 0x072B3FF4u, g_leadModel = 0xFBF1DAE41545B75Dull;
+            openPage({"Wardrobe", "Clothing"}), look("jacket");
+            const auto his = sexes();
+            const int hisFound = found("Clothing"), hisExtras = found(kExtraBar);
+            g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull;
+            CHECK(!her.first && her.second > 20 && his.first > 20 && !his.second && herFound + hisFound == bothFound && herExtras + hisExtras == bothExtras && tagged,
+                  "Lucia's search lists women's, Jason's men's, and Both Genders all of them with whose they are (%d + %d = %d, extras %d + %d = %d)", herFound, hisFound, bothFound, herExtras, hisExtras, bothExtras);
+            // words: all of them, a list's name counts, how people write them
+            openPage({"Wardrobe", "Clothing"}), each = look("black jacket");
+            for (size_t i : rows(false)) each = each && lower(page().items[i].label).find("black") != std::string::npos && (lower(page().items[i].label).find("jacket") != std::string::npos || page().items[i].desc.rfind("Jackets", 0) == 0);
+            CHECK(each && rows(false).size() > 5, "two words: both, in the name or its list's (%d black jackets)", found("Clothing"));
+            look("grey"), each = found("Clothing") > 50;
+            look("gray"), each = each && found("Clothing") > 50;
+            look("tshirt"), each = each && found("Clothing") > 100 && lower(page().items[rows(false)[0]].label).find("t-shirt") != std::string::npos;
+            look("beanies"), each = each && found("Clothing") > 0;
+            CHECK(each, "grey, tshirt and beanies find the game's Gray, T-Shirt and Beanie");
+            look("shorts"), each = true;
+            for (size_t i : rows(false)) each = each && page().items[i].desc.rfind("Shorts", 0) == 0;
+            CHECK(each && !rows(false).empty(), "\"shorts\" are shorts, not short sleeves");
+            look("police"), each = !rows(true).empty();
+            CHECK(each, "\"police\" finds the extra pieces of that group (%d)", found(kExtraBar));
+            look("red"), each = true;
+            for (size_t i : rows(false)) each = each && std::regex_search(lower(page().items[i].label), std::regex("(^|[^a-z0-9])red"));
+            CHECK(each && rows(false).size() == 60, "\"red\": the red ones before the layered ones");
+            // too many: the first ones, and it says so
+            look("black");
+            const int all = found("Clothing"), show = rowOf("Show More");
+            const std::string note = page().items[size_t(barAt("Clothing"))].sectionNote;
+            const bool capped = rows(false).size() == 60 && show > 0 && val(size_t(show)) == util::fmt("%d left", all - 60) && note == util::fmt("%d found, the first 60 shown", all);
+            for (int i = ui::selected(); i < show; ++i) key(VK_DOWN);
+            capture("9o-search-more");
+            key(VK_RETURN), frames(2);
+            CHECK(all > 200 && capped && rows(false).size() == 120 && ui::selected() == show && page().items[size_t(show)].label != "Show More" && look("black") && rows(false).size() == 60,
+                  "\"black\": %s; Show More goes on from there, and a new search starts afresh", note.c_str());
+            {   // the page is made again after each piece put on: how long that takes with everything in it
+                const timespec t0 = [] { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t; }();
+                look("e");
+                for (int i = 0; i < 20; ++i) ui::refresh();
+                timespec t1;
+                clock_gettime(CLOCK_MONOTONIC, &t1);
+                const double ms = (double(t1.tv_sec - t0.tv_sec) * 1e3 + double(t1.tv_nsec - t0.tv_nsec) / 1e6) / 21;
+                CHECK(found("Clothing") + found(kExtraBar) > 5000 && ms < 100, "a search that finds %d pieces is made in %.1f ms", found("Clothing") + found(kExtraBar), ms);
+            }
+            // nothing, no words, called off, cleared
+            look("zebrafish");
+            CHECK(rows(false).empty() && rows(true).empty() && barAt("Nothing found") > 0, "nothing found says so");
+            capture("9p-search-nothing");
+            goTo("Clear Search"), key(VK_RETURN), frames(2);
+            CHECK(page().title == "Clothing" && rowOf("Search All Clothing") == top, "Clear Search goes back to Clothing");
+            goTo("Search All Clothing"), key(VK_RETURN), type("coat"), key(VK_ESCAPE), frames(2);
+            const bool off1 = page().title == "Clothing";
+            goTo("Search All Clothing"), key(VK_RETURN), key(VK_RETURN), frames(2);
+            CHECK(off1 && page().title == "Clothing", "Esc while typing, or nothing typed, stays on Clothing");
+            look("denim"), goTo("Search Again"), key(VK_RETURN);
+            for (int i = 0; i < 5; ++i) key(VK_BACK);
+            type("leather"), key(VK_RETURN), frames(2);
+            CHECK(page().filter == "leather" && found("Clothing") > 5 && drawn("Search: \"leather\""), "Search Again changes the words (%s)", page().filter.c_str());
+            // the pad: everything but the typing itself
+            auto pad = [&](WORD b) { g_padNow.buttons = b, frame(), g_padNow.buttons = 0, frame(); };
+            const int at0 = ui::selected();
+            pad(0x0002);
+            const int at1 = ui::selected();
+            pad(0x0200);
+            const int at2 = ui::selected();
+            pad(0x0100);
+            const uint32_t padItem = itemIn(page().items[size_t(ui::selected())].desc);
+            g_fakeCat[padItem] = kTee;
+            pad(0x1000), jobs::runPosted(), frames(2), jobs::runPosted();
+            const bool padOn = isOn(padItem);
+            pad(0x2000);
+            const bool padBack = page().title == "Clothing";
+            goTo("Search All Clothing"), pad(0x1000);
+            const bool asks = ui::textInputActive();
+            type("boots"), pad(0x1000), frames(2);
+            CHECK(at1 == at0 + 1 && at2 > at1 + 4 && padOn && padBack && asks && page().filter == "boots", "with a controller: d-pad, LB and RB, A puts on, B goes back, A opens and ends the typing (%d %d %d %d %d)", at1 - at0, at2 - at1, padOn, padBack, asks);
+            faces::forgetSwaps(0);
+            remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
+            wearlook::testReset();
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+            // Preview While Browsing works on the results too
+            look("hoodie"), goTo("Preview While Browsing"), key(VK_RETURN);
+            auto rest = [&] { for (int i = 0; i < 60; ++i) frame(), wardrobe::tick(g_simTime), jobs::runPosted(); };
+            const size_t pv = rows(false)[2];
+            const uint32_t pvItem = itemIn(page().items[pv].desc);
+            g_fakeCat[pvItem] = kTee;
+            for (int i = ui::selected(); i < int(pv); ++i) key(VK_DOWN);
+            rest();
+            const bool shown = isOn(pvItem);
+            key(VK_BACK), rest();
+            CHECK(shown && !isOn(pvItem) && page().title == "Clothing", "Preview While Browsing: on while the cursor rests on a result, gone after");
+            openPage({"Wardrobe", "Clothing", "Hoodies"}), goTo("Preview While Browsing"), key(VK_RETURN);
+            // the same page for somebody else (Director > Dress Them, a model you became)
+            home();
+            wardrobe::pedClothingFor(lucia, "");
+            ui::push(wardrobe::pedClothingMenu()), goTo("Clothing"), key(VK_RETURN), frames(2);
+            const bool theirs = rowOf("Search All Clothing") == 0 && page().items[1].section == "Tops and jackets";
+            look("hoodie");
+            const size_t lv = rows(false)[0];
+            const uint32_t lvItem = itemIn(page().items[lv].desc);
+            g_fakeCat[lvItem] = kTee;
+            key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+            const bool lvOn = isOn(lvItem) && val(lv) == "Wearing";
+            key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+            CHECK(theirs && lvOn && !isOn(lvItem) && !rows(true).empty() && rowOf("Preview While Browsing") < 0 && rowOf("Phone Cases") < 0, "the live pages' Clothing has the same search, on them (%d %d)", theirs, lvOn);
+            home();
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
         }
         // brows, lashes, body hair and skin details: everyone has some of their own in those places (often ones that are in these lists,
         // as here), so one put on is saved, what they came with is theirs, and comes back when a picked one goes

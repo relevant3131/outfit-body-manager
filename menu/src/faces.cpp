@@ -3026,6 +3026,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 for (const Worn& x : pieces) if (wardrobe::clothing(x.item, x.cat)) g_lastClothes[w].push_back(x);
                 std::vector<Worn> before;
                 metaped::worn(me, &before, nullptr);
+                const std::vector<uint32_t> forNow = wearlook::passingNow(me);  // 1.4.1: on, but not yours to keep (another mod's)
                 std::vector<Worn> pieces2 = pieces;
                 keysFromTheirLooks(w, me, &pieces2, name, false);
                 wardrobe::loadingSave(true);  // 1.3.9: together, and built once at the end (rebuildKeeping below)
@@ -3077,6 +3078,11 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     if (off) settleOff();
                     if (wearlook::lookOn(me) && metaped::worn(me, &on, nullptr)) {  // 1.3.9: all of it kept with the look
                         on.erase(std::remove_if(on.begin(), on.end(), [](const Worn& x) { return isFace(x.cat) || isBody(x); }), on.end());
+                        // 1.4.1: one that was on only for now and isn't in this save still is
+                        on.erase(std::remove_if(on.begin(), on.end(), [&](const Worn& x) {
+                                     return std::find(forNow.begin(), forNow.end(), x.item) != forNow.end() &&
+                                            std::none_of(pieces.begin(), pieces.end(), [&x](const Worn& y) { return y.item == x.item || (keyed(y) && uint32_t(y.key.lo) == x.item); });
+                                 }), on.end());
                         wearlook::keepWorn(me, on);
                     }
                     wardrobe::rebuildKeeping(me, name.c_str());

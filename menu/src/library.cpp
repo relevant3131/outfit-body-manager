@@ -362,6 +362,7 @@ bool saveNew(int k, const std::string& wanted) {
         util::log("library: couldn't write %s", util::toUtf8(g_dir[k]).c_str());
         return false;
     }
+    if (k != BODIES) wearlook::savedNow(game::me());  // 1.4.1: what another mod put on is yours now
     util::toast("Saved %s \"%s\"", thing(k), name.c_str());
     ui::refresh();
     return true;
@@ -566,6 +567,7 @@ void replaceWithCurrent(int k, const std::string& file) {
     if (!capture(k, &e.who, &e.data, &e.shape)) return;
     if (k == OUTFITS) faces::swapIds(&e.faceOf, &e.bodyOf);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
+    if (k != BODIES) wearlook::savedNow(game::me());  // 1.4.1
     util::toast(k == BODIES ? "\"%s\" now holds the face and body you have on" : "\"%s\" now holds what you have on", e.name.c_str());
 }
 void renameTo(int k, const std::string& file, const std::string& wanted) {

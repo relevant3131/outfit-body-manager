@@ -4,16 +4,28 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.4.1 (not released yet)
 
+- **Search All Clothing**, at the top of Wardrobe > Clothing: one search over every list there and Extra Pieces. Type a name, a color
+  or a kind of clothing, or several words (black jacket). The shops' clothes come first, then the extra ones under "Extra pieces -
+  may not work", each with the list it's from, and a result goes on or comes off right there. It lists what fits who you're
+  dressing (all of it with Both Genders on), the first 60 of each and more with Show More. Back or Clear Search is back to
+  Clothing. Most extra pieces only have numbered names, so a color finds few of them. Not tried in the game yet.
 - **Clothes stay sharp after a load** (a leopard coat went on sharp and turned to low quality a few seconds later): with someone
   else's face or body on, the character is built once more as a whole after the clothes are on, and that build asks for them in
   fewer levels of detail. They go on once more over it in every level, all at once, with nothing taken off: the shops' clothes, the
   ones only in the menu's other lists (the coat is one: the first test build of this left it out), and any other the game tells
   the exact version of. The log says which levels of each piece are loaded before and after, and 1, 3, 10 and 30 seconds later.
-  Not tried in the game yet.
+  When the game builds the character again by itself (after a wardrobe page, for one), they go on once more too, six times in ten
+  minutes at most. Not tried in the game yet.
 - **Clothes another mod put on** are saved with their exact version as the game holds it, whichever mod it was, also the ones in no
-  list of the menu's; one the game can't put back is named when you save, over someone else's look too. They stay only if you save
-  them as an outfit or a character. Nothing of the other mod's is read, only what's on your character.
-
+  list of the menu's; one the game can't put back is named when you save, over someone else's look too. They're only on
+  for now, until you save them as an outfit or a character: with someone else's face or body on, the outfit the game holds for
+  Jason or Lucia could bring one back later. What they had taken the place of, pants too, is back once they're gone. Nothing of the other mod's is
+  read, only what's on your character. ViceHook.log has a line for each piece that lands without this menu: item, place, variant
+  and the list it's in.
+- **When the game stops taking clothes over a saved character** (every top picked was refused, and so was what she had on): a refused
+  pick now checks that with a garment that's on, and if nothing is taken any more the character is built again in the same look, with
+  everything they wear, and the pick has another go. One piece that's refused by itself changes nothing. Not in a mission, and not
+  again for two minutes if it didn't help. Not tried in the game yet.
 - **25,669 more pieces**, in Wardrobe > Extra Pieces and Hair & Body: the other colors and versions of the clothes, shoes, hats, jewelry,
   makeup, nails and tattoos the game's people wear. Clothes stand beside the versions already there (Sneakers 17, style 9). No piece is
   listed twice, and none is there whose body isn't known, or that's made for a child or another body. The game knows most of
