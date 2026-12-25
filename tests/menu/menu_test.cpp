@@ -2525,6 +2525,33 @@ int main() {
             }
             CHECK(smooth, "nothing jumps as a foot tips");
         }
+        {   // the body built again in the same skeleton, its bones in other places (Nate's log, 25 Dec: bound at 00:18:26 before Jason had
+            // a body, built at 00:18:42, and at :45 "legs 3%", hips and feet not moved, the feet tipped 49 degrees)
+            standing::Bones b;
+            b.root = 0;
+            for (int k = 0; k < 2; ++k) for (int j = 0; j < 3; ++j) b.leg[k][j] = 1 + k * 4 + j;
+            b.toe[0] = 4, b.toe[1] = 8;
+            const int n = 40;
+            struct Pose { short tab[12]; float z[40]; } bare{}, built{};
+            auto lay = [&](Pose& p, int from, bool toes) {
+                const float z[9] = {0, hipZ, hipZ - thigh, hipZ - whole, hipZ - whole - 0.1f, hipZ, hipZ - thigh, hipZ - whole, hipZ - whole - 0.1f};
+                for (float& v : p.z) v = 0.01f;  // a finger, an ear
+                for (int i = 0; i < 12; ++i) p.tab[i] = i > 8 || (!toes && (i == 4 || i == 8)) ? short(-1) : i ? short(from + i * 2) : short(0);
+                for (int i = 0; i < 9; ++i) if (p.tab[i] >= 0) p.z[p.tab[i]] = z[i];
+            };
+            lay(bare, 0, false), lay(built, 15, true);
+            auto stretched = [&](const Pose& p, const standing::Bones& at) {
+                standing::Legs g{};
+                for (int k = 0; k < 2; ++k) g.hip[k][2] = p.z[at.leg[k][0]], g.knee[k][2] = p.z[at.leg[k][1]], g.foot[k][2] = p.z[at.leg[k][2]];
+                return standing::move(g, 0, 0, 0).legs;
+            };
+            standing::Bones first, then;
+            CHECK(standing::places(b, bare.tab, 12, n, &first) && first.toe[0] < 0 && stretched(bare, first) > 0.95f, "before the body is there: the legs are found, the toes have no place yet");
+            CHECK(standing::places(b, built.tab, 12, n, &then) && then.toe[0] >= 0 && then.toe[1] >= 0 && stretched(built, then) > 0.95f && stretched(built, first) < 0.5f,
+                  "built, with every bone in another place: legs and toes are found where they are now (%.0f%%; by the old places %.0f%%)", stretched(built, then) * 100, stretched(built, first) * 100);
+            built.tab[3] = short(n);
+            CHECK(!standing::places(b, built.tab, 12, n, &then) && !standing::places(b, built.tab, 3, n, &then), "a table that isn't whole: nothing is touched in that pass");
+        }
         {   // a swap whose height an older version stopped at 97%, back with every load (Nate's log, 25 Dec 23:55:42)
             CHECK(bodyshape::testOldSize(97.f, 0.945f) == 92.f && bodyshape::testOldSize(100.f, 1.05f) == 102.2f, "97%% or 100%% kept from before heights were matched: the height of the body they have on");
             CHECK(bodyshape::testOldSize(97.f, 0.f) == 97.f && bodyshape::testOldSize(94.f, 0.945f) == 94.f, "with no swap on, or a height picked by hand: as it was");

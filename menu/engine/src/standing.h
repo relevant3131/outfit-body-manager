@@ -17,6 +17,23 @@
 
 namespace standing {
 struct Legs { float hip[2][3], knee[2][3], foot[2][3]; };  // left and right; the foot's joint, not its sole
+// Where the bones a body stands by are in a skeleton's pose. A build of the body (clothes, a look, a load) can move them to other
+// places in the same skeleton object, so a place is never kept: only the bones are, and their places are read off the skeleton's own
+// table on every pass. (Nate's log, 25 Dec 00:18:45: kept from before his body was there, the places were other bones' by then: "legs
+// 3%", nothing moved, and the feet stayed tipped at 49 degrees.)
+struct Bones { int root = -1, leg[2][3] = {{-1, -1, -1}, {-1, -1, -1}}, toe[2] = {-1, -1}; };  // leg: thigh, calf, foot
+// tab: the table, a place for each of `count` bones; n: how many places there are. False without the root and both legs; a toe that
+// has no place is -1.
+inline bool places(const Bones& b, const short* tab, unsigned count, int n, Bones* out) {
+    auto at = [&](int bone) { return bone < 0 || unsigned(bone) >= count || tab[bone] < 0 || tab[bone] >= n ? -1 : int(tab[bone]); };
+    out->root = at(b.root);
+    bool ok = out->root >= 0;
+    for (int k = 0; k < 2; ++k) {
+        for (int j = 0; j < 3; ++j) ok = (out->leg[k][j] = at(b.leg[k][j])) >= 0 && ok;
+        out->toe[k] = at(b.toe[k]);
+    }
+    return ok;
+}
 struct Move {
     float hips = 0;   // up (+) or down (-)
     float feet = 0;   // and how far down the feet go from where the game had them

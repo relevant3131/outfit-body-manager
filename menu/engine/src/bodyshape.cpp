@@ -917,6 +917,15 @@ int slotOf(const Skel& s, int bone) {
     if (bone < 0 || bone >= int(s.count) || !rd(s.slotTab() + size_t(bone) * 2, slot) || slot < 0 || slot >= s.n) return -1;
     return slot;
 }
+// 1.3.9: a build of the body can give the bones other places without another skeleton or another number of them.
+uint32_t tableOf(const Skel& s) {
+    static std::vector<uint8_t> t;
+    t.resize(size_t(s.count) * 2);
+    if (!peek(s.slotTab(), t.data(), t.size())) return 0;
+    uint32_t h = 2166136261u;
+    for (const uint8_t b : t) h = (h ^ b) * 16777619u;
+    return h ? h : 1;
+}
 int parentOf(const Skel& s, int bone) {
     int16_t parent = -1;
     if (bone < 0) return -1;
@@ -1332,10 +1341,9 @@ bool fitBind(uintptr_t ped, const Shape& sh) {
 // and the lift goes into the frame the skeleton was posed from and its copies (hair, lashes and cloth are worked out
 // from those).
 std::atomic<uintptr_t> g_hlSkel{0};
-std::atomic<int> g_hlSlot{-1};
 std::atomic<float> g_hlOff{0};       // share of the hip height to lift by; 0 = off
-int g_hlLeg[2][3] = {{-1, -1, -1}, {-1, -1, -1}};  // thigh, calf, foot slots (written before g_hlSkel)
-int g_hlToe[2] = {-1, -1};           // 1.3.9: the toes' slots, their turn on the ground (rotation in the foot's own space), how much
+standing::Bones g_hlBones;           // the root, the legs and the toes (written before g_hlSkel, and only while that's 0)
+// 1.3.9: the toes' turn on the ground (rotation in the foot's own space), how much
 float g_hlToeRest[4] = {};           // lower than the foot's joint they are there; the ground's slope under them
 std::atomic<float> g_hlDrop{standing::kDrop}, g_hlSlope[2] = {};
 std::atomic<float> g_hlTurned{0};    // how far the last pass turned a foot, in degrees
@@ -1466,16 +1474,15 @@ void hlCopyJob(uintptr_t job) {
 }
 void hipPose(uintptr_t skel) {
     const float off = g_hlOff.load(std::memory_order_relaxed);
-    const int slot = g_hlSlot.load(std::memory_order_relaxed);
-    if (off == 0 || slot < 0 || skel != g_hlSkel.load(std::memory_order_acquire)) return;
+    if (off == 0 || skel != g_hlSkel.load(std::memory_order_acquire)) return;
     float liftOut = 0;
     struct Out { float& v; ~Out() { g_hlNow.store(v, std::memory_order_relaxed); } } out{liftOut};  // the copies of the next pass get this pass's lift
     const uintptr_t buf = *reinterpret_cast<uintptr_t*>(skel);
     const int n = *reinterpret_cast<int32_t*>(skel + 0x1D8);
-    if (!buf || slot >= n) return;
-    for (auto& lg : g_hlLeg)
-        for (int sl : lg)
-            if (sl < 0 || sl >= n) return;
+    if (!buf || n <= 0 || n > 2048) return;
+    standing::Bones at;  // 1.3.9: where they are in this pass
+    if (!standing::places(g_hlBones, reinterpret_cast<const int16_t*>(buf + size_t(2 * n + 1) * 48), *reinterpret_cast<const uint32_t*>(skel + 0x1D4), n, &at)) return;
+    const int slot = at.root;
     const auto L = [&](int sl) { return reinterpret_cast<float*>(buf + size_t(sl) * 48); };
     const auto G = [&](int sl) { return reinterpret_cast<float*>(buf + size_t(n + 1 + sl) * 48); };
     const auto upd = reinterpret_cast<UpdateFn>(g_base + kSkelUpdate);
@@ -1505,9 +1512,9 @@ void hipPose(uintptr_t skel) {
     standing::Legs lg;
     float F[2][3], Qf[2][4];
     for (int k = 0; k < 2; ++k) {
-        memcpy(lg.hip[k], G(g_hlLeg[k][0]) + 4, 12), memcpy(lg.knee[k], G(g_hlLeg[k][1]) + 4, 12), memcpy(lg.foot[k], G(g_hlLeg[k][2]) + 4, 12);
+        memcpy(lg.hip[k], G(at.leg[k][0]) + 4, 12), memcpy(lg.knee[k], G(at.leg[k][1]) + 4, 12), memcpy(lg.foot[k], G(at.leg[k][2]) + 4, 12);
         memcpy(F[k], lg.foot[k], 12);
-        memcpy(Qf[k], G(g_hlLeg[k][2]), 16);
+        memcpy(Qf[k], G(at.leg[k][2]), 16);
     }
     const bool only = g_hlOnly.load(std::memory_order_relaxed);
     const standing::Move mv = standing::move(lg, off, g_hlGround.load(std::memory_order_relaxed), g_hlNow.load(std::memory_order_relaxed));
@@ -1531,7 +1538,7 @@ void hipPose(uintptr_t skel) {
     upd(skel);
     // the legs: two-bone reach back to where each foot was
     for (int k = 0; k < 2; ++k) {
-        const int st = g_hlLeg[k][0], sc = g_hlLeg[k][1], sf = g_hlLeg[k][2];
+        const int st = at.leg[k][0], sc = at.leg[k][1], sf = at.leg[k][2];
         float T[3], K[3], E[3], Qt[4], Qc[4];
         memcpy(T, G(st) + 4, 12), memcpy(K, G(sc) + 4, 12), memcpy(E, G(sf) + 4, 12);
         memcpy(Qt, G(st), 16), memcpy(Qc, G(sc), 16);
@@ -1585,8 +1592,8 @@ void hipPose(uintptr_t skel) {
     float turned = 0;
     const float slope[2] = {g_hlSlope[0].load(std::memory_order_relaxed), g_hlSlope[1].load(std::memory_order_relaxed)};
     for (int k = 0; k < 2 && mv.feet > 0; ++k) {
-        const int sc = g_hlLeg[k][1], sf = g_hlLeg[k][2], se = g_hlToe[k];
-        if (se < 0 || se >= n) continue;
+        const int sc = at.leg[k][1], sf = at.leg[k][2], se = at.toe[k];
+        if (se < 0) continue;
         float A[3], B[3], to[3], r[4], q[4], inv[4], o[4], Qc[4];
         memcpy(A, G(sf) + 4, 12), memcpy(B, G(se) + 4, 12), memcpy(q, G(sf), 16), memcpy(Qc, G(sc), 16);
         if (!standing::level(A, B, mv.floor, g_hlDrop.load(std::memory_order_relaxed), slope, mv.feet, to)) continue;
@@ -1623,25 +1630,27 @@ std::string hipBind(uintptr_t ped, float off, float ground = 0, bool only = fals
     }
     Skel s;
     if (!openSkel(ped, s)) return "no skeleton";
-    const int slot = slotOf(s, boneIndex(s.obj, "skel_root"));
-    const char* names[2][3] = {{"skel_l_thigh", "skel_l_calf", "skel_l_foot"}, {"skel_r_thigh", "skel_r_calf", "skel_r_foot"}};
-    int leg[2][3];
+    standing::Bones bones;
+    bones.root = boneIndex(s.obj, "skel_root");
+    const char* names[2][4] = {{"skel_l_thigh", "skel_l_calf", "skel_l_foot", "skel_l_toe0"}, {"skel_r_thigh", "skel_r_calf", "skel_r_foot", "skel_r_toe0"}};
     for (int k = 0; k < 2; ++k)
-        for (int j = 0; j < 3; ++j)
-            if ((leg[k][j] = slotOf(s, boneIndex(s.obj, names[k][j]))) < 0) return std::string("no bone ") + names[k][j];
-    if (slot < 0) return "no root bone";
-    if (g_hlSkel.load() != s.obj || g_hlSlot.load() != slot) {
+        for (int j = 0; j < 4; ++j) {
+            const int bone = boneIndex(s.obj, names[k][j]);
+            if (bone < 0 && j < 3) return std::string("no bone ") + names[k][j];
+            (j < 3 ? bones.leg[k][j] : bones.toe[k]) = bone;
+        }
+    if (bones.root < 0) return "no root bone";
+    // (whether they have a place yet is for each pass to see: at a switch or a load the skeleton is there before the body)
+    if (g_hlSkel.load() != s.obj || memcmp(&g_hlBones, &bones, sizeof bones) != 0) {
         g_hlOff.store(0);
         g_hlSkel.store(0);
         g_hlOwner.store(0);
         g_hlState.store(0);
         g_hlWorkN.store(0);
         g_hlSeen = false;
-        memcpy(g_hlLeg, leg, sizeof leg);
-        g_hlToe[0] = slotOf(s, boneIndex(s.obj, "skel_l_toe0")), g_hlToe[1] = slotOf(s, boneIndex(s.obj, "skel_r_toe0"));
-        if (g_hlToe[0] < 0 || g_hlToe[1] < 0) util::log("bodyshape: standing: this skeleton has no toe bones by their names: the feet stay as the game tips them");
+        if (bones.toe[0] < 0 || bones.toe[1] < 0) util::log("bodyshape: standing: this skeleton has no toe bones by their names: the feet stay as the game tips them");
         g_hlTurned.store(0);
-        g_hlSlot.store(slot);
+        g_hlBones = bones;
         g_hlSkel.store(s.obj, std::memory_order_release);
     }
     g_hlGround.store(ground), g_hlOnly.store(only);
@@ -1760,6 +1769,7 @@ float g_seenSize = 0, g_setSize = 0;  // what the game last wrote itself, and wh
 double g_nextBind = 0;
 uintptr_t g_boundSkel = 0;
 int g_boundSlots = 0;
+uint32_t g_boundTable = 0;      // 1.3.9: and which bone has which place (tableOf)
 bool g_said = false;
 bool g_baseRead = false;        // this character's own body was read on this ped
 
@@ -2102,10 +2112,10 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
     const bool only = watchOnly(game::me(), hipShare, now);
     bool again = changed || (hipShare != 0 && only != g_hlOnly.load());
     if (now >= g_nextBind) {
-        g_nextBind = now + 1.0;
+        g_nextBind = now + 0.25;
         Skel s;
-        if (openSkel(ped, s) && (s.obj != g_boundSkel || s.n != g_boundSlots)) {
-            g_boundSkel = s.obj, g_boundSlots = s.n;
+        if (openSkel(ped, s) && (s.obj != g_boundSkel || s.n != g_boundSlots || tableOf(s) != g_boundTable)) {
+            g_boundSkel = s.obj, g_boundSlots = s.n, g_boundTable = tableOf(s);
             again = true;
         }
         if (std::fabs(g_hlOff.load() - std::min(0.45f, std::max(-0.2f, hipShare))) > 0.002f || std::fabs(g_hlGround.load() - sh.ground) > 0.001f) again = true;
@@ -2156,9 +2166,17 @@ void sizeTick(const Ped& p, uintptr_t ped, const Shape& sh, int who, float want,
     static double at = 0;
     static int frames = 0, back = 0;
     static double landed = 0;  // and after a look went on, also when that changed none of these (a load: Nate's log, 25 Dec 23:55:47)
+    static uint32_t saidTable = 0;
+    static float saidKnee = 0, saidTip = 0;
+    static bool same = false;  // only the body was built again: said when they stand differently from the last time
     const double lands = wearlook::landedAt();
     if (std::fabs(want - said) > 0.002f || ped != saidPed || std::fabs(g_gameSize - saidMade) > 0.002f || lands != landed)
-        landed = lands, said = want, saidPed = ped, saidMade = g_gameSize, at = now + 3.0, frames = back = 0, other = 0;
+        landed = lands, said = want, saidPed = ped, saidMade = g_gameSize, at = now + 3.0, frames = back = 0, other = 0, same = false;
+    if (g_boundTable != saidTable) {
+        saidTable = g_boundTable;
+        if (at <= 0) frames = back = 0, other = 0, same = true;
+        at = now + 3.0;
+    }
     if (at <= 0) return;
     const float is = sizeNow(ped);
     ++frames;
@@ -2171,6 +2189,8 @@ void sizeTick(const Ped& p, uintptr_t ped, const Shape& sh, int who, float want,
     const bool read = standsNow(p, &knee, &legs, tip);
     if (read && legs < 0.7f && now < at + 20.0) return;  // sitting, or not posed yet: once they stand
     at = 0;
+    if (same && std::fabs(knee - saidKnee) < 8 && std::fabs(tip[0] - saidTip) < 8) return;
+    saidKnee = knee, saidTip = tip[0];
     util::log("bodyshape: standing: %s at size %.3f (own %.3f, asked for %.1f%%; the game made them %.3f), the game's height for them %.2f m, their place %.3f m over the ground; not as ours in %d of %d frames%s", whoName(who), is, sh.own,
               sh.size, g_gameSize, PED::_GET_PED_HEIGHT(p), ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(p, FALSE), back, frames, other > 0 ? util::fmt("; something else set %.3f", other).c_str() : "");
     util::log("bodyshape: standing: %s", std::fabs(want - g_gameSize) < 0.006f ? "the game stands them at this very size by itself: hips and feet are the game's"

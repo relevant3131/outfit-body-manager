@@ -37,8 +37,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   are asked for together now, the clothes go on first, and what the look came in stays on until yours are ready. A piece the game
   refuses no longer holds up the rest: it's tried again at the end.
 - **Feet flat on the ground on a shorter body**: when the game keeps standing you as tall as before, it tips the feet to reach for
-  the ground. They're level again, on slopes too. A height stopped at 97% or 100% by an older version is put right with the first
-  load.
+  the ground. They're level again, on slopes too, and stay so after a load, a switch to the other lead or a change of clothes. A
+  height stopped at 97% or 100% by an older version is put right with the first load.
 - **Cloning someone near you is quicker**: their look goes on and stays, where your own hair and clothes went back over it
   first and theirs then took their place one at a time. Their looks are read off one hidden person, not one each. Only what
   they wear otherwise than their look is put on after, all together, with one build at the end, or none when they wear the
