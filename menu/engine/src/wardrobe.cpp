@@ -2507,34 +2507,29 @@ std::map<uint32_t, metaped::PieceKey> g_theirKey;  // a piece's key as read off 
 bool g_pinsNoUse = false;  // this session a kit came in only this way: the first one isn't waited for any more
 bool offAWearer(uint32_t item, int g, const Ped& p, const std::vector<uint64_t>& models) {
     const double t0 = util::now();
-    int people = 0;
+    int asked = 0;
     bool ok = false;
-    auto look = [&](const std::vector<metaped::Worn>& theirs) {
-        for (const metaped::Worn& x : theirs)
-            if (x.item == item && x.keyAt >= 0 && x.key.lo) g_theirKey[item] = x.key, ok = true;
-        ok = ok || metaped::itemFits(item, g) == 1;
-        return ok;
-    };
-    for (uint64_t m : models) {
-        if (ok || superseded() || !game::exists(p) || util::now() - t0 >= kWearerTotal) break;
-        ++people;
-        std::vector<metaped::Worn> v;
-        wearlook::piecesOfModel(m, looks::countOf(p, m) > 0 ? 0 : -1, &v, [&](const Ped& h) {  // while they're there
-            metaped::worn(h, &v, nullptr);
-            const auto k = look(v) ? g_theirKey.find(item) : g_theirKey.end();
-            if (k == g_theirKey.end()) return;
-            metaped::requestPiece(k->second, nullptr);  // held for whoever it goes on before they go
-            for (int i = 0; i < 10 && metaped::pieceLoaded(k->second) != 1; ++i) WAIT(50);
-        });
-        if (!ok && !superseded()) {  // not in their first look: the next ones, off one ped
-            std::vector<int> more;
-            for (int i = 1, n = std::min(4, looks::countOf(p, m)); i < n; ++i) more.push_back(i);
-            wearlook::readLooks(m, more, [&](const std::vector<metaped::Worn>& theirs) { return look(theirs) || superseded() || util::now() - t0 >= kWearerTotal; });
+    for (int look = 0; look < 4; ++look)  // everyone's first look, then the next ones
+        for (uint64_t m : models) {
+            if (ok || superseded() || !game::exists(p) || util::now() - t0 >= kWearerTotal) break;
+            const int has = looks::countOf(p, m);
+            if (look && look >= has) continue;
+            ++asked;
+            std::vector<metaped::Worn> v;
+            wearlook::piecesOfModel(m, has > 0 ? look : -1, &v, [&](const Ped& h) {  // while they're there
+                metaped::worn(h, &v, nullptr);
+                for (const metaped::Worn& x : v)
+                    if (x.item == item && x.keyAt >= 0 && x.key.lo) g_theirKey[item] = x.key, ok = true;
+                ok = ok || metaped::itemFits(item, g) == 1;
+                const auto k = g_theirKey.find(item);
+                if (k == g_theirKey.end()) return;
+                metaped::requestPiece(k->second, nullptr);  // held for whoever it goes on before they go
+                for (int i = 0; i < 10 && metaped::pieceLoaded(k->second) != 1; ++i) WAIT(50);
+            });
+            if (ok) keepPin(m, item);
         }
-        if (ok) keepPin(m, item);
-    }
-    util::log("wardrobe: kit for %08X: %s off a hidden ped of somebody who wears it (%d asked, %.1f s)", item,
-              !ok ? "not found" : g_theirKey.count(item) ? "its key read" : "registered", people, util::now() - t0);
+    util::log("wardrobe: kit for %08X: %s off a hidden ped of somebody who wears it (%d made, %.1f s)", item,
+              !ok ? "not found" : g_theirKey.count(item) ? "its key read" : "registered", asked, util::now() - t0);
     return ok;
 }
 // Worker fiber: true when the game knows `item` for body gender g, registering a kit that defines it first if it doesn't.
