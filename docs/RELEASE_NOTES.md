@@ -4,6 +4,113 @@ yet, it offers to download it and put it in that folder for you. In game hold **
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
 `-portable.zip`, then `bash install.sh`.)
 
+## New in 1.4.0: the BIG bug fix and stability update
+
+Hello again everyone, and happy holidays! This update is all about bugs and stability. We went through your reports and our own game logs, and worked on everything from saves and swaps to missing clothes and load times. There's a lot of new stuff to wear too, that's further down.
+
+I, hannamalviafx, have done all of these fixes and features for this update, and it's my first proper update since becoming a developer here!
+
+### Stability
+
+- Autosaves don't rebuild your character for nothing anymore. That used to cost about 2 seconds each time
+- Autosaves don't rebuild you in the middle of a drive or a mission. If something really has to be rebuilt, it waits until you're on foot
+- Fixed respawning over and over after a swap, or after picking an outfit during an autosave
+- Game saves wait until the menu is done changing your character, so a half finished look doesn't get saved
+- The menu doesn't open twice on top of itself anymore
+- You're dressed right after a load. With a swapped body you could stand there undressed for a while
+- Body Swap could leave you with the other person's head. Now it's undone right away and tried another way
+- Restore Original Character brings back your real Jason or Lucia, even after a bunch of swaps
+- The menu does less work in the background while you play
+
+### Load times
+
+- Saved characters and outfits load in a few seconds. It was 2 to 5 seconds in our test logs, and it could take around 30 before
+- It goes straight to the save you picked, without putting your old look back on first
+- Pick another save while one is still loading and you get the last one you picked
+- Swapping to someone near you is a lot faster too, around 2 to 4 seconds in our logs
+
+### Saving
+
+- Outfits and characters save exactly what you see on you, hair, makeup and tattoos included. Clothes you took off don't sneak into the save
+- Tight shorts, some tops and bodysuits get saved now. They used to be left out, so you came back with bare legs or no top
+- Body edits save with swapped bodies
+- The hair color you see is the one that gets saved
+- Body Layers you switched off are saved with your character
+- If a piece can't be saved, the menu tells you which one
+
+### Clothes and body fixes
+
+- Missing pants on saved peds
+- Missing torsos under hoodies and jackets (still not sure we got all of them)
+- Breasts and butt changing after you load a saved ped
+- Old outfits coming back while you change hair, makeup or clothes
+- Jewelry and tattoos coming back after you took them off
+- Shoes, socks and jewelry going missing on saved peds
+- Grillz, anklets, body chains and some glasses not going on with an outfit over a swap
+
+### Hair, makeup and tattoo fixes
+
+- Hair colors and hairstyles show right away
+- Every step on the hair color sliders changes the color now
+- Headbands missing from hairstyles like Straight Lob & Wide Headband
+- An older hairstyle coming back over the one you just picked
+- Hair, beards and makeup that said "not for this body" get tried another way. If one really can't go on, it's greyed out
+- Tattoos, makeup and moles on almost every ped have names now, like "Tattoo: upper left arm", and you can take them off
+
+### Swaps
+
+- New **Full Swap**: become someone else from the game, with their face, body, skin, hair and clothes. Pick them from the list (women for Lucia, men for Jason) or swap to someone near you, then customize from there
+- You're as tall as the person you swap to. Before, shorter peds came out too tall and taller peds too short
+- Feet flat on the ground on shorter peds, and straight knees on taller ones
+- Undo takes you back to everything you had on
+
+### New stuff to wear
+
+- 419 more hairstyles, straight off the game's own people
+- 99 beards and 337 hair and beard colors
+- 291 makeup options and 1,504 tattoos
+- 763 brows, lashes, body hair and skin details like freckles, moles, scars and tan lines
+- They have their own rows, like More Hairstyles and Skin Details, sorted into groups. Characters save all of it, outfits save everything but body hair and skin details
+
+*~treat everything in this category as a building tool. not everything just works when you put it on, some pieces only look right on certain peds.*
+
+### Characters and menu
+
+- My Characters is only for whole characters now. My Body Types moved to a **Bodies** page inside it, for when you only want to save a body. Everything you saved is still there
+- New option on a saved character: Put On and Change Clothes, so you can make another outfit for them
+- Pages are split up with little title bars, so things are easier to find
+- The options hint shows the d-pad button you press, not something that looks like a pause button
+- The Windows app has the same tabs as the menu
+
+### Coming from 1.3.2? You also get
+
+- Swaps and ready-made outfits that work with just ViceHook installed
+- Poses, scenes and menu themes you can save and share as codes
+- Weather and snow, with snow on the ground
+- Body Part Sizes, plus sliders for nose, lips and brows
+- Folders for your saves
+- Keep It On, which puts an outfit back on after you sleep or load
+- Fix Missing Body Parts, a quick repair button under Restore Character
+- An installer that finds a lot more mods folders
+
+### Good to know
+
+- Your old saves and share codes still work
+- Saves from before 1.4.0 can be missing body edits or tight shorts, because they were never saved. Set them once more and save again
+- My Outfits saves hair, makeup and tattoos too now. If you only want the clothes, turn on Clothes Only
+- Full Swap, Face Swap and Face Shape still say TESTING, so expect some weirdness
+- A few rare pieces still show up as "Unnamed piece"
+- Keep a manual save before you go wild with swaps
+
+If something still breaks, send us your **ViceHook.log** (it's in your mods folder) and tell us what you did right before. Those logs helped fix a lot of this, so thank you to everyone who sent a report!
+
+## What's next
+
+**The redesign is our next focus.** First we're fixing where everything is located in the menu, then comes the full redesign and the rebrand. Same features, Brand New Look.
+<!-- discord-end -->
+
+## Older versions
+
 New in 1.3.8:
 
 - **Works with ViceHook alone**: ready-made outfits, Face Swap, looks, Take Off Everything and Restore Character no
@@ -23,7 +130,6 @@ New in 1.3.8:
   character codes don't load whole. The hair colour sliders only reach a few colours. Face features stay marked TESTING.
 
 Something wrong? Send your **ViceHook.log** (in your mods folder) in the Discord with what you did just before.
-<!-- discord-end -->
 
 New in 1.3.7:
 
