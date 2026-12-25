@@ -1300,6 +1300,38 @@ static void loadTests() {
         metaped::simRebuild = nullptr;
         load("My Outfits", coatName), watch(300), redressed(lTee);
         CHECK(isOn(coat) && legs() == 1, "the outfit saved with it brings it, and keeps it");
+        // Nate's log, 25 Dec 03:15:46: the game built her again by itself, with keys that ask for two LODs, and nothing came after it
+        auto logged = [&](size_t from, const std::string& a, const std::string& b) {
+            int k = 0;
+            for (size_t i = from; i < g_log.size(); ++i) k += g_log[i].find(a) != std::string::npos && g_log[i].find(b) != std::string::npos;
+            return k;
+        };
+        metaped::simMark = 0x100000001ull;
+        cleo("Load Cleo Pants");
+        auto gameBuilds = [&](uint64_t mark) { metaped::simMark = mark; for (uint32_t it : {tank, hat, cPants}) metaped::simLods[it] = 3; };
+        gameBuilds(0x200000001ull), metaped::simRebuilds = 0;
+        const int looksNow = n.looks;
+        watch(600);
+        CHECK(metaped::simLods[tank] == 0x0F && metaped::simLods[hat] == 0x0F && metaped::simRebuilds == 0 && n.looks == looksNow && isOn(cPants) && legs() == 1, "built again by the game: her clothes are sharp again, nothing taken off, nothing built (%X %X)", metaped::simLods[tank], metaped::simLods[hat]);
+        gameBuilds(0x200000002ull), watch(600);
+        CHECK(metaped::simLods[tank] == 3, "only drawn otherwise: left alone");
+        size_t from = g_log.size();
+        for (uint64_t i = 3; i < 13; ++i) gameBuilds((i << 32) | 1), watch(600);
+        CHECK(logged(from, "built Lucia again by itself", "") + logged(from, "more than 6 times", "") <= 7 && logged(from, "more than 6 times", "") == 1, "a game that keeps at it: six times in ten minutes at most");
+        metaped::simMark = 0, metaped::simLods.clear();
+        // a line for each piece another mod puts on
+        auto seen = [&](int k) { for (int i = 0; i < k; ++i) frame(), wardrobe::tick(g_simTime), wearlook::tick(g_simTime), jobs::runPosted(); };
+        cleo("Load Cleo Pants"), seen(200), from = g_log.size();
+        CHECK(!logged(from, "not put on with this menu:", ""), "nothing new on: no line");
+        otherOn(coat), seen(120);
+        CHECK(logged(from, "not put on with this menu: D70F19E8 (jackets), variant 44E21C90, in our other lists", "") == 1, "a coat another mod put on: its item, place, variant and list, once");
+        const uint32_t strange = 0xE1A32481u;
+        g_fakeCat[strange] = kTee;
+        otherOn(strange), seen(120);
+        CHECK(logged(from, "not put on with this menu: E1A32481 (tshirts), variant 44E21C90, in no list of ours", "") == 1, "one in no list");
+        put(shades), seen(200);
+        CHECK(!logged(from, "not put on with this menu: 815E5587", ""), "one picked here: no line");
+        otherOff(strange), otherOff(coat);
         kits::simWorn.clear(), metaped::simKeyless = keylessWas;
         metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
         settle(300);

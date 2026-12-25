@@ -18,6 +18,7 @@
 #include "obm_engine.h"
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <set>
 
@@ -6502,6 +6503,7 @@ void tick(double now) {
     hairPickerTick(now);
     fitTick();
     detailTick(now);
+    landedTick(now);
     if (!g_keep || now < g_keepNext) return;
     g_keepNext = now + kKeepEvery;
     if (jobs::busy()) return;
@@ -8115,6 +8117,39 @@ std::string detailBytes(const Ped& p) {
     g_detailRaw = std::move(now);
     return s;
 }
+// 1.4.1: a piece that's on and that this menu didn't put on (another mod, the game's own wardrobe): one line when it lands, with what
+// it takes to find it again (item, place, variant, whether a list of ours has it). Nate wore a sheer top another mod had put on, and
+// no log named it. Read off the character only. Not while a job of ours runs, nor just after: that's ours, or the game catching up.
+struct Landed { Ped ped; std::set<uint32_t> on; double next = 0, quiet = 0; int said = 0; bool known = false; } g_landed;
+void landedTick(double now) {
+    if (jobs::busy() || wearlook::applying()) { g_landed.quiet = now + 2.5, g_landed.known = false; return; }
+    if (now < g_landed.next || now < g_landed.quiet) return;
+    g_landed.next = now + 1.0;
+    const Ped me = game::me();
+    std::vector<metaped::Worn> on;
+    if (!alive(me) || game::leadOfPed(me) < 0 || !metaped::worn(me, &on, nullptr) || on.empty()) { g_landed.known = false; return; }
+    std::vector<metaped::Worn> fresh;
+    std::set<uint32_t> items;
+    for (const metaped::Worn& x : on) {
+        if (!x.item || !x.cat || !items.insert(x.item).second || !g_landed.known || g_landed.ped != me || g_landed.on.count(x.item)) continue;
+        metaped::PieceKey k;
+        if (!wearlook::brings(me, x.item) && !wearlook::keptKey(me, x.item, &k)) fresh.push_back(x);
+    }
+    g_landed.ped = me, g_landed.on = std::move(items), g_landed.known = true;
+    if (fresh.empty() || g_landed.said >= 400) return;
+    const std::vector<std::pair<uint32_t, uint32_t>> held = kits::wornBy(me);
+    for (const metaped::Worn& x : fresh) {
+        const auto h = std::find_if(held.begin(), held.end(), [&x](const std::pair<uint32_t, uint32_t>& y) { return y.first == x.item; });
+        const uint32_t variant = h != held.end() && h->second ? h->second : x.keyAt >= 0 ? uint32_t(x.key.lo >> 32) : 0;
+        const std::string name = displayName(x.item);
+        util::log("wardrobe: on %s now, not put on with this menu: %08X (%s), variant %s, %s", pedLabel(me).c_str(), x.item, metaped::name(x.cat).c_str(),
+                  variant ? util::fmt("%08X", variant).c_str() : "not known",
+                  catalog(x.item) ? ("a shop piece: " + name).c_str()
+                  : extra(x.item) && (!variant || extra(x.item, variant)) ? ("in our other lists: " + name).c_str()
+                  : extra(x.item) ? ("in our other lists only in another variant: " + name).c_str() : "in no list of ours");
+        if (++g_landed.said == 400) util::log("wardrobe: 400 of those lines: no more of them this session");
+    }
+}
 struct DetailWatch { Ped ped; double at = -1; int step = 0; } g_detail;
 constexpr double kDetailLooks[] = {1.0, 3.0, 10.0, 30.0};
 void sayDetail(const Ped& p, const char* when) {
@@ -8130,6 +8165,45 @@ void detailTick(double now) {
     if (!alive(g_detail.ped) || g_detail.ped != game::me()) { g_detail.at = -1; return; }
     sayDetail(g_detail.ped, util::fmt("%.0f s after", now - g_detail.at).c_str());
     if (++g_detail.step >= int(std::size(kDetailLooks))) g_detail.at = -1;
+}
+// Nate's log, 25 Dec 03:15:46: 30 s after the coat went on in full detail every garment of hers was another copy: the game had
+// built her again by itself (as she left a wardrobe page), with keys that ask for two LODs, and nothing of ours came after it.
+// So the copies we put on are known, and when they're others, for good, the garments go on once more.
+struct Sharp {
+    Ped ped;
+    std::map<uint32_t, std::array<uint8_t, 16>> is;      // the garments put on in every LOD: where the game has each one's entry
+    std::map<uint32_t, std::array<uint8_t, 16>> others;  // what's there instead, as last read
+    double next = 0, from = -1e9;
+    int count = 0;
+} g_sharp;
+std::map<uint32_t, std::array<uint8_t, 16>> copiesOn(const Ped& p, const std::function<bool(uint32_t)>& which) {
+    std::map<uint32_t, std::array<uint8_t, 16>> v;
+    std::vector<metaped::RawPiece> now;
+    if (metaped::rawPieces(p, &now, nullptr))
+        for (const metaped::RawPiece& x : now)
+            if (x.item && which(x.item)) memcpy(v[x.item].data(), x.entry, 16);
+    return v;
+}
+void sharpTick(const Ped& p, double now) {
+    if (g_sharp.is.empty() || now < g_sharp.next) return;
+    g_sharp.next = now + 2.0;
+    if (g_sharp.ped != p) { g_sharp.is.clear(), g_sharp.others.clear(); return; }
+    const auto on = copiesOn(p, [](uint32_t it) { return g_sharp.is.count(it) != 0; });
+    std::map<uint32_t, std::array<uint8_t, 16>> others;
+    for (const auto& x : on) if (x.second != g_sharp.is[x.first]) others.insert(x);
+    const bool settled = !others.empty() && others == g_sharp.others;
+    g_sharp.others = others;
+    if (!settled) return;  // the same twice: the game is done with it
+    std::string what;
+    for (const auto& x : others) what += util::fmt(" %08X", x.first);
+    g_sharp.is.clear(), g_sharp.others.clear();
+    if (now - g_sharp.from > 600.0) g_sharp.from = now, g_sharp.count = 0;
+    if (++g_sharp.count > 6) {
+        if (g_sharp.count == 7) util::log("detail: the game built %s again, more than 6 times in 10 minutes: left as it is for now", pedLabel(p).c_str());
+        return;
+    }
+    util::log("detail: the game built %s again by itself:%s: on again in every LOD", pedLabel(p).c_str(), what.c_str());
+    jobs::post(i18n::tr("Checking your character").c_str(), [p] { if (alive(p) && p == game::me() && wearlook::lookOn(p)) fullDetail(p, "after a build of the game's own"); });
 }
 std::vector<uint32_t> g_onBefore;  // the pieces on just before the build: what's on on purpose, taken off once or not
 // Before a build: the same files asked for, so they're in by the time it's done and nobody waits for them after it.
@@ -8157,6 +8231,7 @@ int fullDetail(const Ped& p, const char* what) {
     sayDetail(p, what);
     keyFromGame(p, &was);  // whoever put it on
     const double t0 = util::now();
+    g_sharp.is.clear(), g_sharp.others.clear();
     struct Again { metaped::PieceKey key; std::string tag; char done = 0, tries = 0; };
     std::vector<Again> todo;
     std::string leftOut, on, refused;
@@ -8198,6 +8273,8 @@ int fullDetail(const Ped& p, const char* what) {
             }
             if (!lost.empty()) util::log("detail: %s: went with it:%s: %d of %zu put back", what, names.c_str(), wearKeys(p, lost, nullptr), lost.size());
         }
+        g_sharp.ped = p;
+        g_sharp.is = copiesOn(p, [&todo](uint32_t it) { return std::any_of(todo.begin(), todo.end(), [it](const Again& a) { return a.done == 1 && uint32_t(a.key.lo) == it; }); });
         // back as it was, nothing written in it: a piece another mod put on is only kept when you save it (Nate, 25 Dec)
         if (held && heldOutfitOf(ch) == 0) setHeldOutfitOf(ch, held);
     }

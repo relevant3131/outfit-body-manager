@@ -2173,6 +2173,7 @@ void tick(double now) {
     const bool shown = showing(w, me);
     if (timed) perflog::add("wearlook: is the look on", (util::now() - t0) * 1000.0);
     if (shown) {
+        if (!g_offCheck[w] && now - g_offSaving >= 25.0 && weatherfix::missionNow() != 1) wardrobe::sharpTick(me, now);  // 1.4.1
         // 1.4.1: gone while you play (not while the game writes a save or had the screen): it stays off
         if (!g_passing[w].empty() && !g_offCheck[w] && now - g_passRead[w] >= 3.0 && now - g_offSaving >= 25.0 && weatherfix::missionNow() != 1) {
             g_passRead[w] = now;

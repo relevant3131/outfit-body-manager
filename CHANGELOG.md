@@ -9,11 +9,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   fewer levels of detail. They go on once more over it in every level, all at once, with nothing taken off: the shops' clothes, the
   ones only in the menu's other lists (the coat is one: the first test build of this left it out), and any other the game tells
   the exact version of. The log says which levels of each piece are loaded before and after, and 1, 3, 10 and 30 seconds later.
-  Not tried in the game yet.
+  When the game builds the character again by itself (after a wardrobe page, for one), they go on once more too, six times in ten
+  minutes at most. Not tried in the game yet.
 - **Clothes another mod put on** are saved with their exact version as the game holds it, whichever mod it was, also the ones in no
   list of the menu's; one the game can't put back is named when you save, over someone else's look too. They're only on
   for now, until you save them as an outfit or a character: with someone else's face or body on, the outfit the game holds for
-  Jason or Lucia could bring one back later. What they had taken the place of, pants too, is back once they're gone. Nothing of the other mod's is read, only what's on your character.
+  Jason or Lucia could bring one back later. What they had taken the place of, pants too, is back once they're gone. Nothing of the other mod's is
+  read, only what's on your character. ViceHook.log has a line for each piece that lands without this menu: item, place, variant
+  and the list it's in.
 
 ## 1.4.0
 

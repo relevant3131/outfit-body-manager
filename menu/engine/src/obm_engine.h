@@ -1418,6 +1418,8 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  
 // 1.3.9, worker: p back in what it wore (was), piece by piece, no build: what's gone goes back on, what came on by itself comes
 // off. cover: a garment or a part of the body was among them, so what clothes hide may be wrong until a build.
 int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const char* what, bool* cover);
+void landedTick(double now);        // 1.4.1, UI fiber: a line for each piece that's on and wasn't put on with this menu
+void sharpTick(const Ped& p, double now);  // 1.4.1, UI fiber, a look on: the garments on once more in full detail when the game built them again by itself
 void detailTick(double now);        // 1.4.1, UI fiber: the LODs in memory of what's worn, said 1, 3, 10 and 30 s after a build
 void watchDetail(const Ped& p);
 void askFullDetail(const Ped& p);   // just before that build: their files asked for
