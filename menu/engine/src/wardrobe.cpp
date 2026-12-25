@@ -341,6 +341,15 @@ int whoMale() {
 }
 const char* whoName() { return whoMale() ? "Jason" : "Lucia"; }
 std::string whoLabel() { return i18n::name("category", whoName(), whoName()); }
+Ped persPed();
+// 1.3.9 (Nate: "it was not on jason but it said faield loading on jason it was a full swap ped"): what's said on screen names who
+// Jason or Lucia looks like now. The log keeps their own names.
+std::string (*g_shownName)() = nullptr;
+std::string shownAs(const Ped& p, const std::string& who) {
+    const std::string n = g_shownName && p == game::me() ? g_shownName() : "";
+    return n.empty() ? who : n;
+}
+std::string shownLabel() { return shownAs(persPed(), whoLabel()); }
 
 Ped storyPed() {
     Entity pc = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(whoMale() ? kJason : kLucia);
@@ -645,7 +654,7 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
             for (const metaped::Worn& x : now)
                 if (std::none_of(exact.begin(), exact.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) diff.push_back(x);
             if (diff.empty()) {
-                util::notify(i18n::tr("%s is already in %s").c_str(), whoLabel().c_str(), what.c_str());
+                util::notify(i18n::tr("%s is already in %s").c_str(), shownLabel().c_str(), what.c_str());
                 return ui::refresh();
             }
         }
@@ -691,11 +700,11 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
             const size_t left = exact.empty() ? c.missing.size() : differ.size();
             util::log("wardrobe: %s into %s: %zu off, %zu on in the wardrobe; one build, %.1f s in all%s", whoName(), what.c_str(), cameOff.size(),
                       wentOn.size(), util::now() - jobStart, left ? util::fmt(", %zu piece%s not as saved", left, left == 1 ? "" : "s").c_str() : "");
-            if (same && !left) util::notify(i18n::tr("%s: %s, exactly as saved").c_str(), whoLabel().c_str(), what.c_str());
+            if (same && !left) util::notify(i18n::tr("%s: %s, exactly as saved").c_str(), shownLabel().c_str(), what.c_str());
             else if (left)
-                util::notify(i18n::tr("%s: %s, except %d piece%s the game wouldn't change (ViceHook.log)").c_str(), whoLabel().c_str(), what.c_str(),
+                util::notify(i18n::tr("%s: %s, except %d piece%s the game wouldn't change (ViceHook.log)").c_str(), shownLabel().c_str(), what.c_str(),
                              int(left), i18n::plural(left));
-            else util::notify("%s: %s", whoLabel().c_str(), what.c_str());
+            else util::notify("%s: %s", shownLabel().c_str(), what.c_str());
             return ui::refresh();
         }
     }
@@ -752,25 +761,25 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
         if (!exact.empty()) redrawHairColour(persPed());  // 1.3.9
         if (outfitHasHair(list0)) hairChangedNow();
         if (persPed() == game::me()) wearlook::chose(game::me());  // the guard never takes these off as a look's
-        if (same && !n && builtAt <= 0 && !wearModel) util::notify(i18n::tr("%s is already in %s").c_str(), whoLabel().c_str(), what.c_str());
-        else if (same && n) util::notify(i18n::tr("%s: %s (%d item%s changed), exactly as saved").c_str(), whoLabel().c_str(), what.c_str(), n, i18n::plural(n));
-        else if (same) util::notify(i18n::tr("%s: %s, exactly as saved").c_str(), whoLabel().c_str(), what.c_str());
-        else util::notify(i18n::tr("%s: %s, except %d piece%s the game wouldn't change (ViceHook.log)").c_str(), whoLabel().c_str(),
+        if (same && !n && builtAt <= 0 && !wearModel) util::notify(i18n::tr("%s is already in %s").c_str(), shownLabel().c_str(), what.c_str());
+        else if (same && n) util::notify(i18n::tr("%s: %s (%d item%s changed), exactly as saved").c_str(), shownLabel().c_str(), what.c_str(), n, i18n::plural(n));
+        else if (same) util::notify(i18n::tr("%s: %s, exactly as saved").c_str(), shownLabel().c_str(), what.c_str());
+        else util::notify(i18n::tr("%s: %s, except %d piece%s the game wouldn't change (ViceHook.log)").c_str(), shownLabel().c_str(),
                           what.c_str(), int(differ.size()), i18n::plural(differ.size()));
         ui::refresh();
         return;
     }
     if ((look == Look::Live || look == Look::Respawned) && persPed() == game::me())
         wearlook::chose(game::me());  // the guard never takes these off as a look's
-    if (look == Look::NotHere) util::notify(i18n::tr("%s: %s saved in the wardrobe (%d item%s), worn the next time %s appears").c_str(), whoLabel().c_str(), what.c_str(), n,
-                                            i18n::plural(n), whoLabel().c_str());
-    else if (look == Look::Failed) util::notify(i18n::tr("%s: %s saved in the wardrobe (%d), but it couldn't be shown: %s").c_str(), whoLabel().c_str(), what.c_str(), n, i18n::tr(g_lookWhy).c_str());
+    if (look == Look::NotHere) util::notify(i18n::tr("%s: %s saved in the wardrobe (%d item%s), worn the next time %s appears").c_str(), shownLabel().c_str(), what.c_str(), n,
+                                            i18n::plural(n), shownLabel().c_str());
+    else if (look == Look::Failed) util::notify(i18n::tr("%s: %s saved in the wardrobe (%d), but it couldn't be shown: %s").c_str(), shownLabel().c_str(), what.c_str(), n, i18n::tr(g_lookWhy).c_str());
     else if (!lr.missing.empty())
-        util::notify(i18n::tr("%s: %s is on except %s (the game wouldn't keep it on). Select the outfit again to retry").c_str(), whoLabel().c_str(),
+        util::notify(i18n::tr("%s: %s is on except %s (the game wouldn't keep it on). Select the outfit again to retry").c_str(), shownLabel().c_str(),
                      what.c_str(), missingList.c_str());
-    else if (!n && builtAt <= 0) util::notify(i18n::tr("%s is already in %s").c_str(), whoLabel().c_str(), what.c_str());
-    else if (!n) util::notify("%s: %s", whoLabel().c_str(), what.c_str());  // dressed again in it (after Take Off Everything, say)
-    else util::notify("%s: %s (%d item%s changed)", whoLabel().c_str(), what.c_str(), n, i18n::plural(n));
+    else if (!n && builtAt <= 0) util::notify(i18n::tr("%s is already in %s").c_str(), shownLabel().c_str(), what.c_str());
+    else if (!n) util::notify("%s: %s", shownLabel().c_str(), what.c_str());  // dressed again in it (after Take Off Everything, say)
+    else util::notify("%s: %s (%d item%s changed)", shownLabel().c_str(), what.c_str(), n, i18n::plural(n));
     ui::refresh();
 }
 // ---- Wearing Now's Off rows and the clothes from before Take Off Everything (0.14.0, from MaximiliumM's pull request #83) ----
@@ -1424,8 +1433,8 @@ void setPieceByWardrobeInner(uint32_t id, std::string name, bool on) {
                     gone = !wearOnPed(sp, whoLabel(), id, name, true);
                 if (sp == game::me()) wearlook::chose(sp);
                 if (gone)
-                    util::notify(i18n::tr("%s: %s didn't go on. Try again").c_str(), whoLabel().c_str(), name.c_str());
-                else util::notify("%s: %s", whoLabel().c_str(), name.c_str());
+                    util::notify(i18n::tr("%s: %s didn't go on. Try again").c_str(), shownLabel().c_str(), name.c_str());
+                else util::notify("%s: %s", shownLabel().c_str(), name.c_str());
                 return ui::refresh();
             }
             if (isLive) return storyLiveWear(id, name);
@@ -1436,7 +1445,7 @@ void setPieceByWardrobeInner(uint32_t id, std::string name, bool on) {
         cameOff = unequipReplaced(id);  // the pieces it replaces
         reload();
         const Owned* o = owned(id);
-        if (!o) return util::notify("%s: %s left the wardrobe", whoLabel().c_str(), name.c_str());
+        if (!o) return util::notify("%s: %s left the wardrobe", shownLabel().c_str(), name.c_str());
         if (!o->worn) {
             const uint64_t g[2] = {o->guid[0], o->guid[1]};
             equip(g_c.inv, g, true);
@@ -1445,7 +1454,7 @@ void setPieceByWardrobeInner(uint32_t id, std::string name, bool on) {
         wentOn.push_back(id);
     } else {
         const Owned* o = owned(id);
-        if (!o || !o->worn) return util::notify("%s isn't wearing %s", whoLabel().c_str(), name.c_str());
+        if (!o || !o->worn) return util::notify("%s isn't wearing %s", shownLabel().c_str(), name.c_str());
         const uint64_t g[2] = {o->guid[0], o->guid[1]};
         equip(g_c.inv, g, false);
         waitWorn(id, false);
@@ -1480,14 +1489,14 @@ void setPieceByWardrobeInner(uint32_t id, std::string name, bool on) {
     }
     const Owned* n = owned(id);
     const bool now = n && n->worn;
-    if (look == Look::Failed) util::notify(i18n::tr("%s: %s %s the wardrobe, but it couldn't be shown: %s").c_str(), whoLabel().c_str(), name.c_str(), i18n::tr(now ? "is on in" : "is off in").c_str(), i18n::tr(g_lookWhy).c_str());
-    else if (look == Look::Saved) util::notify(i18n::tr(now ? "%s: %s is on in the wardrobe (Stay Undressed is on)" : "%s: %s is off in the wardrobe (Stay Undressed is on)").c_str(), whoLabel().c_str(), name.c_str());
-    else if (look == Look::NotHere) util::notify(i18n::tr(now ? "%s: %s is on in the wardrobe; worn the next time %s appears" : "%s: %s is off in the wardrobe; worn the next time %s appears").c_str(), whoLabel().c_str(), name.c_str(), whoLabel().c_str());
+    if (look == Look::Failed) util::notify(i18n::tr("%s: %s %s the wardrobe, but it couldn't be shown: %s").c_str(), shownLabel().c_str(), name.c_str(), i18n::tr(now ? "is on in" : "is off in").c_str(), i18n::tr(g_lookWhy).c_str());
+    else if (look == Look::Saved) util::notify(i18n::tr(now ? "%s: %s is on in the wardrobe (Stay Undressed is on)" : "%s: %s is off in the wardrobe (Stay Undressed is on)").c_str(), shownLabel().c_str(), name.c_str());
+    else if (look == Look::NotHere) util::notify(i18n::tr(now ? "%s: %s is on in the wardrobe; worn the next time %s appears" : "%s: %s is off in the wardrobe; worn the next time %s appears").c_str(), shownLabel().c_str(), name.c_str(), shownLabel().c_str());
     else if (on) {
-        util::notify("%s: %s", whoLabel().c_str(), name.c_str());
+        util::notify("%s: %s", shownLabel().c_str(), name.c_str());
         if (!now) util::log("wardrobe: %s shows, but the game didn't mark it worn in the wardrobe", name.c_str());
-    } else if (!now) util::notify("%s took off %s", whoLabel().c_str(), name.c_str());
-    else util::notify("%s can't go without %s (that slot stays filled)", whoLabel().c_str(), name.c_str());
+    } else if (!now) util::notify("%s took off %s", shownLabel().c_str(), name.c_str());
+    else util::notify("%s can't go without %s (that slot stays filled)", shownLabel().c_str(), name.c_str());
     ui::refresh();
 }
 void setPiece(uint32_t id, std::string name, bool on) {
@@ -1749,7 +1758,7 @@ void keepToggled() {
 bool wearingLook() {
     if (!wearlook::active()) return false;
     util::notify(i18n::tr("%s is wearing %s's look (Wear Their Look): Revert it first in Model Changer > Wear Their Look, or pick another of their looks there").c_str(),
-                 whoLabel().c_str(), models::prettyName(peds::nameOf(wearlook::model())).c_str());
+                 shownLabel().c_str(), models::prettyName(peds::nameOf(wearlook::model())).c_str());
     return true;
 }
 void putBack() {
@@ -1765,7 +1774,7 @@ void putBack() {
             all.insert(all.end(), back.begin(), back.end());
             const int failed = clothesBack(me0, all);
             util::log("wardrobe: put clothes back on a look: %zu pieces, %d didn't go back", back.size(), failed);
-            util::notify(i18n::tr("%s: the clothes from before Take Off Everything").c_str(), whoLabel().c_str());
+            util::notify(i18n::tr("%s: the clothes from before Take Off Everything").c_str(), shownLabel().c_str());
         }));
     }
     // OBM 1.2.0: over a face or body swap, nothing to put back: never the look's own clothes (that reset the outfit)
@@ -2406,6 +2415,8 @@ inline std::pair<uint64_t, uint32_t> keyId(const metaped::PieceKey& k) { return 
 // while it's asked for again every few seconds (pinTick), so what was put on can be put on again.
 constexpr double kPinWait = 8.0;    // seconds for one model's kit to come in (the first read is from disk)
 constexpr double kPinTotal = 12.0;  // for all of an item's models
+constexpr double kPinWaitPeople = 1.0, kPinTotalPeople = 1.5;  // 1.3.9: a piece of the game's people has another way (offAWearer)
+constexpr double kWearerTotal = 2.5, kLoadWaitPeople = 3.0;  // that way's time, and then for its files
 constexpr double kPinKeep = 3.0;    // a pinned kit is asked for again this often
 constexpr size_t kPinMax = 24;      // pins kept (the least recently used goes)
 constexpr double kPinIdle = 120.0;  // a pin none of whose pieces is on a ped the engine dressed for this long is let go
@@ -2482,26 +2493,69 @@ void notePinned(uint32_t item) {
         for (const Pin& x : g_pins)
             if (x.model == m) return keepPin(m, item);
 }
+void sameSexFirst(const Ped& p, std::vector<uint64_t>* models) {
+    auto man = [](uint64_t m) { const char b = wearlook::bodyOf(m); return b == 'm' || b == 'M'; };
+    const uint64_t of = game::modelOf(p);
+    const int lead = game::leadOfModel(of);
+    const bool him = lead >= 0 ? lead == 1 : man(of);
+    std::stable_partition(models->begin(), models->end(), [&](uint64_t m) { return man(m) == him; });
+}
+// 1.3.9: the other way for a piece of the game's people whose kit didn't come in by itself: the way Body Hair From Someone works
+// (Nate's log of 24 Dec: every one of those went on). Somebody who wears it is made, hidden: the game then has their kit and
+// files in, and the piece's own key can be read off them. True when the game can put it on now.
+std::map<uint32_t, metaped::PieceKey> g_theirKey;  // a piece's key as read off somebody who wears it
+bool g_pinsNoUse = false;  // this session a kit came in only this way: the first one isn't waited for any more
+bool offAWearer(uint32_t item, int g, const Ped& p, const std::vector<uint64_t>& models) {
+    const double t0 = util::now();
+    int asked = 0;
+    bool ok = false;
+    for (int look = 0; look < 4; ++look)  // everyone's first look, then the next ones
+        for (uint64_t m : models) {
+            if (ok || superseded() || !game::exists(p) || util::now() - t0 >= kWearerTotal) break;
+            const int has = looks::countOf(p, m);
+            if (look && look >= has) continue;
+            ++asked;
+            std::vector<metaped::Worn> v;
+            wearlook::piecesOfModel(m, has > 0 ? look : -1, &v, [&](const Ped& h) {  // while they're there
+                metaped::worn(h, &v, nullptr);
+                for (const metaped::Worn& x : v)
+                    if (x.item == item && x.keyAt >= 0 && x.key.lo) g_theirKey[item] = x.key, ok = true;
+                ok = ok || metaped::itemFits(item, g) == 1;
+                const auto k = g_theirKey.find(item);
+                if (k == g_theirKey.end()) return;
+                metaped::requestPiece(k->second, nullptr);  // held for whoever it goes on before they go
+                for (int i = 0; i < 10 && metaped::pieceLoaded(k->second) != 1; ++i) WAIT(50);
+            });
+            if (ok) keepPin(m, item);
+        }
+    util::log("wardrobe: kit for %08X: %s off a hidden ped of somebody who wears it (%d made, %.1f s)", item,
+              !ok ? "not found" : g_theirKey.count(item) ? "its key read" : "registered", asked, util::now() - t0);
+    return ok;
+}
 // Worker fiber: true when the game knows `item` for body gender g, registering a kit that defines it first if it doesn't.
 bool ensureKit(uint32_t item, int g, const Ped& p) {
     const int fits = metaped::itemFits(item, g);
     if (fits == 1) notePinned(item);
     if (fits != 0) return true;  // known (1), or the key builder can't be asked (-1): the load decides
     std::vector<uint64_t> models = kitPins(item);
-    if (personPiece(item))  // 1.3.9: worn by both: the people of this body's sex first (a kit only has its own)
-        std::stable_partition(models.begin(), models.end(), [g](uint64_t m) { const char b = wearlook::bodyOf(m); return (b == 'm' || b == 'M') == (g == 1); });
+    const bool people = personPiece(item);
+    if (people) sameSexFirst(p, &models);  // 1.3.9: worn by both: the people of this body's sex first (a kit only has its own)
     if (models.empty()) {
         g_kitNote = "no NPC kit the game has defines it for this body";
         util::log("wardrobe: kit for %08X: the game doesn't know it for gender %d and no kit to register is listed", item, g);
         return false;
     }
     const double t0 = util::now();
-    for (uint64_t model : models) {
+    if (people && g_theirKey.count(item)) {  // read already: the key is all it takes (as with Body Hair From Someone)
+        looks::pinKit(models[0], nullptr);
+        return true;
+    }
+    if (!people || !g_pinsNoUse) for (uint64_t model : models) {
         const double tm = util::now();
         double next = 0;
         int asks = 0;
         std::string why;
-        while (util::now() - tm < kPinWait && util::now() - t0 < kPinTotal && game::exists(p) && !superseded()) {
+        while (util::now() - tm < (people ? kPinWaitPeople : kPinWait) && util::now() - t0 < (people ? kPinTotalPeople : kPinTotal) && game::exists(p) && !superseded()) {
             if (util::now() >= next) {
                 const int r = looks::pinKit(model, &why);
                 if (r <= 0) break;
@@ -2519,6 +2573,7 @@ bool ensureKit(uint32_t item, int g, const Ped& p) {
         util::log("wardrobe: kit for %08X: model %016llX's kit didn't register it (%d asks, %.1f s)%s%s", item, (unsigned long long)model, asks,
                   util::now() - tm, why.empty() ? "" : ": ", why.c_str());
     }
+    if (people && offAWearer(item, g, p, models)) return g_pinsNoUse = true;
     g_kitNote = "the NPC kit it comes from didn't load";
     return false;
 }
@@ -2667,8 +2722,11 @@ bool extraKey(const Ped& p, uint32_t id, uint32_t pack, metaped::PieceKey* k) {
     if (!x) return false;
     int g = metaped::bodyGender(p);
     if (g < 0) g = x->gender == 1 ? 1 : 0;
-    // 1.3.9: a person's hair, makeup or tattoo is only made for the men or the women who wear it (Both Genders lists it)
-    if (x->kind == kExtraPerson && x->gender) g = x->gender == 1 ? 1 : 0;
+    // (1.3.9, Nate's log of 24 Dec, 22:02 to 22:06: chest and body hair on Jason, "the NPC kit it comes from didn't load": this
+    // value isn't man or woman. The game has 0 for Lucia, Jason and every person read so far, men too. A row's own men / women
+    // only says whose list it's in, so the key is always made for the body it goes on.)
+    if (x->kind == kExtraPerson)  // the key it has on somebody who wears it, when that was read (offAWearer)
+        if (const auto t = g_theirKey.find(id); t != g_theirKey.end()) return *k = t->second, true;
     // the item asked for: the row's own, or one of an NPC kit piece's other items (kKitAlts) that finds the same row
     k->lo = uint64_t(id) | (uint64_t(x->pack ? x->pack : 0x44E21C90u) << 32);
     // byte 9: 0x04, as in every key the game builds and keeps in its records (0x007A0E70 sets it; Vodka log 2026-12-13:
@@ -2753,11 +2811,12 @@ bool showsOn(const std::vector<uint32_t>& on, uint32_t id) {
 bool hairPin(uint32_t cat) { return cat == 0x5438003Cu || cat == 0x01ED8E42u || cat == 0xFEC4EFEAu; }  // hairaccs (alt, proxy)
 bool isHairstyle(uint32_t id) { const CatItem* c = catalog(id); return c && std::string(kCats[c->cat].name) == "Hairstyles"; }
 bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack) {
+    const std::string shown = shownAs(p, who);  // on screen
     g_lastRefused = false;
     // Every way out but success says why (unless quiet) and is false.
     auto say = [quiet](const std::string& text) { if (!quiet) util::notify("%s", text.c_str()); return false; };
     std::string why;
-    if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
+    if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), shown.c_str()));
     metaped::PieceKey k;
     // OBM 1.2.0: a piece in no table of ours (a copied person's jewellery) by the game's key builder with its own pack
     bool keyed = pack ? extraKey(p, id, pack, &k) || metaped::pieceKey(p, id, &k, &why, pack)
@@ -2855,7 +2914,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                     covers |= metaped::covers(x.cat), isOn += util::fmt(" %08X(%s)", x.item, hairPin(x.cat) ? "hairaccs" : metaped::name(x.cat).c_str());
             util::log("wardrobe: %s on %s: its kit's %d parts, %d went on; on now:%s", name.c_str(), who.c_str(), tried, on, isOn.c_str());
             if (on && covers && !g_bakeHold && !g_savingOn && wearlook::lookOn(p) && !wearlook::applying()) wearlook::bake(p);
-            if (on && !quiet) util::notify("%s: %s", who.c_str(), name.c_str()), ui::refresh();
+            if (on && !quiet) util::notify("%s: %s", shown.c_str(), name.c_str()), ui::refresh();
             if (on) return true;
         }
         if (!keyed && !parts.empty() && (!self || parts.size() > 1)) {
@@ -2879,13 +2938,13 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
             pointed = true;
             ui::refresh();
             return say(util::fmt(i18n::tr("%s: %s is made for Lucia's and Jason's faces. Director > Dress Them > Makeup From Someone "
-                                          "puts another person's makeup on them.").c_str(), who.c_str(), name.c_str()));
+                                          "puts another person's makeup on them.").c_str(), shown.c_str(), name.c_str()));
         }
         if (fitsNot(p, id)) {  // 1.3.9 (Nate): greyed out in its list instead of a notice
             if (!quiet) ui::refresh();
             return false;
         }
-        return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
+        return say(util::fmt(i18n::tr("%s: %s can't go on: %s").c_str(), shown.c_str(), name.c_str(), i18n::tr(why).c_str()));
     }
     if (g_forceGender >= 0) {  // 1.3.1: the other gender's key (see wearOnPed)
         k.hi = (k.hi & ~0xFFu) | uint32_t((g_forceGender << 4) | 1);
@@ -2928,18 +2987,19 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                     // 0.12.1: a costume picked again while its head is missing (it didn't load, or something took its
                     // place): the head goes on now
                     if (xi && x.cat == kCostumeCat && dressCostume(p, who, id, xi)) {
-                        if (!quiet) util::notify(i18n::tr("%s: %s, with its head").c_str(), who.c_str(), name.c_str());
+                        if (!quiet) util::notify(i18n::tr("%s: %s, with its head").c_str(), shown.c_str(), name.c_str());
                         return true;
                     }
-                    if (!quiet) util::notify(i18n::tr("%s is already wearing %s").c_str(), who.c_str(), name.c_str());
+                    if (!quiet) util::notify(i18n::tr("%s is already wearing %s").c_str(), shown.c_str(), name.c_str());
                     return true;
                 }
     snapshot(p);
     g_kitNote.clear();
+    const double loadWait = personPiece(id) ? kLoadWaitPeople : kLoadWaitExtra;  // 1.3.9: said sooner when it can't
     const double t0 = util::now();
     int asks = 0;
     // Loading: a catalog piece by its key, as before (they load in under a second). An extra piece by all its items at
-    // once, best first, kLoadWaitExtra in all; keys that didn't load earlier this session are only checked again. The
+    // once, best first, loadWait in all; keys that didn't load earlier this session are only checked again. The
     // loaded ones are tried best first; when none of them shows, the wait goes on for the rest while time is left.
     std::vector<char> mode(tries.size(), 2), everIn(tries.size(), 0), noKit(tries.size(), 0);
     double kitSecs = 0;  // spent registering NPC kits (kit pins), not part of the load wait
@@ -2962,12 +3022,12 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         } else {
             std::vector<char> kitless;
             double kitTime = 0;
-            loadedKey = loadBest(tries, mode, std::max(0.1, kLoadWaitExtra - loadingFor()), p, &asks, &timedOut, &kitless, &kitTime);
+            loadedKey = loadBest(tries, mode, std::max(0.1, loadWait - loadingFor()), p, &asks, &timedOut, &kitless, &kitTime);
             kitSecs += kitTime;
             for (size_t i = 0; i < tries.size(); ++i)
                 if (kitless[i]) mode[i] = 0, noKit[i] = 1;  // never asked for: not one the game failed to load
         }
-        if (!game::exists(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
+        if (!game::exists(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), shown.c_str()));
         if (superseded()) {  // another pick came while this one waited: that one is what's wanted now
             util::log("wardrobe: %s on %s: given up after %.1f s for a newer pick", name.c_str(), who.c_str(), util::now() - t0);
             return false;
@@ -3012,13 +3072,13 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         if (worn || !xi || timedOut) break;
         bool waitMore = false;  // keys still worth waiting for
         for (size_t i = 0; i < tries.size(); ++i) waitMore = waitMore || mode[i] == 2;
-        if (!waitMore || loadingFor() >= kLoadWaitExtra) break;
+        if (!waitMore || loadingFor() >= loadWait) break;
     }
     std::string outKeys;  // the keys that never came in
     for (size_t i = 0; i < tries.size(); ++i) {
         if (!xi) break;
         if (everIn[i]) { g_neverLoaded.erase(keyId(tries[i])); continue; }
-        if (!noKit[i] && (mode[i] == 1 || timedOut || loadingFor() >= kLoadWaitExtra)) g_neverLoaded.insert(keyId(tries[i]));
+        if (!noKit[i] && (mode[i] == 1 || timedOut || loadingFor() >= loadWait)) g_neverLoaded.insert(keyId(tries[i]));
         outKeys += util::fmt("%s%016llX", outKeys.empty() ? "" : " ", (unsigned long long)tries[i].lo);
     }
     const double loadTime = util::now() - t0;
@@ -3027,9 +3087,9 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         util::log("wardrobe: %s on %s: not loaded after %.1f s (%d requests; %zu key%s%s%s)%s%s", name.c_str(), who.c_str(), loadTime, asks, tries.size(),
                   tries.size() == 1 ? "" : "s", outKeys.empty() ? "" : ": ", outKeys.c_str(), g_kitNote.empty() ? "" : ": ", g_kitNote.c_str());
         if (!g_kitNote.empty())  // its NPC kit didn't come in (kit pins)
-            return say(util::fmt(i18n::tr("%s: the game didn't load %s (%s)").c_str(), who.c_str(), name.c_str(), i18n::tr(g_kitNote).c_str()));
-        if (before0) return say(util::fmt(i18n::tr("%s: the game didn't load %s earlier, so it isn't waited for again").c_str(), who.c_str(), name.c_str()));
-        return say(util::fmt(i18n::tr("%s: the game didn't load %s").c_str(), who.c_str(), name.c_str()));
+            return say(util::fmt(i18n::tr("%s: the game didn't load %s (%s)").c_str(), shown.c_str(), name.c_str(), i18n::tr(g_kitNote).c_str()));
+        if (before0) return say(util::fmt(i18n::tr("%s: the game didn't load %s earlier, so it isn't waited for again").c_str(), shown.c_str(), name.c_str()));
+        return say(util::fmt(i18n::tr("%s: the game didn't load %s").c_str(), shown.c_str(), name.c_str()));
     }
     if (!anyTaken) {
         // Outfit & Body Manager 1.2.0: the game said no, but on a swapped body it can say no and put it on anyway (Nate: "the
@@ -3138,7 +3198,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         util::log("wardrobe: %s on %s: put on again so the hair is drawn with it: %s", name.c_str(), who.c_str(), again ? "on" : "refused");
         if (!again) {  // the game kept it off the second time: the first one stands
             again = metaped::wearPiece(p, key);
-            if (!again) return say(util::fmt(i18n::tr("%s: %s didn't go on. Try again").c_str(), who.c_str(), name.c_str()));
+            if (!again) return say(util::fmt(i18n::tr("%s: %s didn't go on. Try again").c_str(), shown.c_str(), name.c_str()));
         }
     }
     // 0.12.0: an animal costume has no head of its own; the game's outfits put a novelty mask on with it (kKitWith).
@@ -3159,10 +3219,10 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     if (quiet) return true;
     if (ownHair)
         util::notify(i18n::tr("%s: %s is on, but colours only show on the catalog's hairstyles. Put one on from Hair & Body > Hairstyles first").c_str(),
-                     who.c_str(), name.c_str());
-    else if (shows && withHead) util::notify(i18n::tr("%s: %s, with its head").c_str(), who.c_str(), name.c_str());
-    else if (shows) util::notify("%s: %s", who.c_str(), name.c_str());
-    else util::notify(i18n::tr("%s: %s was put on, but nothing changed on screen (it may not fit this body)").c_str(), who.c_str(), name.c_str());
+                     shown.c_str(), name.c_str());
+    else if (shows && withHead) util::notify(i18n::tr("%s: %s, with its head").c_str(), shown.c_str(), name.c_str());
+    else if (shows) util::notify("%s: %s", shown.c_str(), name.c_str());
+    else util::notify(i18n::tr("%s: %s was put on, but nothing changed on screen (it may not fit this body)").c_str(), shown.c_str(), name.c_str());
     // Extra Pieces' pages don't change with what's worn: not rebuilt (Footwear has 2,048 rows) after each piece (0.12.0)
     if (ui::currentMenu() != g_extraCat && ui::currentMenu() != g_extraMenu) ui::refresh();
     return true;
@@ -3219,8 +3279,9 @@ bool takeOffPed(const Ped p, const std::string who, const uint32_t item, const u
     return off;
 }
 bool takeOffPedOnce(const Ped p, const std::string who, const uint32_t item, const uint32_t cat, const std::string name, const bool quiet) {
+    const std::string shown = shownAs(p, who);  // on screen
     auto say = [quiet](const std::string& text) { if (!quiet) util::notify("%s", text.c_str()); return false; };
-    if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), who.c_str()));
+    if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), shown.c_str()));
     // 1.3.9 (Nate's log, 03:25:31, 03:26:09, 03:29:55): a row picked while another piece was still going on (or a second time
     // while it was coming off) ran when its piece was already gone: 3 to 7 seconds of trying, then "the game keeps it on"
     std::vector<metaped::Worn> onNow;
@@ -3229,7 +3290,7 @@ bool takeOffPedOnce(const Ped p, const std::string who, const uint32_t item, con
         util::log("wardrobe: %s (%08X) isn't on %s any more: nothing to take off", name.c_str(), item, who.c_str());
         std::vector<uint32_t>& was = addedOn(p);
         was.erase(std::remove(was.begin(), was.end(), item), was.end());
-        if (!quiet) util::notify(i18n::tr("%s isn't wearing %s").c_str(), who.c_str(), name.c_str());
+        if (!quiet) util::notify(i18n::tr("%s isn't wearing %s").c_str(), shown.c_str(), name.c_str());
         if (!quiet) ui::refresh();
         return false;
     }
@@ -3252,7 +3313,7 @@ bool takeOffPedOnce(const Ped p, const std::string who, const uint32_t item, con
         }
         if (!backKey.lo) metaped::pieceKey(p, item, &backKey, nullptr);
     }
-    if (!metaped::removeItem(p, item, &why)) return say(util::fmt(i18n::tr("%s: couldn't take %s off: %s").c_str(), who.c_str(), name.c_str(), i18n::tr(why).c_str()));
+    if (!metaped::removeItem(p, item, &why)) return say(util::fmt(i18n::tr("%s: couldn't take %s off: %s").c_str(), shown.c_str(), name.c_str(), i18n::tr(why).c_str()));
     if (unlisted) {
         for (int i = 0; i < 6 && alive(p); ++i) WAIT(50);
         std::vector<metaped::Worn> w;
@@ -3263,8 +3324,8 @@ bool takeOffPedOnce(const Ped p, const std::string who, const uint32_t item, con
             const bool back = backKey.lo && wearKeys(p, {backKey}, nullptr) > 0;
             util::log("wardrobe: %s (%08X, place %s) off %s took %d body parts with it: part of the body, put back: %s", name.c_str(), item,
                       metaped::name(cat).c_str(), who.c_str(), bodyBefore - bodyAfter, back ? "ok" : "FAILED (Restore Character)");
-            return say(back ? util::fmt(i18n::tr("%s: %s is part of the body (the skin it was built with), so it can't come off on its own.").c_str(), who.c_str(), name.c_str())
-                            : util::fmt(i18n::tr("%s: %s is part of the body and didn't go back on. Use Restore Character.").c_str(), who.c_str(), name.c_str()));
+            return say(back ? util::fmt(i18n::tr("%s: %s is part of the body (the skin it was built with), so it can't come off on its own.").c_str(), shown.c_str(), name.c_str())
+                            : util::fmt(i18n::tr("%s: %s is part of the body and didn't go back on. Use Restore Character.").c_str(), shown.c_str(), name.c_str()));
         }
     }
     bool gone = g_savingOn && listed(p, item, false) ? metaped::look(p, &after, nullptr) : settle(p, before, &after);
@@ -3287,8 +3348,8 @@ bool takeOffPedOnce(const Ped p, const std::string who, const uint32_t item, con
     util::log("wardrobe: took %s (%08X) off %s %s: look %zu -> %zu components, %s", name.c_str(), item, who.c_str(), how, before.size(), after.size(),
               gone ? "changed" : "unchanged");
     if (quiet) return gone;
-    if (gone) util::notify(i18n::tr("%s took off %s").c_str(), who.c_str(), name.c_str());
-    else util::notify(i18n::tr("%s: the game keeps %s on").c_str(), who.c_str(), name.c_str());
+    if (gone) util::notify(i18n::tr("%s took off %s").c_str(), shown.c_str(), name.c_str());
+    else util::notify(i18n::tr("%s: the game keeps %s on").c_str(), shown.c_str(), name.c_str());
     ui::refresh();
     return gone;
 }
@@ -4481,7 +4542,7 @@ void wearExtra(uint32_t id, uint32_t pack, std::string l) {
     if (g_extraStory) {
         p = persPed();
         who = whoLabel();
-        if (!alive(p)) return util::notify(i18n::tr("%s isn't here").c_str(), who.c_str());
+        if (!alive(p)) return util::notify(i18n::tr("%s isn't here").c_str(), shownAs(p, who).c_str());
         failsafe::beforeChange("Extra Pieces");  // 0.12.0
         keepOff("you put something on");
     } else if (!liveReady(&p, &who)) {
@@ -4490,7 +4551,7 @@ void wearExtra(uint32_t id, uint32_t pack, std::string l) {
     // 0.12.0: the same piece picked again while it's still being put on is one pick (in game each click queued another
     // wait); any other pick supersedes it (it stops waiting for the game, or never starts).
     if (g_pick.active && g_pick.ped == pedKey(p) && g_pick.id == id && g_pick.pack == pack)
-        return util::notify(i18n::tr("%s: still putting %s on").c_str(), who.c_str(), l.c_str());
+        return util::notify(i18n::tr("%s: still putting %s on").c_str(), shownAs(p, who).c_str(), l.c_str());
     const unsigned gen = ++g_pickGen;
     g_pick = Pick{pedKey(p), id, pack, gen, true};
     if (!jobs::post((i18n::tr("Dressing") + " " + who).c_str(), [p, who, id, l, pack, gen] {
@@ -4695,7 +4756,7 @@ void morePicked(int row, bool worn, const std::string& l) {
     std::string who;
     if (g_extraStory) {
         p = persPed(), who = whoLabel();
-        if (!alive(p)) return util::notify(i18n::tr("%s isn't here").c_str(), who.c_str());
+        if (!alive(p)) return util::notify(i18n::tr("%s isn't here").c_str(), shownAs(p, who).c_str());
         failsafe::beforeChange("a Wardrobe change");
     } else if (!liveReady(&p, &who)) {
         return;
@@ -4703,7 +4764,7 @@ void morePicked(int row, bool worn, const std::string& l) {
     jobs::post((i18n::tr("Undressing") + " " + who).c_str(), [p, who, id, l] {
         uint32_t cat = 0;
         for (const metaped::Worn& w : everyPiece(p)) if (w.item == id) cat = w.cat;
-        if (!cat) return util::notify(i18n::tr("%s isn't wearing %s").c_str(), who.c_str(), l.c_str());
+        if (!cat) return util::notify(i18n::tr("%s isn't wearing %s").c_str(), shownAs(p, who).c_str(), l.c_str());
         if (takeOffPed(p, who, id, cat, l)) drawnAnew(p, id, l, false);
     });
 }
@@ -7001,6 +7062,7 @@ int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on) {  
     return peoplesBack(were, id, on, "test");
 }
 void testBothGenders(bool on) { g_allGenders = on; }
+void testForgetKits() { g_theirKey.clear(), g_pinsNoUse = false, g_kitFailed.clear(), g_neverLoaded.clear(), g_pins.clear(); }
 bool testIsCatalog(uint32_t item) { return catalog(item) != nullptr; }
 bool testCatalogColour(uint32_t item) { const CatItem* c = catalog(item); return c && std::string(kCats[c->cat].name) == "Hair Color"; }
 std::string testStoryOutfit() { reload(); return storySaveList(); }
@@ -7593,6 +7655,7 @@ bool wearExactly(const Ped& p, const std::vector<metaped::Worn>& want, const std
 // The outfit is the same list Save Current As writes to outfits.ini (every piece, 1:1), so an addon can keep outfits under
 // its own names and put them back exactly as Wear Outfit N does. UI fiber.
 void setLiveWhen(bool (*liveOnly)()) { g_liveWhen = liveOnly; }
+void setShownName(std::string (*fn)()) { g_shownName = fn; }
 #ifdef OBM_TEST
 std::string simCurrent;  // the simulator: what Lucia "wears", for a save made there ("": read as in the game)
 #endif

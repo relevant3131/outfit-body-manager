@@ -22,6 +22,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   (chest, body, legs, armpits...) and Skin Details (freckles, moles, acne, tan lines, sunburn, scars, bruises, dirt, body paint...)
   on Face & Body, with their colors, in groups. Take one off and your own comes back. Characters and their codes hold all of
   them, outfits the brows and lashes. The game's own change of clothes doesn't take these, or tattoos and makeup, off for good.
+- **The men's pieces of these lists go on**: chest hair, body hair, beards, men's hairstyles, tattoos and the rest, 1,867 in all,
+  were asked for in a way the game has nothing for, so picking one took 8 to 12 seconds and ended in "didn't load". One that
+  still doesn't come in by itself is fetched with somebody who wears it, and one the game can't load says so in a few seconds.
+- **Messages name who you look like**: with someone else's face or body on, a message about a piece says their name, not Jason or
+  Lucia.
 - **Lipstick, eyeliner and eye shadow a person came with can be taken off** in Wearing Now (they were put straight back as part
   of the face), and tattoos and makeup of the game's people have names there.
 - **Saved characters and outfits load much faster**: a load goes straight to the save you picked. The clothes and hair you had
