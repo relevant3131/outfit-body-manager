@@ -1358,6 +1358,7 @@ std::atomic<uintptr_t> g_hlState{0};
 std::atomic<float> g_hlGround{0};    // 1.3.9: for a smaller body, how far down the ground is (standing.h)
 std::atomic<bool> g_hlOnly{false};   // 1.3.9: only look at how they stand, change nothing
 std::atomic<float> g_hlSaw[2] = {};  // 1.3.9: how the game had them stand: the legs' stretch, the gap under the feet
+std::atomic<float> g_hlOwn{0}, g_hlLow{0};  // and the knee they'd have at their own size, and the lower foot over the ground (a larger body)
 std::atomic<uint32_t> g_hlPasses{0};
 struct HlFr { uintptr_t f; float z, lift; };
 HlFr g_hlFr[16] = {};
@@ -1519,7 +1520,7 @@ void hipPose(uintptr_t skel) {
     }
     const bool only = g_hlOnly.load(std::memory_order_relaxed);
     const standing::Move mv = standing::move(lg, off, g_hlGround.load(std::memory_order_relaxed), g_hlNow.load(std::memory_order_relaxed));
-    g_hlSaw[0].store(mv.legs, std::memory_order_relaxed), g_hlSaw[1].store(mv.gap, std::memory_order_relaxed);
+    g_hlSaw[0].store(mv.legs, std::memory_order_relaxed), g_hlSaw[1].store(mv.gap, std::memory_order_relaxed), g_hlOwn.store(mv.own, std::memory_order_relaxed), g_hlLow.store(mv.low, std::memory_order_relaxed);
     g_hlPasses.fetch_add(1, std::memory_order_relaxed);
     const float lift = mv.hips;
     if (lift == 0 || only) {
@@ -1772,6 +1773,7 @@ int g_poseTries = 0;
 double g_poseRetryAt = 0;
 bool g_hipJobs = false;         // the two job hooks for standing height
 float g_gameSize = 0;           // 1.3.9: the size the game made the body on screen with (standing::gameSize)
+float g_wroteSize[2] = {};     // what this menu last wrote on Jason and on Lucia: still on them after a switch and back
 float g_seenSize = 0, g_setSize = 0;  // what the game last wrote itself, and what we wrote last
 double g_nextBind = 0;
 uintptr_t g_boundSkel = 0;
@@ -2061,7 +2063,7 @@ bool watchOnly(const Ped& p, float share, double now) {
     const float natural = standing::kNatural / 0.995f, line = natural * (1.f + 1.f / (1.f + share)) / 2.f;
     const int v = most > line ? 2 : 1;
     if (v != verdict)
-        util::log("bodyshape: standing: legs %.0f%% stretched before ours, %.0f%% is natural: %s", most * 100.f, natural * 100.f, v == 2 ? "another mod holds the hips up already, ours leaves it" : "ours does it");
+        util::log("bodyshape: standing: legs %.0f%% stretched before ours, %.0f%% is natural, the lower foot %+.1f cm over the ground: %s", most * 100.f, natural * 100.f, g_hlLow.load() * 100.f, v == 2 ? "another mod holds the hips up already, ours leaves it" : "ours does it");
     verdict = v, most = 0, samples = 0, since = now;
     return verdict != 1;
 }
@@ -2168,12 +2170,12 @@ namespace {
 void sizeSeen(uintptr_t ped, const Shape& sh, int who, double now) {
     static double nextLook = 0;
     const float is = sizeNow(ped);
-    const bool theirs = is > 0.8f && is < 1.3f && (g_setSize <= 0 || std::fabs(is - g_setSize) > 1e-3f);
+    const bool theirs = standing::theirs(is, g_setSize);
     const bool fresh = theirs && std::fabs(is - g_seenSize) > 1e-3f;
     if (fresh) g_seenSize = is;
     if (!fresh && g_gameSize > 0 && now < nextLook) return;
     nextLook = now + 1.0;
-    const float made = standing::gameSize(sh.own, g_seenSize, g_setSize, PED::_GET_PED_HEIGHT(game::me()));
+    const float made = standing::gameSize(sh.own, g_seenSize, g_setSize, PED::_GET_PED_HEIGHT(game::me()), who == 1);
     if (std::fabs(made - g_gameSize) > 1e-3f && made > 0) {
         if (g_gameSize > 0 || std::fabs(made - sh.own) > 1e-3f)
             util::log("bodyshape: standing: the game has %s at size %.3f now (own %.3f): that's what they stand by", whoName(who), made, sh.own);
@@ -2217,7 +2219,8 @@ void sizeTick(const Ped& p, uintptr_t ped, const Shape& sh, int who, float want,
               sh.size, g_gameSize, PED::_GET_PED_HEIGHT(p), ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(p, FALSE), back, frames, other > 0 ? util::fmt("; something else set %.3f", other).c_str() : "");
     util::log("bodyshape: standing: %s", std::fabs(want - g_gameSize) < 0.006f ? "the game stands them at this very size by itself: hips and feet are the game's"
                                                                                : "the game stands them as somebody of the size it made them: hips and feet are ours to place");
-    util::log("bodyshape: standing: %s; hips moved %.1f cm for a body %+.1f%% off what the game made%s", read ? util::fmt("the knee is at %.0f degrees (180 is dead straight), legs %.0f%% stretched, the feet tipped %.0f and %.0f degrees (the toe under the foot's joint), the soles %.0f and %.0f degrees off the ground%s", knee, legs * 100.f, tip[0], tip[1], lean[0], lean[1], sh.sole.known() ? "" : " (not known yet)").c_str() : "the legs can't be read now",
+    util::log("bodyshape: standing: %s; hips moved %.1f cm for a body %+.1f%% off what the game made%s", read ? util::fmt("the knee is at %.0f degrees (180 is dead straight), legs %.0f%% stretched, the feet tipped %.0f and %.0f degrees (the toe under the foot's joint), the soles %.0f and %.0f degrees off the ground%s%s", knee, legs * 100.f, tip[0], tip[1], lean[0], lean[1], sh.sole.known() ? "" : " (not known yet)",
+              g_hlOff.load() > 0 && g_hlOwn.load() > 0 ? util::fmt(", at their own size the knee would be at %.0f; before ours the lower foot %+.1f cm over the ground", g_hlOwn.load(), g_hlLow.load() * 100.f).c_str() : "").c_str() : "the legs can't be read now",
               g_hlOff.load() != 0 ? g_hlNow.load() * 100.f : 0.f, g_hlOff.load() * 100.f,
               g_hlOff.load() != 0 ? util::fmt(" (before ours: legs %.0f%%, feet %.1f cm off the ground; ground %.3f; a foot turned %.0f degrees to lie on it, slope %.2f %.2f)", g_hlSaw[0].load() * 100.f, g_hlSaw[1].load() * 100.f, sh.ground,
                                                      g_hlTurned.load(), g_hlSlope[0].load(), g_hlSlope[1].load()).c_str() : "");
@@ -2327,7 +2330,9 @@ void tick(double now) {
         g_written.clear();
         g_rivals.clear();
         g_sizeWritten = false;
-        g_seenSize = g_setSize = g_gameSize = 0;
+        g_seenSize = g_gameSize = 0;
+        g_setSize = g_wroteSize[who];
+        if (const float is = sizeNow(ped); is > 0 && g_setSize > 0 && !standing::theirs(is, g_setSize)) g_sizeWritten = true;  // still ours: to be put back too
         g_ped = ped, g_pedWho = who;
         g_boundSkel = 0;
         g_bodyDirty = true;
@@ -2367,10 +2372,10 @@ void tick(double now) {
     // (Jason's or Lucia's own size over somebody's look, picked by hand after theirs: written too, it isn't what the game made)
     if (sh.own > 0 && (std::fabs(want - own) > 1e-4f || (g_sizeWritten && std::fabs(made - own) > 0.002f))) {
         sizeSet(ped, want - 1.f);
-        g_sizeWritten = true, g_setSize = want;
+        g_sizeWritten = true, g_setSize = g_wroteSize[who] = want;
     } else if (g_sizeWritten) {
         sizeSet(ped, made - 1.f);
-        g_sizeWritten = false, g_setSize = made;
+        g_sizeWritten = false, g_setSize = g_wroteSize[who] = made;
     }
     const bool changed = g_bodyDirty || g_faceDirty || g_fitDirty || g_bounceDirty;
     g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = false;

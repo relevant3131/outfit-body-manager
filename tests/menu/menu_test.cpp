@@ -2495,6 +2495,42 @@ int main() {
         CHECK(walks, "walking: never into the ground, never off it, and no jump from one moment to the next");
         CHECK(sits, "sitting, in a car: the hips are left alone");
         CHECK(once, "and if the game lowers the hips itself, they don't go down twice");
+        {   // a taller body's knees (Nate, 25 Dec: "do her legs look normal to you"): as straight as at her own size, however tall. Hers
+            // at 3%, 10% and the slider's top (size 1.25 to Lucia's 0.942), on straighter and softer knees, feet apart or not
+            bool same = true, fallback = true, told = true;
+            std::string knees;
+            for (const float natural : {0.980f, 0.985f, 0.990f, 0.994f})
+                for (const float apart : {0.f, 0.12f})
+                    for (const float r : {0.971f / 0.942f, 1.10f, 1.25f / 0.942f}) {
+                        const float hz = -ground + natural * whole;
+                        auto legsAt = [&](float hip, float foot) {
+                            standing::Legs g{};
+                            for (int k = 0; k < 2; ++k) {
+                                const float dx = k ? apart : -apart, dz = hip - foot, d = std::min(std::sqrt(dx * dx + dz * dz), whole * 0.9999f);
+                                const float x = (thigh * thigh - calf * calf + d * d) / (2 * d), y = std::sqrt(std::max(0.f, thigh * thigh - x * x));
+                                g.hip[k][2] = hip, g.foot[k][0] = dx, g.foot[k][2] = foot;
+                                g.knee[k][0] = dx * x / d, g.knee[k][1] = y, g.knee[k][2] = hip - dz * x / d;
+                            }
+                            return g;
+                        };
+                        const float floor = -(ground + standing::kAnkle) / r + standing::kAnkle;
+                        const standing::Legs own = legsAt(hz, -ground), bent = legsAt(hz, floor);
+                        for (const float seen : {ground, 0.f}) {  // the ground known, and not yet
+                            float hips = 0;
+                            standing::Move m;
+                            for (int i = 0; i < 200; ++i) m = standing::move(bent, r - 1, seen, hips), hips = m.hips;
+                            const float is = standing::knee(legsAt(hz + hips, floor), 0), was = standing::knee(own, 0);
+                            // (legs stop at 99.5% of their length, 169 degrees: a leg straighter than that would snap)
+                            (seen > 0 ? same : fallback) &= std::fabs(is - std::min(was, 168.5f)) < (seen > 0 ? 1.f : 2.5f);
+                            if (seen > 0) told &= std::fabs(std::min(m.own, 175.f) - std::min(was, 175.f)) < 1.f;
+                            if (seen > 0 && natural == 0.985f && apart == 0)
+                                knees += util::fmt(" +%.0f%%: %.0f to her own %.0f (%.0f if nothing is done);", (r - 1) * 100, is, was, standing::knee(bent, 0));
+                        }
+                    }
+            CHECK(same, "taller: the knees as straight as at her own size,%s", knees.c_str());
+            CHECK(fallback, "and near enough before the ground under her is known");
+            CHECK(told, "ViceHook.log says what her own knees would be");
+        }
         float p1 = 0, p2 = 0;
         standing::Legs l{};
         for (int k = 0; k < 2; ++k) l.hip[k][2] = hipZ, l.knee[k][2] = hipZ - thigh, l.foot[k][2] = hipZ - whole;
@@ -2626,9 +2662,14 @@ int main() {
         }
         // 1.3.9: with somebody's look on, the game itself has the lead at their size and their height (Nate's log, 25 Dec 23:33:56)
         using standing::gameSize;
-        CHECK(gameSize(1.027f, 0, 0, 1.87f) == 1.027f && gameSize(1.027f, 1.027f, 0, 1.87f) == 1.027f, "Jason as himself: his own size");
-        CHECK(gameSize(1.027f, 0.945f, 0.996f, 1.72f) == 0.945f && gameSize(1.027f, 0.945f, 0, 0) == 0.945f && gameSize(1.027f, 1.f, 0.945f, 1.72f) == 0.945f, "in the look of a man of 0.945: that man's");
-        CHECK(gameSize(1.027f, 0.945f, 0, 1.87f) == 1.027f && gameSize(0, 0, 0, 1.8f) == 0 && gameSize(0.942f, 0, 0, 0) == 0.942f, "another mod's size over his own isn't the game's; and with one of them unknown, the other");
+        CHECK(gameSize(1.027f, 0, 0, 1.87f, false) == 1.027f && gameSize(1.027f, 1.027f, 0, 1.87f, false) == 1.027f, "Jason as himself: his own size");
+        CHECK(gameSize(1.027f, 0.945f, 0.996f, 1.72f, false) == 0.945f && gameSize(1.027f, 0.945f, 0, 0, false) == 0.945f && gameSize(1.027f, 1.f, 0.945f, 1.72f, false) == 0.945f, "in the look of a man of 0.945: that man's");
+        CHECK(gameSize(1.027f, 0.945f, 0, 1.87f, false) == 1.027f && gameSize(0, 0, 0, 1.8f, false) == 0 && gameSize(0.942f, 0, 0, 0, false) == 0.942f, "another mod's size over his own isn't the game's; and with one of them unknown, the other");
+        // Lucia's 0.971, ours, still on her after a switch to Jason and back (Nate, 25 Dec 00:50:34): it isn't what the game made
+        const float left = standing::theirs(0.971f, 0.971f) ? 0.971f : 0;
+        CHECK(left == 0 && gameSize(0.942f, left, 0.971f, 1.62f, true) == 0.942f && gameSize(0.942f, left, 0.971f, 0, true) == 0.942f, "back to Lucia, made 3%% taller: the game's size for her is still her own");
+        CHECK(gameSize(0.942f, 0.971f, 0, 1.62f, true) == 0.942f, "and her height alone tells it too");
+        CHECK(standing::theirs(0.942f, 0.971f) && !standing::theirs(0, 0) && standing::theirs(1.058f, 0) && gameSize(0.942f, 1.058f, 0.971f, 1.82f, true) == 1.058f, "a size the game does write, such as a taller look's, counts");
         // as in the log: his knees at the man's own size, at 97% of Jason with the hips lowered (both of them ours), and with neither
         auto kneeAt = [&](float size, float made, float moved) {  // the game keeps the place at the height for `made`
             standing::Legs a{};

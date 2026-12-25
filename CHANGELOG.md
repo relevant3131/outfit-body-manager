@@ -40,6 +40,9 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   the ground. The whole sole lies on it again, heel to toe and side to side, on slopes too, pointing where the game has it, and
   stays so after a load, a switch to the other lead or a change of clothes. A height stopped at 97% or 100% by an older version is
   put right with the first load.
+- **Straight legs on a taller body**: the hips weren't raised far enough, so the knees bent more the taller you made someone,
+  by about 5 degrees at 3% and 10 at 10%. They stand as they do at their own height now, up to the top of Body Size, and still
+  do after a switch to the other lead and back, where this menu's size could be taken for the game's.
 - **Cloning someone near you is quicker**: their look goes on and stays, where your own hair and clothes went back over it
   first and theirs then took their place one at a time. Their looks are read off one hidden person, not one each. Only what
   they wear otherwise than their look is put on after, all together, with one build at the end, or none when they wear the

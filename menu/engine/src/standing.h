@@ -39,6 +39,8 @@ struct Move {
     float feet = 0;   // and how far down the feet go from where the game had them
     float legs = 0;   // for the log: how far the legs are stretched as the game left them, 1 all the way
     float gap = 0;    // and how far the lower foot was off the ground (a smaller body)
+    float own = 0;    // for the log: the knee they'd have at their own size, in degrees (a larger body)
+    float low = 0;    // for the log: how far the lower foot is over (+) or under (-) where the ground is for it (a larger body)
     float floor = 0;  // where a foot's joint is when it stands on the ground (a smaller body; 0: not known)
 };
 // How a foot lies on the ground: which way is up in the left and the right foot's own space, the toes' turns in it, and how much lower
@@ -74,22 +76,27 @@ inline size_t middle(const Sole* s, size_t n, float* spread) {
     return best;
 }
 constexpr float kAnkle = 0.08f;     // the foot's joint over the sole
+constexpr float kGround = 0.91f;    // the foot's joint under the point, on anyone at their own size (0.905 the men, 0.917 the women): until it's seen
 constexpr float kRate = 0.003f;     // the hips move no more than this a pass, so nothing judders within a stride
 constexpr float kNatural = 0.985f;  // a leg somebody stands on, of its whole length
 constexpr float kLeast = 0.002f, kMost = 0.5f;
 
 constexpr float kHeight = 1.8208f;  // the game's height for a body, in metres, at size 1 (1.027: 1.87 m, 0.945: 1.72 m)
+constexpr float kHeightF = 1.7197f; // and a woman's (0.942: 1.62 m)
 
+// Whether a size on the body is the game's, not what this menu last wrote on this lead: that is still on them when they're played again
+// after the other one (Nate's log, 25 Dec 00:50:34: Lucia's 0.971, ours, was taken for the game's, and her knees stayed at 142 degrees).
+inline bool theirs(float is, float set) { return is > 0.8f && is < 1.3f && (set <= 0 || std::fabs(is - set) > 1e-3f); }
 // The size the game made the body with: `seen` is what it last wrote itself (0: nothing yet), `own` the character's own, `set` what
 // this menu wrote (the game writing the very same can't be seen). `height`, the game's own height for them (0: can't be read), tells
 // which of those it goes by; when none fits it, what was seen. 0: nothing is known.
-inline float gameSize(float own, float seen, float set, float height) {
+inline float gameSize(float own, float seen, float set, float height, bool woman) {
     const float c[3] = {own, seen, set};
     auto real = [](float v) { return v > 0.8f && v < 1.3f; };
     if (height > 1.2f && height < 2.6f) {
         float best = 0, off = 0.012f;
         for (const float v : c) {
-            const float e = std::fabs(v * kHeight / height - 1.f);
+            const float e = std::fabs(v * (woman ? kHeightF : kHeight) / height - 1.f);
             if (real(v) && e < off) best = v, off = e;
         }
         if (best > 0) return best;
@@ -125,7 +132,19 @@ inline Move move(const Legs& l, float off, float ground, float prev) {
     // only a body standing on its legs is moved: seated, in a car, lying or swimming the hips are where they belong
     const float up = std::min(1.f, std::max(0.f, (hip * (off > 0 ? 1.f + off : 1.f) / legs - 0.62f) / 0.14f)), s = up * up * (3 - 2 * up);
     float to = 0;
-    if (off > 0) to = std::min(off * hip * s, cap);  // never further than both legs reach
+    if (off > 0) {
+        // Everything under the point grows with the body, the foot under the ankle and the bit over the hips too, so the ground is
+        // this much nearer. A share of the leg alone, bent as it is by then, was too little: 2.4 of 3.0 cm at 3%, and the knees
+        // stayed more bent the taller somebody was (Nate's picture, 25 Dec 05:54)
+        const float all = ((ground > 0 ? ground : kGround) + kAnkle) * (1.f - 1.f / (1.f + off));
+        for (int k = 0; k < 2; ++k) {  // for the log: the knee as it would be at their own size, in this very pose
+            const float foot[3] = {l.foot[k][0], l.foot[k][1], l.foot[k][2] - all};
+            const float a = dist3(l.hip[k], l.knee[k]), b = dist3(l.knee[k], l.foot[k]), c = dist3(l.hip[k], foot);
+            if (a > 0.05f && b > 0.05f) m.own = std::max(m.own, std::acos(std::min(1.f, std::max(-1.f, (a * a + b * b - c * c) / (2 * a * b)))) * 57.29578f);
+        }
+        m.low = std::min(l.foot[0][2], l.foot[1][2]) + (ground > 0 ? ground : kGround) - all;
+        to = std::min(all * s, cap);  // never further than both legs reach
+    }
     else if (off < 0 && off > -0.3f && ground > 0) {
         const float all = (ground + kAnkle) * (1.f / (1.f + off) - 1.f);  // how much further the ground is
         const float under = -(ground + all);                              // the foot's joint when it's on it
