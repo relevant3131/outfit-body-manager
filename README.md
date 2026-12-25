@@ -17,7 +17,7 @@
 </h3>
 
 <p align="center">
-  A free mod for GTA VI story mode: its own in-game menu for Jason and Lucia, and a Windows app to share looks as codes.<br>
+  A Free mod for GTA VI story mode: its own in-game menu for Jason and Lucia, and a Windows app to share looks as codes.<br>
   Open it with <kbd>R3</kbd> + <kbd>d-pad Left</kbd> on a controller, or <kbd>F3</kbd> on the keyboard.
 </p>
 
