@@ -298,6 +298,8 @@ struct Menu {
     // reorder: Shift+Up / Shift+Down on row `from` asks to move it one place (to `to`); true if it moved (Favorites).
     // copies: its rows are copies of rows of other pages (Item::ref): never searched, favorited or remembered as its own.
     const std::string* search = nullptr;
+    std::string searchHint;              // Outfit & Body Manager 1.4.1: what the empty field says, and a click on it
+    std::function<void()> searchOpen;
     std::function<bool(int from, int to)> reorder;
     bool copies = false;
     bool noSearch = false;  // 0.13.1: Search All doesn't index this page's rows (About: credits and versions, not options)

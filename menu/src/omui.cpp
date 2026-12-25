@@ -396,7 +396,7 @@ bool g_keyDown[256] = {};
 bool g_usingPad = false;
 util::Pad g_pad{}, g_padPrev{};
 bool g_havePad = false;
-float g_navWait[4] = {};             // repeat timers: up, down, left, right
+float g_navWait[5] = {};             // repeat timers: up, down, left, right, and the pad's Delete while typing
 VhMouse g_mouse{}, g_mousePrev{};
 bool g_haveMouse = false;
 
@@ -405,11 +405,24 @@ bool padPressed(int bits) { return g_havePad && (g_pad.buttons & bits) && !(g_pa
 bool padHeld(int bits) { return g_havePad && (g_pad.buttons & bits) == bits; }
 
 // ---- Modal cards: typing a name, yes / no, picking a key --------------------------------------------------------------
-enum class Modal { None, Text, Confirm, Key };
+// Live (1.4.1): typing in the page's own search field, the page in view and kept up with every letter.
+enum class Modal { None, Text, Live, Confirm, Key };
 Modal g_modal = Modal::None;
+bool typing() { return g_modal == Modal::Text || g_modal == Modal::Live; }
 std::string g_modalPrompt, g_modalText, g_modalYes;
 int g_modalSel = 1;  // Confirm: 0 the action, 1 cancel (selected first: a stray press does nothing)
 std::function<void(const std::string&)> g_textDone;
+std::function<void(const std::string&)> g_liveChange;
+std::function<void()> g_liveEnter, g_liveEnd;
+// 1.4.1: letters to pick with a controller, beside the menu, wherever something is typed (a controller could only confirm what
+// a keyboard typed). Shown while the controller is what was used last.
+const char* const kLetters[] = {"1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm'&."};
+constexpr int kLetterRows = 4, kLetterCols = 10;
+const char* const kLetterKeys[] = {"ABC", "Space", "Delete", "Done"};  // the last row
+int g_kbRow = 2, g_kbCol = 4;
+bool g_kbShown = false, g_kbCaps = false;
+float g_kbBottom = 0;  // where it ends on the screen: notifications go under it
+void typingStarts() { g_kbRow = 2, g_kbCol = 4, g_kbShown = false, g_kbCaps = false; }
 std::function<void()> g_confirmDone;
 void (*g_keyDone)(int) = nullptr;
 
@@ -431,6 +444,7 @@ struct Layout {
 Layout g_l{};
 // The rows in view and the title bars over them, set each frame; y from the top of the list. The mouse goes by the same.
 struct RowAt { int item; float y; };
+constexpr float kFieldY = 102.f, kFieldH = 32.f;  // 1.4.1: a page's search field in its header (Menu::search)
 struct BarAt { std::string title, note; float y; };
 std::vector<RowAt> g_rowsAt;
 std::vector<BarAt> g_barsAt;
@@ -464,7 +478,7 @@ void computeLayout(const ui::Menu& m, ui::Frame& fr) {
     l.s = g_winH / 1080.f * float(std::max(70, std::min(150, g_look.scale))) / 100.f;
     // 1.1.0: slimmer (was 480 wide, 46 a row, a 118 header): more of the game shows beside it
     l.w = 440.f * l.s;    // 1.2.0: a header with the logo and the page's icon, rows with icons
-    l.headH = 104.f * l.s;
+    l.headH = (m.search ? 146.f : 104.f) * l.s;  // 1.4.1: a page with a search field has it under its title
     l.rowH = kRowH * l.s;
     l.descH = 74.f * l.s;
     l.footH = 42.f * l.s;
@@ -783,10 +797,20 @@ void textInput(const std::string& prompt, const std::string& initial, std::funct
     omui::g_modalText = initial;
     omui::g_typed.clear();
     omui::g_textDone = std::move(done);
+    omui::typingStarts();
     if (!g_open) open();
 }
-bool textInputActive() { return omui::g_modal == omui::Modal::Text; }
-void textInputStop() { if (omui::g_modal == omui::Modal::Text) omui::g_modal = omui::Modal::None; }
+void textInputLive(const std::string& initial, std::function<void(const std::string&)> onChange, std::function<void()> onEnter, std::function<void()> onEnd) {
+    omui::g_modal = omui::Modal::Live;
+    omui::g_modalText = initial;
+    omui::g_typed.clear();
+    omui::g_liveChange = std::move(onChange), omui::g_liveEnter = std::move(onEnter), omui::g_liveEnd = std::move(onEnd);
+    omui::typingStarts();
+    if (!g_open) open();
+}
+bool textInputActive() { return omui::typing(); }
+bool textInputLiveActive() { return omui::g_modal == omui::Modal::Live; }
+void textInputStop() { if (omui::typing()) omui::g_modal = omui::Modal::None; }
 void notice(const std::string& text, bool warn) {
     if (text.empty() || (warn && !settings.warnings)) return;
     std::lock_guard<std::mutex> lock(omui::g_toastLock);
@@ -822,7 +846,7 @@ void onKeyboard(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     if (isUp) return;
     omui::g_keyEvents.push_back(omui::KeyEvent{int(key), wasDown != FALSE});
     omui::g_usingPad = false;  // the prompts follow what was used last
-    if (omui::g_modal == omui::Modal::Text) {
+    if (omui::typing()) {
         char buf[16] = {};
         if (keyToText(key, buf, sizeof buf) > 0) omui::g_typed += buf;
     }
@@ -1027,7 +1051,7 @@ bool comboCheck(Combo& c, int hold, int press, uint32_t* hide, uint32_t* pass, u
 bool g_undoHit = false;  // the Undo combo or key this frame
 bool openPressed() {
     bool hit = false;
-    if (g_keys.key > 0 && g_modal != Modal::Text && g_modal != Modal::Key && keyEvent(g_keys.key)) hit = true;
+    if (g_keys.key > 0 && !typing() && g_modal != Modal::Key && keyEvent(g_keys.key)) hit = true;
     uint32_t hide = 0, pass = 0, passMs = 0;
     const bool undoSame = g_keys.undoPadHold == g_keys.padHold;
     if (comboCheck(g_openCombo, g_keys.padHold, g_keys.padPress, &hide, &pass, &passMs)) hit = true;
@@ -1038,8 +1062,9 @@ bool openPressed() {
         g_openCombo.used = g_undoCombo.used = true;
         pass &= ~uint32_t(g_keys.padHold);
     }
+    if (g_kbShown && typing()) hide |= XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;  // 1.4.1: Delete and Space there
     if (hide || pass) pads::guardPad(hide, pass, pass ? passMs : 0u);
-    if (g_keys.undoKey > 0 && g_modal != Modal::Text && g_modal != Modal::Key && keyEvent(g_keys.undoKey) && ui::keyDown(VK_CONTROL)) g_undoHit = true;
+    if (g_keys.undoKey > 0 && !typing() && g_modal != Modal::Key && keyEvent(g_keys.undoKey) && ui::keyDown(VK_CONTROL)) g_undoHit = true;
     return hit;
 }
 
@@ -1472,9 +1497,9 @@ float drawControl(float x, float cy, const std::string& key, const std::string& 
         x += drawDpad(x, cy, dpad, s, alpha);
     } else if (pad) {
         uint32_t c = 0x6E7790FF;
-        if (family == 1) c = key == "Cross" ? 0x5B8CFFFF : key == "Circle" ? 0xFF6B6BFF : key == "Square" ? 0xE58AD8FF : 0x9AA3B5FF;
+        if (family == 1) c = key == "Cross" ? 0x5B8CFFFF : key == "Circle" ? 0xFF6B6BFF : key == "Square" ? 0xE58AD8FF : key == "Triangle" ? 0x4FD1A5FF : 0x9AA3B5FF;
         else c = key == "A" ? 0x3ECF8EFF : key == "B" ? 0xFF6B6BFF : key == "X" ? 0x5B8CFFFF : key == "Y" ? 0xF5B02EFF : 0x9AA3B5FF;
-        const bool round = key.size() <= 1 || key == "Cross" || key == "Circle" || key == "Square";
+        const bool round = key.size() <= 1 || key == "Cross" || key == "Circle" || key == "Square" || key == "Triangle";
         if (round) {
             circle(x + 9 * s, cy, 9 * s, withAlpha((c & 0xFFFFFF00u) | 0x30, alpha));
             ring(x + 9 * s, cy, 9 * s, 1.2f * s, withAlpha(c, alpha), 0.f, 6.2831853f, 16);
@@ -1483,6 +1508,11 @@ float drawControl(float x, float cy, const std::string& key, const std::string& 
                 lineP(x + 12.5f * s, cy - 3.5f * s, x + 5.5f * s, cy + 3.5f * s, 1.6f * s, withAlpha(c, alpha));
             } else if (key == "Circle") {
                 ring(x + 9 * s, cy, 4 * s, 1.6f * s, withAlpha(c, alpha), 0.f, 6.2831853f, 12);
+            } else if (key == "Triangle") {
+                const float cx = x + 9 * s, up = cy - 4.2f * s, down = cy + 2.8f * s, h = 4.2f * s;
+                lineP(cx, up, cx + h, down, 1.5f * s, withAlpha(c, alpha));
+                lineP(cx + h, down, cx - h, down, 1.5f * s, withAlpha(c, alpha));
+                lineP(cx - h, down, cx, up, 1.5f * s, withAlpha(c, alpha));
             } else if (key == "Square") {
                 const float h = 3.6f * s, cx = x + 9 * s;
                 lineP(cx - h, cy - h, cx + h, cy - h, 1.5f * s, withAlpha(c, alpha));
@@ -1588,9 +1618,25 @@ void drawPanel(float alpha) {
         if (!crumb.empty()) crumb += "  \xE2\x80\xBA  ";
         crumb += ui::get(ui::g_stack[i].id).title;
     }
-    if (!m.filter.empty()) crumb = "Search: \"" + m.filter + "\"";
+    if (!m.filter.empty() && !m.search) crumb = "Search: \"" + m.filter + "\"";
     if (!crumb.empty())
         text(fit(crumb, l.w - 40 * s, 12.f * s), x + 20 * s, y + 89 * s, 12.f * s, withAlpha(C_MUTED, alpha));
+    if (m.search) {  // 1.4.1: the search field
+        const bool live = g_modal == Modal::Live;
+        const float fx = x + 16 * s, fy = y + kFieldY * s, fw = l.w - 32 * s, fh = kFieldH * s, r = 9 * s * std::max(0.25f, g_round);
+        if (live) rrect(fx - 1.5f * s, fy - 1.5f * s, fw + 3 * s, fh + 3 * s, r + 1.5f * s, withAlpha(accent, alpha));
+        rrect(fx, fy, fw, fh, r, withAlpha(live ? C_PANEL_SOLID | 0xFF : (C_TEXT & 0xFFFFFF00u) | 0x14, alpha));
+        drawIcon(I_SEARCH, fx + 16 * s, fy + fh / 2, 13 * s, withAlpha(live ? accent | 0xFF : C_DIM, alpha), withAlpha(C_PANEL_SOLID | 0xFF, alpha));
+        const std::string t = live ? g_modalText : *m.search;
+        // typed past the field's end: its end is what's in view
+        std::string shown = t;
+        while (!shown.empty() && textW(shown, 14.5f * s) > fw - 50 * s) shown.erase(0, 1);
+        while (!shown.empty() && (static_cast<unsigned char>(shown[0]) & 0xC0) == 0x80) shown.erase(0, 1);
+        const float tx0 = fx + 32 * s;
+        if (t.empty()) text(fit(m.searchHint, fw - 50 * s, 14.f * s), tx0 + (live ? 5 * s : 0.f), fy + fh / 2, 14.f * s, withAlpha(C_MUTED, alpha));
+        else text(shown, tx0, fy + fh / 2, 14.5f * s, withAlpha(C_TEXT, alpha));
+        if (live && std::fmod(g_now, 1.0) < 0.55) rect(tx0 + (t.empty() ? 0.f : textW(shown, 14.5f * s) + 2 * s), fy + 8 * s, 1.5f * s, fh - 16 * s, withAlpha(C_TEXT, alpha));
+    }
     rect(x, y + l.headH - 1, l.w, 1, withAlpha(C_LINE, alpha));
 
     // rows
@@ -1735,7 +1781,13 @@ void drawPanel(float alpha) {
     const bool ps = fam == 1;
     const float fy = l.footY + l.footH / 2;
     float fx = x + 20 * s;
-    if (g_usingPad) {
+    if (g_modal == Modal::Live) {  // (the pad's are under its letters)
+        if (!g_usingPad) {
+            fx = drawControl(fx, fy, "Enter", "Done", s, alpha, false, fam);
+            fx = drawControl(fx, fy, "\xE2\x86\x91 \xE2\x86\x93", "Results", s, alpha, false, fam);
+            drawControl(fx, fy, "Esc", g_modalText.empty() ? "Back" : "Stop Typing", s, alpha, false, fam);
+        }
+    } else if (g_usingPad) {
         fx = drawControl(fx, fy, ps ? "Cross" : "A", "Select", s, alpha, true, fam);
         fx = drawControl(fx, fy, ps ? "Circle" : "B", "Back", s, alpha, true, fam);
         fx = drawControl(fx, fy, ps ? "Square" : "X", "Undo", s, alpha, true, fam);
@@ -1796,7 +1848,7 @@ void drawCard(float alpha) {
 }
 
 void drawModal(float alpha) {
-    if (g_modal == Modal::None || ui::g_stack.empty()) return;
+    if (g_modal == Modal::None || g_modal == Modal::Live || ui::g_stack.empty()) return;
     const Layout& l = g_l;
     const float s = l.s;
     const uint32_t accent = accentColour();
@@ -1812,7 +1864,7 @@ void drawModal(float alpha) {
         const bool caret = std::fmod(g_now, 1.0) < 0.55;
         const std::string shown = fit(g_modalText, cw - 80 * s, 19.f * s);
         text(shown + (caret ? "|" : " "), cx + 34 * s, cy + 79 * s, 19.f * s, withAlpha(C_TEXT, alpha));
-        text(g_usingPad ? std::string("Type on the keyboard.  A Done   B Cancel") : std::string("Enter Done    Esc Cancel"),
+        text(g_usingPad ? std::string("Pick the letters beside the menu, or use a keyboard.") : std::string("Enter Done    Esc Cancel"),
              cx + 20 * s, cy + 140 * s, 13.5f * s, withAlpha(C_MUTED, alpha));
     } else if (g_modal == Modal::Confirm) {
         const std::vector<std::string> wrapped = wrap(g_modalPrompt, cw - 40 * s, 17.f * s, 3);
@@ -1836,6 +1888,41 @@ void drawModal(float alpha) {
     }
 }
 
+// 1.4.1: the letters for a controller, in the column beside the menu.
+void drawLetters(float alpha) {
+    g_kbBottom = 0;
+    if (!g_kbShown || !typing() || ui::g_stack.empty()) return;
+    const Layout& l = g_l;
+    const float s = l.s, key = 36 * s, gap = 4 * s, pad = 14 * s;
+    const float w = pad * 2 + float(kLetterCols) * key + float(kLetterCols - 1) * gap, h = pad * 2 + 5 * key + 4 * gap + 34 * s;
+    const uint32_t accent = accentColour();
+    const float x = std::max(0.f, std::min(g_winW - w, g_look.side == 0 ? l.x + l.w + 14 * s : l.x - 14 * s - w)), y = l.y;
+    softShadow(x, y, w, h, 16.f * s, s, alpha);
+    rrect(x, y, w, h, 16.f * s * g_round, withAlpha(C_PANEL_SOLID, alpha));
+    auto cell = [&](float kx, float ky, float kw, const std::string& t, bool sel, bool lit, float size) {
+        rrect(kx, ky, kw, key, 8 * s * std::max(0.25f, g_round), withAlpha(sel ? accent : lit ? (accent & 0xFFFFFF00u) | 0x40 : (C_TEXT & 0xFFFFFF00u) | 0x12, alpha));
+        text(t, kx + kw / 2, ky + key / 2, size * s, withAlpha(sel ? C_SELTEXT : C_TEXT, alpha), 1);
+    };
+    float ky = y + pad;
+    for (int r = 0; r < kLetterRows; ++r, ky += key + gap)
+        for (int c = 0; c < kLetterCols; ++c) {
+            const char ch = kLetters[r][c];
+            cell(x + pad + float(c) * (key + gap), ky, key, std::string(1, g_kbCaps && ch >= 'a' && ch <= 'z' ? char(ch - 'a' + 'A') : ch), r == g_kbRow && c == g_kbCol, false, 15.f);
+        }
+    const float kw = (w - pad * 2 - 3 * gap) / 4;
+    for (int c = 0; c < 4; ++c)
+        cell(x + pad + float(c) * (kw + gap), ky, kw, kLetterKeys[c], g_kbRow == kLetterRows && g_kbCol == c, c == 0 && g_kbCaps, 12.5f);
+    const int fam = pads::connectedFamily();
+    const bool ps = fam == 1;
+    const float fy = y + h - 20 * s;
+    float fx = x + pad;
+    fx = drawControl(fx, fy, ps ? "Cross" : "A", "Pick", s, alpha, true, fam);
+    fx = drawControl(fx, fy, ps ? "Square" : "X", "Delete", s, alpha, true, fam);
+    fx = drawControl(fx, fy, ps ? "Triangle" : "Y", "Space", s, alpha, true, fam);
+    drawControl(fx, fy, ps ? "Circle" : "B", g_modal == Modal::Text ? "Cancel" : g_modalText.empty() ? "Back" : "Results", s, alpha, true, fam);
+    g_kbBottom = y + h;
+}
+
 void drawToasts() {
     std::lock_guard<std::mutex> lock(g_toastLock);
     if (g_toasts.empty() && !g_work.on && !g_hint.on) return;
@@ -1845,7 +1932,7 @@ void drawToasts() {
     const bool rightSide = g_look.side == 1;
     float x = rightSide ? g_winW - 46 * s - w : 46 * s;
     if (ui::g_open) x = rightSide ? g_l.x - w - 16 * s : g_l.x + g_l.w + 16 * s;
-    float y = 84 * s;
+    float y = std::max(84 * s, g_kbBottom > 0 ? g_kbBottom + 12 * s : 0.f);
     const uint32_t accent = accentColour();
     if (g_work.on) {  // the working card: a spinner, what's going on, the step, and that it isn't stuck
         const double age = g_now - g_work.since;
@@ -1909,21 +1996,64 @@ void drawToasts() {
 }
 
 // ---- What the keys and buttons do --------------------------------------------------------------------------------------
+void handleMenu(float dt);
+void eraseLast(std::string* t) {
+    size_t n = t->size();
+    while (n > 0 && (static_cast<unsigned char>((*t)[n - 1]) & 0xC0) == 0x80) --n;
+    t->resize(n > 0 ? n - 1 : 0);
+}
+// 1.4.1: the letters beside the menu, with the d-pad. True when Done was picked.
+bool lettersPicked(float dt) {
+    if (!g_usingPad || !g_havePad) return g_kbShown = false;
+    if (!g_kbShown) {  // the press that brings them up does nothing else; with something typed already they start on Done
+        g_kbShown = true;
+        if (!g_modalText.empty()) g_kbRow = kLetterRows, g_kbCol = 3;
+        g_padPrev = g_pad;
+        for (float& w : g_navWait) w = 0.32f;
+        return false;
+    }
+    const int bits[4] = {XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_DPAD_DOWN, XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_RIGHT};
+    bool go[4];
+    for (int i = 0; i < 4; ++i) go[i] = repeatNav(i, padHeld(bits[i]), padPressed(bits[i]), dt);
+    if (go[0] || go[1]) {  // the last row's four keys are 2.5 letters wide each
+        const float at = g_kbRow == kLetterRows ? (float(g_kbCol) + 0.5f) * 2.5f : float(g_kbCol) + 0.5f;
+        g_kbRow = (g_kbRow + (go[0] ? kLetterRows : 1)) % (kLetterRows + 1);
+        g_kbCol = g_kbRow == kLetterRows ? std::min(3, int(at / 2.5f)) : std::min(kLetterCols - 1, int(at));
+    }
+    const int cols = g_kbRow == kLetterRows ? 4 : kLetterCols;
+    if (go[2]) g_kbCol = (g_kbCol + cols - 1) % cols;
+    if (go[3]) g_kbCol = (g_kbCol + 1) % cols;
+    if (repeatNav(4, padHeld(XINPUT_GAMEPAD_X), padPressed(XINPUT_GAMEPAD_X), dt)) eraseLast(&g_modalText);
+    if (padPressed(XINPUT_GAMEPAD_Y) && g_modalText.size() < 60) g_modalText += ' ';
+    if (!padPressed(XINPUT_GAMEPAD_A)) return false;
+    if (g_kbRow < kLetterRows) {
+        char ch = kLetters[g_kbRow][g_kbCol];
+        if (g_kbCaps && ch >= 'a' && ch <= 'z') ch = char(ch - 'a' + 'A');
+        if (g_modalText.size() < 60) g_modalText += ch;
+        return false;
+    }
+    if (g_kbCol == 0) g_kbCaps = !g_kbCaps;
+    if (g_kbCol == 1 && g_modalText.size() < 60) g_modalText += ' ';
+    if (g_kbCol == 2) eraseLast(&g_modalText);
+    return g_kbCol == 3;
+}
+bool overPanel() {
+    const float mx = g_mouse.x * g_winW, my = g_mouse.y * g_winH;
+    return g_haveMouse && g_mouse.inside && mx >= g_l.x && mx < g_l.x + g_l.w && my >= g_l.y && my < g_l.y + g_l.totalH;
+}
 void handleModal(float dt) {
-    const bool enter = keyEvent(VK_RETURN) || padPressed(XINPUT_GAMEPAD_A);
+    bool enter = keyEvent(VK_RETURN) || (!typing() && padPressed(XINPUT_GAMEPAD_A));
     const bool esc = keyEvent(VK_ESCAPE) || padPressed(XINPUT_GAMEPAD_B);
-    if (g_modal == Modal::Text) {
+    if (typing()) {
+        const std::string was = g_modalText;
+        enter = lettersPicked(dt) || enter;
         if (!g_typed.empty()) {
             for (char ch : g_typed)
                 if (static_cast<unsigned char>(ch) >= 0x20 && ch != 0x7F && g_modalText.size() < 60) g_modalText += ch;
             g_typed.clear();
         }
         for (const KeyEvent& e : g_keyEvents)
-            if (e.vk == VK_BACK && !g_modalText.empty()) {
-                size_t n = g_modalText.size();
-                while (n > 0 && (static_cast<unsigned char>(g_modalText[n - 1]) & 0xC0) == 0x80) --n;
-                g_modalText.resize(n > 0 ? n - 1 : 0);
-            }
+            if (e.vk == VK_BACK) eraseLast(&g_modalText);
         if (keyEvent('V') && (ui::keyDown(VK_CONTROL))) {
             if (OpenClipboard(nullptr)) {
                 if (HANDLE h = GetClipboardData(CF_UNICODETEXT))
@@ -1935,6 +2065,22 @@ void handleModal(float dt) {
                     }
                 CloseClipboard();
             }
+        }
+        if (g_modal == Modal::Live) {
+            if (g_modalText != was && g_liveChange) {
+                auto change = g_liveChange;
+                change(g_modalText);
+            }
+            // to the rows: an arrow, a page key, a click or the wheel over the menu does there what it does
+            const bool toRows = keyEvent(VK_UP) || keyEvent(VK_DOWN) || keyEvent(VK_PRIOR) || keyEvent(VK_NEXT) ||
+                                (overPanel() && ((g_mouse.buttons & ~g_mousePrev.buttons) || g_mouse.wheel != g_mousePrev.wheel));
+            const bool back = esc || (was.empty() && keyEvent(VK_BACK));  // Backspace with nothing left
+            if (!enter && !back && !toRows) return;
+            g_modal = Modal::None;
+            auto fn = enter ? g_liveEnter : g_liveEnd;
+            if (!enter && !back) return handleMenu(dt);
+            if (fn) fn();
+            return;
         }
         if (enter) {
             g_modal = Modal::None;
@@ -2020,6 +2166,10 @@ void handleMenu(float dt) {
                     }
                 }
             }
+            if (m.search && m.searchOpen && (g_mouse.buttons & 1) && !(g_mousePrev.buttons & 1) && my >= g_l.y + kFieldY * g_l.s && my < g_l.y + (kFieldY + kFieldH) * g_l.s) {
+                auto fn = m.searchOpen;  // 1.4.1: a click in the search field
+                return fn();
+            }
             const int wheel = (g_mouse.wheel - g_mousePrev.wheel) / 120;
             if (wheel != 0 && n > 0) fr.sel = std::max(0, std::min(n - 1, fr.sel - wheel));
             if ((g_mouse.buttons & 2) && !(g_mousePrev.buttons & 2)) return ui::pop();
@@ -2039,16 +2189,16 @@ void tick(double now, float dt) {
     readPad();
     readMouse();
     bool toggled = false;
-    if (openPressed() && g_modal != Modal::Text && g_modal != Modal::Key) {
+    if (openPressed() && !typing() && g_modal != Modal::Key) {
         toggled = true;
         if (ui::g_open) ui::close();
         else ui::open();
     }
-    if (g_undoHit && g_undo && g_modal != Modal::Text && g_modal != Modal::Key) g_undo();  // 1.2.0: Undo, menu open or not
+    if (g_undoHit && g_undo && !typing() && g_modal != Modal::Key) g_undo();  // 1.2.0: Undo, menu open or not
     if (ui::g_open) {
         // The menu's keys and the d-pad, A and B stay out of the game while it's open (WASD still walks); every key
         // while a name is typed.
-        pads::block(g_modal == Modal::Text || g_modal == Modal::Key ? VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV
+        pads::block(typing() || g_modal == Modal::Key ? VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV
                                                                     : VH_BLOCK_PAD_NAV | pads::kBlockMenuKeys);
         // our other keys too (Esc would open the game's pause menu), where the layer lets single keys be kept
         for (int vk : {VK_ESCAPE, VK_PRIOR, VK_NEXT, VK_HOME, VK_END, g_keys.key})
@@ -2063,7 +2213,7 @@ void tick(double now, float dt) {
         }
     }
     g_keyEvents.clear();
-    if (g_modal != Modal::Text) g_typed.clear();
+    if (!typing()) g_typed.clear();
 
     // drawn last, after anything above changed the page
     g_openAnim = std::max(0.f, std::min(1.f, g_openAnim + (ui::g_open ? dt : -dt) / 0.12f));
@@ -2072,6 +2222,7 @@ void tick(double now, float dt) {
         drawPanel(a);
         drawCard(a);
         drawModal(a);
+        drawLetters(a);
     }
     g_drew = g_openAnim > 0.f && !ui::g_stack.empty();
     {

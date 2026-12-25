@@ -4,11 +4,14 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.4.1 (not released yet)
 
-- **Search All Clothing**, at the top of Wardrobe > Clothing: one search over every list there and Extra Pieces. Type a name, a color
-  or a kind of clothing, or several words (black jacket). The shops' clothes come first, then the extra ones under "Extra pieces -
-  may not work", each with the list it's from, and a result goes on or comes off right there. It lists what fits who you're
-  dressing (all of it with Both Genders on), the first 60 of each and more with Show More. Back or Clear Search is back to
-  Clothing. Most extra pieces only have numbered names, so a color finds few of them. Not tried in the game yet.
+- **Search All Clothing**, at the top of Wardrobe > Clothing: one search over every list there and Extra Pieces, in a field that finds
+  with every letter you type. A name, a color or a kind of clothing, or several words (black jacket). The shops' clothes come first,
+  then the extra ones under "Extra pieces - may not work", each with the list it's from, and a result goes on or comes off right there.
+  It lists what fits who you're dressing (all of it with Both Genders on), the first 60 of each and more with Show More. A slip still
+  finds it (leapord), and so do words the game doesn't use (trousers, purse). The last six searches are there to pick again. Most extra
+  pieces only have numbered names, so a color finds few of them: Preview While Browsing shows them on you from the results.
+- **Typing with a controller**: letters to pick beside the menu, for the search and wherever a name is typed.
+- Not tried in the game yet, any of the search or the letters.
 - **Clothes stay sharp after a load** (a leopard coat went on sharp and turned to low quality a few seconds later): with someone
   else's face or body on, the character is built once more as a whole after the clothes are on, and that build asks for them in
   fewer levels of detail. They go on once more over it in every level, all at once, with nothing taken off: the shops' clothes, the

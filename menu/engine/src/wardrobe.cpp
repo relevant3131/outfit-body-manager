@@ -503,8 +503,12 @@ bool g_bakeHold = false;  // 0.13.1: a batch of changes to a look from Wear Thei
 bool g_preview = false;  // OBM 1.2.0: off until turned on (it took picked pieces back off in a test build)
 std::vector<uint32_t> g_fitTodo;               // 1.3.9: the open list's hair and makeup rows, still to be looked at (fitTick)
 std::vector<uint32_t> g_rowItem;               // the item each row of the category page stands for (0: none, or worn)
+std::vector<uint32_t> g_rowPack;               // 1.4.1, Search All Clothing: and its pack, for an extra piece
+int g_prevFor = -1;                            // 1.4.1: the row being put on for a look (-1 none): moved off it, it isn't waited for
+bool previewLeft();
 std::vector<metaped::Worn> g_prevBefore;        // what they wore before the first preview on this page
 uint32_t g_prevItem = 0, g_prevCat = 0;         // the piece on for a look now
+uint32_t g_prevAs = 0;                          // 1.4.1: the item it went on as (an NPC's piece can go on by another of its items)
 bool g_prevActive = false, g_prevBusy = false;
 int g_prevRow = -1;
 int g_moreMenu = -1, g_moreList = -1;           // 1.3.9: the pages of what the game's people wear (peopleRows)
@@ -2177,6 +2181,7 @@ int g_extraMenu = -1, g_extraCat = -1, g_extraGroup = -1;
 int g_findMenu = -1;  // 1.4.1: Search All Clothing's results
 void findRow(ui::Menu& m, bool story);
 void findRows(ui::Menu& m);
+void findType();
 bool g_extraStory = false;
 int g_liveCatIdx = 0;
 bool g_liveAllGenders = false;
@@ -2440,7 +2445,7 @@ metaped::PieceKey allLods(metaped::PieceKey k) {
 unsigned g_pickGen = 0, g_jobPick = 0;
 struct Pick { PedKey ped; uint32_t id = 0, pack = 0; unsigned gen = 0; bool active = false; };
 Pick g_pick;  // the newest pick, while its job is queued or running
-bool superseded() { return g_jobPick && g_jobPick != g_pickGen; }
+bool superseded() { return (g_jobPick && g_jobPick != g_pickGen) || previewLeft(); }
 // Keys of extra pieces the game didn't load within the wait this session (0.12.0): picked again, such a piece is only
 // checked and asked for once, not waited for (in game, the same costume picked again waited 6 s each time).
 std::set<std::pair<uint64_t, uint32_t>> g_neverLoaded;
@@ -5095,6 +5100,9 @@ void buildLiveMenus() {
     g_extraCat = ui::create("Extra Pieces", "wardrobe_extra_group");
     g_findMenu = ui::create("Search All Clothing", "wardrobe_clothing_search");
     ui::get(g_findMenu).rebuild = findRows;
+    ui::get(g_findMenu).search = &ui::get(g_findMenu).filter;
+    ui::get(g_findMenu).searchHint = i18n::tr("Type a name, color or kind");
+    ui::get(g_findMenu).searchOpen = findType;
     ui::get(g_extraMenu).rebuild = [](ui::Menu& m) {
         const bool male = g_extraStory ? g_male == 1 : liveBody().male;
         const bool both = g_extraStory ? g_allGenders : g_liveAllGenders;
@@ -6211,22 +6219,51 @@ bool g_findStory = true;           // Jason's / Lucia's Clothing, or the live pa
 constexpr size_t kFindFirst = 60;  // of each kind at first ("black" finds hundreds); Show More adds as many again
 size_t g_findCap[2] = {kFindFirst, kFindFirst};
 // The words looked for: each has to be in the piece's name, or start a word of its list's name ("black hoodies") or of its
-// Extra Pieces group's ("police"). Written as the game writes them (gray, T-Shirt).
-std::vector<std::string> findWords(const std::string& text) {
-    std::vector<std::string> v;
+// Extra Pieces group's ("police"). any: how the game may write it (gray, T-Shirt, Flip Flops, pants for trousers); one will do.
+// one: a plural's singular, as a whole word (beanies: Beanie; bots: not Botanical).
+struct FindWord { std::string typed; std::vector<std::string> any; std::string one; bool number = false; };
+std::vector<FindWord> findWords(const std::string& text) {
+    static const std::map<std::string, std::vector<const char*>> kAlso = {
+        {"trousers", {"pants"}}, {"trouser", {"pants"}}, {"purse", {"bags"}}, {"handbag", {"bags"}}, {"handbags", {"bags"}}, {"jumper", {"sweater", "sweatshirt"}}, {"sweater", {"sweatshirt"}}, {"sweaters", {"sweater", "sweatshirt"}}, {"stockings", {"tights"}},
+        {"tee", {"t-shirt"}}, {"tees", {"t-shirt"}}, {"tracksuit", {"track"}}, {"wellies", {"boots"}}, {"gown", {"dress"}}, {"specs", {"glasses"}}, {"panties", {"underwear"}},
+        {"armour", {"armor"}}, {"pyjamas", {"pajama", "pyjama"}}, {"pajamas", {"pajama", "pyjama"}}, {"scarves", {"scarf"}}, {"puffer", {"padded"}}, {"flipflops", {"flip flop"}}};
+    std::vector<FindWord> v;
     for (std::string w : util::split(util::lower(text), ' ')) {
+        if (w.empty() || w.find_first_not_of("-'&.()") == std::string::npos) continue;
+        FindWord f;
+        f.typed = w;
+        f.number = w.find_first_not_of("0123456789") == std::string::npos;
         if (w.rfind("grey", 0) == 0) w[2] = 'a';
         if (w.rfind("tshirt", 0) == 0) w.insert(1, "-");
-        if (!w.empty()) v.push_back(w);
+        f.any = {w};
+        if (w.find('-') != std::string::npos) std::replace(w.begin(), w.end(), '-', ' '), f.any.push_back(w);
+        if (const auto also = kAlso.find(f.typed); also != kAlso.end()) f.any.insert(f.any.end(), also->second.begin(), also->second.end());
+        v.push_back(std::move(f));
     }
     return v;
 }
+bool wordChar(char ch) { return isalnum(static_cast<unsigned char>(ch)) != 0; }
 // 0: a word of `in` starts with w. 2: it's only inside one ("red" in Layered). 3: not there.
 int findIn(const std::string& in, const std::string& w) {
     int best = 3;
     for (size_t at = in.find(w); at != std::string::npos; at = in.find(w, at + 1)) {
-        if (!at || !isalnum(static_cast<unsigned char>(in[at - 1]))) return 0;
+        if (!at || !wordChar(in[at - 1])) return 0;
         best = 2;
+    }
+    return best;
+}
+// The same for any way to write the word. A number is a whole one: in the name itself (0) or in the part in brackets (1), so
+// "top 2" is Top 2 before Top 1 (style 2), and never Top 12.
+int findIn(const std::string& in, const FindWord& w) {
+    int best = 3;
+    if (!w.number) {
+        for (size_t k = 0; k < w.any.size() && best; ++k) best = std::min(best, findIn(in, w.any[k]));
+        if (!best || w.one.empty()) return best;
+    }
+    const std::string& n = w.number ? w.typed : w.one;
+    for (size_t at = in.find(n); at != std::string::npos && best; at = in.find(n, at + 1)) {
+        if ((at && wordChar(in[at - 1])) || (at + n.size() < in.size() && wordChar(in[at + n.size()]))) continue;
+        best = !w.number || in.rfind('(', at) == std::string::npos ? 0 : 1;
     }
     return best;
 }
@@ -6243,12 +6280,13 @@ const std::vector<uint32_t>& groupBits() {
     }
     return v;
 }
+constexpr uint32_t kCostumeBit = 1u << 3;  // kThemes' Costumes
 std::string extraList(int g, bool male) {
     return g == -3 ? i18n::tr("Phone Cases") : g == -2 ? i18n::tr("Story Outfit Pieces") : g == -1 ? i18n::tr("Unsorted Kit Pieces") : catTitle(g, male);
 }
 // The rows found, best first: every word starting one of the name's, then the list's, then inside one; in list order each.
 struct Found { std::vector<int> shop, extras; };  // kItems rows, kExtras rows
-Found findAll(std::vector<std::string> words, bool male, const std::function<bool(int)>& listed, const ExtraLists& lists) {
+Found findAll(std::vector<FindWord> words, bool male, const std::function<bool(int)>& listed, const ExtraLists& lists) {
     std::vector<int> groups;                    // the extra rows' lists, as Extra Pieces orders them but the unsorted ones last
     for (const auto& [g, rows] : lists.rows) if (g >= 0) groups.push_back(g);
     for (int g : {-2, -1, -3}) if (lists.rows.count(g)) groups.push_back(g);
@@ -6256,13 +6294,13 @@ Found findAll(std::vector<std::string> words, bool male, const std::function<boo
     std::vector<uint32_t> inGroup(words.size(), 0);
     for (size_t k = 0; k < words.size(); ++k) {
         for (int g = -3; g < kCatCount; ++g)
-            inList[k][g] = !findIn(util::lower((g >= 0 ? std::string(kCats[g].name) + " " : std::string()) + extraList(g, male)), words[k]);
-        for (int t = 0; t < kThemeCount + kNamedCount; ++t)
+            inList[k][g] = !words[k].number && !findIn(util::lower((g >= 0 ? std::string(kCats[g].name) + " " : std::string()) + extraList(g, male)), words[k]);
+        for (int t = 0; t < kThemeCount + kNamedCount && !words[k].number; ++t)
             if (!findIn(util::lower(i18n::tr(themeTitle(t))), words[k])) inGroup[k] |= 1u << t;
         // a plural that isn't a list's or group's name finds the singular (beanies), and one that is doesn't (shorts: not Short Sleeve)
-        std::string& w = words[k];
+        const std::string w = words[k].any[0];
         const bool kind = inGroup[k] || std::any_of(inList[k].begin(), inList[k].end(), [](const auto& x) { return x.second; });
-        if (!kind && w.size() > 3 && w.back() == 's' && w[w.size() - 2] != 's') w.pop_back();
+        if (!kind && w.size() > 3 && w.back() == 's' && w[w.size() - 2] != 's') words[k].one = w.substr(0, w.size() - 1);
     }
     auto rank = [&](const std::string& name, int list, uint32_t bits) {
         int r = 0;
@@ -6288,24 +6326,99 @@ Found findAll(std::vector<std::string> words, bool male, const std::function<boo
     for (int r = 0; r < 3; ++r) f.shop.insert(f.shop.end(), shop[r].begin(), shop[r].end()), f.extras.insert(f.extras.end(), extras[r].begin(), extras[r].end());
     return f;
 }
-// The first row found is the one selected; nothing typed: back to Clothing.
-void findText(const std::string& text) {
-    if (findWords(text).empty()) {
-        if (ui::currentMenu() == g_findMenu) ui::pop();
-        return;
+// ---- A word that's in no name: the nearest one that is ("leapord"). Every word of the names, and how many names have it.
+const std::map<std::string, int>& nameWords() {
+    static std::map<std::string, int> v;
+    if (!v.empty()) return v;
+    auto add = [](const std::string& n) {
+        std::string w;
+        for (size_t i = 0; i <= n.size(); ++i) {
+            if (i < n.size() && n[i] >= 'a' && n[i] <= 'z') { w += n[i]; continue; }
+            if (w.size() > 2) ++v[w];
+            w.clear();
+        }
+    };
+    for (int i = 0; i < kItemCount; ++i) if (kCats[kItems[i].cat].group == 0) add(cname(i));
+    for (int i = 0; i < kExtraCount; ++i) if (kExtras[i].kind != kExtraPerson) add(xname(i, true));
+    for (int c = 0; c < kCatCount; ++c)
+        if (kCats[c].group == 0) add(util::lower(std::string(kCats[c].name) + " " + kCats[c].male + " " + kCats[c].female));
+    for (int t = 0; t < kThemeCount + kNamedCount; ++t) add(util::lower(themeTitle(t)));
+    return v;
+}
+// Letters to change, add, drop or swap with the next one to get from a to b; more than `most`: most + 1.
+int lettersOff(const std::string& a, const std::string& b, int most) {
+    if (std::abs(int(a.size()) - int(b.size())) > most) return most + 1;
+    std::vector<int> before, last(b.size() + 1), now(b.size() + 1);
+    for (size_t j = 0; j <= b.size(); ++j) last[j] = int(j);
+    for (size_t i = 1; i <= a.size(); ++i) {
+        now[0] = int(i);
+        for (size_t j = 1; j <= b.size(); ++j) {
+            now[j] = std::min({last[j] + 1, now[j - 1] + 1, last[j - 1] + (a[i - 1] != b[j - 1])});
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) now[j] = std::min(now[j], before[j - 2] + 1);
+        }
+        before = last, last = now;
     }
+    return std::min(last[b.size()], most + 1);
+}
+// The text with each such word put right; empty when there's none, or nothing near. half: a word may still be being typed.
+std::string findNearest(const std::vector<FindWord>& words, bool half) {
+    std::string out;
+    bool changed = false;
+    for (const FindWord& w : words) {
+        std::string use = w.typed;
+        const auto& all = nameWords();
+        bool known = w.number || w.any.size() > 1 || w.typed.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos;
+        for (auto it = all.begin(); it != all.end() && !known; ++it) known = it->first.find(w.any[0]) != std::string::npos;
+        if (!known && w.typed.size() > (half ? 4u : 3u)) {
+            const int most = w.typed.size() > 5 ? 2 : 1;
+            int best = 2 * most + 1, many = 0;
+            for (const auto& [n, count] : all) {
+                const int off = 2 * lettersOff(w.typed, n, most) + (n[0] != w.typed[0]);  // the first letter is seldom the wrong one
+                if (off < best || (off == best && many && count > many)) best = off, many = count, use = n;
+            }
+            if (!many) return "";
+            changed = true;
+        } else if (!known) return "";
+        out += (out.empty() ? "" : " ") + use;
+    }
+    return changed ? out : std::string();
+}
+
+std::string g_findShown;                 // what's looked for instead of the words typed (findNearest), or empty
+std::vector<std::string> g_findRecent;   // the last searches that found something, the newest first
+constexpr size_t kFindRecent = 6;
+size_t g_findTotal = 0;                  // pieces on the page's search, with the ones not shown
+// The words typed so far: the page is made again for them, on the first piece found.
+void findText(const std::string& text) {
+    if (ui::currentMenu() != g_findMenu) return;
     g_findCap[0] = g_findCap[1] = kFindFirst;
     ui::get(g_findMenu).filter = text;
-    if (ui::currentMenu() == g_findMenu) ui::refresh();
-    else ui::push(g_findMenu);
+    ui::refresh();
     const std::vector<ui::Item>& rows = ui::get(g_findMenu).items;
     int first = 0;
-    while (first + 1 < int(rows.size()) && (first == 0 || rows[size_t(first)].section.empty())) ++first;
+    if (g_findTotal)
+        while (first + 1 < int(rows.size()) && (first == 0 || rows[size_t(first)].section.empty())) ++first;
     ui::select(first);
 }
+// Typing is over (Enter, Esc, the pad's Done or B): the results stay, or with nothing typed it's back to Clothing.
+void findOver() {
+    if (ui::currentMenu() != g_findMenu) return;
+    const std::string text = util::trim(ui::get(g_findMenu).filter);
+    if (findWords(text).empty()) return ui::pop();
+    findText(text);  // (a word typed to its end may be put right now)
+    if (!g_findTotal) return;
+    const std::string keep = g_findShown.empty() ? text : g_findShown;
+    g_findRecent.erase(std::remove(g_findRecent.begin(), g_findRecent.end(), keep), g_findRecent.end());
+    g_findRecent.insert(g_findRecent.begin(), keep);
+    if (g_findRecent.size() > kFindRecent) g_findRecent.resize(kFindRecent);
+}
+void findType() { ui::textInputLive(ui::get(g_findMenu).filter, findText, findOver, findOver); }
 void findRow(ui::Menu& m, bool story) {
-    m.action("Search All Clothing", "Find a piece by its name, color or kind, in every list here and in Extra Pieces.", [story] {
-         ui::textInput("Search all clothing (name, color, kind):", "", [story](const std::string& s) { g_findStory = story, findText(s); });
+    m.action("Search All Clothing", "Find a piece by its name, color or kind, in every list here and in Extra Pieces. It finds as you type.", [story] {
+         g_findStory = story;
+         ui::get(g_findMenu).filter.clear();
+         ui::push(g_findMenu);
+         findType();
      })
         .markNew("1.4.1");
 }
@@ -6325,18 +6438,34 @@ void findRows(ui::Menu& m) {
     const StoryOn now = story ? storyOn() : StoryOn{};
     const Ped p = story ? now.ped : liveTarget();
     const std::vector<metaped::Worn> on = alive(p) ? everyPiece(p) : std::vector<metaped::Worn>{};
-    const Found found = findAll(findWords(m.filter), male, [&](int i) { return story ? storyListed(kItems[i], now) != 0 : fitsBody(i, body); },
-                                extraLists(story, male, both, story ? g_storyKey : body.key));
-    g_rowItem.clear();
-    m.section("Look through them");
-    m.action("Search Again", "Extra pieces have numbers for names (Fur Jacket 4), so look for those by kind, not by color.", [] {
-        ui::textInput("Search all clothing (name, color, kind):", ui::get(g_findMenu).filter, findText);
-    });
+    g_rowItem.clear(), g_rowPack.clear();
+    g_findShown.clear();
+    g_findTotal = 0;
+    const std::vector<FindWord> words = findWords(m.filter);
+    if (words.empty()) {
+        m.action("Type a Search", "A name, a color or a kind of clothing, or several words: black leather jacket.", findType);
+        if (!g_findRecent.empty()) m.section("Recent searches");
+        for (const std::string& r : g_findRecent) m.action(r, "Search for this again.", [r] { findText(r), findOver(); });
+        g_rowItem.resize(m.items.size(), 0), g_rowPack.resize(m.items.size(), 0);
+        return;
+    }
+    const ExtraLists& lists = extraLists(story, male, both, story ? g_storyKey : body.key);
+    auto listed = [&](int i) { return story ? storyListed(kItems[i], now) != 0 : fitsBody(i, body); };
+    Found found = findAll(words, male, listed, lists);
+    if (found.shop.empty() && found.extras.empty()) {
+        g_findShown = findNearest(words, ui::textInputLiveActive());
+        if (!g_findShown.empty()) found = findAll(findWords(g_findShown), male, listed, lists);
+        if (found.shop.empty() && found.extras.empty()) g_findShown.clear();
+    }
+    g_findTotal = found.shop.size() + found.extras.size();
+    if (g_findShown.empty()) m.section("Look through them");
+    else m.section(util::fmt(i18n::tr("Showing \"%s\"").c_str(), g_findShown.c_str()), util::fmt(i18n::tr("nothing matches \"%s\"").c_str(), util::trim(m.filter).c_str()));
+    m.action("Search Again", "Extra pieces have numbers for names (Fur Jacket 4), so look for those by kind, not by color.", findType);
     m.action("Clear Search", "Back to the Clothing page.", [] { ui::pop(); });
     if (story)
         m.toggle("Preview While Browsing", &g_preview, "Rest on a piece for a moment and it goes on the character, and the camera "
                  "turns to show it from the front: move on and it comes off, leave the list and what they wore is back. "
-                 "Select a piece to keep it. Extra pieces aren't previewed.");
+                 "Select a piece to keep it. Extra pieces take a moment longer, and costumes aren't previewed.");
     auto note = [](size_t n, size_t cap) { return n > cap ? util::fmt(i18n::tr("%zu found, the first %zu shown").c_str(), n, cap) : util::fmt(i18n::tr("%zu found").c_str(), n); };
     auto more = [&m](size_t n, int k) {
         if (n <= g_findCap[k]) return;
@@ -6346,6 +6475,7 @@ void findRows(ui::Menu& m) {
     if (found.shop.empty() && found.extras.empty()) {
         m.section("Nothing found");
         m.info("Try one word", story && g_ownedOnly ? "Wardrobe Items Only is on (Wardrobe page), so only what's in the wardrobe is searched, and the extra pieces."
+                                                    : words.size() > 1 ? "No piece has all of those words. Hair, makeup and tattoos are under Hair & Body."
                                                     : "Such as a color or a kind of clothing: black, denim, jacket. Hair, makeup and tattoos are under Hair & Body.");
     }
     if (!found.shop.empty()) m.section("Clothing", note(found.shop.size(), g_findCap[0]));
@@ -6370,15 +6500,20 @@ void findRows(ui::Menu& m) {
         for (const metaped::Worn& w : on) if (!phone && w.item == id) worn = true, cat = w.cat;
         m.action(l, worn ? util::fmt(off.c_str(), id) : util::fmt(put.c_str(), id, pack ? pack : 0x44E21C90u), [=] {
             if (phone) return phoneCase(id, l);
+            if (story) previewCommit(id);
             if (worn && story) return wearingOff(id, cat, l, 1);  // as on Wearing Now
             if (worn) return liveOff(id, cat, l);
             g_extraStory = story;
             wearExtra(id, pack, l);
         });
         fromList(m, extraList(phone ? -3 : x.kind == kExtraStory ? -2 : x.cat, male), worn);
+        if (!story || phone || worn || (groupBits()[size_t(kItemCount + i)] & kCostumeBit)) continue;
+        // these are only numbered, so seeing one is the way to know it. A costume is a set with a head: not for a moment only
+        g_rowItem.resize(m.items.size(), 0), g_rowPack.resize(m.items.size(), 0);
+        g_rowItem.back() = id, g_rowPack.back() = pack;
     }
     more(found.extras.size(), 1);
-    g_rowItem.resize(m.items.size(), 0);
+    g_rowItem.resize(m.items.size(), 0), g_rowPack.resize(m.items.size(), 0);
 }
 }  // namespace
 
@@ -6723,15 +6858,17 @@ void previewUndo(const Ped& p) {
     const std::string who = whoLabel();
     // OBM 1.2.0: never a piece they had on before the preview (selected and put on for real meanwhile): Nate couldn't put
     // anything on, because the preview took the piece he'd just picked off again when he moved on
-    if (wearsPiece(everyPiece(p), g_prevItem) && !wearsPiece(g_prevBefore, g_prevItem))
-        takeOffPed(p, who, g_prevItem, g_prevCat, pieceName(g_prevItem, g_prevCat), true);
+    const uint32_t as = g_prevAs ? g_prevAs : g_prevItem;
+    if (wearsPiece(everyPiece(p), as) && !wearsPiece(g_prevBefore, as))
+        takeOffPed(p, who, as, g_prevCat, pieceName(as, g_prevCat), true);
     putBackFree(p, g_prevBefore);
-    g_prevItem = g_prevCat = 0;
+    g_prevItem = g_prevCat = g_prevAs = 0;
 }
 // The preview camera (1.1.4): in front of the character, framed on the part the piece is for, as a clothing store
 // shows it, so the piece can be seen with the menu open. It follows the character; gone when the preview ends.
 int previewPart(uint32_t item) {
-    const std::string n = listName(item);
+    std::string n = listName(item);
+    if (const ExtraItem* x = n.empty() ? extra(item) : nullptr) n = x->cat >= 0 ? kCats[x->cat].name : "";  // 1.4.1
     if (n.empty()) return 0;
     auto is = [&](const char* k) { return n.find(k) != std::string::npos; };
     if (is("Hat") || is("Helmet") || is("Mask") || is("Glasses") || is("Headphones") || is("Hair") || is("Eyebrows") ||
@@ -6795,7 +6932,7 @@ void previewCommit(uint32_t id) {
     g_prevHoldRow = ui::selected();
     if (!g_prevActive) return;
     if (g_prevItem == id) {
-        g_prevItem = g_prevCat = 0;
+        g_prevItem = g_prevCat = g_prevAs = 0;
         if (pickList(id)) g_pickBefore = g_prevBefore;
         g_prevBefore.clear();
         g_prevActive = false;
@@ -6807,8 +6944,9 @@ bool previewPage() {
     const int page = ui::currentMenu();
     return page == g_catMenu || (page == g_moreList && g_extraStory) || (page == g_findMenu && g_findStory);
 }
+bool previewLeft() { return g_prevFor >= 0 && (!ui::isOpen() || !previewPage() || ui::selected() != g_prevFor); }
 void previewTick(double now) {
-    const bool here = g_preview && ui::isOpen() && previewPage() && !wearlook::active();
+    const bool here = g_preview && ui::isOpen() && previewPage() && !ui::textInputActive() && !wearlook::active();
     if (!here) {
         g_prevRow = -1;
         if (g_prevActive) previewEnd();
@@ -6825,8 +6963,9 @@ void previewTick(double now) {
     const uint32_t item = row >= 0 && row < int(g_rowItem.size()) ? g_rowItem[size_t(row)] : 0;
     if (item == g_prevItem || (item && item == failed)) return;
     if (!item && !g_prevActive) return;
+    const uint32_t pack = ui::currentMenu() == g_findMenu && row < int(g_rowPack.size()) ? g_rowPack[size_t(row)] : 0;
     g_prevBusy = true;
-    jobs::post("Previewing", [item] {
+    jobs::post("Previewing", [item, pack, row] {
         const Ped p = persPed();
         if (!alive(p)) { g_prevBusy = false; return; }
         if (g_prevActive) previewUndo(p);
@@ -6842,9 +6981,18 @@ void previewTick(double now) {
         if (item) {
             uint32_t cat = 0;
             const std::string name = itemName(item);
-            if (wearOnPed(p, whoLabel(), item, name, true, personPiece(item) ? extra(item)->pack : 0)) {
-                for (const metaped::Worn& x : everyPiece(p)) if (x.item == item) cat = x.cat;
-                g_prevItem = item, g_prevCat = cat;
+            const bool ofPeople = !catalog(item) && !personPiece(item);
+            g_prevFor = ofPeople ? row : -1;
+            const bool on = wearOnPed(p, whoLabel(), item, name, true, pack ? pack : personPiece(item) ? extra(item)->pack : 0);
+            g_prevFor = -1;
+            if (on) {
+                uint32_t as = 0;
+                const std::vector<metaped::Worn> wears = everyPiece(p);
+                for (const metaped::Worn& x : wears) if (x.item == item) as = item, cat = x.cat;
+                if (!as && ofPeople)
+                    for (const metaped::Worn& x : wears)
+                        if (x.item && !wearsPiece(g_prevBefore, x.item) && !metaped::bodyPart(x.cat)) { as = x.item, cat = x.cat; break; }
+                g_prevItem = item, g_prevCat = cat, g_prevAs = as;
                 previewCamOn(p, previewPart(item));
                 g_prevOnAt = util::now(), g_prevWho = p;
             } else failed = item;

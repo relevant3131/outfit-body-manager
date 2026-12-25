@@ -125,6 +125,7 @@ int keyToText(DWORD vk, char* out, int cap) {
     if (vk >= 'A' && vk <= 'Z') c = char(vk - 'A' + 'a');
     else if (vk >= '0' && vk <= '9') c = char(vk);
     else if (vk == VK_SPACE) c = ' ';
+    else if (vk == 0xBD) c = '-';  // VK_OEM_MINUS
     if (!c || cap < 2) return 0;
     out[0] = c, out[1] = 0;
     return 1;
@@ -347,7 +348,7 @@ static void key(int vk) {
     frame();
 }
 static void type(const char* s) {
-    for (; *s; ++s) key(*s >= 'a' && *s <= 'z' ? *s - 'a' + 'A' : *s == ' ' ? VK_SPACE : *s);
+    for (; *s; ++s) key(*s >= 'a' && *s <= 'z' ? *s - 'a' + 'A' : *s == ' ' ? VK_SPACE : *s == '-' ? 0xBD : *s);
 }
 static bool drawn(const std::string& t) {
     for (const std::string& s : g_texts)
@@ -1720,15 +1721,79 @@ static void loadTests() {
             capture("9p-search-nothing");
             goTo("Clear Search"), key(VK_RETURN), frames(2);
             CHECK(page().title == "Clothing" && rowOf("Search All Clothing") == top, "Clear Search goes back to Clothing");
-            goTo("Search All Clothing"), key(VK_RETURN), type("coat"), key(VK_ESCAPE), frames(2);
-            const bool off1 = page().title == "Clothing";
             goTo("Search All Clothing"), key(VK_RETURN), key(VK_RETURN), frames(2);
-            CHECK(off1 && page().title == "Clothing", "Esc while typing, or nothing typed, stays on Clothing");
+            const bool off1 = page().title == "Clothing";
+            goTo("Search All Clothing"), key(VK_RETURN), key(VK_ESCAPE), frames(2);
+            const bool off2 = page().title == "Clothing";
+            goTo("Search All Clothing"), key(VK_RETURN), type("ab"), key(VK_BACK), key(VK_BACK);
+            const bool stays = ui::textInputLiveActive() && page().filter.empty();
+            key(VK_BACK), frames(2);
+            CHECK(off1 && off2 && stays && page().title == "Clothing", "nothing typed: Enter, Esc or Backspace go back to Clothing (%d %d %d)", off1, off2, stays);
+            // it finds as you type: every letter
+            goTo("Search All Clothing"), key(VK_RETURN), frames(2);
+            const bool asksFirst = page().title == "Search All Clothing" && ui::textInputLiveActive() && drawn("Type a name, color or kind") && rowOf("Type a Search") == 0;
+            capture("9q-search-empty");
+            std::vector<int> counts;
+            for (const char* c : {"d", "e", "n", "i", "m"}) type(c), counts.push_back(found("Clothing"));
+            bool fewer = counts.back() > 5;
+            for (size_t i = 1; i < counts.size(); ++i) fewer = fewer && counts[i] <= counts[i - 1];
+            const bool onFirst = ui::selected() == int(rows(false)[0]) && ui::textInputLiveActive();
+            type(" ja");
+            const int jackets = found("Clothing");
+            capture("9r-search-typing");
+            key(VK_DOWN);
+            const bool moved = !ui::textInputActive() && ui::selected() == int(rows(false)[1]) && page().filter == "denim ja";
+            type("x");
+            CHECK(asksFirst && fewer && counts[0] > counts[4] && onFirst && jackets > 0 && jackets < counts[4] && moved && page().filter == "denim ja",
+                  "it finds with every letter (d %d, de %d, den %d, deni %d, denim %d, denim ja %d), and Down goes to the results (%d %d %d %d)", counts[0], counts[1], counts[2], counts[3], counts[4], jackets, asksFirst, fewer, onFirst, moved);
+            key(VK_BACK), goTo("Search All Clothing"), key(VK_RETURN), type("coat"), key(VK_ESCAPE), frames(2);
+            const bool kept = page().title == "Search All Clothing" && !ui::textInputActive() && page().filter == "coat";
+            key(VK_ESCAPE), frames(2);
+            CHECK(kept && page().title == "Clothing", "Esc ends the typing and keeps what was found, once more goes back");
+            // the field with the mouse, and a row clicked while typing
+            goTo("Search All Clothing"), key(VK_RETURN), type("denim"), key(VK_RETURN), frames(8);
+            auto click = [&](float x, float y) { g_mouse.inside = TRUE, g_mouse.x = x / 1920.f, g_mouse.y = y / 1080.f, g_mouse.buttons = 1, frame(), g_mouse.buttons = 0, frame(); };
+            click(200, 72 + 118);
+            const bool byClick = ui::textInputLiveActive();
+            click(200, 72 + 146 + 200);
+            const bool rowClick = !ui::textInputActive() && ui::selected() > 0 && page().filter == "denim";
+            g_mouse = VhMouse{}, frames(2);
+            CHECK(byClick && rowClick, "a click in the field types there, a click on a row goes to it (%d %d)", byClick, rowClick);
+            // slips: the word that's meant, and it says so
+            struct Slip { const char* typed; const char* meant; };
+            each = true;
+            for (const Slip& k : {Slip{"leapord", "leopard"}, Slip{"hoddie", "hoodie"}, Slip{"jaket", "jacket"}, Slip{"blakc jeens", "black jeans"}, Slip{"sweatshrit", "sweatshirt"}, Slip{"snikers", "sneakers"}, Slip{"bots", "boots"}}) {
+                const bool there = look(k.typed) && barAt(util::fmt("Showing \"%s\"", k.meant)) == 0 && !rows(false).empty();
+                if (!there) printf("        %s: %s\n", k.typed, page().items[0].section.c_str());
+                each = each && there;
+                if (k.typed == std::string("leapord")) capture("9s-search-slip");
+            }
+            CHECK(each, "a slip finds what was meant, and says so");
+            each = true;
+            for (const char* w : {"trousers", "purse", "flip-flops", "flipflops", "tee", "jumper", "sweater", "t-shirt", "off-shoulder"}) {
+                const bool there = look(w) && page().filter == w && (!rows(false).empty() || !rows(true).empty()) && page().items[0].section == "Look through them";
+                if (!there) printf("        %s: %s\n", w, page().items[0].section.c_str());
+                each = each && there;
+            }
+            CHECK(each, "trousers, purse, tee, jumper and flip-flops find the game's words for them");
+            // numbers are whole ones: Top 2 is neither Top 12 nor, first, Top 1 (style 2)
+            look("tights base layer top 2"), each = !rows(true).empty();
+            for (size_t i : rows(true)) each = each && std::regex_search(page().items[i].label, std::regex("(^|[^0-9])2([^0-9]|$)"));
+            each = each && page().items[rows(true)[0]].label.rfind("Tights Base Layer Top 2", 0) == 0;
+            CHECK(each, "a number is that number (%s)", page().items[rows(true)[0]].label.c_str());
+            // the last searches, the newest first, each once
+            openPage({"Wardrobe", "Clothing"}), look("velvet"), look("lace"), look("velvet"), look("zzzz");
+            openPage({"Wardrobe", "Clothing"}), goTo("Search All Clothing"), key(VK_RETURN), frames(2);
+            const int recent = barAt("Recent searches");
+            const bool inOrder = recent == 1 && page().items.size() == 7 && page().items[1].label == "velvet" && page().items[2].label == "lace" && rowOf("zzzz") < 0;
+            capture("9t-search-recent");
+            key(VK_DOWN), key(VK_RETURN), frames(2);
+            CHECK(inOrder && page().filter == "velvet" && !ui::textInputActive() && !rows(false).empty(), "the last searches are there to pick (%zu rows)", page().items.size());
             look("denim"), goTo("Search Again"), key(VK_RETURN);
             for (int i = 0; i < 5; ++i) key(VK_BACK);
             type("leather"), key(VK_RETURN), frames(2);
-            CHECK(page().filter == "leather" && found("Clothing") > 5 && drawn("Search: \"leather\""), "Search Again changes the words (%s)", page().filter.c_str());
-            // the pad: everything but the typing itself
+            CHECK(page().filter == "leather" && found("Clothing") > 5 && drawn("leather"), "Search Again changes the words (%s)", page().filter.c_str());
+            // the pad: all of it, the typing too
             auto pad = [&](WORD b) { g_padNow.buttons = b, frame(), g_padNow.buttons = 0, frame(); };
             const int at0 = ui::selected();
             pad(0x0002);
@@ -1742,10 +1807,37 @@ static void loadTests() {
             const bool padOn = isOn(padItem);
             pad(0x2000);
             const bool padBack = page().title == "Clothing";
-            goTo("Search All Clothing"), pad(0x1000);
-            const bool asks = ui::textInputActive();
-            type("boots"), pad(0x1000), frames(2);
-            CHECK(at1 == at0 + 1 && at2 > at1 + 4 && padOn && padBack && asks && page().filter == "boots", "with a controller: d-pad, LB and RB, A puts on, B goes back, A opens and ends the typing (%d %d %d %d %d)", at1 - at0, at2 - at1, padOn, padBack, asks);
+            goTo("Search All Clothing"), pad(0x1000), frames(2);
+            const bool asks = ui::textInputLiveActive() && drawn("Space") && drawn("Done");
+            // the letters: the cursor starts on g; h is right of it, o is up and right, Done is in the last row
+            auto pick = [&](const char* word) {  // with the d-pad, each letter by the shortest way across and down
+                static const char* const kRows[] = {"1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm'&."};
+                static int r = 2, c = 4;
+                r = 2, c = 4;
+                for (; *word; ++word)
+                    for (int y = 0; y < 4; ++y)
+                        for (int x = 0; x < 10; ++x)
+                            if (kRows[y][x] == *word) {
+                                while (r < y) pad(0x0002), ++r;
+                                while (r > y) pad(0x0001), --r;
+                                while (c < x) pad(0x0008), ++c;
+                                while (c > x) pad(0x0004), --c;
+                                pad(0x1000);
+                                y = 4;
+                                break;
+                            }
+            };
+            pick("boots");
+            capture("9u-search-pad");
+            pad(0x4000), pad(0x4000), pad(0x4000);  // X: Delete
+            const bool erased = page().filter == "bo";
+            pad(0x2000), frames(2);  // B: to the results, which stay
+            const bool padEnds = !ui::textInputActive() && page().title == "Search All Clothing" && page().filter == "bo" && !drawn("Delete");
+            goTo("Search Again"), pad(0x1000), frames(2);  // they start on Done with something typed
+            pad(0x1000), frames(2);
+            const bool padDone = !ui::textInputActive() && page().filter == "bo";
+            CHECK(at1 == at0 + 1 && at2 > at1 + 4 && padOn && padBack && asks && erased && padEnds && padDone, "with a controller: d-pad, LB and RB, A puts on, B goes back, and the letters beside the menu type (%d %d %d %d %d %d %d %d)", at1 - at0, at2 - at1, padOn, padBack,
+                  asks, erased, padEnds, padDone);
             faces::forgetSwaps(0);
             remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
             wearlook::testReset();
@@ -1761,6 +1853,28 @@ static void loadTests() {
             const bool shown = isOn(pvItem);
             key(VK_BACK), rest();
             CHECK(shown && !isOn(pvItem) && page().title == "Clothing", "Preview While Browsing: on while the cursor rests on a result, gone after");
+            {   // the extra ones too, which are only numbered: by their own item and pack; and moved off one that isn't in yet, it isn't waited for
+                look("hoodie");
+                const std::vector<size_t> ex = rows(true);
+                const uint32_t one = itemIn(page().items[ex[1]].desc), slow = itemIn(page().items[ex[2]].desc);
+                g_fakeCat[one] = g_fakeCat[slow] = kTee;
+                for (int i = ui::selected(); i < int(ex[1]); ++i) key(VK_DOWN);
+                rest();
+                const bool seen = isOn(one);
+                key(VK_UP), rest();
+                const bool gone = !isOn(one);
+                key(VK_DOWN), rest(), key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted(), ui::refresh();
+                const bool keeps = isOn(one) && val(ex[1]) == "Wearing";
+                goTo("Clear Search"), key(VK_RETURN), rest();
+                CHECK(seen && gone && keeps && isOn(one), "Preview While Browsing shows the extra pieces too: on, gone after, and kept when it's selected (%d %d %d)", seen, gone, keeps);
+                off(one);
+                // no preview starts while you type
+                goTo("Search All Clothing"), key(VK_RETURN), type("hoodie"), rest();
+                const uint32_t firstOne = itemIn(page().items[rows(false)[0]].desc);
+                g_fakeCat[firstOne] = kTee;
+                CHECK(ui::textInputLiveActive() && !isOn(firstOne), "and none goes on while you're typing");
+                key(VK_ESCAPE), key(VK_BACK), rest();
+            }
             openPage({"Wardrobe", "Clothing", "Hoodies"}), goTo("Preview While Browsing"), key(VK_RETURN);
             // the same page for somebody else (Director > Dress Them, a model you became)
             home();
