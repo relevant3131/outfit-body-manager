@@ -2332,6 +2332,7 @@ float testHold(float want, double seconds, const std::function<float(double)>& t
     }
     return v;
 }
+#ifdef OBM_TEST
 // The menu test: Jason's sliders on a stand-in body. A script of steps; what's on the body after it, per control asked for.
 void testBody(const std::function<void(BodyStand&)>& script) {
     load();
@@ -2371,6 +2372,7 @@ void testBody(const std::function<void(BodyStand&)>& script) {
     script(b);
     g_s[JASON] = keep, g_written[JASON] = keepPut, g_rivals = keepRivals, g_ownAgain = false;
 }
+#endif
 std::vector<uint32_t> testControls(const std::vector<std::string>& keys) {  // the menu test: the controls of these sliders
     std::vector<uint32_t> v;
     for (const std::string& k : keys)
