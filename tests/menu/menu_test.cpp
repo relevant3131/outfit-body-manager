@@ -2059,6 +2059,107 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
     while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
 }
 
+// 1.4.1: the Clothing Scan of the test builds: what grown people wear, off hidden peds, into a file; stopped, carried on, and
+// left where it was by a restart; nothing of the character's own touched
+namespace clothesscan { void testReset(); void testOnly(const std::set<uint64_t>& models); size_t testPeople(); int testNew(); int testRead(); }
+static void scanTests() {
+    printf("== the clothing scan (1.4.1)\n");
+    const uint64_t kNight = util::modelKey("a_f_y_aa_nightlife_sexy_mixed_mid_00"), kGolf = util::modelKey("a_m_o_aa_golfer_sport_mixed_mid_00"), kPolice = util::modelKey("s_m_x_aa_securityguard_00");
+    const uint32_t kHead = 0x378AD10Cu, kUpper = 0x3817131Du, kLower = 0x44925BFDu, kHair = 0x864B03AEu, kTee = 0xB7174333u, kPants = 0x1D4C528Au, kShoes = 0xD7C6BADDu, kTattoo = 0x9AB1C4DEu;
+    const uint32_t head = 0xE1000001u, up = 0xE1000002u, low = 0xE1000003u, hair = 0xE1000004u, tat = 0x87327A77u, tee = 0xE1000010u, pants = 0xE1000100u, shopShoes = 0x402A97EBu;
+    const auto lookOfWas = metaped::simLookOf;
+    const auto dressWas = looks::simDress;
+    const auto catWas = g_fakeCat;
+    const auto lookWas = metaped::simLook;
+    const auto defsWas = metaped::simDefs;
+    const bool simWas = metaped::simOn, advWas = g_waitAdvances;
+    g_fakeGame = g_fakeMe = g_crowd = true, g_fakeLock = false, g_waitAdvances = true, g_playerNow = 0x1234, g_luciaIn = true, g_peds.clear(), g_pedsMade = 0;
+    metaped::simOn = looks::simOn = true;
+    metaped::simLook = {kHead, kUpper, kLower, kTee}, metaped::simDefs = {head, up, low, 0xE2000001u};
+    static std::map<uint64_t, std::vector<uint32_t>> on;
+    on.clear();
+    auto of = [&](uint64_t model, int look) -> std::vector<uint32_t> {
+        std::vector<uint32_t> v = {head, up, low, hair, tat, shopShoes};
+        v.push_back(model == kGolf ? tee + 8 : tee + uint32_t(look) % 3);  // three tops, over and over
+        v.push_back(pants + (model == kGolf ? 0x40u : 0u) + uint32_t(look));
+        return v;
+    };
+    g_fakeCat = {{head, kHead}, {up, kUpper}, {low, kLower}, {hair, kHair}, {tat, kTattoo}, {shopShoes, kShoes}};
+    for (uint32_t i = 0; i < 16; ++i) g_fakeCat[tee + i] = kTee;
+    for (uint32_t i = 0; i < 0x80; ++i) g_fakeCat[pants + i] = kPants;
+    looks::simLooks[kNight] = 30, looks::simLooks[kGolf] = 4;
+    int onHer = 0;
+    looks::simDress = [&](const Ped& p, int look) { if (p.a == 0x1234) ++onHer; else on[p.a] = of(g_peds[p.a], look); };
+    metaped::simLookOf = [&](const Ped& p, std::vector<metaped::Component>* out) {
+        if (p.a == 0x1234) return false;
+        if (!on.count(p.a)) on[p.a] = of(g_peds[p.a], 0);
+        for (uint32_t i : on[p.a]) out->push_back({g_fakeCat[i], i});
+        return true;
+    };
+    const std::string file = g_root + "mods/OutfitBodyManager/clothes_scan.txt";
+    remove(file.c_str());
+    auto lines = [&](char kind) {
+        std::vector<std::string> v;
+        FILE* f = fopen(file.c_str(), "rb");
+        char b[4096];
+        while (f && fgets(b, sizeof b, f)) if (b[0] == kind) v.push_back(b);
+        if (f) fclose(f);
+        return v;
+    };
+    auto run = [&](int n) { for (int i = 0; i < n; ++i) g_simTime += 0.3, clothesscan::tick(g_simTime), jobs::runPosted(); };
+    clothesscan::testReset();
+    clothesscan::testOnly({});
+    clothesscan::testReset();
+    clothesscan::testOnly({kNight, kGolf, kPolice, util::modelKey("cs_rafanavarro"), util::modelKey("cs_kat_baby"), util::modelKey("crm_dog_boxer_m_00")});
+    CHECK(clothesscan::testPeople() == 3, "grown people only: no child, no animal (%zu)", clothesscan::testPeople());
+    CHECK(wearlook::grownBody(util::modelKey("player_story000_01")) == 'm' && !wearlook::grownBody(util::modelKey("cs_rafanavarro")), "by the game's own ped data");
+    run(3);
+    CHECK(lines('C').empty() && !g_pedsMade, "nothing happens before it's started");
+    clothesscan::set(true);
+    g_fadedOut = true, run(3);
+    CHECK(lines('C').empty(), "it waits for a loading screen");
+    g_fadedOut = false, g_inCar = true, run(3);
+    CHECK(lines('C').empty(), "and while you drive");
+    g_inCar = false, run(1);
+    const int first = clothesscan::testRead();
+    CHECK(first > 1 && first < 30, "a few looks at a time, so what you pick meanwhile isn't held up (%d)", first);
+    CHECK(g_peds.empty(), "the hidden ped is deleted after them");
+    clothesscan::set(false);
+    run(5);
+    CHECK(clothesscan::testRead() == first, "stopped: it stays stopped");
+    clothesscan::testReset();  // the game was closed and started again
+    clothesscan::testOnly({kNight, kGolf, kPolice});
+    CHECK(clothesscan::testRead() == first && !clothesscan::on(), "after a restart it knows where it was, and waits for you (%d)", clothesscan::testRead());
+    clothesscan::set(true);
+    bool peek = false;  // something of yours in the middle of it
+    g_onTime = [&] { if (!peek && clothesscan::testRead() > first + 1) peek = true, jobs::post("yours", [] {}); };
+    run(1);
+    g_onTime = nullptr;
+    CHECK(peek && clothesscan::testRead() <= first + 4, "a pick of yours gets its turn after the look being read");
+    run(60);
+    CHECK(!clothesscan::on(), "it stops by itself at the end");
+    const auto c = lines('C');
+    CHECK(clothesscan::testRead() == 35, "every look of everyone, once: 30, 4 and the one of somebody with no looks (%d)", clothesscan::testRead());
+    CHECK(c.size() == 3 + 30 + 1 + 4 + 1, "each piece once: 4 tops, 34 pants and the shoes (%zu)", c.size());
+    CHECK(std::none_of(c.begin(), c.end(), [](const std::string& l) { return l.find("E1000001") != std::string::npos || l.find("E1000004") != std::string::npos || l.find("87327A77") != std::string::npos; }),
+          "no head, hair or tattoo in it");
+    CHECK(std::count_if(c.begin(), c.end(), [](const std::string& l) { return l.find("402A97EB\t") != std::string::npos && l.find("shoes\t2\t1\t") != std::string::npos; }) == 1, "a piece the menu has is marked so");
+    CHECK(clothesscan::testNew() == 38, "and not counted as new (%d)", clothesscan::testNew());
+    CHECK(lines('W').size() >= 2, "who else wears a piece is noted");
+    CHECK(onHer == 0 && metaped::simDefs == std::vector<uint64_t>({head, up, low, 0xE2000001u}), "your own character isn't touched");
+    // one that ends the game twice at the same look is left out
+    remove(file.c_str());
+    if (FILE* f = fopen(file.c_str(), "wb")) fputs("N\t1\nB\ta_m_o_aa_golfer_sport_mixed_mid_00\t0\nN\t2\nB\ta_m_o_aa_golfer_sport_mixed_mid_00\t0\n", f), fclose(f);
+    clothesscan::testReset(), clothesscan::testOnly({kGolf}), clothesscan::set(true);
+    run(6);
+    CHECK(!clothesscan::on() && clothesscan::testRead() == 0 && lines('P').size() == 1 && lines('P')[0].find("\tX\t") != std::string::npos, "somebody who ended the game twice is left out");
+    remove(file.c_str());
+    clothesscan::testReset();
+    looks::simLooks.erase(kNight), looks::simLooks.erase(kGolf);
+    metaped::simLookOf = lookOfWas, looks::simDress = dressWas, g_fakeCat = catWas, metaped::simLook = lookWas, metaped::simDefs = defsWas;
+    metaped::simOn = simWas, looks::simOn = false, g_waitAdvances = advWas, g_fakeGame = g_fakeMe = g_crowd = false, g_peds.clear(), g_pedsMade = 0;
+}
+
 int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
@@ -3836,6 +3937,16 @@ int main() {
         CHECK(wardrobe::isClothesOnly(c) && !wardrobe::isClothesOnly(l), "clothes only is marked");
         CHECK(wardrobe::clothesOnly(c) == c, "clothes only twice is the same");
     }
+
+    scanTests();
+    if (!ui::isOpen()) key(VK_F3), frames(3);
+    while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+    goTo("Settings"), key(VK_RETURN), frames(2);
+    CHECK(goTo("Clothing Scan (Test Builds Only)"), "the scan is in Settings, in a test build");
+    key(VK_RETURN), frames(3);
+    CHECK(page().title == "Clothing Scan" && rowOf("The File") >= 0, "its page");
+    capture("4e-clothes-scan");
+    key(VK_BACK), key(VK_BACK);
 
     printf("== what it costs, for the log (1.3.9)\n");
     {

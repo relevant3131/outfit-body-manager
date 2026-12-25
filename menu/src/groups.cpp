@@ -98,7 +98,7 @@ const std::map<std::string, Page>& pages() {
         // ---- Settings
         {"settings", {{{"When the game loads", "", {"Keep My Swaps on Load"}},
                        {"This menu", "", {"Controls", "Appearance"}},
-                       {"About and bug reports", "", {"About", "Record the Game's Natives (Research)"}}}, "More"}},
+                       {"About and bug reports", "", {"About", "Record the Game's Natives (Research)", "Clothing Scan (Test Builds Only)"}}}, "More"}},
         {"settings_controls", {{{"Open the menu", "", {"Pad Combo", "Keyboard Key"}},
                                 {"Undo", "", {"Undo Pad Combo", "Undo Keyboard Key"}}}, "Good to know"}},
         {"settings_appearance", {{{"Colours", "", {"Theme", "Accent Colour"}},

@@ -144,6 +144,10 @@ int buildSettings() {
                  "own scripts do is recorded (a wardrobe save, a barber's chair, a makeup pick). Do the thing, then switch this "
                  "off: the record goes into ViceHook.log. Press Insert (or restart the game) afterwards: the recorder stays "
                  "hooked in until then and can cost a little speed.");
+#if OBM_CLOTHES_SCAN
+        m.link("Clothing Scan (Test Builds Only)", clothesscan::page(), "For finding the clothes this menu doesn't have yet: looks through what "
+               "everyone in the game wears and writes one file to send.").val([] { return std::string(clothesscan::on() ? "On" : "Off"); });
+#endif
     };
     return page;
 }
@@ -341,6 +345,9 @@ void tickAll(double now, float dt) {
     part("other", [&] { game::transformTick(now); });
     part("body shape", [&] { bodyshape::tick(now); });        // holds the body shape you set (nothing when nothing is set)
     part("other", [&] { research::tick(now); });              // Settings > Record the Game's Natives (1.3.2)
+#if OBM_CLOTHES_SCAN
+    part("other", [&] { clothesscan::tick(now); });           // Settings > Clothing Scan: test builds only
+#endif
     static bool weatherHooked = false;
     if (!weatherHooked) weatherHooked = true, util::onPluginUnload([] { weather::shutdown(); });  // the game's own snow look back
     part("director", [&] { director::tick(now); });           // the Director's live posing and moving (1.3.2)

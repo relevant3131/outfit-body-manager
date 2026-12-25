@@ -54,8 +54,11 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      # with the Clothing Scan of the test builds, so Visual Studio compiles it too (CL: options cl.exe adds by itself)
       - name: Build
         shell: cmd
+        env:
+          CL: /DOBM_CLOTHES_SCAN
         run: cd menu && build.bat
       - name: Check its imports
         shell: pwsh
@@ -97,8 +100,11 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      # 1.4.1: a test build has Settings > Clothing Scan; a release branch's build, which can be published as it is, doesn't
       - name: Build
         shell: pwsh
+        env:
+          CL: ${{ !startsWith(github.ref_name, 'release-') && '/DOBM_CLOTHES_SCAN' || '' }}
         run: ./scripts/build_release.ps1 -Version (Get-Content VERSION -TotalCount 1).Trim()
       - uses: actions/upload-artifact@v4
         with:
