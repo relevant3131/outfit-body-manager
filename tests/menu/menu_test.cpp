@@ -1336,6 +1336,81 @@ static void loadTests() {
                 watch(900), during([] {});
                 CHECK(isOn(nailA) && isOn(lipA) && isOn(browA) && isOn(dHair) && isOn(red) && !isOn(bob) && isOn(dHead), "%s: changed there with no save going on: they stay too, and through a save", who);
             }
+            // Nate, 26 Dec 22:56, on the first 1.4.2: "tattoos are still not saving", "only one did under boob". His log, 17:53:57 to
+            // 17:54:29, in its own order: the tattoo is listed as worn BEFORE the save starts, goes on her while it's written, four of
+            // them seconds apart, the last two while the look is being built; her own hoodie comes on once she has no top; the
+            // wardrobe's list loses the one bought before
+            for (const bool bare : {false, true}) {
+                auto live = [](int k) { for (int i = 0; i < k; ++i) frame(), wearlook::tick(g_simTime), failsafe::tick(g_simTime), faces::tick(g_simTime), jobs::runPosted(); };
+                const uint32_t kPlace[4] = {kInk, 0x18C93ACDu, 0x2E3FF261u, 0xA87A2E0Fu};
+                const uint32_t ink[4] = {inkA, 0x95BA96A9u, 0x62712D77u, 0xF6D91D40u}, hoodie = 0x1BE2FD88u, kHoodies = 0x0EEEDD01u;
+                const std::string how = std::string(who) + (bare ? ", no top on" : ", dressed");
+                for (int i = 0; i < 4; ++i) g_fakeCat[ink[i]] = kPlace[i];
+                g_fakeCat[hoodie] = kHoodies;
+                settle(300), load("My Characters", "Load Dee"), watch(600);
+                offAll(), watch(300);
+                put(cutoffs), put(hat), put(shades);
+                if (bare) { if (isOn(tank)) off(tank); } else put(tank);
+                listed = {0x465039C2u}, watch(900);
+                during([] {}), watch(300);
+                const auto clothes = [&] { return isOn(cutoffs) && isOn(hat) && isOn(shades) && isOn(tank) == !bare && !isOn(hoodie); };
+                CHECK(clothes() && isOn(dHead), "%s: before the parlor", how.c_str());
+                int last = -1;
+                auto buy = [&](int i) {  // as the game does it: listed (the one before it gone from the list), then the save
+                    if (last >= 0) list(ink[last], false);
+                    list(ink[i], true), last = i;
+                };
+                auto save = [&](int i) {
+                    metaped::simMark = 0xAAAA, g_fakeHeld[0xD058819Fu] = 0x77770001u;
+                    g_saveWaits = 1, g_saveRuns = 1;
+                    for (int k = 0; k < 900 && g_fakeHeld[0xD058819Fu]; ++k) live(1);
+                    g_saveWaits = 0;
+                    if (i >= 0) come(ink[i]);
+                    if (i >= 0 && bare) come(hoodie), list(hoodie, true);
+                    metaped::simMark = 0xBBBB, g_fakeHeld[0xD058819Fu] = 0x77770002u;
+                    live(30 * 2), g_saveRuns = 0, live(30 * 4);
+                };
+                for (int i = 0; i < 4; ++i) {
+                    if (i == 2) {  // bought while the look is built after the save before
+                        int once = 0;
+                        const auto was = metaped::simRebuild;
+                        metaped::simRebuild = [&](const Ped&) { if (!once++) { buy(2), come(ink[2]); if (bare) come(hoodie); } return true; };
+                        wearlook::bake(game::me());
+                        metaped::simRebuild = was;
+                        CHECK(once == 1 && isOn(ink[2]), "%s: tattoo 3, bought while the look is built: on", how.c_str());
+                        save(-1);
+                    } else buy(i), save(i);
+                    live(30 * 5);
+                    int n = 0;
+                    for (int k = 0; k <= i; ++k) n += isOn(ink[k]);
+                    CHECK(n == i + 1 && clothes() && isOn(dHead), "%s: tattoo %d bought: all %d on, and no clothes changed (%d on, clothes %s)", how.c_str(), i + 1, i + 1, n, clothes() ? "as before" : "CHANGED");
+                }
+                watch(900), save(-1), live(30 * 5), wearlook::bake(game::me()), live(30 * 5);
+                int n = 0;
+                for (uint32_t it : ink) n += isOn(it);
+                CHECK(n == 4 && clothes(), "%s: half a minute, a save and a build later: all four (%d)", how.c_str(), n);
+                std::string as;
+                const std::string file = saveNow(false, "95BA96A9", &as);
+                CHECK(file.find("2FD7BD5D") != std::string::npos && file.find("95BA96A9") != std::string::npos && file.find("62712D77") != std::string::npos && file.find("F6D91D40") != std::string::npos,
+                      "%s: and a character saved now holds all four", how.c_str());
+                CHECK(wearlook::putOnAgain() && (live(30 * 5), true) && isOn(ink[0]) && isOn(ink[1]) && isOn(ink[2]) && isOn(ink[3]), "%s: the look put on again: all four", how.c_str());
+                // taken off at the parlor: off, and it stays off
+                list(ink[3], false), go(ink[3]), save(-1), live(30 * 5), wearlook::bake(game::me());
+                CHECK(!isOn(ink[3]) && isOn(ink[0]) && isOn(ink[1]) && isOn(ink[2]), "%s: one taken off there: only that one is off, after a build too", how.c_str());
+                last = -1, buy(3), save(3), live(30 * 5);
+                CHECK(isOn(ink[3]) && isOn(ink[0]), "%s: and bought again: on", how.c_str());
+                off(ink[3]), list(ink[3], false), live(300);
+                last = -1, buy(3), save(3), live(30 * 5);
+                CHECK(isOn(ink[3]) && isOn(ink[0]), "%s: taken off in this menu and bought there, no save between: on", how.c_str());
+                // hair picked there: the clothes stay
+                g_fakeCat[0xFBE074E4u] = kHair;
+                list(hat, true), live(30 * 8);
+                list(0xFBE074E4u, true), live(30 * 8);
+                CHECK(isOn(cutoffs) && isOn(shades) && isOn(ink[0]), "%s: a hairstyle picked in the game with nothing said of the clothes: the clothes and tattoos stay", how.c_str());
+                listed = {0x465039C2u};
+                for (uint32_t it : ink) go(it);
+                go(hoodie);
+            }
             // Wearing Now over a look: what's on them, not what only the game's wardrobe lists
             {
                 const uint64_t base = 0xAA00000000000001ull;
@@ -2429,9 +2504,10 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         const uint64_t kThere = 0x100000001ull;
         auto safe = [&](double seconds) { for (const double until = g_simTime + seconds; g_simTime < until;) frame(), g_onTime(), faces::tick(g_simTime), wearlook::tick(g_simTime), failsafe::tick(g_simTime), work(); };
         std::string said;
-        auto autosave = [&](const std::function<void()>& meanwhile) {
+        auto autosave = [&](const std::function<void()>& meanwhile, const std::function<void()>& just = nullptr) {  // just: right before it's asked for
             metaped::simMark = kThere, g_fakeHeld[0x072B3FF4u] = 0x77770001u;
             safe(700);  // (three builds in ten minutes at most)
+            if (just) just();
             metaped::simRebuilds = 0, g_respawns = 0, n = LoadCount{}, other.builds = 0;
             g_saveWaits = 1, g_saveRuns = 1;
             for (int i = 0; i < 900 && g_fakeHeld[0x072B3FF4u]; ++i) safe(0.03);
@@ -2488,6 +2564,16 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
             const uint32_t head = body ? hugo[0] : aHead;
             CHECK(autosave([&] { add(ink), listed.push_back(ink), metaped::simMark = 0x100000005ull; }) && has(ink) && has(head), "%s: the tattoo stays on", who);
             CHECK(autosave([] { metaped::simMark = 0x100000006ull; }) && has(ink), "%s: and through the next save", who);
+            // as his log has it (17:53:57): listed as worn first, and the save starts after that; then a second one, and all the clothes stay
+            const uint32_t ink2 = 0x95BA96A9u;
+            g_fakeCat[ink2] = 0x18C93ACDu;
+            autosave([] { metaped::simMark = 0x100000016ull; });
+            const size_t pieces = simDefs.size();
+            CHECK(autosave([&] { add(ink2), metaped::simMark = 0x100000017ull; }, [&] { listed = {0x465039C2u, ink2}; }) && has(ink2) && has(ink) && has(head) && simDefs.size() == pieces + 1,
+                  "%s: a second one, listed just before the save starts and the first gone from the list: both, and nothing else changed", who);
+            autosave([] { metaped::simMark = 0x100000018ull; }), live(40);
+            CHECK(has(ink2) && has(ink) && simDefs.size() == pieces + 1, "%s: and a while later", who);
+            CHECK(autosave([&] { drop(ink2), metaped::simMark = 0x100000019ull; }, [&] { listed = {0x465039C2u, ink}; }) && !has(ink2) && has(ink), "%s: the second taken off there: off", who);
             CHECK(autosave([&] { drop(ink), listed.pop_back(), metaped::simMark = 0x100000007ull; }) && !has(ink) && has(head), "%s: taken off there: off", who);
             CHECK(autosave([&] { add(ink), metaped::simMark = 0x100000008ull; }) && !has(ink), "%s: one nobody picked: off", who);
             autosave([] { metaped::simMark = 0x100000009ull; });

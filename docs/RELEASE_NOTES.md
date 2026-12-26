@@ -8,7 +8,8 @@ yet, it offers to download it and put it in that folder for you. In game hold **
 
 This is a small one, think of it as 1.4.1 part 2. Everything new from 1.4.1 is in it too.
 
-- **Tattoos stay on now.** With a swapped ped on Jason or Lucia, a tattoo you picked in Wardrobe Studio's or the game's own parlor showed in our menu but not on the body. That was our bug: picking one starts an autosave, and our check after it took the tattoo off again
+- **Tattoos stay on now.** With a swapped ped on Jason or Lucia, a tattoo you picked in Wardrobe Studio's or the game's own parlor showed in our menu but not on the body. That was our bug: picking one starts an autosave, and our check after it took the tattoo off again. You can buy several in a row and they all stay
+- Buying a tattoo or a hairstyle doesn't take your ped's clothes off anymore, or put Lucia's own hoodie on
 - The same could happen to nails, makeup, brows, hair, jewelry and clothes picked right as the game was saving. Those stay on now too
 - It works for male and female peds, on Jason and on Lucia
 - Clothes from another mod that you'd tried on before could stay blurry until you saved them. They're sharp now
@@ -16,7 +17,7 @@ This is a small one, think of it as 1.4.1 part 2. Everything new from 1.4.1 is i
 
 Already picked a tattoo in 1.4.1 and it's not on you? Take it off in the parlor once and pick it again.
 
-What you pick in another mod still only stays for good if you save it as an outfit or a character in our menu.
+Clothes you pick in another mod still only stay for good if you save them as an outfit or a character in our menu.
 
 If something still breaks, send us your **ViceHook.log** (it's in your mods folder) and tell us what you did right before.
 <!-- discord-end -->

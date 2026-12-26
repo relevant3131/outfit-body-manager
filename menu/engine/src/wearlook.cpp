@@ -2391,13 +2391,13 @@ void clothesGone(int w, const std::vector<metaped::Worn>& was, const std::vector
 // 1.3.9: what a build filled in from the outfit the game keeps for them and that wasn't on just before (never the body, hair
 // or a colour) comes off again. rebuildKeeping did this; a hair pick or a garment taken off builds without it, and that way a
 // tattoo taken off was back after the next hair pick.
-int fillInsOff(int w, const Ped& p, const std::vector<metaped::Worn>& was) {
+int fillInsOff(int w, const Ped& p, const std::vector<metaped::Worn>& was, const std::vector<uint32_t>& bought) {
     std::vector<metaped::Worn> now;
     if (!game::exists(p) || !piecesOn(p, &now)) return 0;
     int n = 0;
     std::string list;
     for (const metaped::Worn& x : now) {
-        if (!x.item || !(notThePerson(x) || wardrobe::overBody(now, x)) || std::any_of(was.begin(), was.end(), [&x](const metaped::Worn& y) { return y.item == x.item || uint32_t(y.key.lo) == x.item; })) continue;
+        if (!x.item || has(bought, x.item) || !(notThePerson(x) || wardrobe::overBody(now, x)) || std::any_of(was.begin(), was.end(), [&x](const metaped::Worn& y) { return y.item == x.item || uint32_t(y.key.lo) == x.item; })) continue;
         if (metaped::removeItem(p, x.item, nullptr)) ++n, list += util::fmt(" %08X", x.item);
     }
     if (n) util::log("wear look: %s: %d pieces that weren't on before the build taken off again:%s", whoName(w), n, list.c_str());
@@ -2419,9 +2419,21 @@ bool bake(const Ped& p) {
     wardrobe::keyAll(p, &passing);
     if (read)
         if (const auto o = g_ownLooks.find(lookKey(g_st[w].model, g_st[w].look)); o != g_ownLooks.end() && o->second.read) clothesGone(w, was, o->second.clothes);
+    const wardrobe::Listed listed = wardrobe::listedNow(w);
     const bool ok = bakeInner(w, p, &why);
     if (ok) sharedOff(w, p);
-    if (ok && read) fillInsOff(w, p, was);
+    // 1.4.2 (Nate's log, 26 Dec 17:54:15: a tattoo bought while the look was being built, taken off at the end of it as a fill-in)
+    std::vector<uint32_t> bought;
+    if (read && game::exists(p) && metaped::pedObject(p) == object)
+        for (uint32_t it : wardrobe::meanwhile(p, was, listed).picked)
+            if (wardrobe::isTattoo(it)) bought.push_back(it);
+    if (!bought.empty()) {
+        std::string list;
+        for (uint32_t it : bought) list += util::fmt(" %08X", it);
+        util::log("wear look: %s: bought in the game while the look was built, so it stays:%s", whoName(w), list.c_str());
+    }
+    if (ok && read) fillInsOff(w, p, was, bought);
+    tattoosKept(p, bought, {});
     if (ok) wardrobe::fullDetail(p, "after the build");  // 1.4.1
     if (!ok && (!game::exists(p) || metaped::pedObject(p) != object)) {  // 1.3.9: nothing to save there: another ped by now
         util::log("wear look: %s: built again by something else in the middle of it (%s): left to it", whoName(w), why.c_str());
@@ -2450,7 +2462,7 @@ bool bake(const Ped& p) {
         std::vector<uint32_t> off = g_custom[w].off;
         off.erase(std::remove_if(off.begin(), off.end(), [&passing](uint32_t it) { return hasItem(passing, it); }), off.end());
         wardrobe::dressOverLook(p, all, off);
-        if (read) fillInsOff(w, p, was);
+        if (read) fillInsOff(w, p, was, bought);
         save();
     }
     g_lastApply = util::now();
@@ -2792,6 +2804,37 @@ void pickedAgain(const Ped& p, const std::vector<uint32_t>& items) {
     const size_t had = off.size();
     off.erase(std::remove_if(off.begin(), off.end(), [&items](uint32_t it) { return has(items, it); }), off.end());
     if (off.size() != had) save();
+}
+// 1.4.2 (Nate, 26 Dec: "tattoos are still not saving"): a tattoo bought in the game stays with the look like one put on with this
+// menu, so the next build has it. Not counted as a change of yours (changes()): the check after a save still has the rest to see to.
+bool keptWith(const Ped& p, uint32_t item) {
+    load();
+    const int w = who(p);
+    return w >= 0 && g_st[w].on && hasItem(g_custom[w].add, item);
+}
+void tattoosKept(const Ped& p, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off) {
+    load();
+    const int w = who(p);
+    std::vector<metaped::Worn> now, keep;
+    if (w < 0 || !g_st[w].on || (on.empty() && off.empty()) || !piecesOn(p, &now)) return;
+    for (const metaped::Worn& x : now)
+        if (x.item && has(on, x.item) && !hasItem(g_custom[w].add, x.item)) keep.push_back(x);
+    wardrobe::keyAll(p, &keep);
+    Custom& c = g_custom[w];
+    std::string list;
+    for (const metaped::Worn& x : keep) {
+        c.off.erase(std::remove(c.off.begin(), c.off.end(), x.item), c.off.end());
+        c.add.push_back(x), list += util::fmt(" %08X%s", x.item, x.keyAt < 0 ? "(no key)" : "");
+    }
+    for (uint32_t it : off) {
+        const size_t had = c.add.size();
+        c.add.erase(std::remove_if(c.add.begin(), c.add.end(), [it](const metaped::Worn& y) { return y.item == it || uint32_t(y.key.lo) == it; }), c.add.end());
+        if (c.add.size() != had || !has(c.off, it)) list += util::fmt(" -%08X", it);
+        if (!has(c.off, it)) c.off.push_back(it);
+    }
+    if (list.empty()) return;
+    save();
+    util::log("wear look: %s: tattoos of the game's own parlor kept with the look (- taken off there):%s (%zu on, %zu off)", whoName(w), list.c_str(), c.add.size(), c.off.size());
 }
 int stayOff(const Ped& p, const char* when, bool* cover) {
     const int w = who(p);

@@ -2469,12 +2469,13 @@ bool pickedThere(const Ped& me, const std::vector<uint32_t>& items, const std::v
 void followWardrobe(int w, const Ped& me, double now, const std::function<void(const char*, const std::string&, std::function<void()>)>& post) {
     Lead& L = g_lead[w];
     static double next[2] = {0, 0};
-    if (now < next[w & 1] && !L.wardPick) return;
+    if ((now < next[w & 1] && !L.wardPick) || failsafe::saveGoing()) return;  // 1.4.2: the check after a save first
     next[w & 1] = now + 2.0;
     bool ok = false;
     std::vector<uint32_t> items = wardrobe::wornItems(&ok);
     if (!ok) return;
     std::sort(items.begin(), items.end());
+    wardrobe::listedSeen(now, items);
     L.wardPed = me;
     if (L.wardPick) {  // 1.4.3: seen just before the look went back on
         L.wardPick = false, L.wardHold = -1, L.wardBase = items;
@@ -2508,6 +2509,21 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
     std::set_difference(items.begin(), items.end(), L.wardBase.begin(), L.wardBase.end(), std::back_inserter(on));
     std::set_difference(L.wardBase.begin(), L.wardBase.end(), items.begin(), items.end(), std::back_inserter(off));
     L.wardBase = items;
+    {   // 1.4.2 (Nate's log, 26 Dec, 17:54:18 and :26: a tattoo bought, the one before it and four clothes taken off with it): tattoos by
+        // themselves. The game marks only what it knows of, so what else changed in its list with them isn't a choice of clothes
+        std::vector<uint32_t> inkOn, inkOff;
+        for (uint32_t it : on) if (wardrobe::isTattoo(it) && !wardrobe::putOnLately(it, 60.0)) inkOn.push_back(it);
+        for (uint32_t it : off) if (wardrobe::isTattoo(it)) inkOff.push_back(it);
+        if (inkOn.empty() && !inkOff.empty()) {  // only one kept with the look that isn't on them any more is news
+            std::vector<Worn> worn;
+            metaped::worn(me, &worn, nullptr);
+            inkOff.erase(std::remove_if(inkOff.begin(), inkOff.end(), [&](uint32_t it) { return worn.empty() || hasItem(worn, it) || !wearlook::keptWith(me, it); }), inkOff.end());
+        }
+        if (!inkOn.empty() || (!inkOff.empty() && on.empty())) {
+            post("Your tattoos", util::fmt("Keeping %s's tattoos", whoName(w)), [inkOn, inkOff] { wardrobe::tattoosFollow(game::me(), inkOn, inkOff); });
+            return;
+        }
+    }
     // 1.3.1 (Nate's log: a Camila Fuentes outfit from the menu, then "0 on, 5 off" and the look lost its head): a pick in
     // the game's wardrobe always puts something on. Pieces only marked off are our own changes showing there: left alone.
     if (on.empty()) {

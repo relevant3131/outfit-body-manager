@@ -517,6 +517,8 @@ void setBeforeBack(void (*fn)(const Ped&));           // 1.4.3: called just befo
 bool ofLook(const Ped& p, uint32_t item);             // 1.4.3: a piece of the look they wear, or put on over it with this menu
 bool looksOwn(const Ped& p, uint32_t item);           // 1.4.2: a piece of the look they wear, as it came
 void pickedAgain(const Ped& p, const std::vector<uint32_t>& items);  // 1.4.2: put on again in the game: not off the look any more
+void tattoosKept(const Ped& p, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off);  // 1.4.2: bought in the game: kept with the look, or not any more
+bool keptWith(const Ped& p, uint32_t item);           // 1.4.2: kept with the look they wear
 int onMask();                                         // 0.13.1: the leads with a look saved on: bit 0 Lucia, bit 1 Jason
 void resume(int mask);                                // 0.13.1: those looks on again after a repair (the watcher puts them back)
 void adopt(int w, const std::vector<metaped::Worn>& pieces);  // lead w (1 Jason, 0 Lucia) is this now: their clean state (_before, _self)
@@ -1130,6 +1132,7 @@ bool havePoint(int w);                    // a restore point is kept for lead w 
 int restoreBothNow(bool golden);          // worker: both leads back (golden: their first good points first), ending on the one you play (or Match Body swapped you from); how many
 bool* repairAuto();                       // 0.13.1: Repair Automatically (a lead found without a head or body is restored, no button)
 bool savesHeld();                         // 0.13.1: the game's saves wait now (a lead isn't themselves)
+bool saveGoing();                         // 1.4.2: one was let go with a look on, and the check after it is still to come
 void testAuto(bool on);                   // the simulator: Repair Automatically on or off for a test
 void testHoldModel(bool on);              // the simulator: Hold Saves While a Model on or off (0.13.1)
 void saveCurrent();                       // Save Current As Restore Point
@@ -1449,7 +1452,12 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  
 struct Meanwhile { std::vector<uint32_t> picked, undone; };
 int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const char* what, bool* cover, const Meanwhile& m = {});
 // 1.4.2: what the wardrobe of the lead you are lists, and the pieces last written as the outfit the game holds for them.
-struct Listed { bool ok = false, keptKnown = false; std::vector<uint32_t> items, kept; };
+// items: what it listed all through the last seconds. Buying a piece marks it as worn first and starts the save after that.
+struct Listed { bool ok = false, keptKnown = false; std::vector<uint32_t> items, kept, late, just; };
+void listedTick(double now);             // while a look is on: what the wardrobe lists, looked at every few seconds
+void listedSeen(double now, const std::vector<uint32_t>& items);  // somebody else just looked: not read twice
+bool isTattoo(uint32_t item);
+void tattoosFollow(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off);  // worker: tattoos bought or taken off in the game, on the look
 Listed listedNow(int lead);
 Meanwhile meanwhile(const Ped& p, const std::vector<metaped::Worn>& was, const Listed& before);
 void landedTick(double now);        // 1.4.1, UI fiber: a line for each piece that's on and wasn't put on with this menu

@@ -721,8 +721,16 @@ SaveDiff saveDiff(const Ped& p) {
     part("gone:", gone), part("new:", come), part("put on again by the game:", moved), part("the same, only drawn or streamed otherwise:", state);
     return d;
 }
+// 1.4.2: what was bought meanwhile isn't off the look any more, and the tattoos stay with it.
+void boughtNow(const Ped& p, const wardrobe::Meanwhile& m) {
+    wearlook::pickedAgain(p, m.picked);
+    std::vector<uint32_t> ink;
+    for (uint32_t it : m.picked) if (wardrobe::isTattoo(it)) ink.push_back(it);
+    wearlook::tattoosKept(p, ink, m.undone);
+}
 void saveGuardTick(double now) {
     owedTick(now);
+    if (g_saveStep == 0 && !jobs::busy() && wearlook::lookOn(game::me())) wardrobe::listedTick(now);
     if (g_cantHold) return;
     if (g_saveStep == 1) {  // a save let go with the held outfits taken out: once it's written, they go back
         const int running = g_runningFn ? g_runningFn() : -1;
@@ -731,7 +739,7 @@ void saveGuardTick(double now) {
         // through it, took the new clothes for the game's doing and put the old ones back over them): once what's going on is done
         if (jobs::busy() && now - g_saveLetGoAt < 45.0) return;
         if (const Ped me = game::me(); me == g_markPed && game::exists(me) && wearlook::lookOn(me))
-            wearlook::pickedAgain(me, wardrobe::meanwhile(me, g_wornBefore, g_listedBefore).picked);  // 1.4.2
+            boughtNow(me, wardrobe::meanwhile(me, g_wornBefore, g_listedBefore));  // 1.4.2
         for (int i = 0; i < 2; ++i) {
             if (!g_heldWas[i]) continue;
             const uint32_t ch = i ? kJason : kLucia;
@@ -794,7 +802,7 @@ void saveGuardTick(double now) {
                     if (game::lead() != lead || !game::exists(p)) return;
                     bool covering = false;
                     const wardrobe::Meanwhile m = wardrobe::meanwhile(p, was, listed);  // 1.4.2: again: more may have been picked by now
-                    wearlook::pickedAgain(p, m.picked);
+                    boughtNow(p, m);
                     wardrobe::putBackPieces(p, was, "after the save", &covering, m);
                     if ((!wants && !covering) || !may) return;
                     if (buildFits(p)) buildNow(lead);
@@ -852,6 +860,11 @@ void saveGuardTick(double now) {
         metaped::rawPieces(g_markPed, &g_rawBefore, nullptr);
         metaped::worn(g_markPed, &g_wornBefore, nullptr);
         g_listedBefore = wardrobe::listedNow(game::lead());
+        if (!g_listedBefore.late.empty()) {
+            std::string list;
+            for (uint32_t it : g_listedBefore.late) list += util::fmt(" %08X", it);
+            util::log("failsafe: a save begins; listed as worn only since the last seconds, so bought just now:%s", list.c_str());
+        }
         g_changesBefore = wearlook::changes();
         wearlook::beforeSave(g_markPed);
         for (int i = 0; i < 2; ++i) {
@@ -952,6 +965,7 @@ void setOnRestore(void (*onRestore)(int w)) { g_onRestore = onRestore; }
 std::string goldenWhen(int w) { load(); return w == 0 || w == 1 ? when(g_golden[w]) : std::string(); }
 bool* repairAuto() { load(); return &g_auto; }
 bool savesHeld() { return g_holding || g_saveStep == 1; }
+bool saveGoing() { return g_saveStep == 1; }
 void testHoldModel(bool on) { load(); g_holdModel = on; }
 void testAuto(bool on) { load(); g_auto = on; g_autoNext = 0; g_autoDone[0] = g_autoDone[1] = 0; g_autoSaid[0] = g_autoSaid[1] = false; }
 
