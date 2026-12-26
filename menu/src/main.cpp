@@ -282,13 +282,12 @@ void buildMenus() {
         if (!session::allowed()) {  // 1.4.1: ZexM, and not a server of your own
             m.info(session::late() ? "Off Until You Restart the Game" : "Off on This Server",
                    session::late() ? "ZexM started after the menu did. Start the game again to use the menu on a server of your own."
-                                   : "In ZexM the menu only works on a server you host yourself, on this PC. Other servers have no way to say "
-                                     "they allow it yet. In story mode everything works as always.");
+                                   : "In ZexM the menu only works on a server you host yourself, on this PC. Story mode works as always.");
             return;
         }
         if (session::on())
-            m.info("ZexM: Your Own Server", "Wait about 10 seconds after you join before you change anything: ZexM checks your clothes until then. "
-                   "Nothing goes back on by itself here, so pick your outfit again after you join. Your story mode looks aren't touched.");
+            m.info("ZexM: Your Own Server", "Wait about 10 seconds after you join, then pick a look. Nothing goes back on by itself here, so pick it "
+                   "again each time you join.");
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
         m.link("My Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
