@@ -12,11 +12,10 @@ Hey everyone! This one is a bug fix update for 1.4.0, with a couple of extras th
 
 ### Clothes fixes
 
-- With a swapped face or body, some clothes went on sharp and turned blurry a few seconds later, like a leopard coat. They're put on once more in full detail now
-- They're also put on again in full detail when the game rebuilds your character by itself, like after a wardrobe page
-- Clothes from another mod don't come back later if you never saved them. Save them as an outfit or a character and they stay
-- Those clothes are saved with their exact version now. If one can't be put back, the menu tells you which one when you save
-- Sometimes the game stopped taking any clothes over a saved character, and every piece you picked got refused. The menu notices that now, builds your character again in the same look and tries your pick once more
+- **Works with Wardrobe Studio now (beta):** clothes you put on with SirReborn's Wardrobe Studio, now called Leonida Outfitters, work with our menu. They may not show in Wearing Now yet, but they save no problem. If the game can't put one back, the menu says which one when you save. Get it here: <https://github.com/SirReborn/leonida-outfitters>
+- Clothes from another mod only stay if you save them, as an outfit or a character. They don't come back later by themselves anymore
+- With a swapped face or body, some clothes went on sharp and turned blurry a few seconds later, like a leopard coat. They're put on once more in full detail now, also when the game rebuilds your character by itself
+- Sometimes the game stopped taking any clothes over a saved character. The menu notices that now, builds your character again in the same look and tries your pick once more
 
 ### Body slider fixes
 
@@ -25,7 +24,7 @@ Hey everyone! This one is a bug fix update for 1.4.0, with a couple of extras th
 
 ### Stability
 
-- We got a report of 1.4.0 closing the game about a minute in. We don't know the cause yet. We took out something that ran at that exact moment, so please try this version, and send us your log if it still happens
+- We got a report of 1.4.0 closing the game about a minute in. We don't know the cause yet. We took out something that ran at that exact moment, so try this version and send us your log if it still happens
 - Safer on runners that make their own copy of the game, like Tequila's native renderer. If your menu says "needs game build 1.0.2.1", body sliders and some saved pieces still need the classic version
 
 ### Search your clothes
@@ -37,6 +36,9 @@ Hey everyone! This one is a bug fix update for 1.4.0, with a couple of extras th
 ### More to wear
 
 - 25,669 more pieces from the game's own people: other colors and versions of clothes, shoes, hats, jewelry, makeup, nails and tattoos
+- With these, we think the menu has pretty much every wearable piece of clothing in the game
+- That means a lot of separate pieces, not just full clothes. You can build really detailed outfits, but it can get messy if you're just looking around
+- A lot of them only have a type and a number for a name, like Sneakers 17 (style 9), because we don't have a way to name them yet. We're working on a solution
 - They're in Extra Pieces and Hair & Body, next to the versions you already had
 - The first time you pick one it can take up to 12 seconds, because the menu has to find someone in the game who wears it. Go back to stop
 
