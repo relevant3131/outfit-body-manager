@@ -29,6 +29,12 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   pick now checks that with a garment that's on, and if nothing is taken any more the character is built again in the same look, with
   everything they wear, and the pick has another go. One piece that's refused by itself changes nothing. Not in a mission, and not
   again for two minutes if it didn't help. Not tried in the game yet.
+- **Safer on a runner's own copy of the game** (CloudyySkies: a new Tequila makes the menu say "needs game build 1.0.2.1"): making a
+  character or an object checked only the game's number, and then called code by its place in the game. It checks the size too now, as
+  every other part of the menu did, and goes by ViceHook's own calls when the copy is another one. Body sliders and saved pieces by
+  their key still need the classic version. The log says which game is in memory.
+- **The video memory is no longer asked for in a release** (the same player: 1.4.0 closes the game about a minute in). It was new in
+  1.4.0, only for the log, and first ran 60 seconds in. Not known to be the cause: there's no log yet.
 - **A Body Shape slider back at 0 gives Jason's or Lucia's own body back** (Jamie Cross: "Setting the sliders to 0 doesn't bring back
   Jason's own size", on the Anatomy sliders; the same for every body slider). Four ways it could go wrong: the game built them again
   with the slider's value still on, and the menu had forgotten it was its own; the slider was set to 0 while that part wasn't on the
