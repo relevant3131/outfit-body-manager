@@ -13,6 +13,12 @@ A small fix right after 1.4.1 (1.4.1 part 2). None of it has been confirmed in t
   newly lists as worn, and what can't come from the outfit the game holds for them, counts as picked: it stays, in place of what it
   replaced, and what you took off there stays off. What the game fills in by itself still comes off again. For Jason and Lucia, with a man's or a
   woman's body on. In 1.4.0 and before as well.
+  A second test build adds what the first one missed (a log of it: four tattoos bought, one stayed): the piece is listed as worn just
+  before the save starts, so the list of a few seconds earlier is what counts; one bought while the look is being built isn't taken
+  off at the end of that build; and one bought after another no longer takes that one off. They stay with the look like one put on
+  with this menu, until taken off here or there. The log says of each how it was seen.
+- **Buying a tattoo or a hairstyle leaves the clothes alone**: with somebody else on, clothes the game's wardrobe didn't list came off
+  with it (shades, a top, shoes and shorts in that log), and a hoodie of Lucia's own that the game put on by itself stayed on.
 - **A garment from another mod that you had worn before is sharp too**: worn once only for now, then put on again another day, it was on
   the list of what stays off, so it was left out when the clothes go on again in full detail, and stayed blurry until it was saved. New in 1.4.1.
 - **Wearing Now over somebody's look lists only what's on them**, not a tattoo or piece that only the game's wardrobe says is worn.
