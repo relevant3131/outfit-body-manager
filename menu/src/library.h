@@ -12,6 +12,10 @@ int outfitsPage();
 int bothPage();
 int bodiesPage();       // Bodies, opened from My Characters
 int count(bool outfits);  // true: outfits; false: bodies
+int mpOutfitsPage();    // 1.4.1: the lists for ZexM
+int mpBothPage();
+int countMp(bool outfits);  // true: its outfits; false: its characters
+const char* outfitsName();  // the outfits list that is used now: "SP Outfits", or in ZexM "MP Outfits"
 int countBoth();          // characters
 void tick(double now);
 // 1.2.0: Undo for any change to the character you play (clothes, hair, body shape, face and body swaps): the look before

@@ -778,7 +778,7 @@ void sizesPage(ui::Menu& m) {
     if (many()) return void(m.info("Pick One Person", "Sizes work on one person at a time: pick them in Who on the Director page."));
     const Ped p = poseTarget();
     m.info("Body Part Sizes", util::fmt("Make %s parts longer or shorter, thicker or slimmer, one at a time. They stay while "
-           "you play (saved with My Characters).", g_sel <= 0 ? "your" : (selectedName() + "'s").c_str()), [] { return selectedName(); });
+           "you play (saved with SP Characters).", g_sel <= 0 ? "your" : (selectedName() + "'s").c_str()), [] { return selectedName(); });
     std::vector<std::string> names;
     for (const SizePart& x : kSizeParts) names.push_back(x.name);
     m.list("Body Part", &g_sizePart, names, "The part the rows below change.", [] { loadSize(); ui::refresh(); }).noSave()
@@ -1380,7 +1380,7 @@ void dressPage(ui::Menu& m) {
             const Ped p = selected();
             faces::makeupPageFor(p, selectedName(), sexOf(p) == 'm' ? 0 : 1);
         }).markNew("1.3.3");
-    m.link("Dress in a Saved Outfit", g_outfits, "One of My Outfits on them: its clothes and accessories (their face, body and hair stay).");
+    m.link("Dress in a Saved Outfit", g_outfits, "One of SP Outfits on them: its clothes and accessories (their face, body and hair stay).");
     m.action("Next Look", "Their own next outfit, as the game dresses them.", [] {
         if (g_sel <= 0) return util::notify("Pick someone in the scene first.");
         for (const Target& t : targets()) {
@@ -1447,13 +1447,13 @@ void animList(ui::Menu& m) {
 }
 void outfitsPage(ui::Menu& m) {
     const auto list = library::outfitList();
-    if (list.empty()) return void(m.info("No saved outfits", "Save some in My Outfits first."));
+    if (list.empty()) return void(m.info("No saved outfits", "Save some in SP Outfits first."));
     for (const auto& o : list)
         m.action(o.first, "Puts its clothes and accessories on who you picked.", [name = o.first, data = o.second] {
           for (const Target& t : targets()) {
             const Ped p = t.ped;
             if (!game::exists(p)) continue;
-            if (p == game::me()) { if (!many()) util::notify("For yourself, use My Outfits > %s > Wear.", name.c_str()); continue; }
+            if (p == game::me()) { if (!many()) util::notify("For yourself, use %s > %s > Wear.", library::outfitsName(), name.c_str()); continue; }
             jobs::post("Dressing them", [p, name, data] {
                 const int left = wardrobe::dressPed(p, data);
                 if (Actor* a = actorOf(p)) a->outfit = data;

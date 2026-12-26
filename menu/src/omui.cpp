@@ -1161,10 +1161,11 @@ void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent
 enum Icon { I_NONE, I_HANGER, I_PERSON, I_SPARKLE, I_SHIRT, I_SLIDERS, I_RESTORE, I_GEAR, I_PAD, I_PALETTE, I_INFO,
             I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME, I_SWAP, I_CLAP,
             // 1.3.3 (Nate: "give everything an icon except for clothes and bulk stuff. only options")
-            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE, I_POSE, I_SUN };
+            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE, I_POSE, I_SUN,
+            I_PEOPLE };  // 1.4.1 (Nate: one person for SP, "the 3 people multiplayer logo" for MP)
 Icon iconOfPage(const std::string& image) {
     static const std::pair<const char*, Icon> kMap[] = {
-        {"home", I_HOME}, {"folder", I_LIST}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
+        {"home", I_HOME}, {"folder", I_LIST}, {"my_outfits", I_PERSON}, {"my_bodies", I_PERSON}, {"my_both", I_PERSON}, {"mp_outfits", I_PEOPLE}, {"mp_both", I_PEOPLE}, {"wardrobe", I_SHIRT},
         {"body_shape", I_SLIDERS}, {"restore_failsafe", I_RESTORE}, {"settings", I_GEAR}, {"settings_controls", I_PAD},
         {"settings_appearance", I_PALETTE}, {"settings_about", I_INFO}, {"settings_pictures", I_PICTURE},
         {"face_body", I_FACE}, {"face_swap", I_FACE}, {"body_swap", I_SWAP}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT}, {"wardrobe_clothing_search", I_SEARCH},
@@ -1185,7 +1186,7 @@ bool bulkPage(const ui::Menu& m) {
         "ready_outfits_looks", "swap_list", "swap_pick", "makeup_people", "wardrobe_category", "wardrobe_live_category",
         "wardrobe_extra_group", "wardrobe_clothing_search", "wardrobe_wearing", "wardrobe_live_wearing", "wardrobe_outfits", "wardrobe_live_outfits",
         "wardrobe_live_looks", "director_poses", "director_scenes", "settings_themes", "wardrobe_outfit_delete", "wardrobe_outfits_delete", "wardrobe_ped", "my_outfits", "my_bodies",
-        "my_both"};
+        "my_both", "mp_outfits", "mp_both"};
     for (const char* b : kBulk)
         if (m.image == b) return true;
     if (!m.image.empty()) return false;
@@ -1286,6 +1287,21 @@ void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
             b.push_back(cx + std::cos(a) * 0.36f * S), b.push_back(cy + 0.44f * S + std::sin(a) * 0.4f * S);
         }
         polyP(b, c);
+        break;
+    }
+    case I_PEOPLE: {  // one in front, one at each shoulder
+        auto person = [&](float x, float head, float r, float w, float h) {
+            circle(x, cy + head * S, r * S, c);
+            std::vector<float> b;
+            for (int i = 0; i <= 12; ++i) {
+                const float a = 3.1415927f + 3.1415927f * float(i) / 12.f;
+                b.push_back(x + std::cos(a) * w * S), b.push_back(cy + 0.42f * S + std::sin(a) * h * S);
+            }
+            polyP(b, c);
+        };
+        person(cx, -0.24f, 0.15f, 0.23f, 0.42f);
+        person(cx - 0.4f * S, -0.08f, 0.105f, 0.14f, 0.32f);
+        person(cx + 0.4f * S, -0.08f, 0.105f, 0.14f, 0.32f);
         break;
     }
     case I_SPARKLE: {

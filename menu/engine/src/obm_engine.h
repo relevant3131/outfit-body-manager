@@ -115,6 +115,7 @@ inline constexpr const char* kNpcInScene = "That ped is part of a story scene: M
 // Waits: worker fiber only.
 bool rebuildStoryCharacter(uint32_t charHash);
 bool transformed();                           // you're controlling another ped (a model change, or an NPC you took over)
+uint64_t leadBody(int lead);  // 1.4.1: the model of Jason's (1) or Lucia's (0) own body
 Ped basePed();                                // your story character, even while you're another ped
 uint32_t originalCharacter();                 // its persistent-character hash when known (0 if not)
 void transformTick(double now);               // UI fiber, every frame: visibility, hidden original, death
@@ -1547,6 +1548,7 @@ int wearUnder(const Ped& p, const std::string& list, const std::string& name);  
 void layersNow(const Ped& p, std::vector<metaped::Worn>* off, std::vector<metaped::Worn>* on);
 int layersAs(const Ped& p, const std::vector<metaped::Worn>& off, const std::vector<metaped::Worn>& on, const std::string& name);
 std::string olderList(const std::string& list, const std::vector<metaped::Worn>& on, const std::string& name);
+void watchOwn(const std::string& what, const std::vector<uint32_t>& want);  // 1.4.1, in ZexM: what's on you now, looked at again 3 and 12 s later
 int dressMe(const std::string& list, const std::string& name, int* asked);  // 1.4.1, worker: the same on you in ZexM, hair too
 int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved outfit's clothes on any person; failed pieces, -2 nothing
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing

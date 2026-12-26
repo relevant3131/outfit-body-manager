@@ -1,6 +1,6 @@
 // Outfit & Body Manager - the in-game menu run on Linux against a stand-in ViceHook and game (no game, no Windows).
 //
-// What it checks: the menu builds (home, My Characters, My Outfits, the engine's Wardrobe, Body Shape and Restore
+// What it checks: the menu builds (home, SP Characters, SP Outfits, the engine's Wardrobe, Body Shape and Restore
 // Character pages, Settings); every page reachable from home opens and draws without a crash or a bad coordinate,
 // though the game answers nothing; the open key (F3) and pad combo (R3 + d-pad Left) open and close it; a saved outfit
 // is listed; an outfit is renamed and deleted through the menu (typing, the yes / no card); a save with no
@@ -23,6 +23,7 @@
 #include <regex>
 #include <set>
 #include <sys/stat.h>
+#include <dirent.h>
 
 void obmTestBuildMenus();  // main.cpp (OBM_TEST)
 
@@ -375,9 +376,9 @@ static bool goTo(const std::string& label) {
     for (int i = 0; i < r; ++i) key(VK_DOWN);
     return ui::selected() == r;
 }
-// To the row of a page of saved things, from Home: Bodies is one page further in, on My Characters.
+// To the row of a page of saved things, from Home: Bodies is one page further in, on SP Characters.
 static bool goToList(const std::string& list) {
-    if (list == "Bodies") goTo("My Characters"), key(VK_RETURN), frames(3);
+    if (list == "Bodies") goTo("SP Characters"), key(VK_RETURN), frames(3);
     return goTo(list);
 }
 static std::string fileText(const std::string& p) {
@@ -526,7 +527,7 @@ static void loadTests() {
         metaped::simRebuilds = 0, g_pedsMade = 0, g_respawns = 0, n = LoadCount{};
         const bool there = press(list, name);
         const double t0 = g_simTime;
-        if (!jobs::runPosted() && std::string(list) == "My Outfits") key(VK_RETURN);  // "Select again to put it on"
+        if (!jobs::runPosted() && std::string(list) == "SP Outfits") key(VK_RETURN);  // "Select again to put it on"
         jobs::runPosted();
         n.secs = g_simTime - t0;
         n.peds = g_pedsMade - g_respawns, n.builds = metaped::simRebuilds, n.respawns = g_respawns;  // a respawn makes a stand-in too
@@ -541,7 +542,7 @@ static void loadTests() {
         g_onRespawn();
         settle(400);
         load("Bodies", "Load Body");
-        load("My Characters", "Default Lucia");
+        load("SP Characters", "Default Lucia");
         g_onRespawn();
         settle(400);
         wearlook::testReset();
@@ -563,11 +564,11 @@ static void loadTests() {
     auto most = [&](int peds, int builds, int looks, int respawns) { return n.peds <= peds && n.builds <= builds && n.looks <= looks && n.respawns <= respawns; };
     knowLucia();
     // (before: what 5a38575 did in these same cases)
-    bool there = load("My Characters", "Load Anna");
+    bool there = load("SP Characters", "Load Anna");
     CHECK(there && wears(aBody, annaOn), "a character over your own clothes: all of it, the pieces with no key too");
     CHECK(most(1, 1, 1, 0), "one hidden ped (her look), one build (before: 17 and 4)");
     settle(300);
-    load("My Characters", "Load Anna");
+    load("SP Characters", "Load Anna");
     CHECK(wears(aBody, annaOn), "the same one again, as in his log: all of it");
     CHECK(most(0, 1, 0, 0), "no hidden ped, one build (before: 16 and 3)");
     {   // a build that fails right after (or a game load) puts the look on again: her clothes are kept with it
@@ -578,23 +579,23 @@ static void loadTests() {
         CHECK(n.looks > was && wears(aBody, annaOn), "the look on again after it: still all of it");
     }
     settle(300);
-    load("My Characters", "Load Bea");
+    load("SP Characters", "Load Bea");
     CHECK(wears(bBody, {bPants, bTee, bShoes, shades, bHair, copper, bTat}), "from one person to another: all of her, nothing of the first");
     CHECK(most(1, 1, 1, 0), "straight there: one hidden ped, one build, Lucia herself never in between (before: 2, 4 and once)");
     settle(300);
-    load("My Characters", "Load Anna");
+    load("SP Characters", "Load Anna");
     CHECK(wears(aBody, annaOn), "and back to the first");
     CHECK(most(1, 1, 1, 0), "one hidden ped (it holds her files), one build (before: 18, 4 and built afresh once)");
     settle(300);
-    load("My Outfits", "Load Outfit");
+    load("SP Outfits", "Load Outfit");
     CHECK(wears(aBody, {cutoffs, tank, aShoes, hat, aHair, red, aLips, aTat}), "an outfit over her");
     CHECK(most(0, 1, 0, 0), "no hidden ped, one build (before: 16 and 2)");
     settle(300);
-    load("My Characters", "Load Anna");
+    load("SP Characters", "Load Anna");
     CHECK(wears(aBody, annaOn), "the character again: the socks and jewellery with no key, taken off by the outfit, are back");
     CHECK(most(0, 1, 1, 0), "no hidden ped, one build (before: 16 and 4)");
     settle(300);
-    load("My Characters", "Load Far Pants");
+    load("SP Characters", "Load Far Pants");
     CHECK(wears(aBody, {aPants23, tank, aHair, red}), "pants with no key that she wears only in another look: on, no bare legs");
     CHECK(most(2, 1, 1, 0), "two hidden peds, one build (before: 9, 4 and built afresh once)");
     settle(300);
@@ -602,22 +603,22 @@ static void loadTests() {
     CHECK(wears(bBody, {aPants23, tank, bHair, copper, bTat}), "a body-only save: your clothes stay");
     CHECK(most(1, 1, 1, 0), "one hidden ped, one build (before: 1, 2 and built afresh once)");
     settle(300);
-    load("My Characters", "Load Anna Older");
+    load("SP Characters", "Load Anna Older");
     CHECK(wears(aBody, {jeans, tank, aHair, red, aLips, bTat}), "a save from before 1.3.9: what it has goes on, a tattoo it says nothing about stays");
     CHECK(most(1, 1, 1, 0), "one build (before: 4 and built afresh once)");
     settle(300);
     g_fakeNever = {bPants};
-    load("My Characters", "Load Bea");
+    load("SP Characters", "Load Bea");
     CHECK(wears(bBody, {bPants, bTee, bShoes, shades, bHair, copper, bTat}), "pants the game would refuse by key: they come with the look");
     settle(300);
     g_fakeNever = {jeans};
-    load("My Characters", "Load Anna");
+    load("SP Characters", "Load Anna");
     CHECK(std::find(simDefs.begin(), simDefs.end(), uint64_t(cutoffs)) != simDefs.end() && n.builds <= 1, "jeans the game refuses: the shorts of her look stay on, no bare legs");
     g_fakeNever.clear();
     settle(300);
     // the look call refused from another look: her last one comes off first, as before
     g_onLog = [](const char* l) { if (strstr(l, "read and kept while Lucia")) looks::simRefusals = 3, g_onLog = nullptr; };  // once her files are held
-    load("My Characters", "Load Bea");
+    load("SP Characters", "Load Bea");
     CHECK(wears(bBody, {bPants, bTee, bShoes, shades, bHair, copper, bTat}) && n.respawns == 1, "a look the game won't take over another one: by way of Lucia, and all of it on");
     looks::simRefusals = 0;
     settle(300);
@@ -631,14 +632,14 @@ static void loadTests() {
             for (uint32_t i : items) if (lods(i) != 0x0F) { char b[12]; snprintf(b, sizeof b, " %08X", i); low += b; }
             return low.empty();
         };
-        load("My Characters", "Load Anna");
+        load("SP Characters", "Load Anna");
         CHECK(wears(aBody, annaOn) && sharp({jeans, tank, shades, hat}), "a character with a build that lowers the detail: clothes and accessories back to every LOD, nothing lost (low:%s)", low.c_str());
         CHECK(most(1, 1, 1, 0) && lods(aHead) == 3 && lods(aUp) == 3, "no more builds for it, and the body and head stay as the build made them");
         settle(300);
-        load("My Outfits", "Load Outfit");
+        load("SP Outfits", "Load Outfit");
         CHECK(wears(aBody, {cutoffs, tank, aShoes, hat, aHair, red, aLips, aTat}) && sharp({cutoffs, tank, hat}) && n.builds == 1, "an outfit over her: the same (low:%s)", low.c_str());
         settle(300);
-        load("My Outfits", "Load Outfit");
+        load("SP Outfits", "Load Outfit");
         CHECK(sharp({cutoffs, tank, hat}) && n.builds == 1, "the same outfit picked again, everything on already: sharp too (low:%s)", low.c_str());
         settle(300);
         wardrobe::testPicked(lucia, cutoffs, true), wearlook::bake(lucia);
@@ -653,7 +654,7 @@ static void loadTests() {
     }
     // two picked in a row: only the last one goes on
     metaped::simRebuilds = 0, n = LoadCount{};
-    press("My Characters", "Load Anna Older"), press("My Characters", "Load Anna"), press("My Characters", "Load Far Pants");
+    press("SP Characters", "Load Anna Older"), press("SP Characters", "Load Anna"), press("SP Characters", "Load Far Pants");
     jobs::runPosted(), frames(2), jobs::runPosted();
     CHECK(n.looks == 1 && metaped::simRebuilds == 1 && wears(aBody, {aPants23, tank, aHair, red}), "three picked before the first was on: only the last goes on (%d looks, %d builds)", n.looks, metaped::simRebuilds);
     settle(300);
@@ -680,7 +681,7 @@ static void loadTests() {
         for (const auto& p : g_peds) along = along || (p.second == kAnna && g_where[p.first].x == 500.f && g_where[p.first].z < -20.f);
         CHECK(g_put == 1 && along, "you go somewhere: it comes along, once (%d)", g_put);
         g_where[0x1234].x = 0.f;
-        load("My Characters", "Load Anna Older");
+        load("SP Characters", "Load Anna Older");
         settle(300);
         // the game started again: none kept; one is made for the files, and the look goes on with that one
         const std::vector<uint64_t> hers = simDefs;
@@ -771,7 +772,7 @@ static void loadTests() {
         std::set<std::string> was;
         for (const auto& e : std::filesystem::directory_iterator(dir)) was.insert(e.path().filename().string());
         asGame(stale);
-        press(outfit ? "My Outfits" : "My Characters", outfit ? "Save My Outfit" : "Save My Character");
+        press(outfit ? "SP Outfits" : "SP Characters", outfit ? "Save My Outfit" : "Save My Character");
         frames(3);
         std::string file;
         const std::string text = newest(dir, was, &file);
@@ -791,7 +792,7 @@ static void loadTests() {
     character("ld-cleo-clean.json", "Load Cleo Clean", tokens({tank, hat, cutoffs, cHair, red}), shapeOf(kCleo, 0, style({cHair, red}), true));
     made.push_back(both + "ld-cleo.json"), made.push_back(both + "ld-cleo-clean.json");
     // Nate's Sport Wear outfit: a tank top, a hat and the black bike shorts
-    load("My Characters", "Load Cleo");
+    load("SP Characters", "Load Cleo");
     CHECK(wears(cBody, {tank, hat, cutoffs, cHair, red, cTat, cLips}), "the person he plays as, tattoo and all");
     off(cutoffs), put(bike);
     CHECK(isOn(bike) && isOn(cBase) && !isOn(cutoffs), "the bike shorts go on beside the body's own layer");
@@ -816,12 +817,12 @@ static void loadTests() {
     }
     settle(300);
     off(bike), put(bikini), put(jeans);
-    load("My Outfits", sport);
+    load("SP Outfits", sport);
     CHECK(wears(cBody, {tank, hat, bike, cHair, red, cTat, cLips}), "changed into something else and back: the bike shorts are on, the jeans and bikini off");
     settle(300);
-    load("My Characters", "Load Anna");
+    load("SP Characters", "Load Anna");
     settle(300);
-    load("My Characters", name2);
+    load("SP Characters", name2);
     CHECK(wears(cBody, {tank, hat, bike, cHair, red, cTat, cLips}), "the character after another person: the bike shorts too");
     settle(300);
     put(racer);
@@ -833,7 +834,7 @@ static void loadTests() {
     CHECK(text.find("E81453D2") == std::string::npos, "saved with bare legs: the shorts that came off aren't in it, though the game's list has them");
     settle(300);
     put(jeans);
-    load("My Outfits", name2);
+    load("SP Outfits", name2);
     CHECK(!isOn(jeans) && !isOn(bike) && isOn(tank), "put on: bare legs, as saved");
     settle(300);
     const std::string older = "only:clothes,self:worn," + tokens({tank, hat});
@@ -841,14 +842,14 @@ static void loadTests() {
     outfitFile("sn-old2.json", "Older Quiet", older);
     outfitFile("sn-old3.json", "Older Stale", "C0A6F1EC," + older);
     put(bikini);
-    load("My Outfits", "Older Sport");
+    load("SP Outfits", "Older Sport");
     CHECK(isOn(bike) && isOn(tank) && isOn(hat) && !isOn(bikini), "an older save that only names the bike shorts: they go on");
     settle(300);
     off(bike), put(bikini);
-    load("My Outfits", "Older Quiet");
+    load("SP Outfits", "Older Quiet");
     CHECK(isOn(bikini) && isOn(tank), "an older save that says nothing about the legs: what's on them stays (his bikini bottoms came off)");
     settle(300);
-    load("My Outfits", "Older Stale");
+    load("SP Outfits", "Older Stale");
     CHECK(isOn(bikini) && !isOn(jeans), "and jeans the game only called worn aren't put on");
     {   // a lead in her own body goes by the list itself (the wardrobe's way): the same clothes are in it and count as clothes
         const std::string kept = wardrobe::clothesOnly("12510F45,=E81453D2:4E347DC1:44E21C90E81453D2:FF0F0401:0,=D300000A:4E347DC1:44E21C90D300000A:FF0F0411:1,under:worn", true, true);
@@ -882,7 +883,7 @@ static void loadTests() {
     printf("== a person's own tight clothes, and Body Layers (1.3.9: \"character is everything visible on the character\")\n");
     {
         settle(300);
-        load("My Characters", "Load Cleo");
+        load("SP Characters", "Load Cleo");
         settle(300);
         CHECK(isOn(cBase), "a character from before says nothing about her own tight shorts: they stay as the look brings them");
         std::string with, without, withChar, withoutChar;
@@ -891,21 +892,21 @@ static void loadTests() {
         const std::string bare = saveNow(true, "", &without), bareChar = saveNow(false, "", &withoutChar);
         CHECK(text.find("under:D300000A") != std::string::npos && bare.find("D300000A") == std::string::npos && bareChar.find("under:D300000A") == std::string::npos, "saved with them and without them");
         settle(300);
-        load("My Outfits", with);
+        load("SP Outfits", with);
         CHECK(isOn(cBase), "the outfit with them: on");
         settle(300);
-        load("My Outfits", without);
+        load("SP Outfits", without);
         CHECK(!isOn(cBase) && isOn(cLow) && isOn(cUp), "the one without: off, the body itself stays");
         settle(300);
-        load("My Characters", "Load Anna");
+        load("SP Characters", "Load Anna");
         settle(300);
-        load("My Characters", withoutChar);
+        load("SP Characters", withoutChar);
         CHECK(!isOn(cBase) && isOn(cLow), "the character without them: off, though her look brings them");
         settle(300);
-        load("My Characters", withChar);
+        load("SP Characters", withChar);
         CHECK(isOn(cBase), "and the one with them: on");
         settle(300);
-        load("My Outfits", "Older Quiet");
+        load("SP Outfits", "Older Quiet");
         CHECK(isOn(cBase), "an older outfit leaves them alone");
         settle(300);
         // Body Layers: lashes and moles on her, the lashes switched off
@@ -925,29 +926,29 @@ static void loadTests() {
         CHECK(layersIn(offText, "layers_off").find("D300000B") != std::string::npos && layersIn(offText, "layers_off").find("D300000C") != std::string::npos, "one saved with them off says so");
         CHECK(outfitText.find("layers") == std::string::npos && outfitText.find("D300000B") == std::string::npos, "an outfit says nothing about them");
         settle(300);
-        load("My Characters", "Load Cleo");
+        load("SP Characters", "Load Cleo");
         wardrobe::layersNow(lucia, &offNow, &onNow2);
         CHECK(!isOn(cLash) && offNow.size() == 2, "a character from before leaves the switches as they are");
         settle(300);
-        load("My Characters", on1);
+        load("SP Characters", on1);
         wardrobe::layersNow(lucia, &offNow, &onNow2);
         CHECK(isOn(cLash) && isOn(cMole) && offNow.empty(), "saved with them on, switched off since: both are back");
         settle(300);
-        load("My Characters", off1);
+        load("SP Characters", off1);
         wardrobe::layersNow(lucia, &offNow, &onNow2);
         CHECK(!isOn(cLash) && !isOn(cMole) && offNow.size() == 2, "saved with them off, switched on since: off, and kept off");
         settle(300);
-        load("My Outfits", outfit1);
+        load("SP Outfits", outfit1);
         CHECK(!isOn(cLash) && !isOn(cMole), "an outfit doesn't change them");
         settle(300);
-        load("My Characters", on1);
+        load("SP Characters", on1);
         settle(300);
         library::undoLast(), jobs::runPosted(), jobs::runPosted();
         wardrobe::layersNow(lucia, &offNow, &onNow2);
         CHECK(offNow.size() == 2 && !isOn(cLash), "Undo puts the switches back too");
         wardrobe::layersAs(lucia, {}, {}, "test");
         settle(300);
-        load("My Characters", "Load Cleo Clean"), settle(300);
+        load("SP Characters", "Load Cleo Clean"), settle(300);
     }
 
     printf("== clothes another mod put on, and their detail (1.4.1)\n");
@@ -961,7 +962,7 @@ static void loadTests() {
         metaped::simVariants = {{odd, 0x1234ABCDu}};
         kits::simWorn = {{coat, 0x44E21C90u}, {odd, 0x1234ABCDu}};
         auto otherMod = [&](uint32_t item) { simLook.push_back(g_fakeCat[item]), simDefs.push_back(item), metaped::simLods[item] = 0x0F; };
-        load("My Characters", "Load Anna"), settle(300);
+        load("SP Characters", "Load Anna"), settle(300);
         otherMod(coat), otherMod(odd), otherMod(lost);
         settle(120);
         std::string said;
@@ -976,9 +977,9 @@ static void loadTests() {
         CHECK(said.find("E1A32479") != std::string::npos && said.find("E1A32478") == std::string::npos, "the one the game says nothing about is named, not guessed at: %s", said.c_str());
         settle(300);
         metaped::simLods.clear(), metaped::simBuildLods = 3, metaped::simVariants = {{odd, 0x1234ABCDu}};
-        load("My Characters", "Load Anna"), settle(300);
+        load("SP Characters", "Load Anna"), settle(300);
         CHECK(!isOn(coat) && !isOn(odd), "another character: both off");
-        load("My Outfits", name3);
+        load("SP Outfits", name3);
         CHECK(isOn(coat) && isOn(odd) && n.builds == 1, "the outfit loaded: both on again, one build");
         CHECK(metaped::simLods[coat] == 0x0F && metaped::simLods[odd] == 0x0F && metaped::simLods[tank] == 0x0F && metaped::simLods[jeans] == 0x0F,
               "and in full detail after the build, with no key in any record (%X %X %X %X)", metaped::simLods[coat], metaped::simLods[odd], metaped::simLods[tank], metaped::simLods[jeans]);
@@ -988,7 +989,7 @@ static void loadTests() {
         for (const std::string& l : g_log) named = named || (l.find("left as built (no key)") != std::string::npos && l.find("E1A32479") != std::string::npos);
         CHECK(isOn(lost) && named, "a piece nobody knows the key of stays on as built, and the log names it");
         // Nate, 25 Dec: what another mod put on is temporary "unless of course you save it as an out fit or character in our menu"
-        settle(300), load("My Characters", "Load Anna"), settle(300);
+        settle(300), load("SP Characters", "Load Anna"), settle(300);
         otherMod(coat), metaped::simLods[coat] = 3;
         wearlook::bake(lucia);
         metaped::PieceKey none;
@@ -1001,12 +1002,12 @@ static void loadTests() {
         for (size_t i = from; i < g_log.size(); ++i) wrote = wrote || g_log[i].find("look kept as the outfits") != std::string::npos;
         CHECK(g_fakeHeld[0xD058819Fu] == 0x9D26590Du && !wrote, "nor written into the outfit the game holds: that's as it was");
         g_fakeHeld = heldWas;
-        load("My Characters", "Load Anna"), settle(60);
+        load("SP Characters", "Load Anna"), settle(60);
         CHECK(!isOn(coat), "the next load: it's off");
         g_onLog = logWas;
         metaped::simKeyless = keylessWas, metaped::simNoKey = noKeyWas, metaped::simVariants.clear(), kits::simWorn.clear();
         metaped::simBuildLods = 0x0F, metaped::simLods.clear();
-        settle(300), load("My Characters", "Load Cleo Clean"), settle(300);
+        settle(300), load("SP Characters", "Load Cleo Clean"), settle(300);
     }
 
     printf("== the hair colour a save was seen in (1.3.9)\n");
@@ -1014,24 +1015,24 @@ static void loadTests() {
         haircolour::testSets({0x10203040u, 0xA0B0C0D0u, 0x55667788u});
         uint32_t h = 0, fh = 0;
         auto run = [&](int k) { for (int i = 0; i < k; ++i) frame(), haircolour::tick(g_simTime), jobs::runPosted(); };
-        load("My Characters", "Load Cleo");
+        load("SP Characters", "Load Cleo");
         settle(300);
         haircolour::simDrawn = 0x10203040u;  // dark hair is what's seen, the list's colour piece is another
         text = saveNow(true, "", &name2);
         CHECK(text.find("hairdrawn:10203040") != std::string::npos && text.find("hairset:00000000") != std::string::npos, "a save holds the colour the hair is drawn in");
         haircolour::simDrawn = 0xA0B0C0D0u;  // the build draws the piece's own colour now
-        load("My Outfits", name2);
+        load("SP Outfits", name2);
         run(90);
         haircolour::chosen(0, &h, &fh);
         CHECK(h == 0x10203040u, "put on, and the game draws another colour: the one it was seen in goes on (%08X)", h);
         haircolour::choosePair(0, 0, 0, "test");
         haircolour::simDrawn = 0x10203040u;
-        load("My Outfits", name2);
+        load("SP Outfits", name2);
         run(90);
         haircolour::chosen(0, &h, &fh);
         CHECK(h == 0, "drawn as it was saved: nothing is changed");
         haircolour::simDrawn = 0xA0B0C0D0u;
-        load("My Outfits", name2);
+        load("SP Outfits", name2);
         haircolour::pickerChose(0, 0);  // a colour picked right after
         run(90);
         haircolour::chosen(0, &h, &fh);
@@ -1053,7 +1054,7 @@ static void loadTests() {
         auto refuse = [&](const Ped&) { simLook = {kUpper}, simDefs = {cUp}; return true; };
         auto clean = [&] { return !isOn(cTat) && !isOn(cPants) && isOn(cHead) && isOn(tank); };
         settle(300);
-        load("My Characters", "Load Cleo");
+        load("SP Characters", "Load Cleo");
         settle(300);
         CHECK(isOn(cTat), "on to begin with");
         off(cTat);
@@ -1063,15 +1064,15 @@ static void loadTests() {
         text = saveNow(true, "87327A77", &outfit1);
         CHECK(text.find("87327A77") == std::string::npos, "nor in the outfit, though the game's wardrobe still lists it");
         metaped::simRebuild = fillIn;
-        load("My Characters", character1);
+        load("SP Characters", character1);
         CHECK(clean(), "the character put on again: still off");
         settle(300);
-        load("My Characters", "Load Anna");
+        load("SP Characters", "Load Anna");
         settle(300);
-        load("My Characters", character1);
+        load("SP Characters", character1);
         CHECK(clean(), "after somebody else, too");
         settle(300);
-        load("My Outfits", outfit1);
+        load("SP Outfits", outfit1);
         CHECK(clean(), "the outfit put on: still off");
         settle(300);
         put(cutoffs);
@@ -1102,7 +1103,7 @@ static void loadTests() {
             dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
             for (int i = 0; i < 600; ++i) frame(), session::tick(g_simTime), faces::tick(g_simTime), wearlook::tick(g_simTime), jobs::runPosted();
             CHECK(session::allowed() && isOn(lHead) && !isOn(cHead), "ZexM, your own server: the story look doesn't go on by itself");
-            load("My Characters", character1);
+            load("SP Characters", character1);
             CHECK(isOn(cHead) && clean(), "a saved character still goes on when it's picked");
             settle(300);
             CHECK(!was.empty() && text(ini) == was, "story mode's record of her look isn't touched");
@@ -1117,10 +1118,10 @@ static void loadTests() {
             CHECK(isOn(cHead) && clean(), "story mode again: her look is back as always");
         }
         // taken off right after a save went on, which had kept it with the look (what went wrong)
-        load("My Characters", "Load Cleo");
+        load("SP Characters", "Load Cleo");
         settle(300);
         outfitFile("sn-tat.json", "With Tattoo", "only:clothes,self:worn,under:worn," + tokens({tank, hat, cutoffs}) + ",self:87327A77:9AB1C4DE:44E21C9087327A77:FF0F0411:1");
-        load("My Outfits", "With Tattoo");
+        load("SP Outfits", "With Tattoo");
         CHECK(isOn(cTat), "an outfit saved with it: on");
         off(cTat);
         metaped::simRebuild = refuse;
@@ -1128,7 +1129,7 @@ static void loadTests() {
         CHECK(!isOn(cTat), "taken off after that outfit, and the look on again: off for good");
         metaped::simRebuild = nullptr;
         settle(300);
-        load("My Outfits", "With Tattoo");
+        load("SP Outfits", "With Tattoo");
         CHECK(isOn(cTat), "and the outfit saved with it brings it back when it's picked");
         settle(300);
     }
@@ -1150,7 +1151,7 @@ static void loadTests() {
         wardrobe::setOnPieceOff(faces::pieceTakenOff);  // as the menu does when it starts (faces::init)
         character("ld-dee.json", "Load Dee", tokens(hers), shapeOf(kDee, 0, style({dHair, red}), true));
         made.push_back(both + "ld-dee.json");
-        auto dee = [&] { metaped::simRebuild = nullptr, settle(300), load("My Characters", "Load Dee"), watch(600); };
+        auto dee = [&] { metaped::simRebuild = nullptr, settle(300), load("SP Characters", "Load Dee"), watch(600); };
         dee();
         CHECK(all(), "on to begin with (%d of %zu)", jewels(), dJewels.size());
         for (const auto& j : dJewels) {
@@ -1163,19 +1164,19 @@ static void loadTests() {
         CHECK(clear(saveNow(false, stale, &character1)), "none of it in the character");
         CHECK(clear(saveNow(true, stale, &outfit1)), "nor in the outfit");
         metaped::simRebuild = fillIn;
-        load("My Characters", character1);
+        load("SP Characters", character1);
         CHECK(none(), "the character put on again: still off (%d on)", jewels());
         settle(300);
-        load("My Characters", "Load Anna"), settle(300);
-        load("My Characters", character1);
+        load("SP Characters", "Load Anna"), settle(300);
+        load("SP Characters", character1);
         CHECK(none(), "after somebody else, too (%d on)", jewels());
         settle(300);
-        load("My Characters", "Load Anna"), settle(300);
-        load("My Outfits", outfit1);
+        load("SP Characters", "Load Anna"), settle(300);
+        load("SP Outfits", outfit1);
         CHECK(!jewels(), "the outfit over somebody else brings none (%d on)", jewels());
         settle(300);
-        load("My Characters", character1), settle(300);
-        load("My Outfits", outfit1);
+        load("SP Characters", character1), settle(300);
+        load("SP Outfits", outfit1);
         CHECK(none(), "the outfit put on: still off (%d on)", jewels());
         settle(300);
         put(jeans);
@@ -1258,7 +1259,7 @@ static void loadTests() {
         printf("== a look the game takes nothing over any more (1.4.1)\n");
         {   // Nate's log, 25 Dec 03:36: 11 tops picked over a saved character's look, every one refused, what she wore as well
             metaped::simRebuild = nullptr;
-            settle(300), load("My Characters", "Load Anna"), watch(300);
+            settle(300), load("SP Characters", "Load Anna"), watch(300);
             put(cutoffs);
             CHECK(isOn(cutoffs) && isOn(tank), "a pick over the look goes on");
             const std::set<uint64_t> had(simDefs.begin(), simDefs.end());
@@ -1305,7 +1306,7 @@ static void loadTests() {
         character("ld-cleo-pants.json", "Load Cleo Pants", tokens({tank, hat, cPants, cHair, red}), shapeOf(kCleo, 0, style({cHair, red}), true));
         character("ld-cleo-jeans.json", "Load Cleo Jeans", tokens({tank, hat, jeans, cHair, red}), shapeOf(kCleo, 0, style({cHair, red}), true));
         made.push_back(both + "ld-cleo-pants.json"), made.push_back(both + "ld-cleo-jeans.json");
-        auto cleo = [&](const char* name) { metaped::simRebuild = nullptr, settle(300), load("My Characters", name), watch(600); };
+        auto cleo = [&](const char* name) { metaped::simRebuild = nullptr, settle(300), load("SP Characters", name), watch(600); };
         simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(&fakeHoldSaves);
         simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&fakeSaveRunning);
         cleo("Load Cleo Pants");
@@ -1348,7 +1349,7 @@ static void loadTests() {
         // an outfit with no jacket over it, then one saved with it
         cleo("Load Cleo Pants");
         otherOn(coat), held(), watch(300);
-        load("My Outfits", "Load Outfit"), watch(300);
+        load("SP Outfits", "Load Outfit"), watch(300);
         redressed(coat);
         CHECK(!isOn(coat) && isOn(tank) && legs() == 1, "an outfit without a jacket put on under it: the coat still isn't kept");
         cleo("Load Cleo Pants");
@@ -1362,7 +1363,7 @@ static void loadTests() {
         off(coat), watch(300), filled(coat), redressed(coat);
         CHECK(!isOn(coat), "taken off here: off for good");
         metaped::simRebuild = nullptr;
-        load("My Outfits", coatName), watch(300), redressed(lTee);
+        load("SP Outfits", coatName), watch(300), redressed(lTee);
         CHECK(isOn(coat) && legs() == 1, "the outfit saved with it brings it, and keeps it");
         // Nate's log, 25 Dec 03:15:46: the game built her again by itself, with keys that ask for two LODs, and nothing came after it
         auto logged = [&](size_t from, const std::string& a, const std::string& b) {
@@ -1493,7 +1494,7 @@ static void loadTests() {
                 if (r[0] == list && (r[4] == "0" || r[4] == (men ? "1" : "2")) && (v.empty() || r[1] != v[0][1])) { v.push_back(r); if (v.size() == 2) break; }
             return v;
         };
-        load("My Characters", "Load Cleo Clean"), settle(400);
+        load("SP Characters", "Load Cleo Clean"), settle(400);
         openPage({"Wardrobe", "Hair & Body"});
         CHECK(rowOf("Hairstyles") >= 0 && rowOf("More Hair Colors") == rowOf("Hairstyles") + 1 && rowOf("More Hairstyles") < 0 && rowOf("More Tattoos") < 0 && rowOf("Eyebrows") > 0 && rowOf("Lashes") > 0 && rowOf("Body Hair") < 0,
               "Hair & Body itself has three new rows, the hair colours, eyebrows and lashes, which had no page (%zu rows)", page().items.size());
@@ -1522,7 +1523,7 @@ static void loadTests() {
             wardrobe::testBothGenders(k.men);
             const uint32_t a = itemOf(v[0]), b = itemOf(v[1]);
             const bool stays = v[0][0] != "Makeup" && v[0][0] != "Tattoos" && v[0][0] != "Facial Hair";  // no row takes hair or a colour off, as on the lists' own pages
-            load("My Characters", "Load Cleo Clean"), settle(300);
+            load("SP Characters", "Load Cleo Clean"), settle(300);
             letGo();
             const size_t logAt = g_log.size();
             const bool there = pickOn(v[0], k.men);
@@ -1545,7 +1546,7 @@ static void loadTests() {
                 return ok && isOn(b) && !isOn(a);
             };
             CHECK(swapTo(), "%s: another one, \"%s\"", what.c_str(), v[1][2].c_str());
-            for (const char* list : {"My Outfits", "My Characters"}) {
+            for (const char* list : {"SP Outfits", "SP Characters"}) {
                 letGo();  // the game has let go of whoever brought it in
                 load(list, list[3] == 'O' ? inOutfit : inCharacter), settle(100);
                 CHECK(isOn(a) && !isOn(b), "%s: %s bring it back, and not the other one", what.c_str(), list);
@@ -1558,7 +1559,7 @@ static void loadTests() {
             CHECK(!o2.empty() && o2.find(v[1][3]) == std::string::npos && o2.find(v[0][3]) == std::string::npos, "%s: what was taken off isn't in the next save", what.c_str());
             pickOn(v[0], k.men);
             CHECK(isOn(a), "%s: on again", what.c_str());
-            load("My Outfits", without), settle(100);
+            load("SP Outfits", without), settle(100);
             CHECK(!isOn(a) && !isOn(b), "%s: and it stays off with that save", what.c_str());
         }
         wardrobe::testBothGenders(false);
@@ -1669,7 +1670,7 @@ static void loadTests() {
             }
             // on and off from the results, the shops' and an extra one (over a look, where a pick needs no wardrobe build: the
             // stand-in has no wardrobe to build her from)
-            load("My Characters", "Load Cleo Clean"), settle(300);
+            load("SP Characters", "Load Cleo Clean"), settle(300);
             for (const bool ex : {false, true}) {
                 each = look("hoodie");
                 const std::vector<size_t> v = rows(ex);
@@ -1975,7 +1976,7 @@ static void loadTests() {
             drop(a);
             pick(v[2]);
             CHECK(second && !isOn(b) && !isOn(a) && isOn(own) && !wardrobe::isPicked(b), "%s: another one off by its row, and her own is back", what.c_str());
-            for (const char* list : {"My Outfits", "My Characters"}) {
+            for (const char* list : {"SP Outfits", "SP Characters"}) {
                 const bool outfit = list[3] == 'O';
                 if (outfit && !k.clothes) {  // an outfit has nothing to do with it: it stays
                     pick(v[1]), drop(own);
@@ -1992,7 +1993,7 @@ static void loadTests() {
                     drop(own);
                     faces::giveSelf(lucia, selfOf(o0), "test");
                     CHECK(on1 && !isOn(a) && isOn(own) && !wardrobe::isPicked(a), "%s: the same on her as herself (%d %d %d)", what.c_str(), on1, isOn(a), isOn(own));
-                    load("My Characters", "Load Cleo Clean"), settle(300);
+                    load("SP Characters", "Load Cleo Clean"), settle(300);
                     simLook.push_back(g_fakeCat[own]), simDefs.push_back(own);
                 }
                 load(list, outfit ? oWith : cWith), settle(100);
@@ -2032,7 +2033,7 @@ static void loadTests() {
                 for (int how = 0; how < 3; ++how) {  // the kit comes in by itself; only with somebody who wears it; not at all
                     faces::forgetSwaps(0), remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str()), wearlook::testReset(), wardrobe::testForgetKits();
                     dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
-                    if (how) load("My Characters", "Load Cleo Clean"), settle(200);  // as someone else
+                    if (how) load("SP Characters", "Load Cleo Clean"), settle(200);  // as someone else
                     letGo();
                     looks::simPin = how ? nullptr : wasPin;
                     metaped::simLookOf = [&, how](const Ped& p, std::vector<metaped::Component>* out) {
@@ -2053,10 +2054,10 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
                     if (how == 1) {  // saved like that, and back with the save when the game knows nothing of it any more
                         std::string with;
                         saveNow(false, "", &with);
-                        load("My Characters", "Load Cleo Clean"), settle(200);
+                        load("SP Characters", "Load Cleo Clean"), settle(200);
                         const bool gone = !isOn(it);
                         letGo(), wardrobe::testForgetKits();
-                        load("My Characters", with), settle(200);
+                        load("SP Characters", with), settle(200);
                         CHECK(gone && isOn(it), "%s, %s: and the character saved with it brings it back the same way", m[0], m[1]);
                     }
                     if (how == 2) CHECK(said.find("Cleo: ") != std::string::npos && said.find("Lucia") == std::string::npos, "and names who they look like: %s", said.c_str());
@@ -2064,7 +2065,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
             }
             looks::simPin = wasPin, metaped::simLookOf = wasLookOf, metaped::simGender = wasGender;
             wardrobe::testForgetKits(), wardrobe::testBothGenders(false);
-            load("My Characters", "Load Cleo Clean"), settle(300);
+            load("SP Characters", "Load Cleo Clean"), settle(300);
         }
         // one made for the other body in a character: this body's all the same, when the save was made on it
         const auto odd = two("Hairstyles", false)[1];
@@ -2072,14 +2073,14 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         character("ld-odd.json", "Load Odd Hair", tokens({tank, hat, cutoffs}), shapeOf(kCleo, 0, style({cLips}) + "," + st, true));
         character("ld-other.json", "Load Other Body", tokens({tank, hat, cutoffs}), shapeOf(kCleo, 0, st, true));
         made.push_back(both + "ld-odd.json"), made.push_back(both + "ld-other.json");
-        load("My Characters", "Load Odd Hair"), settle(100);
+        load("SP Characters", "Load Odd Hair"), settle(100);
         const bool oddOn = isOn(itemOf(odd));
-        load("My Characters", "Load Cleo Clean"), settle(300);
+        load("SP Characters", "Load Cleo Clean"), settle(300);
         off(itemOf(odd));
-        load("My Characters", "Load Other Body"), settle(100);
+        load("SP Characters", "Load Other Body"), settle(100);
         CHECK(oddOn && !isOn(itemOf(odd)), "a style made for the other body is kept in the save it was worn in, and left out when the whole save is for the other body");
         // one the game has nobody for any more: the hair from before stays
-        load("My Characters", "Load Cleo Clean"), settle(300);
+        load("SP Characters", "Load Cleo Clean"), settle(300);
         const auto gone = two("Hairstyles", false)[0];
         letGo(), looks::simPin = nullptr;
         pickOn(gone, false);
@@ -2109,7 +2110,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
             return there;
         };
         const std::vector<uint32_t> anna12 = lookOfPerson(kAnna, 12), bea3 = lookOfPerson(kBea, 3), mine = {lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes};
-        load("My Characters", "Default Lucia");
+        load("SP Characters", "Default Lucia");
         g_onRespawn();
         settle(400);
         wearlook::testReset();
@@ -2162,7 +2163,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         library::undoLast(), jobs::runPosted(), frames(2), jobs::runPosted();
         CHECK(wears({}, bea3), "Undo: the clone before it");
         settle(300);
-        load("My Characters", "Default Lucia");
+        load("SP Characters", "Default Lucia");
         g_onRespawn();
         settle(400);
         wearlook::testReset();
@@ -2172,7 +2173,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         CHECK(wears({}, own), "a look that isn't found: every piece of theirs by its key");
         settle(300);
         looks::simIn.clear();
-        load("My Characters", "Default Lucia");
+        load("SP Characters", "Default Lucia");
         g_onRespawn();
         settle(400);
     }
@@ -2332,11 +2333,11 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         street(kIvan, ivan, {1, 3});
         live(20);
         other.builds = 0;
-        const bool there = press("My Characters", saved);
+        const bool there = press("SP Characters", saved);
         work(), live(30);
         CHECK(once == 1 && there && wears({}, near(hugo)) && other.builds == 0, "a man saved, another cloned, the saved one put on (\"%s\"): him, and left alone (%d)", saved.c_str(), other.builds);
         // Default Jason: himself, all of him, after swap on swap
-        press("My Characters", "Default Jason"), work(), live(30);
+        press("SP Characters", "Default Jason"), work(), live(30);
         CHECK(has(jHead) && has(jUp) && has(jLow) && has(jEyes) && !has(hugo[0]) && !has(ivan[0]) && !has(hugo[4]), "Default Jason: himself again");
         other.here = false;
 
@@ -2442,7 +2443,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
                 live(20);
                 other.builds = 0;
             };
-            auto pick = [&] { const bool there = press("My Outfits", "Test Male"); if (!jobs::busy()) key(VK_RETURN); return there; };
+            auto pick = [&] { const bool there = press("SP Outfits", "Test Male"); if (!jobs::busy()) key(VK_RETURN); return there; };
             std::vector<uint32_t> want = near(hugo);
             want[5] = newTee, want[6] = newPants, want.push_back(newShades);
             dressed();
@@ -2590,23 +2591,69 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         dressLucia(joined), own(5);  // the server puts its own clothes back
         CHECK(logged("didn't stay on") == 1, "undone by something else a moment later: said once");
 
+        const auto dressWas = looks::simDress;
+        looks::simDress = [&](const Ped& p, int look) {
+            if (p.a == kMine) dressLucia(lookOfPerson(looks::simLastDonor, look));  // the game's look call takes the place of all that's on
+            else dressWas(p, look);
+        };
+        auto files = [&](const std::string& dir) { std::vector<std::string> v; if (DIR* d = opendir((g_root + "mods/OutfitBodyManager/library/" + dir).c_str())) { while (dirent* e = readdir(d)) if (std::string(e->d_name).find(".json") != std::string::npos) v.push_back(e->d_name); closedir(d); } std::sort(v.begin(), v.end()); return v; };
+        auto text = [](const std::string& p) { std::string t; if (FILE* f = fopen(p.c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, f)) > 0) t.append(b, k); fclose(f); } return t; };
+        const std::string lib = g_root + "mods/OutfitBodyManager/library/", annaWas = text(both + "ld-anna.json");
+        const size_t spWas = files("both").size(), spOutfitsWas = files("outfits").size();
+
         g_logged.clear();
-        load("My Characters", "Load Anna");
-        CHECK(on(jeans) && on(tank) && on(shades) && on(hat), "a saved character: the clothes go on you");
-        CHECK(on(aHair) && !on(bHair) && on(red) && !on(copper), "and the hair, with its colour");
-        CHECK(on(bHead) && !on(aHead) && on(bUp) && !on(lHead), "your face and body stay");
-        CHECK(!on(cutoffs) && !on(bTee), "the clothes from before are off");
-        CHECK(!logged("play as") && logged("of its 9 pieces are on") == 1 && logged("The face and body only go on Jason or Lucia") == 1, "what's on and what isn't is said, not \"play as Lucia\"");
-        load("My Characters", "Load Bea");
-        CHECK(on(bHair) && on(copper) && !on(aHair) && on(shades), "another one after it: that one's hair and clothes");
-        load("My Outfits", "Load Outfit");
-        CHECK(on(cutoffs) && on(tank) && on(hat) && !on(jeans) && on(bHair), "a saved outfit goes on you too, on one press");
-        const std::vector<uint64_t> before = simDefs;
+        load("SP Characters", "Load Anna");
+        CHECK(on(aHead) && on(aUp) && on(aEyes) && !on(bHead) && !on(bUp), "a saved character in ZexM: you have the face and body too");
+        CHECK(on(jeans) && on(tank) && on(shades) && on(hat) && !on(cutoffs) && !on(bTee) && !on(aTee), "the clothes are the save's, not the ones from before nor the look's own");
+        CHECK(on(aHair) && !on(bHair) && on(red) && !on(copper) && on(aTat), "and the hair with its colour, and the tattoo");
+        CHECK(!logged("play as") && !logged("except") && !logged("only the clothes"), "nothing about playing as Lucia, and no piece named as left out");
+        CHECK(!g_onOthers && game::modelOf(game::me()) == kBea, "you're still the ped ZexM made");
+        load("SP Characters", "Load Bea");
+        CHECK(on(bHead) && on(bUp) && !on(aHead) && on(bHair) && on(copper) && !on(aHair) && !on(aTat) && on(bTat) && on(shades), "another one after it: nothing of the last one stays");
+        load("SP Outfits", "Load Outfit");
+        CHECK(on(cutoffs) && on(tank) && on(hat) && !on(jeans) && on(bHair) && on(bHead), "a saved outfit goes on over them, on one press");
         load("Bodies", "Load Body");
-        CHECK(simDefs == before && logged("only go on Jason or Lucia, and in ZexM") == 1, "a face and body say why not, and change nothing");
+        CHECK(on(bHead) && on(cutoffs) && on(tank), "a face and body: your clothes stay");
+        load("SP Characters", "Default Lucia");
+        CHECK(on(lHead) && on(lUp) && !on(bHead), "Default Lucia: her own face and body");
+
+        at("SP Characters");
+        CHECK(rowOf("Save My Character") < 0 && rowOf("Saved in Story Mode") == 0 && rowOf("Convert All to MP") > 0, "the SP list is for putting on and converting here, not for saving");
+        g_logged.clear();
+        goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(2);
+        const size_t mpNow = files("mp/characters").size();
+        CHECK(mpNow == spWas - 2 && logged("converted to MP Characters. Need story mode first (put on, then save in MP Characters): Beach Look, Beach Look (2).") >= 1, "Convert All to MP: every one but the two old saves that don't say whose face it is, which are named (%zu of %zu)", mpNow, spWas);
+        goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(2);
+        CHECK(files("mp/characters").size() == mpNow && logged("0 converted to MP Characters"), "once more: no doubles");
+        CHECK(text(both + "ld-anna.json") == annaWas && files("both").size() == spWas, "the SP ones are as they were, byte for byte");
+        at("MP Characters");
+        capture("4i-zexm-mp-characters");
+        CHECK(rowOf("Choose a Ped") == 0 && rowOf("Someone Near You") == 1 && rowOf("Save My Character") > 0 && rowOf("Load Anna") > 0, "MP Characters: become someone, save, and the converted ones");
+        load("MP Characters", "Load Anna");
+        CHECK(on(aHead) && on(jeans) && on(tank) && on(aHair) && !on(lHead), "a converted one goes on just the same");
+        at("MP Characters");
+        goTo("Save My Character"), key(VK_RETURN), jobs::runPosted(), frames(2);
+        const auto saved = files("mp/characters");
+        CHECK(saved.size() == mpNow + 1 && files("both").size() == spWas, "saved in ZexM: in the MP list, not in the story one");
+        CHECK(goTo("Anna Look 1") || goTo("them Look 1") || goTo("MP Look 1"), "named after who you are");
+        const std::string mine = page().items[size_t(ui::selected())].label;
+        dressLucia(joined), own(3);
+        load("MP Characters", mine);
+        CHECK(on(aHead) && on(aUp) && on(jeans) && on(tank) && on(shades) && on(hat) && on(aHair) && on(red) && on(aTat) && !on(bTee), "and it brings back just what was on");
+        at("MP Characters");
+        g_logged.clear();
+        goTo("Convert All to SP"), key(VK_RETURN), jobs::runPosted(), frames(2);
+        CHECK(files("both").size() == spWas + 1 && logged("1 converted to SP Characters"), "Convert All to SP: only the one made here; copies don't come back as doubles (%zu)", files("both").size() - spWas);
+        at("MP Outfits");
+        goTo("Save My Outfit"), key(VK_RETURN), jobs::runPosted(), frames(2);
+        CHECK(files("mp/outfits").size() == 1 && files("outfits").size() == spOutfitsWas, "an outfit saved in ZexM is in MP Outfits only");
+        at("MP Characters");
+        goTo("Back to My ZexM Character"), key(VK_RETURN), jobs::runPosted(), frames(2);
+        CHECK(on(bHead) && on(bUp) && on(bTee) && on(cutoffs) && on(bHair) && !on(aHead) && !on(jeans), "Back to My ZexM Character: the one ZexM gave you");
         std::string who, list, why;
         CHECK(wardrobe::serviceCurrent(&who, &list, &why) && who == "lucia" && list.find("B1D0F5B1") != std::string::npos && list.find("D0000006") == std::string::npos,
               "saving an outfit reads what you wear, not what she does");
+        looks::simDress = dressWas;
         CHECK(!g_onOthers, "nothing went on anyone else in all of it (%d)", g_onOthers);
 
         session::testReset();
@@ -2614,6 +2661,18 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         dressLucia(hers);
         settle(400);
         CHECK(game::lead() == 0 && !session::ownPed(), "story mode again: Lucia");
+        g_logged.clear();
+        const std::vector<uint64_t> hersNow = simDefs;
+        load("MP Characters", "Load Anna");
+        CHECK(simDefs == hersNow && logged("MP saves go on in ZexM") == 1, "an MP one in story mode: says where it goes on, changes nothing");
+        at("MP Characters");
+        CHECK(rowOf("They Go On in ZexM") == 0 && rowOf("Choose a Ped") < 0 && rowOf("Save My Character") > 0, "its page says so too");
+        capture("4j-story-mp-characters");
+        load("SP Characters", mine);
+        CHECK(on(aHead) && on(jeans) && on(tank), "one saved in ZexM and converted goes on Lucia in story mode");
+        for (const char* d : {"mp/characters/", "mp/outfits/"}) for (const std::string& f : files(std::string(d))) remove((lib + d + f).c_str());
+        for (const std::string& f : files("both")) if (text(both + f).find("copy_of") != std::string::npos) remove((both + f).c_str());
+        faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), settle(400);
     }
     for (const std::string& f : made) remove(f.c_str());
     for (const char* f : {"ld-anna.json", "ld-anna-old.json", "ld-bea.json", "ld-pants.json"}) remove((both + f).c_str());
@@ -2838,7 +2897,7 @@ int main() {
     fputs("{\"type\":\"both\",\"format\":1,\"name\":\"Beach Look\",\"who\":\"lucia\",\"outfit\":\"12510F45\","
           "\"shape\":{\"body\":{\"belly\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n", f);
     fclose(f);
-    // 1.1.0: the Wardrobe's old Outfits slots move into My Outfits once; one already there isn't added twice
+    // 1.1.0: the Wardrobe's old Outfits slots move into SP Outfits once; one already there isn't added twice
     f = fopen((g_root + "mods/OutfitBodyManager/outfits.ini").c_str(), "wb");
     fputs("lucia_2=12510F45,EB888E63\n", f);
     fclose(f);
@@ -2885,7 +2944,7 @@ int main() {
     CHECK(library::count(true) == 1 && library::count(false) == 0, "one outfit, no body types");
     CHECK(library::countBoth() == 1, "one character (outfit + body) set");
     CHECK(fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("slots_moved=1") != std::string::npos,
-          "the old Outfits slots were looked at once (the one that's already in My Outfits not added twice)");
+          "the old Outfits slots were looked at once (the one that's already in SP Outfits not added twice)");
     CHECK(omui::look().side == 0, "the menu is on the left by default");
 
     printf("== opening and closing\n");
@@ -2893,13 +2952,13 @@ int main() {
     CHECK(!ui::isOpen(), "closed at the start");
     key(VK_F3);
     CHECK(ui::isOpen() && page().title == "Home", "F3 opens it on the home page");
-    goTo("My Characters");
+    goTo("SP Characters");
     capture("1-home");
     frames(6);
-    CHECK(drawn("OUTFIT & BODY MANAGER") && drawn("My Outfits") && drawn("Wardrobe") && drawn("Settings"), "home is drawn: brand, My Outfits, Wardrobe, Settings");
-    // 1.3.6: the whole character first, then the outfits that change on it; body types are in My Characters
-    CHECK(rowOf("My Characters") == 0 && rowOf("My Outfits") == 1 && rowOf("My Body Types") < 0,
-          "home starts with My Characters, then My Outfits, and has no My Body Types");
+    CHECK(drawn("OUTFIT & BODY MANAGER") && drawn("SP Outfits") && drawn("Wardrobe") && drawn("Settings"), "home is drawn: brand, SP Outfits, Wardrobe, Settings");
+    // 1.3.6: the whole character first, then the outfits that change on it; body types are in SP Characters
+    CHECK(rowOf("SP Characters") == 0 && rowOf("SP Outfits") == 1 && rowOf("My Body Types") < 0,
+          "home starts with SP Characters, then SP Outfits, and has no My Body Types");
     CHECK(g_blocked & VH_BLOCK_PAD_NAV, "while it's open the d-pad, A and B are kept from the game");
     {
         const int before = ui::selected();
@@ -2937,11 +2996,11 @@ int main() {
     g_padNow.buttons = 0;
     frame();
 
-    printf("== My Outfits: rename and delete\n");
+    printf("== SP Outfits: rename and delete\n");
     key(VK_F3);
-    CHECK(goTo("My Outfits"), "My Outfits selected");
+    CHECK(goTo("SP Outfits"), "SP Outfits selected");
     key(VK_RETURN);
-    CHECK(page().title == "My Outfits" && rowOf("Beach Day") >= 0 && rowOf("Save My Outfit") == 0, "My Outfits lists Beach Day under the save rows");
+    CHECK(page().title == "SP Outfits" && rowOf("Beach Day") >= 0 && rowOf("Save My Outfit") == 0, "SP Outfits lists Beach Day under the save rows");
     frames(3);
     CHECK(drawn("Beach Day") && drawn("Lucia"), "Beach Day drawn, with whose it is");
     goTo("Save My Outfit");
@@ -2960,7 +3019,7 @@ int main() {
         CHECK(omui::padInUse() && drawn("Options") && !drawn("\xE2\x96\xB6"), "on a pad the options hint is the drawn d-pad, no play or pause sign");
         capture("2d-options-hint-pad");
         g_padNow.buttons = 0x0004, frame(), g_padNow.buttons = 0, frame();
-        CHECK(page().title == "My Outfits", "d-pad Left opens nothing");
+        CHECK(page().title == "SP Outfits", "d-pad Left opens nothing");
         g_padNow.buttons = 0x0008, frame(), g_padNow.buttons = 0, frame();
     }
     CHECK(page().title == "Beach Day" && rowOf("Wear") == 0 && rowOf("Delete") >= 0, "d-pad Right opens its page: Wear, Rename, Replace, Delete");
@@ -3134,7 +3193,7 @@ int main() {
     key(VK_RETURN);
     key(VK_UP);
     key(VK_RETURN);
-    CHECK(!fileExists(lib + "beach-day.json") && page().title == "My Outfits" && library::count(true) == 0, "Delete deletes it and goes back to the list");
+    CHECK(!fileExists(lib + "beach-day.json") && page().title == "SP Outfits" && library::count(true) == 0, "Delete deletes it and goes back to the list");
     goTo("Save My Outfit");
     key(VK_RETURN);
     frames(2);
@@ -3145,7 +3204,7 @@ int main() {
     CHECK(page().title == "Home", "Backspace goes back home");
 
     printf("== mission outfits in the game's wardrobe (1.3.8: the game refuses their pieces)\n");
-    CHECK(goTo("My Outfits"), "back on My Outfits");
+    CHECK(goTo("SP Outfits"), "back on SP Outfits");
     key(VK_RETURN);
     frames(2);
     goTo("Save My Outfit to the Game's Wardrobe");
@@ -3157,12 +3216,12 @@ int main() {
     key(VK_BACK);
     frames(2);
 
-    printf("== My Characters\n");
-    CHECK(goTo("My Characters"), "My Characters is on the home page");
+    printf("== SP Characters\n");
+    CHECK(goTo("SP Characters"), "SP Characters is on the home page");
     key(VK_RETURN);
     frames(2);
-    CHECK(page().title == "My Characters" && rowOf("Save My Character") == 0 && rowOf("Beach Look") >= 0,
-          "My Characters lists Beach Look under the save rows");
+    CHECK(page().title == "SP Characters" && rowOf("Save My Character") == 0 && rowOf("Beach Look") >= 0,
+          "SP Characters lists Beach Look under the save rows");
     frames(3);
     capture("2b-my-characters");
     goTo("Beach Look");
@@ -3221,14 +3280,14 @@ int main() {
     CHECK(rowOf("Both Genders") >= 0 && rowOf("Stay Undressed") >= 0 && rowOf("Clothing") < 0, "More Options holds the Wardrobe's other rows");
     key(VK_BACK);
     key(VK_BACK);
-    goTo("My Characters");
+    goTo("SP Characters");
     key(VK_RETURN);
     frames(2);
-    CHECK(rowOf("Default Lucia") >= 0 && rowOf("Default Jason") >= 0, "My Characters always has Default Lucia and Default Jason");
+    CHECK(rowOf("Default Lucia") >= 0 && rowOf("Default Jason") >= 0, "SP Characters always has Default Lucia and Default Jason");
     capture("4c-default-bodies");
     key(VK_BACK);
     // 1.2.0: Face & Body holds everything about the person, in the order you'd use it
-    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == 3 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
+    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == rowOf("Wardrobe") + 1 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
     {
         std::string why;
         CHECK(facemesh::selfTest(&why), "the nose, lips and brows shapes%s%s", why.empty() ? "" : ": ", why.c_str());
@@ -3698,7 +3757,7 @@ int main() {
         for (int i = 0; i < 300; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
         CHECK(bodyshape::bodyText() == more, "edits stay when the swap is put back on by itself (%s)", bodyshape::bodyText().c_str());
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
-        goTo("My Characters"), key(VK_RETURN), frames(3), goTo("Default Lucia"), key(VK_RETURN);
+        goTo("SP Characters"), key(VK_RETURN), frames(3), goTo("Default Lucia"), key(VK_RETURN);
         jobs::runPosted();
         frames(2);
         CHECK(!faces::bodySwappedNow(), "Default Lucia: her own body");
@@ -3915,7 +3974,7 @@ int main() {
         person = wardrobe::personWithHair(now, onNow, "only:clothes,hair:EC21F1BD,hair:" + copperPiece + ",hairset:00000000:00000000");
         CHECK(person == ",=C0000002:864B03AE,=C0000003:5438003C,=11112222:9F7CE58F,EC21F1BD,=" + copperPiece, "one with only a colour leaves the style (%s)", person.c_str());
         CHECK(wardrobe::personWithHair(now, onNow, without) == now, "one from before leaves it all");
-        // over a swapped body, through My Outfits
+        // over a swapped body, through SP Outfits
         g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
         g_fakeHeld.clear(), g_fakeWorn.clear();
         const bool simWas = metaped::simOn;
@@ -3944,7 +4003,7 @@ int main() {
             const bool there = goTo(name);
             key(VK_RETURN);
             frames(1);
-            if (!jobs::runPosted() && std::string(list) == "My Outfits") key(VK_RETURN);  // "Select again to put it on"
+            if (!jobs::runPosted() && std::string(list) == "SP Outfits") key(VK_RETURN);  // "Select again to put it on"
             jobs::runPosted();
             frames(2);
             jobs::runPosted();
@@ -3953,37 +4012,37 @@ int main() {
         auto start = [&] { metaped::simLook = {kBodyCat, kHair, kHairColour, kTee}, metaped::simDefs = {0, hair0, bleach, tee}; };
         start();
         haircolour::choosePair(0, setB, setF, "test");
-        bool there = putOn("My Outfits", "Older Outfit");
+        bool there = putOn("SP Outfits", "Older Outfit");
         haircolour::chosen(0, &a, &b);
         CHECK(there && wears(shirt) && wears(bleach) && !wears(copper) && wears(hair0) && a == setB && b == setF, "an older outfit: the clothes on, the hair as it was (%08X %08X)", a, b);
         start();
-        there = putOn("My Outfits", "Copper Outfit");
+        there = putOn("SP Outfits", "Copper Outfit");
         haircolour::chosen(0, &a, &b);
         CHECK(there && wears(shirt) && wears(copper) && !wears(bleach) && wears(hair) && !wears(hair0) && a == setA && b == 0, "an outfit brings its hairstyle and colour (sliders %08X %08X)", a, b);
         for (int i = 0; i < 300; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
         CHECK(wears(copper) && !wears(bleach) && wears(hair) && !wears(hair0), "and they stay");
         for (int turn = 0; turn < 3; ++turn) {  // back and forth, with the menu's own watches running between
-            putOn("My Outfits", "Second Outfit");
+            putOn("SP Outfits", "Second Outfit");
             for (int i = 0; i < 100; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
             haircolour::chosen(0, &a, &b);
             CHECK(wears(skirt) && wears(hair2) && wears(band) && wears(bleach) && !wears(hair) && !wears(copper) && a == 0 && b == 0, "switched to the second: its hair, headband and colour (%d)", turn + 1);
-            putOn("My Outfits", turn == 2 ? "Natural Outfit" : "Copper Outfit");
+            putOn("SP Outfits", turn == 2 ? "Natural Outfit" : "Copper Outfit");
             for (int i = 0; i < 100; ++i) frame(), faces::tick(g_simTime), jobs::runPosted();
             haircolour::chosen(0, &a, &b);
             if (turn == 2) CHECK(wears(hair0) && !wears(hair2) && !wears(band) && !wears(bleach) && !wears(copper), "one saved with no colour piece: its style, and the last outfit's colour off");
             else CHECK(wears(shirt) && wears(hair) && wears(copper) && !wears(hair2) && !wears(band) && !wears(bleach) && a == setA, "and back to the first: its own (%d)", turn + 1);
         }
         start();
-        there = putOn("My Outfits", "Plain Copper");
+        there = putOn("SP Outfits", "Plain Copper");
         haircolour::chosen(0, &a, &b);
         CHECK(there && wears(copper) && wears(hair0) && a == 0 && b == 0, "one saved with a colour from the list lets the sliders' colour go");
         g_fakeNever = {copper};
         start();
-        putOn("My Outfits", "Copper Outfit");
+        putOn("SP Outfits", "Copper Outfit");
         CHECK(wears(shirt) && wears(bleach) && wears(hair), "a colour the game refuses: the hair keeps the one it had");
         g_fakeNever = {hair};
         start();
-        putOn("My Outfits", "Copper Outfit");
+        putOn("SP Outfits", "Copper Outfit");
         CHECK(wears(shirt) && wears(hair0) && !wears(hair), "a hairstyle the game refuses: the one from before stays on, never bald");
         g_fakeNever.clear();
         // a character, with its own hair: its own colour, the sliders' too
@@ -3996,7 +4055,7 @@ int main() {
         haircolour::choosePair(0, setB, setF, "test");
         settle(400);
         const size_t steps = library::undoSteps();
-        putOn("My Outfits", "Copper Outfit");
+        putOn("SP Outfits", "Copper Outfit");
         settle(400);
         const bool changed = wears(hair) && wears(copper), step = library::undoSteps() == steps + 1;
         library::undoLast();
@@ -4014,7 +4073,7 @@ int main() {
             fclose(o);
             start();
             haircolour::choosePair(0, setB, setF, "test");
-            there = putOn("My Characters", title);
+            there = putOn("SP Characters", title);
             haircolour::chosen(0, &a, &b);
             CHECK(there && wears(copper) && !wears(bleach) && a == (marked ? setA : 0u) && b == 0, "a character %s goes on in its own colour (%08X %08X)",
                   marked ? "saved with a slider colour" : "from before 1.3.9", a, b);
@@ -4142,7 +4201,7 @@ int main() {
             const bool there = goTo(name);
             key(VK_RETURN);
             frames(1);
-            if (!jobs::runPosted() && std::string(list) == "My Outfits") key(VK_RETURN);  // "Select again to put it on"
+            if (!jobs::runPosted() && std::string(list) == "SP Outfits") key(VK_RETURN);  // "Select again to put it on"
             jobs::runPosted();
             frames(2);
             jobs::runPosted();
@@ -4151,12 +4210,12 @@ int main() {
         dress({shirt2, pants, hair2, bleach, lash});
         settle(1200);
         for (int turn = 0; turn < 2; ++turn) {
-            putOn("My Outfits", "First Exact");
+            putOn("SP Outfits", "First Exact");
             settle(60);
             std::vector<uint32_t> want = one;
             want.push_back(lash);
             CHECK(exactly(want), "the first outfit: clothes, hair, beard, lipstick, tattoo, grillz and anklet, and nothing else changed (%d:%s)", turn + 1, onNow().c_str());
-            putOn("My Outfits", "Second Exact");
+            putOn("SP Outfits", "Second Exact");
             settle(60);
             CHECK(wears(shirt2) && wears(hair2) && wears(bleach) && wears(lips2) && !wears(beard) && !wears(lips) && !wears(tat) && !wears(grill) && !wears(anklet) && !wears(copper) && wears(lash),
                   "the second: its own, and the first's beard, tattoo, lipstick, grillz and anklet off (%d:%s)", turn + 1, onNow().c_str());
@@ -4164,11 +4223,11 @@ int main() {
         library::undoLast();
         settle(400);
         CHECK(wears(beard) && wears(tat) && wears(lips) && wears(hair) && wears(copper) && wears(grill) && !wears(lips2), "Undo puts the first's back (%s)", onNow().c_str());
-        putOn("My Outfits", "Hair Only One");
+        putOn("SP Outfits", "Hair Only One");
         settle(60);
         CHECK(wears(beard) && wears(tat) && wears(lips) && wears(hair), "an outfit from the build before (hair only) leaves the beard, tattoos and makeup as they are (%s)", onNow().c_str());
         g_fakeNever = {lips2};
-        putOn("My Outfits", "Second Exact");
+        putOn("SP Outfits", "Second Exact");
         settle(60);
         CHECK(wears(shirt2) && wears(lips) && !wears(beard), "lipstick the game refuses: the one that was there stays (%s)", onNow().c_str());
         g_fakeNever.clear();
@@ -4283,7 +4342,7 @@ int main() {
         g_fakeGame = g_fakeMe = g_waitAdvances = false;
     }
 
-    printf("== bodies on their own page in My Characters\n");
+    printf("== bodies on their own page in SP Characters\n");
     {
         // Nate's account: "add back the body feature that only saves the body. but put it in the mycharacter category just in its
         // own sub category ... i dont think it should be on the main page". Files as 1.3.8 left them: one with a character's name,
@@ -4307,9 +4366,9 @@ int main() {
         };
         auto rows = [](const std::string& label) { int n = 0; for (const ui::Item& it : page().items) n += it.label == label; return n; };
         for (int time = 0; time < 2; ++time) {  // twice: nothing is listed or made twice
-            openList("My Characters");
+            openList("SP Characters");
             CHECK(rows("Beach Look") == 1 && !rows("Beach Look (body)") && !rows("Curvy") && !rows("Shapes") && !rows("Gym") && !rows("Was Hidden") && rows("Bodies") == 1 && library::countBoth() == 1,
-                  "My Characters lists whole characters only, and one row to Bodies (%d)", time + 1);
+                  "SP Characters lists whole characters only, and one row to Bodies (%d)", time + 1);
             bool clean = true;
             for (const ui::Item& it : page().items) clean = clean && !(it.value && it.value().find("Body only") != std::string::npos);
             CHECK(clean && page().items[size_t(rowOf("Bodies"))].value() == "4", "nothing there is marked Body only; Bodies says how many are in it");
@@ -4331,7 +4390,7 @@ int main() {
         CHECK(page().title == "Shapes" && rowOf("Gym") == 0, "its folder opens, with the body in it");
         key(VK_BACK);
         key(VK_BACK);
-        CHECK(page().title == "My Characters", "back from Bodies is My Characters");
+        CHECK(page().title == "SP Characters", "back from Bodies is SP Characters");
         CHECK(rowOf("Default Lucia") > rowOf("Beach Look") && rowOf("Default Jason") > 0, "Default Lucia and Default Jason come after what you've saved");
         // a character's options still have its new outfit
         goTo("Beach Look");
@@ -4380,7 +4439,7 @@ int main() {
         wardrobe::simCurrent = "12510F45,EB888E63";
         const std::string wasText = bodyshape::bodyText();
         bodyshape::setBodyText("size=100;belly_fat=33");
-        openList("My Characters");
+        openList("SP Characters");
         goTo("Beach Look");
         key(VK_RIGHT);
         goTo("Put On and Change Clothes");
@@ -4411,7 +4470,7 @@ int main() {
         key(VK_RETURN);
         frames(2);
         CHECK(!fileExists(bodies + "mine.json") && page().title == "Bodies" && !rows("mine"), "deleted, back on Bodies");
-        openList("My Characters");
+        openList("SP Characters");
         goTo("Save My Character");
         key(VK_RETURN);
         frames(2);
@@ -4442,9 +4501,9 @@ int main() {
         ui::arrange(g, {{"All", "", {"Zeta", "Beta", "Alpha *", "Stray"}}}, "The rest");
         CHECK(g.items.size() == 6 && g.items[0].section.empty(), "a page with one group has no bar");
         // Home: the bars are drawn, and moving, the mouse and coming back go past them
-        CHECK(page().title == "Home" && page().items[0].section == "Your saved looks", "home has its bars");
+        CHECK(page().title == "Home" && page().items[0].section == "Story mode (SP)" && page().items[2].section == "ZexM multiplayer (MP)" && rowOf("MP Characters") == 2 && rowOf("MP Outfits") == 3, "home has its bars");
         frames(2);
-        CHECK(drawn("Your saved looks") && drawn("Change your look") && drawn("Undo and fix") && drawn("This menu"), "and draws them");
+        CHECK(drawn("Story mode (SP)") && drawn("ZexM multiplayer (MP)") && drawn("Change your look") && drawn("Undo and fix") && drawn("This menu"), "and draws them");
         const int n = int(page().items.size());
         key(VK_HOME);
         bool each = true;
@@ -4665,7 +4724,7 @@ int main() {
         session::testReset();
         session::start();
         home();
-        CHECK(!session::on() && session::tick(g_simTime) && session::allowed() && rowOf("My Outfits") >= 0, "without its engine: story mode, all as before");
+        CHECK(!session::on() && session::tick(g_simTime) && session::allowed() && rowOf("SP Outfits") >= 0, "without its engine: story mode, all as before");
         session::Link game, server, away, v6;
         game.la[15] = game.ra[15] = 1, game.lp = 50123, game.rp = 30120, game.pid = 1;
         server = game, server.lp = game.rp, server.rp = game.lp, server.pid = 77;
@@ -4684,17 +4743,17 @@ int main() {
         CHECK(!session::allowed(), "a connection through ZexM's launcher says nothing of whose server it is: off");
         server.pid = 77;
         session::testEngine(true, {game, server}), pass(3), home();
-        CHECK(session::allowed() && rowOf("ZexM: Your Own Server") == 0 && rowOf("My Outfits") > 0, "your own server: the menu is there");
+        CHECK(session::allowed() && rowOf("ZexM: Your Own Server") == 0 && rowOf("SP Outfits") > 0, "your own server: the menu is there");
         capture("4g-zexm-own");
         session::testEngine(true, {}), pass(2.5);
         CHECK(session::allowed(), "a moment without it isn't leaving");
         session::testEngine(true, {away}), pass(5), home();
-        CHECK(!session::allowed() && rowOf("My Outfits") < 0, "another server joined after it: off again");
+        CHECK(!session::allowed() && rowOf("SP Outfits") < 0, "another server joined after it: off again");
         session::testReset(), session::start();
         session::testEngine(true, {game, server}), pass(3), home();
         CHECK(session::late() && !session::allowed() && rowOf("Off Until You Restart the Game") == 0, "its engine after the menu had started: off till the next start");
         session::testReset(), home();
-        CHECK(rowOf("My Outfits") >= 0, "and story mode as it was");
+        CHECK(rowOf("SP Outfits") >= 0, "and story mode as it was");
     }
 
     printf("== what it costs, for the log (1.3.9)\n");

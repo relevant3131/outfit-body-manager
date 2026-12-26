@@ -189,6 +189,7 @@ static int leadOf(const Ped& p) {
 // "Lucia (Player Model)" with Change Model put Lucia's own body on the became list, and from then on the engine never
 // learned it as hers (logged every 2 s) and took her own body for "not theirs" (0.13.1).
 constexpr uint64_t kLuciaBody = 0x6B13B6B43F959856ull, kJasonBody = 0xFBF1DAE41545B75Dull;
+uint64_t leadBody(int lead) { return lead == 1 ? kJasonBody : lead == 0 ? kLuciaBody : 0; }
 static bool ownBody(uint32_t hash, uint64_t model) {
     return (hash == kLucia && model == kLuciaBody) || (hash == kJason && model == kJasonBody);
 }

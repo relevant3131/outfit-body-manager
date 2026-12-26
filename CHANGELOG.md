@@ -10,9 +10,19 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   are kept apart, so neither lands on the other. Nothing changes in story mode. Not tried in the game yet.
 - **Your ZexM character gets the clothes** (Nate: a shirt "went on lucia" and never showed): in ZexM you're neither Jason nor Lucia, and
   the Wardrobe dressed the game's own Lucia, who is still there out of sight. The Wardrobe, its search, Copy Someone's Outfit,
-  Ready-Made Outfits and My Outfits now work on the character you control. A saved character no longer asks you to play as Lucia: its
-  clothes, accessories and hair go on. Faces, bodies, the sliders and Restore Character still only work on Jason or Lucia, and say so.
+  Ready-Made Outfits and your saved outfits now work on the character you control. The sliders and Restore Character still only work
+  on Jason or Lucia, and say so.
   The menu looks again 3 and 12 seconds later and tells you if a pick didn't stay on; ViceHook.log has both. Not tried in the game yet.
+- **Be anyone in ZexM** (Nate: "outfits are loading but the body is still the previous spawned ped"): a ped you choose, someone near
+  you or a saved character goes on your ZexM character whole: face, body, skin, hair and clothes. It's the game's own look put on the
+  character ZexM made, which is never swapped for another. So your height and body sliders stay as ZexM has them, and a man's look
+  needs a man there (a woman's, a woman): change that in ZexM's own character screen. Not tried in the game yet.
+- **SP Characters, SP Outfits, MP Characters and MP Outfits**: My Characters and My Outfits are the SP ones now, with a one-person
+  icon and every save still in them. The MP ones, with a three-people icon, are lists of their own for ZexM. What you save in ZexM goes
+  there. In story mode you can save into them too, and they say that they go on in ZexM.
+- **Convert to MP and Convert to SP**, on each save, and Convert All on each list: a copy in the other list, with the original as it
+  is and no doubles when you do it again. An old character save that doesn't say whose face and body it has is named, and needs one
+  step first: put it on in story mode, then Save My Character in MP Characters.
 - **Search All Clothing**, at the top of Wardrobe > Clothing: one search over every list there and Extra Pieces, in a field that finds
   with every letter you type. A name, a color or a kind of clothing, or several words (black jacket). The shops' clothes come first,
   then the extra ones under "Extra pieces - may not work", each with the list it's from, and a result goes on or comes off right there.

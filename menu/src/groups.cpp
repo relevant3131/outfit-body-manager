@@ -18,7 +18,8 @@ const std::map<std::string, Page>& pages() {
     static const ui::Group kUndo = {"Undo and fix", "", {"Undo Last Change", "Reset to My Own", "Restore Character", "Restore Lucia (First*", "Restore Jason (First*"}};
     static const std::map<std::string, Page> v = {
         {"home", {{{"Multiplayer", "", {"ZexM: Your Own Server"}},  // 1.4.1, only in a game ZexM runs
-                   {"Your saved looks", "save them, put them on", {"My Characters", "My Outfits"}},
+                   {"Story mode (SP)", "save looks, put them on", {"SP Characters", "SP Outfits"}},
+                   {"ZexM multiplayer (MP)", "on your own server", {"MP Characters", "MP Outfits"}},
                    {"Change your look", "clothes, hair, face, body", {"Wardrobe", "Face & Body"}},
                    {"The world around you", "", {"Director", "Weather"}},
                    kUndo}, "This menu"}},

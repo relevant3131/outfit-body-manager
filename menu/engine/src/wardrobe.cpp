@@ -4671,7 +4671,7 @@ void ownWatchTick(double now) {
               came.empty() ? "" : "; new:", came.c_str());
     if (!lost) return;
     w.step = 2;
-    util::notify("%s didn't stay on: something in ZexM changed your clothes after it. Try it once more.", w.what.c_str());
+    util::notify("%s didn't stay on: something in ZexM changed you back after it. Try it once more.", w.what.c_str());
 }
 // A piece picked on a page made for Jason's or Lucia's wardrobe (one still open when the server gave you its own ped).
 void ownPiece(uint32_t item, uint32_t cat, const std::string& name, bool on) {
@@ -5025,8 +5025,8 @@ void peopleLink(ui::Menu& m, int cat, bool story) {
     const std::string cn = kCats[cat].name;
     const char* what = cn == "Eyebrows" ? "%zu brows and brow colors the people in the game wear. Take one off and your own come back."
                      : cn == "Lashes" ? "%zu lashes and lash colors the people in the game wear. Take one off and your own come back."
-                     : cn == "Body Hair" ? "%zu to choose from: chest, body, legs, armpits and more, and their colors. Saved with My Characters."
-                     : cn == "Skin Details" ? "%zu to choose from: freckles, moles, tan lines, scars, body paint, dirt and more. Saved with My Characters."
+                     : cn == "Body Hair" ? "%zu to choose from: chest, body, legs, armpits and more, and their colors. Saved with SP Characters."
+                     : cn == "Skin Details" ? "%zu to choose from: freckles, moles, tan lines, scars, body paint, dirt and more. Saved with SP Characters."
                                             : "%zu more that only other people in the game wear, sorted into groups.";
     m.link(moreTitle(cat, male), g_moreMenu, util::fmt(i18n::tr(what).c_str(), n), [cat, story] {
          g_moreCat = cat;
@@ -7352,7 +7352,7 @@ namespace {
 struct SlotInfo { uint32_t handle = 0xFFFFFFFFu, label = 0, number = 0; int pieces = 0; };
 // 1.3.8: why, when the game's outfit pool code isn't one this menu knows (it stays so for the session)
 const char kSlotsUnreadable[] = "this game setup changes the code that reads saved outfits, so they can't be read here. "
-                                "Nothing was changed; My Outfits keeps yours";
+                                "Nothing was changed; SP Outfits keeps yours";
 bool readSlot(uint32_t ch, uint32_t key, SlotInfo* s) {
     s->handle = uint32_t(vh::invoke<int>(0x0E21C2761D0FB0EBull, ch, key));
     s->label = uint32_t(vh::invoke<int>(0xD8FB6FBC27A4DA76ull, ch, key));
@@ -7427,7 +7427,7 @@ int readyForGameSave(const Ped& p, std::string* why) {
                            : other ? (one ? "is made for the other lead" : "are made for the other lead")
                                    : (one ? "wasn't taken by the game" : "weren't taken by the game");
         // 1.3.8: short enough to show whole (it was cut at "My ....")
-        *why = util::fmt("%d %s (%s first) %s the game won't keep in its wardrobe. Save it in My Outfits instead%s", bad,
+        *why = util::fmt("%d %s (%s first) %s the game won't keep in its wardrobe. Save it in SP Outfits instead%s", bad,
                          one ? "piece" : "pieces", example.c_str(), what, story ? ", and use Keep It On" : "");
     }
     return bad ? -1 : given;
@@ -9860,6 +9860,7 @@ int copyOutfitOf(const Ped& from, std::string* who) {
 // Worker fiber. How many didn't go on (-2 nothing to put on).
 int dressIn(const Ped& p, const std::string& list, const std::string& what, bool own, int* asked);
 int dressPed(const Ped& p, const std::string& list) { return dressIn(p, list, "the outfit", false, nullptr); }
+void watchOwn(const std::string& what, const std::vector<uint32_t>& want) { ownWatch(game::me(), what, want); }
 // 1.4.1: the same on yourself as a ZexM server's own ped, with the hair it was saved with. asked: how many pieces that is.
 int dressMe(const std::string& list, const std::string& name, int* asked) {
     const Ped me = game::me();

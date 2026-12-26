@@ -253,7 +253,7 @@ void buildMenus() {
                "Capsik...): pick a person. Undo takes it off again.").markNew("1.3.2");
         if (shapeM >= 0)
             m.link("Body Shape", shapeM, "Every slider: fat and muscle per body part, chest, hips, size, face shape, clothes fit and "
-                   "bounce. Saved with My Characters.")
+                   "bounce. Saved with SP Characters.")
                 .exp();
         // 1.3.3 (NYZADAYZ: face sliders like an RPG creator; the sliders were three pages down in Body Shape)
         // 1.3.3 (Nate: "hows the limb sizing coming?? i want everything to be customizable down the the small details")
@@ -261,7 +261,7 @@ void buildMenus() {
                "arms, hands, legs and feet. Also in the Director, for anyone in your scene.", [] { director::pickMe(); }).markNew("1.3.3");
         if (bodyshape::faceMenu() >= 0)
             m.link("Face Shape", bodyshape::faceMenu(), "Sliders for the head, jaw and chin, cheeks, eyes (size, spacing, height, depth, "
-                   "iris, pupil), ears and neck. Saved with My Characters and codes.").markNew("1.3.3").testing();
+                   "iris, pupil), ears and neck. Saved with SP Characters and codes.").markNew("1.3.3").testing();
         m.link("Makeup", wardrobe::makeupPage(), "Makeup From Someone, then brows, facial hair and their colours.");
         faces::undoRow(m);
         faces::resetRow(m);
@@ -286,16 +286,23 @@ void buildMenus() {
             return;
         }
         if (session::on())
-            m.info("ZexM: Your Own Server", "Wait 10 seconds after you join, then pick clothes, hair or a saved look. Faces and bodies only go "
-                   "on Jason or Lucia. Pick again each time you join.");
+            m.info("ZexM: Your Own Server", "Wait 10 seconds after you join, then pick a look. Your height and body sliders stay as ZexM has them. "
+                   "Pick again each time you join.");
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
-        m.link("My Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
+        m.link("SP Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
                "you've made here first. Bodies, in there, saves only the face and body.")
             .val([] { return util::fmt("%d", library::countBoth()); });
-        m.link("My Outfits", library::outfitsPage(), "What the Wardrobe has on you: clothes, hair, makeup, tattoos. They go on whichever character you have now, so you "
+        m.link("SP Outfits", library::outfitsPage(), "What the Wardrobe has on you: clothes, hair, makeup, tattoos. They go on whichever character you have now, so you "
                "can change outfits once your character is done.")
             .val([] { return util::fmt("%d", library::count(true)); });
+        // 1.4.1 (Nate: "SP Characters, SP Outfits, MP Characters, MP Outfits"): ZexM's, with lists of their own
+        m.link("MP Characters", library::mpBothPage(), session::ownPed() ? "Become anyone in the game, save who you are, or be someone you saved: face, body, hair and clothes."
+                                                                       : "Characters for ZexM, the multiplayer. Convert them from SP Characters, or save who you are now. They go on in ZexM.")
+            .val([] { return util::fmt("%d", library::countMp(false)); });
+        m.link("MP Outfits", library::mpOutfitsPage(), session::ownPed() ? "Outfits saved for ZexM. They go on whoever you are there."
+                                                                    : "Outfits for ZexM, the multiplayer. Convert them from SP Outfits, or save what you wear. They go on in ZexM.")
+            .val([] { return util::fmt("%d", library::countMp(true)); });
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
         m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "

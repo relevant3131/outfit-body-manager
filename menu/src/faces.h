@@ -59,4 +59,10 @@ void saveStarts();            // 1.3.9: a save goes on: its jobs are posted betw
 void saveEnds(std::function<void()> again);  // and how it goes on again, should another mod build the lead afresh over it
 void forgetSwaps(int w);      // 1.2.0: lead w's swap forgotten as it is (a restore put their own back): not put back
 void resetRow(ui::Menu& m);   // Reset to Original Jason / Lucia (Face & Body, Restore Character)  // an outfit's 1:1 list names the hair it was saved with
+// 1.4.1: as the ped a ZexM server gave you
+bool ownToShape(json::Value* shape);  // for a save of the whole character (false: can't be read)
+bool storyShape(json::Value* shape);  // an MP character's shape as a story one's (false: its exact face isn't in it)
+void ownFromShape(const json::Value& shape, const std::string& who, const std::string& name, std::function<int()> dress);  // dress: its clothes, on the worker; how many didn't go on ({}: none)
+void ownRows(ui::Menu& m);            // MP Characters: Choose a Ped, Someone Near You, Back to My ZexM Character
+std::string ownName();                // who you are there by us ("" the one ZexM gave you)
 }  // namespace faces
