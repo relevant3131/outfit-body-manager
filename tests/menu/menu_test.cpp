@@ -1087,6 +1087,30 @@ static void loadTests() {
         dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
         for (int i = 0; i < 600; ++i) frame(), wearlook::tick(g_simTime), jobs::runPosted();
         CHECK(isOn(cHead) && clean(), "the look going on again at game start: still off");
+        {   // 1.4.1 (session.cpp): the same start, in a game ZexM runs: her story look stays out of it, and its file as it is
+            auto text = [](const std::string& p) { std::string t; if (FILE* f = fopen(p.c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, f)) > 0) t.append(b, k); fclose(f); } return t; };
+            const std::string ini = g_root + "mods/OutfitBodyManager/wear_look.ini", was = text(ini);
+            session::Link game, server;
+            game.lp = server.rp = 50123, game.rp = server.lp = 30120, game.pid = 1, server.pid = 77;
+            session::testEngine(true, {game, server}), session::start();
+            wearlook::testReset();
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+            for (int i = 0; i < 600; ++i) frame(), session::tick(g_simTime), faces::tick(g_simTime), wearlook::tick(g_simTime), jobs::runPosted();
+            CHECK(session::allowed() && isOn(lHead) && !isOn(cHead), "ZexM, your own server: the story look doesn't go on by itself");
+            load("My Characters", character1);
+            CHECK(isOn(cHead) && clean(), "a saved character still goes on when it's picked");
+            settle(300);
+            CHECK(!was.empty() && text(ini) == was, "story mode's record of her look isn't touched");
+            CHECK(!text(g_root + "mods/OutfitBodyManager/zexm/wear_look.ini").empty(), "what's picked there is kept apart");
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});  // the server dresses her
+            for (int i = 0; i < 900; ++i) frame(), session::tick(g_simTime), faces::tick(g_simTime), wearlook::tick(g_simTime), wardrobe::tick(g_simTime), jobs::runPosted();
+            CHECK(isOn(lHead) && isOn(lTee) && !isOn(cHead), "the server dressing her again is left alone");
+            session::testReset();
+            wearlook::testReset();
+            dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+            for (int i = 0; i < 600; ++i) frame(), wearlook::tick(g_simTime), jobs::runPosted();
+            CHECK(isOn(cHead) && clean(), "story mode again: her look is back as always");
+        }
         // taken off right after a save went on, which had kept it with the look (what went wrong)
         load("My Characters", "Load Cleo");
         settle(300);
@@ -4562,6 +4586,45 @@ int main() {
     CHECK(page().title == "Clothing Scan" && rowOf("The File") >= 0, "its page");
     capture("4e-clothes-scan");
     key(VK_BACK), key(VK_BACK);
+
+    printf("== a game that ZexM runs (1.4.1)\n");
+    {
+        auto home = [] { if (!ui::isOpen()) key(VK_F3); omui::toHome(); frames(2); };
+        auto pass = [](double secs) { for (const double until = g_simTime + secs; g_simTime < until;) frame(), session::tick(g_simTime); };
+        session::testReset();
+        session::start();
+        home();
+        CHECK(!session::on() && session::tick(g_simTime) && session::allowed() && rowOf("My Outfits") >= 0, "without its engine: story mode, all as before");
+        session::Link game, server, away, v6;
+        game.la[15] = game.ra[15] = 1, game.lp = 50123, game.rp = 30120, game.pid = 1;
+        server = game, server.lp = game.rp, server.rp = game.lp, server.pid = 77;
+        away = game, away.ra[15] = 9;
+        CHECK(session::localEnds({game, server}, 1) == std::vector<uint32_t>{77}, "a connection within this PC: who has its other end");
+        CHECK(session::localEnds({away, server}, 1).empty() && session::localEnds({game}, 1).empty(), "one to another PC has none");
+        v6 = server, v6.rp = 50124;
+        CHECK(session::localEnds({game, v6}, 1).empty(), "nor somebody else's connection to the same server");
+
+        session::testEngine(true, {away}), session::start(), pass(3), home();
+        CHECK(session::on() && !session::allowed(), "ZexM on somebody else's server: off");
+        CHECK(page().items.size() == 1 && rowOf("Off on This Server") == 0, "Home says so, and has nothing else");
+        capture("4f-zexm-off");
+        server.pid = 78;
+        session::testEngine(true, {game, server}), pass(3);
+        CHECK(!session::allowed(), "a connection through ZexM's launcher says nothing of whose server it is: off");
+        server.pid = 77;
+        session::testEngine(true, {game, server}), pass(3), home();
+        CHECK(session::allowed() && rowOf("ZexM: Your Own Server") == 0 && rowOf("My Outfits") > 0, "your own server: the menu is there");
+        capture("4g-zexm-own");
+        session::testEngine(true, {}), pass(2.5);
+        CHECK(session::allowed(), "a moment without it isn't leaving");
+        session::testEngine(true, {away}), pass(5), home();
+        CHECK(!session::allowed() && rowOf("My Outfits") < 0, "another server joined after it: off again");
+        session::testReset(), session::start();
+        session::testEngine(true, {game, server}), pass(3), home();
+        CHECK(session::late() && !session::allowed() && rowOf("Off Until You Restart the Game") == 0, "its engine after the menu had started: off till the next start");
+        session::testReset(), home();
+        CHECK(rowOf("My Outfits") >= 0, "and story mode as it was");
+    }
 
     printf("== what it costs, for the log (1.3.9)\n");
     {

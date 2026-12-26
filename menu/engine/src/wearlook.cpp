@@ -189,7 +189,7 @@ bool notThePerson(const metaped::Worn& x) {
     if (wardrobe::clothing(x.item, x.cat) || wardrobe::loosePiece(x.item, x.cat)) return true;
     return wardrobe::selfPiece(x.item, x.cat) && !wardrobe::naturalPiece(x.item, x.cat) && !metaped::hair(x.cat) && haircolour::placeKind(x.cat) < 0;
 }
-std::wstring path() { return util::dataDir() + L"wear_look.ini"; }
+std::wstring path() { return util::stateDir() + L"wear_look.ini"; }
 void load() {
     if (g_loaded) return;
     g_loaded = true;
@@ -2163,6 +2163,7 @@ void tick(double now) {
             // 5 s with you standing still, and a ped put somewhere can have the game look at what's to be loaded around it.
             if (g_hasAnchor[i] && game::exists(g_anchor[i]) && game::dist(game::coords(g_anchor[i]), pos) > kAnchorFar) game::teleport(g_anchor[i], pos), ++g_anchorMoves;
     }
+    if (session::on()) return;  // 1.4.1: ZexM's server dresses them: nothing goes back on by itself
     backTick(now);  // the way back: a lead who wears no look kept in their own
     if (timed) perflog::add("wearlook: the way back", (util::now() - t0) * 1000.0);
     if (w >= 0 && game::exists(me) && ENTITY::IS_ENTITY_DEAD(me)) {  // dead: the game's death flow has them; the look waits

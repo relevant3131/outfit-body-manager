@@ -447,7 +447,7 @@ std::string wornIn(int cat) {
 }
 
 // Outfits: lists of worn item ids per character, in the engine\outfits.ini.
-std::wstring outfitsPath() { return util::dataDir() + L"outfits.ini"; }
+std::wstring outfitsPath() { return util::stateDir() + L"outfits.ini"; }
 void saveOutfits(const util::Ini& ini) {
     util::Ini clean;  // only jason_* / lucia_* / model.* keys (an early 0.4.0 build wrote its header without a newline)
     for (const auto& kv : ini.kv) {
@@ -1247,7 +1247,7 @@ extern std::map<uint32_t, std::vector<uint32_t>> g_kitOf;  // below
 bool storyPedNow(const Ped& p);  // below
 struct SkinPick { uint64_t model; uint32_t item, cat; metaped::Worn was; };
 std::vector<SkinPick> g_skinPicks;
-std::wstring picksPath() { return util::dataDir() + L"picks.ini"; }
+std::wstring picksPath() { return util::stateDir() + L"picks.ini"; }
 void savePicks() {
     util::Ini ini;
     for (const SkinPick& k : g_skinPicks)
@@ -5885,7 +5885,7 @@ std::vector<Layer> bodyLayers(const Ped& p, std::string* why) {
     return out;
 }
 // body_layers.ini: `<model key, 16 hex digits>.<item, 8 hex digits> = <category> <key lo> <key hi> <key gender> <keyed>`.
-std::wstring layersPath() { return util::dataDir() + L"body_layers.ini"; }
+std::wstring layersPath() { return util::stateDir() + L"body_layers.ini"; }
 void saveLayers() {
     g_layersLook.clear();  // what's kept off changed: the next check reads every piece
     util::Ini ini;
@@ -6038,7 +6038,7 @@ void buildLayersMenu() {
 // UI fiber: layers taken off stay off. A look read (a few pointer reads) each time; every piece is read only when the
 // look has changed since the layers were last found off, and a removal only when a layer is really back.
 void layersTick(double now) {
-    if (g_layersOff.empty() || now < g_layersNext || jobs::busy()) return;
+    if (g_layersOff.empty() || now < g_layersNext || jobs::busy() || session::on()) return;
     g_layersNext = now + kKeepEvery;
     const Ped me = game::me();
     if (!alive(me)) return;
@@ -7042,7 +7042,7 @@ void tick(double now) {
     fitTick();
     detailTick(now);
     landedTick(now);
-    if (!g_keep || now < g_keepNext) return;
+    if (!g_keep || now < g_keepNext || session::on()) return;
     g_keepNext = now + kKeepEvery;
     if (jobs::busy()) return;
     const Ped me = game::me();
@@ -7360,7 +7360,7 @@ int readyForGameSave(const Ped& p, std::string* why) {
     return bad ? -1 : given;
 }
 namespace {
-std::wstring ourSlotsPath() { return util::dataDir() + L"game_slots.ini"; }
+std::wstring ourSlotsPath() { return util::stateDir() + L"game_slots.ini"; }
 void rememberOurSlot(uint32_t ch, uint32_t key, bool on) {
     util::Ini ini;
     ini.load(ourSlotsPath());

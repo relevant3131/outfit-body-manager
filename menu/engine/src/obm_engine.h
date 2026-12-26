@@ -37,6 +37,7 @@
 //   main.cpp       DllMain, the two script fibers, the frame loop
 #pragma once
 
+#include <array>
 #include <functional>
 #include "core.h"
 #include <cstring>
@@ -1151,6 +1152,7 @@ void resetAll();                       // Reset the engine: both characters' own
 int hookChainSelfTest(std::string* out);  // 1.3.3, Windows: the pose hook chained with another mod's, run (tests/hookchain); 0 ok
 void shutdown(bool processExit);       // DllMain detach: our pose callbacks off (no game calls; waits unless the game is exiting)
 void simSet(bool on, int who);         // the simulator only: the menu acts as if the game were there (who 0 Jason, 1 Lucia)
+void standAside();                     // 1.4.1, UI fiber: nothing of ours in the pose while tick doesn't run; the next tick sets it again
 }  // namespace bodyshape
 // 1.3.9 (outside.cpp): another mod that looks after the lead too, and turns them back into themselves
 namespace outside {
@@ -1242,6 +1244,20 @@ void forgetSwitch(const std::string& id);                       // a fresh Works
 void stopForRemoval(const std::string& id);                     // its shutdown runs and it stops (not saved as off)
 void updateReady(const std::string& id, const std::string& version);  // OBM_EVENT_ADDON_UPDATE_READY
 }  // namespace addons
+// 1.4.1 (session.cpp): a game that ZexM, the multiplayer, runs. All of it says "story mode" when its engine isn't there.
+namespace session {
+struct Link { std::array<uint8_t, 16> la{}, ra{}; uint16_t lp = 0, rp = 0; uint32_t pid = 0; };  // one end of a TCP connection
+std::vector<uint32_t> localEnds(const std::vector<Link>& all, uint32_t pid);
+void start();           // UI fiber, once, before anything reads what the menu remembers
+bool tick(double now);  // UI fiber, every frame: true, the menu's other parts run
+bool on();              // ZexM runs this game: nothing goes back on by itself
+bool allowed();         // story mode, or your own server on this PC
+bool late();            // its engine came after the menu had started
+#ifdef OBM_TEST
+void testEngine(bool here, const std::vector<Link>& links);
+void testReset();
+#endif
+}  // namespace session
 namespace instance {
 bool claim();                // OBM 1.3.9, any thread (DllMain too): this copy runs the game when no other does
 bool waitForTurn();          // UI fiber, before anything else: returns once this copy runs the game (WAITs meanwhile); false: it had to wait

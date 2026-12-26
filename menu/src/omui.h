@@ -78,7 +78,8 @@ void loadSettings();
 void saveSettings();
 
 // ---- The menu --------------------------------------------------------------------------------------------------------
-void setHome(int menuId);                  // the page the menu opens on
+void setHome(int menuId);
+void toHome();                            // 1.4.1: from whatever page back to Home, open or not                  // the page the menu opens on
 void setTitle(const std::string& brand);   // the brand line at the top of the panel
 void captureKey(void (*done)(int vk));     // the next key pressed goes to done (Esc: 0), not to the menu
 bool padInUse();                           // the last input was on a pad (for the prompts)

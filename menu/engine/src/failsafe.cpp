@@ -134,7 +134,7 @@ enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked };
 bool g_restoreFailed[2] = {false, false};  // 1.3.8: a restore with refused pieces: saves wait until a restore works or a load
 
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
-std::wstring path() { return util::dataDir() + L"restore_point.ini"; }
+std::wstring path() { return util::stateDir() + L"restore_point.ini"; }
 
 bool isHead(uint32_t c) { return c == 0x378AD10Cu || c == 0xC43CD230u || c == 0x61326BC9u; }  // heads (alt, proxy)
 // MetaPed "costume": the animal suits, the onesie, coveralls and unitards. One covers the body (the game may take the
@@ -267,7 +267,7 @@ void write() {
 void seed(int w) {
     if (!g_golden[w].empty()) return;
     util::Ini ini;
-    if (!ini.load(util::dataDir() + L"outfits.ini")) return;
+    if (!ini.load(util::stateDir() + L"outfits.ini")) return;
     Snap s;
     for (const std::string& x : util::split(ini.get(w ? "jason_original" : "lucia_original"), ',')) token(util::trim(x), &s.pieces);
     const Health h = measure(s.pieces);

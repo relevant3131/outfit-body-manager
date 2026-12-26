@@ -242,6 +242,7 @@ std::wstring dataDir() {
     }
     return dir;
 }
+std::wstring stateDir() { return session::on() ? dataDir() + L"zexm\\" : dataDir(); }
 
 // Lines of a file's text (a UTF-8 BOM dropped, \r\n or \n).
 void addLines(std::vector<std::string>& lines, std::string& cur, const char* buf, size_t n, bool first) {

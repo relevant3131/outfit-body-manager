@@ -4,6 +4,10 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 1.4.1 (not released yet)
 
+- **ZexM, the multiplayer** (beta 0.4.2): the menu knows when ZexM runs the game. It works on a server you host yourself, on the same
+  PC, and stays off on any other, where ZexM gives the owner no way to allow it yet. On your own server nothing goes back on by
+  itself, because the server dresses you when you join: pick your outfit again after that. Your story mode looks and restore points
+  are kept apart, so neither lands on the other. Nothing changes in story mode. Not tried in the game yet.
 - **Search All Clothing**, at the top of Wardrobe > Clothing: one search over every list there and Extra Pieces, in a field that finds
   with every letter you type. A name, a color or a kind of clothing, or several words (black jacket). The shops' clothes come first,
   then the extra ones under "Extra pieces - may not work", each with the list it's from, and a result goes on or comes off right there.

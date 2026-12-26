@@ -142,7 +142,7 @@ static int g_swappedFrom = -1;       // the lead Match Body swapped you away fro
 static std::string storyModelKey(uint32_t hash) { return util::fmt("story_model.%08X", hash); }
 static void saveOriginal() {
     util::Ini ini;
-    ini.load(util::dataDir() + L"state.ini");
+    ini.load(util::stateDir() + L"state.ini");
     ini.set("original_ped", g_original.valid() ? util::fmt("%016llX:%016llX", (unsigned long long)g_original.a, (unsigned long long)g_original.b) : "");
     ini.set("original_char", g_away && g_originalChar ? util::fmt("%08X", g_originalChar) : "");
     ini.seti("original_borrowed", g_away && g_borrowedNpc ? 1 : 0);
@@ -158,7 +158,7 @@ static void saveOriginal() {
     for (uint64_t m : g_becameModels) became += (became.empty() ? "" : ",") + util::fmt("%016llX", (unsigned long long)m);
     ini.set("became_models", became);
     ini.set("swapped_from", g_swappedFrom < 0 ? "" : g_swappedFrom ? "1" : "0");
-    ini.save(util::dataDir() + L"state.ini", "# Outfit & Body Manager runtime state (used to get you back to your story character after a hot reload or a restart)\n");
+    ini.save(util::stateDir() + L"state.ini", "# Outfit & Body Manager runtime state (used to get you back to your story character after a hot reload or a restart)\n");
 }
 // The persistent-character hash of a ped (0: none, not a story character).
 static uint32_t charOf(const Ped& p) {
@@ -244,7 +244,7 @@ static void loadOriginal() {
     if (!current.valid()) return;  // the world isn't up yet: try again next time
     done = true;
     util::Ini ini;
-    ini.load(util::dataDir() + L"state.ini");
+    ini.load(util::stateDir() + L"state.ini");
     for (uint32_t hash : {kJason, kLucia})
         for (const std::string& k : util::split(ini.get(storyModelKey(hash)), ','))
             if (const uint64_t m = strtoull(util::trim(k).c_str(), nullptr, 16)) g_storyModels.emplace_back(hash, m);
@@ -1257,7 +1257,7 @@ void transformTick(double now) {
         ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_original, vec(c.x, c.y, c.z - 25.f), TRUE, TRUE, FALSE, -1.0f);
         if (ENTITY::IS_ENTITY_VISIBLE(g_original)) hide(g_original, true);
     }
-    if (ENTITY::IS_ENTITY_DEAD(p) && transformed()) {
+    if (ENTITY::IS_ENTITY_DEAD(p) && !session::on() && transformed()) {  // 1.4.1: on a ZexM server a death is the server's
         if (deadSince == 0) deadSince = now;
         if (now - deadSince > 2.5 && !jobs::busy()) {
             deadSince = 0;

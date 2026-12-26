@@ -17,7 +17,8 @@ struct Page { std::vector<ui::Group> groups; const char* rest; };
 const std::map<std::string, Page>& pages() {
     static const ui::Group kUndo = {"Undo and fix", "", {"Undo Last Change", "Reset to My Own", "Restore Character", "Restore Lucia (First*", "Restore Jason (First*"}};
     static const std::map<std::string, Page> v = {
-        {"home", {{{"Your saved looks", "save them, put them on", {"My Characters", "My Outfits"}},
+        {"home", {{{"Multiplayer", "", {"ZexM: Your Own Server"}},  // 1.4.1, only in a game ZexM runs
+                   {"Your saved looks", "save them, put them on", {"My Characters", "My Outfits"}},
                    {"Change your look", "clothes, hair, face, body", {"Wardrobe", "Face & Body"}},
                    {"The world around you", "", {"Director", "Weather"}},
                    kUndo}, "This menu"}},

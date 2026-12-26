@@ -69,7 +69,12 @@ void onUndoKeyPicked(int vk) {
     util::toast(vk ? "Undo is now Ctrl+%s" : "No keyboard key for Undo now%s", vk ? omui::keyName(vk).c_str() : "");
     ui::refresh();
 }
-void undoNow() { faces::stopHairWatch(); library::undoLast(); }
+void undoNow() {
+    // 1.4.1: Ctrl+Z is also the undo of ZexM's own character screen: there, ours only with the menu open
+    if (!session::allowed() || (session::on() && !ui::isOpen())) return;
+    faces::stopHairWatch();
+    library::undoLast();
+}
 void onResetYes(void*) {
     omui::look() = omui::Look();
     omui::keys() = omui::Keys();
@@ -274,6 +279,16 @@ void buildMenus() {
     }
     const int settingsM = buildSettings();
     ui::get(home).rebuild = [=](ui::Menu& m) {
+        if (!session::allowed()) {  // 1.4.1: ZexM, and not a server of your own
+            m.info(session::late() ? "Off Until You Restart the Game" : "Off on This Server",
+                   session::late() ? "ZexM started after the menu did. Start the game again to use the menu on a server of your own."
+                                   : "In ZexM the menu only works on a server you host yourself, on this PC. Other servers have no way to say "
+                                     "they allow it yet. In story mode everything works as always.");
+            return;
+        }
+        if (session::on())
+            m.info("ZexM: Your Own Server", "Wait about 10 seconds after you join before you change anything: ZexM checks your clothes until then. "
+                   "Nothing goes back on by itself here, so pick your outfit again after you join. Your story mode looks aren't touched.");
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
         m.link("My Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
@@ -323,10 +338,20 @@ void buildMenus() {
 // One frame of everything, each part timed for the log (cost.cpp).
 void tickAll(double now, float dt) {
     auto part = [](const char* what, auto&& run) { cost::Part p(what); run(); };
+    static bool s_may = true;  // 1.4.1 (session.cpp): off in a ZexM game that isn't on a server of your own
+    bool may = true;
+    part("other", [&] { may = session::tick(now); });
+    if (may != s_may) {
+        s_may = may;
+        omui::toHome();
+        if (!may) bodyshape::standAside();
+    }
     part("pad", [] { pads::tick(); });                        // the pad readers; keeping the menu's buttons from the game
     part("menu", [&] { omui::tick(now, dt); });               // input, the menu, notifications
+    if (!may) return;
     part("library", [&] { library::tick(now); });
-    part("swaps", [&] { outside::tick(now, faces::swappedNow() || wearlook::lookOn(game::me()), jobs::busy()); });  // another mod at work on the lead
+    if (!session::on())  // (on a ZexM server that would be the server, dressing them as it should)
+        part("swaps", [&] { outside::tick(now, faces::swappedNow() || wearlook::lookOn(game::me()), jobs::busy()); });  // another mod at work on the lead
     part("swaps", [&] { faces::tick(now); });                 // a face or skin you picked put back when the game builds the character again
     static bool saidNoLimits = false;  // 1.2.0, once a session, the first time the menu opens
     if (!saidNoLimits && ui::isOpen()) {
@@ -341,7 +366,7 @@ void tickAll(double now, float dt) {
     });
     part("wardrobe", [&] { wardrobe::tick(now); });
     part("looks", [&] { wearlook::tick(now); });              // a look you wore put back when the game dresses Jason or Lucia again
-    part("failsafe", [&] { failsafe::tick(now); });           // each lead's restore point, once a session
+    if (!session::on()) part("failsafe", [&] { failsafe::tick(now); });  // each lead's restore point, once a session
     part("other", [&] { game::transformTick(now); });
     part("body shape", [&] { bodyshape::tick(now); });        // holds the body shape you set (nothing when nothing is set)
     part("other", [&] { research::tick(now); });              // Settings > Record the Game's Natives (1.3.2)
@@ -362,6 +387,7 @@ void uiMain() {
     instance::waitForTurn();  // 1.3.9: a second copy in the same game waits here, doing nothing
     if (!g_booted) g_booted = true, weather::bootWatch();
     srand(GetTickCount());
+    session::start();  // 1.4.1: before anything reads what the menu remembers of a character
     omui::loadSettings();
     i18n::load();
     models::load();

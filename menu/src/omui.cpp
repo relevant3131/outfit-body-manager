@@ -756,6 +756,11 @@ void saveSettings() {
 }
 
 void setHome(int menuId) { g_home = menuId; }
+void toHome() {
+    g_modal = Modal::None;
+    ui::g_stack.clear();
+    if (ui::isOpen()) ui::push(g_home);
+}
 void setUndo(void (*undo)()) { g_undo = undo; }
 void setOnAction(void (*onAction)()) { g_onAction = onAction; }
 void setTitle(const std::string& brand) { g_brand = brand; }

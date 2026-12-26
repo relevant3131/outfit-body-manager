@@ -260,7 +260,7 @@ int sexOfLead(int w) { return w == 1 ? 0 : w == 0 ? 1 : -1; }
 std::string modelText(uint64_t key) { return util::fmt("0x%016llx", (unsigned long long)key); }  // someone not in the list
 
 // ---- faces.ini ---------------------------------------------------------------------------------------------------------
-std::wstring path() { return util::dataDir() + L"faces.ini"; }
+std::wstring path() { return util::stateDir() + L"faces.ini"; }
 std::string piecesText(const std::vector<Worn>& v) {
     std::string out;
     for (const Worn& x : v)
@@ -2619,6 +2619,7 @@ bool heldTick(int w, const Ped& me, double now, double busyAt, double fadeAt) {
 }  // namespace
 void tick(double now) {
     prefetch(now);
+    if (session::on()) return;  // 1.4.1: ZexM's server dresses them: nothing goes back on by itself
     // 1.3.2: a load fades the screen out and gives the lead a new ped while nothing of ours runs
     static double fadeAt = -100, busyAt = -100;
     if (CAM::IS_SCREEN_FADED_OUT()) fadeAt = now;

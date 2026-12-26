@@ -192,7 +192,7 @@ void loadSets() {
     util::log("hair colour: %zu colour sets in the game", g_sets.size());
 #endif
 }
-std::wstring iniPath() { return util::dataDir() + L"haircolour.ini"; }
+std::wstring iniPath() { return util::stateDir() + L"haircolour.ini"; }
 void load() {
     if (g_loaded) return;
     g_loaded = true;

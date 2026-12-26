@@ -407,13 +407,13 @@ void keepRead() {
     if (g_keepRead) return;
     g_keepRead = true;
     util::Ini set;
-    if (!set.load(util::dataDir() + L"keep_on.ini")) return;
+    if (!set.load(util::stateDir() + L"keep_on.ini")) return;
     for (int l = 0; l < 2; ++l) g_keepOn[l] = set.get(keepKey(l));
 }
 void keepWrite() {  // its own file: the menu's settings.ini is written later from a copy, which would undo this
     util::Ini set;
     for (int l = 0; l < 2; ++l) set.set(keepKey(l), g_keepOn[l]);
-    set.save(util::dataDir() + L"keep_on.ini", "# Outfit & Body Manager: Keep It On (a saved outfit or character per lead, kind:file)\n");
+    set.save(util::stateDir() + L"keep_on.ini", "# Outfit & Body Manager: Keep It On (a saved outfit or character per lead, kind:file)\n");
 }
 std::string keepToken(int k, const std::string& file) { return util::fmt("%d:", k) + file; }
 int leadOfWho(const std::string& who) { return who == "jason" ? 1 : who == "lucia" ? 0 : game::lead(); }
@@ -1325,7 +1325,7 @@ void keepTick(double now) {
 }
 void tick(double now) {
     undo_::tick(now);
-    keepTick(now);
+    if (!session::on()) keepTick(now);  // 1.4.1
     waitingTick(now);
     if (now - g_scanAt < 1.0) return;
     g_scanAt = now;
