@@ -3465,6 +3465,15 @@ int main() {
         CHECK(n == 45 && said == "moving;", "one the game's animation moves is never tried again (%d writes, %s)", n, said.c_str());
     }
 
+    printf("== a runner's own copy of the game (1.4.1)\n");
+    CHECK(vspawn::knownImage(1794606036u, 0x0B06D000u), "1.0.2.1 as the menu knows it");
+    CHECK(!vspawn::knownImage(1794606036u, 0x0B06E000u), "the same number and another size: its addresses aren't used");
+    CHECK(!vspawn::knownImage(1794606037u, 0x0B06D000u), "another number: not either");
+    {
+        Ped p;
+        std::string why;
+        CHECK(!vspawn::ped(1, Vector3{}, 0.f, &p, &why) && !why.empty(), "an image that can't be read: ViceHook's own call instead (%s)", why.c_str());
+    }
     printf("== a body slider back at 0 gives their own back (1.4.1)\n");
     {   // Jamie Cross, 25 Dec: "Setting the sliders to 0 doesn't bring back Jason's own size"
         const std::string key = "belly_fat";

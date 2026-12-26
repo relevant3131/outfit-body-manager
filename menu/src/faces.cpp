@@ -2464,6 +2464,8 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
     const uint64_t look = wearlook::lookModel(me);
     if (look != L.wardLook || L.wardBase.empty()) {  // the first look at this look: what it holds now is the start
         L.wardBase = items, L.wardLook = look;
+        // 1.4.1 (EdnightPT: can't change clothes at the car's wardrobe at times after a load): what's picked there before this line isn't seen
+        util::log("swap: %s's wardrobe read for the first time in this look: %zu pieces; what's picked there from now on goes on the look", whoName(w), items.size());
         return;
     }
     if (items == L.wardBase) return;

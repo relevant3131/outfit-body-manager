@@ -1270,6 +1270,8 @@ size_t testRecent();
 size_t testObjects();
 }  // namespace hashspawn
 namespace vspawn {
+bool knownImage(uint32_t build, uint32_t size);  // 1.4.1: the game in memory is the 1.0.2.1 whose addresses the menu knows
+std::string imageText();                           // and what it is, for the log
 bool vehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out, std::string* why);
 bool ped(uint64_t key, Vector3 pos, float heading, Ped* out, std::string* why);
 bool object(uint64_t key, Vector3 pos, Object* out, std::string* why);  // 0.12.0: a prop (Spawn by Hash)

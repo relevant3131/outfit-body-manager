@@ -372,6 +372,7 @@ void uiMain() {
     WAIT(3000);  // every plugin is loaded by now
     util::log("v%s ready (game %u, ViceHook %06X%s): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
               std::string(OM_BUILD).empty() ? "" : ", build " OM_BUILD, omui::openKeysText().c_str());  // 1.3.9: which test build it is
+    util::log("%s", vspawn::imageText().c_str());  // 1.4.1: a runner's own copy of the game is told by this line
     util::toast("Outfit & Body Manager %s: %s opens the menu", OM_VERSION, omui::openKeysText().c_str());
 #ifdef _WIN32
     {  // 1.1.1: where the game loaded this menu from, so install.bat and update.bat replace this very file next time

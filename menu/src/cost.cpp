@@ -6,6 +6,10 @@
 // minutes: the frames, this mod's own time by part and what it holds, each plugin's time as ViceHook counts it, and how
 // full the PC is (people and cars around, video memory, memory, what the game read from disk). Nothing leaves the PC: it's
 // only in the player's own ViceHook.log.
+//
+// 1.4.1 (CloudyySkies: 1.4.0 closes the game about a minute in): the first lines come at 60 s, and asking for the video memory
+// makes a graphics factory of our own inside the game, where a runner's own graphics code may sit in between. Not shown to be
+// the cause (no log), but it's only for the log: test builds alone ask now, guarded, with a line before it.
 #include "cost.h"
 
 #include "obm_engine.h"
@@ -13,7 +17,9 @@
 #include <algorithm>
 #include <cstring>
 #if defined(_WIN32) && defined(_MSC_VER)
+#ifdef OBM_CLOTHES_SCAN  // a test build
 #include <dxgi1_4.h>
+#endif
 #include <psapi.h>
 #endif
 
@@ -91,6 +97,7 @@ void pluginsLine() {
     for (size_t i = 0; i < all.size() && i < 8; ++i) s += util::fmt("%s%s %.2f (%.1f)", i ? ", " : "", all[i].name.c_str(), all[i].ms, all[i].most);
     if (!s.empty()) util::log("speed: all plugins, ms a frame just now (the most in 2 s): %s%s", s.c_str(), all.size() > 8 ? ", the rest less" : "");
 }
+#ifdef OBM_CLOTHES_SCAN
 // The graphics card's memory: what the game has of it, and what Windows lets it have. False: can't be asked.
 bool videoMemory(double* used, double* budget) {
     static IDXGIAdapter3* card = nullptr;
@@ -122,6 +129,17 @@ bool videoMemory(double* used, double* budget) {
     *used = double(m.CurrentUsage) / kGB, *budget = double(m.Budget) / kGB;
     return true;
 }
+bool videoGuarded(double* used, double* budget) {
+    static bool off = false;
+    if (off) return false;
+    __try {
+        return videoMemory(used, budget);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        off = true;
+        return false;
+    }
+}
+#endif
 void worldLine() {
     std::string s;
     static const auto all = hookFn<int (*)(int, Entity*, int)>("worldGetAll");
@@ -130,8 +148,12 @@ void worldLine() {
         const int people = all(0, &none, 0), cars = all(1, &none, 0), things = all(2, &none, 0);
         if (people >= 0) s += util::fmt("%d people, %d vehicles and %d objects around", people, cars, things);
     }
+#ifdef OBM_CLOTHES_SCAN
     double used = 0, budget = 0;
-    if (videoMemory(&used, &budget)) s += util::fmt("%svideo memory %.1f of %.1f GB", s.empty() ? "" : "; ", used, budget);
+    static bool said = false;
+    if (!said) said = true, util::log("speed: asking Windows for the video memory (a crash right after this line is about that)");
+    if (videoGuarded(&used, &budget)) s += util::fmt("%svideo memory %.1f of %.1f GB", s.empty() ? "" : "; ", used, budget);
+#endif
     MEMORYSTATUSEX ms{};
     ms.dwLength = sizeof ms;
     PROCESS_MEMORY_COUNTERS pm{};

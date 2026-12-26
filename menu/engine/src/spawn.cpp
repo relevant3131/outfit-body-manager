@@ -21,6 +21,7 @@
 namespace vspawn {
 namespace {
 constexpr uint32_t kBuild = 1794606036u;
+constexpr uint32_t kImageSize = 0x0B06D000u;  // 1.4.1: and its size in memory, as every other part of the menu checks it
 constexpr uint64_t kPinRva = 0x381A110, kUnpinRva = 0x205D410;
 constexpr uint64_t kVehicleTask = 0xB160382E3F59FF92ull, kPedTask = 0x50C400F33D4A0D55ull;
 constexpr uint64_t kCreateVehicle = 0xE964952958DEF7B3ull, kCreatePed = 0x84FAC91ED5FE7B56ull;
@@ -73,13 +74,24 @@ uint64_t blockAt(int) { return 0; }  // simulator: no game TLS, so creation fall
 #endif
 
 // The script program the task builder would use, through slot `slot`; 0 if that slot isn't the game's.
+uint64_t askProgram(uint64_t fn, uint64_t ctx) {  // 1.4.1: guarded (0: it faulted). No C++ objects in here
+#if defined(_WIN32) && defined(_MSC_VER)
+    __try {
+        return reinterpret_cast<uint64_t (*)(uint64_t)>(fn)(ctx);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+#else
+    return reinterpret_cast<uint64_t (*)(uint64_t)>(fn)(ctx);
+#endif
+}
 uint64_t programVia(int slot) {
     uint64_t blk = blockAt(slot);
     uint64_t ctx = blk ? rd64(blk + 0x1478) : 0;
     uint64_t vt = ctx && readable(ctx, 8) ? rd64(ctx) : 0;
     uint64_t f4 = vt && inImage(vt) ? rd64(vt + 0x20) : 0;
     if (!f4 || !inImage(f4)) return 0;
-    uint64_t prog = reinterpret_cast<uint64_t (*)(uint64_t)>(f4)(ctx);
+    uint64_t prog = askProgram(f4, ctx);
     uint32_t count = prog ? rd32(prog + 0x144) : 0;
     return (count > 0 && count <= 64 && readable(rd64(prog + 0x148), 24)) ? prog : 0;
 }
@@ -199,7 +211,7 @@ struct Lend {
         const uint64_t vt = ctx && readable(ctx, 8) ? rd64(ctx) : 0;
         const uint64_t f4 = vt && inImage(vt) ? rd64(vt + 0x20) : 0;
         if (!f4 || !inImage(f4)) { *why = "the script thread can't be read"; return false; }
-        auto ask = [&] { return reinterpret_cast<uint64_t (*)(uint64_t)>(f4)(ctx); };
+        auto ask = [&] { return askProgram(f4, ctx); };
         const uint64_t own = ask();
         if (!own) { *why = "the script thread has no program now"; return false; }
         // Only a field holding the program now is tried, and set back unless the game then answers with the lender.
@@ -368,9 +380,21 @@ bool finish(uint64_t task, Entity* out, const char* what, std::string* why) {
 bool ready(std::string* why) {
     if (getGameVersion() != kBuild) { *why = "only build 1.0.2.1 is known"; return false; }
     if (!imageRange()) { *why = "game image not found"; return false; }
+    // 1.4.1: the build's number alone isn't enough. A runner can make a game of its own out of the player's copy (Tequila's
+    // native renderer), with the same number and the code elsewhere; the addresses here are 1.0.2.1's. ViceHook's calls then.
+    if (!knownImage(kBuild, uint32_t(g_imgHi - g_imgLo))) { *why = "this runner's copy of the game isn't the 1.0.2.1 known here"; return false; }
     return true;
 }
 }  // namespace
+
+bool knownImage(uint32_t build, uint32_t size) { return build == kBuild && size == kImageSize; }
+// The game in memory, for the log: its number and size, and whether it's the one the menu knows.
+std::string imageText() {
+    if (!imageRange()) return "the game's image can't be read";
+    const uint32_t size = uint32_t(g_imgHi - g_imgLo), pe = rd32(g_imgLo + 0x3C), stamp = rd32(g_imgLo + pe + 8);
+    return util::fmt("game image: number %u, %u bytes: %s", stamp, size, knownImage(stamp, size) ? "1.0.2.1 as the menu knows it"
+                     : "NOT the 1.0.2.1 the menu knows (other number or size): body sliders and pieces by key are off, the rest goes by the game's own commands");
+}
 
 bool vehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out, std::string* why) {
     std::string w;
