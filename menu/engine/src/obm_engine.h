@@ -513,6 +513,8 @@ void standDown();                                     // both leads' looks off a
 // Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), the way-back guard leaves them alone: it
 // took a swapped body for a look's leftovers and rebuilt the lead, and the swap went back on, over and over (Nate).
 void setGuardHold(bool (*hold)());
+bool looksOwn(const Ped& p, uint32_t item);           // 1.4.2: a piece of the look they wear, as it came
+void pickedAgain(const Ped& p, const std::vector<uint32_t>& items);  // 1.4.2: put on again in the game: not off the look any more
 int onMask();                                         // 0.13.1: the leads with a look saved on: bit 0 Lucia, bit 1 Jason
 void resume(int mask);                                // 0.13.1: those looks on again after a repair (the watcher puts them back)
 void adopt(int w, const std::vector<metaped::Worn>& pieces);  // lead w (1 Jason, 0 Lucia) is this now: their clean state (_before, _self)
@@ -1439,7 +1441,14 @@ void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
 int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)
 // 1.3.9, worker: p back in what it wore (was), piece by piece, no build: what's gone goes back on, what came on by itself comes
 // off. cover: a garment or a part of the body was among them, so what clothes hide may be wrong until a build.
-int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const char* what, bool* cover);
+// 1.4.2: picked: what was put on in the game (its shops, another mod's pages) while the save was written, and undone: tattoos
+// taken off there: both stay as they are now.
+struct Meanwhile { std::vector<uint32_t> picked, undone; };
+int putBackPieces(const Ped& p, const std::vector<metaped::Worn>& was, const char* what, bool* cover, const Meanwhile& m = {});
+// 1.4.2: what the wardrobe of the lead you are lists, and the pieces last written as the outfit the game holds for them.
+struct Listed { bool ok = false, keptKnown = false; std::vector<uint32_t> items, kept; };
+Listed listedNow(int lead);
+Meanwhile meanwhile(const Ped& p, const std::vector<metaped::Worn>& was, const Listed& before);
 void landedTick(double now);        // 1.4.1, UI fiber: a line for each piece that's on and wasn't put on with this menu
 void sharpTick(const Ped& p, double now);  // 1.4.1, UI fiber, a look on: the garments on once more in full detail when the game built them again by itself
 void detailTick(double now);        // 1.4.1, UI fiber: the LODs in memory of what's worn, said 1, 3, 10 and 30 s after a build

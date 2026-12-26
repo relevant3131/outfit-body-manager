@@ -1139,6 +1139,8 @@ if __name__ == "__main__":
         assert update_offer(next_, "1.4.0") is None
         fix = {**rel, "tag_name": "v1.4.1", "assets": [{"name": "OutfitBodyManager-1.4.1-portable.zip"}]}
         assert all(update_offer(fix, v)["version"] == "1.4.1" for v in ("1.3.2", "1.3.8", "1.4.0")) and update_offer(fix, "1.4.1") is None
+        part2 = {**rel, "tag_name": "v1.4.2", "assets": [{"name": "OutfitBodyManager-1.4.2-portable.zip"}]}
+        assert all(update_offer(part2, v)["version"] == "1.4.2" for v in ("1.3.2", "1.4.0", "1.4.1")) and update_offer(part2, "1.4.2") is None
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
         raw = json.dumps(old).encode()

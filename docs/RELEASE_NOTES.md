@@ -4,36 +4,55 @@ yet, it offers to download it and put it in that folder for you. In game hold **
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
 `-portable.zip`, then `bash install.sh`.)
 
-## New in 1.4.1: bug fix update
+## New in 1.4.2: a small fix after 1.4.1
+
+This is a small one, think of it as 1.4.1 part 2. Everything new from 1.4.1 is in it too.
+
+- **Tattoos stay on now.** With a swapped ped on Jason or Lucia, a tattoo you picked in Wardrobe Studio's or the game's own parlor showed in our menu but not on the body. That was our bug: picking one starts an autosave, and our check after it took the tattoo off again
+- The same could happen to nails, makeup, brows, hair, jewelry and clothes picked right as the game was saving. Those stay on now too
+- It works for male and female peds, on Jason and on Lucia
+- Clothes from another mod that you'd tried on before could stay blurry until you saved them. They're sharp now
+- With a swapped ped on, Wearing Now only lists what's really on them
+
+Already picked a tattoo in 1.4.1 and it's not on you? Take it off in the parlor once and pick it again.
+
+What you pick in another mod still only stays for good if you save it as an outfit or a character in our menu.
+
+If something still breaks, send us your **ViceHook.log** (it's in your mods folder) and tell us what you did right before.
+<!-- discord-end -->
+
+## Older versions
+
+### New in 1.4.1: bug fix update
 
 Hey everyone! This one is a bug fix update for 1.4.0, with a couple of extras that were ready to go. Thank you to everyone who sent a report!
 
 **Heads up:** most of these fixes are new and have only been through our checks outside the game so far. If something still acts up, tell us.
 
-### Clothes fixes
+#### Clothes fixes
 
 - **Works with Wardrobe Studio now (beta):** clothes you put on with SirReborn's Wardrobe Studio, now called Leonida Outfitters, work with our menu. They may not show in Wearing Now yet, but they save no problem. If the game can't put one back, the menu says which one when you save. Get it here: <https://github.com/SirReborn/leonida-outfitters>
 - Clothes from another mod only stay if you save them, as an outfit or a character. They don't come back later by themselves anymore
 - With a swapped face or body, some clothes went on sharp and turned blurry a few seconds later, like a leopard coat. They're put on once more in full detail now, also when the game rebuilds your character by itself
 - Sometimes the game stopped taking any clothes over a saved character. The menu notices that now, builds your character again in the same look and tries your pick once more
 
-### Body slider fixes
+#### Body slider fixes
 
 - Putting a slider back to 0 gives you Jason's or Lucia's own body back. Before, some of the old size could stay on
 - If an older version remembered the wrong body as theirs, put every slider at 0, restart the game and move a slider. The menu reads their own body again
 
-### Stability
+#### Stability
 
 - We got a report of 1.4.0 closing the game about a minute in. We don't know the cause yet. We took out something that ran at that exact moment, so try this version and send us your log if it still happens
 - Safer on runners that make their own copy of the game, like Tequila's native renderer. If your menu says "needs game build 1.0.2.1", body sliders and some saved pieces still need the classic version
 
-### Search your clothes
+#### Search your clothes
 
 - New **Search All Clothing** at the top of Wardrobe > Clothing. It looks through every clothing list and Extra Pieces at once, and finds as you type
 - Search a name, a color, a kind of clothing or a few words, like black jacket. Small typos are fine
 - Playing with a controller? You can pick letters right beside the menu now, for the search and anywhere you type a name
 
-### More to wear
+#### More to wear
 
 - 25,669 more pieces from the game's own people: other colors and versions of clothes, shoes, hats, jewelry, makeup, nails and tattoos
 - With these, we think the menu has pretty much every wearable piece of clothing in the game
@@ -44,16 +63,13 @@ Hey everyone! This one is a bug fix update for 1.4.0, with a couple of extras th
 
 *~treat these as extras. not every piece will work, and some only look right on certain peds.*
 
-### Good to know
+#### Good to know
 
 - Your saves and share codes still work
 - Updating from an older version? Run the new Setup, or update.bat
 - Keep a manual save before you go wild with swaps
 
 If something still breaks, send us your **ViceHook.log** (it's in your mods folder) and tell us what you did right before.
-<!-- discord-end -->
-
-## Older versions
 
 ### New in 1.4.0: the BIG bug fix and stability update
 

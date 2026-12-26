@@ -2,6 +2,21 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.4.2
+
+A small fix right after 1.4.1 (1.4.1 part 2). None of it has been confirmed in the game yet; the checks outside it pass.
+
+- **Tattoos bought with somebody else on Jason or Lucia stay on** (a report: a tattoo from another mod's page "shows in our menu but
+  not on her body"). Buying one starts a save of the game's, and the tattoo goes on while that save is written. The look at your
+  character after a save took it for something the game had put on by itself, and took it off again. The same went for nails, makeup,
+  brows, hair, its color, jewelry and clothes picked in those few seconds, in the game's own shops too. Now what the game's wardrobe
+  newly lists as worn, and what can't come from the outfit the game holds for them, counts as picked: it stays, in place of what it
+  replaced, and what you took off there stays off. What the game fills in by itself still comes off again. For Jason and Lucia, with a man's or a
+  woman's body on. In 1.4.0 and before as well.
+- **A garment from another mod that you had worn before is sharp too**: worn once only for now, then put on again another day, it was on
+  the list of what stays off, so it was left out when the clothes go on again in full detail, and stayed blurry until it was saved. New in 1.4.1.
+- **Wearing Now over somebody's look lists only what's on them**, not a tattoo or piece that only the game's wardrobe says is worn.
+
 ## 1.4.1
 
 None of this has been confirmed in the game yet; the checks outside it pass.

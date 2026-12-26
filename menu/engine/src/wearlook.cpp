@@ -2768,6 +2768,22 @@ void beforeSave(const Ped& p) {  // 1.3.9: a save of the game's is let go
     if (w >= 0 && g_st[w].on && !g_passing[w].empty() && piecesOn(p, &on) && !on.empty()) passedOff(w, on);  // 1.4.1
     if (w >= 0 && g_st[w].on) g_offOn[w] = offButOn(w, p, &on), g_offSaving = util::now();
 }
+bool looksOwn(const Ped& p, uint32_t item) {
+    load();
+    const int w = who(p);
+    if (w < 0 || !g_st[w].on) return false;
+    if (lookHas(g_st[w].model, g_st[w].look, item)) return true;
+    const auto o = g_ownLooks.find(lookKey(g_st[w].model, g_st[w].look));
+    return o == g_ownLooks.end() || !o->second.read || has(o->second.items, item) || has(o->second.clothes, item);  // not known: taken for one
+}
+void pickedAgain(const Ped& p, const std::vector<uint32_t>& items) {
+    const int w = who(p);
+    if (w < 0 || !g_st[w].on) return;
+    std::vector<uint32_t>& off = g_custom[w].off;
+    const size_t had = off.size();
+    off.erase(std::remove_if(off.begin(), off.end(), [&items](uint32_t it) { return has(items, it); }), off.end());
+    if (off.size() != had) save();
+}
 int stayOff(const Ped& p, const char* when, bool* cover) {
     const int w = who(p);
     if (cover) *cover = false;

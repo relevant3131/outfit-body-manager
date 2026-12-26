@@ -200,7 +200,7 @@ namespace bodyshape { void testOwnSize(int who, float own); std::string testEver
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
-namespace wardrobe { extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
+namespace wardrobe { bool testWearingNow(std::vector<std::string>* rows, const std::string& select); extern std::function<std::vector<uint32_t>()> simWardrobe; extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testPickExtra(uint32_t item, uint32_t pack); void testForget(); int testExtraCount(int kind); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
@@ -1258,6 +1258,101 @@ static void loadTests() {
             g_onRespawn = respawn, g_fakeStuck = false, wardrobe::simKeeps = false;
             g_simTime += 200.0;
         }
+        printf("== picked in the game while it writes a save (1.4.2)\n");
+        // Nate, 26 Dec: "when i edit in their mod tattoos it shows in our menu but not on her body": buying one starts a save, and
+        // it was taken for the game's own doing and taken off. For whoever is on Lucia, a woman or a man (Jason: with Hugo, below).
+        for (const int body : {0, 1}) {
+            const uint32_t kInk = 0x0D1F1B4Du, inkA = 0x2FD7BD5Du, inkB = 0xCF1CBBCFu;  // Cyber Glyph Butterfly, Vice City Narcos Couple
+            const int genderWas = metaped::simGender;
+            const char* who = body ? "a man's body on Lucia" : "a woman's body on Lucia";
+            metaped::simGender = body;
+            g_fakeCat[inkA] = g_fakeCat[inkB] = kInk;
+            metaped::simRebuild = nullptr, settle(300), load("My Characters", "Load Dee"), watch(600);
+            offAll(), watch(300);
+            std::vector<uint32_t> listed = {0x465039C2u};
+            wardrobe::simWardrobe = [&] { return listed; };
+            wardrobe::simKeeps = true;
+            simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(&fakeHoldSaves);
+            simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&fakeSaveRunning);
+            auto come = [&](uint32_t it) { simLook.push_back(g_fakeCat[it]), simDefs.push_back(it); };
+            auto go = [&](uint32_t it) { metaped::removeItem(lucia, it, nullptr); };
+            auto list = [&](uint32_t it, bool is) { listed.erase(std::remove(listed.begin(), listed.end(), it), listed.end()); if (is) listed.push_back(it); };
+            auto during = [&](const std::function<void()>& what) {
+                metaped::simMark = 0xAAAA, g_fakeHeld[0xD058819Fu] = 0x77770001u;
+                g_simTime += 700.0, safeTick(60);
+                g_saveWaits = 1, g_saveRuns = 1;
+                for (int i = 0; i < 900 && g_fakeHeld[0xD058819Fu]; ++i) safeTick(1);
+                g_saveWaits = 0;
+                what(), metaped::simMark = 0xBBBB, g_fakeHeld[0xD058819Fu] = 0x77770002u;
+                safeTick(30 * 2), g_saveRuns = 0, safeTick(30 * 6);
+            };
+            during([] {});
+            during([&] { come(inkA), list(inkA, true); });
+            CHECK(isOn(inkA) && isOn(dHead), "%s: a tattoo bought while the save it starts is written stays on", who);
+            during([] {}), watch(300);
+            CHECK(isOn(inkA), "%s: and through the next one", who);
+            during([&] { come(inkB), list(inkB, true); });
+            CHECK(isOn(inkA) && isOn(inkB), "%s: a second one beside it: both", who);
+            during([&] { go(inkA), list(inkA, false); });
+            CHECK(!isOn(inkA) && isOn(inkB), "%s: one taken off there meanwhile stays off, the other stays", who);
+            during([&] { go(inkB); });
+            CHECK(isOn(inkB), "%s: one the game itself loses in a save goes back on, as before", who);
+            std::string savedAs;
+            text = saveNow(false, "2FD7BD5D", &savedAs);
+            CHECK(text.find("CF1CBBCF") != std::string::npos && text.find("2FD7BD5D") == std::string::npos, "%s: a character saved now holds the one that's on, not the other", who);
+            off(inkB), list(inkB, false), watch(300);
+            during([] {});
+            during([&] { come(inkB), list(inkB, true); });
+            CHECK(isOn(inkB), "%s: taken off in this menu and bought again: on", who);
+            off(inkB), list(inkB, false), watch(300);
+            during([&] { come(inkB); });
+            CHECK(!isOn(inkB), "%s: one taken off here that the game fills in, not listed: off again", who);
+            // clothes and jewellery the same way: what's picked stays and takes the place of the old, what the game fills in doesn't
+            during([&] { go(hat), come(shades), come(jeans), go(cutoffs), list(shades, true), list(jeans, true); });
+            CHECK(isOn(jeans) && isOn(shades) && isOn(hat) && !isOn(cutoffs), "%s: jeans and shades picked meanwhile: on, the jeans in place of the shorts, and the hat the game lost is back", who);
+            during([&] { go(jeans), come(cutoffs); });
+            CHECK(isOn(jeans) && !isOn(cutoffs), "%s: old shorts the game puts on by itself: the jeans are back", who);
+            during([&] { fillIn(lucia); for (const auto& j : dJewels) list(j.first, true); });
+            CHECK(!jewels(), "%s: jewellery taken off that the game brings back, listed too: off again (%d on)", who, jewels());
+            during([&] { come(cPants), list(cPants, false), go(jeans); });
+            CHECK(isOn(jeans) && !isOn(cPants), "%s: and never without pants", who);
+            // Nate, the same day: "i want the changes to apply to that current ped not just lucia and jason": nails, makeup, brows, hair
+            // and its colour, each in place of what was there, in a save and out of one
+            {
+                const uint32_t kNailCat = 0xB7F3ECA1u, kBrowCat = 0xC9469A2Bu, nailA = 0x11CF6789u, nailB = 0x6C4B9D76u, lipA = 0xD7286217u, lipB = 0x747A2E80u, browA = 0x87DC3486u, browB = 0xC5853363u, bob = 0xFBE074E4u, blonde = 0x1F0805BFu;
+                g_fakeCat[nailA] = g_fakeCat[nailB] = kNailCat, g_fakeCat[lipA] = g_fakeCat[lipB] = kLips, g_fakeCat[browA] = g_fakeCat[browB] = kBrowCat, g_fakeCat[bob] = kHair, g_fakeCat[blonde] = kHairColour;
+                for (uint32_t it : {nailA, lipA, browA}) come(it), list(it, true);
+                during([] {}), watch(300);
+                CHECK(isOn(nailA) && isOn(lipA) && isOn(browA), "%s: nails, lipstick and brows on in play", who);
+                const std::vector<std::array<uint32_t, 2>> swaps = {{nailA, nailB}, {lipA, lipB}, {browA, browB}, {dHair, bob}, {red, blonde}};
+                for (const auto& x : swaps) {
+                    during([&] { go(x[0]), come(x[1]), list(x[0], false), list(x[1], true); });
+                    CHECK(isOn(x[1]) && !isOn(x[0]) && isOn(dHead), "%s: %s changed there while a save is written: the new one stays", who, metaped::name(g_fakeCat[x[1]]).c_str());
+                }
+                during([] {}), watch(900);
+                CHECK(isOn(nailB) && isOn(lipB) && isOn(browB) && isOn(bob) && isOn(blonde) && isOn(dHead), "%s: all of them still on after the next save and half a minute", who);
+                for (const auto& x : swaps) go(x[1]), come(x[0]), list(x[1], false), list(x[0], true);
+                watch(900), during([] {});
+                CHECK(isOn(nailA) && isOn(lipA) && isOn(browA) && isOn(dHair) && isOn(red) && !isOn(bob) && isOn(dHead), "%s: changed there with no save going on: they stay too, and through a save", who);
+            }
+            // Wearing Now over a look: what's on them, not what only the game's wardrobe lists
+            {
+                const uint64_t base = 0xAA00000000000001ull;
+                g_inventory = {{base, 0, 0x11111111u, false}, {base + 1, base, 0x4F31C2D3u, false}, {base + 2, base, 0x4F31C2D3u, false},
+                               {base + 3, base + 1, 0x350BCC77u, false}, {base + 4, base + 2, 0x350BCC77u, false},
+                               {base + 10, base + 3, 0x28B9713Fu, true}, {base + 11, base + 4, 0xF31883A7u, true}, {base + 20, base + 4, inkA, true}, {base + 21, base + 4, inkB, true}};
+                come(inkA);
+                std::vector<std::string> rows;
+                wardrobe::testWearingNow(&rows, "");
+                int a = 0, b = 0;
+                for (const std::string& r : rows) a += r.find("Cyber Glyph Butterfly") == 0, b += r.find("Vice City Narcos Couple") == 0;
+                CHECK(a == 1 && b == 0, "%s: Wearing Now lists the tattoo that's on, not the one that isn't (%d %d of %zu rows)", who, a, b, rows.size());
+                go(inkA), g_inventory.clear();
+            }
+            wardrobe::simWardrobe = nullptr, wardrobe::simKeeps = false, metaped::simGender = genderWas;
+            metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
+            settle(300);
+        }
         printf("== what another mod put on is only on for now, until it's saved here (1.4.1)\n");
         // Nate, 25 Dec: "it onyl temporary saves when you exit their menu. unless of course you save it as an out fit or character
         // in our menu". A hair colour drawn again and the end of an autosave write all she wears as the outfit the game holds for her.
@@ -1353,6 +1448,17 @@ static void loadTests() {
         size_t from = g_log.size();
         for (uint64_t i = 3; i < 13; ++i) gameBuilds((i << 32) | 1), watch(600);
         CHECK(logged(from, "built Lucia again by itself", "") + logged(from, "more than 6 times", "") <= 7 && logged(from, "more than 6 times", "") == 1, "a game that keeps at it: six times in ten minutes at most");
+        // 1.4.2 (Nate's log, 26 Dec 17:07:14: a jersey worn only for now in an earlier session, put on again on another mod's page: on
+        // the list of what stays off, it was left out and stayed blurry for six minutes)
+        g_simTime += 700.0;
+        cleo("Load Cleo Pants");
+        otherOn(coat), held(), watch(300), otherOff(coat), watch(300);
+        wearlook::bake(lucia), watch(300);
+        otherOn(coat), metaped::simLods[coat] = 3;
+        gameBuilds(0x9900000001ull), watch(600);
+        CHECK(isOn(coat) && metaped::simLods[coat] == 0x0F && metaped::simLods[tank] == 0x0F, "a coat another mod puts on a second time: sharp too, as the rest (%X %X)", metaped::simLods[coat], metaped::simLods[tank]);
+        redressed(coat);
+        CHECK(!isOn(coat) && legs() == 1, "and still only on for now");
         metaped::simMark = 0, metaped::simLods.clear();
         // a line for each piece another mod puts on
         auto seen = [&](int k) { for (int i = 0; i < k; ++i) frame(), wardrobe::tick(g_simTime), wearlook::tick(g_simTime), jobs::runPosted(); };
@@ -2362,6 +2468,33 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         g_inCar = true;
         CHECK(autosave([&] { drop(oldEyes), metaped::simMark = 0x100000004ull; }) && metaped::simRebuilds == 0 && n.looks == 0 && wears({}, near(hugo)), "nor after an autosave");
         g_inCar = false, safe(20);
+        // 1.4.2: a tattoo bought while the save it starts is written (see Lucia's above): on Jason with a man's body, and a woman's
+        for (const int body : {1, 0}) {
+            const uint32_t ink = 0x2FD7BD5Du;
+            const int genderWas = metaped::simGender;
+            const char* who = body ? "a man's body on Jason" : "a woman's body on Jason";
+            g_fakeCat[ink] = 0x0D1F1B4Du;
+            if (!body) {
+                const std::vector<uint32_t> her = lookOfPerson(kAnna, 5);
+                other.here = false, start();
+                street(kAnna, her, {5}), live(40);
+                CHECK(has(aHead) && !has(jHead), "a woman cloned onto Jason");
+            }
+            metaped::simGender = body;
+            std::vector<uint32_t> listed = {0x465039C2u};
+            wardrobe::simWardrobe = [&] { return listed; };
+            wardrobe::simKeeps = true;
+            const uint32_t head = body ? hugo[0] : aHead;
+            CHECK(autosave([&] { add(ink), listed.push_back(ink), metaped::simMark = 0x100000005ull; }) && has(ink) && has(head), "%s: the tattoo stays on", who);
+            CHECK(autosave([] { metaped::simMark = 0x100000006ull; }) && has(ink), "%s: and through the next save", who);
+            CHECK(autosave([&] { drop(ink), listed.pop_back(), metaped::simMark = 0x100000007ull; }) && !has(ink) && has(head), "%s: taken off there: off", who);
+            CHECK(autosave([&] { add(ink), metaped::simMark = 0x100000008ull; }) && !has(ink), "%s: one nobody picked: off", who);
+            autosave([] { metaped::simMark = 0x100000009ull; });
+            wardrobe::simWardrobe = nullptr, wardrobe::simKeeps = false, metaped::simGender = genderWas;
+        }
+        other.here = false, start();
+        other.here = true;
+        street(kHugo, hugo, {0, 2}), live(40);
         metaped::simMark = 0;
 
         // Nate, 25 Dec 23:32:03 to 23:33:22: "why is he spawning constantly": an outfit put on while an autosave was written; ours

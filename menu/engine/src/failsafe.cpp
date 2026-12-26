@@ -662,6 +662,7 @@ Ped g_markPed;              // 1.3.9: the lead before a save was let go, and wha
 uint64_t g_markBefore = 0;
 std::vector<metaped::RawPiece> g_rawBefore;  // the same, piece by piece, to say what's different and do no more than that needs
 std::vector<metaped::Worn> g_wornBefore;
+wardrobe::Listed g_listedBefore;  // 1.4.2: and what the game's wardrobe listed
 int g_changesBefore = 0;  // and wearlook::changes() then: another number after it, and what's different is what you picked
 // A whole build of the lead while they drive, fly, fall or are on a mission can throw them out of the car (Nate, 25 Dec: "my game
 // froze and i was out of the car and on the ground after freeze"): it waits till they're on their feet.
@@ -729,6 +730,8 @@ void saveGuardTick(double now) {
         // 1.3.9 (Nate's log, 25 Dec 23:32:03 to 23:32:09: an outfit put on while a save was written; this looked at Jason halfway
         // through it, took the new clothes for the game's doing and put the old ones back over them): once what's going on is done
         if (jobs::busy() && now - g_saveLetGoAt < 45.0) return;
+        if (const Ped me = game::me(); me == g_markPed && game::exists(me) && wearlook::lookOn(me))
+            wearlook::pickedAgain(me, wardrobe::meanwhile(me, g_wornBefore, g_listedBefore).picked);  // 1.4.2
         for (int i = 0; i < 2; ++i) {
             if (!g_heldWas[i]) continue;
             const uint32_t ch = i ? kJason : kLucia;
@@ -786,11 +789,13 @@ void saveGuardTick(double now) {
                 if (!may) util::log("failsafe: after the save: %s not built again (3 times in 10 minutes already)", whoName(i));
                 const bool wants = cover || !d.read || d.build || h != 1;
                 const std::vector<metaped::Worn> was = samePed ? g_wornBefore : std::vector<metaped::Worn>{};
-                jobs::post("Checking your character after the save", [lead = i, was, wants, may] {
+                jobs::post("Checking your character after the save", [lead = i, was, wants, may, listed = g_listedBefore] {
                     const Ped p = game::me();
                     if (game::lead() != lead || !game::exists(p)) return;
                     bool covering = false;
-                    wardrobe::putBackPieces(p, was, "after the save", &covering);
+                    const wardrobe::Meanwhile m = wardrobe::meanwhile(p, was, listed);  // 1.4.2: again: more may have been picked by now
+                    wearlook::pickedAgain(p, m.picked);
+                    wardrobe::putBackPieces(p, was, "after the save", &covering, m);
                     if ((!wants && !covering) || !may) return;
                     if (buildFits(p)) buildNow(lead);
                     else buildLater(p);
@@ -846,6 +851,7 @@ void saveGuardTick(double now) {
         g_markBefore = metaped::buildMark(g_markPed);
         metaped::rawPieces(g_markPed, &g_rawBefore, nullptr);
         metaped::worn(g_markPed, &g_wornBefore, nullptr);
+        g_listedBefore = wardrobe::listedNow(game::lead());
         g_changesBefore = wearlook::changes();
         wearlook::beforeSave(g_markPed);
         for (int i = 0; i < 2; ++i) {
