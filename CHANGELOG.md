@@ -2,7 +2,9 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 1.4.1 (not released yet)
+## 1.4.1
+
+None of this has been confirmed in the game yet; the checks outside it pass.
 
 - **Search All Clothing**, at the top of Wardrobe > Clothing: one search over every list there and Extra Pieces, in a field that finds
   with every letter you type. A name, a color or a kind of clothing, or several words (black jacket). The shops' clothes come first,
@@ -11,14 +13,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   finds it (leapord), and so do words the game doesn't use (trousers, purse). The last six searches are there to pick again. Most extra
   pieces only have numbered names, so a color finds few of them: Preview While Browsing shows them on you from the results.
 - **Typing with a controller**: letters to pick beside the menu, for the search and wherever a name is typed.
-- Not tried in the game yet, any of the search or the letters.
 - **Clothes stay sharp after a load** (a leopard coat went on sharp and turned to low quality a few seconds later): with someone
   else's face or body on, the character is built once more as a whole after the clothes are on, and that build asks for them in
   fewer levels of detail. They go on once more over it in every level, all at once, with nothing taken off: the shops' clothes, the
   ones only in the menu's other lists (the coat is one: the first test build of this left it out), and any other the game tells
   the exact version of. The log says which levels of each piece are loaded before and after, and 1, 3, 10 and 30 seconds later.
   When the game builds the character again by itself (after a wardrobe page, for one), they go on once more too, six times in ten
-  minutes at most. Not tried in the game yet.
+  minutes at most.
 - **Clothes another mod put on** are saved with their exact version as the game holds it, whichever mod it was, also the ones in no
   list of the menu's; one the game can't put back is named when you save, over someone else's look too. They're only on
   for now, until you save them as an outfit or a character: with someone else's face or body on, the outfit the game holds for
@@ -28,20 +29,20 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **When the game stops taking clothes over a saved character** (every top picked was refused, and so was what she had on): a refused
   pick now checks that with a garment that's on, and if nothing is taken any more the character is built again in the same look, with
   everything they wear, and the pick has another go. One piece that's refused by itself changes nothing. Not in a mission, and not
-  again for two minutes if it didn't help. Not tried in the game yet.
-- **Safer on a runner's own copy of the game** (CloudyySkies: a new Tequila makes the menu say "needs game build 1.0.2.1"): making a
+  again for two minutes if it didn't help.
+- **Safer on a runner's own copy of the game** (a new Tequila makes the menu say "needs game build 1.0.2.1"): making a
   character or an object checked only the game's number, and then called code by its place in the game. It checks the size too now, as
   every other part of the menu did, and goes by ViceHook's own calls when the copy is another one. Body sliders and saved pieces by
   their key still need the classic version. The log says which game is in memory.
-- **The video memory is no longer asked for in a release** (the same player: 1.4.0 closes the game about a minute in). It was new in
+- **The video memory is no longer asked for in a release** (one report says 1.4.0 closes the game about a minute in). It was new in
   1.4.0, only for the log, and first ran 60 seconds in. Not known to be the cause: there's no log yet.
-- **A Body Shape slider back at 0 gives Jason's or Lucia's own body back** (Jamie Cross: "Setting the sliders to 0 doesn't bring back
-  Jason's own size", on the Anatomy sliders; the same for every body slider). Four ways it could go wrong: the game built them again
+- **A Body Shape slider back at 0 gives Jason's or Lucia's own body back** (a report: "Setting the sliders to 0 doesn't bring back
+  Jason's own size"; the same for every body slider). Four ways it could go wrong: the game built them again
   with the slider's value still on, and the menu had forgotten it was its own; the slider was set to 0 while that part wasn't on the
   body (under clothes); their own value was read while they had somebody else's look on, and kept as theirs for good; and an own
   value further out than the sliders go was cut off. Their own values are also read again when the first slider moves on a body
   nothing is set on, so a wrong one kept by an older version mends itself after a restart of the game with every slider at 0. The two
-  testicle sliders have matching names now, Left and Right Testicle Size. Not tried in the game yet.
+  testicle sliders have matching names now, Left and Right Testicle Size.
 - **25,669 more pieces**, in Wardrobe > Extra Pieces and Hair & Body: the other colors and versions of the clothes, shoes, hats, jewelry,
   makeup, nails and tattoos the game's people wear. Clothes stand beside the versions already there (Sneakers 17, style 9). No piece is
   listed twice, and none is there whose body isn't known, or that's made for a child or another body. The game knows most of
@@ -49,13 +50,13 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   wear the piece's other versions and its model, for up to 12 seconds, goes on where it stopped the next time you pick it, and
   remembers who it was (who_wears.txt). Going back, closing the menu, picking something else or saving ends that at once, and what
   you wear isn't touched before the piece is there. A saved outfit or character gets 5 seconds for all such pieces together, and
-  Preview While Browsing doesn't look for them. They may not work: not tried in the game yet. A test build's Clothing Scan finds out who wears them first.
+  Preview While Browsing doesn't look for them. They may not work for now. A test build's Clothing Scan finds out who wears them first.
 - **Clothing Scan, in test builds only** (Settings; for finding the clothes the menu doesn't list yet: thousands of colors and versions
   the game's people wear). It goes through the looks of every grown person in the game, a few at a time on a hidden person, and adds
   each piece it sees to clothes_scan.txt: what it is, who wears it and whether the menu has it. Nothing goes on Jason or Lucia and
   nothing is saved. Stop it and carry on whenever you like, after a restart too; it waits during missions, loading screens and driving,
   and lets anything you pick go first. A release branch's build doesn't have it. tools/research/scan_rows.py makes the menu's rows from
-  the file: no piece twice, the colors of one piece together, each in its own list. Not tried in the game yet.
+  the file: no piece twice, the colors of one piece together, each in its own list.
 
 ## 1.4.0
 

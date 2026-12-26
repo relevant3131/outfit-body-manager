@@ -106,6 +106,16 @@ jobs:
         env:
           CL: ${{ !startsWith(github.ref_name, 'release-') && '/DOBM_CLOTHES_SCAN' || '' }}
         run: ./scripts/build_release.ps1 -Version (Get-Content VERSION -TotalCount 1).Trim()
+      # 1.4.1: read from the built file itself, as a wrong #ifdef had the video memory question in every build
+      - name: Nothing of the test builds in a release branch's menu
+        if: startsWith(github.ref_name, 'release-')
+        shell: pwsh
+        run: |
+          $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/dist/OutfitBodyManager/OutfitBodyManager.asi"))
+          foreach ($t in @("asking Windows for the video memory", "The clothing scan", "CreateDXGIFactory1", "ZexM")) {
+            if ($asi.Contains($t)) { throw "the release has '$t' in it" }
+          }
+          if (-not $asi.Contains("Search All Clothing")) { throw "the menu's texts can't be read, so this check says nothing" }
       - uses: actions/upload-artifact@v4
         with:
           name: OutfitBodyManager-test-build

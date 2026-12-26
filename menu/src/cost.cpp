@@ -17,7 +17,7 @@
 #include <algorithm>
 #include <cstring>
 #if defined(_WIN32) && defined(_MSC_VER)
-#ifdef OBM_CLOTHES_SCAN  // a test build
+#if OBM_CLOTHES_SCAN  // a test build
 #include <dxgi1_4.h>
 #endif
 #include <psapi.h>
@@ -97,7 +97,7 @@ void pluginsLine() {
     for (size_t i = 0; i < all.size() && i < 8; ++i) s += util::fmt("%s%s %.2f (%.1f)", i ? ", " : "", all[i].name.c_str(), all[i].ms, all[i].most);
     if (!s.empty()) util::log("speed: all plugins, ms a frame just now (the most in 2 s): %s%s", s.c_str(), all.size() > 8 ? ", the rest less" : "");
 }
-#ifdef OBM_CLOTHES_SCAN
+#if OBM_CLOTHES_SCAN
 // The graphics card's memory: what the game has of it, and what Windows lets it have. False: can't be asked.
 bool videoMemory(double* used, double* budget) {
     static IDXGIAdapter3* card = nullptr;
@@ -148,7 +148,7 @@ void worldLine() {
         const int people = all(0, &none, 0), cars = all(1, &none, 0), things = all(2, &none, 0);
         if (people >= 0) s += util::fmt("%d people, %d vehicles and %d objects around", people, cars, things);
     }
-#ifdef OBM_CLOTHES_SCAN
+#if OBM_CLOTHES_SCAN
     double used = 0, budget = 0;
     static bool said = false;
     if (!said) said = true, util::log("speed: asking Windows for the video memory (a crash right after this line is about that)");
