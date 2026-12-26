@@ -8,6 +8,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   PC, and stays off on any other, where ZexM gives the owner no way to allow it yet. On your own server nothing goes back on by
   itself, because the server dresses you when you join: pick your outfit again after that. Your story mode looks and restore points
   are kept apart, so neither lands on the other. Nothing changes in story mode. Not tried in the game yet.
+- **Your ZexM character gets the clothes** (Nate: a shirt "went on lucia" and never showed): in ZexM you're neither Jason nor Lucia, and
+  the Wardrobe dressed the game's own Lucia, who is still there out of sight. The Wardrobe, its search, Copy Someone's Outfit,
+  Ready-Made Outfits and My Outfits now work on the character you control. A saved character no longer asks you to play as Lucia: its
+  clothes, accessories and hair go on. Faces, bodies, the sliders and Restore Character still only work on Jason or Lucia, and say so.
+  The menu looks again 3 and 12 seconds later and tells you if a pick didn't stay on; ViceHook.log has both. Not tried in the game yet.
 - **Search All Clothing**, at the top of Wardrobe > Clothing: one search over every list there and Extra Pieces, in a field that finds
   with every letter you type. A name, a color or a kind of clothing, or several words (black jacket). The shops' clothes come first,
   then the extra ones under "Extra pieces - may not work", each with the list it's from, and a result goes on or comes off right there.

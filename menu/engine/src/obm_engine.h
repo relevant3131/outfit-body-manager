@@ -1252,6 +1252,7 @@ void start();           // UI fiber, once, before anything reads what the menu r
 bool tick(double now);  // UI fiber, every frame: true, the menu's other parts run
 bool on();              // ZexM runs this game: nothing goes back on by itself
 bool allowed();         // story mode, or your own server on this PC
+bool ownPed();          // on it, you control a ped of the server's own: neither Jason nor Lucia
 bool late();            // its engine came after the menu had started
 #ifdef OBM_TEST
 void testEngine(bool here, const std::vector<Link>& links);
@@ -1546,6 +1547,7 @@ int wearUnder(const Ped& p, const std::string& list, const std::string& name);  
 void layersNow(const Ped& p, std::vector<metaped::Worn>* off, std::vector<metaped::Worn>* on);
 int layersAs(const Ped& p, const std::vector<metaped::Worn>& off, const std::vector<metaped::Worn>& on, const std::string& name);
 std::string olderList(const std::string& list, const std::vector<metaped::Worn>& on, const std::string& name);
+int dressMe(const std::string& list, const std::string& name, int* asked);  // 1.4.1, worker: the same on you in ZexM, hair too
 int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved outfit's clothes on any person; failed pieces, -2 nothing
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
 std::vector<metaped::Worn> clothesOf(const Ped& from);  // 1.3.9: those clothes, read now

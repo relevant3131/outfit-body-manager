@@ -257,6 +257,7 @@ int sexOf(uint64_t key) {
     return -1;
 }
 int sexOfLead(int w) { return w == 1 ? 0 : w == 0 ? 1 : -1; }
+int sexNow() { return session::ownPed() ? (PED::IS_PED_MALE(game::me()) ? 0 : 1) : sexOfLead(game::lead()); }  // 1.4.1: whose clothes fit you
 std::string modelText(uint64_t key) { return util::fmt("0x%016llx", (unsigned long long)key); }  // someone not in the list
 
 // ---- faces.ini ---------------------------------------------------------------------------------------------------------
@@ -1232,6 +1233,7 @@ std::vector<Worn> personHair(uint64_t model) {
 int leadNow(bool waitTurn = false) {
     const Ped me = game::me();
     const int w = game::lead();
+    if (session::ownPed()) return util::notify("This only works on Jason or Lucia, and in ZexM you're neither."), -1;  // 1.4.1
     if (w < 0 || !game::exists(me)) return util::notify("Face and Body Swap work on Jason or Lucia. Go back to your story character first."), -1;
     if (game::leadOfModel(game::modelOf(me)) != w) return util::notify("Face and Body Swap work on %s in their own body.", whoName(w)), -1;
     // 1.2.0: a character look on them (not one of ours) no longer stops a swap or a code's face and body: it's taken off
@@ -1534,7 +1536,7 @@ Near nearest() {
     if (g_nearAt >= 0 && util::now() - g_nearAt < 0.5 && (!g_near.valid() || game::exists(g_near.ped))) return g_near;
     g_nearAt = util::now();
     g_near = Near{};
-    const int sex = sexOfLead(game::lead());
+    const int sex = sexNow();
     const Ped me = game::me();
     if (sex < 0 || !game::exists(me)) return g_near;
     int how = 0;
@@ -1912,6 +1914,7 @@ void listPage(ui::Menu& m) {
 }
 void swapPage(ui::Menu& m, int k) {
     const int w = game::lead();
+    if (session::ownPed()) return void(m.info("Not in ZexM", "Face and body swaps only work on Jason or Lucia. Clothes and hair do go on: see the Wardrobe."));
     if (w < 0) return void(m.info("Play as Jason or Lucia", "Go back to your story character first."));
     const Lead& L = g_lead[w];
     const Part& p = L.now.part[k];
@@ -3223,7 +3226,7 @@ void copyNearestOutfit() {
     g_nearAt = -1;
     const Near n = nearest();
     if (!n.valid()) return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and select it again.");
-    if (leadNow() < 0) return;
+    if (!session::ownPed() && leadNow() < 0) return;  // 1.4.1: ZexM's own ped too, piece by piece
     std::string who, outfit, why;
     if (wardrobe::serviceCurrent(&who, &outfit, &why)) g_outfitBefore = outfit, g_outfitWho = who;
     const Ped ped = n.ped;
@@ -3497,7 +3500,7 @@ void readySwitches(ui::Menu& m) {
 }
 void readyPick(ui::Menu& m) {
     m.title = "Ready-Made Outfits";
-    const int sex = sexOfLead(game::lead());
+    const int sex = sexNow();
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
     readySwitches(m);
     m.action("Search by Name...", "Type part of a name: police, chef, Cal, lifeguard...", [] {
@@ -3585,7 +3588,7 @@ void readyCount(uint64_t model) {
 }
 void readyList(ui::Menu& m) {
     m.title = g_rmSearch.empty() ? g_rmCat : "\"" + g_rmSearch + "\"";
-    const int sex = g_rmMakeup && !g_rmBodyHair && mkForOther() ? g_mkForSex : sexOfLead(game::lead());
+    const int sex = g_rmMakeup && !g_rmBodyHair && mkForOther() ? g_mkForSex : g_rmMakeup ? sexOfLead(game::lead()) : sexNow();
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "Outfits are listed for the character you play."));
     if (!g_rmMakeup) m.section("What comes with it", "off: you keep yours"), readySwitches(m), m.section("People", "select one to see their outfits");
     const std::string q = util::lower(g_rmSearch);
@@ -3625,7 +3628,7 @@ void readyList(ui::Menu& m) {
     if (rows.empty()) m.info("Nobody found", q.empty() ? "No one here fits your character." : "Try part of the name.");
 }
 void wearReady(uint64_t model, int look, const std::string& name) {
-    if (leadNow() < 0) return;
+    if (!session::ownPed() && leadNow() < 0) return;  // 1.4.1
     std::string who, outfit, why;
     if (wardrobe::serviceCurrent(&who, &outfit, &why)) g_outfitBefore = outfit, g_outfitWho = who;
     g_working = true;
@@ -3634,7 +3637,7 @@ void wearReady(uint64_t model, int look, const std::string& name) {
             const int w = game::lead();
             const Ped me = game::me();
             std::vector<Worn> v, pieces;
-            if (w < 0 || !game::exists(me)) {
+            if ((w < 0 && !session::ownPed()) || !game::exists(me)) {
             } else if (!wearlook::piecesOfModel(model, look, &v)) {
                 util::notify("%s couldn't be read just now. Try it again in a moment.", name.c_str());
             } else {
@@ -3643,7 +3646,7 @@ void wearReady(uint64_t model, int look, const std::string& name) {
                 if (pieces.empty()) util::notify("%s has no clothes to put on.", name.c_str());
                 else {
                     g_title = util::fmt("Putting on %s", name.c_str());
-                    int left = wardrobe::copyOnto(me, pieces, name);
+                    int left = w < 0 ? wardrobe::copyOutfit(pieces, name) : wardrobe::copyOnto(me, pieces, name);
                     g_title.clear();
                     // 1.3.8 (Nate's log: 1 on, 5 refused, a green tick): what's really on is counted before anything is said
                     int wanted = 0;
@@ -3654,7 +3657,7 @@ void wearReady(uint64_t model, int look, const std::string& name) {
                     else if (wardrobe::lastCopyRolledBack())
                         util::notify("%s didn't go on: the game refused %d of its %d pieces, so your clothes stay as they were.", name.c_str(), left, wanted);
                     else {
-                        if (g_rmHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
+                        if (g_rmHair && w >= 0) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
                             Lead& L = g_lead[w];
                             std::vector<Worn> on;
                             metaped::worn(me, &on, nullptr);
@@ -3664,10 +3667,10 @@ void wearReady(uint64_t model, int look, const std::string& name) {
                             L.hairFixes = 0;
                         }
                         if (left > 0)
-                            util::notify("You're wearing %s, except %d of its pieces the game wouldn't put on. Undo puts your outfit back.", name.c_str(), left);
+                            util::notify("You're wearing %s, except %d of its pieces the game wouldn't put on. Undo puts your outfit back.", name.c_str(), left);  // (as a ZexM server's own ped: Put My Outfit Back)
                         else
                             util::toast("You're wearing %s. Save it in My Outfits to keep it; Undo or Put My Outfit Back undoes it.", name.c_str());
-                        if (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook)
+                        if (w >= 0 && (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook))
                             metaped::worn(me, &g_lead[w].mine, nullptr);  // the clothes over a swap's look are these now
                     }
                     util::log("ready-made outfits: %s (0x%016llX, look %d): %zu pieces, %d didn't go on", name.c_str(),

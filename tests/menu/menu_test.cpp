@@ -141,7 +141,10 @@ void keyboardHandlerRegister(KeyboardHandler) {}
 void keyboardHandlerUnregister(KeyboardHandler) {}
 static std::vector<std::string> g_log;
 static std::function<void(const char*)> g_onLog;  // a test's own moment in the middle of a job
+static std::vector<std::string> g_logged;  // 1.4.1: every line of the log, notices included, since a test last emptied it
+static int logged(const char* t) { int n = 0; for (const std::string& l : g_logged) n += l.find(t) != std::string::npos; return n; }
 void logLine(const char* s) {
+    g_logged.push_back(s);
     if (g_onLog) g_onLog(s);
     g_log.push_back(s);
     if (getenv("OBM_TEST_LOG")) printf("    log: %s\n", s);
@@ -155,6 +158,8 @@ static bool g_fakeGame = false, g_fakeLock = false;
 static std::map<uint64_t, uint64_t> g_fakeHeld;  // character hash -> held outfit
 static std::set<uint32_t> g_fakeWorn;
 static int g_fakeRefused = 0;
+static uint64_t g_wearer = 0;  // 1.4.1: the ped simLook stands for, when that isn't the lead's (ZexM's own player)
+static int g_onOthers = 0;     // pieces put on any other ped
 static uint32_t g_fakeLastHi = 0;  // the second half of the last key put on (its gender)
 static bool g_fakeStuck = false;  // 1.4.1: she takes nothing at all, what's on her neither, until she's built afresh
 static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her body
@@ -269,7 +274,7 @@ uint64_t* nativeCall() {
             const uint32_t item = uint32_t(arg(2));
             if (const auto v = metaped::simVariants.find(item); v != metaped::simVariants.end() && v->second != uint32_t(arg(2) >> 32)) break;  // no such variant
             g_fakeLastHi = uint32_t(arg(3));
-            if (arg(0) != kPed) break;
+            if (arg(0) != (g_wearer ? g_wearer : kPed)) { ++g_onOthers; break; }
             uint64_t& held = g_fakeHeld[kLuciaHash];
             if ((g_fakeLock && held && held != item) || g_fakeStuck || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
             if (g_fakeLock) held = item;  // the piece put on becomes the outfit the game holds for her
@@ -2543,6 +2548,72 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull, metaped::simObject = 0;
         g_onRespawn();
         settle(400);
+    }
+    {   // 1.4.1 (Nate in ZexM, 26 Dec: "i didnt actually see the shirt change", "but said it went on lucia"; "when i tried spawning on
+        // of my characters it said i have to switch to lucia"): the server's player is a ped of its own, Lucia is out of sight
+        printf("-- a ZexM server's own ped (1.4.1)\n");
+        const uint64_t kMine = 0x7100;
+        const auto lookWas = metaped::simLookOf;
+        const std::vector<uint32_t> hers = {lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes};
+        g_peds[kMine] = kBea, g_playerNow = g_wearer = kMine;
+        metaped::simLookOf = [&](const Ped& p, std::vector<metaped::Component>* out) {
+            if (p.a == kMine) return false;  // simLook: what the player wears
+            if (p.a != 0x1234) return lookWas(p, out);
+            for (uint32_t i : hers) out->push_back({g_fakeCat[i], i});
+            return true;
+        };
+        const std::vector<uint32_t> joined = {bHead, bEyes, bUp, bLow, bHair, copper, bTee, cutoffs, bShoes};
+        dressLucia(joined);
+        session::Link game, server;
+        game.lp = server.rp = 50123, game.rp = server.lp = 30120, game.pid = 1, server.pid = 77;
+        auto own = [&](double secs) { for (const double until = g_simTime + secs; g_simTime < until;) frame(), session::tick(g_simTime), wardrobe::tick(g_simTime), faces::tick(g_simTime), jobs::runPosted(); };
+        auto on = [&](uint32_t i) { return std::count(simDefs.begin(), simDefs.end(), uint64_t(i)) == 1; };
+        auto at = [&](const char* list) { while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK); goToList(list), key(VK_RETURN), frames(3); };
+        const bool sameInStory = !session::ownPed();
+        session::testEngine(true, {game, server}), session::start(), own(3);
+        CHECK(sameInStory && session::ownPed() && game::lead() < 0, "you control a ped that's neither Jason nor Lucia");
+        g_onOthers = 0;
+
+        at("Wardrobe");
+        CHECK(rowOf("Clothing") >= 0 && rowOf("Hair & Body") >= 0 && rowOf("Wearing Now") >= 0 && rowOf("Restore Story Outfit") < 0, "the Wardrobe is the one for your ped");
+        capture("4h-zexm-wardrobe");
+        wardrobe::wearHairColour(tank, "White Tank Top");  // (setPiece: any page still open from before)
+        jobs::runPosted();
+        CHECK(on(tank) && !g_onOthers, "a top picked goes on you, and nothing on the Lucia nobody sees (%d)", g_onOthers);
+        CHECK(on(bHead) && on(bHair), "you stay you");
+        g_logged.clear();
+        own(14);
+        CHECK(on(tank) && !logged("didn't stay on") && logged("3 s later: 1 of 1 still on") && logged("12 s later: 1 of 1 still on"), "still on 3 and 12 seconds later: in the log, nothing said");
+        wardrobe::wearHairColour(hat, "Cap");
+        jobs::runPosted();
+        CHECK(on(hat), "a hat too");
+        dressLucia(joined), own(5);  // the server puts its own clothes back
+        CHECK(logged("didn't stay on") == 1, "undone by something else a moment later: said once");
+
+        g_logged.clear();
+        load("My Characters", "Load Anna");
+        CHECK(on(jeans) && on(tank) && on(shades) && on(hat), "a saved character: the clothes go on you");
+        CHECK(on(aHair) && !on(bHair) && on(red) && !on(copper), "and the hair, with its colour");
+        CHECK(on(bHead) && !on(aHead) && on(bUp) && !on(lHead), "your face and body stay");
+        CHECK(!on(cutoffs) && !on(bTee), "the clothes from before are off");
+        CHECK(!logged("play as") && logged("of its 9 pieces are on") == 1 && logged("The face and body only go on Jason or Lucia") == 1, "what's on and what isn't is said, not \"play as Lucia\"");
+        load("My Characters", "Load Bea");
+        CHECK(on(bHair) && on(copper) && !on(aHair) && on(shades), "another one after it: that one's hair and clothes");
+        load("My Outfits", "Load Outfit");
+        CHECK(on(cutoffs) && on(tank) && on(hat) && !on(jeans) && on(bHair), "a saved outfit goes on you too, on one press");
+        const std::vector<uint64_t> before = simDefs;
+        load("Bodies", "Load Body");
+        CHECK(simDefs == before && logged("only go on Jason or Lucia, and in ZexM") == 1, "a face and body say why not, and change nothing");
+        std::string who, list, why;
+        CHECK(wardrobe::serviceCurrent(&who, &list, &why) && who == "lucia" && list.find("B1D0F5B1") != std::string::npos && list.find("D0000006") == std::string::npos,
+              "saving an outfit reads what you wear, not what she does");
+        CHECK(!g_onOthers, "nothing went on anyone else in all of it (%d)", g_onOthers);
+
+        session::testReset();
+        g_wearer = 0, g_playerNow = 0x1234, g_peds.erase(kMine), metaped::simLookOf = lookWas;
+        dressLucia(hers);
+        settle(400);
+        CHECK(game::lead() == 0 && !session::ownPed(), "story mode again: Lucia");
     }
     for (const std::string& f : made) remove(f.c_str());
     for (const char* f : {"ld-anna.json", "ld-anna-old.json", "ld-bea.json", "ld-pants.json"}) remove((both + f).c_str());

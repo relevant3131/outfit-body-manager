@@ -286,8 +286,8 @@ void buildMenus() {
             return;
         }
         if (session::on())
-            m.info("ZexM: Your Own Server", "Wait about 10 seconds after you join, then pick a look. Nothing goes back on by itself here, so pick it "
-                   "again each time you join.");
+            m.info("ZexM: Your Own Server", "Wait 10 seconds after you join, then pick clothes, hair or a saved look. Faces and bodies only go "
+                   "on Jason or Lucia. Pick again each time you join.");
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
         m.link("My Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "

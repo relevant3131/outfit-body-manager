@@ -238,6 +238,8 @@ const Entry* byFile(int k, const std::string& file) {
 // BOTH: the outfit in data and the body shape in shapeOut, on the same character.
 bool capture(int k, std::string* who, std::string* data, std::string* shapeOut = nullptr) {
     std::string why;
+    if (k != OUTFITS && session::ownPed())  // 1.4.1
+        return util::notify("Only Jason or Lucia can be saved as a character. Save My Outfit, in My Outfits, keeps what you're wearing."), false;
     saveOptions(true);
     if (k != BODIES && !wardrobe::serviceCurrent(who, data, &why)) {
         util::notify("Couldn't read what you're wearing: %s", why.c_str());
@@ -450,7 +452,30 @@ void undoLayers();  // 1.3.9, below: Body Layers from before a character, for Un
 void undoHair(bool self);  // 1.3.9, below: the hair (self: and tattoos, makeup...) from before an outfit with its own, for Undo
 namespace {
 void putOnNow(int k, const Entry& e);
+// 1.4.1 (Nate in ZexM: "when i tried spawning on of my characters it said i have to switch to lucia"): a ZexM server's player is
+// neither Jason nor Lucia. A save's clothes, accessories and hair go on them piece by piece, made for either body: the ones
+// this body has no version of stay off and are counted. A face, a body and the sliders have nothing to go on there.
+void putOnOwn(int k, const Entry& e) {
+    util::log("zexm: putting %s \"%s\" (%s) on the ped you control", thing(k), e.name.c_str(), whoName(e.who).c_str());
+    if (k == BODIES) return util::notify("\"%s\" is a face and body. Those only go on Jason or Lucia, and in ZexM you're neither.", e.name.c_str());
+    std::string list = e.data;
+    json::Value shape;
+    if (k == BOTH && !faces::listHasHair(list) && json::parse(e.shape, &shape))  // saved with someone's face or body: the hair is with those
+        for (const json::Value& v : shape.list("style")) list += ",=" + v.str;
+    jobs::post("Your clothes", [k, name = e.name, data = list, who = whoName(e.who)] {
+        int asked = 0;
+        const int left = wardrobe::dressMe(data, name, &asked);
+        util::log("zexm: \"%s\": %d of %d pieces didn't go on", name.c_str(), left, asked);
+        if (left == -2) util::notify("\"%s\" has no clothes to put on.", name.c_str());
+        else if (left >= asked) util::notify("\"%s\" didn't go on: it was saved on %s, and the game has too few of its pieces for this body.", name.c_str(), who.c_str());
+        else if (left > 0) util::notify("\"%s\": %d of its %d pieces are on. The rest wouldn't go on this body.%s", name.c_str(), asked - left, asked, k == BOTH ? " The face and body only go on Jason or Lucia." : "");
+        else if (k == BOTH) util::notify("\"%s\": the clothes and hair are on. The face and body only go on Jason or Lucia.", name.c_str());
+        else util::toast("\"%s\" is on.", name.c_str());
+        ui::refresh();
+    });
+}
 void putOn(int k, const Entry& e) {
+    if (session::ownPed()) return putOnOwn(k, e);
     faces::saveStarts();
     putOnNow(k, e);
     faces::saveEnds([k, e] { putOnNow(k, e); });
@@ -857,7 +882,7 @@ void listPage(ui::Menu& m, int k) {
     m.action("Save As...", "The same, under a name you type (on the keyboard).",
              [k] { omui::askText(k == OUTFITS ? "Name this outfit" : k == BODIES ? "Name this body" : "Name this character", "",
                                  onNameTyped, reinterpret_cast<void*>(intptr_t(k))); });
-    if (o)
+    if (o && !session::ownPed())
         m.link("Save My Outfit to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
                "saved outfits in the game: a new one, or over the game-saved outfit they have on.").markNew("1.3.2");
     if (o) m.section("What a save holds");
@@ -898,6 +923,7 @@ void listPage(ui::Menu& m, int k) {
             m.action("Default " + name, util::fmt("%s as the game made them: their own face, body, skin and hair, every Body Shape slider at "
                      "its start, and any look from someone else off. Your clothes stay. Always here, and can't be deleted.", name.c_str()), [w] {
                 const int lead = game::lead();
+                if (session::ownPed()) return util::notify("Default %s is their own face and body, and in ZexM you're neither Jason nor Lucia.", whoName(w).c_str());
                 if (lead != (w == "jason" ? 1 : 0))
                     return util::notify("Default %s is %s's own body: play as %s to put it on.", whoName(w).c_str(), whoName(w).c_str(), whoName(w).c_str());
                 faces::backToDefault();
@@ -915,7 +941,7 @@ void itemPage(ui::Menu& m, int k) {
     const std::string file = e->file;
     const bool o = k == OUTFITS, b = k == BOTH;
     const auto keepRow = [&] {
-        if (k == BODIES) return;
+        if (k == BODIES || session::on()) return;  // 1.4.1: nothing goes back on by itself in ZexM
         const bool kept = keptOn(k, *e);
         m.action(kept ? "Stop Keeping It On" : "Keep It On", kept
                      ? "It goes back on after sleeping, a load or a respawn now. Select to stop."
@@ -941,7 +967,7 @@ void itemPage(ui::Menu& m, int k) {
                  "character, and this one stays as it is.", [k, file] {
             const Entry* x = byFile(k, file);
             if (!x) return;
-            const bool theirs = x->who.empty() || x->who == (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : "");
+            const bool theirs = x->who.empty() || session::ownPed() || x->who == (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : "");
             putOn(k, *x);  // for the other lead it says who to play as
             if (theirs && wardrobe::menuId() >= 0) ui::push(wardrobe::menuId());
         });
@@ -972,13 +998,14 @@ void itemPage(ui::Menu& m, int k) {
         const Entry* x = byFile(k, file);
         omui::confirm(util::fmt("Delete \"%s\"? This can't be undone.", x ? x->name.c_str() : ""), "Delete", onDeleteYes, new Note{k, file});
     });
-    m.section("The game's own wardrobe", "at a safehouse");
-    if (k != BODIES) {
+    const bool slots = k != BODIES && !session::ownPed();  // 1.4.1: that's Jason's and Lucia's
+    if (slots) m.section("The game's own wardrobe", "at a safehouse");
+    if (slots) {
         g_slotKind = k, g_slotFile = file;  // the slot page saves this one (put on first)
         m.link("Save as an Outfit in the Game's Wardrobe", g_slotPage, "Puts it on, then saves it as one of the character's own saved "
                "outfits in the game (a new one, or over the one they have on), so it's at every safehouse wardrobe.").markNew("1.3.2");
     }
-    if (k != BODIES)  // 1.3.2 (Jamie: "Export to In-Game-Wardrobe")
+    if (slots)  // 1.3.2 (Jamie: "Export to In-Game-Wardrobe")
         m.action("Add Its Pieces to the Game's Wardrobe", "Adds each of its clothes to the character's own wardrobe in the game, so they can be picked "
                  "at a safehouse. Hairstyles and hair colours have no place there. To save it as one outfit, use Save as an Outfit in the Game's Wardrobe.", [k, file] {
             const Entry* x = byFile(k, file);

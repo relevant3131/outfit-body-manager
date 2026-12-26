@@ -178,6 +178,7 @@ void start() {
 }
 
 bool on() { return g_on; }
+bool ownPed() { return g_on && game::exists(game::me()) && game::lead() < 0; }
 bool allowed() { return !g_on || (g_mine && !g_late); }
 bool late() { return g_late; }
 
