@@ -204,6 +204,7 @@ namespace wardrobe { bool testWearingNow(std::vector<std::string>* rows, const s
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testPickExtra(uint32_t item, uint32_t pack); void testForget(); int testExtraCount(int kind); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace outside { void testReset(); size_t testLearned(int w); }
+namespace faces { void testNewPed(); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
 static uint64_t g_nid = 0;
@@ -2636,6 +2637,94 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         }
         metaped::simMark = 0, g_fakeHeld.clear(), simVhExports().clear();
         other.here = false;
+
+        {   // 1.4.3 (EdnightPT: "sometimes" can't change clothes at the car's trunk after a load; Hanna: somebody else on Jason can break it):
+            // the game dresses Jason himself in the outfit picked there, so the look comes off and goes back on with its clothes
+            const uint32_t teeA = 0x5A25A67Eu, teeB = 0xC04C0DECu, teeC = 0xCF26ABA1u, pantsA = 0x9D58B3A0u, pantsB = 0x8F1F172Du, pantsC = 0x0A2F89BCu, shoesA = 0x32EDDEE1u, shoesB = 0xB4C7E277u, shoesC = 0xD7B65029u,
+                           hatB = 0xED843525u, shadesB = 0x614A7A58u, watchB = 0xDDAA75D6u, chainB = 0x0EB4140Cu;
+            const uint32_t kShade = util::joaat("shades"), kHatCat = util::joaat("hats"), kWatch = util::joaat("watches"), kChain = util::joaat("necklaces");
+            for (uint32_t x : {teeA, teeB, teeC}) g_fakeCat[x] = kTee;
+            for (uint32_t x : {pantsA, pantsB, pantsC}) g_fakeCat[x] = kPants;
+            for (uint32_t x : {shoesA, shoesB, shoesC}) g_fakeCat[x] = kShoes;
+            g_fakeCat[hatB] = kHatCat, g_fakeCat[shadesB] = kShade, g_fakeCat[watchB] = kWatch, g_fakeCat[chainB] = kChain;
+            std::vector<uint32_t> ward = {teeA, pantsA, shoesA};  // what the game's wardrobe lists as worn: it follows the shops' clothes that go on
+            wardrobe::simWardrobe = [&] { return ward; };
+            const auto timeWas = g_onTime;
+            auto follow = [&] {
+                for (uint64_t d : simDefs) {
+                    const uint32_t it = uint32_t(d);
+                    if (!wardrobe::shopClothes(it) || std::count(ward.begin(), ward.end(), it)) continue;
+                    ward.erase(std::remove_if(ward.begin(), ward.end(), [&](uint32_t y) { return g_fakeCat[y] == g_fakeCat[it]; }), ward.end());
+                    ward.push_back(it);
+                }
+            };
+            g_onTime = [&] { timeWas(), follow(); };
+            const std::vector<uint32_t> himself = {jHead, jEyes, jUp, jLow, jHair, jLash, jBrowCol, jLashCol};
+            const std::vector<uint32_t> outfit = {teeB, pantsB, shoesB, hatB, shadesB, watchB, chainB};
+            auto pick = [&](const std::vector<uint32_t>& clothes) {  // at the trunk
+                ward = clothes;
+                std::vector<uint32_t> v = himself;
+                v.insert(v.end(), clothes.begin(), clothes.end());
+                dressLucia(v);
+            };
+            auto wearsAll = [&](const std::vector<uint32_t>& v) { return std::all_of(v.begin(), v.end(), has); };
+            const Ped him{0x1234, 0};
+            auto dressed = [&] {  // Hugo on Jason, in clothes from the menu
+                start();
+                ward = {teeA, pantsA, shoesA};
+                street(kHugo, hugo, {0, 2});
+                live(20);
+                for (uint32_t x : {teeC, pantsC, shoesC}) wardrobe::testPicked(him, x, true), live(3);
+                live(90);
+            };
+            dressed();
+            CHECK(has(hugo[0]) && wearsAll({teeC, pantsC, shoesC}), "a man on Jason, in clothes from the menu");
+            for (int i = 0; i < 4; ++i) {  // whichever of the two looks at him first
+                pick(i % 2 ? std::vector<uint32_t>{teeA, pantsA, shoesA} : outfit), live(0.7 * i), live(40);
+                CHECK(has(hugo[0]) && wearsAll(i % 2 ? std::vector<uint32_t>{teeA, pantsA, shoesA} : outfit) && !has(teeC) && !has(pantsC), "an outfit picked at the trunk (%d): on him, and he's still the man", i + 1);
+                live(60);
+                CHECK(has(hugo[0]) && wearsAll(i % 2 ? std::vector<uint32_t>{teeA, pantsA, shoesA} : outfit), "a minute later too");
+            }
+            // right after a load, before the look is back on
+            dressed();
+            wearlook::testReset();
+            pick({teeC, pantsC, shoesC}), live(2);
+            pick(outfit), live(40);
+            CHECK(has(hugo[0]) && wearsAll(outfit) && !has(teeC), "picked 2 seconds after a load, before the man was back on: it stays");
+            // no pick: the game dressed him again in what he had
+            dressed();
+            pick({teeC, pantsC, shoesC}), live(40);
+            CHECK(has(hugo[0]) && wearsAll({teeC, pantsC, shoesC}), "the game dressing him again in the same: the man and his clothes back");
+            // another mod's piece over the look: only on for now, as before
+            ward.erase(std::remove(ward.begin(), ward.end(), teeC), ward.end()), ward.push_back(teeB);
+            {
+                std::vector<uint32_t> v;
+                for (uint64_t d : simDefs) v.push_back(uint32_t(d) == teeC ? teeB : uint32_t(d));
+                dressLucia(v);
+            }
+            live(30);
+            const size_t logAt = g_log.size();
+            pick({teeC, pantsC, shoesC}), live(40);
+            CHECK(has(hugo[0]) && !has(teeB) && std::none_of(g_log.begin() + long(logAt), g_log.end(), [](const std::string& l) { return l.find("in the game's wardrobe (") != std::string::npos; }), "a piece of another mod's isn't kept as a pick");
+            // no look: clothes from before a load don't go over a pick made right after it
+            start();
+            wearlook::standDown(), faces::forgetSwaps(1), start();
+            ward = {teeC, pantsC, shoesC};
+            pick({teeC, pantsC, shoesC}), live(30);
+            auto load = [&](bool picks) {
+                g_fadedOut = true, live(2), g_fadedOut = false;
+                faces::testNewPed();
+                pick({teeA, pantsA, shoesA}), live(3);  // the save had these on
+                if (picks) pick(outfit);
+                live(30);
+            };
+            load(true);
+            CHECK(wearsAll(outfit) && !has(teeC) && !has(pantsC), "Jason himself, an outfit picked 3 seconds after a load: it stays");
+            pick({teeC, pantsC, shoesC}), live(30);
+            load(false);
+            CHECK(wearsAll({teeC, pantsC, shoesC}), "and with nothing picked, what he wore before the load is back, as before");
+            wardrobe::simWardrobe = nullptr, g_onTime = timeWas;
+        }
 
         // thirty looks of his model's near you, each with another head: his is the 28th
         start();

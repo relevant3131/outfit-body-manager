@@ -1308,6 +1308,7 @@ void passedOff(int w, const std::vector<metaped::Worn>& on) {
     save();
     util::log("wear look: %s: only on for now (not put on with this menu, not saved), and gone: they stay off:%s", whoName(w), list.c_str());
 }
+void (*g_beforeBack)(const Ped&) = nullptr;  // 1.4.3: setBeforeBack
 void carryOver(int w, const Ped& p, bool redressed) {
     const std::vector<metaped::Worn> now = listableOn(p);
     if (now.empty()) return;  // can't be read now: nothing learned, nothing changed
@@ -2214,9 +2215,10 @@ void tick(double now) {
         std::vector<metaped::Component> cur;
         const bool read = ids(me, &cur);
         const bool headOn = read && std::any_of(cur.begin(), cur.end(), [w](const metaped::Component& c) { return c.def == g_expectHead[w]; });
-        util::log("wear look: %s's look found off %.1f s after it went on (%s; mission %d, screen faded %d, in a vehicle %d)", whoName(w), lasted,
+        util::log("wear look: %s's look found off %.1f s after it went on (%s; mission %d, screen faded %d, in a vehicle %d, another camera %d)", whoName(w), lasted,
                   !g_expectHead[w] ? "it has no head of its own" : !read ? "can't read them now" : headOn ? "its head still on" : "its head gone",
-                  weatherfix::missionNow(), CAM::IS_SCREEN_FADED_OUT() ? 1 : 0, PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) ? 1 : 0);
+                  weatherfix::missionNow(), CAM::IS_SCREEN_FADED_OUT() ? 1 : 0, PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) ? 1 : 0,
+                  CAM::IS_GAMEPLAY_CAM_RENDERING() ? 0 : 1);  // 1.4.3: whether the game's wardrobes can be told by their camera
     }
     // The game dressed them again (or the look was never put on this session): put it back.
     if (now - g_winStart > 60.0) g_winStart = now, g_winCount = 0;
@@ -2232,6 +2234,7 @@ void tick(double now) {
         return;
     }
     const bool first = !g_watching[w];
+    if (g_beforeBack) g_beforeBack(me);  // 1.4.3: what was picked in the game's wardrobe is seen before the look's clothes go over it
     jobs::post(i18n::tr("Putting the look back").c_str(), [w, me, first] {
         if (game::me() != me) return;
         apply(w, me, !first);
@@ -2259,6 +2262,12 @@ int lookLeft(const Ped& p) {
     return leftOver(w, p, &left, false, true) > 0 ? 1 : 0;
 }
 void setGuardHold(bool (*hold)()) { g_guardHold = hold; }
+void setBeforeBack(void (*fn)(const Ped&)) { g_beforeBack = fn; }
+bool ofLook(const Ped& p, uint32_t item) {
+    load();
+    const int w = who(p);
+    return w >= 0 && g_st[w].on && belongs(w, item) == 1;
+}
 void standDown() {
     load();
     for (int i = 0; i < 2; ++i) {

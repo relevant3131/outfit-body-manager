@@ -2,6 +2,14 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## Next
+
+- **Clothes picked at the car's trunk, or in any wardrobe of the game's, with somebody else on Jason or Lucia stay on** (two reports, one
+  about a swapped person: sometimes they would not change). The game dresses them itself for that, so the look comes off, and it went back on with its
+  old clothes over the ones just picked. What was picked is read just before the look goes back on now, and goes on once it's
+  back. The same for a pick in the first seconds after a load, with nobody else on them too: the clothes from before the load don't
+  go over it. Not confirmed in the game yet.
+
 ## 1.4.2
 
 A small fix right after 1.4.1 (1.4.1 part 2). None of it has been confirmed in the game yet; the checks outside it pass.

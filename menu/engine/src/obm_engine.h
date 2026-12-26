@@ -513,6 +513,8 @@ void standDown();                                     // both leads' looks off a
 // Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), the way-back guard leaves them alone: it
 // took a swapped body for a look's leftovers and rebuilt the lead, and the swap went back on, over and over (Nate).
 void setGuardHold(bool (*hold)());
+void setBeforeBack(void (*fn)(const Ped&));           // 1.4.3: called just before a look the game took off (or a load) goes back on
+bool ofLook(const Ped& p, uint32_t item);             // 1.4.3: a piece of the look they wear, or put on over it with this menu
 bool looksOwn(const Ped& p, uint32_t item);           // 1.4.2: a piece of the look they wear, as it came
 void pickedAgain(const Ped& p, const std::vector<uint32_t>& items);  // 1.4.2: put on again in the game: not off the look any more
 int onMask();                                         // 0.13.1: the leads with a look saved on: bit 0 Lucia, bit 1 Jason
@@ -918,6 +920,7 @@ int inventoryOf(const Ped& p);                                        // -1: not
 // keepStory false: an outfit the game holds for them (a mission outfit, or one it composed while they wore someone's look)
 // is cleared first (kept for Restore Story Outfit), so the game's next dressing is the wardrobe too.
 bool dressFromWardrobe(bool keepStory = true);
+bool shopClothes(uint32_t item);  // 1.4.3: clothes or an accessory of the shops' lists
 std::vector<uint32_t> wornItems(bool* ok = nullptr);  // what the wardrobe of the lead you are says they wear (items); *ok: it could be read
 size_t pinCount();                  // 1.3.9: kits kept loaded for pieces picked from the lists (at most 24)
 uint32_t heldOutfit();              // the outfit the game holds for the lead you are now (0 none)

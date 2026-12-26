@@ -182,6 +182,14 @@ struct Lead {
     // with Pooch's face: "u go to ur wardrobe u cant switch outfits"), so a change there is put on the look.
     std::vector<uint32_t> wardBase;
     uint64_t wardLook = 0;
+    // 1.4.3 (EdnightPT, Hanna: with someone else on Jason or Lucia, clothes picked at the car's trunk don't stay): the game dresses
+    // them itself for a pick there, the look comes off, and its clothes went back on over the pick; the wardrobe then listed
+    // those as worn again, so the pick was never seen. It's read just before the look goes back on now (seeWardrobe).
+    Ped wardPed;                                    // who wardBase was read on
+    bool wardPick = false;                          // a pick waits for the look to be back
+    std::vector<uint32_t> wardOn, wardOff, wardAll;
+    double wardHold = -1;                           // since when pieces that aren't ours are listed and on
+    std::vector<uint32_t> loadBase;                 // what the wardrobe said right after a load, till dressTick is through
     // 1.3.2 (Abu: "i saved the game and load back. now the clothes and the hair color changed"): what they wore last
     // (clothes, hair and its colour, makeup), seen while nothing was changing; put back after a load brings them back
     // in something else. Kept in faces.ini.
@@ -2451,16 +2459,30 @@ void loadDone() {
 // UI fiber, every frame: every 4 s, the face and body you swapped still on? The game builds Jason and Lucia again at times
 // (a cutscene, a shop, a reload); a swap by key is then put back (one through a look is kept by the look itself). At most
 // 6 times a minute, then paused until the next change.
+// 1.4.3: the shops' clothes the wardrobe lists as worn now and didn't before, that nothing of ours put on.
+bool pickedThere(const Ped& me, const std::vector<uint32_t>& items, const std::vector<uint32_t>& base) {
+    return std::any_of(items.begin(), items.end(), [&](uint32_t it) {
+        return !std::binary_search(base.begin(), base.end(), it) && wardrobe::shopClothes(it) && !wardrobe::putOnLately(it, 60.0) && !wearlook::ofLook(me, it);
+    });
+}
 // 1.2.1: the game's own wardrobe changed what a lead in a look wears (see Lead::wardBase): the change put on the look.
 void followWardrobe(int w, const Ped& me, double now, const std::function<void(const char*, const std::string&, std::function<void()>)>& post) {
     Lead& L = g_lead[w];
     static double next[2] = {0, 0};
-    if (now < next[w & 1]) return;
+    if (now < next[w & 1] && !L.wardPick) return;
     next[w & 1] = now + 2.0;
     bool ok = false;
     std::vector<uint32_t> items = wardrobe::wornItems(&ok);
     if (!ok) return;
     std::sort(items.begin(), items.end());
+    L.wardPed = me;
+    if (L.wardPick) {  // 1.4.3: seen just before the look went back on
+        L.wardPick = false, L.wardHold = -1, L.wardBase = items;
+        util::log("swap: %s's look is back: what was picked in the game's wardrobe goes on it", whoName(w));
+        post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)),
+             [on = L.wardOn, off = L.wardOff, all = L.wardAll] { wardrobe::lookFollowsWardrobe(game::me(), on, off, all); });
+        return;
+    }
     const uint64_t look = wearlook::lookModel(me);
     if (look != L.wardLook || L.wardBase.empty()) {  // the first look at this look: what it holds now is the start
         L.wardBase = items, L.wardLook = look;
@@ -2468,7 +2490,20 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
         util::log("swap: %s's wardrobe read for the first time in this look: %zu pieces; what's picked there from now on goes on the look", whoName(w), items.size());
         return;
     }
-    if (items == L.wardBase) return;
+    if (items == L.wardBase) { L.wardHold = -1; return; }
+    if (pickedThere(me, items, L.wardBase)) {  // 1.4.3
+        // the game's own dressing has them on already: the look is about to be found off, and seeWardrobe takes it from there.
+        // Still showing after a while, it's another mod's piece: left alone, as before
+        std::vector<Worn> worn;
+        metaped::worn(me, &worn, nullptr);
+        const bool allOn = std::all_of(items.begin(), items.end(), [&](uint32_t it) {
+            return std::binary_search(L.wardBase.begin(), L.wardBase.end(), it) ||
+                   std::any_of(worn.begin(), worn.end(), [it](const Worn& x) { return x.item == it || uint32_t(x.key.lo) == it; });
+        });
+        if (allOn && L.wardHold < 0) L.wardHold = now;
+        if (allOn && now - L.wardHold < 8.0) return;
+    }
+    L.wardHold = -1;
     std::vector<uint32_t> on, off;
     std::set_difference(items.begin(), items.end(), L.wardBase.begin(), L.wardBase.end(), std::back_inserter(on));
     std::set_difference(L.wardBase.begin(), L.wardBase.end(), items.begin(), items.end(), std::back_inserter(off));
@@ -2530,8 +2565,18 @@ bool dressTick(int w, const Ped& me, double now, bool swapped, Post post) {
     Lead& L = g_lead[w];
     if (!g_keepOnLoad || wearlook::lookOn(me) || weatherfix::missionNow() == 1) { L.reDress = false; return false; }
     if (L.reDress) {
+        auto listed = [] {
+            bool ok = false;
+            std::vector<uint32_t> v = wardrobe::wornItems(&ok);
+            if (!ok) v.clear();
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        if (L.loadBase.empty()) L.loadBase = listed();
         if (now - L.reDressFrom < 6.0) return false;  // the game, the swap and the restore failsafe first
         L.reDress = false;
+        // 1.4.3: clothes picked in the game's wardrobe in those first seconds stay: the ones from before don't go over them
+        const bool picked = !L.loadBase.empty() && pickedThere(me, listed(), L.loadBase);
         if (failsafe::broken()) return false;
         std::vector<Worn> on;
         if (!metaped::worn(me, &on, nullptr) || on.empty()) return false;
@@ -2542,7 +2587,8 @@ bool dressTick(int w, const Ped& me, double now, bool swapped, Post post) {
         // game put on is taken off, so a look kept from a moment someone undressed them can't strip them.
         std::vector<Worn> lost, colours;
         for (const Worn& x : L.dressed)
-            if (!hasItem(now0, x.item)) (metaped::name(x.cat) == "haircolor" ? colours : lost).push_back(x);
+            if (!hasItem(now0, x.item) && !(picked && wardrobe::clothing(x.item, x.cat))) (metaped::name(x.cat) == "haircolor" ? colours : lost).push_back(x);
+        if (picked) util::log("swap: %s changed clothes in the game's wardrobe right after the load: those stay on", whoName(w));
         if (lost.empty() && colours.empty()) return false;
         util::log("swap: %s came back from a load with %zu pieces they wore missing (%zu on now, %zu before): those put back", whoName(w),
                   lost.size() + colours.size(), now0.size(), L.dressed.size());
@@ -2637,7 +2683,7 @@ void tick(double now) {
         g_nextLook = std::min(g_nextLook, now + 0.5);
         g_winCount = 0;
         if (newPed && leadNowIs >= 0 && now - fadeAt < 60.0 && now - busyAt > 3.0 && !g_lead[leadNowIs].dressed.empty() && g_keepOnLoad)
-            g_lead[leadNowIs].reDress = true, g_lead[leadNowIs].reDressFrom = now;
+            g_lead[leadNowIs].reDress = true, g_lead[leadNowIs].reDressFrom = now, g_lead[leadNowIs].loadBase.clear();
     }
     // 1.3.9: another mod is at work on the lead: nothing of ours goes on in the middle of it, and what was picked goes on whole
     // once it's done (it went back on piece by piece while the other one took it off, for 20 s)
@@ -2853,6 +2899,28 @@ void tick(double now) {
     post("Putting the swap back", util::fmt("Putting %s's face and body back on", whoName(w)), [w] { compose(w, g_lead[w].now); });
 }
 
+// 1.4.3, UI fiber: just before the look goes back on (see Lead::wardPed). Only against what was read on this very ped: a switch
+// or a load brings the game's own choice of clothes, and that isn't a pick.
+void seeWardrobe(const Ped& me) {
+    const int w = game::lead();
+    if (w < 0 || weatherfix::missionNow() == 1) return;
+    Lead& L = g_lead[w];
+    if (!L.now.part[FACE].byLook && !L.now.part[BODY].byLook) return;
+    if (L.wardBase.empty() || !(L.wardPed == me) || L.wardLook != wearlook::lookModel(me)) return;
+    bool ok = false;
+    std::vector<uint32_t> items = wardrobe::wornItems(&ok);
+    if (!ok) return;
+    std::sort(items.begin(), items.end());
+    if (!pickedThere(me, items, L.wardBase)) return;
+    L.wardOn.clear(), L.wardOff.clear();
+    std::set_difference(items.begin(), items.end(), L.wardBase.begin(), L.wardBase.end(), std::back_inserter(L.wardOn));
+    std::set_difference(L.wardBase.begin(), L.wardBase.end(), items.begin(), items.end(), std::back_inserter(L.wardOff));
+    L.wardAll = items, L.wardBase = items, L.wardPick = true, L.wardHold = -1;
+    util::log("swap: %s changed clothes in the game's wardrobe (%zu on, %zu off) and the look came off for it: they go on once it's back", whoName(w), L.wardOn.size(), L.wardOff.size());
+}
+#ifdef OBM_TEST
+void testNewPed() { g_lastPed = Ped{}; }  // the menu test: a load's new character
+#endif
 bool* keepOnLoad() { return &g_keepOnLoad; }
 void saveStarts() {
     ++g_redoDepth;

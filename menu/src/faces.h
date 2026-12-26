@@ -27,6 +27,7 @@ bool slidersGoOnAfter(const json::Value& shape, bool swappedBodyNow);  // 1.3.9:
 void fromShape(const json::Value& shape, const std::string* clothes = nullptr);  // no such keys (a body type saved before 1.1.0): the face and body stay as they are; clothes (1.3.9): the list wearOutfitOver puts on next
 void loadDone();  // 1.3.9: posted after the last job of a save
 void tick(double now);       // UI fiber, every frame: puts a face or body back when the game builds the character again
+void seeWardrobe(const Ped& me);  // 1.4.3: what was picked in the game's wardrobe, read before a look goes back on
 bool* keepOnLoad();          // Settings: the last swaps come back after the game loads (default on)
 void saveSettings();
 void keepAfterOutfit();      // an outfit went on from the library: the swapped face and body go back on over it

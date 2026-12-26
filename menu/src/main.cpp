@@ -317,6 +317,7 @@ void buildMenus() {
     wardrobe::setShownName([] { return faces::personNow(); });  // 1.3.9
     wardrobe::setLiveWhen([] { return faces::swappedNow(); });  // 1.2.0: Wardrobe picks over a swap, with no build
     wearlook::setGuardHold([] { return faces::swappedNow(); });  // 1.2.0: the way-back guard doesn't fight a swap
+    wearlook::setBeforeBack(faces::seeWardrobe);            // 1.4.3: a pick in the game's wardrobe isn't undone by the look going back on
     failsafe::setOnRestore(faces::forgetSwaps);             // 1.2.0: a restore forgets the swap (it isn't put back over it)
 }
 

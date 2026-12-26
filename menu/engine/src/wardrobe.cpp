@@ -7082,6 +7082,10 @@ void tick(double now) {
 }
 
 // Wear Their Look's way back: what the wardrobe of the lead you are says they wear (items; none when you aren't one).
+bool shopClothes(uint32_t item) {
+    const CatItem* c = catalog(item);
+    return c && kCats[c->cat].group == 0 && !isBody(item);
+}
 #ifdef OBM_TEST
 std::function<std::vector<uint32_t>()> simWardrobe;  // the menu test: what the game's wardrobe says they wear
 #endif
