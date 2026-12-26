@@ -1820,6 +1820,7 @@ void undoSwap(const std::vector<metaped::Worn>& clothes, const std::vector<metap
 namespace {
 // UI fiber, every frame: the person under the people page's selection is read ahead once you stay on them a moment
 // (0.6 s), so picking them is quick. One at a time, and not while anything else runs.
+void ownKeep();  // below: what ZexM had you as, for the way back
 void prefetch(double now) {
     if (!ui::isOpen() || g_list < 0 || ui::currentMenu() != g_list || g_working || g_prefetching || jobs::busy()) { g_prefRow = -1; return; }
     const int row = ui::selected();
@@ -2624,6 +2625,7 @@ bool heldTick(int w, const Ped& me, double now, double busyAt, double fadeAt) {
 }  // namespace
 void tick(double now) {
     prefetch(now);
+    ownKeep();
     if (session::on()) return;  // 1.4.1: ZexM's server dresses them: nothing goes back on by itself
     // 1.3.2: a load fades the screen out and gives the lead a new ped while nothing of ours runs
     static double fadeAt = -100, busyAt = -100;
@@ -3883,6 +3885,14 @@ OwnWas g_ownWas;
 OwnNow g_ownNow;
 bool ownWasHere() { return session::ownPed() && !g_ownWas.on.empty() && g_ownWas.ped == game::me() && g_ownWas.model == game::modelOf(game::me()); }
 bool ownNowHere() { return ownWasHere() && g_ownNow.model && g_ownNow.ped == game::me(); }
+void ownKeep() {  // once per ped, before anything of ours is on (the menu runs only once ZexM is done loading you)
+    static double next = 0;
+    if (!session::ownPed() || !session::allowed() || ownWasHere() || jobs::busy() || util::now() < next) return;
+    next = util::now() + 1.0;
+    std::vector<Worn> on;
+    const Ped me = game::me();
+    if (metaped::worn(me, &on, nullptr) && !on.empty()) g_ownWas = OwnWas{me, game::modelOf(me), -1, on}, g_ownNow = OwnNow{};
+}
 struct OwnWant {
     uint64_t model = 0;         // whose whole look goes on first, and which of theirs
     int look = 0;
@@ -4212,7 +4222,7 @@ void ownRows(ui::Menu& m) {
     m.link("Choose a Ped", g_pick, "Anyone in the game who's a man or a woman like your ZexM character: face, body, skin, hair and clothes on you. "
            "Your height stays.", [] { g_mode = 2; });
     m.action("Someone Near You", "The person in front of you, or the one you aim at, exactly as they are.", [] { nearestOwn(); }).val([] { return nearText(); });
-    if (ownNowHere()) m.action("Back to My ZexM Character", "The face, body, hair and clothes ZexM gave you.", [] { backToOwnPed(); });
+    if (ownWasHere()) m.action("Back to My ZexM Character", "The face, body, hair and clothes ZexM gave you. Use it before you press Save in ZexM's own character screen (/perso).", [] { backToOwnPed(); });
 }
 #ifdef OBM_TEST
 void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone

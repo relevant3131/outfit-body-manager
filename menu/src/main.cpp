@@ -279,6 +279,10 @@ void buildMenus() {
     }
     const int settingsM = buildSettings();
     ui::get(home).rebuild = [=](ui::Menu& m) {
+        if (session::arriving()) {
+            m.info("Waiting for ZexM to Load You", "The menu does nothing until ZexM is done. Once you're in, walk around for about 15 seconds and it's ready.");
+            return;
+        }
         if (!session::allowed()) {  // 1.4.1: ZexM, and not a server of your own
             m.info(session::late() ? "Off Until You Restart the Game" : "Off on This Server",
                    session::late() ? "ZexM started after the menu did. Start the game again to use the menu on a server of your own."
@@ -286,8 +290,8 @@ void buildMenus() {
             return;
         }
         if (session::on())
-            m.info("ZexM: Your Own Server", "Wait 10 seconds after you join, then pick a look. Your height and body sliders stay as ZexM has them. "
-                   "Pick again each time you join.");
+            m.info("ZexM: Your Own Server", "Pick a look again each time you join. Never press Save in ZexM's character screen (/perso) with one on: ZexM may not be able to "
+                   "load it. Use Back to My ZexM Character first.");
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
         m.link("SP Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "

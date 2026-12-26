@@ -17,6 +17,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
   you or a saved character goes on your ZexM character whole: face, body, skin, hair and clothes. It's the game's own look put on the
   character ZexM made, which is never swapped for another. So your height and body sliders stay as ZexM has them, and a man's look
   needs a man there (a woman's, a woman): change that in ZexM's own character screen. Not tried in the game yet.
+- **Nothing of ours runs while ZexM loads you** (Nate: "i cant load in now"): on your own server the menu now waits until ZexM is done.
+  Walk around for about 15 seconds after you join and it's ready. It waits again after each join and each change of person. Back to My
+  ZexM Character is always there now, and the menu tells you once not to press Save in ZexM's own character screen (/perso) with a look
+  from this menu on: ZexM would keep that look and may not be able to load it. On a server that has you as Jason or Lucia the same pages
+  work on them too, and nothing of the story's own way of switching them runs there. Not tried in the game yet.
 - **SP Characters, SP Outfits, MP Characters and MP Outfits**: My Characters and My Outfits are the SP ones now, with a one-person
   icon and every save still in them. The MP ones, with a three-people icon, are lists of their own for ZexM. What you save in ZexM goes
   there. In story mode you can save into them too, and they say that they go on in ZexM.

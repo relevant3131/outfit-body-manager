@@ -1252,11 +1252,13 @@ std::vector<uint32_t> localEnds(const std::vector<Link>& all, uint32_t pid);
 void start();           // UI fiber, once, before anything reads what the menu remembers
 bool tick(double now);  // UI fiber, every frame: true, the menu's other parts run
 bool on();              // ZexM runs this game: nothing goes back on by itself
-bool allowed();         // story mode, or your own server on this PC
+bool allowed();         // story mode, or your own server on this PC once ZexM is done loading you
+bool arriving();        // your own server, and ZexM isn't done loading you: nothing of ours runs
 bool ownPed();          // on it, you control a ped of the server's own: neither Jason nor Lucia
 bool late();            // its engine came after the menu had started
 #ifdef OBM_TEST
 void testEngine(bool here, const std::vector<Link>& links);
+void testWalks(bool on);
 void testReset();
 #endif
 }  // namespace session

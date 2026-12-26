@@ -4650,6 +4650,8 @@ void ownWatch(const Ped& p, const std::string& what, const std::vector<uint32_t>
     util::log("zexm: %s: on ped %s, %s; %zu of %zu asked for are on, %zu pieces on them [%s]", what.c_str(), pedLabel(p).c_str(),
               p == game::me() ? "the one you control" : "NOT the one you control", w.want.size(), want.size(), w.all.size(), pieceList(on).c_str());
     g_ownWatch = std::move(w);
+    static bool told = false;  // 1.4.1 (Nate: "i cant load in now"): ZexM's own Save keeps what you have on, and it loads you with that next time
+    if (!told) told = true, util::notify("Don't press Save in ZexM's character screen (/perso) with a look from this menu on: ZexM may not be able to load it. MP Characters > Back to My ZexM Character takes it off.");
 }
 void ownWatchTick(double now) {
     OwnWatch& w = g_ownWatch;

@@ -18,6 +18,10 @@
 //  * what the menu remembers of a character is kept apart from story mode (OutfitBodyManager\zexm, empty at each start), so
 //    a story look doesn't land on the character of a server, nor theirs on Jason or Lucia. Outfits, characters and settings
 //    are the same ones.
+//  * it stays off until ZexM is done with your arrival (Nate, 26 Dec: "i cant load in now i think zexm is getting confused why my ped
+//    i spawn in normally as isnt loading"): ZexM keeps its loading screen until the person and the clothes it keeps are on, and
+//    looks at them for some seconds more. Nothing of ours runs in that time. It's over when you walk or drive by yourself and
+//    the same person has had the same things on for kCalm seconds. Another ped or model (its character screen, a new join): again.
 // Without 6m.dll nothing here does anything.
 #include "obm_engine.h"
 #include "core.h"
@@ -36,9 +40,15 @@ bool g_on = false;    // ZexM runs this game
 bool g_late = false;  // its engine came after the menu had read story mode's files: hands off until the next start
 bool g_mine = false;
 double g_next = 0, g_mineAt = -1e9;
+constexpr double kCalm = 12.0;  // (ZexM looks for 9 s)
+bool g_arrived = false, g_moved = false;
+Ped g_ped;
+uint64_t g_model = 0;
+double g_calmAt = -1;
+std::vector<uint32_t> g_worn;
 std::string g_said;
 #ifdef OBM_TEST
-bool g_testEngine = false;
+bool g_testEngine = false, g_testWalks = true;
 std::vector<Link> g_testLinks;
 #endif
 
@@ -150,6 +160,50 @@ bool ownServer() {
 }
 }  // namespace
 
+namespace {
+bool walks(const Ped& p) {
+#ifdef OBM_TEST
+    (void)p;
+    return g_testWalks;
+#else
+    return TASK::IS_PED_WALKING(p) || TASK::IS_PED_RUNNING(p) || TASK::IS_PED_SPRINTING(p) ||
+           (PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) && ENTITY::GET_ENTITY_SPEED(p) > 1.f);
+#endif
+}
+void arrivalAgain() { g_arrived = g_moved = false, g_ped = Ped{}, g_model = 0, g_calmAt = -1, g_worn.clear(); }
+// Only looks, and reads what's worn only once you walk.
+void arrivalTick(double now) {
+    const Ped me = game::me();
+    if (!g_mine || !game::exists(me) || CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) {
+        if (!g_mine || !g_arrived) arrivalAgain();  // (a fade in the middle of the game changes nobody)
+        return;
+    }
+    const uint64_t model = game::modelOf(me);
+    if (me != g_ped || model != g_model) {
+        if (g_arrived) util::log("zexm: another person now (model 0x%016llX): the menu waits until ZexM is done with them", (unsigned long long)model);
+        arrivalAgain();
+        g_ped = me, g_model = model;
+    }
+    if (g_arrived) return;
+    if (!g_moved) {
+        if (!walks(me)) return;
+        g_moved = true;
+    }
+    std::vector<metaped::Worn> on;
+    if (!metaped::worn(me, &on, nullptr)) on.clear();
+    std::vector<uint32_t> items;
+    for (const metaped::Worn& x : on) if (x.item) items.push_back(x.item);
+    std::sort(items.begin(), items.end());
+    if (g_calmAt < 0 || items != g_worn) {
+        g_worn = items, g_calmAt = now;
+        return;
+    }
+    if (now - g_calmAt < (items.empty() ? 3 * kCalm : kCalm)) return;  // (what's worn can't be read: walking about has to do)
+    g_arrived = true;
+    util::log("zexm: ZexM is done loading you (model 0x%016llX, %zu pieces on, the same for %.0f s): the menu is ready", (unsigned long long)model, g_worn.size(), now - g_calmAt);
+}
+}  // namespace
+
 // Which programs on this PC hold the other end of a connection of process `pid` (each once). A connection within one PC is in the
 // table twice, once from each end.
 std::vector<uint32_t> localEnds(const std::vector<Link>& all, uint32_t pid) {
@@ -178,8 +232,11 @@ void start() {
 }
 
 bool on() { return g_on; }
-bool ownPed() { return g_on && game::exists(game::me()) && game::lead() < 0; }
-bool allowed() { return !g_on || (g_mine && !g_late); }
+// Also as Jason or Lucia (a server without a character script can have you as one of them): what the story does with its two leads,
+// another ped in their place among it, is not for a ped that ZexM made.
+bool ownPed() { return g_on && game::exists(game::me()); }
+bool allowed() { return !g_on || (g_mine && !g_late && g_arrived); }
+bool arriving() { return g_on && g_mine && !g_late && !g_arrived; }
 bool late() { return g_late; }
 
 // UI fiber, every frame. True: the rest of the menu runs this frame.
@@ -195,11 +252,13 @@ bool tick(double now) {
     if (g_late) return false;
     if (ownServer()) g_mineAt = now, g_mine = true;
     else if (g_mine && now - g_mineAt >= kGoneFor) g_mine = false;
+    arrivalTick(now);
     return allowed();
 }
 
 #ifdef OBM_TEST
 void testEngine(bool here, const std::vector<Link>& l) { g_testEngine = here, g_testLinks = l, g_next = 0; }
-void testReset() { g_on = g_late = g_mine = g_testEngine = false, g_testLinks.clear(), g_next = 0, g_mineAt = -1e9, g_said.clear(); }
+void testWalks(bool on) { g_testWalks = on; }
+void testReset() { arrivalAgain(), g_testWalks = true, g_on = g_late = g_mine = g_testEngine = false, g_testLinks.clear(), g_next = 0, g_mineAt = -1e9, g_said.clear(); }
 #endif
 }  // namespace session

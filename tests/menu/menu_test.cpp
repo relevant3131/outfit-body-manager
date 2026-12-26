@@ -1107,7 +1107,7 @@ static void loadTests() {
             CHECK(isOn(cHead) && clean(), "a saved character still goes on when it's picked");
             settle(300);
             CHECK(!was.empty() && text(ini) == was, "story mode's record of her look isn't touched");
-            CHECK(!text(g_root + "mods/OutfitBodyManager/zexm/wear_look.ini").empty(), "what's picked there is kept apart");
+            CHECK(text(g_root + "mods/OutfitBodyManager/zexm/wear_look.ini").empty(), "and nothing of what's picked there is kept to put back");
             dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});  // the server dresses her
             for (int i = 0; i < 900; ++i) frame(), session::tick(g_simTime), faces::tick(g_simTime), wearlook::tick(g_simTime), wardrobe::tick(g_simTime), jobs::runPosted();
             CHECK(isOn(lHead) && isOn(lTee) && !isOn(cHead), "the server dressing her again is left alone");
@@ -2571,7 +2571,18 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         auto on = [&](uint32_t i) { return std::count(simDefs.begin(), simDefs.end(), uint64_t(i)) == 1; };
         auto at = [&](const char* list) { while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK); goToList(list), key(VK_RETURN), frames(3); };
         const bool sameInStory = !session::ownPed();
-        session::testEngine(true, {game, server}), session::start(), own(3);
+        session::testEngine(true, {game, server}), session::testWalks(false), session::start(), own(60);
+        CHECK(!session::allowed() && session::arriving() && simDefs == std::vector<uint64_t>(joined.begin(), joined.end()), "ZexM is still loading you: the menu is off, and nothing on you changed");
+        while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+        ui::refresh(), frames(3);
+        CHECK(rowOf("Waiting for ZexM to Load You") == 0 && page().items.size() == 1, "Home says so, and has nothing to pick");
+        session::testWalks(true), own(6);
+        CHECK(!session::allowed(), "you walk: a few seconds more");
+        dressLucia({bHead, bEyes, bUp, bLow, bHair, copper, bTee, cutoffs}), own(9);
+        CHECK(!session::allowed(), "ZexM still dresses you: counted from there");
+        dressLucia(joined), own(20);
+        CHECK(session::allowed() && !session::arriving(), "the same things on for 12 s: ready");
+        ui::refresh(), frames(3);
         CHECK(sameInStory && session::ownPed() && game::lead() < 0, "you control a ped that's neither Jason nor Lucia");
         g_onOthers = 0;
 
@@ -4742,7 +4753,10 @@ int main() {
         session::testEngine(true, {game, server}), pass(3);
         CHECK(!session::allowed(), "a connection through ZexM's launcher says nothing of whose server it is: off");
         server.pid = 77;
-        session::testEngine(true, {game, server}), pass(3), home();
+        const auto playerWas = g_playerNow;
+        const bool gameWas = g_fakeGame, meWas = g_fakeMe;
+        g_fakeGame = g_fakeMe = true, g_peds[0x7100] = 0x6B13B6B43F959856ull, g_playerNow = 0x7100;
+        session::testEngine(true, {game, server}), pass(45), home();
         CHECK(session::allowed() && rowOf("ZexM: Your Own Server") == 0 && rowOf("SP Outfits") > 0, "your own server: the menu is there");
         capture("4g-zexm-own");
         session::testEngine(true, {}), pass(2.5);
@@ -4752,7 +4766,7 @@ int main() {
         session::testReset(), session::start();
         session::testEngine(true, {game, server}), pass(3), home();
         CHECK(session::late() && !session::allowed() && rowOf("Off Until You Restart the Game") == 0, "its engine after the menu had started: off till the next start");
-        session::testReset(), home();
+        session::testReset(), g_fakeGame = gameWas, g_fakeMe = meWas, g_playerNow = playerWas, g_peds.erase(0x7100), home();
         CHECK(rowOf("SP Outfits") >= 0, "and story mode as it was");
     }
 
