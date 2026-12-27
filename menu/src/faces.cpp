@@ -3900,7 +3900,7 @@ void testPart(int k, uint64_t model) { choose(k ? BODY : FACE, model); }
 void testTake(uint64_t model, const std::string& what, const Ped* live) {  // the new menu's person page: these squares ticked, then Put On
     g_who = Who{};
     g_who.model = model, g_who.name = "Them";
-    if (live) g_who.live = true, g_who.near.ped = *live, g_who.near.model = model;
+    if (live) g_who.live = true, g_who.close.ped = *live, g_who.close.model = model;
     g_take = Take{};
     const auto has = [&what](const char* k) { return what.find(k) != std::string::npos; };
     g_take.all = has("all"), g_take.face = has("face"), g_take.body = has("body"), g_take.skin = has("skin"), g_take.makeup = has("makeup"), g_take.bodyHair = has("chest"), g_take.outfit = has("outfit");
