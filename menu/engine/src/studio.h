@@ -4,11 +4,14 @@
 //   studio_ledger.cpp   what the visit put in the wardrobe and what has to go again (plain logic, tested without the game)
 //   studio_room.cpp     where: the game's own photo studio, a spot in it with room for the camera, and the way back
 //   studio_script.cpp   the game's script machine: its wardrobe screen started where you stand
+//   studio_kits.cpp     the clothes no shop has, read from the player's own game files
+//   studio_pieces.cpp   and made pieces the game's wardrobe knows
 //   studio_shelves.cpp  the screen's shelves: pieces you don't own shown as if you did, booked only when they're put on
 // Rules (Nate): nothing tried on stays in the save; what's on when you leave stays on you, and is kept only once it's saved
 // with this menu. Game build 1.0.2.1 only; every place is checked first, and when one doesn't fit the row says so.
 #pragma once
 #include "obm_engine.h"
+#include "studio_pieces.h"
 
 #include <cmath>
 #include <cstdint>
@@ -90,7 +93,11 @@ void scriptBack();                                    // the numbers changed in 
 bool shelvesReady(std::string* why);                  // the game's shop catalogue can be read
 bool shelvesRead(bool male, std::vector<std::vector<uint32_t>>* out);  // each shelf's items
 bool shelvesTakeOver(std::string* why);               // the game's answers can be changed: tried before anything else is done
-int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more);  // pieces no shelf has, put on the one with their like: how many
+// Pieces no shelf has, put on the one with their like: how many. MORE: of the game's own lists; NPCS: those no shop has. None is left off
+// for want of a shelf of its kind.
+int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more, const std::vector<kitread::Piece>& npcs);
+// Which shelf each of NPCS goes on: its twin's, else one with the twin's kind (KINDOF: shelf by item, -1 none), else LAST. (plain logic)
+std::vector<int> shelfOf(const std::vector<std::vector<uint32_t>>& shelves, const std::vector<kitread::Piece>& npcs, const std::function<int(uint32_t)>& kindOf, int last);
 void shelvesBack();                                   // the shelves as the game had them
 bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& offered, const std::vector<uint32_t>& shut, std::string* why);  // the answers changed
 void shelvesFrame(const Ped& me, bool filling);       // every frame of a visit
@@ -110,6 +117,11 @@ struct Sim {
     int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened
     std::vector<uint32_t> offered, shut, booked;
+    std::string list;                                  // the file with the clothes no shop has
+    std::vector<kitread::Piece> pieces;                // those the game took
+    bool piecesAsked = false;
+    double piecesReadIn = 0;                           // s they're still being read after the move
+    std::vector<uint32_t> filled;                      // put on the shelves
     std::vector<Put> puts;
     bool filling = true;
     std::function<int(uint32_t item)> add;             // booked: 0 committed

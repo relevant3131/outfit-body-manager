@@ -10176,15 +10176,15 @@ int dressPed(const Ped& p, const std::string& list) {
 bool studioItem(uint32_t id, StudioItem* out) {
     const CatItem* c = catalog(id);
     if (!c || isBody(id)) return false;
-    *out = {id, c->cat, c->name, kCats[c->cat].name};
+    *out = {id, c->cat, c->name, kCats[c->cat].name, (c->flags & (1 | 2 | 4 | 8 | 16)) != 0};
     return true;
 }
 std::vector<StudioItem> studioItems(bool male) {
     std::vector<StudioItem> v;
     for (int i = 0; i < kItemCount; ++i) {
         const CatItem& it = kItems[i];
-        if (kCats[it.cat].group != 0 || isBody(it.id) || !it.gender || !genderFits(it, male, -1) || std::string(kCats[it.cat].name) == "Other") continue;
-        v.push_back({it.id, it.cat, it.name, kCats[it.cat].name});
+        if (!studioBookable(it.id) || (it.gender && !genderFits(it, male, -1))) continue;
+        v.push_back({it.id, it.cat, it.name, kCats[it.cat].name, (it.flags & (1 | 2 | 4 | 8 | 16)) != 0});
     }
     return v;
 }

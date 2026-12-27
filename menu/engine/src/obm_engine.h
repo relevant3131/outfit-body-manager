@@ -959,7 +959,7 @@ void recordHeld(bool on);           // off while a look comes off: the outfit th
 bool load(const Ped& p, Contents* out, std::string* why, int who = -1); // what a story character owns and wears (who: 1 Jason, 0 Lucia)
 int equip(int inv, const uint64_t guid[2], bool on, uint32_t reason = 0);                  // put on / take off an owned item
 // 2.0.0, Solace Clothing Studio (studio.cpp): the shops' clothes for a lead's shelves, and what was picked there put on them.
-struct StudioItem { uint32_t id = 0; uint16_t cat = 0, name = 0; std::string kind; };
+struct StudioItem { uint32_t id = 0; uint16_t cat = 0, name = 0; std::string kind; bool found = false; };  // found: no shop sells it (a reward, a story piece, never for sale)
 bool studioItem(uint32_t id, StudioItem* out);        // false: no piece of the shops' lists
 std::vector<StudioItem> studioItems(bool male);       // every garment and accessory of theirs
 bool studioBookable(uint32_t id);                     // the wardrobe has a place for it

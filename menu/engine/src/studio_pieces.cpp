@@ -20,11 +20,15 @@
 #include "studio_hooks.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <set>
 #include <thread>
+#if defined(_WIN32) && defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 namespace studio {
 // ---- The logic ------------------------------------------------------------------------------------------------------------------
@@ -423,7 +427,7 @@ int tiles(const std::vector<kitread::Piece>& add) {
 
 void piecesWarm() {
     int none = 0;
-    if (g_state != 0 || !gameimage::known()) return;
+    if (g_state != 0) return;  // (asked for only where the studio knows this copy of the game: studio.cpp)
     static const bool unload = util::onPluginUnload(&allOut);
     if (!unload || !g_state.compare_exchange_strong(none, 1)) return;
     if (list().pieces.empty()) { g_why = g_listWhy, g_state = -1; return; }

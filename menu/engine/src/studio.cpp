@@ -21,12 +21,15 @@ namespace studio {
 const char* const kName = "Solace Clothing Studio";
 namespace {
 constexpr size_t kShortList = 600;
+constexpr double kReadWait = 25.0;   // s: the clothes no shop has, when they're still being read from the game's files
 constexpr int kAddWait = 600;        // ms after booking: closer together the game fell over (the engine's notes)
 constexpr int kTakeWait = 200;       // ms between two pieces taken out
 constexpr size_t kRoomForMore = 5100;  // pieces the wardrobes may hold before a visit: past about 5,600 they vanish without a word
 const wchar_t* const kFile = L"studio_visit.txt";
 
-int g_size = 0;                      // 0 a short list, 1 every shop piece
+int g_size = 0;                      // 0 every piece, 1 a short list of the shops' (opens fastest)
+int g_count[2] = {0, 0};             // how many pieces the last visit had on show, of Lucia and of Jason
+std::string g_only;                  // why it was only the shops' clothes this time
 bool g_on = false;                   // a visit's job runs
 bool g_stuck = false;                // it couldn't be made as it was: the saves stay held
 bool g_tidy = false;                 // you're back, and what was booked is still being taken out
@@ -277,13 +280,24 @@ bool prepare(Visit& v, std::string* why) {
 bool stock(const Visit& v, std::string* why) {
     const bool male = v.lead == 1;
     std::vector<std::vector<uint32_t>> shelves;
-    if (g_size == 1) shelvesFill(male, wardrobe::studioItems(male));
+    g_only.clear();
+    if (g_size == 0) {
+        std::string w;
+        piecesWarm();
+        for (const double from = util::now(); piecesHave(&w) == Have::Reading && util::now() - from < kReadWait;) g_say = "Reading every piece of clothing in your game", pause(100);
+        g_say = "Opening the studio";
+        if (piecesHave(&w) == Have::Reading) w = "they're still being read from your game: try again in a minute";
+        else if (piecesIn(male, &w)) w.clear();
+        if (!w.empty()) g_only = w, util::log("studio: only the shops' clothes: %s", w.c_str());
+        g_clock.lap("pieces");
+        shelvesFill(male, wardrobe::studioItems(male), piecesOf(male));
+    }
     if (!shelvesRead(male, &shelves)) return *why = "the game's list of clothes can't be read", false;
     wardrobe::Contents c;
     if (!readWardrobe(v.lead, &c, why)) return false;
-    std::set<uint32_t> owned, may;
+    std::set<uint32_t> owned, may, shops;  // may: ours to offer; shops: of those, the shops' own
     for (const wardrobe::Owned& o : c.items) owned.insert(o.item);
-    size_t listed = 0, mine = 0;
+    size_t listed = 0, mine = 0, others = 0;
     std::vector<uint32_t> shut;
     std::set<uint32_t> all;
     for (const auto& s : shelves) all.insert(s.begin(), s.end());
@@ -292,13 +306,26 @@ bool stock(const Visit& v, std::string* why) {
         if (owned.count(id)) {
             ++mine;
             if (!UNLOCK::UNLOCK_IS_VISIBLE(id, 0) || !UNLOCK::UNLOCK_IS_UNLOCKED(id, 0)) shut.push_back(id);
-        } else if (wardrobe::studioBookable(id)) may.insert(id);
+        } else if (wardrobe::studioBookable(id)) may.insert(id), shops.insert(id);
+        else if (g_size == 0 && piece(id)) may.insert(id);
+        else ++others;
     }
     if (may.empty()) return *why = "there's nothing to add: every piece is yours already", false;
-    if (!provesOut(v.lead, may, why)) return false;
-    const std::vector<uint32_t> pieces = offer(shelves, owned, may, g_size == 1 ? 0 : kShortList);
-    const std::vector<uint32_t> first = openers(shelves, owned, pieces);
-    util::log("studio: %zu shelves list %zu pieces, %zu yours; %zu more on offer; %zu shelves are empty and get one", shelves.size(), listed, mine, pieces.size(), first.size());
+    if (!provesOut(v.lead, shops.empty() ? may : shops, why)) return false;
+    const std::vector<uint32_t> pieces = offer(shelves, owned, may, g_size == 0 ? 0 : kShortList);
+    std::vector<uint32_t> first;  // a shop's piece opens a shelf where there is one
+    {
+        std::vector<uint32_t> sold;
+        std::set_intersection(pieces.begin(), pieces.end(), shops.begin(), shops.end(), std::back_inserter(sold));
+        first = openers(shelves, owned, sold);
+        std::set<uint32_t> shown = owned;
+        shown.insert(first.begin(), first.end());
+        const std::vector<uint32_t> rest = openers(shelves, shown, pieces);
+        first.insert(first.end(), rest.begin(), rest.end());
+    }
+    if (g_size == 0) g_count[male] = int(mine + pieces.size());
+    util::log("studio: %zu shelves list %zu pieces, %zu yours; %zu more on offer (%zu no shop has); %zu of another mod's lists only; %zu shelves are empty and get one", shelves.size(), listed,
+              mine, pieces.size(), size_t(std::count_if(pieces.begin(), pieces.end(), [&](uint32_t id) { return !shops.count(id); })), others, first.size());
     for (size_t at = 0; at < first.size(); at += 25) {
         const int n = int(std::min<size_t>(25, first.size() - at));
         for (int i = 0; i < n; ++i) g_ledger.booked(first[at + size_t(i)]);
@@ -462,6 +489,7 @@ void visit() {
     }
     curtain(false);
     if (!came) util::notify("%s: %s", kName, why.c_str());
+    else if (!g_only.empty()) util::notify("%s: only the shops' clothes this time: %s. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName, g_only.c_str());
     else if (fallback) util::notify("%s: the studio room didn't load this time, so it opened where you stood. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName);
     else util::toast("What you have on is only worn. To keep it, save it in My Outfits or My Characters");
     if (!why.empty()) util::log("studio: %s", why.c_str());
@@ -479,7 +507,7 @@ void open() {
     std::string why = blocked();
     if (why.empty() && scriptReady(&why) && !wallet::removes()) why = "this copy of the game isn't one it knows";
     if (!why.empty()) return util::notify("%s: %s", kName, why.c_str());
-    util::log("studio: opened from the menu, %s", g_size == 1 ? "every shop piece" : "the short list");
+    util::log("studio: opened from the menu, %s", g_size == 0 ? "every piece" : "the short list");
     if (!jobs::post(kName, [] {
             g_on = true;
             g_leave = false;
@@ -507,12 +535,23 @@ void leftovers() {
 
 bool active() { return g_on; }
 bool holdsSaves() { return g_on || g_stuck || g_tidy; }
+// How many pieces All has for them: as counted at the last visit, before the first one as our lists have them.
+int onShow(bool male) {
+    if (g_count[male]) return g_count[male];
+    static int s_lists[2] = {0, 0};
+    std::string why;
+    const bool also = piecesHave(&why) != Have::Failed;
+    if (!s_lists[male]) s_lists[male] = int(wardrobe::studioItems(male).size());
+    return s_lists[male] + (also ? int(piecesListed(male)) : 0);
+}
+std::string grouped(int n) { return n < 1000 ? util::fmt("%d", n) : util::fmt("%d,%03d", n / 1000, n % 1000); }
 void row(ui::Menu& m) {
     std::string why;
     const bool ok = scriptReady(&why);
-    m.list(kName, &g_size, {"Short list", "Everything"},
-           ok ? "The game's own wardrobe screen in a photo studio, from anywhere on foot. Every shop's clothes, tried on for free: nothing stays in your save "
-                "until you save it here. Short list opens and closes fastest, Everything takes longer."
+    const std::string all = util::fmt("All %s", grouped(onShow(game::lead() == 1)).c_str());
+    m.list(kName, &g_size, {all, util::fmt("Quick %zu", kShortList)},
+           ok ? "The game's own wardrobe screen in a photo studio, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no "
+                "shop sells. Quick: a few from each shelf, opens fastest. It's free, and nothing is kept until you save it here. Looking for one piece? Use Search All Clothing."
               : "Not available now: " + why + ". Everything else in the menu works as before.")
         .onEnter([] { open(); })
         .noSave()
@@ -525,6 +564,7 @@ void tick(double now) {
         const int at = ui::selected();
         std::string why;
         if (at >= 0 && ui::currentMenu() >= 0 && size_t(at) < ui::get(ui::currentMenu()).items.size() && ui::get(ui::currentMenu()).items[size_t(at)].key == kName && scriptReady(&why) && blocked().empty()) roomWarm();
+        if (g_size == 0 && game::lead() >= 0 && scriptReady(&why)) piecesWarm();  // from the first time the menu is open: ready when they're wanted
     }
     if (holdsSaves()) failsafe::holdPauseSaves(g_tidy ? "Not saved: the studio's pieces are still being put away. Try again in a moment" : "Not saved: leave Solace Clothing Studio first");
     static double last = 0;
