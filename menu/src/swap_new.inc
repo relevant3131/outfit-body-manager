@@ -130,7 +130,7 @@ void putOnTicked() {
     const Take t = g_take;
     const Who who = g_who;
     const bool some = !otherSex(), listed = some && !who.live;
-    if (ticked().empty()) return util::notify("Can't put on nothing: tick what you want from %s first.", who.name.c_str());
+    if (ticked().empty()) return util::notify("Couldn't put anything on: tick what you want from %s first.", who.name.c_str());
     if (who.live && !game::exists(who.near.ped)) return util::notify("Couldn't find %s any more: they walked off. Go back and pick someone else.", who.name.c_str());
     if (t.all) return who.live ? cloneNearest(&who.near) : chooseWhole(who.model);
     const bool face = t.face && some, body = t.body && some, makeup = t.makeup && listed, bodyHair = t.bodyHair && listed, outfit = t.outfit;
@@ -224,7 +224,7 @@ void spPersonPage(ui::Menu& m) {
         part("Body", &g_take.body, "Only their body shape and skin. Your face, hair and clothes stay.", span, "body");
         g_skinShown = g_take.skin && (g_take.face || g_take.body);
         m.toggle("Skin Tone", &g_skinShown, "Their skin tone. It only comes along with their face or body.", [] {
-            if (!g_take.face && !g_take.body) util::notify("Can't take only the skin tone: tick Face or Body too, it comes with them.");
+            if (!g_take.face && !g_take.body) util::notify("Couldn't take only the skin tone: tick Face or Body too, it comes with them.");
             else g_take.skin = g_skinShown;
             ui::refresh();
         }).noSave().tile(span, 0, "tone", "with face or body");

@@ -2,6 +2,28 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 2 (a very early test build, not a release)
+
+A whole new menu, designed by Hanna (malviafx). Nothing of the old one is gone, and saves are the same files. It hasn't been tried in the
+game yet; the checks outside it pass.
+
+- **The look**: squared panes of see-through purple over the live game, a picture on top, tiles on Home, plain lists everywhere else, one
+  short help line for each row, and lettering of its own.
+- **Home** has nine tiles: My Looks, Swap, Clothes, Hair & Makeup, Body & Face, Director, Weather, Undo & Fix, Settings. Everything is at
+  most four presses away, most things two.
+- **My Looks**: outfits and characters side by side, LB and RB (Tab on a keyboard) flip between them. How saving works, and saving to the
+  game's own wardrobe, are on one page, Saving Options.
+- **Swap** is one page for what used to be Face Swap, Body Swap, Full Swap, Makeup From Someone, Body Hair From Someone, Ready-Made
+  Outfits and Copy Someone's Outfit: pick a person (or whoever is near you), tick what you want from them, Put On. Several at once are one
+  step for Undo. LB and RB go to the next person with the same squares ticked. The other tab says what's on you and puts it back.
+- **Clothes** has every list on one page, jewelry with it. Solace Clothing Studio is the third row. **Hair & Makeup** and **Body & Face**
+  are one page each, tattoos and skin with the body. **Weather** has every kind on its page. **Undo & Fix** has Undo and every way back.
+- **Sounds**: soft keyboard clicks for moving, opening, selecting, going back, saving, and what can't be done, made for this menu.
+  Settings > Menu Sounds has how loud, and off.
+- **Settings** is one page: buttons, color, how see-through, side, size, sounds. A theme of your own can color this menu too.
+- Holding a direction down in a long list goes faster and faster.
+- **The old menu is still there**: Settings > Use the Old Menu, and back again with Use the New Menu in its Settings.
+
 ## 2.0.0 beta 1 (a very early test build, not a release)
 
 Solace Clothing Studio didn't open in its first try in the game: something had already changed one of the game's own clothing commands,

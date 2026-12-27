@@ -136,7 +136,7 @@ SettingsPages buildSettings() {
         m.info("Credits", "Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT License). "
                "Body Shape, Face Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. Snow on the Ground "
                "research: Dynamic Weather & Seasons by lagman-kgierek. "
-               "ViceHook by Ethan Aldrich (MIT). Licences in the tool's licenses folder.");
+               "ViceHook by Ethan Aldrich (MIT). Lettering: Familjen Grotesk (SIL Open Font License). Licences in the tool's licenses folder.");
         m.info("Files", "Outfits, body types and settings: mods\\OutfitBodyManager. The log: ViceHook.log in the mods folder.");
     };
     ui::get(page).rebuild = [=](ui::Menu& m) {

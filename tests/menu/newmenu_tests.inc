@@ -271,6 +271,20 @@ static void newMenuTests() {
         CHECK(!found, "no other mod's name on any page (%s)", names.c_str());
     }
 
+    {   // what opening a page costs: it runs the old pages' own code and puts the rows in place
+        for (const char* t : {"Clothes", "Hair & Makeup", "Body & Face", "Settings"}) {
+            pick(t);
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < 20; ++i) ui::refresh();
+            printf("        %s: %.2f ms to make\n", t, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20);
+            home();
+        }
+        omui::useNewMenu(false), frames(2), pick("Wardrobe"), pick("Clothing");
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 20; ++i) ui::refresh();
+        printf("        the old Clothing: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20);
+        omui::useNewMenu(true), frames(2);
+    }
     // pictures of every page (OBM_TEST_FRAMES)
     home(), key(VK_HOME), capture("n01-home");
     pick("My Looks"), capture("n02-outfits"), key(VK_TAB), capture("n03-characters"), key(VK_TAB);
@@ -279,7 +293,7 @@ static void newMenuTests() {
     pick("Swap"), capture("n07-swap"), key(VK_TAB), capture("n08-onyou"), key(VK_TAB);
     pick("Story Characters"), capture("n09-people");
     pick("Alicia"), pick("Body"), pick("Outfit"), ui::select(rowOf("Makeup")), capture("n10-person");
-    pick("Everything"), pick("Everything"), pick("Tick What You Want"), capture("n11-message"), home();
+    pick("Everything"), pick("Everything"), pick("Tick What You Want"), capture("n11-message"), omui::working("Putting on Alicia's body and outfit", "Their outfit"), frames(20), capture("n27-working"), omui::working(""), home();
     pick("Clothes"), capture("n12-clothes"), key(VK_END), capture("n13-clothes-end"), pick("Hoodies"), key(VK_DOWN), key(VK_DOWN), key(VK_DOWN), capture("n14-hoodies"), key(VK_BACK);
     pick("Clothing Options"), capture("n15-options"), home();
     pick("Hair & Makeup"), capture("n16-hair"), home();

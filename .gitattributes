@@ -6,4 +6,7 @@
 *.rc text eol=crlf
 *.ico binary
 *.png binary
+*.jpg binary
+*.ttf binary
+*.wav binary
 *.patch -text

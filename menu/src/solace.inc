@@ -643,6 +643,45 @@ void solDraw(float alpha) {
     }
 }
 
+// The cards over the menu: a name to type, a yes or no, a key to press.
+void solModal(float alpha) {
+    const Layout& l = g_l;
+    const float s = l.s, m = 8 * s;
+    rect(l.x - m, l.y - m, l.w + 2 * m, l.totalH + 2 * m, withAlpha(0x0A0418A8, alpha));
+    const float x = l.x + 16 * s, w = l.w - 32 * s, y = l.y + 124 * s;
+    auto card = [&](float h) {
+        rect(x, y, w, h, withAlpha(K.tint | 0xFF, alpha));
+        solBox(x, y, w, h, 3 * s, withAlpha(K.acc, alpha));
+    };
+    if (g_modal == Modal::Text) {
+        card(190 * s);
+        text(fit(g_modalPrompt, w - 48 * s, 23.f * s, F_HEAD), x + 24 * s, y + 34 * s, 23.f * s, withAlpha(K.ink, alpha), 0, F_HEAD);
+        solBox(x + 24 * s, y + 62 * s, w - 48 * s, 52 * s, 2 * s, withAlpha((K.ink & 0xFFFFFF00u) | 0x8C, alpha));
+        std::string shown = g_modalText;
+        while (!shown.empty() && textW(shown, 23.f * s) > w - 92 * s) shown.erase(0, 1);
+        text(shown + (std::fmod(g_now, 1.0) < 0.55 ? "|" : ""), x + 40 * s, y + 88 * s, 23.f * s, withAlpha(K.ink, alpha));
+        if (g_usingPad) text("Pick the letters beside the menu, or use a keyboard.", x + 24 * s, y + 152 * s, 18.f * s, withAlpha(K.soft, alpha));
+        else solKey(solKey(x + 24 * s, y + 152 * s, "Enter", "Done", s, alpha), y + 152 * s, "Esc", "Cancel", s, alpha);
+    } else if (g_modal == Modal::Confirm) {
+        const std::vector<std::string> lines = wrap(newmenu::said(g_modalPrompt), w - 48 * s, 21.f * s, 5);
+        const float body = 24 * s + float(lines.size()) * 28 * s;
+        card(body + 12 * s + 2 * 58 * s + 14 * s);
+        for (size_t i = 0; i < lines.size(); ++i) text(lines[i], x + 24 * s, y + 34 * s + float(i) * 28 * s, 21.f * s, withAlpha(K.ink, alpha));
+        const std::string opts[2] = {g_modalYes, "Cancel"};
+        for (int i = 0; i < 2; ++i) {
+            const float by = y + body + 12 * s + float(i) * 58 * s;
+            const bool sel = i == g_modalSel;
+            if (sel) rect(x + 24 * s, by, w - 48 * s, 48 * s, withAlpha(K.acc, alpha)), solBox(x + 20 * s, by - 4 * s, w - 40 * s, 56 * s, 4 * s, withAlpha(0xFFFFFFFF, alpha));
+            else solBox(x + 24 * s, by, w - 48 * s, 48 * s, 1.5f * s, withAlpha(K.line, alpha));
+            text(opts[i], x + 44 * s, by + 24 * s, 22.f * s, withAlpha(sel ? K.on : K.ink, alpha), 0, F_HEAD);
+        }
+    } else if (g_modal == Modal::Key) {
+        card(130 * s);
+        text("Press the key you want", x + 24 * s, y + 38 * s, 23.f * s, withAlpha(K.ink, alpha), 0, F_HEAD);
+        solKey(solKey(x + 24 * s, y + 92 * s, "Esc", "No key", s, alpha), y + 92 * s, "Bksp", "Keep it as it is", s, alpha);
+    }
+}
+
 // ---- What the keys and buttons do -------------------------------------------------------------------------------------------
 std::map<int, int> g_tabSel;  // where you were on each page behind a tab
 void solPage(int page) {      // another page in this one's place

@@ -77,6 +77,7 @@ Copy-Item menu\engine\LICENSE "$Stage\licenses\Engine-LICENSE.txt"
 Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Engine-THIRD-PARTY.txt"
 Copy-Item menu\sdk\vicehook\LICENSE "$Stage\licenses\ViceHook-LICENSE.txt"
 Copy-Item menu\sdk\vicehook\LICENSE-nativedb "$Stage\licenses\NativeDB-LICENSE.txt"
+Copy-Item menu\assets\FamiljenGrotesk-OFL.txt "$Stage\licenses\FamiljenGrotesk-OFL.txt"
 
 Step "ViceHook, in the download (1.3.3)"
 # Nate: "add an updated version of vicehook to our install/update". The newest official ViceHook, checked against its

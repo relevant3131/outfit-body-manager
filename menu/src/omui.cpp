@@ -528,6 +528,7 @@ void computeLayout(const ui::Menu& m, ui::Frame& fr) {
     l.totalH = l.footY + l.footH - l.y;
 }
 void solColours();  // solace.inc: the new menu's colours
+void solModal(float alpha);  // ... and its cards
 // ---- 2.0.0 beta 2: the new menu beside the old one ----
 int g_homes[2] = {-1, -1};  // the old one's, the new one's
 std::map<int, int> g_alias;
@@ -1916,6 +1917,7 @@ void drawCard(float alpha) {
 
 void drawModal(float alpha) {
     if (g_modal == Modal::None || g_modal == Modal::Live || ui::g_stack.empty()) return;
+    if (g_look.newMenu) return solModal(alpha);
     const Layout& l = g_l;
     const float s = l.s;
     const uint32_t accent = accentColour();
@@ -1994,7 +1996,7 @@ void drawToasts() {
     std::lock_guard<std::mutex> lock(g_toastLock);
     if (g_toasts.empty() && !g_work.on && !g_hint.on) return;
     const float s = g_winH / 1080.f;
-    const float w = 420 * s;
+    const float w = (g_look.newMenu ? 460 : 420) * s;
     // beside the open menu, else in the same column it opens in
     const bool rightSide = g_look.side == 1;
     float x = rightSide ? g_winW - 46 * s - w : 46 * s;
@@ -2016,10 +2018,11 @@ void drawToasts() {
             circle(cx + std::cos(ang) * 12 * s, cy + std::sin(ang) * 12 * s, 3.2f * s, withAlpha(accent, a * bright));
         }
         const float tx = x + 62 * s, tw = w - 76 * s;
-        text(fit(g_work.title, tw, 16.f * s, F_HEAD), tx, y + 24 * s, 16.f * s, withAlpha(C_TEXT, a), 0, F_HEAD);
-        if (!g_work.step.empty()) text(fit(g_work.step, tw, 13.5f * s), tx, y + 47 * s, 13.5f * s, withAlpha(C_DIM, a));
+        const float big = g_look.newMenu ? 1.18f : 1.f;
+        text(fit(g_work.title, tw, 16.f * big * s, F_HEAD), tx, y + 24 * s, 16.f * big * s, withAlpha(C_TEXT, a), 0, F_HEAD);
+        if (!g_work.step.empty()) text(fit(g_work.step, tw, 13.5f * big * s), tx, y + 47 * s, 13.5f * big * s, withAlpha(C_DIM, a));
         const std::string hint = age > 8 ? util::fmt("Still working (%.0f s). It isn't stuck.", age) : std::string("This takes a few seconds. It isn't stuck.");
-        text(fit(hint, tw, 12.5f * s), tx, y + 69 * s, 12.5f * s, withAlpha(C_MUTED, a));
+        text(fit(hint, tw, 12.5f * big * s), tx, y + 69 * s, 12.5f * big * s, withAlpha(C_MUTED, a));
         y += h + 10 * s;
     }
     if (g_hint.on) {
@@ -2039,8 +2042,9 @@ void drawToasts() {
         if (age > it->life) { it = g_toasts.erase(it); continue; }
         const float a = float(std::min(1.0, std::min(age / 0.18, (it->life - age) / 0.4)));
         std::string t = it->text + (it->count > 1 ? util::fmt("  (x%d)", it->count) : std::string());
-        const std::vector<std::string> lines = wrap(t, w - 62 * s, 15.f * s, 4);
-        const float h = 26 * s + float(lines.size()) * 20 * s;
+        const float size = g_look.newMenu ? 18.f : 15.f, step = size + 5.f;  // 2.0.0: easier to read from the couch
+        const std::vector<std::string> lines = wrap(t, w - 62 * s, size * s, 5);
+        const float h = 26 * s + float(lines.size()) * step * s;
         // 1.2.0: a card with an icon: a tick in the accent, or ! in amber for a warning
         const uint32_t ic = it->warn ? C_WARN : accent;
         rrect(x, y + 4 * s, w, h, 14 * s, withAlpha(0x00000040, a));
@@ -2056,7 +2060,7 @@ void drawToasts() {
             lineP(icx - 1.5f * s, icy + 3.5f * s, icx + 5 * s, icy - 3.5f * s, 2.2f * s, withAlpha(ic, a));
         }
         for (size_t i = 0; i < lines.size(); ++i)
-            text(lines[i], x + 46 * s, y + 23 * s + float(i) * 20 * s, 15.f * s, withAlpha(C_TEXT, a));
+            text(lines[i], x + 46 * s, y + (13.f + step / 2) * s + float(i) * step * s, size * s, withAlpha(C_TEXT, a));
         y += h + 10 * s;
         ++it;
     }

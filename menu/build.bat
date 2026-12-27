@@ -9,7 +9,7 @@ cd /d "%~dp0"
 where cl >nul 2>&1 || (echo cl.exe isn't on PATH: open a "x64 Native Tools Command Prompt for VS 2022" first. & exit /b 1)
 if not exist build mkdir build
 lib /nologo /machine:x64 /def:sdk\vicehook\ViceHook.def /out:build\ViceHook.lib >nul || (echo Couldn't make ViceHook.lib & exit /b 1)
-rc /nologo /fo build\OutfitBodyManager.res src\OutfitBodyManager.rc || exit /b 1
+rc /nologo /i src /fo build\OutfitBodyManager.res src\OutfitBodyManager.rc || exit /b 1
 cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /Isdk\vicehook\inc /Iengine\src /Isrc ^
    /Fobuild\ src\*.cpp engine\src\*.cpp build\OutfitBodyManager.res ^
    /link /Brepro /LIBPATH:build ViceHook.lib user32.lib gdi32.lib /OUT:build\OutfitBodyManager.asi > build\cl.log 2>&1

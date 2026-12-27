@@ -167,7 +167,7 @@ const Row kHelp[] = {
 const std::pair<const char*, const char*> kSaid[] = {
     {"Restore Character (Failsafe)", "Undo & Fix"}, {"Restore Character", "Undo & Fix"}, {"My Outfits or My Characters", "My Looks"}, {"in My Characters, on the Bodies page", "in My Looks > Characters > Bodies"},
     {"My Outfits > ", "My Looks > "}, {"My Outfits", "My Looks"}, {"My Characters", "My Looks"}, {"a hairstyle in the Wardrobe", "a hairstyle in Hair & Makeup"}, {"in the Wardrobe", "in Clothes"},
-    {"Face and Body Swap work", "Swaps work"}, {"Clothing and Hair & Body", "Clothes and Hair & Makeup"}, {"Body Shape slider", "body slider"},
+    {"Face and Body Swap work", "Swaps work"}, {"Clothing and Hair & Body", "Clothes and Hair & Makeup"}, {"Body Shape slider", "body slider"}, {"Body Shape works on the story character you play.", "These work on the character you play."},
 };
 // On every page here: these have their own place (Undo & Fix; X undoes anywhere).
 const char* const kOffEverywhere[] = {"Undo Last Change", "Reset to My Own", "Restore Lucia (First Good Point)", "Restore Jason (First Good Point)"};
