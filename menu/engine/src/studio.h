@@ -95,6 +95,9 @@ void shelvesBack();                                   // the shelves as the game
 bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& offered, const std::vector<uint32_t>& shut, std::string* why);  // the answers changed
 void shelvesFrame(const Ped& me, bool filling);       // every frame of a visit
 std::vector<uint32_t> shelvesBooked();                // what was booked since the last call
+struct Put { uint64_t g[2] = {}; bool on = false, pressed = false, none = false; };  // a record the game's screen put on or took off
+std::vector<Put> shelvesPuts();                       // all of them this visit, in order; pressed: right after the button for it
+void shelvesPress();                                  // the button that picks is down (every frame it is)
 void shelvesClose();                                  // the game's own answers again
 
 #ifdef OBM_TEST
@@ -107,6 +110,7 @@ struct Sim {
     int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened
     std::vector<uint32_t> offered, shut, booked;
+    std::vector<Put> puts;
     bool filling = true;
     std::function<int(uint32_t item)> add;             // booked: 0 committed
     std::function<int(uint32_t item, uint64_t g)> take;

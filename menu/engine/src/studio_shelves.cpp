@@ -96,6 +96,16 @@ std::atomic<uint32_t> g_othersAnswer{0};    // times something else said a piece
 std::atomic<uint32_t> g_bookedCount{0};
 std::atomic<uint32_t> g_bookedItems[512];
 uint32_t g_bookedRead = 0;
+// Looking at a piece is no pick: it counts only when the button for it was pressed just before. (That a tile is asked for again isn't
+// enough: coming back to the same one does it too.) A visit where no press was seen at all, a pad nobody can read, goes without.
+std::atomic<double> g_pressedAt{-1e9};
+std::atomic<bool> g_pressSeen{false};
+constexpr double kPressed = 1.0;             // s from the press to the game's own question
+double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+bool pressed() { return !g_pressSeen || clockNow() - g_pressedAt < kPressed; }
+constexpr uint32_t kPuts = 1024;             // what the game's screen put on and took off, the newest last
+Put g_puts[kPuts];
+std::atomic<uint32_t> g_putCount{0};
 alignas(16) Ped g_who{};                     // the player as of this frame: natives can't be called from inside a script's own call
 alignas(16) uint64_t g_parent[2] = {};       // the wardrobe a shelf was filled from
 Handler g_isUnlocked = nullptr, g_isVisible = nullptr, g_getItem = nullptr, g_equipItem = nullptr, g_guidFromItem = nullptr;
@@ -119,7 +129,7 @@ bool wearAsked(uint32_t id, uint32_t slot) {
     static double lastAt = 0, focusAt = 0;
     if (slot != lastSlot && !offered(id)) return false;
     lastSlot = slot;
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const double t = clockNow();
     row = id == last && t - lastAt < 0.03 ? row + 1 : 1;
     const bool wear = slot == kMaskSlot ? row == 3 : id == focus && t - lastAt > 0.03 && t - focusAt > 0.03;
     if (id == last && t - lastAt < 0.03) focus = id, focusAt = t;
@@ -139,7 +149,7 @@ void guidFromItemStub(void* p) {
         return;
     }
     if (!parent || !to || !offered(id)) return;
-    if (wear && g_bookedCount.load() < 500) {
+    if (wear && pressed() && g_bookedCount.load() < 500) {
         // Known as ours before it's asked for: a piece the ledger doesn't know of would stay
         g_bookedItems[g_bookedCount.load()].store(id);
         g_bookedCount.fetch_add(1);
@@ -197,7 +207,14 @@ void equipItemStub(void* p) {
     const uint64_t asked = c->args[1];
     alignas(16) uint64_t real[4] = {};
     const uint64_t* g = reinterpret_cast<const uint64_t*>(asked);
-    if (standIn(g) && realGuid(c->args[0], g, real)) c->args[1] = reinterpret_cast<uint64_t>(real);
+    const bool booked = standIn(g) && realGuid(c->args[0], g, real);
+    if (booked) c->args[1] = reinterpret_cast<uint64_t>(real);
+    if (g) {
+        const uint32_t at = g_putCount.load();
+        const uint64_t* const is = booked ? real : g;
+        g_puts[at % kPuts] = {{is[0], is[1]}, (c->args[2] & 0xFF) != 0, pressed(), standIn(g) && !booked};
+        g_putCount.store(at + 1);
+    }
     g_equipItem(p);
     c->args[1] = asked;
 }
@@ -333,6 +350,7 @@ bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& pieces, const std::
     g_bookedCount = 0;
     g_bookedRead = 0;
     g_othersAnswer = 0;
+    g_putCount = 0, g_pressSeen = false, g_pressedAt = -1e9;
     for (gatehook::Hook& h : g_hooks)
         if (!gatehook::still(h)) return hooksOut(), *why = "another mod changed the game's code meanwhile", false;
     answers(true);
@@ -359,7 +377,18 @@ std::vector<uint32_t> shelvesBooked() {
     for (const uint32_t n = g_bookedCount.load(); g_bookedRead < n && g_bookedRead < 512; ++g_bookedRead) v.push_back(g_bookedItems[g_bookedRead].load());
     return v;
 }
+void shelvesPress() { g_pressedAt = clockNow(), g_pressSeen = true; }
+std::vector<Put> shelvesPuts() {
+    std::vector<Put> v;
+    const uint32_t n = g_putCount.load();
+    for (uint32_t i = n > kPuts ? n - kPuts : 0; i < n; ++i) v.push_back(g_puts[i % kPuts]);
+    return v;
+}
 void shelvesClose() {
+    int by = 0, look = 0, none = 0;
+    for (const Put& p : shelvesPuts()) by += p.on && p.pressed, look += p.on && !p.pressed, none += p.none;
+    util::log("studio: the game's screen put something on %d times after a press and %d times without one (%d of all with no piece behind it); presses %s", by, look, none,
+              g_pressSeen ? "seen" : "never seen");
     if (g_othersAnswer) util::log("studio: %u times another mod said a piece on offer was there already", g_othersAnswer.load());
     hooksOut();
 }
@@ -375,6 +404,8 @@ bool shelvesOpen(const Ped&, const std::vector<uint32_t>& offered, const std::ve
 void shelvesFrame(const Ped&, bool filling) { sim.filling = filling; }
 std::vector<uint32_t> shelvesBooked() { std::vector<uint32_t> v; v.swap(sim.booked); return v; }
 void shelvesClose() { sim.hooks = false; }
+void shelvesPress() {}
+std::vector<Put> shelvesPuts() { return sim.puts; }
 }  // namespace studio
 #else
 namespace studio {
@@ -387,5 +418,7 @@ bool shelvesOpen(const Ped&, const std::vector<uint32_t>&, const std::vector<uin
 void shelvesFrame(const Ped&, bool) {}
 std::vector<uint32_t> shelvesBooked() { return {}; }
 void shelvesClose() {}
+void shelvesPress() {}
+std::vector<Put> shelvesPuts() { return {}; }
 }  // namespace studio
 #endif

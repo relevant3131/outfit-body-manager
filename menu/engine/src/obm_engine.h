@@ -963,7 +963,6 @@ struct StudioItem { uint32_t id = 0; uint16_t cat = 0, name = 0; std::string kin
 bool studioItem(uint32_t id, StudioItem* out);        // false: no piece of the shops' lists
 std::vector<StudioItem> studioItems(bool male);       // every garment and accessory of theirs
 bool studioBookable(uint32_t id);                     // the wardrobe has a place for it
-int studioWear(const Ped& me, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after);  // worker: what the wardrobe listed as worn before and after; how many didn't go on
 int buildMenu();
 void tick(double now);
 void testWear(uint32_t id);  // lab: the menu's wear path
@@ -1426,6 +1425,12 @@ void setLiveWhen(bool (*liveOnly)());
 void setShownName(std::string (*fn)());  // 1.3.9: who the lead you are looks like now ("": themselves), for what is said on screen
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  // who: "jason" / "lucia"; outfit: 1:1 list
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
+// 2.0.0, Solace Clothing Studio (studio.cpp).
+// What a visit changes. wore, wears: on the body before and after it. before, after: what the wardrobe has marked as worn. picks: picked
+// there; goes: what they came in with that makes room for one; stays: all the rest of their clothes.
+struct StudioChange { std::vector<metaped::Worn> picks, goes, stays; };
+StudioChange studioChange(const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after);
+int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after);  // worker: dresses them so; how many didn't go on
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();

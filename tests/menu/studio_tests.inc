@@ -238,6 +238,8 @@ static void studioTests() {
     const uint64_t root = 0xBB00000000000001ull, hers = root + 4;
     uint64_t nextId = 0;
     int refuseTake = 0, asks = 0, takes = 0, mostExtra = 0;
+    double backAt = 0;    // when you're back, and what was still in the wardrobe then
+    int extraAtBack = 0;
     double saveGap = 0;   // the longest the saves weren't held while something of a visit was in the wardrobe
     std::vector<InvItem> atStart;
     auto bodyOn = [&](const std::vector<uint32_t>& v) { simLook.clear(), simDefs.clear(); for (uint32_t i : v) simLook.push_back(g_fakeCat[i]), simDefs.push_back(i); };
@@ -295,7 +297,8 @@ static void studioTests() {
         key(VK_RETURN), frames(1);
         const bool closed = !ui::isOpen();
         jobs::runPosted();
-        for (int i = 0; i < 90; ++i) g_simTime += 1 / 30.0, g_onTime();
+        backAt = g_simTime, extraAtBack = extra();
+        for (int i = 0; i < 900; ++i) g_simTime += 1 / 30.0, g_onTime();
         return closed;
     };
     const std::wstring file = util::dataDir() + L"studio_visit.txt";
@@ -318,6 +321,18 @@ static void studioTests() {
     CHECK(logged("the test piece is out again", at) && logged("the wardrobe is as it was", at), "each step is in the log");
     CHECK(!sim.filling && std::is_sorted(sim.offered.begin(), sim.offered.end()) && std::binary_search(sim.offered.begin(), sim.offered.end(), hat) &&
               !std::binary_search(sim.offered.begin(), sim.offered.end(), tank), "on offer: what isn't hers");
+
+    start();  // Nate, 27 Dec: looking at a piece is no pick, and leaving takes no longer for all that was booked
+    const uint32_t onesie = 0xAD37E894u, own = 0xE1E1E1E1u;
+    g_fakeCat[onesie] = 0x98647411u, g_fakeCat[own] = util::joaat("watches");
+    bodyOn({0xD0000001u, 0xD0000003u, tank, cutoffs, own});
+    sim.shelves = {{tank}, {onesie}, {hat}, {0x465039C2u}, {jeans}, {shades}};
+    at = g_log.size();
+    auto recOf = [&](uint32_t it) { for (const InvItem& x : g_inventory) if (x.parent == hers && x.item == it) return x.id; return uint64_t(0); };
+    visit({{1.5, [&] { putOn(onesie, tank), putOn(onesie, cutoffs), sim.puts.push_back({{recOf(onesie), 0}, true, false, false}); }},
+           {3.0, [&] { putOn(hat, 0), sim.puts.push_back({{recOf(hat), 0}, true, true, false}); }}});
+    CHECK(isOn(hat) && isOn(tank) && isOn(cutoffs) && isOn(own) && !isOn(onesie) && asBefore(), "a onesie looked at, a hat picked: everything else she came in with is on, the onesie isn't");
+    CHECK(logged("was only looked at", at) && extraAtBack >= 4 && !studio::holdsSaves(), "she's back before the %d pieces are put away, and then the game may save", extraAtBack);
 
     start();
     bodyOn({0xD0000001u, 0xD0000003u, tank, cutoffs});

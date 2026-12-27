@@ -1428,9 +1428,49 @@ static void loadTests() {
                 const uint32_t cap = 0x4DAFC1C6u, trousers = 0xC0A6F1ECu, top = 0xDD11CE7Bu;
                 std::vector<uint32_t> person;
                 for (size_t i = 0; i < simDefs.size(); ++i) if (simLook[i] == kHead || simLook[i] == kUpper || simLook[i] == kLower) person.push_back(uint32_t(simDefs[i]));
-                const int left = wardrobe::studioWear(lucia, {top}, {cap, trousers, top});
-                CHECK(left == 0 && isOn(cap) && isOn(trousers) && !person.empty() && std::all_of(person.begin(), person.end(), isOn) && wearlook::lookOn(lucia),
-                      "%s: picks from the studio go on the ped they wear, face and body stay (%d didn't go on, %zu parts of the person)", who, left, person.size());
+                auto worn = [&] { std::vector<metaped::Worn> v; metaped::worn(lucia, &v, nullptr); return v; };
+                const uint32_t dress = 0xD0E55001u, tankOwn = 0xD0E55002u, shortsOwn = 0xD0E55003u, overTank = 0xD0E55004u, watch = 0xD0E55005u;
+                g_fakeCat[dress] = 0x98647411u, g_fakeCat[tankOwn] = 0x3F50F104u, g_fakeCat[shortsOwn] = 0x917311A8u, g_fakeCat[overTank] = 0x1B3E549Cu, g_fakeCat[watch] = util::joaat("watches");
+                std::vector<std::pair<uint32_t, uint32_t>> clothesWere;  // what the test before left on
+                for (const metaped::Worn& x : worn()) if (metaped::listable(x.cat) && !metaped::hair(x.cat) && !metaped::bodyPart(x.cat)) clothesWere.push_back({x.item, x.cat});
+                for (const auto& x : clothesWere) go(x.first);
+                for (const uint32_t it : {tankOwn, overTank, shortsOwn, watch}) come(it);  // the ped's own: in no list of the game's wardrobe
+                const std::vector<metaped::Worn> wore = worn();
+                auto same = [&](uint32_t with, std::initializer_list<uint32_t> without) {
+                    for (const metaped::Worn& x : wore) if (std::find(without.begin(), without.end(), x.item) == without.end() && !isOn(x.item)) return false;
+                    for (const uint32_t it : without) if (isOn(it)) return false;
+                    return !with || isOn(with);
+                };
+                auto personOn = [&] { return !person.empty() && std::all_of(person.begin(), person.end(), isOn) && wearlook::lookOn(lucia); };
+                // Nate, 27 Dec: "when i came back out of the menu eevrything was remove from my ped minus the hat i changed"
+                come(cap);
+                int left = wardrobe::studioWear(lucia, wore, worn(), {top}, {cap, top});
+                CHECK(left == 0 && same(cap, {}) && personOn() && !isOn(top), "%s: only a hat picked in the studio: everything the ped had on stays (%d didn't go on)", who, left);
+                go(cap);
+                // the game took everything off for a dress, and then it was swapped for a hat
+                for (const uint32_t it : {tankOwn, overTank, shortsOwn}) go(it);
+                come(cap);
+                left = wardrobe::studioWear(lucia, wore, worn(), {top}, {cap});
+                CHECK(left == 0 && same(cap, {}) && personOn(), "%s: a dress put on and swapped away again, then a hat: what it covered is back (%d)", who, left);
+                go(cap);
+                // the dress only looked at, still on them when they leave: the marks say nothing of it
+                for (const uint32_t it : {tankOwn, overTank, shortsOwn}) go(it);
+                come(dress), come(cap);
+                left = wardrobe::studioWear(lucia, wore, worn(), {top}, {cap, top});
+                CHECK(left == 0 && same(cap, {}) && !isOn(dress) && personOn(), "%s: a dress only looked at and a hat picked: the dress is gone, all else is on (%d)", who, left);
+                go(cap);
+                for (const uint32_t it : {tankOwn, overTank, shortsOwn}) go(it);
+                come(dress);
+                left = wardrobe::studioWear(lucia, wore, worn(), {top}, {dress});
+                CHECK(left == 0 && same(dress, {tankOwn, overTank, shortsOwn}) && personOn(), "%s: a dress picked: it takes the place of the tops and shorts, the watch stays (%d)", who, left);
+                go(dress);
+                for (const uint32_t it : {tankOwn, overTank, shortsOwn}) if (!isOn(it)) come(it);
+                left = wardrobe::studioWear(lucia, wore, worn(), {top}, {top});
+                CHECK(left == 0 && same(0, {}) && personOn(), "%s: nothing picked: nothing changes", who);
+                for (const uint32_t it : {tankOwn, overTank, shortsOwn, watch}) go(it);
+                for (const auto& x : clothesWere) come(x.first);
+                left = wardrobe::studioWear(lucia, worn(), worn(), {top}, {cap, trousers, top});
+                CHECK(left == 0 && isOn(cap) && isOn(trousers) && personOn(), "%s: picks from the studio go on the ped they wear, face and body stay (%d didn't go on, %zu parts of the person)", who, left, person.size());
                 go(cap), go(trousers);
             }
             // Wearing Now over a look: what's on them, not what only the game's wardrobe lists
