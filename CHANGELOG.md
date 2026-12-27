@@ -85,6 +85,19 @@ On top of 1.4.3, one new row on Home. Untried in the game.
 - What's on when you leave stays on the character you wear, as any pick of the Wardrobe, and is kept only once it's saved in this menu.
 - You're put back on the same spot, facing the same way. Not in a vehicle, on a mission, while wanted, or as a full-swap ped.
 - Everything it relies on in the game is checked first; when something differs the row says so and nothing else changes.
+## 1.4.4
+
+An installer fix. The in-game menu is the same as in 1.4.3. Not confirmed on a player's PC yet; the installer's checks on Windows pass.
+
+- **The installer sees VISE when the mods folder isn't beside the runner's program.** VISE brings its own ViceHook, and two in one game
+  can crash it, so no second one goes in (since 1.3.5). It only looked right above the mods folder. Vodka's can be in AppData, with VISE
+  beside vodka.exe somewhere else: there a second ViceHook was offered. Now it looks beside the program Vodka's launcher starts, or else
+  beside the runner's programs on the PC, and asks when some have VISE and some don't. With no VISE nothing changes.
+- **A ViceHook.dll that's there besides VISE's**: the installer asks, and on a yes sets it aside under another name in the same folder
+  (ViceHook.dll.off). Never deleted, never without the yes. Before, it only said to take one out by hand.
+- **Where VISE's installer moved the menu into VISE's plugins folder**, the new menu goes there, not into the mods folder as a second copy.
+- A VISE with no ViceHook of its own no longer counts as having one: ViceHook is offered then.
+- The app no longer says "ViceHook not installed" when VISE's is in use. The Linux installer leaves ViceHook out beside VISE as well.
 
 ## 1.4.3
 

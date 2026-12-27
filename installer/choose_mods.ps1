@@ -10,7 +10,8 @@
   first; the player presses Enter to pick in a folder window, types a number from the list, or pastes a path. A folder
   that can't be a mods folder is refused; one with no sign of being the runner's is only taken after a yes.
 
-  -Out <file>   the chosen folder is written there (nothing written: the player stopped)
+  -Out <file>   the chosen folder is written there (nothing written: the player stopped). 1.4.4: with VISE installed for
+                that runner, <file>.vise names VISE's folder and <file>.second each folder with a ViceHook.dll besides VISE's
   -Given <dir>  the folder Setup.exe's first page or install.bat's argument named: checked, and used without a
                 question when it's plainly a mods folder (the runner's folder means its mods folder)
   -Extra <dir>  a folder to offer in the list
@@ -60,17 +61,27 @@ function LabelFor($r, $exeDir) {
   return $r.name
 }
 function AddRunner($dir, $name) { $f = Full $dir; if ($f -and -not $runners.Contains($f)) { $runners[$f] = $name } }
+# 1.4.4: the mods folders a runner loads wherever its program is (AppData, a variable, its launcher's), and the programs.
+$own = @{}       # mods folder (lower case) -> the names of the runners that load it
+$programs = @()  # @(the runner's folder, its name)
+$walked = $false
+function AddOwn($dir, $name) { AddRunner $dir $name; $f = Full $dir; if ($f) { $k = $f.ToLowerInvariant(); $own[$k] = @($own[$k]) + $name } }
+function JsonKey($file, $keys) {
+  $f = Expand-T $file
+  if (-not $f -or -not (Test-Path -LiteralPath $f)) { return $null }
+  try { $o = [IO.File]::ReadAllText($f) | ConvertFrom-Json; foreach ($k in $keys.Split('.')) { $o = $o.$k }; if ($o -is [string] -and $o) { return $o } } catch { }
+  return $null
+}
+function AddProgram($exeDir, $name) {
+  $d = Full $exeDir
+  if ($d -and (Split-Path $d -Leaf) -eq "bin") { $d = Split-Path $d -Parent }
+  if ($d -and -not ($script:programs | Where-Object { (Same $_[0] $d) -and $_[1] -eq $name })) { $script:programs += ,@($d, $name) }
+}
 if ($spec) {
   foreach ($r in $spec.runners) {
-    foreach ($rel in @($r.appdata)) { if ($rel -and $la) { AddRunner (Join-Path $la $rel) $r.name } }
-    foreach ($e in @($r.env)) { if ($e) { $v = [Environment]::GetEnvironmentVariable($e[0]); if ($v) { AddRunner $(if ($e[1]) { Join-Path $v $e[1] } else { $v }) $r.name } } }
-    foreach ($c in @($r.config)) {
-      if (-not $c) { continue }
-      $cf = Expand-T $c[0]
-      if ($cf -and (Test-Path -LiteralPath $cf)) {
-        try { $o = [IO.File]::ReadAllText($cf) | ConvertFrom-Json; foreach ($k in $c[1].Split('.')) { $o = $o.$k }; if ($o -is [string] -and $o) { AddRunner $o $r.name } } catch { }
-      }
-    }
+    foreach ($rel in @($r.appdata)) { if ($rel -and $la) { AddOwn (Join-Path $la $rel) $r.name } }
+    foreach ($e in @($r.env)) { if ($e) { $v = [Environment]::GetEnvironmentVariable($e[0]); if ($v) { AddOwn $(if ($e[1]) { Join-Path $v $e[1] } else { $v }) $r.name } } }
+    foreach ($c in @($r.config)) { if ($c) { $v = JsonKey $c[0] $c[1]; if ($v) { AddOwn $v $r.name } } }
   }
 } else {
   $runners[(Full (Join-Path $la "victory\mods"))] = "VIctory"
@@ -83,7 +94,8 @@ if ($spec) {
 # The runners' programs, wherever they are (a few folders deep in the places runners get put): the mods folder beside
 # each that has one. A breadth-first walk with a limit, so it takes a few seconds at most.
 function FindRunners {
-  if (-not $spec) { return }
+  if (-not $spec -or $script:walked) { return }
+  $script:walked = $true
   $skip = @{}; foreach ($n in @($spec.skip)) { $skip[$n.ToLowerInvariant()] = 1 }
   $roots = @()
   foreach ($f in @($spec.find_in)) {
@@ -104,7 +116,7 @@ function FindRunners {
     try {
       foreach ($fi in [IO.Directory]::EnumerateFiles($dir, "*.exe")) {
         $r = RunnerOf ([IO.Path]::GetFileName($fi))
-        if ($r) { foreach ($m in (Beside $dir)) { if (Test-Path -LiteralPath $m -PathType Container) { AddRunner $m (LabelFor $r $dir) } } }
+        if ($r) { AddProgram $dir $r.name; foreach ($m in (Beside $dir)) { if (Test-Path -LiteralPath $m -PathType Container) { AddRunner $m (LabelFor $r $dir) } } }
       }
       if ($depth -lt $lim) {
         foreach ($sub in [IO.Directory]::EnumerateDirectories($dir)) {
@@ -129,6 +141,71 @@ function RunnerModsOf($dir) {
   return $null
 }
 
+# VISE beside a runner (vise_core.dll) brings its own ViceHook.dll, and two in one game crash it: no second one goes in
+# (1.3.5). 1.4.4: only a VISE that has its ViceHook counts, since without one the menu needs ViceHook's own.
+function ViseIn($d) {
+  return $d -and (Test-Path -LiteralPath (Join-Path $d "vise_core.dll")) -and
+    ((Test-Path -LiteralPath (Join-Path $d "ViceHook.dll")) -or (Test-Path -LiteralPath (Join-Path (Join-Path $d "plugins") "ViceHook.dll")))
+}
+function ViseAt($root) { foreach ($d in @($root, (Join-Path $root "bin"))) { if (ViseIn $d) { return $d } }; return $null }
+# 1.4.4: VISE for the runner that loads this mods folder, or nothing. Beside the folder; and for a folder a runner loads
+# wherever its program is (Vodka's in AppData: the game crashed with VISE's ViceHook beside vodka.exe and ours in there),
+# beside that program: the one its launcher starts, or those found on this PC. Some with VISE and some without: asked.
+function ViseFor($dir) {
+  $parent = Split-Path $dir -Parent
+  if ($parent) { $v = ViseAt $parent; if ($v) { return $v } }
+  $names = @($own[$dir.ToLowerInvariant()] | Where-Object { $_ })
+  if (-not $names.Count) { return $null }
+  $exes = $false
+  foreach ($r in $spec.runners) {
+    if ($names -notcontains $r.name) { continue }
+    if (@($r.exes | Where-Object { $_ }).Count) { $exes = $true }
+    foreach ($c in @($r.program)) {
+      $p = if ($c) { Full (JsonKey $c[0] $c[1]) } else { $null }
+      if ($p -and (Test-Path -LiteralPath $p)) {
+        if (Test-Path -LiteralPath $p -PathType Leaf) { $p = Split-Path $p -Parent }
+        AddProgram $p $r.name
+        $v = ViseAt $p; if ($v) { return $v }
+      }
+    }
+  }
+  if (-not $exes) { return $null }
+  if (-not $script:walked) { Write-Host "  Looking for VISE beside your runner..."; FindRunners }
+  $with = @(); $without = @()
+  foreach ($p in $script:programs) {
+    if ($names -notcontains $p[1]) { continue }
+    $v = ViseAt $p[0]; if ($v) { $with += $v } else { $without += $p[0] }
+  }
+  if (-not $with.Count) { return $null }
+  if (-not $without.Count) { return $with[0] }
+  Write-Host ""
+  Write-Host "  VISE is installed here, and it brings its own ViceHook (two in one game crash it):"
+  foreach ($d in $with) { Write-Host "    $d" }
+  Write-Host "  This runner is on your PC without VISE too:"
+  foreach ($d in @($without | Select-Object -First 5)) { Write-Host "    $d" }
+  $yes = Read-Host "  Do you play with the one that has VISE? [Y/N]"
+  if ($yes -match '^[Yy]') { return $with[0] }
+  return $null
+}
+# The folders this runner loads that hold a ViceHook.dll besides VISE's own.
+function SecondHooks($vise, $dir) {
+  $root = if ((Split-Path $vise -Leaf) -eq "bin") { Split-Path $vise -Parent } else { $vise }
+  $look = @($dir, (Join-Path $root "mods"), (Join-Path (Join-Path $root "bin") "mods"))
+  if (Test-Path -LiteralPath (Join-Path $vise "ViceHook.dll")) { $look += (Join-Path $vise "plugins") }  # else VISE's own is in there
+  else { $look = @($look | Where-Object { -not (Same (Full $_) (Full (Join-Path $vise "plugins"))) }) }
+  $names = @()
+  foreach ($d in @($root, (Join-Path $root "bin"))) {
+    foreach ($fi in @(Get-ChildItem -LiteralPath $d -Filter "*.exe" -File)) { $r = RunnerOf $fi.Name; if ($r) { $names += $r.name } }
+  }
+  foreach ($k in $own.Keys) { if (@($own[$k] | Where-Object { $_ -and $names -contains $_ }).Count) { $look += @($runners.Keys | Where-Object { Same $_ $k }) } }
+  $o = @()
+  foreach ($d in $look) {
+    $f = Full $d
+    if ((Test-Path -LiteralPath (Join-Path $f "ViceHook.dll")) -and -not ($o | Where-Object { Same $_ $f })) { $o += $f }
+  }
+  return $o
+}
+
 # Where the game really loaded the menu from last time (the menu writes it down when it starts, since 1.1.1).
 $loaded = $null
 $lf = Join-Path $state "loaded.txt"
@@ -146,8 +223,7 @@ function Inspect($dir) {
   $i.Loaded = Same $loaded $dir
   $parent = Split-Path $dir -Parent
   if ($parent) { $i.Exe = @(Get-ChildItem -LiteralPath $parent -Filter "*.exe" -File).Count -gt 0 }
-  # 1.3.5: VISE beside the runner (vise_core.dll) brings its own ViceHook.dll: no second one goes in (install.bat)
-  if ($parent) { $i.Vise = (Test-Path -LiteralPath (Join-Path $parent "vise_core.dll")) -or (Test-Path -LiteralPath (Join-Path $parent "bin\vise_core.dll")) -or ((Split-Path $dir -Leaf) -eq "plugins" -and (Test-Path -LiteralPath (Join-Path $parent "vise_core.dll"))) }
+  if ($parent) { $i.Vise = [bool](ViseAt $parent) }
   return [pscustomobject]$i
 }
 function Signs($i) {
@@ -185,8 +261,29 @@ function Wrong($dir) {
 }
 
 function Done($dir) {
-  # In the console's code page, so a folder name with accents reads back whole in install.bat.
-  if ($Out) { [IO.File]::WriteAllText($Out, $dir, [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)) }
+  $vise = ViseFor $dir
+  $second = @()
+  if ($vise) {
+    $second = @(SecondHooks $vise $dir)
+    # VISE's installer moves the menu into VISE's plugins folder and loads it from there: a second copy in the mods
+    # folder would leave the old one running.
+    $pl = Full (Join-Path $vise "plugins")
+    if (-not (Same $pl $dir) -and (Test-Path -LiteralPath (Join-Path $pl "OutfitBodyManager.asi"))) {
+      Write-Host "  VISE loads the menu from its plugins folder, so that's where it goes: $pl"
+      $dir = $pl
+    }
+  }
+  if ($Out) {
+    # In the console's code page, so a folder name with accents reads back whole in install.bat.
+    $enc = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
+    [IO.File]::WriteAllText($Out, $dir, $enc)
+    if ($vise) { [IO.File]::WriteAllText("$Out.vise", $vise, $enc) }
+    if ($second.Count) { [IO.File]::WriteAllLines("$Out.second", [string[]]$second, $enc) }
+    # For the app: this mods folder has a ViceHook, VISE's.
+    $vt = Join-Path $state "vise.txt"
+    if ($vise) { New-Item -ItemType Directory -Force -Path $state | Out-Null; [IO.File]::WriteAllText($vt, "$dir|$vise") }
+    elseif (Test-Path -LiteralPath $vt) { Remove-Item -LiteralPath $vt -Force }
+  }
   exit 0
 }
 

@@ -228,11 +228,92 @@ Check "found: ReVive's folder in AppData" ($out -match [regex]::Escape("$fake\Lo
 $fresh = "$drives\D\New Runner & Co\LarpMoreBetter-0.8.1"; Put "$fresh\larp-launcher.exe"; Put "$fresh\bin\larp.exe"; Put "$fresh\lmb.toml"
 $out = Run "install.bat /fromsetup /nopause /mods `"$fresh`"" ""
 Check "larp-more-better's own folder picked: its mods folder, made" (($out -match ("Your mods folder: " + [regex]::Escape("$fresh\mods"))) -and ((Text "$fresh\mods\OutfitBodyManager.asi") -eq "ours-menu"))
-$vr = Join-Path $root "vise runner"; Put "$vr\bin\vise_core.dll"; Put "$vr\bin\larp.exe"; New-Item -ItemType Directory -Force -Path "$vr\mods" | Out-Null
+$vr = Join-Path $root "vise runner"; Put "$vr\bin\vise_core.dll"; Put "$vr\bin\ViceHook.dll"; Put "$vr\bin\larp.exe"; New-Item -ItemType Directory -Force -Path "$vr\mods" | Out-Null
 $out = Run "install.bat /fromsetup /nopause /mods `"$vr\mods`"" "Y`r`n"
 Check "VISE: it says VISE brings its own ViceHook" ($out -match "VISE is installed for this runner")
 Check "VISE: no second ViceHook put in" (-not (Test-Path "$vr\mods\ViceHook.dll"))
 Check "VISE: the menu went in" ((Text "$vr\mods\OutfitBodyManager.asi") -eq "ours-menu")
+
+# 12. 1.4.4: VISE beside the runner's program, the mods folder somewhere else (Vodka's in AppData): VISE's ViceHook is
+#     the one, so ours isn't offered; another ViceHook.dll is only set aside (renamed) on a yes; the menu goes where VISE
+#     loads it from. None of it without VISE.
+$vm = "$fake\Local\VODKA\mods"; New-Item -ItemType Directory -Force -Path $vm | Out-Null
+[IO.File]::WriteAllText("$vm\OtherMenu.asi", "other-mod")
+$vv = "$drives\V\GAMES\Grand Theft Auto VI (x86) & Co\_vodka-win64"
+foreach ($f in "vodka.exe", "vise_core.dll", "plugins\vise-menu.asi") { Put "$vv\$f" }
+[IO.File]::WriteAllText("$vv\ViceHook.dll", "vise-bridge")
+$lc = "$fake\Roaming\app.skuza.vodka\launcher-config.json"
+function Launcher($exe) { New-Item -ItemType Directory -Force -Path (Split-Path $lc) | Out-Null; [IO.File]::WriteAllText($lc, (@{ paths = @{ larpExe = $exe } } | ConvertTo-Json)) }
+function Vodka($keys) { return (Run "install.bat /fromsetup /nopause /mods `"$vm`"" $keys) }
+
+# VISE beside the program Vodka's launcher starts
+Launcher "$vv\vodka.exe"
+$out = Vodka "Y`r`n"
+Check "Vodka with VISE: VISE is noticed beside vodka.exe" (($out -match "VISE is installed for this runner") -and ($out -match [regex]::Escape($vv)))
+Check "Vodka with VISE: no second ViceHook offered or put in" (($out -notmatch "ViceHook isn't in that folder") -and -not (Test-Path "$vm\ViceHook.dll"))
+Check "Vodka with VISE: the menu went into the mods folder" ((Text "$vm\OutfitBodyManager.asi") -eq "ours-menu")
+Check "Vodka with VISE: the app is told where the ViceHook is" ((Text "$state\vise.txt") -eq "$vm|$vv")
+
+# a second ViceHook.dll already there: asked; left on a no, renamed on a yes, never deleted
+[IO.File]::WriteAllText("$vm\ViceHook.dll", "players-own")
+$out = Vodka "N`r`n"
+Check "a second ViceHook: the installer asks" ($out -match "another ViceHook\.dll in")
+Check "a second ViceHook: a no leaves it" (((Text "$vm\ViceHook.dll") -eq "players-own") -and -not (Test-Path "$vm\*.off"))
+$out = Vodka ""
+Check "a second ViceHook: no answer leaves it" ((Text "$vm\ViceHook.dll") -eq "players-own")
+$out = Vodka "Y`r`n"
+Check "a second ViceHook: a yes sets it aside, whole" (-not (Test-Path "$vm\ViceHook.dll") -and ((Text "$vm\ViceHook.dll.off") -eq "players-own"))
+[IO.File]::WriteAllText("$vm\ViceHook.dll", "players-newer")
+$out = Vodka "Y`r`n"
+Check "a second ViceHook: one set aside before isn't lost" (((Text "$vm\ViceHook.dll.off") -eq "players-own") -and (@(Get-ChildItem "$vm\*.off" | Where-Object { (Text $_.FullName) -eq "players-newer" }).Count -eq 1))
+Check "a second ViceHook: VISE's own and the other mods are left" (((Text "$vv\ViceHook.dll") -eq "vise-bridge") -and ((Text "$vm\OtherMenu.asi") -eq "other-mod") -and (Test-Path "$vv\plugins\vise-menu.asi"))
+
+# an update of a menu the game loaded from there
+[IO.File]::WriteAllText("$state\loaded.txt", "$vm\OutfitBodyManager.asi|1.4.3`r`n")
+$out = Run "install.bat /update" ""
+Check "an update with VISE: no ViceHook offered" (($out -match "VISE is installed for this runner") -and ($out -notmatch "ViceHook isn't in that folder|Update ViceHook") -and -not (Test-Path "$vm\ViceHook.dll"))
+Remove-Item -LiteralPath "$state\loaded.txt"
+
+# VISE's own plugins folder has the menu (VISE's installer moves it there): that copy is the one replaced
+[IO.File]::WriteAllText("$vv\plugins\OutfitBodyManager.asi", "old-menu")
+[IO.File]::WriteAllText("$vm\OutfitBodyManager.asi", "older-menu")
+$out = Vodka ""
+Check "the menu in VISE's plugins: it's replaced there" (($out -match "VISE loads the menu from its plugins folder") -and ((Text "$vv\plugins\OutfitBodyManager.asi") -eq "ours-menu"))
+Check "the menu in VISE's plugins: no ViceHook put in either folder" (-not (Test-Path "$vv\plugins\ViceHook.dll") -and -not (Test-Path "$vm\ViceHook.dll"))
+Check "the menu in VISE's plugins: the other copy isn't taken out without a yes" ((Text "$vm\OutfitBodyManager.asi") -eq "older-menu")
+$cfg = try { Text "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Json } catch { $null }
+Check "the menu in VISE's plugins: the app points there" ($cfg.game_folder -eq "$vv\plugins")
+# VISE's ViceHook can be in that folder itself: it's VISE's, not a second one
+Remove-Item -LiteralPath "$vv\ViceHook.dll"; [IO.File]::WriteAllText("$vv\plugins\ViceHook.dll", "vise-bridge")
+$out = Vodka "Y`r`nY`r`n"
+Check "VISE's ViceHook in its plugins folder is left alone" (($out -notmatch "another ViceHook\.dll in") -and ((Text "$vv\plugins\ViceHook.dll") -eq "vise-bridge"))
+Remove-Item -LiteralPath "$vv\plugins\ViceHook.dll", "$vv\plugins\OutfitBodyManager.asi"; [IO.File]::WriteAllText("$vv\ViceHook.dll", "vise-bridge")
+
+# no launcher to say which: copies of Vodka with and without VISE are on this PC, so it's asked
+Remove-Item -LiteralPath $lc
+$env:OBM_TEST_DRIVES = "$drives\V;$drives\F"
+$out = Vodka "Y`r`n"
+Check "Vodka with and without VISE: it asks which" (($out -match "is on your PC without VISE too") -and ($out -match [regex]::Escape($fv)))
+Check "Vodka with and without VISE: yes means VISE's ViceHook" (($out -match "VISE is installed for this runner") -and ($out -notmatch "ViceHook isn't in that folder"))
+$out = Vodka "N`r`n"
+Check "Vodka with and without VISE: no means ViceHook is offered" (($out -notmatch "VISE is installed for this runner") -and ($out -match "ViceHook isn't in that folder"))
+# only the one with VISE on this PC: found with no question
+$env:OBM_TEST_DRIVES = "$drives\V"
+Remove-Item -LiteralPath "$al\vodka.exe"
+$out = Vodka ""
+Check "VISE found beside a Vodka that no launcher names" (($out -match "VISE is installed for this runner") -and ($out -notmatch "without VISE too"))
+
+# no VISE, or one with no ViceHook of its own: ViceHook is offered as before, and one that's there is left
+Remove-Item -LiteralPath "$vv\ViceHook.dll"
+$out = Vodka ""
+Check "a VISE with no ViceHook: ours is offered" (($out -match "ViceHook isn't in that folder") -and ($out -notmatch "VISE is installed for this runner"))
+Remove-Item -LiteralPath "$vv\vise_core.dll"; Launcher "$vv\vodka.exe"
+$out = Vodka ""
+Check "no VISE: ViceHook is offered" (($out -match "ViceHook isn't in that folder") -and ($out -notmatch "VISE is installed for this runner"))
+Check "no VISE: the app isn't told of one" (-not (Test-Path "$state\vise.txt"))
+Copy-Item -LiteralPath $sysDll -Destination "$vm\ViceHook.dll"
+$out = Vodka "Y`r`n"
+Check "no VISE: the ViceHook there stays, with no question" (($out -notmatch "another ViceHook\.dll in") -and ((Get-Item "$vm\ViceHook.dll").Length -eq (Get-Item $sysDll).Length))
 
 if ($fails) { Write-Host "$fails check(s) failed"; exit 1 }
 Write-Host "all installer checks passed"
