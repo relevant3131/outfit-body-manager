@@ -2672,6 +2672,7 @@ bool heldTick(int w, const Ped& me, double now, double busyAt, double fadeAt) {
 }
 }  // namespace
 void tick(double now) {
+    if (game::lent()) return;  // 2.0.0 beta 8: Jason or Lucia has control for the studio only: nothing of theirs is looked at or put back
     prefetch(now);
     ownKeep();
     realTick(now);

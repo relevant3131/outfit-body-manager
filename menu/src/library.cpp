@@ -1390,6 +1390,7 @@ void push(int w, Step st) {
 void tick(double now) {
     if (now < g_next) return;
     g_next = now + 0.75;
+    if (game::lent()) return;  // 2.0.0 beta 8: the studio, as a ped of your own: what it puts on them is one step once it's over
     const Ped me = game::me();
     const int w = whose();
     if (game::lead() >= 0) g_stack[2].clear();  // you're one of them again: what you did as somebody else stays with that one

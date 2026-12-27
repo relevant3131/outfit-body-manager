@@ -116,6 +116,16 @@ inline constexpr const char* kNpcInScene = "That ped is part of a story scene: M
 // Waits: worker fiber only.
 bool rebuildStoryCharacter(uint32_t charHash);
 bool transformed();                           // you're controlling another ped (a model change, or an NPC you took over)
+// 2.0.0 beta 8, Solace Clothing Studio for a ped of your own: control is lent to Jason (1) or Lucia (0) for as long as the game's
+// wardrobe screen needs one of them. Your ped isn't changed or made anew: it stands on the very spot of the one who has control, and
+// goes on being shaped by its own sliders. lentBack: control is your ped's again, and the lead is where and how they were. Worker fiber.
+bool lend(int male, std::string* why);
+bool lentBack(std::string* why);
+bool lent();
+Ped lentPed();                                // your ped meanwhile (none when it isn't lent)
+void lentShow(bool ped);                      // who's seen of the two: your ped, or nobody
+Ped shaped();                                 // whose body the body sliders are for: your ped's also then, else the one you control
+Ped keeper();                                 // a ped of the story, whose inventory both wardrobes are in: you, or the lead behind you
 uint64_t leadBody(int lead);  // 1.4.1: the model of Jason's (1) or Lucia's (0) own body
 Ped basePed();                                // your story character, even while you're another ped
 uint32_t originalCharacter();                 // its persistent-character hash when known (0 if not)
@@ -1452,7 +1462,7 @@ bool serviceWear(const std::string& who, const std::string& outfit, const std::s
 // there; goes: what they came in with that makes room for one; stays: all the rest of their clothes.
 struct StudioChange { std::vector<metaped::Worn> picks, goes, stays; };
 StudioChange studioChange(const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after);
-int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after);  // worker: dresses them so; how many didn't go on
+int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after, bool onlyShow = false);  // worker: dresses them so; how many didn't go on
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();
