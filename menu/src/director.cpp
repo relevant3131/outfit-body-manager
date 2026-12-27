@@ -8,6 +8,7 @@
 // the game's scenario sets, each labelled from the clips it plays (scenarios_data.inc).
 #include "director.h"
 
+#include "emotes.h"
 #include "faces.h"
 #include "library.h"
 #include "omui.h"
@@ -229,6 +230,8 @@ void playOn(const Ped p, const std::string& who, uint32_t hash, const std::strin
         const bool loaded = STREAMING::_HAS_SCENARIO_TYPE_LOADED(hash, FALSE) != FALSE;
         util::log("director: %s didn't start on %s (%08X) after every try; its files %s", name.c_str(), who.c_str(), hash,
                   loaded ? "are loaded (it most likely needs a seat, a wall, a counter or a prop right where they are)" : "aren't loaded");
+        if (p == game::me())  // 2.0.0 beta 4: the emote wheel plays them on you anywhere
+            return util::notify("%s didn't start here. It most likely needs something right where you stand (a seat, a wall, a bar or a prop). Try it next to one.", emotes::shortName(name).c_str());
         util::notify("%s didn't start on %s. It most likely needs something where they stand (a seat, a wall, a bar or a prop): "
                      "move them next to one and try again.", name.c_str(), who.c_str());
         if (p != game::me()) TASK::TASK_STAND_STILL(p, -1);
@@ -1435,6 +1438,10 @@ void animsPage(ui::Menu& m) {
     m.toggle("Play Where They Stand", &g_atPosition, "On: the animation plays exactly where they are. Off: the game may walk them a "
              "step to fit it (to sit on a stool, lean on the bar).");
     m.action("Stop Animation", "They stop and stand.", [] { stopAnim(); });
+    // 2.0.0 beta 4 (Nate: "an emote wheel, sort of like Fortnite")
+    m.link("Emote Wheel", emotes::page(), "Your favorite animations, on a wheel you open while you play. Press Right on any animation to add it.")
+        .val([] { return util::fmt("%zu", emotes::all().size()); });
+    m.items.back().icon = "star";
     for (int g = 0; g < kGroupCount; ++g)
         m.link(kGroups[g], g_animList, "The animations in this group.", [g] { g_animGroup = g; });
 }
@@ -1442,7 +1449,8 @@ void animList(ui::Menu& m) {
     m.title = g_animGroup >= 0 && g_animGroup < kGroupCount ? kGroups[g_animGroup] : "Animations";
     for (int i = 0; i < kAnimCount; ++i) {
         if (kAnims[i].group != g_animGroup) continue;
-        m.action(kAnims[i].name, "Plays on who you picked (Who).", [h = kAnims[i].hash, n = std::string(kAnims[i].name), g = kAnims[i].group] { play(h, n, g); });
+        m.action(kAnims[i].name, "Plays on who you picked. Press Right to put it on your emote wheel, or take it off.", [h = kAnims[i].hash, n = std::string(kAnims[i].name), g = kAnims[i].group] { play(h, n, g); });
+        emotes::starRow(m, kAnims[i].hash, kAnims[i].group, kAnims[i].name);
     }
 }
 void outfitsPage(ui::Menu& m) {
@@ -1514,6 +1522,23 @@ int page() {
 int sizesPage() { return page(), g_sizeMenu; }
 int weatherPage() { return page(), g_weatherMenu; }
 void pickMe() { g_sel = 0, loadSize(); }
+bool animation(uint32_t hash, int* group, std::string* name) {
+    for (const AnimEntry& a : kAnims)
+        if (a.hash == hash) return *group = a.group, *name = a.name, true;
+    return false;
+}
+void playOnMe(uint32_t hash) {
+    int group = 0;
+    std::string name;
+    if (!animation(hash, &group, &name)) return util::notify("This version doesn't have that animation any more.");
+    playOn(game::me(), "You", hash, name, false, group == 1 || group == 3);
+}
+void stopMe() {
+    const Ped p = game::me();
+    if (game::exists(p)) TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
+}
+char mySex() { return sexOf(game::me()); }
+bool live() { return g_live; }
 std::string leadSizesText() { return leadSizesTextNow(); }
 void putLeadSizes(const std::string& text) { putLeadSizesNow(text); }
 

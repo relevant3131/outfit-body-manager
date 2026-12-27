@@ -41,6 +41,11 @@ Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change eith
   LB / RB, Page Up / Page Down ....... a page up or down the list
   The mouse works too: click a row to select it, click again to use it, right-click to go back.
 
+Emote wheel, with the menu closed: hold d-pad Left, or Y on the keyboard. Point with the right stick or the mouse and let
+go to play it on yourself; the X in the middle does nothing. To put an animation on it: Director > Animation, then Right.
+Lock Controls, at the bottom of the menu: click the right stick, or press C. Only walking and looking around reach the
+game until you press it again or close the menu. All of these can be changed in Settings.
+
   My Characters ...... your whole look: face, body, hair and clothes, saved together and put on at once (an
                        automatic name, or Save As... with a name you type), and with Right: rename, duplicate,
                        pin to top, replace with what you have on, delete. For another outfit on someone you've

@@ -138,6 +138,8 @@ void keepFromGame();    // this frame: the game's GameInput reading leaves out t
 // triggers and no left stick, and with rightStick no right stick either, so a frozen character doesn't walk on the spot;
 // The engine still reads them all (util::padState). Lapses 0.4 s after the last frame it's asked for.
 void keepCameraPad(bool rightStick);
+// Outfit & Body Manager 2.0.0 beta 4, this frame (Lock Controls): the game gets the pad's two sticks and nothing else of it.
+void keepWalkPad();
 bool cameraPadKept();   // keepCameraPad reaches the game's pad reading (its stub is in): else the game still turns its camera
 // 0.13.0, the pad combo guard (ui.cpp, every frame): the game's pad reading leaves out `hide` (XInput bits) until the
 // next call, and gets `pass` for passMs from now (a button that turned out not to be a combo, handed on). False where
@@ -292,6 +294,7 @@ struct Item {
     std::function<bool()> worn;
     const char* icon2 = nullptr;
     std::vector<std::pair<std::string, std::string>> counts;
+    std::function<bool()> star;  // 2.0.0 beta 4: a star at its right, filled while this is true (an animation on the emote wheel)
     bool adjustable() const { return type == Type::Toggle || type == Type::Int || type == Type::Float || type == Type::List; }
 };
 

@@ -39,7 +39,7 @@ int findPage(const char* image) {
 }
 
 // ---- Settings ----------------------------------------------------------------------------------------------------------
-int g_accent = 0, g_side = 1, g_scale = 100, g_combo = 0, g_undoCombo = 0;
+int g_accent = 0, g_side = 1, g_scale = 100, g_combo = 0, g_undoCombo = 0, g_wheelButton = 0, g_lockButton = 0;
 bool g_blur = true, g_warnings = true;
 void pullSettings() {
     const omui::Look& l = omui::look();
@@ -48,6 +48,8 @@ void pullSettings() {
     if (g_combo < 0) g_combo = 0;
     g_undoCombo = omui::undoComboIndex();
     if (g_undoCombo < 0) g_undoCombo = 0;
+    g_wheelButton = std::max(0, omui::wheelButtonIndex());
+    g_lockButton = std::max(0, omui::lockButtonIndex());
 }
 void pushSettings() {
     omui::Look& l = omui::look();
@@ -70,6 +72,29 @@ void onUndoKeyPicked(int vk) {
     omui::keys().undoKey = vk;
     omui::saveSettings();
     util::toast(vk ? "Undo is now Ctrl+%s" : "No keyboard key for Undo now%s", vk ? omui::keyName(vk).c_str() : "");
+    ui::refresh();
+}
+// 2.0.0 beta 4: the emote wheel's button and key. Never the same as another of this menu's own.
+void onWheelButton() {
+    const omui::PadCombo& c = omui::wheelButtons()[size_t(g_wheelButton)];
+    const omui::Keys& k = omui::keys();
+    if (c.hold && ((c.hold == k.padHold && c.press == k.padPress) || (c.hold == k.undoPadHold && c.press == k.undoPadPress)))
+        util::notify("%s already does something else in this menu. Pick another one for the wheel.", c.name);  // it stays with the other one (omui.cpp)
+    omui::keys().wheelPadHold = c.hold, omui::keys().wheelPad = c.press;
+    omui::saveSettings();
+}
+void onLockKeyPicked(int vk) {
+    if (vk && (vk == omui::keys().key || vk == omui::keys().wheelKey)) return util::notify("%s already does something else in this mod. Pick another key.", omui::keyName(vk).c_str());
+    omui::keys().lockKey = vk;
+    omui::saveSettings();
+    util::toast(vk ? "%s locks and unlocks the controls now" : "No keyboard key locks the controls now%s", vk ? omui::keyName(vk).c_str() : "");
+    ui::refresh();
+}
+void onWheelKeyPicked(int vk) {
+    if (vk && vk == omui::keys().key) return util::notify("%s already opens this menu. Pick another key for the wheel.", omui::keyName(vk).c_str());
+    omui::keys().wheelKey = vk;
+    omui::saveSettings();
+    util::toast(vk ? "Hold %s for your emote wheel" : "No keyboard key opens the emote wheel now%s", vk ? omui::keyName(vk).c_str() : "");
     ui::refresh();
 }
 void undoNow() { faces::stopHairWatch(); library::undoLast(); }
@@ -108,6 +133,22 @@ SettingsPages buildSettings() {
         m.action("Undo Keyboard Key", "Undo is Ctrl and this key, anywhere, menu open or not. Select, then press the key. Esc: none.",
                  [] { omui::captureKey(onUndoKeyPicked); })
             .val([] { return omui::keys().undoKey ? "Ctrl+" + omui::keyName(omui::keys().undoKey) : std::string("None"); });
+        std::vector<std::string> wheelNames;
+        for (const auto& c : omui::wheelButtons()) wheelNames.emplace_back(c.name);
+        m.list("Emote Wheel Pad Button", &g_wheelButton, wheelNames, "Hold it, point with the right stick and let go: that animation plays. A tap still does what "
+               "it does in the game. Put animations on the wheel in Director > Animation.", [] { onWheelButton(); })
+            .noWrap();
+        m.action("Emote Wheel Key", "Hold it, point with the mouse and let go. Select, then press the key. Esc: none.", [] { omui::captureKey(onWheelKeyPicked); })
+            .val([] { return omui::keyName(omui::keys().wheelKey); });
+        if (omui::newMenu()) {  // 2.0.0 beta 4 (Nate): the bar at the bottom of the new menu
+            std::vector<std::string> lockNames;
+            for (const auto& c : omui::lockButtons()) lockNames.emplace_back(c.name);
+            m.list("Lock Controls Pad Button", &g_lockButton, lockNames, "", [] {
+                omui::keys().lockPad = omui::lockButtons()[size_t(g_lockButton)].hold;
+                omui::saveSettings();
+            }).noWrap();
+            m.action("Lock Controls Key", "", [] { omui::captureKey(onLockKeyPicked); }).val([] { return omui::keyName(omui::keys().lockKey); });
+        }
         m.info("In the Menu", "Up and Down on the d-pad move (the left stick still walks), A or Enter selects, B or Backspace goes back, "
                "Left and Right change a value, X (Square) is Undo. LB and RB jump a page. The mouse works too.");
     };

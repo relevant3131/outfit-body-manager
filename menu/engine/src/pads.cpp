@@ -33,6 +33,7 @@
 //   GameInputGamepadState.buttons (first field): A 0x4, B 0x8, d-pad up 0x40, down 0x80, left 0x100, right 0x200
 // settings.ini: pad_game_filter=0 turns the GameInput filter off (ViceHook's own XInput and SDL blocking stay).
 #include "obm_engine.h"
+#include "pad_lock_stub.h"
 
 #if defined(_WIN32)
 extern "C" {
@@ -616,6 +617,11 @@ ULONGLONG g_lastKeep = 0;        // the last frame keepFromGame was asked for (t
 ULONGLONG g_camKeepAt = 0;                      // the last frame keepCameraPad was asked for (script thread)
 std::atomic<ULONGLONG> g_camEmuUntil{0};        // the emulated pad's buttons, triggers and left stick read 0 until then
 std::atomic<bool> g_camEmuRight{false};         // ... and its right stick
+// Outfit & Body Manager 2.0.0 beta 4: Lock Controls (keepWalkPad): every button and the triggers kept, both sticks left in.
+ULONGLONG g_lockAt = 0;                         // the last frame it was asked for (script thread)
+std::atomic<ULONGLONG> g_lockEmuUntil{0};       // the emulated pad's buttons and triggers read 0 until then
+std::vector<void**> g_padSlots;                 // the readings' GetGamepadState slots with the pad filter
+std::vector<LockData*> g_lockStubs;
 
 bool readable(const void* p, size_t n) {
     MEMORY_BASIC_INFORMATION mbi{};
@@ -657,8 +663,13 @@ void* stubV3Orig(void* code) {  // 0.13.0's stub (a combo guard with no end, #25
     auto* d = static_cast<StubData*>(stubDataOf(code, kStubV3, sizeof(kStubV3), kStubOldImm, 3));
     return d && readable(d, kStubV3DataSize) && d->magic == kMagic ? d->orig : nullptr;
 }
+LockData* lockStubAt(void* code) {
+    auto* d = static_cast<LockData*>(stubDataOf(code, kLockStub, sizeof(kLockStub), kLockStubImm, 3));
+    return d && readable(d, sizeof(LockData)) && d->magic == kLockMagic ? d : nullptr;
+}
 // The layer's own function under any stub of the engine's.
 void* layerFn(void* fn) {
+    if (LockData* l = lockStubAt(fn)) fn = l->orig;
     if (StubData* d = stubAt(fn)) return d->orig;
     if (void* o = stubV1Orig(fn)) return o;
     if (void* o = stubV2Orig(fn)) return o;
@@ -916,6 +927,12 @@ void publishKeys() {
 bool hookReadingTable(void** vtbl) {
     if (!vtbl || !readable(vtbl + kSlotGamepadState, sizeof(void*))) return false;
     void* cur = vtbl[kSlotGamepadState];
+    if (std::find(g_padSlots.begin(), g_padSlots.end(), vtbl + kSlotGamepadState) == g_padSlots.end()) g_padSlots.push_back(vtbl + kSlotGamepadState);
+    if (LockData* l = lockStubAt(cur)) {  // an earlier copy's (a hot reload): it stays in front, taken over with the filter under it
+        l->until = 0;
+        if (std::find(g_lockStubs.begin(), g_lockStubs.end(), l) == g_lockStubs.end()) g_lockStubs.push_back(l);
+        if (StubData* d = stubAt(l->orig)) return d->gUntil = 0, d->gkeep = ~0u, d->orUntil = 0, useStub(d), true;
+    }
     if (StubData* d = stubAt(cur)) {
         d->gUntil = 0;   // an earlier copy's guard (a hot reload): nothing kept until this one guards
         d->gkeep = ~0u;
@@ -1477,6 +1494,7 @@ void emuWrite(ULONGLONG now) {
         m.buttons = 0, m.lt = m.rt = 0, m.lx = m.ly = 0;
         if (g_camEmuRight.load()) m.rx = m.ry = 0;
     }
+    if (now < g_lockEmuUntil.load()) m.buttons = 0, m.lt = m.rt = 0;  // Lock Controls (keepWalkPad)
     // A pad the layer reads itself is connected too: no Xbox pad beside it, or larp's forks and foxhound would drop their
     // own reading of it for ours (they read PlayStation pads only while no XInput pad is there).
     static bool saidBeside = false;
@@ -2149,7 +2167,7 @@ void keepFromGame() {
     g_lastKeep = now;
     if (g_filterEnabled)
         for (StubData* d : g_stubs) {
-            if (!g_camKeepAt) d->keep = ~kGiNav;  // #211: the menu's buttons, not a driving mask left from before it opened
+            if (!g_camKeepAt && !g_lockAt) d->keep = ~kGiNav;  // #211: the menu's buttons, not a driving mask left from before it opened
             d->until = until;
         }
     if (g_emu) g_emu->block = until;  // the emulated Xbox pad too
@@ -2170,6 +2188,36 @@ void keepCameraPad(bool rightStick) {
 }
 
 bool cameraPadKept() { return g_filterEnabled && !g_stubs.empty(); }
+
+// Outfit & Body Manager 2.0.0 beta 4, Lock Controls: the game gets the two sticks and nothing else of the pad. Three ways, each for the
+// pads the others miss: the pad filter (buttons), a stub of its own in front of it (the triggers: put in the first time the
+// controls are locked, so a game where nobody locks them runs as before), and ViceHook's holdGamePad (0.31.0).
+void keepWalkPad() {
+    const ULONGLONG now = GetTickCount64(), until = now + 400;
+    g_lockAt = now;
+    typedef BOOL (*HoldFn)(HMODULE, const char*, uint32_t);
+    static const HoldFn hold = [] { HMODULE vh = GetModuleHandleW(L"ViceHook.dll"); return vh ? reinterpret_cast<HoldFn>(GetProcAddress(vh, "holdGamePad")) : nullptr; }();
+    static HMODULE self = [] { HMODULE m = nullptr; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&keepWalkPad), &m); return m; }();
+    if (hold && self) hold(self, "Lock Controls", 0xF3EF | 0x10000 | 0x20000);  // every button but Start (it can't be held), LT, RT
+    if (!g_filterEnabled) return;  // settings.ini pad_game_filter=0
+    if (g_lockStubs.empty())
+        for (void** slot : g_padSlots) {
+            if (!readable(slot, sizeof(void*)) || lockStubAt(*slot)) continue;
+            auto* d = static_cast<LockData*>(VirtualAlloc(nullptr, sizeof(LockData), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+            if (!d) continue;
+            d->orig = *slot, d->until = 0, d->now = tickCount64(), d->magic = kLockMagic;
+            void* code = d->now ? makeCode(kLockStub, sizeof(kLockStub), kLockStubImm, 3, d) : nullptr;
+            if (code && writeSlot(slot, code)) g_lockStubs.push_back(d);  // on failure they stay unused: harmless
+        }
+    static bool said = false;
+    if (!said) {
+        said = true;
+        util::log("pads: controls locked: buttons kept by %zu filter(s), triggers by %zu, ViceHook's own hold %s", g_stubs.size(), g_lockStubs.size(), hold ? "on" : "not in this ViceHook (0.31.0 has it)");
+    }
+    for (StubData* d : g_stubs) d->keep = 0, d->until = until;
+    for (LockData* d : g_lockStubs) d->until = until;
+    g_lockEmuUntil.store(until);
+}
 
 // 0.13.0, the pad combo guard (ui.cpp, every frame): XInput bits to GameInput's, and back (layerButtons).
 const struct { uint32_t x, gi; } kGiMap[] = {
@@ -2247,6 +2295,12 @@ void tick() {
         g_camKeepAt = 0;
         for (StubData* d : g_stubs) d->keep = ~kGiNav;
     }
+    if (g_lockAt && GetTickCount64() - g_lockAt > 150) {  // unlocked, or the menu closed: only the menu's buttons again
+        g_lockAt = 0;
+        if (!g_camKeepAt) for (StubData* d : g_stubs) d->keep = ~kGiNav;
+        for (LockData* d : g_lockStubs) d->until = 0;
+        g_lockEmuUntil.store(0);
+    }
     keyCheck(g_menuKeysAsked);  // with the menu open: where a held W, A, S or D gets to (a few log lines per run)
     g_menuKeysAsked = false;
     publishKeys();  // last frame's keyboard requests (pads::block)
@@ -2289,8 +2343,10 @@ void shutdown() {
     g_stop.store(true);  // the reader ends at its next wake-up (it holds its own reference to OutfitBodyManager.asi)
     for (StubData* d : g_stubs) d->until = 0, d->injUntil = 0, d->zeroUntil = 0, d->zeroRUntil = 0, d->gUntil = 0, d->gkeep = ~0u, d->orUntil = 0;  // the game's own buttons and triggers again at once; the
                                                                    // stubs stay, passing through
+    for (LockData* d : g_lockStubs) d->until = 0;
     if (g_emu) g_emu->block = 0;
     g_camEmuUntil.store(0);
+    g_lockEmuUntil.store(0);
     if (g_kb) g_kb->until = 0;  // every key back to the game at once; the key stubs stay, passing through
     // The emulated pad isn't stopped here: after a hot reload the next copy carries it on (its slot stays set), and
     // with no copy left it lapses by itself once the reader is gone (fresh for at most a second).
@@ -2308,6 +2364,8 @@ void keepFromGame() {}
 int g_simCamKeep = 0;           // frames a camera mode kept the pad from the game (sim.cpp)
 bool g_simCamRight = false;     // ... with the right stick too, last time
 void keepCameraPad(bool rightStick) { ++g_simCamKeep; g_simCamRight = rightStick; }
+int g_simWalkKeep = 0;          // frames Lock Controls kept the pad from the game but for its sticks
+void keepWalkPad() { ++g_simWalkKeep; }
 uint32_t g_simGuardHide = 0, g_simGuardPass = 0;  // the combo guard's last call (sim.cpp)
 bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) { g_simGuardHide = hide; g_simGuardPass = passMs ? pass : 0; return true; }
 uint32_t g_simLayerButtons = 0;  // 0.13.1: what the simulated layer hands the game beyond the pad (its stand-in pad)

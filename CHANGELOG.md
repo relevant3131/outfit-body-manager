@@ -2,6 +2,21 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 4 (a very early test build, not a release)
+
+An emote wheel, and a lock for the game's controls. Neither has been tried in the game yet; the checks outside it pass.
+
+- **Emote wheel**: hold D-pad Left (Y on a keyboard), point with the right stick or the mouse, let go to play it on yourself. The X in the
+  middle does nothing, Stop at the bottom ends an animation. Seven to a wheel so the names stay readable, and as many wheels as you fill:
+  LB and RB (Q and E) turn to the next.
+- **Favorites**: in Director > Animation, press Right on any animation (or click its star). They're kept in a file of their own,
+  emote_wheel.txt, and Director > Animation > Emote Wheel lists them.
+- With something on the wheel, holding D-pad Left on foot opens it in place of the game's radio menu. A tap still does what it did, and in
+  a car, while aiming or with the phone out the button is all the game's.
+- **Lock Controls**, always at the bottom of the menu: click the right stick, or press C. While it's on, only walking and looking around
+  reach the game; the menu's own buttons keep working. It switches only when that button is pressed by itself, and ends when the menu closes.
+- Settings has the buttons for both.
+
 ## 2.0.0 beta 3 (a very early test build, not a release)
 
 The new menu looks like its drawings now. Not tried in the game yet; the checks outside it pass.

@@ -16,6 +16,9 @@ done
 g++ $FLAGS -Wall -Wno-class-memaccess $INC "$ROOT/tests/menu/menu_test.cpp" "$WORK"/obj/*.o -o "$WORK/menu_test" -lpthread
 rm -rf "$WORK/run" && mkdir -p "$WORK/run/mods"
 OBM_TEST_ROOT="$WORK/run/" "$WORK/menu_test"
+# 2.0.0 beta 4: Lock Controls' few bytes of machine code, run with Windows' calling convention
+g++ -std=c++17 -O2 -Wall "-I$ROOT/menu/engine/src" "$ROOT/tests/menu/lock_stub_test.cpp" -o "$WORK/lock_stub_test"
+"$WORK/lock_stub_test"
 python3 "$ROOT/tests/menu/codes.py" "$WORK/run/people-saves"
 # the menu as a library, loaded from separate files, so each copy has its own memory (as two loaded plugins have)
 g++ -shared -Wl,-Bsymbolic "$WORK"/obj/*.o -o "$WORK/copy1.so" -lpthread

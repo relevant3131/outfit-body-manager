@@ -1,5 +1,6 @@
 // Outfit & Body Manager - the Director (director.cpp, 1.3.2): put people in a scene, dress, place and animate them.
 #pragma once
+#include <cstdint>
 #include <string>
 namespace director {
 int page();      // Home > Director (made once)
@@ -9,5 +10,11 @@ int sizesPage();  // 1.3.3: Body Part Sizes (on who Who picks)
 void pickMe();    // 1.3.3: Who: you (Face & Body > Body Part Sizes)
 std::string leadSizesText();                   // 1.3.4: the played lead's Body Part Sizes as text ("" none), for body types
 void putLeadSizes(const std::string& text);   // 1.3.4: those sizes on the played lead (a body type that has them)
+// 2.0.0 beta 4, the emote wheel (emotes.cpp, wheel.inc): always on you, whoever Working On is.
+bool animation(uint32_t hash, int* group, std::string* name);  // one of the lists' animations
+void playOnMe(uint32_t hash);
+void stopMe();
+char mySex();                                 // 'm' or 'f', 0 not known
+bool live();                                  // live posing or moving has the pad and the keys
 void tick(double now);  // 1.3.2: live posing and moving (script thread, every frame)
 }  // namespace director

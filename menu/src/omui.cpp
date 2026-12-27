@@ -6,7 +6,10 @@
 // (R3 + d-pad Left), the text box, the yes / no card and the notifications. Drawn with ViceHook's overlay; no
 // OutfitBodyManager.asi involved.
 #include "obm_engine.h"
+#include "director.h"
+#include "emotes.h"
 #include "newmenu.h"
+#include "studio.h"
 #include "omui.h"
 #include "omversion.h"
 
@@ -409,6 +412,7 @@ struct KeyEvent { int vk; bool repeat; };
 std::vector<KeyEvent> g_keyEvents;   // key presses since the last frame (from ViceHook's keyboard handler)
 std::string g_typed;                 // text those presses typed (keyboard layout and Shift, ViceHook's keyToText)
 bool g_keyDown[256] = {};
+double g_keyAt[256] = {};             // when each was last heard of, down
 bool g_usingPad = false;
 util::Pad g_pad{}, g_padPrev{};
 bool g_havePad = false;
@@ -530,6 +534,11 @@ void computeLayout(const ui::Menu& m, ui::Frame& fr) {
 }
 void solColours();  // solace.inc: the new menu's colours
 void solModal(float alpha);  // ... and its cards
+void lockPad(uint32_t* hide, uint32_t* pass);  // lock.inc: Lock Controls' button
+void lockDraw(float x, float y, float w, float h, float side, float s, float alpha);  // ... and its bar
+void setLocked(bool on);
+extern bool g_locked;
+void wheelPad(uint32_t* hide, uint32_t* pass, uint32_t* passMs);  // wheel.inc: the emote wheel's button
 // ---- 2.0.0 beta 2: the new menu beside the old one ----
 int g_homes[2] = {-1, -1};  // the old one's, the new one's
 std::map<int, int> g_alias;
@@ -732,6 +741,41 @@ int padComboIndex() {
         if (v[i].hold == g_keys.padHold && v[i].press == g_keys.padPress) return int(i);
     return -1;
 }
+const std::vector<PadCombo>& wheelButtons() {  // hold 0: that one button, held
+    static const std::vector<PadCombo> v = {
+        {"D-pad Left", 0, XINPUT_GAMEPAD_DPAD_LEFT},
+        {"D-pad Right", 0, XINPUT_GAMEPAD_DPAD_RIGHT},
+        {"D-pad Up", 0, XINPUT_GAMEPAD_DPAD_UP},
+        {"D-pad Down", 0, XINPUT_GAMEPAD_DPAD_DOWN},
+        {"R3 + D-pad Right", XINPUT_GAMEPAD_RIGHT_THUMB, XINPUT_GAMEPAD_DPAD_RIGHT},
+        {"R3 + D-pad Up", XINPUT_GAMEPAD_RIGHT_THUMB, XINPUT_GAMEPAD_DPAD_UP},
+        {"L3 + D-pad Left", XINPUT_GAMEPAD_LEFT_THUMB, XINPUT_GAMEPAD_DPAD_LEFT},
+        {"L3 + D-pad Right", XINPUT_GAMEPAD_LEFT_THUMB, XINPUT_GAMEPAD_DPAD_RIGHT},
+        {"None (keyboard only)", 0, 0},
+    };
+    return v;
+}
+const std::vector<PadCombo>& lockButtons() {
+    static const std::vector<PadCombo> v = {{"R3", XINPUT_GAMEPAD_RIGHT_THUMB, 0}, {"L3", XINPUT_GAMEPAD_LEFT_THUMB, 0}, {"View", XINPUT_GAMEPAD_BACK, 0}, {"None", 0, 0}};
+    return v;
+}
+int lockButtonIndex() {
+    const auto& v = lockButtons();
+    for (size_t i = 0; i < v.size(); ++i) if (v[i].hold == g_keys.lockPad) return int(i);
+    return -1;
+}
+int wheelButtonIndex() {
+    const auto& v = wheelButtons();
+    for (size_t i = 0; i < v.size(); ++i)
+        if (v[i].hold == g_keys.wheelPadHold && v[i].press == g_keys.wheelPad) return int(i);
+    return -1;
+}
+std::string wheelKeysText() {
+    const int i = wheelButtonIndex();
+    const std::string pad = !g_keys.wheelPad ? "" : std::string(i >= 0 ? wheelButtons()[size_t(i)].name : "your pad button") + " held";
+    const std::string key = g_keys.wheelKey ? keyName(g_keys.wheelKey) + " held" : "";
+    return pad.empty() ? key : key.empty() ? pad : pad + ", or " + key;
+}
 std::string keyName(int vk) {
     if (vk <= 0) return "None";
     if (vk >= VK_F1 && vk <= VK_F24) return util::fmt("F%d", vk - VK_F1 + 1);
@@ -784,6 +828,11 @@ void loadSettings() {
     g_keys.undoKey = ini.geti("undo_key", g_keys.undoKey);
     g_keys.undoPadHold = ini.geti("undo_pad_hold", g_keys.undoPadHold);
     g_keys.undoPadPress = ini.geti("undo_pad_press", g_keys.undoPadPress);
+    g_keys.wheelKey = ini.geti("wheel_key", g_keys.wheelKey);
+    g_keys.wheelPadHold = ini.geti("wheel_pad_hold", g_keys.wheelPadHold);
+    g_keys.wheelPad = ini.geti("wheel_pad", g_keys.wheelPad);
+    g_keys.lockKey = ini.geti("lock_key", g_keys.lockKey);
+    g_keys.lockPad = ini.geti("lock_pad", g_keys.lockPad);
     g_look.newMenu = ini.geti("new_menu", g_look.newMenu ? 1 : 0) != 0;
     g_look.solAccent = std::max(0, std::min(int(sizeof kAccents / sizeof kAccents[0]), ini.geti("new_accent", g_look.solAccent)));
     g_look.clear = std::max(0, std::min(100, ini.geti("new_clear", g_look.clear)));
@@ -811,6 +860,11 @@ void saveSettings() {
     ini.seti("undo_key", g_keys.undoKey);
     ini.seti("undo_pad_hold", g_keys.undoPadHold);
     ini.seti("undo_pad_press", g_keys.undoPadPress);
+    ini.seti("wheel_key", g_keys.wheelKey);
+    ini.seti("wheel_pad_hold", g_keys.wheelPadHold);
+    ini.seti("wheel_pad", g_keys.wheelPad);
+    ini.seti("lock_key", g_keys.lockKey);
+    ini.seti("lock_pad", g_keys.lockPad);
     ini.seti("new_menu", g_look.newMenu ? 1 : 0);
     ini.seti("new_accent", g_look.solAccent);
     ini.seti("new_clear", g_look.clear);
@@ -915,6 +969,7 @@ void onKeyboard(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     if (key >= 0xC3 && key <= 0xDF) return;  // pad buttons also come here (VK_GAMEPAD_*): the pad is read on its own
     if (key < 256) omui::g_keyDown[key] = !isUp;
     if (isUp) return;
+    if (key < 256) omui::g_keyAt[key] = omui::g_now;
     omui::g_keyEvents.push_back(omui::KeyEvent{int(key), wasDown != FALSE});
     omui::g_usingPad = false;  // the prompts follow what was used last
     if (omui::typing()) {
@@ -1134,6 +1189,8 @@ bool openPressed() {
         pass &= ~uint32_t(g_keys.padHold);
     }
     if (g_kbShown && typing()) hide |= XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;  // 1.4.1: Delete and Space there
+    wheelPad(&hide, &pass, &passMs);
+    lockPad(&hide, &pass);
     if (hide || pass) pads::guardPad(hide, pass, pass ? passMs : 0u);
     if (g_keys.undoKey > 0 && !typing() && g_modal != Modal::Key && keyEvent(g_keys.undoKey) && ui::keyDown(VK_CONTROL)) g_undoHit = true;
     return hit;
@@ -2073,6 +2130,8 @@ void drawToasts() {
 bool overPanel();
 void handleMenu(float dt);
 #include "solace.inc"
+#include "lock.inc"
+#include "wheel.inc"
 uint32_t solAccent() { return K.acc ? K.acc : kSolAccent; }
 
 // ---- What the keys and buttons do --------------------------------------------------------------------------------------
@@ -2286,6 +2345,7 @@ void tick(double now, float dt) {
         // our other keys too (Esc would open the game's pause menu), where the layer lets single keys be kept
         for (int vk : {VK_ESCAPE, VK_PRIOR, VK_NEXT, VK_HOME, VK_END, g_keys.key, g_look.newMenu ? VK_TAB : 0})
             if (vk > 0) pads::blockKey(vk);
+        lockTick(toggled);  // 2.0.0 beta 4: Lock Controls
         if (toggled) {
             // the press that opened it (d-pad Left, F3) isn't also a press in the menu: a list row stays as it is
             g_navWait[2] = 0.32f;
@@ -2295,10 +2355,13 @@ void tick(double now, float dt) {
             handleMenu(dt);
         }
     }
+    const bool wheelWas = W.on;
+    wheelTick(dt);  // 2.0.0 beta 4: the emote wheel, with the menu closed
+    if (!ui::g_open) lockTick(false);  // closed: unlocked
     g_keyEvents.clear();
     if (!typing()) g_typed.clear();
     if (!wasOpen && ui::g_open) sfx(skin::S_OPEN);
-    if (g_look.newMenu && g_look.sounds && (wasOpen || ui::g_open)) skin::play(g_sfx, g_look.soundVol, g_sfxHeld);  // never while it's closed
+    if (g_look.newMenu && g_look.sounds && (wasOpen || ui::g_open || wheelWas || W.on)) skin::play(g_sfx, g_look.soundVol, g_sfxHeld);  // never while it's closed
 
     // drawn last, after anything above changed the page
     g_openAnim = std::max(0.f, std::min(1.f, g_openAnim + (ui::g_open ? dt : -dt) / 0.12f));
@@ -2309,13 +2372,16 @@ void tick(double now, float dt) {
         drawModal(a);
         drawLetters(a);
     }
-    g_drew = g_openAnim > 0.f && !ui::g_stack.empty();
+    wheelDraw();
+    g_drew = (g_openAnim > 0.f && !ui::g_stack.empty()) || W.show > 0.f;
     {
         std::lock_guard<std::mutex> lock(g_toastLock);
         g_drew = g_drew || !g_toasts.empty() || g_work.on || g_hint.on;
     }
     drawToasts();
 }
+bool wheelOpen() { return W.on; }
+bool controlsLocked() { return g_locked; }
 bool drewThisFrame() { return g_drew; }
 void windowSize(float* w, float* h) { *w = g_winW, *h = g_winH; }
 bool screenUsed(float* x0, float* x1) {

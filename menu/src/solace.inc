@@ -160,7 +160,7 @@ std::vector<SolCell> g_cells;
 std::vector<SolStrip> g_strips;
 constexpr float kSolThin = 11.f;  // a group with no title: only its line
 bool solUntitled(const std::string& section) { return !section.empty() && section[0] == '-'; }
-struct SolPlace { float bannerH, stripY, tabsY, bodyY, bodyH, fieldY, footY, footH, helpH; bool panes, more; int shown; std::vector<std::string> help; } P;
+struct SolPlace { float bannerH, stripY, tabsY, bodyY, bodyH, fieldY, footY, footH, helpH, lockY, lockH; bool panes, more; int shown; std::vector<std::string> help; } P;
 constexpr float kSolX = 40.f, kSolW = 560.f, kSolGap = 8.f, kSolRow = 46.f, kSolRow2 = 58.f, kSolBar = 40.f, kSolTabs = 50.f, kSolStrip = 56.f, kSolTile = 134.f;
 
 const TabSet* solTabs(int page) {
@@ -251,6 +251,7 @@ void solLayoutAt(const ui::Menu& m, ui::Frame& fr, float s) {
     // the help line: on Home in a pane of its own over the keys', else one pane (or the sheet's end) for both
     P.helpH = (m.hero ? 64.f + float(std::max<size_t>(2, P.help.size()) - 2) * 25.f : 8.f + float(std::max<size_t>(2, P.help.size())) * 25.f) * s;
     P.footH = P.helpH + (m.hero ? G : 0.f) + 46 * s;
+    P.lockH = 46 * s;  // 2.0.0 beta 4: Lock Controls, always at the bottom (lock.inc)
     g_cells.clear(), g_strips.clear();
     P.bodyY = y;
     P.more = false;
@@ -299,7 +300,7 @@ void solLayoutAt(const ui::Menu& m, ui::Frame& fr, float s) {
         if (!P.panes) y += 6 * s;  // room for the first row's frame under the picture
         if (m.search) P.fieldY = y + 12 * s, y += 66 * s;
         const float side = (P.panes ? 6.f : 10.f) * s, x = l.x + side, w = l.w - 2 * side;
-        const float room = std::max(5 * kSolRow * s, g_winH - kSolX * s - P.footH - gap - y - 2 * pad);
+        const float room = std::max(5 * kSolRow * s, g_winH - kSolX * s - P.footH - gap - P.lockH - gap - y - 2 * pad);
         if (n) {
             fr.top = std::max(0, std::min(fr.top, n - 1));
             if (fr.sel < fr.top) fr.top = fr.sel;
@@ -316,7 +317,8 @@ void solLayoutAt(const ui::Menu& m, ui::Frame& fr, float s) {
         P.footY = y + h + 2 * pad + gap;
     }
     l.headH = std::min(P.bannerH, 104.f * s), l.listY = P.bodyY, l.listH = P.bodyH, l.descY = P.footY, l.descH = P.helpH, l.footY = P.footY + P.footH - 46 * s, l.footH = 46 * s;
-    l.totalH = P.footY + P.footH - l.y;
+    P.lockY = P.footY + P.footH + gap;
+    l.totalH = P.lockY + P.lockH - l.y;
 }
 
 void solLayout(const ui::Menu& m, ui::Frame& fr) {
@@ -473,6 +475,13 @@ void solTile(const ui::Menu& m, const SolCell& c, bool sel, float s, float alpha
     if (!under.empty()) text(fit(under, c.w - 22 * s, 17.5f * s), c.x + 14 * s, c.y + c.h - 21 * s, 17.5f * s, withAlpha(soft, alpha));
 }
 
+void solStar(float cx, float cy, float size, bool full, uint32_t c) {  // the icon, or that shape filled (its middle and five points: no crossing lines)
+    static const float kPts[10][2] = {{12, 3.5f}, {14.5f, 9.5f}, {20.5f, 9.5f}, {15.8f, 13.3f}, {17.5f, 20}, {12, 16}, {6.5f, 20}, {8.2f, 13.3f}, {3.5f, 9.5f}, {9.5f, 9.5f}};
+    if (!full) return solIcon("star", cx, cy, size, c, 1.5f);
+    std::vector<float> xy;
+    for (const auto& p : kPts) xy.push_back(cx + (p[0] - 12) * size / 24), xy.push_back(cy + (p[1] - 12) * size / 24);
+    polyP(xy, c);
+}
 void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bulk, bool icons, float s, float alpha) {
     const ui::Item& it = m.items[size_t(c.item)];
     const bool na = it.badge == ui::Badge::NA;
@@ -529,7 +538,8 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
         solChev(lx + d / 2 - 3 * s, cy, s, withAlpha(ink, alpha), true);
         right = lx - 12 * s;
     } else {
-        if (it.type == Type::Link || (sel && it.onRight)) solChev(right - 2 * s, cy, s, withAlpha(sel ? ink : (K.ink & 0xFFFFFF00u) | 0xA6, alpha)), right -= 24 * s;
+        if (it.star) solStar(right - 13 * s, cy, 27 * s, it.star(), withAlpha(sel ? ink : it.star() ? K.ink : (K.ink & 0xFFFFFF00u) | 0x80, alpha)), right -= 40 * s;
+        else if (it.type == Type::Link || (sel && it.onRight)) solChev(right - 2 * s, cy, s, withAlpha(sel ? ink : (K.ink & 0xFFFFFF00u) | 0xA6, alpha)), right -= 24 * s;
         if (on) {  // on you now
             const float bw = textW("On", 18.f * s, F_HEAD) + 18 * s;
             solBox(right - bw, cy - 14 * s, bw, 28 * s, 2.5f * s, withAlpha(sel ? K.on : K.acc, alpha));
@@ -681,6 +691,10 @@ void solDraw(float alpha) {
         rect(x + w - 7 * s, top, 3 * s, h, withAlpha(K.line, alpha));
         rect(x + w - 7 * s, top + (h - bar) * float(fr.top) / float(std::max(1, n - P.shown)), 3 * s, bar, withAlpha(K.acc, alpha));
     }
+
+    if (P.panes) solGlass(x, P.lockY, w, P.lockH, alpha);
+    else rect(x + 24 * s, P.lockY, w - 48 * s, 1, withAlpha(K.line, alpha));
+    lockDraw(x, P.lockY, w, P.lockH - (P.panes ? 0 : 4 * s), (P.panes ? 20 : 26) * s, s, alpha);
 
     // the help line and the keys
     if (m.hero) solGlass(x, P.footY, w, P.helpH, alpha), solGlass(x, P.footY + P.footH - 46 * s, w, 46 * s, alpha);
@@ -859,9 +873,15 @@ void solHandle(float dt) {
         for (const SolCell& c : g_cells)
             if (mx >= c.x && mx < c.x + c.w && my >= c.y && my < c.y + c.h && c.item < n) g_hoverRow = c.item;
         if (click && g_hoverRow >= 0) {
+            if (g_hoverRow < n && m.items[size_t(g_hoverRow)].star && mx > g_l.x + g_l.w - 64 * s) {  // the star itself
+                fr.sel = g_hoverRow;
+                auto fn = m.items[size_t(g_hoverRow)].onRight;
+                return sfx(skin::S_SELECT), fn();
+            }
             if (fr.sel == g_hoverRow) return solActivate(g_hoverRow);
             fr.sel = g_hoverRow;
         }
+        if (click && my >= P.lockY && my < P.lockY + P.lockH) return setLocked(!g_locked), sfx(skin::S_SELECT);
         if (click && tabs && my >= P.tabsY && my < P.tabsY + kSolTabs * s) {
             const size_t i = std::min(tabs->pages.size() - 1, size_t(std::max(0.f, (mx - g_l.x) / g_l.w) * float(tabs->pages.size())));
             if (tabs->pages[i].first != fr.id) solPage(tabs->pages[i].first), sfx(skin::S_CLICK);

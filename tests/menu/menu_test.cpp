@@ -13,6 +13,7 @@
 #include "library.h"
 #include "faces.h"
 #include "omui.h"
+#include "emotes.h"
 #include "newmenu.h"
 #include "standing.h"
 
@@ -216,7 +217,9 @@ static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
 void nativePush64(uint64_t v) { g_args.push_back(v); }
+static std::function<void(uint64_t, const std::vector<uint64_t>&)> g_onNative;  // 2.0.0 beta 4: every native asked for
 uint64_t* nativeCall() {
+    if (g_onNative) g_onNative(g_nid, g_args);
     if (!g_inventory.empty()) {
         auto ptr = [](size_t i) { return reinterpret_cast<uint8_t*>(g_args[i]); };
         if (g_nid == 0x5C09919CEC2DCB5Dull) return g_ret[0] = 7, g_ret;                                   // GET_INVENTORY_ID_FROM_PED
@@ -3022,6 +3025,7 @@ static double g_heldUntil = -1e9;  // the game's saves are held till then
 static size_t g_toastsSeen = 0;
 #include "studio_tests.inc"
 #include "newmenu_tests.inc"
+#include "wheel_tests.inc"
 int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
@@ -4976,6 +4980,7 @@ int main() {
     }
 
     newMenuTests();
+    wheelTests();
 
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

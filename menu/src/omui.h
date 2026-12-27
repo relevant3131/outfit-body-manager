@@ -73,6 +73,13 @@ struct Keys {
     int undoKey = 'Z';
     int undoPadHold = 0x0080;  // R3
     int undoPadPress = 0x0002; // d-pad Down (XINPUT_GAMEPAD_DPAD_DOWN)
+    // 2.0.0 beta 4: the emote wheel, open while these are held. wheelPadHold: a button held first (0: only wheelPad, held a moment)
+    int wheelKey = 'Y';        // free in the game's keys on every runner we read up on
+    int wheelPadHold = 0;
+    int wheelPad = 0x0004;     // d-pad Left; 0: no pad button
+    // 2.0.0 beta 4: Lock Controls, with the menu open, each pressed on its own
+    int lockKey = 'C';
+    int lockPad = 0x0080;      // R3
 };
 Keys& keys();
 struct PadCombo { const char* name; int hold, press; };
@@ -83,6 +90,14 @@ std::string openKeysText();                // "R3 + d-pad Left, or F3" (for mess
 const std::vector<PadCombo>& undoCombos(); // 1.2.0: the Undo combos Settings offers; index 0 is the default (R3 + d-pad Down)
 int undoComboIndex();
 std::string undoKeysText();                // "Ctrl+Z, R3 + d-pad Down, or X in the menu"
+constexpr int kWheelSlots = 7;             // the emote wheel (wheel.inc): this many to a wheel, and Stop
+const std::vector<PadCombo>& wheelButtons();  // what Settings offers for it; hold 0: press itself is held
+int wheelButtonIndex();
+std::string wheelKeysText();               // "D-pad Left held, or Y held"; "" for none
+bool wheelOpen();
+const std::vector<PadCombo>& lockButtons();  // Lock Controls' (lock.inc); press isn't used
+int lockButtonIndex();
+bool controlsLocked();
 void setUndo(void (*undo)());              // what the Undo key and combo do
 void setOnAction(void (*onAction)());      // 1.2.0: called whenever a row is selected or Undo pressed (the player acts)
 
