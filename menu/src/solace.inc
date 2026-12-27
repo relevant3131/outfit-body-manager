@@ -213,6 +213,12 @@ std::vector<std::string> solHelp(const ui::Item* it, float w, float size, bool* 
     *all = false;
     if (!it) return {};
     std::string d = it->desc;
+    for (size_t at; (at = d.find("Item 0x")) != std::string::npos;) {  // the piece's number: for reports, and those have the log
+        const size_t end = d.find('.', at);
+        d.erase(at, end == std::string::npos ? std::string::npos : end + 1 - at);
+        while (at < d.size() && at > 0 && d[at] == ' ' && d[at - 1] == ' ') d.erase(at, 1);
+    }
+    while (!d.empty() && d.back() == ' ') d.pop_back();
     if (it->badge == ui::Badge::NA && d.empty()) d = "This one can't be used right now.";
     if (d.empty()) return {};
     if (it->type == Type::Info) return *all = true, wrap(d, w, size, 12);
@@ -365,7 +371,10 @@ float solTag(const std::string& t, float x, float cy, uint32_t c, float s, float
     text(t, x + w / 2, cy, 15.f * s, withAlpha(c, alpha), 1, F_HEAD);
     return w;
 }
-const char* solBadge(const ui::Item& it) { return it.badge == ui::Badge::Exp ? "Beta" : it.badge == ui::Badge::Test ? "Testing" : ""; }
+const char* solBadge(const ui::Item& it) {
+    if (it.type == Type::Float || it.type == Type::List) return "";  // no room beside what it's set to (and every body slider had one)
+    return it.badge == ui::Badge::Exp ? "Beta" : it.badge == ui::Badge::Test ? "Testing" : "";
+}
 
 void solTile(const ui::Menu& m, const SolCell& c, bool sel, float s, float alpha) {
     const ui::Item& it = m.items[size_t(c.item)];
@@ -542,8 +551,10 @@ void solDraw(float alpha) {
             else solGlass(tx, P.tabsY, tw, kSolTabs * s, alpha);
             const std::string key = !g_usingPad ? "Tab" : i == 0 ? (ps ? "L1" : "LB") : (ps ? "R1" : "RB");
             const float kw = std::max(42 * s, textW(key, 17.f * s, F_HEAD) + 12 * s), kx = i == 0 ? tx + 12 * s : tx + tw - 12 * s - kw;
-            solBox(kx, cy - 14 * s, kw, 28 * s, 1.5f * s, withAlpha(c, alpha));
-            text(key, kx + kw / 2, cy, 17.f * s, withAlpha(c, alpha), 1, F_HEAD);
+            if (g_usingPad || !on) {  // Tab flips to the other one
+                solBox(kx, cy - 14 * s, kw, 28 * s, 1.5f * s, withAlpha(c, alpha));
+                text(key, kx + kw / 2, cy, 17.f * s, withAlpha(c, alpha), 1, F_HEAD);
+            }
             const float nx = i == 0 ? kx + kw + 14 * s : tx + 16 * s, nw = tw - kw - 40 * s;
             text(fit(tabs->pages[i].second, nw, 23.f * s, F_HEAD), nx, cy, 23.f * s, withAlpha(c, alpha), 0, F_HEAD);
         }

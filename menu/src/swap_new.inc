@@ -8,6 +8,7 @@ struct Who { uint64_t model = 0; std::string name; bool live = false; Near near;
 std::string g_spCat, g_spSearch;
 std::vector<std::pair<std::string, uint64_t>> g_spRows;  // the list the person came from
 
+std::string groupName(const std::string& c) { return c == "Ambient Female" ? "Women in the Street" : c == "Ambient Male" ? "Men in the Street" : c == "Mission & Other" ? "Everyone Else" : c == "Random Events" ? "Chance Meetings" : c; }
 bool otherSex() { return !g_who.live && sexOf(g_who.model) != sexOfLead(game::lead()); }  // listed by Show Everyone: only their clothes
 std::vector<std::pair<std::string, uint64_t>> peopleRows() {
     const int sex = sexOfLead(game::lead());
@@ -62,10 +63,10 @@ void spPick(ui::Menu& m) {
     m.toggle("Show Everyone", &g_rmEveryone, "On: men and women are both listed. From the other ones you can take the outfit; it may not fit.", [] { ui::refresh(); }).saveAs("Show Everyone's Outfits");
     m.items.back().icon = "group";
     m.section("Everyone, by group");
-    for (const std::string& c : everyCategory(sex)) m.link(c, g_spList, "Everyone in this group.", [c] { g_spCat = c, g_spSearch.clear(); });
+    for (const std::string& c : everyCategory(sex)) m.link(groupName(c), g_spList, "Everyone in this group.", [c] { g_spCat = c, g_spSearch.clear(); }).saveAs(c), m.items.back().icon = "group";
 }
 void spPeople(ui::Menu& m) {
-    m.title = g_spSearch.empty() ? g_spCat : "\"" + g_spSearch + "\"";
+    m.title = g_spSearch.empty() ? groupName(g_spCat) : "\"" + g_spSearch + "\"";
     const int sex = sexOfLead(game::lead());
     if (sex < 0) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
     const auto rows = peopleRows();
@@ -197,6 +198,7 @@ void putOnTicked() {
         }))
         g_working = false, omui::working("");
 }
+bool g_skinShown = false;  // Skin Tone's square: only on with a face or body to come with
 void tickedNow(bool* it) {  // Everything stands alone: ticking it takes the others off, and the other way round
     if (it == &g_take.all && g_take.all) g_take.face = g_take.body = g_take.makeup = g_take.bodyHair = g_take.outfit = false;
     else if (it != &g_take.all && *it) g_take.all = false;
@@ -212,7 +214,7 @@ void spPersonPage(ui::Menu& m) {
         m.toggle(name, b, help, [b] { tickedNow(b); }).noSave().tile(span, 0, icon, sub);
     };
     if (some)
-        m.toggle("Everything", &g_take.all, live ? "All of them, exactly as they stand there. X puts you back." : "Become them: all of it at once. X puts you back.", [] { tickedNow(&g_take.all); })
+        m.toggle("Everything", &g_take.all, live ? "All of them, exactly as they stand there. Undo puts you back." : "Become them: all of it at once. X puts you back.", [] { tickedNow(&g_take.all); })
             .noSave().tile(12, 84, "all", "Face, body, skin tone, hair and clothes").testing();
     m.section(some ? "Or pick what you like" : "What you can take");
     if (some) {
@@ -220,7 +222,12 @@ void spPersonPage(ui::Menu& m) {
         part("Face", &g_take.face, "Only their face. Your hair and the rest stay.", span, "face");
         m.testing();
         part("Body", &g_take.body, "Only their body shape and skin. Your face, hair and clothes stay.", span, "body");
-        part("Skin Tone", &g_take.skin, "Their skin tone. It comes along with their face or body.", span, "tone", "with face or body");
+        g_skinShown = g_take.skin && (g_take.face || g_take.body);
+        m.toggle("Skin Tone", &g_skinShown, "Their skin tone. It only comes along with their face or body.", [] {
+            if (!g_take.face && !g_take.body) util::notify("Can't take only the skin tone: tick Face or Body too, it comes with them.");
+            else g_take.skin = g_skinShown;
+            ui::refresh();
+        }).noSave().tile(span, 0, "tone", "with face or body");
         if (listed) {
             part("Makeup", &g_take.makeup, "Their lipstick, eyeshadow, eyeliner and blush.", 4, "makeup");
             part("Body Hair", &g_take.bodyHair, "Their chest, arm and leg hair, if they have any.", 4, "chest");
@@ -228,7 +235,7 @@ void spPersonPage(ui::Menu& m) {
         part("Outfit", &g_take.outfit, "Their clothes and accessories. Your face, body and hair stay.", span, "hanger", live ? "as they wear it" : "as they come");
     } else part("Outfit", &g_take.outfit, "Their clothes and accessories. They may not fit your character.", 12, "hanger", "as they come");
     const std::string what = ticked();
-    m.action(what.empty() ? "Tick What You Want" : "Put On " + what, what.empty() ? "Tick one or more squares above, then come back here." : "Puts on everything you ticked. X takes all of it off again.", [] { putOnTicked(); })
+    m.action(what.empty() ? "Tick What You Want" : "Put On " + what, what.empty() ? "Tick one or more squares above, then come back here." : "Puts on everything you ticked. Undo takes all of it off again.", [] { putOnTicked(); })
         .saveAs("Put On").tile(12, 62, "check");
     m.items.back().strong = true;
     if (!live) {

@@ -116,7 +116,11 @@ void drawLine(float x1, float y1, float x2, float y2, float w, uint32_t c) {
     checkXY(x2, y2);
     if (g_capture) fprintf(g_capture, "{\"k\":\"line\",\"p\":[%g,%g,%g,%g],\"w\":%g,\"c\":%u}\n", x1, y1, x2, y2, w, c);
 }
-float getTextWidthFont(const char* s, float size, int) { return float(strlen(s)) * size * 0.5f * (1080.f / 1920.f); }
+#include "newmenu_look.inc"
+float getTextWidthFont(const char* s, float size, int font) {
+    if (font >= 100) return ownWidth(font - 100, s) * size * (1080.f / 1920.f);  // 2.0.0: the new menu's own lettering
+    return float(strlen(s)) * size * 0.5f * (1080.f / 1920.f);
+}
 float getTextWidth(const char* s, float size) { return getTextWidthFont(s, size, 0); }
 static VhMouse g_mouse{};
 BOOL getMouseState(VhMouse* m) { *m = g_mouse; m->size = sizeof *m; return TRUE; }
@@ -2963,6 +2967,7 @@ static void scanTests() {
 static double g_heldUntil = -1e9;  // the game's saves are held till then
 static size_t g_toastsSeen = 0;
 #include "studio_tests.inc"
+#include "newmenu_tests.inc"
 int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
@@ -3018,7 +3023,10 @@ int main() {
         free(img);
     }
     printf("== start\n");
+    lookStandIns();  // 2.0.0: letterings, pictures and sounds
     omui::loadSettings();
+    CHECK(omui::newMenu(), "the new menu is the one that comes on");
+    omui::look().newMenu = false;  // the tests from here on are the old menu's; the new one's are newMenuTests
     i18n::load();
     models::load();
     library::init();
@@ -3028,27 +3036,10 @@ int main() {
     CHECK(fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("slots_moved=1") != std::string::npos,
           "the old Outfits slots were looked at once (the one that's already in My Outfits not added twice)");
     CHECK(omui::look().side == 0, "the menu is on the left by default");
-    if (getenv("OBM_DUMP")) {
-        g_fakeGame = g_fakeMe = g_crowd = true, g_playerNow = 0x1234, g_luciaIn = true, g_waitAdvances = true;
-        metaped::simOn = looks::simOn = true; bodyshape::simSet(true, 1);
-        frames(4); key(VK_F3); frames(4);
-        std::set<int> seen;
-        std::function<void(int, int)> go = [&](int id, int d) {
-            const ui::Menu& m = ui::get(id);
-            printf("%*s## [%s] %s (%zu)%s\n", d * 3, "", m.image.c_str(), m.title.c_str(), m.items.size(), seen.count(id) ? " seen" : "");
-            if (!seen.insert(id).second) return;
-            const std::vector<ui::Item> items = m.items;
-            int k = 0;
-            for (const ui::Item& it : items) {
-                if (++k > 60) { printf("%*s   ...\n", d * 3, ""); break; }
-                if (!it.section.empty()) printf("%*s   == %s | %s\n", d * 3, "", it.section.c_str(), it.sectionNote.c_str());
-                static const char* const t[] = {"action", "toggle", "int", "float", "list", "link", "info"};
-                printf("%*s   - %s {%s}%s%s :: %.110s\n", d * 3, "", it.label.c_str(), t[int(it.type)], it.onRight ? " >" : "", it.badge != ui::Badge::None ? " BADGE" : "", it.desc.c_str());
-                if (it.type == ui::Type::Link && it.target >= 0 && d < 7) { if (it.fn) it.fn(); ui::push(it.target); jobs::runPosted(); go(it.target, d + 1); ui::pop(); }
-            }
-        };
-        go(ui::currentMenu(), 0);
-        return 0;
+    if (getenv("OBM_NEW_ONLY")) {
+        newMenuTests();
+        printf("%d passed, %d failed\n", g_pass, g_fail);
+        return g_fail ? 1 : 0;
     }
 
     printf("== opening and closing\n");
@@ -4929,6 +4920,8 @@ int main() {
         run(20, false);
         CHECK(speedLines() == was + 4, "and again after 5 minutes");
     }
+
+    newMenuTests();
 
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

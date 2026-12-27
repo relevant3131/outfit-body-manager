@@ -19,7 +19,9 @@
 #include "faces.h"
 #include "studio.h"
 #include "library.h"
+#include "newmenu.h"
 #include "omui.h"
+#include "skin.h"
 #include "omversion.h"
 
 #include <algorithm>
@@ -72,15 +74,19 @@ void onUndoKeyPicked(int vk) {
 }
 void undoNow() { faces::stopHairWatch(); library::undoLast(); }
 void onResetYes(void*) {
+    const bool newOne = omui::look().newMenu;  // the menu in use stays
     omui::look() = omui::Look();
+    omui::look().newMenu = newOne;
     omui::keys() = omui::Keys();
     pullSettings();
+    omui::applyTheme();
     omui::saveSettings();
     util::toast("Settings back to how they came");
     ui::refresh();
 }
 
-int buildSettings() {
+struct SettingsPages { int page, controls, look, about; };
+SettingsPages buildSettings() {
     const int controls = ui::create("Controls", "settings_controls");
     const int look = ui::create("Appearance", "settings_appearance");
     const int about = ui::create("About", "settings_about");
@@ -149,8 +155,9 @@ int buildSettings() {
         m.link("Clothing Scan (Test Builds Only)", clothesscan::page(), "For finding the clothes this menu doesn't have yet: looks through what "
                "everyone in the game wears and writes one file to send.").val([] { return std::string(clothesscan::on() ? "On" : "Off"); });
 #endif
+        m.action("Use the New Menu", "The new look: everything in fewer pages, with the same saves. You can come back in its Settings.", [] { omui::useNewMenu(true); });
     };
-    return page;
+    return {page, controls, look, about};
 }
 
 // 1.2.0: Restore <Lucia / Jason> (First Good Point), the Restore Character row Nate called a life saver, on every main
@@ -197,11 +204,13 @@ void buildMenus() {
     const int home = ui::create("Home", "home");
     library::buildPages();
     const int wardrobeM = wardrobe::buildMenu();  // also makes Body Shape and Restore Character
+    std::function<void(ui::Menu&)> wardrobeRows;  // 2.0.0: its own rows, for the new menu
     {  // 1.1.0: the Wardrobe is clothes only, kept simple: what you use most, in this order, and the rest under More
        // Options. Copy Someone's Outfit sits in it too.
         static const std::vector<std::string> kMain = {"Clothing", "Hair & Body", "Copy Someone's Outfit", "Ready-Made Outfits", "Wearing Now",
                                                        "Take Off Everything", "Put Clothes Back", "Character Looks", "Restore Story Outfit"};
         auto own = ui::get(wardrobeM).rebuild;
+        wardrobeRows = own;
         const int more = ui::create("More Options", "wardrobe_more");
         ui::get(more).rebuild = [own](ui::Menu& m) {  // the Wardrobe's other rows (switches, layers, what it is)
             if (own) own(m);
@@ -273,7 +282,8 @@ void buildMenus() {
             std::rotate(m.items.begin(), m.items.end() - 2, m.items.end());
         };
     }
-    const int settingsM = buildSettings();
+    const SettingsPages settings = buildSettings();
+    const int settingsM = settings.page;
     ui::get(home).rebuild = [=](ui::Menu& m) {
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
@@ -301,7 +311,7 @@ void buildMenus() {
         m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");
     };
     for (int page : {library::bothPage(), library::bodiesPage(), library::outfitsPage(), wardrobeM, shapeM}) withRestoreRow(page);
-    omui::setHome(home);
+    omui::setHomes(home, newmenu::build({home, wardrobeM, faceBody, failsafeM, settingsM, settings.controls, settings.look, settings.about, wardrobeRows}));
     omui::setOnAction(faces::stopHairWatch);  // 1.2.0: a hair picked in the Wardrobe isn't put back by the hair watch
     omui::setUndo(undoNow);                                 // 1.2.0: Undo's key and combo, anywhere
     // 1.2.0: no automatic repair over a swapped body (it was read as "no body" and the restore point went on over it); a
@@ -365,6 +375,7 @@ void uiMain() {
     instance::waitForTurn();  // 1.3.9: a second copy in the same game waits here, doing nothing
     if (!g_booted) g_booted = true, weather::bootWatch();
     srand(GetTickCount());
+    skin::init();  // 2.0.0: the new menu's lettering, banner and sounds
     omui::loadSettings();
     i18n::load();
     models::load();

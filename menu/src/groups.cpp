@@ -9,6 +9,8 @@
 #include "obm_engine.h"
 #include "omui.h"
 
+#include "newmenu.h"
+
 #include <map>
 
 namespace omui {
@@ -97,7 +99,7 @@ const std::map<std::string, Page>& pages() {
                       {"Snow", "", {"Snow", "Snow on the Ground", "Snow Settings", "Snow Day", "White Christmas"}}}, "More"}},
         // ---- Settings
         {"settings", {{{"When the game loads", "", {"Keep My Swaps on Load"}},
-                       {"This menu", "", {"Controls", "Appearance"}},
+                       {"This menu", "", {"Use the New Menu", "Controls", "Appearance"}},
                        {"About and bug reports", "", {"About", "Record the Game's Natives (Research)", "Clothing Scan (Test Builds Only)"}}}, "More"}},
         {"settings_controls", {{{"Open the menu", "", {"Pad Combo", "Keyboard Key"}},
                                 {"Undo", "", {"Undo Pad Combo", "Undo Keyboard Key"}}}, "Good to know"}},
@@ -123,6 +125,7 @@ const std::map<std::string, Page>& pages() {
 }  // namespace
 
 void groupRows(ui::Menu& m) {
+    if (newMenu() && newmenu::arrange(m)) return;
     const auto it = pages().find(m.image.empty() ? m.title : m.image);
     if (it != pages().end()) ui::arrange(m, it->second.groups, it->second.rest);
 }
