@@ -2,6 +2,19 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 7 (a very early test build, not a release)
+
+The first fixes from beta 5 in the game. These are not tried in the game yet; the checks outside it pass.
+
+- **Chest and butt twice as big** on a saved character that makes you a ped: the save holds that person's shape as it was put on Jason or
+  Lucia, and it went on top of a ped who has it already. It's the same body as when you saved it now, also when it's put on again and again.
+  Saves made in beta 5 with the bigger body come out right by themselves.
+- **The minus side of the body sliders** on a ped takes from what they have before it goes below that. Where the game has no less for a part,
+  the slider stops at none and says so.
+- A person saved by their pieces, face and body, makes you a ped of theirs too, where Jason or Lucia could be refused some of them.
+- Loading a character whose body hadn't fully gone on no longer shows its shape on you for a moment.
+- Beta 6 is in: every piece of clothing in the studio, and leaving it changes only what you picked.
+
 ## 2.0.0 beta 6 (a very early test build, not a release)
 
 Every piece of clothing in Solace Clothing Studio, and leaving it changes only what you picked. Not tried in the game yet; the checks

@@ -3890,6 +3890,7 @@ void forgetSwaps(int w) {
     L.now = State{};
     L.mine.clear();
     L.paused = false;
+    L.hairWant.clear(), L.hairUntil = 0;  // beta 7: nor is the swap's hair put back for a while after
     save();
     util::log("swap: %s restored: the face and body swap forgotten", whoName(w));
 }

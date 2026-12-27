@@ -132,6 +132,158 @@
         CHECK(game::lead() == 0 && has(lHead) && !has(cHead), "her own body picked while you're him: back to her, and it goes on her");
         dressLucia(hers), bodyshape::setBodyText("size=100;hip_width=20", "lucia"), run(4);
 
+        // ---- the body of a save, on her who has it already (beta 7; Hanna's log, 27 Dec 17:33:38: "why the hell are my boobs and butt
+        // twice as big now"): the values are the ones in it, hers and Lucia's
+        {
+            const std::vector<std::string> keys = {"chest_fat", "breast_size", "breast_spacing", "butt_fat", "butt_size", "hip_width", "thigh_fat", "belly_fat", "neck_fat"};
+            const std::vector<float> full = {0.5f, 0.3f, 0.4f, 0.6f, 0.2f, 0.2f, 0.4f, 0.2f, 0.2f};
+            bodyshape::PedBody herBody;
+            herBody.size = 0.971f;
+            for (size_t i = 0; i < keys.size(); ++i) herBody.controls[bodyshape::testControls({keys[i]})[0]] = full[i];
+            std::map<uint32_t, float> lucias;
+            for (const auto& c : herBody.controls) lucias[c.first] = 0.02f;
+            bodyshape::testOwnBody(1, lucias), bodyshape::testOwnSize(1, 0.942f);
+            bodyshape::simBody = [&](const Ped& p, bodyshape::PedBody* out) { if (game::modelOf(p) != kWoman) return false; *out = herBody; return true; };
+            auto slider = [](const std::string& text, const std::string& key) { const size_t i = (";" + text).find(";" + key + "="); return i == std::string::npos ? 0.f : strtof(text.c_str() + i + key.size() + 1, nullptr); };
+            // how much of it is on the body: her own (0.02 as Lucia) and the slider
+            auto shows = [&](const std::string& text, bool lead) { std::vector<float> v; for (size_t i = 0; i < keys.size(); ++i) v.push_back((lead ? 0.02f : full[i]) + slider(text, keys[i]) / 100.f); return v; };
+            auto same = [](const std::vector<float>& a, const std::vector<float>& b, float by) { for (size_t i = 0; i < a.size(); ++i) if (std::fabs(a[i] - b[i]) > by) return false; return true; };
+            auto text = [](const std::vector<float>& v) { std::string t; for (float x : v) { char b[16]; snprintf(b, sizeof b, " %.2f", x); t += b; } return t; };
+            auto newest2 = [&](const std::vector<std::string>& was) { for (const std::string& f : files("both")) if (std::find(was.begin(), was.end(), f) == was.end()) return f; return std::string(); };
+            auto titleOf = [](const std::string& t) { const size_t i = t.find("\"name\": \""); return i == std::string::npos ? std::string() : t.substr(i + 9, t.find('"', i + 9) - i - 9); };
+            auto hex = [](uint64_t m) { char b[24]; snprintf(b, sizeof b, "0x%016llX", (unsigned long long)m); return std::string(b); };
+            auto home2 = [&] { while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK); ui::refresh(), frames(3); };
+            const std::string leadWas = bodyshape::bodyText("lucia");
+
+            // as up to beta 4: Lucia looks like her, with one slider of your own on top
+            *faces::realOn() = false;
+            faces::testWhole(kWoman), jobs::runPosted(), run(4);
+            CHECK(game::lead() == 0 && slider(bodyshape::bodyText("lucia"), "chest_fat") > 35, "story safe: her shape is on Lucia's sliders (%s)", bodyshape::bodyText("lucia").c_str());
+            { std::string t = bodyshape::bodyText("lucia"); const float now = slider(t, "belly_fat"); char b[32]; snprintf(b, sizeof b, ";belly_fat=%g", now + 20); const size_t i = t.find(";belly_fat="); if (i != std::string::npos) t.erase(i, t.find(';', i + 1) == std::string::npos ? std::string::npos : t.find(';', i + 1) - i); bodyshape::setBodyText(t + b, "lucia"), run(3); }
+            const std::vector<float> saved = shows(bodyshape::bodyText("lucia"), true);
+            auto was = files("both");
+            std::string leadTitle;
+            home2(), saveNow(false, "", &leadTitle), run(3);
+            const std::string leadFile = newest2(was), leadText = file(both + leadFile);
+            CHECK(!leadFile.empty() && leadText.find("\"own_body\"") != std::string::npos, "saved the way Hanna's was (\"%s\")", leadTitle.c_str());
+            faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), settle(300), bodyshape::setBodyText(leadWas, "lucia"), run(2);
+            *faces::realOn() = true;
+
+            home2(), load("SP Characters", leadTitle), run(6);
+            const std::string first = bodyshape::bodyText();
+            CHECK(meIs(kWoman) && same(shows(first, false), saved, 0.025f), "that save on a ped of hers: the same body, not twice of it (%s; on her:%s, saved:%s)", first.c_str(), text(shows(first, false)).c_str(), text(saved).c_str());
+            CHECK(std::fabs(slider(first, "size") - 100) < 0.1f, "and her own size");
+            CHECK(bodyshape::bodyText("lucia") == leadWas, "Lucia's sliders are Lucia's");
+            for (int k = 0; k < 3; ++k) home2(), load("SP Characters", leadTitle), run(6);
+            CHECK(meIs(kWoman) && bodyshape::bodyText() == first, "put on again three times while you're her: the same (%s)", bodyshape::bodyText().c_str());
+            home2(), load("SP Outfits", "Load Outfit"), run(6);
+            CHECK(bodyshape::bodyText() == first, "an outfit changes nothing on her body");
+            faces::backToLead(), jobs::runPosted(), run(4);
+            CHECK(herself() && bodyshape::bodyText("lucia") == leadWas, "back to Lucia: her own body");
+            for (int k = 0; k < 3; ++k) faces::bePedAgain(), jobs::runPosted(), run(4), faces::backToLead(), jobs::runPosted(), run(4);
+            faces::bePedAgain(), jobs::runPosted(), run(4);
+            CHECK(meIs(kWoman) && bodyshape::bodyText() == first, "to and fro with the switch: the same (%s)", bodyshape::bodyText().c_str());
+
+            // saved as her, and put on both ways
+            was = files("both");
+            home2(), press("SP Characters", "Save My Character"), jobs::runPosted(), run(3);
+            const std::string pedFile = newest2(was), pedText = file(both + pedFile), pedTitle = titleOf(pedText);
+            CHECK(!pedFile.empty() && pedText.find("\"over\": \"ped\"") != std::string::npos, "saved as her (\"%s\")", pedTitle.c_str());
+            faces::backToLead(), jobs::runPosted(), run(4);
+            home2(), load("SP Characters", pedTitle), run(6);
+            CHECK(meIs(kWoman) && bodyshape::bodyText() == first, "from that save: the same (%s)", bodyshape::bodyText().c_str());
+            faces::testWhole(kMan), jobs::runPosted(), run(4);
+            CHECK(meIs(kMan) && bodyshape::bodyText() == "size=100", "somebody else from there: none of it on him");
+            library::undoLast(), jobs::runPosted(), run(4);
+            CHECK(meIs(kWoman) && bodyshape::bodyText() == first, "Undo: her, the same (%s)", bodyshape::bodyText().c_str());
+            faces::backToLead(), jobs::runPosted(), run(4);
+            *faces::realOn() = false;
+            home2(), load("SP Characters", pedTitle), run(6);
+            CHECK(game::lead() == 0 && same(shows(bodyshape::bodyText("lucia"), true), saved, 0.16f) && std::fabs(slider(bodyshape::bodyText("lucia"), "size") - 103.1f) < 0.3f, "that save story safe: her shape on Lucia, once (%s)", bodyshape::bodyText("lucia").c_str());
+            faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), settle(300), bodyshape::setBodyText(leadWas, "lucia"), run(2);
+            *faces::realOn() = true;
+
+            // a save beta 5 made with her body on twice: put right as it goes on
+            {
+                json::Value whole;
+                CHECK(json::parse(pedText, &whole), "read");
+                json::Value lead;
+                json::parse(leadText, &lead);
+                json::Value shape = *whole.get("shape"), ped = *shape.get("ped"), sliders = json::Value::object();
+                sliders.set("body", *lead.get("shape")->get("body")), sliders.set("size", json::Value::number(100));
+                ped.set("sliders", sliders), shape.set("ped", ped), whole.set("shape", shape), whole.set("name", json::Value::string("Twice Of Her"));
+                FILE* f = fopen((both + "twice.json").c_str(), "wb");
+                const std::string t = json::write(whole, true);
+                fwrite(t.data(), 1, t.size(), f), fclose(f);
+                home2(), frames(60), load("SP Characters", "Twice Of Her"), run(6);
+                CHECK(meIs(kWoman) && same(shows(bodyshape::bodyText(), false), saved, 0.025f), "a save from beta 5 with her body on it twice comes out right (%s)", bodyshape::bodyText().c_str());
+                // and one with sliders really set on her stays as it was set
+                json::Value own = json::Value::object();
+                own.set("chest_fat", json::Value::number(30)), own.set("butt_fat", json::Value::number(-20));
+                sliders.set("body", own), ped.set("sliders", sliders), shape.set("ped", ped), whole.set("shape", shape), whole.set("name", json::Value::string("Set On Her"));
+                f = fopen((both + "set.json").c_str(), "wb");
+                const std::string t2 = json::write(whole, true);
+                fwrite(t2.data(), 1, t2.size(), f), fclose(f);
+                home2(), frames(60), load("SP Characters", "Set On Her"), run(6);
+                CHECK(bodyshape::bodyText() == "size=100;chest_fat=30;butt_fat=-20", "sliders set by hand in beta 5 stay (%s)", bodyshape::bodyText().c_str());
+            }
+            {   // all of a person saved by their pieces (Hanna 2: the game refused two of them on Lucia, 17:33:22): a ped of theirs too
+                const auto part = [&](std::vector<uint32_t> items, bool face) {
+                    std::string t;
+                    for (uint32_t i : items) { char b[80]; snprintf(b, sizeof b, "%s%08X:%08X:44E21C90%08X:FF0F0001:1:1", t.empty() ? "" : ";", i, g_fakeCat[i], i); t += b; }
+                    char b[600];
+                    snprintf(b, sizeof b, "{\"model\":\"0x%016llX\",\"id\":\"\",\"name\":\"Her\",\"pieces\":\"%s\"%s}", (unsigned long long)kWoman, t.c_str(), face ? "" : ",\"shape\":\"size=0.971\"");
+                    return std::string(b);
+                };
+                const auto shape = [&](const std::string& face) {
+                    char b[1600];
+                    snprintf(b, sizeof b, "{\"who\":\"lucia\",\"body\":{\"butt_fat\":60},\"size\":100,\"face_of\":\"%s\",\"body_of\":\"0x%016llX\",%s\"body_part\":%s,\"style\":[]}", face.empty() ? "" : hex(kWoman).c_str(), (unsigned long long)kWoman,
+                             face.empty() ? "" : ("\"face_part\":" + face + ",").c_str(), part({aUp, aLow}, false).c_str());
+                    return std::string(b);
+                };
+                faces::backToLead(), jobs::runPosted(), run(4);
+                character("byparts.json", "By Her Pieces", tokens({tank, jeans}), shape(part({aHead, aEyes}, true)));
+                character("bodyonly.json", "Only Her Body", tokens({tank, jeans}), shape(""));
+                home2(), frames(60), load("SP Characters", "By Her Pieces"), run(6);
+                CHECK(meIs(kWoman) && has(aHead) && has(aUp) && has(aLow) && has(tank) && bodyshape::bodyText() == "size=100", "a person saved by their pieces, face and body: a ped of theirs, in their own shape (%s)", bodyshape::bodyText().c_str());
+                home2(), load("SP Characters", "Only Her Body"), run(6);
+                CHECK(game::lead() == 0 && !session::story(), "only somebody's body: on Lucia, as ever");
+                faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), settle(300), bodyshape::setBodyText(leadWas, "lucia"), run(2);
+                remove((both + "byparts.json").c_str()), remove((both + "bodyonly.json").c_str());
+            }
+            faces::backToLead(), jobs::runPosted(), run(4);
+            for (const std::string& f : {std::string("twice.json"), std::string("set.json"), pedFile, leadFile}) remove((both + f).c_str());
+            home2(), frames(60);
+            CHECK(herself() && bodyshape::bodyText("lucia") == leadWas, "and after all of it Lucia's body is Lucia's (%s)", bodyshape::bodyText("lucia").c_str());
+
+            // the minus side ("the - number does nothing"), on a body like hers: chest 0.5 more, 0 less; butt size 0.2, no less
+            const auto idOf = [](const char* k) { return bodyshape::testControls({k})[0]; };
+            const uint32_t chest = idOf("chest_fat"), butt = idOf("butt_size"), chestLess = 0x47164EB7u;
+            bodyshape::testBody([&](bodyshape::BodyStand& b) {
+                const auto is = [&](uint32_t id, float v) { return std::fabs(b.values[id] - v) < 1e-3f; };
+                b.values = {{chest, 0.5f}, {chestLess, 0.f}, {butt, 0.2f}};
+                b.slider("chest_fat", -30), b.frames(5);
+                CHECK(is(chest, 0.2f) && is(chestLess, 0), "minus takes from what she has first (%.2f, %.2f)", b.values[chest], b.values[chestLess]);
+                b.slider("chest_fat", -80), b.frames(5);
+                CHECK(is(chest, 0) && is(chestLess, 0.3f), "then goes below it (%.2f, %.2f)", b.values[chest], b.values[chestLess]);
+                b.slider("butt_size", -20), b.frames(5);
+                CHECK(is(butt, 0), "a slider with no less: to none (%.2f)", b.values[butt]);
+                b.slider("butt_size", 0), b.slider("chest_fat", 40), b.frames(5);
+                CHECK(is(chest, 0.9f) && is(chestLess, 0) && is(butt, 0.2f), "plus and 0 as ever (%.2f, %.2f)", b.values[chest], b.values[chestLess]);
+                bodyshape::newPed(true), b.slider("chest_fat", 40), b.frames(5);
+                CHECK(is(chest, 0.9f), "the same save on the same ped: not on top of itself (%.2f)", b.values[chest]);
+                bodyshape::newPed(true), b.frames(5);
+                CHECK(is(chest, 0.5f) && is(chestLess, 0), "her own again (%.2f)", b.values[chest]);
+            }, true);
+            bodyshape::testBody([&](bodyshape::BodyStand& b) {
+                b.values = {{chest, 0.5f}, {chestLess, 0.f}};
+                b.slider("chest_fat", -30), b.frames(5);
+                CHECK(std::fabs(b.values[chest] - 0.5f) < 1e-3f && std::fabs(b.values[chestLess] - 0.3f) < 1e-3f, "Jason's and Lucia's sliders mean what they meant");
+            });
+            bodyshape::simBody = nullptr, bodyshape::testOwnBody(1, {}), bodyshape::testOwnSize(1, 0);
+            dressLucia(hers), bodyshape::setBodyText(leadWas, "lucia"), run(4);
+        }
+
         // ---- a mission
         faces::testWhole(kMan), jobs::runPosted(), run(4);
         CHECK(meIs(kMan), "him");

@@ -11,6 +11,7 @@ namespace metaped { struct Worn; }
 #include <vector>
 #include "types.h"  // Ped (1.3.3: anatomyOn)
 
+namespace bodyshape { struct PedBody; }
 namespace faces {
 void init();                 // once: what was set last time (faces.ini)
 int facePage();              // Wardrobe > Face Swap (made once)
