@@ -50,7 +50,7 @@ void spPick(ui::Menu& m) {
             if (!g_spSearch.empty()) ui::push(g_spList);
         });
     });
-    m.action("Nearest Person", "The person in front of you, or the one you aim at. Walk up to anyone.", [] {
+    m.action("Nearest Person", "The person in front of you, or the one you aim at.", [] {
         g_nearAt = -1;
         const Near n = nearest();
         if (!n.valid()) return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and try again.");

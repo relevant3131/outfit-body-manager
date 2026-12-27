@@ -258,6 +258,69 @@ static void newMenuTests() {
         home();
     }
 
+    // ---- My Looks: what's on you, counted and ticked, and only when it's so
+    {
+        auto strip = [] { const auto v = library::onYou(); return v.size() == 2 ? v[0].second + " / " + v[1].second : std::string("?"); };
+        auto ticked = [&](const std::string& row) { const int r = rowOf(row); return r >= 0 && page().items[size_t(r)].worn && page().items[size_t(r)].worn(); };
+        auto says = [](const char* t) { return std::find(g_texts.begin(), g_texts.end(), t) != g_texts.end(); };
+        const auto look = metaped::simLook;
+        const auto defs = metaped::simDefs;
+        pick("My Looks"), frames(200);
+        CHECK(strip() == "Lucia Outfit 1 / Lucia" && ticked("Lucia Outfit 1") && says("On you") && says("On"), "the outfit just saved has the tick (%s)", strip().c_str());
+        metaped::simLook.pop_back(), metaped::simDefs.pop_back(), frames(200);
+        CHECK(strip() == "Not saved / Lucia" && !ticked("Lucia Outfit 1") && !says("On"), "a piece less: it isn't that outfit any more (%s)", strip().c_str());
+        metaped::simLook = look, metaped::simDefs = defs, frames(200);
+        CHECK(ticked("Lucia Outfit 1"), "the piece back on: it is again");
+        key(VK_TAB), pick("Save My Character"), frames(400), jobs::runPosted(), frames(300);
+        const std::string who = strip().substr(strip().find(" / ") + 3);
+        CHECK(who.find("Look") != std::string::npos && ticked(who), "a character just saved has it too (%s)", strip().c_str());
+        const auto shape = bodyshape::bodyText();
+        bodyshape::simSet(true, 2), frames(300);
+        if (bodyshape::bodyText() != shape) CHECK(!ticked(who) && strip().find("/ Lucia") != std::string::npos && strip().find("Look") == std::string::npos, "another body: no tick (%s)", strip().c_str());
+        bodyshape::simSet(true, 1), frames(300);
+        const std::string file = fileText(g_root + "mods/OutfitBodyManager/on_you.ini");
+        CHECK(file.find("0:") != std::string::npos && file.find("2:") != std::string::npos, "both are remembered for the next start, beside the saves and not in them");
+        home();
+        CHECK(says(library::count(true) == 1 ? "outfit" : "outfits") && says(library::countBoth() == 1 ? "character" : "characters"), "Home counts them");
+    }
+
+    // ---- the blur: ViceHook's line changed only when asked, only that line, and back again
+    {
+        bool ok = false;
+        auto with = [&](const char* t, const char* v) { return skin::iniWith(t, "overlay", "in_frame", v, &ok); };
+        CHECK(with("", "1") == "[overlay]\r\nin_frame=1\r\n" && ok, "no file: a new one with just that");
+        CHECK(with("[keys]\r\nconsole_key=F12\r\n", "1") == "[keys]\r\nconsole_key=F12\r\n[overlay]\r\nin_frame=1\r\n" && ok, "no such part yet: added at the end");
+        CHECK(with("; mine \xE9\n[Overlay]\n; note\n In_Frame = 0 \nother=2\n[ui]\nin_frame=0\n", "1") == "; mine \xE9\n[Overlay]\n; note\nin_frame=1\nother=2\n[ui]\nin_frame=0\n" && ok, "changed where it is, the rest as it was");
+        CHECK(with("[overlay]\nx=1", "0") == "[overlay]\nin_frame=0\nx=1" && ok, "added under its part");
+        CHECK(with("[overlay]", "1") == "[overlay]\r\nin_frame=1\r\n" && ok, "a last line with no end");
+        with("\xEF\xBB\xBF[overlay]\n", "1");
+        CHECK(!ok, "a file saved in a way Windows reads differently is left alone");
+        auto shown = [&](const std::string& row) { const int r = rowOf(row); return r >= 0 && page().items[size_t(r)].b && *page().items[size_t(r)].b; };
+        const std::string ini = g_root + "mods/ViceHook.ini", was = "; my own\r\n[keys]\r\nreload_key=Insert\r\n";
+        if (FILE* f = fopen(ini.c_str(), "wb")) fwrite(was.data(), 1, was.size(), f), fclose(f);
+        skin::simStart(0, true);
+        home(), pick("Settings"), g_blurs = 0;
+        pick("Blur the Game");
+        CHECK(omui::confirmShown() && fileText(ini) == was, "Blur the Game asks first, and nothing has changed");
+        key(VK_ESCAPE), frames(4);
+        CHECK(fileText(ini) == was && !omui::look().solBlur && !shown("Blur the Game"), "no: nothing changes");
+        pick("Blur the Game"), key(VK_UP), key(VK_RETURN), frames(4);
+        CHECK(fileText(ini) == was + "[overlay]\r\nin_frame=1\r\n" && omui::look().solBlur && shown("Blur the Game"), "yes: that one line, the rest as it was");
+        CHECK(!g_blurs, "no blur until the game is started again");
+        skin::simStart(1, true), g_frames = true, frames(4);
+        CHECK(g_blurs > 0, "started again: the panes blur the game (%d)", g_blurs);
+        home(), key(VK_HOME), capture("n28-home-blur"), pick("Settings");
+        pick("Blur the Game"), g_blurs = 0, frames(4);
+        CHECK(fileText(ini) == was + "[overlay]\r\nin_frame=0\r\n" && !omui::look().solBlur && !g_blurs, "off again, and ViceHook's line with it");
+        pick("Blur the Game");
+        CHECK(!omui::confirmShown() || fileText(ini).find("in_frame=0") != std::string::npos, "on again");
+        if (omui::confirmShown()) key(VK_ESCAPE);
+        skin::simStart(-1, true), g_frames = false, omui::look() = omui::Look(), home(), pick("Settings");
+        pick("Blur the Game");
+        CHECK(!omui::confirmShown() && !omui::look().solBlur, "a ViceHook that can't: the row says so and does nothing");
+        remove(ini.c_str()), skin::simStart(0, true), home();
+    }
+
     // ---- the switch, both ways, kept
     pick("Settings");
     CHECK(rowOf("Menu Sounds") >= 0 && rowOf("Open (Controller)") >= 0 && rowOf("Color") >= 0 && rowOf("Themes") >= 0, "Settings is one page");
@@ -304,6 +367,23 @@ static void newMenuTests() {
     pick("Settings"), capture("n23-settings"), key(VK_END), capture("n24-settings-end"), home();
     pick("Clothes"), pick("Search All Clothing"), type("hoodie"), capture("n25-search"), key(VK_ESCAPE), home();
     pad(0x0002), capture("n26-home-pad"), pad(0x0001);
+    {   // the same pages as the drawings (menu-trial/squared), with the same things on them
+        const std::string dir = g_root + "mods/OutfitBodyManager/library/";
+        auto put = [&](const char* kind, const std::string& name, const std::string& body) {
+            if (FILE* f = fopen((dir + kind + "/m-" + name + ".json").c_str(), "wb")) fprintf(f, "{\"type\":\"%s\",\"format\":1,\"name\":\"%s\",\"who\":\"lucia\",%s\"created\":1766800000}", strcmp(kind, "both") ? "outfit" : "both", name.c_str(), body.c_str()), fclose(f);
+        };
+        for (const char* n : {"Vice City Nights", "Beach Day", "Club Look", "Gym Fit", "Heist Black", "Sunday Drive", "Valentina Long Weekend Downtown"}) put("outfits", n, "\"outfit\":\"=12345678:1\"," + std::string(strcmp(n, "Vice City Nights") ? "" : "\"pinned\":true,"));
+        for (const char* n : {"Beach Babe", "Neon Look", "Night Out", "Rainy Walk", "Valentina Look 1", "Valentina Downtown at Midnight"}) put("both", n, "\"outfit\":\"=12345678:1\",\"shape\":{\"size\":100},");
+        auto sel = [&](const std::string& row) { ui::select(rowOf(row)), frames(2); };
+        home(), pad(0x0002), sel("Clothes"), capture("m-home");
+        pick("My Looks"), frames(120), pad(0x0100), sel("Club Look"), capture("m-outfits"), pad(0x0200), sel("Neon Look"), capture("m-characters"), home();
+        pad(0x0002), pick("Clothes"), pad(0x0002), sel("Jackets, Blazers & Shrugs"), capture("m-clothes"), home();
+        pick("Swap"), pad(0x0002), pad(0x0100), sel("Nearest Person"), capture("m-swap"), pad(0x0200), capture("m-onyou"), pad(0x0100);
+        pick("Story Characters"), pick("Alicia"), pick("Face"), pick("Makeup"), pad(0x0002), sel("Makeup"), capture("m-person"), home();
+        pick("Body & Face"), pad(0x0002), sel("Body Muscle"), capture("m-body"), home();
+        pick("Settings"), pad(0x0002), sel("Menu Side"), capture("m-settings"), home();
+        skin::simStart(0, false), sel("Clothes"), pad(0x0002), sel("Clothes"), capture("m-home-strips"), skin::simStart(0, true);
+    }
     key(VK_HOME);
     g_inventory = stockWas, metaped::simLook = lookWas, metaped::simDefs = defsWas, g_fakeCat = catWas;
     g_fakeGame = gameWas, g_fakeMe = meWas, g_crowd = crowdWas, g_waitAdvances = waitWas, metaped::simOn = simWas, looks::simOn = looksWas;

@@ -27,6 +27,7 @@ struct Look {
     int solAccent = 0;     // 0: SolaceVI purple, else accentNames()[n - 1]
     int clear = 50;        // how see-through the glass is, 0..100
     bool solBlur = false;  // the game blurred behind it: only with ViceHook's in-frame overlay on, which is off as it comes
+    bool blurOurs = false; // ViceHook's in_frame was switched on by Blur the Game, so switching that off switches it off
     bool myTheme = false;  // your own theme's colours in place of the purple
     bool sounds = true;    // soft keyboard sounds in the menu
     int soundVol = 50;     // 0..100; 50: as they were made
@@ -97,6 +98,7 @@ struct TabSet {                            // pages side by side under one name,
     std::string title;
     std::vector<std::pair<int, std::string>> pages;
     std::function<std::vector<std::pair<const char*, std::string>>()> strip;  // "On you": icon and words, always in view
+    std::function<int(int)> count;           // how many are behind each tab
 };
 void addTabs(TabSet t);
 struct Sides { int page; std::function<bool(int dir)> go; std::string hint; };  // LB / RB on a page: the one before or after

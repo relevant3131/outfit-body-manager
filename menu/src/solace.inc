@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 2 - the new menu's look (Hanna's design): squared panes of see-through purple over the live
+// Outfit & Body Manager 2.0.0 beta 2 and 3 - the new menu's look (Hanna's design): squared panes of see-through purple over the live
 // game, a picture banner on top, tiles on Home and on a person's page, and plain lists on the other pages.
 //
 // Part of omui.cpp (included there, inside its namespace): it draws the same pages with the same rows, and what a row does is
@@ -158,7 +158,9 @@ struct SolCell { int item; float x, y, w, h; bool tile; };
 struct SolStrip { std::string title, note; float x, y, w, h; };
 std::vector<SolCell> g_cells;
 std::vector<SolStrip> g_strips;
-struct SolPlace { float bannerH, stripY, tabsY, bodyY, bodyH, fieldY, footY, footH; bool panes, more; int shown; std::vector<std::string> help; } P;
+constexpr float kSolThin = 11.f;  // a group with no title: only its line
+bool solUntitled(const std::string& section) { return !section.empty() && section[0] == '-'; }
+struct SolPlace { float bannerH, stripY, tabsY, bodyY, bodyH, fieldY, footY, footH, helpH; bool panes, more; int shown; std::vector<std::string> help; } P;
 constexpr float kSolX = 40.f, kSolW = 560.f, kSolGap = 8.f, kSolRow = 46.f, kSolRow2 = 58.f, kSolBar = 40.f, kSolTabs = 50.f, kSolStrip = 56.f, kSolTile = 134.f;
 
 const TabSet* solTabs(int page) {
@@ -199,7 +201,7 @@ int solFill(const ui::Menu& m, int top, float maxH, float s, bool pieces, bool p
     int i = top;
     for (; i < n; ++i) {
         const ui::Item& t = m.items[size_t(i == top ? from : i)];
-        const float bar = t.section.empty() ? 0.f : kSolBar * s, h = solRowH(m.items[size_t(i)], pieces) * s;
+        const float bar = t.section.empty() ? 0.f : solUntitled(t.section) ? (y > 0 ? kSolThin * s : 0.f) : kSolBar * s, h = solRowH(m.items[size_t(i)], pieces) * s;
         if (y + bar + h > maxH + 0.5f && i > top) break;
         if (bar > 0 && place) g_strips.push_back({t.section, t.sectionNote, x, y0 + y, w, bar});
         if (place) g_cells.push_back({i, x, y0 + y + bar, w, h, false});
@@ -245,8 +247,10 @@ void solLayoutAt(const ui::Menu& m, ui::Frame& fr, float s) {
     if (tabs) P.tabsY = y, y += kSolTabs * s + G;
     fr.sel = std::max(0, std::min(fr.sel, n - 1));
     bool all = false;
-    P.help = solHelp(n ? &m.items[size_t(fr.sel)] : nullptr, l.w - 40 * s, 19.f * s, &all);
-    P.footH = (52.f + float(std::max<size_t>(2, P.help.size())) * 25.f) * s;
+    P.help = solHelp(n ? &m.items[size_t(fr.sel)] : nullptr, l.w - (P.panes ? 38 : 48) * s, 20.f * s, &all);
+    // the help line: on Home in a pane of its own over the keys', else one pane (or the sheet's end) for both
+    P.helpH = (m.hero ? 64.f + float(std::max<size_t>(2, P.help.size()) - 2) * 25.f : 8.f + float(std::max<size_t>(2, P.help.size())) * 25.f) * s;
+    P.footH = P.helpH + (m.hero ? G : 0.f) + 46 * s;
     g_cells.clear(), g_strips.clear();
     P.bodyY = y;
     P.more = false;
@@ -292,8 +296,9 @@ void solLayoutAt(const ui::Menu& m, ui::Frame& fr, float s) {
     } else {
         const bool pieces = solPieces(m);
         const float pad = 8 * s;
+        if (!P.panes) y += 6 * s;  // room for the first row's frame under the picture
         if (m.search) P.fieldY = y + 12 * s, y += 66 * s;
-        const float x = l.x + 10 * s, w = l.w - 20 * s;
+        const float side = (P.panes ? 6.f : 10.f) * s, x = l.x + side, w = l.w - 2 * side;
         const float room = std::max(5 * kSolRow * s, g_winH - kSolX * s - P.footH - gap - y - 2 * pad);
         if (n) {
             fr.top = std::max(0, std::min(fr.top, n - 1));
@@ -310,7 +315,7 @@ void solLayoutAt(const ui::Menu& m, ui::Frame& fr, float s) {
         P.shown = std::max(1, end - fr.top), l.rows = P.shown;
         P.footY = y + h + 2 * pad + gap;
     }
-    l.headH = std::min(P.bannerH, 104.f * s), l.listY = P.bodyY, l.listH = P.bodyH, l.descY = P.footY, l.descH = P.footH - 46 * s, l.footY = P.footY + P.footH - 46 * s, l.footH = 46 * s;
+    l.headH = std::min(P.bannerH, 104.f * s), l.listY = P.bodyY, l.listH = P.bodyH, l.descY = P.footY, l.descH = P.helpH, l.footY = P.footY + P.footH - 46 * s, l.footH = 46 * s;
     l.totalH = P.footY + P.footH - l.y;
 }
 
@@ -325,23 +330,52 @@ void solBox(float x, float y, float w, float h, float t, uint32_t c) {  // an ou
     t = std::max(1.f, t);
     rect(x, y, w, t, c), rect(x, y + h - t, w, t, c), rect(x, y + t, t, h - 2 * t, c), rect(x + w - t, y + t, t, h - 2 * t, c);
 }
-void solGlass(float x, float y, float w, float h, float alpha) {
-    if (g_look.solBlur)
-        if (DrawBlurFn blur = blurFn()) blur(x / g_winW, y / g_winH, w / g_winW, h / g_winH, 0.012f, 0);
-    rect(x, y, w, h, withAlpha((K.tint & 0xFFFFFF00u) | uint32_t(K.solid * 255.f + 0.5f), alpha));
-    // its lit edge: bright on top and left, softer below
-    rect(x, y, w, 1, withAlpha(0xFFFFFF59, alpha)), rect(x, y + 1, 1, h - 1, withAlpha(0xFFFFFF38, alpha));
-    rect(x + 1, y + h - 1, w - 1, 1, withAlpha(0xFFFFFF1F, alpha)), rect(x + w - 1, y + 1, 1, h - 2, withAlpha(0xFFFFFF1F, alpha));
-}
+// A fade: ViceHook's own where it has one (0.24.0), else thin strips.
 void solFade(float x, float y, float w, float h, uint32_t c, float a0, float a1, bool across, float alpha) {  // a colour thinning out, down or across
-    const int steps = 28;
+    if (w <= 0 || h <= 0) return;
+    auto at = [&](float a) { return withAlpha((c & 0xFFFFFF00u) | uint32_t(255.f * a + 0.5f), alpha); };
+    if (skin::fade(x / g_winW, y / g_winH, w / g_winW, h / g_winH, at(a0), at(a1), across)) return;
+    const float len = across ? w : h;
+    const int steps = std::max(2, std::min(24, int(std::max(std::fabs(a1 - a0) * 40.f, len < 3 ? 1.f : 4.f))));
     float prev = std::round(across ? x : y);
     for (int i = 0; i < steps; ++i) {
         const float next = std::round((across ? x + w * float(i + 1) / float(steps) : y + h * float(i + 1) / float(steps)));
-        const uint32_t col = withAlpha((c & 0xFFFFFF00u) | uint32_t(255.f * (a0 + (a1 - a0) * (float(i) + 0.5f) / float(steps))), alpha);
+        const uint32_t col = at(a0 + (a1 - a0) * (float(i) + 0.5f) / float(steps));
         if (next > prev) across ? rect(prev, y, next - prev, h, col) : rect(x, prev, w, next - prev, col);
         prev = next;
     }
+}
+// The lit edge: bright on top and down the left, softer on the right and below, and one fine line further in.
+void solEdge(float x, float y, float w, float h, float s, float alpha) {
+    const float t = std::max(1.f, std::round(2 * s)), in = std::round(5 * s);
+    rect(x, y, w, t, withAlpha(0xFFFFFFBF, alpha));
+    rect(x + t, y + h - t, w - t, t, withAlpha(0xFFFFFF61, alpha));
+    solFade(x, y + t, t, h - t, 0xFFFFFFFF, 0.70f, 0.18f, false, alpha);
+    solFade(x + w - t, y + t, t, h - 2 * t, 0xFFFFFFFF, 0.35f, 0.50f, false, alpha);
+    if (h > 3 * in && w > 3 * in) solBox(x + in, y + in, w - 2 * in, h - 2 * in, 1, withAlpha(0xFFFFFF17, alpha));
+}
+// One slanted band of the shine, FROM..TO of the pane's width at its top, cut off at the pane's left side.
+void solBand(float x, float y, float w, float h, float s, float from, float to, float alpha) {
+    const float tall = std::min(h, 520.f * s), lean = tall * 0.55f;
+    const float in[4][2] = {{x + w * from, y}, {x + w * to, y}, {x + w * to - lean, y + tall}, {x + w * from - lean, y + tall}};
+    std::vector<float> out;
+    for (int i = 0; i < 4; ++i) {
+        const float *a = in[i], *b = in[(i + 1) % 4];
+        if (a[0] >= x) out.push_back(a[0]), out.push_back(a[1]);
+        if ((a[0] >= x) != (b[0] >= x)) out.push_back(x), out.push_back(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]));
+    }
+    if (out.size() >= 6) polyP(out, withAlpha(0xFFFFFF0D, alpha));
+}
+// A pane of glass: the game behind it (blurred when that's on), the purple, two bands of shine, light falling in from the top, and
+// its lit edge. About a dozen drawing calls.
+void solGlass(float x, float y, float w, float h, float alpha) {
+    const float s = g_l.s, r = std::round(x + w), b = std::round(y + h);
+    x = std::round(x), y = std::round(y), w = r - x, h = b - y;
+    if (g_look.solBlur) skin::blur(x / g_winW, y / g_winH, w / g_winW, h / g_winH, 0.045f);
+    rect(x, y, w, h, withAlpha((K.tint & 0xFFFFFF00u) | uint32_t(K.solid * 255.f + 0.5f), alpha));
+    solBand(x, y, w, h, s, 0.10f, 0.36f, alpha), solBand(x, y, w, h, s, 0.42f, 0.47f, alpha);
+    solFade(x, y, w, std::min(70.f * s, h), 0xFFFFFFFF, 0.13f, 0.f, false, alpha);
+    solEdge(x, y, w, h, s, alpha);
 }
 void solBanner(float x, float y, float w, float h, float at, float alpha) {  // the picture, cut to fit
     float bw = 0, bh = 0;
@@ -353,16 +387,19 @@ void solBanner(float x, float y, float w, float h, float at, float alpha) {  // 
     rect(x, y, w, h, withAlpha(K.tint, alpha));
     skin::drawBanner((bw - sw) * 0.5f, (bh - sh) * at, sw, sh, x / g_winW, y / g_winH, w / g_winW, h / g_winH, alpha);
 }
-void solChev(float x, float cy, float s, uint32_t c, bool left = false) { drawChevron(x, cy, 1.15f * s, c, left); }
-float solKey(float x, float cy, const std::string& k, const std::string& what, float s, float alpha) {  // a key or button in a box, and what it does
+void solChev(float x, float cy, float s, uint32_t c, bool left = false) {
+    const float d = (left ? -8.f : 8.f) * s, h = 8.f * s, w = std::max(1.f, 2.f * s);
+    lineP(x - d, cy - h, x + d * 0.06f, cy + h * 0.06f, w, c), lineP(x + d * 0.06f, cy - h * 0.06f, x - d, cy + h, w, c);  // a little past the point, so it closes
+}
+float solKey(float x, float cy, const std::string& k, const std::string& what, float s, float alpha, float size = 17.f) {  // a key or button in a box, and what it does
     const float kw = std::max(28 * s, textW(k, 16.f * s, F_HEAD) + 14 * s);
     solBox(x, cy - 14 * s, kw, 28 * s, 1.5f * s, withAlpha((K.ink & 0xFFFFFF00u) | 0x8C, alpha));
     if (k == ">") solChev(x + kw / 2 + 3 * s, cy, s, withAlpha(K.ink, alpha));
     else text(k, x + kw / 2, cy, 16.f * s, withAlpha(K.ink, alpha), 1, F_HEAD);
-    x += kw + 7 * s;
+    x += kw + (what.empty() ? 6 : size > 17.f ? 10 : 6) * s;
     if (what.empty()) return x;
-    text(what, x, cy, 17.f * s, withAlpha(K.soft, alpha));
-    return x + textW(what, 17.f * s) + 14 * s;
+    text(what, x, cy, size * s, withAlpha(K.soft, alpha));
+    return x + textW(what, size * s) + (size > 17.f ? 22 : 12) * s;
 }
 void solTick(float x, float cy, bool on, bool sel, float s, float alpha) {
     const float d = 28 * s;
@@ -372,9 +409,9 @@ void solTick(float x, float cy, bool on, bool sel, float s, float alpha) {
     } else solBox(x, cy - d / 2, d, d, 2 * s, withAlpha(sel ? K.on : K.soft, alpha));
 }
 float solTag(const std::string& t, float x, float cy, uint32_t c, float s, float alpha) {
-    const float w = textW(t, 15.f * s, F_HEAD) + 14 * s;
-    solBox(x, cy - 12 * s, w, 24 * s, 1.5f * s, withAlpha(c, alpha));
-    text(t, x + w / 2, cy, 15.f * s, withAlpha(c, alpha), 1, F_HEAD);
+    const float w = textW(t, 17.f * s, F_HEAD) + 16 * s;
+    solBox(x, cy - 13 * s, w, 26 * s, 1.5f * s, withAlpha(c, alpha));
+    text(t, x + w / 2, cy + 1 * s, 17.f * s, withAlpha(c, alpha), 1, F_HEAD);
     return w;
 }
 const char* solBadge(const ui::Item& it) {
@@ -395,6 +432,19 @@ void solTile(const ui::Menu& m, const SolCell& c, bool sel, float s, float alpha
     }
     const char* icon = solIconOf(it, false);
     const std::string v = tick ? std::string() : itemValue(it), badge = solBadge(it), sub = it.sub;
+    if (!it.counts.empty()) {  // My Looks: its icons, its name, and how many of each on the right
+        solIcon(icon, c.x + 32 * s, c.y + 32 * s, 36 * s, withAlpha(ink, alpha), 1.4f);
+        if (it.icon2) solIcon(it.icon2, c.x + 76 * s, c.y + 32 * s, 36 * s, withAlpha(ink, alpha), 1.4f);
+        text(it.label, c.x + 14 * s, c.y + c.h - 22 * s, 22.f * s, withAlpha(ink, alpha), 0, F_HEAD);
+        float wide = 60 * s, cy = c.y + 32 * s;
+        for (const auto& n : it.counts) wide = std::max(wide, textW(n.second, 20.f * s));
+        const float at = c.x + c.w - 18 * s - wide;
+        for (const auto& n : it.counts) {
+            text(n.first, at - 12 * s, cy, 30.f * s, withAlpha(ink, alpha), 2);
+            text(n.second, at, cy + 1 * s, 20.f * s, withAlpha(soft, alpha)), cy += 38 * s;
+        }
+        return;
+    }
     if (c.h < 110 * s) {  // a wide, low one: the icon, the name and a line under it
         const float cy = c.y + c.h / 2, big = c.h > 70 * s ? 36 * s : 28 * s;
         float x = c.x + 18 * s, right = c.x + c.w - 18 * s;
@@ -427,19 +477,24 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
     const ui::Item& it = m.items[size_t(c.item)];
     const bool na = it.badge == ui::Badge::NA;
     const float cy = c.y + c.h / 2;
+    const bool own = P.panes, on = it.worn && it.worn();  // own: a list in a pane of its own (the pages with tabs)
     if (sel) {
         rect(c.x + 4 * s, c.y + 1 * s, c.w - 8 * s, c.h - 2 * s, withAlpha(K.acc, alpha));
         solBox(c.x, c.y - 3 * s, c.w, c.h + 6 * s, 4 * s, withAlpha(0xFFFFFFFF, alpha));
-    } else if (g_hoverRow == c.item) rect(c.x + 4 * s, c.y, c.w - 8 * s, c.h, withAlpha((K.ink & 0xFFFFFF00u) | 0x12, alpha));
-    const uint32_t ink = na ? mixRgb(K.soft, K.tint, 0.45f) : sel ? K.on : K.ink, soft = sel ? K.on : na ? ink : K.soft;
+    } else if (it.type == Type::Action && !it.onRight && it.label.compare(0, 6, "Search") == 0) solBox(c.x + (own ? 8 : 14) * s, c.y + 2 * s, c.w - (own ? 16 : 28) * s, c.h - 5 * s, 1.5f * s, withAlpha((K.ink & 0xFFFFFF00u) | 0x8C, alpha));
+    else if (g_hoverRow == c.item) rect(c.x + 4 * s, c.y, c.w - 8 * s, c.h, withAlpha((K.ink & 0xFFFFFF00u) | 0x12, alpha));
+    const bool field = !m.search && it.type == Type::Action && !it.onRight && it.label.compare(0, 6, "Search") == 0;  // a place to type
+    const uint32_t ink = na ? mixRgb(K.soft, K.tint, 0.45f) : sel ? K.on : field ? K.soft : K.ink, soft = sel ? K.on : na ? ink : K.soft;
     std::string name, sub;
     solName(it, pieces, &name, &sub);
-    float x = c.x + 18 * s, right = c.x + c.w - 16 * s;
+    float x = c.x + (own ? 14 : 20) * s, right = c.x + c.w - (own ? 14 : 20) * s;
     const char* icon = solIconOf(it, bulk);
-    if (*icon) solIcon(icon, c.x + 32 * s, cy, 26 * s, withAlpha(soft, alpha), sel ? 1.8f : 1.5f);
-    if (icons) x = c.x + 62 * s;
+    const float ix = c.x + (own ? 28 : 34) * s;
+    if (on) solTick(ix - 14 * s, cy, true, sel, s, alpha);
+    else if (*icon) solIcon(icon, ix, cy, (own ? 25 : 27) * s, withAlpha(own ? soft : ink, alpha), sel ? 1.8f : 1.5f);
+    if (icons || on) x = c.x + (own ? 56 : 66) * s;
     const std::string v = itemValue(it);
-    const float vs = 19.f * s;
+    const float vs = (own ? 19.f : 21.f) * s;
     if (it.type == Type::Toggle) {
         const bool on = it.b && *it.b;
         const float w = 52 * s, h = 26 * s, bx = right - w;
@@ -475,7 +530,11 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
         right = lx - 12 * s;
     } else {
         if (it.type == Type::Link || (sel && it.onRight)) solChev(right - 2 * s, cy, s, withAlpha(sel ? ink : (K.ink & 0xFFFFFF00u) | 0xA6, alpha)), right -= 24 * s;
-        if (!v.empty()) {
+        if (on) {  // on you now
+            const float bw = textW("On", 18.f * s, F_HEAD) + 18 * s;
+            solBox(right - bw, cy - 14 * s, bw, 28 * s, 2.5f * s, withAlpha(sel ? K.on : K.acc, alpha));
+            text("On", right - bw / 2, cy, 18.f * s, withAlpha(ink, alpha), 1, F_HEAD), right -= bw + 10 * s;
+        } else if (!v.empty()) {
             const std::string shown = fit(v, c.w * 0.46f, vs);
             text(shown, right, cy, vs, withAlpha(soft, alpha), 2), right -= textW(shown, vs) + 14 * s;
         }
@@ -485,9 +544,11 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
         solBox(right - 24 * s, cy - 11 * s, 22 * s, 22 * s, 1.5f * s, withAlpha(soft, alpha)), right -= 34 * s;
     }
     const std::string badge = solBadge(it);
-    const float bw = badge.empty() ? 0.f : textW(badge, 15.f * s, F_HEAD) + 28 * s, size = (sub.empty() ? 23.f : 22.f) * s;
-    const int f = sel ? F_HEAD : F_BODY;
-    name = fit(name, std::max(40 * s, right - x - bw), size, f);
+    const float bw = badge.empty() ? 0.f : textW(badge, 17.f * s, F_HEAD) + 32 * s, room = std::max(40 * s, right - x - bw);
+    const int f = sel || on ? F_HEAD : F_BODY;
+    float size = (!sub.empty() ? 23.f : own ? 24.f : 25.f) * s;
+    while (size > 21.f * s && textW(name, size, f) > room) size -= 1.f * s;  // a long name: a little smaller before it's cut
+    name = fit(name, room, size, f);
     const float ny = sub.empty() ? cy : cy - 11 * s;
     text(name, x, ny, size, withAlpha(ink, alpha), 0, f);
     if (!badge.empty()) solTag(badge, x + textW(name, size, f) + 12 * s, ny, soft, s, alpha);
@@ -505,8 +566,9 @@ void solDraw(float alpha) {
     const TabSet* tabs = solTabs(fr.id);
 
     // the banner: the menu's name on Home, the page's on the others
-    if (!P.panes) solGlass(x, l.y + P.bannerH, w, l.totalH - P.bannerH, alpha);
-    solBanner(x, l.y, w, P.bannerH, m.hero ? 0.f : 0.66f, alpha);
+    const float in = P.panes ? 0.f : 2 * s;  // one sheet: the picture lies in it, inside its edge
+    if (!P.panes) solGlass(x, l.y, w, l.totalH, alpha);
+    solBanner(x + in, l.y + in, w - 2 * in, P.bannerH - in, m.hero ? 0.f : 0.66f, alpha);
     if (m.hero) {
         solFade(x, l.y, w, 165 * s, K.scrim, 0.7f, 0.f, false, alpha);
         solFade(x, l.y, w * 0.55f, P.bannerH, K.scrim, 0.35f, 0.f, true, alpha);
@@ -515,34 +577,37 @@ void solDraw(float alpha) {
         text(m.subtitle, x + 27 * s, l.y + 92 * s, 21.f * s, withAlpha(K.soft, alpha));
         text(m.credit, x + 26 * s, l.y + P.bannerH - 22 * s, 18.f * s, withAlpha(K.soft, alpha));
     } else {
-        solFade(x, l.y, w * 0.85f, P.bannerH, K.scrim, 0.97f, 0.f, true, alpha);
+        solFade(x + in, l.y + in, w * (P.panes ? 0.8f : 0.9f), P.bannerH - in, K.scrim, 0.97f, 0.f, true, alpha);
         const std::string title = tabs ? tabs->title : m.title.empty() ? std::string("Menu") : m.title;
         float size = 42.f * s;
         while (size > 26 * s && textW(title, size, F_HEAD) > w * 0.8f) size -= 2 * s;
         text(fit(title, w - 48 * s, size, F_HEAD), x + 24 * s, l.y + 44 * s, size, withAlpha(K.ink, alpha), 0, F_HEAD);
         std::string crumb;
-        for (size_t i = 0; i + 1 < ui::g_stack.size(); ++i) {
+        for (size_t i = ui::g_stack.size() > 2 ? 1 : 0; i + 1 < ui::g_stack.size(); ++i) {  // straight from Home: "Home"; further in, the pages between
             const TabSet* t = solTabs(ui::g_stack[i].id);
-            crumb += (i ? "  /  " : "") + (i == 0 ? std::string("Home") : t ? t->title : ui::get(ui::g_stack[i].id).title);
+            crumb += (crumb.empty() ? "" : "  /  ") + (i == 0 ? std::string("Home") : t ? t->title : ui::get(ui::g_stack[i].id).title);
         }
         if (!m.filter.empty() && !m.search) crumb = "Search: \"" + m.filter + "\"";
         text(fit(crumb, w - 52 * s, 19.f * s), x + 26 * s, l.y + 80 * s, 19.f * s, withAlpha(K.soft, alpha));
-        if (!P.panes) rect(x, l.y + P.bannerH - 2 * s, w, 2 * s, withAlpha(K.acc, alpha));
+        if (!P.panes) rect(x + in, l.y + P.bannerH, w - 2 * in, 2 * s, withAlpha(K.acc, alpha));
     }
-    solBox(x, l.y, w, P.bannerH, 1, withAlpha(0xFFFFFF30, alpha));
+    if (P.panes) solEdge(x, l.y, w, P.bannerH, s, alpha);
 
     if (P.stripY >= 0) {  // what's on you now
         solGlass(x, P.stripY, w, kSolStrip * s, alpha);
         const float cy = P.stripY + kSolStrip * s / 2;
         float px = x + 20 * s;
         text("On you", px, cy, 19.f * s, withAlpha(K.soft, alpha));
-        px += textW("On you", 19.f * s) + 18 * s;
+        px = std::max(px + textW("On you", 19.f * s) + 18 * s, x + 96 * s);
         const std::vector<std::pair<const char*, std::string>> parts = tabs->strip();
-        const float each = (x + w - 16 * s - px) / float(std::max<size_t>(1, parts.size()));
-        for (size_t i = 0; i < parts.size(); ++i) {
-            const float at = px + each * float(i);
-            solIcon(parts[i].first, at + 13 * s, cy, 26 * s, withAlpha(K.ink, alpha), 1.7f);
-            text(fit(parts[i].second, each - 44 * s, 21.f * s, F_HEAD), at + 34 * s, cy, 21.f * s, withAlpha(K.ink, alpha), 0, F_HEAD);
+        for (size_t i = 0; i < parts.size(); ++i) {  // each as wide as its words, the last with what's left; none more than its share when both are long
+            const float left = x + w - 18 * s - px, share = left / float(parts.size() - i);
+            float rest = 0;
+            for (size_t j = i + 1; j < parts.size(); ++j) rest += textW(parts[j].second, 22.f * s, F_HEAD) + 68 * s;
+            const std::string t = fit(parts[i].second, std::max(share, left - rest) - (i + 1 < parts.size() ? 68 : 34) * s, 22.f * s, F_HEAD);
+            solIcon(parts[i].first, px + 14 * s, cy - 1 * s, 26 * s, withAlpha(K.ink, alpha), 1.7f);
+            text(t, px + 34 * s, cy, 22.f * s, withAlpha(K.ink, alpha), 0, F_HEAD);
+            px += 68 * s + textW(t, 22.f * s, F_HEAD);
         }
     }
     if (tabs) {
@@ -561,8 +626,14 @@ void solDraw(float alpha) {
                 solBox(kx, cy - 14 * s, kw, 28 * s, 1.5f * s, withAlpha(c, alpha));
                 text(key, kx + kw / 2, cy, 17.f * s, withAlpha(c, alpha), 1, F_HEAD);
             }
-            const float nx = i == 0 ? kx + kw + 14 * s : tx + 16 * s, nw = tw - kw - 40 * s;
-            text(fit(tabs->pages[i].second, nw, 23.f * s, F_HEAD), nx, cy, 23.f * s, withAlpha(c, alpha), 0, F_HEAD);
+            const bool key_ = g_usingPad || !on;
+            const float nx = i == 0 && key_ ? kx + kw + 14 * s : tx + 16 * s;
+            float end = tx + tw - 16 * s - (i && key_ ? kw + 10 * s : 0.f);
+            if (tabs->count) {
+                const std::string n = util::fmt("%d", tabs->count(int(i)));
+                text(n, end, cy, 22.f * s, withAlpha(c, alpha), 2, F_HEAD), end -= textW(n, 22.f * s, F_HEAD) + 10 * s;
+            }
+            text(fit(tabs->pages[i].second, end - nx, 24.f * s, F_HEAD), nx, cy + 1 * s, 24.f * s, withAlpha(c, alpha), 0, F_HEAD);
         }
         solGlass(x, P.bodyY, w, P.bodyH, alpha);
     }
@@ -585,10 +656,12 @@ void solDraw(float alpha) {
         if (m.grid) {
             solGlass(t.x, t.y, t.w, t.h, alpha);
             text(fit(t.title, t.w - 24 * s, 19.f * s, F_HEAD), t.x + 14 * s, t.y + t.h / 2, 19.f * s, withAlpha(K.ink, alpha), 0, F_HEAD);
+        } else if (solUntitled(t.title)) {
+            if (t.h > 0) rect(x + 16 * s, t.y + 5 * s, w - 32 * s, 1, withAlpha(K.line, alpha));
         } else {
             if (t.y > g_cells.front().y) rect(t.x + 14 * s, t.y + 5 * s, t.w - 28 * s, 1, withAlpha(K.line, alpha));
             const float cy = t.y + t.h / 2 + 4 * s;
-            text(t.title, t.x + 16 * s, cy, 19.f * s, withAlpha(K.soft, alpha), 0, F_HEAD);
+            text(t.title, t.x + (P.panes ? 14 : 16) * s, cy, 19.f * s, withAlpha(K.soft, alpha), 0, F_HEAD);
             const float nx = t.x + 16 * s + textW(t.title, 19.f * s, F_HEAD) + 12 * s;
             if (!t.note.empty()) text(fit(t.note, t.x + t.w - 16 * s - nx, 17.f * s), nx, cy, 17.f * s, withAlpha(C_MUTED, alpha));
         }
@@ -610,13 +683,15 @@ void solDraw(float alpha) {
     }
 
     // the help line and the keys
-    if (P.panes) solGlass(x, P.footY, w, P.footH, alpha);
+    if (m.hero) solGlass(x, P.footY, w, P.helpH, alpha), solGlass(x, P.footY + P.footH - 46 * s, w, 46 * s, alpha);
+    else if (P.panes) solGlass(x, P.footY, w, P.footH, alpha);
     else rect(x + 24 * s, P.footY, w - 48 * s, 1, withAlpha(K.line, alpha));
-    const float hy = P.footY + (P.footH - 46 * s) / 2 + 3 * s;
+    const float hy = P.footY + P.helpH / 2 + (m.hero ? 0.f : (P.help.size() < 2 ? -2.f : 3.f) * s);
     for (size_t i = 0; i < P.help.size(); ++i)
-        text(P.help[i], x + 20 * s, hy + (float(i) - float(P.help.size() - 1) / 2.f) * 25 * s, 19.f * s, withAlpha(K.ink, alpha));
-    const float ky = P.footY + P.footH - 26 * s;
-    float kx = x + 20 * s;
+        text(P.help[i], x + (P.panes ? 20 : 26) * s, hy + (float(i) - float(P.help.size() - 1) / 2.f) * 25 * s, 20.f * s, withAlpha(K.ink, alpha));
+    const float ky = P.footY + P.footH - (m.hero ? 23 : 28) * s;
+    float kx = x + (P.panes ? 20 : 26) * s;
+    const float ks = g_usingPad && (m.hero || !P.panes) ? 19.f : 17.f;  // the words by the keys (a keyboard's keys take more room)
     const Item* cur = n ? &m.items[size_t(fr.sel)] : nullptr;
     const bool ps = pads::connectedFamily() == 1, tick = m.grid && cur && cur->type == Type::Toggle;
     const Sides* sides = solSides(fr.id);
@@ -624,18 +699,18 @@ void solDraw(float alpha) {
     if (g_modal == Modal::Live) {
         if (!g_usingPad) kx = solKey(kx, ky, "Enter", "Done", s, alpha), kx = solKey(kx, ky, "Esc", "Back", s, alpha);
     } else if (g_usingPad) {
-        kx = solKey(kx, ky, ps ? "\xC3\x97" : "A", select, s, alpha);
-        kx = solKey(kx, ky, ps ? "O" : "B", ui::g_stack.size() > 1 ? "Back" : "Close", s, alpha);
-        kx = solKey(kx, ky, ps ? "[ ]" : "X", "Undo", s, alpha);
-        if (cur && cur->onRight) kx = solKey(kx, ky, ">", cur->rightHint, s, alpha);
-        else if (cur && !m.grid && cur->adjustable() && cur->type != Type::Toggle) kx = solKey(kx, ky, "< >", "Change", s, alpha);
-        if (sides) kx = solKey(kx, ky, ps ? "L1" : "LB", "", s, alpha), kx = solKey(kx, ky, ps ? "R1" : "RB", sides->hint, s, alpha);
+        kx = solKey(kx, ky, ps ? "\xC3\x97" : "A", select, s, alpha, ks);
+        kx = solKey(kx, ky, ps ? "O" : "B", ui::g_stack.size() > 1 ? "Back" : "Close", s, alpha, ks);
+        kx = solKey(kx, ky, ps ? "[ ]" : "X", "Undo", s, alpha, ks);
+        if (cur && cur->onRight) kx = solKey(kx, ky, ">", cur->rightHint, s, alpha, ks);
+        else if (cur && !m.grid && cur->adjustable() && cur->type != Type::Toggle) kx = solKey(kx, ky, "< >", "Change", s, alpha, ks);
+        if (sides) kx = solKey(kx, ky, ps ? "L1" : "LB", "", s, alpha, ks), kx = solKey(kx, ky, ps ? "R1" : "RB", sides->hint, s, alpha, ks);
     } else {
-        kx = solKey(kx, ky, "Enter", select, s, alpha);
-        kx = solKey(kx, ky, "Bksp", ui::g_stack.size() > 1 ? "Back" : "Close", s, alpha);
-        if (g_keys.undoKey) kx = solKey(kx, ky, "Ctrl+" + keyName(g_keys.undoKey), "Undo", s, alpha);
-        if (cur && cur->onRight) kx = solKey(kx, ky, ">", cur->rightHint, s, alpha);
-        else if (sides) kx = solKey(kx, ky, "Tab", sides->hint, s, alpha);
+        kx = solKey(kx, ky, "Enter", select, s, alpha, ks);
+        kx = solKey(kx, ky, "Bksp", ui::g_stack.size() > 1 ? "Back" : "Close", s, alpha, ks);
+        if (g_keys.undoKey) kx = solKey(kx, ky, "Ctrl+" + keyName(g_keys.undoKey), "Undo", s, alpha, ks);
+        if (cur && cur->onRight) kx = solKey(kx, ky, ">", cur->rightHint, s, alpha, ks);
+        else if (sides) kx = solKey(kx, ky, "Tab", sides->hint, s, alpha, ks);
     }
     if (!m.grid && n > 1) {
         const std::string count = util::fmt("%d / %d", fr.sel + 1, n);

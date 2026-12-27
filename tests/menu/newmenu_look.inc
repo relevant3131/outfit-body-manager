@@ -61,6 +61,20 @@ static void fakeImagePart(int, float sx, float sy, float sw, float sh, float x, 
     if (sx < -0.5f || sy < -0.5f || sx + sw > 1120.5f || sy + sh > 560.5f) ++g_bad;
     if (g_capture) fprintf(g_capture, "{\"k\":\"img\",\"s\":[%g,%g,%g,%g],\"x\":%g,\"y\":%g,\"w\":%g,\"h\":%g,\"al\":%g}\n", sx, sy, sw, sh, x, y, w, h, a);
 }
+static int g_fades = 0, g_blurs = 0;
+static bool g_frames = false;  // the game's own picture is drawn in (in_frame=1)
+static void fakeGradient(float x, float y, float w, float h, uint32_t a, uint32_t b, int across, float, float) {
+    checkXY(x, y, w, h);
+    ++g_fades;
+    if (w <= 0 || h <= 0) ++g_bad;
+    if (g_capture) fprintf(g_capture, "{\"k\":\"grad\",\"x\":%g,\"y\":%g,\"w\":%g,\"h\":%g,\"c\":%u,\"c2\":%u,\"across\":%d}\n", x, y, w, h, a, b, across);
+}
+static void fakeBlur(float x, float y, float w, float h, float st, uint32_t) {
+    checkXY(x, y, w, h);
+    ++g_blurs;
+    if (g_capture) fprintf(g_capture, "{\"k\":\"blur\",\"x\":%g,\"y\":%g,\"w\":%g,\"h\":%g,\"st\":%g}\n", x, y, w, h, st);
+}
+static BOOL fakeSeen() { return g_frames; }
 static int fakeAudio(const wchar_t* path, float volume, BOOL) {
     std::string f;
     for (const wchar_t* p = path; *p; ++p) f += *p == L'\\' || *p == L'/' ? (f.clear(), "") : std::string(1, char(*p));
@@ -73,6 +87,7 @@ static void lookStandIns() {
     auto& e = simVhExports();
     e["createFont"] = reinterpret_cast<FARPROC>(&fakeFont), e["createTexture"] = reinterpret_cast<FARPROC>(&fakeTexture), e["getImageInfo"] = reinterpret_cast<FARPROC>(&fakeImageInfo);
     e["drawImagePart"] = reinterpret_cast<FARPROC>(&fakeImagePart), e["audioPlay"] = reinterpret_cast<FARPROC>(&fakeAudio), e["audioStop"] = reinterpret_cast<FARPROC>(&fakeAudioStop);
+    e["drawGradient"] = reinterpret_cast<FARPROC>(&fakeGradient), e["drawBlur"] = reinterpret_cast<FARPROC>(&fakeBlur), e["presentSeen"] = reinterpret_cast<FARPROC>(&fakeSeen);
     skin::init();
     e.clear();
 }

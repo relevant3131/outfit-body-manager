@@ -288,6 +288,10 @@ struct Item {
     const char* icon = nullptr;
     std::string sub;
     bool strong = false;
+    // worn: whether it's on you now (a tick and "On"); icon2 and counts: a wide tile's second icon, and numbers with their words
+    std::function<bool()> worn;
+    const char* icon2 = nullptr;
+    std::vector<std::pair<std::string, std::string>> counts;
     bool adjustable() const { return type == Type::Toggle || type == Type::Int || type == Type::Float || type == Type::List; }
 };
 

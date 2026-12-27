@@ -1,15 +1,16 @@
 """
 render.py - a picture of the menu from the frames menu_test.cpp keeps (OBM_TEST_FRAMES): each drawing call ViceHook
-would get, drawn at 1920x1080 over a plain gradient standing in for the game. A preview only: the fonts are
+would get, drawn at 1920x1080 over a plain gradient standing in for the game (OBM_SCENE: a picture of your own). A preview only: the fonts are
 stand-ins (DejaVu Sans, not Segoe UI or Bahnschrift), so text widths differ a little from the game's.
 
     python3 tests/menu/render.py <frames folder> [out folder]
 """
 import json
+import os
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1920, 1080
 ASSETS = Path(__file__).resolve().parents[2] / "menu" / "assets"
@@ -34,6 +35,9 @@ def rgba(c):
 
 
 def background():
+    scene = os.environ.get("OBM_SCENE")  # a 1920x1080 picture standing in for the game
+    if scene:
+        return Image.open(scene).convert("RGBA").resize((W, H))
     img = Image.new("RGBA", (W, H))
     px = img.load()
     for y in range(H):
@@ -48,27 +52,28 @@ def background():
 def render(lines, out):
     """Each call drawn on its own small piece of the picture and laid over it (a whole layer a call takes a minute)."""
     base = background()
+    game = soft = None
     for line in lines:
         d = json.loads(line)
         k = d["k"]
         f = None
-        if k in ("rect", "img"):
+        if k in ("rect", "img", "grad", "blur"):
             x, y = d["x"] * W, d["y"] * H  # at least a pixel: a slider near its end draws thinner ones
             box = [x, y, max(x, x + d["w"] * W - 1), max(y, y + d["h"] * H - 1)]
         elif k in ("poly", "line"):
             xs, ys = [v * W for v in d["p"][::2]], [v * H for v in d["p"][1::2]]
             box = [min(xs), min(ys), max(xs), max(ys)]
         else:
-            f = font(d["f"], d["s"] * H)
+            f = font(d["f"], d["s"] * H * 8)  # measured and drawn large, then made small: letters stand where they should, as in the game
             x, y = d["x"] * W, d["y"] * H
-            tw = f.getlength(d["t"])
+            tw = f.getlength(d["t"]) / 8
             x -= tw / 2 if d["a"] == 1 else tw if d["a"] == 2 else 0
             box = [x, y, x + tw, y + d["s"] * H * 1.3]
         x0, y0 = max(0, int(box[0]) - 6), max(0, int(box[1]) - 6)
         x1, y1 = min(W, int(box[2]) + 8), min(H, int(box[3]) + 8)
         if x1 <= x0 or y1 <= y0:
             continue
-        up = 4 if k in ("line", "poly") else 1  # smooth edges, as the game's
+        up = 8 if k == "text" else 4 if k in ("line", "poly") else 1  # smooth edges, as the game's
         layer = Image.new("RGBA", ((x1 - x0) * up, (y1 - y0) * up), (0, 0, 0, 0))
         g = ImageDraw.Draw(layer)
         if k == "rect":
@@ -79,12 +84,24 @@ def render(lines, out):
             part = pic.crop((int(sx), int(sy), int(sx + sw), int(sy + sh))).resize((max(1, round(d["w"] * W)), max(1, round(d["h"] * H))), Image.LANCZOS)
             part.putalpha(int(255 * d["al"]))
             layer.paste(part, (round(d["x"] * W) - x0, round(d["y"] * H) - y0))
+        elif k == "grad":
+            a, b = rgba(d["c"]), rgba(d["c2"])
+            gx, gy, gw, gh = round(box[0]), round(box[1]), max(1, round(d["w"] * W)), max(1, round(d["h"] * H))
+            n = gw if d["across"] else gh
+            strip = Image.new("RGBA", (n, 1) if d["across"] else (1, n))
+            strip.putdata([tuple(int(p + (q - p) * (i + 0.5) / n + 0.5) for p, q in zip(a, b)) for i in range(n)])
+            layer.paste(strip.resize((gw, gh)), (gx - x0, gy - y0))
+        elif k == "blur":
+            bx = (round(box[0]), round(box[1]), round(box[2]) + 1, round(box[3]) + 1)
+            game = game or background()
+            soft = soft or game.filter(ImageFilter.GaussianBlur(d["st"] * H / 3))
+            layer.paste(soft.crop(bx), (bx[0] - x0, bx[1] - y0))
         elif k == "poly":
             g.polygon([((a - x0) * up, (b - y0) * up) for a, b in zip(xs, ys)], fill=rgba(d["c"]))
         elif k == "line":
             g.line([((a - x0) * up, (b - y0) * up) for a, b in zip(xs, ys)], fill=rgba(d["c"]), width=max(1, int(d["w"] * H * up)))
         else:
-            g.text((x - x0, y - y0), d["t"], font=f, fill=rgba(d["c"]))
+            g.text(((x - x0) * up, (y - y0) * up), d["t"], font=f, fill=rgba(d["c"]))
         if up > 1:
             layer = layer.resize((x1 - x0, y1 - y0), Image.LANCZOS)
         base.alpha_composite(layer, (x0, y0))

@@ -14,6 +14,7 @@ int bothPage();
 int bodiesPage();       // Bodies, opened from My Characters
 int count(bool outfits);  // true: outfits; false: bodies
 int countBoth();          // characters
+std::vector<std::pair<const char*, std::string>> onYou();  // 2.0.0: icon and words: the saved outfit and character on you now
 void tick(double now);
 // 1.2.0: Undo for any change to the character you play (clothes, hair, body shape, face and body swaps): the look before
 // the last change back on. Up to 30 steps for each of Jason and Lucia.

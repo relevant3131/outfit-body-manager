@@ -2,6 +2,18 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 3 (a very early test build, not a release)
+
+The new menu looks like its drawings now. Not tried in the game yet; the checks outside it pass.
+
+- **Real glass**: every pane has a bright edge, a fine line inside it, a slanted shine and a fade from lighter plum to deep purple.
+- **My Looks** says what's on you: the outfit and the character by name, a tick and "On" beside them in the lists, and how many you have
+  on each tab and on Home. An outfit has the tick only while exactly its clothes are on you. A character has it while your face, body,
+  hair, makeup and tattoos are as they were when you put it on or saved it, whatever clothes you wear.
+- **Blur the Game** (Settings) makes the menu frosted glass. The blur is ViceHook's and is off in its settings, so the row asks first, then
+  switches it on for you (one line in ViceHook.ini, in_frame=1); start the game again to see it. Switching it off puts the line back.
+- Bigger names, arrows and numbers, and lighter lists: a line between groups where a title said nothing new.
+
 ## 2.0.0 beta 2 (a very early test build, not a release)
 
 A whole new menu, designed by Hanna (malviafx). Nothing of the old one is gone, and saves are the same files. It hasn't been tried in the

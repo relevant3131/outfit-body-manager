@@ -35,7 +35,7 @@ constexpr const char* kCharacters = "Characters";
 enum Where { LOOKS, SWAP, CLOTHES, HAIR, BODY, DIRECTOR, WEATHER, UNDO, SETTINGS };
 struct Tile { const char* group; const char* name; Where to; const char* icon; int width; float tall; const char* help; };
 const Tile kHome[] = {  // width: in twelfths of the menu
-    {"Saved", kMyLooks, LOOKS, "person", 12, 96, "Your saved outfits and characters."},
+    {"Saved", kMyLooks, LOOKS, "hanger", 12, 96, "Your saved outfits and characters."},
     {"Your look", "Swap", SWAP, "swap", 3, 0, "Take someone else's face, body, outfit, or all of them."},
     {"", "Clothes", CLOTHES, "shirt", 3, 0, "Every piece of clothing in the game, for free."},
     {"", "Hair & Makeup", HAIR, "hair", 3, 0, "Hairstyles, hair color, beard, brows, makeup and nails."},
@@ -54,15 +54,16 @@ struct Page { std::vector<Group> groups; std::vector<const char*> off; };  // of
 const std::map<std::string, Page>& pages() {
     static const std::map<std::string, Page> v = {
         // ---- My Looks: the two pages behind LB and RB
-        {"my_outfits", {{{"Save what you have on", {{"Save My Outfit", nullptr, "Saves everything you have on. It gets a name by itself."},
+        // (a group whose title starts with "-" has only a line over it)
+        {"my_outfits", {{{"-save", {{"Save My Outfit", nullptr, "Saves everything you have on. It gets a name by itself."},
                                                      {"Save As...", "Save With a Name...", "The same, but you type the name."},
                                                      {"Saving Options"}}},
-                         {"Your outfits", {{"@more"}}}},
+                         {"-yours", {{"@more"}}}},
                         {"Save My Outfit to the Game's Wardrobe", "Clothes Only", "Save Hair"}}},
-        {"my_both", {{{"Save who you are now", {{"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
+        {"my_both", {{{"-save", {{"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
                                                  {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
-                      {"Your characters", {{"@more"}}},
-                      {"Only a body", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}}}}, {}}},
+                      {"-yours", {{"@more"}}},
+                      {"-bodies", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}}}}, {}}},
         {"my_bodies", {{{"Save only your body", {{"Save My Body", nullptr, "Saves your face, body, hair and makeup. Your clothes aren't in it."},
                                                   {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
                         {"Your bodies", {{"@more"}}}}, {}}},
@@ -73,7 +74,7 @@ const std::map<std::string, Page>& pages() {
                                                                   {"Wardrobe Slots", nullptr, "Which of the game's ten outfit slots are full."},
                                                                   {"Good to Know"}}}}, {}}},
         // ---- Your look
-        {"clothes_new", {{{"Start here", {{"Wardrobe"},  // only there when it can't be read, and says why
+        {"clothes_new", {{{"-start", {{"Wardrobe"},  // only there when it can't be read, and says why
                                           {"Search All Clothing", nullptr, "Type a name, a color or a kind of clothing."},
                                           {"Wearing Now", nullptr, "Everything you have on. Select a piece to take it off."},
                                           {"Solace Clothing Studio", nullptr, "The game's own wardrobe screen in a photo studio. Try on every shop's clothes for free.", "studio"},
@@ -219,7 +220,8 @@ void homePage(ui::Menu& m) {
         m.link(t.name, g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);
         if (t.to == LOOKS) {
             const int o = library::count(true), c = library::countBoth();
-            m.items.back().sub = !o && !c ? std::string("Nothing saved yet") : util::fmt("%d outfit%s, %d character%s", o, o == 1 ? "" : "s", c, c == 1 ? "" : "s");
+            m.items.back().icon2 = "person";
+            m.items.back().counts = {{util::fmt("%d", o), o == 1 ? "outfit" : "outfits"}, {util::fmt("%d", c), c == 1 ? "character" : "characters"}};
         }
         if (t.to == UNDO) m.val([] { const size_t n = library::undoSteps(); return n ? util::fmt("%zu step%s", n, n == 1 ? "" : "s") : std::string(); });
     }
@@ -261,6 +263,35 @@ void weatherPage(ui::Menu& m) {
 
 int g_color = 0, g_sound = 5;
 void look() { omui::applyTheme(); omui::saveSettings(); }
+// Blur the Game: ViceHook blurs only while it draws in the game's own picture, which is a line in its settings file. Switched on
+// here, and only after the question; switched off, the line goes back if it was this menu that changed it.
+bool g_blurOn = false;
+void blurYes(void*) {
+    std::string why;
+    if (!skin::setInFrame(true, &why)) return util::notify("Couldn't switch the blur on: %s. You can do it yourself: in ViceHook.ini, under [overlay], write in_frame=1.", why.c_str()), ui::refresh();
+    omui::look().solBlur = omui::look().blurOurs = true, look();
+    util::toast("Blur is on. Start the game again to see it.");
+    ui::refresh();
+}
+void blurPressed() {
+    omui::Look& l = omui::look();
+    const bool on = g_blurOn;
+    g_blurOn = l.solBlur;  // until it's really so
+    if (on) {
+        const skin::Blur now = skin::blurState();
+        if (now == skin::BLUR_NONE) return ui::refresh();
+        if (now == skin::BLUR_OFF)
+            return omui::confirm("Switch the blur on? This changes one line in ViceHook's settings, so every mod's menu is drawn inside the game's picture. "
+                                 "You'll see it after you start the game again. With HDR on, menus can look darker. You can switch it off here again.", "Switch It On", blurYes, nullptr);
+        l.solBlur = true;
+    } else {
+        l.solBlur = false;
+        std::string why;
+        if (l.blurOurs && skin::setInFrame(false, &why)) l.blurOurs = false;
+        else if (l.blurOurs) util::notify("The blur is off, but ViceHook's setting stayed on: %s.", why.c_str());
+    }
+    look(), ui::refresh();
+}
 void settingsPage(ui::Menu& m) {
     m.items = rowsOf(g_old.controls);
     addRows(m, rowsOf(g_old.look));
@@ -274,7 +305,12 @@ void settingsPage(ui::Menu& m) {
         m.integer("See-Through", &l.clear, 0, 100, 10, "%d%%", "How much of the game you see through the menu.", [] { look(); });
         m.items.back().icon = "layers";
     }
-    m.toggle("Blur the Game", &l.solBlur, "Blurs the game behind the menu. Only works with ViceHook's in-frame overlay switched on.", [] { look(); });
+    const skin::Blur blur = skin::blurState();
+    g_blurOn = l.solBlur && (blur == skin::BLUR_ON || blur == skin::BLUR_RESTART);
+    m.toggle("Blur the Game", &g_blurOn, blur == skin::BLUR_NONE ? "Can't be switched on here: the ViceHook this game runs with has no blur." : !g_blurOn ? "Makes the menu frosted glass: the game behind it goes soft."
+             : blur == skin::BLUR_RESTART ? "It's on. Start the game again to see it." : "The menu is frosted glass: the game behind it goes soft.", blurPressed);
+    m.items.back().icon = "layers";
+    if (blur == skin::BLUR_NONE) m.items.back().badge = ui::Badge::NA;
     if (omui::theme().custom) m.toggle("Use My Theme", &l.myTheme, "Your own theme's colors on this menu.", [] { look(), ui::refresh(); });
     m.link("Themes", themes::page(), "Ready-made colors, your own, and saved themes.");
     m.list("Menu Sounds", &g_sound, {"Off", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"}, "The soft clicks of this menu: how loud, or off.", [] {
@@ -353,7 +389,7 @@ bool arrange(ui::Menu& m) {
                 continue;
             }
             more = true;
-            const bool saves = m.image.compare(0, 3, "my_") == 0;  // folders and the built-in ones keep their own titles
+            const bool saves = m.image == "my_bodies";  // folders keep their own title there; in My Looks they stand at the top of the list
             for (size_t i = 0; i < in.size(); ++i)
                 if (!used[i]) used[i] = 1, put(i, saves && !in[i].section.empty() ? in[i].section : p.groups[g].title, nullptr);
         }
@@ -405,8 +441,9 @@ int build(const Old& old) {
     grow(g_at[BODY], "Body & Face", bodyExtras);
     grow(g_at[UNDO], "Undo & Fix", [](ui::Menu& m) { faces::undoRow(m); });
 
-    omui::addTabs({kMyLooks, {{library::outfitsPage(), kOutfits}, {library::bothPage(), kCharacters}}, {}});
-    omui::addTabs({"Swap", {{faces::swapPage(), "Pick Someone"}, {faces::swapMinePage(), "On You"}}, [] { return faces::swapStrip(); }});
+    omui::addTabs({kMyLooks, {{library::outfitsPage(), kOutfits}, {library::bothPage(), kCharacters}}, [] { return library::onYou(); },
+                   [](int tab) { return tab ? library::countBoth() : library::count(true); }});
+    omui::addTabs({"Swap", {{faces::swapPage(), "Pick Someone"}, {faces::swapMinePage(), "On You"}}, [] { return faces::swapStrip(); }, {}});
     omui::addSides({faces::personPage(), [](int dir) { return faces::personNext(dir); }, "Next person"});
     // whatever opens the old page (a row of another page, "Put On and Change Clothes") opens the new one
     omui::setAlias(old.home, g_home);

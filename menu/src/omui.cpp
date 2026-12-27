@@ -352,8 +352,9 @@ float textW(const std::string& s, float size, int font = F_BODY) {
 void text(const std::string& s, float x, float cy, float size, uint32_t c, int align = 0, int font = F_BODY) {
     if (s.empty() || !(c & 0xFF)) return;
     size *= g_textScale, font = bodyFont(font);
-    const float up = font > 5 ? 0.70f : 0.74f;  // 2.0.0: the new menu's lettering sits 0.70 of its size above the centre
-    drawTextFont(s.c_str(), x / g_winW, (cy - size * up) / g_winH, size / g_winH, c, align, font);
+    // 2.0.0: the new menu's lettering stands a little lower in its line than the standard one
+    const float up = font > 5 ? size * 0.66f - g_winH * 0.00065f : size * 0.74f;
+    drawTextFont(s.c_str(), x / g_winW, (cy - up) / g_winH, size / g_winH, c, align, font);
 }
 std::string fit(const std::string& s, float maxW, float size, int font = F_BODY) {
     if (textW(s, size, font) <= maxW) return s;
@@ -787,6 +788,7 @@ void loadSettings() {
     g_look.solAccent = std::max(0, std::min(int(sizeof kAccents / sizeof kAccents[0]), ini.geti("new_accent", g_look.solAccent)));
     g_look.clear = std::max(0, std::min(100, ini.geti("new_clear", g_look.clear)));
     g_look.solBlur = ini.geti("new_blur", g_look.solBlur ? 1 : 0) != 0;
+    g_look.blurOurs = ini.geti("new_blur_ours", 0) != 0;
     g_look.myTheme = ini.geti("new_theme", g_look.myTheme ? 1 : 0) != 0;
     g_look.sounds = ini.geti("menu_sounds", g_look.sounds ? 1 : 0) != 0;
     g_look.soundVol = std::max(0, std::min(100, ini.geti("menu_sound_volume", g_look.soundVol)));
@@ -813,6 +815,7 @@ void saveSettings() {
     ini.seti("new_accent", g_look.solAccent);
     ini.seti("new_clear", g_look.clear);
     ini.seti("new_blur", g_look.solBlur ? 1 : 0);
+    ini.seti("new_blur_ours", g_look.blurOurs ? 1 : 0);
     ini.seti("new_theme", g_look.myTheme ? 1 : 0);
     ini.seti("menu_sounds", g_look.sounds ? 1 : 0);
     ini.seti("menu_sound_volume", g_look.soundVol);

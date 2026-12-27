@@ -62,6 +62,9 @@ typedef int (*CreateFontFn)(const char*, int, BOOL);
 typedef int (*CreateTextureFn)(const char*);
 typedef BOOL (*ImageInfoFn)(int, int*, int*, int*, int*);
 typedef void (*DrawPartFn)(int, float, float, float, float, float, float, float, float, float);
+typedef void (*GradientFn)(float, float, float, float, uint32_t, uint32_t, int, float, float);
+typedef void (*BlurFn)(float, float, float, float, float, uint32_t);
+typedef BOOL (*SeenFn)();
 typedef int (*AudioPlayFn)(const wchar_t*, float, BOOL);
 typedef BOOL (*AudioStopFn)(int);
 template <typename F> F find(const char* name) {
@@ -72,12 +75,113 @@ bool g_done = false;
 int g_font[2] = {-1, -1}, g_banner = -1;
 float g_bannerW = 0, g_bannerH = 0;
 DrawPartFn g_part = nullptr;
+GradientFn g_fade = nullptr;
+BlurFn g_blur = nullptr;
+SeenFn g_seen = nullptr;
+int g_inFrame = -1;  // ViceHook.ini's in_frame as it was when the game started (what ViceHook goes by); -1: no such file to read
 AudioPlayFn g_play = nullptr;
 AudioStopFn g_stop = nullptr;
 std::wstring g_file[kSoundCount];
 int g_lastMove = -1, g_moveId = 0, g_fails = 0;
 double g_moveAt = -10;
+std::wstring hookIni() {  // beside ViceHook.dll
+    HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+    wchar_t buf[MAX_PATH] = {};
+    const DWORD n = vh ? GetModuleFileNameW(vh, buf, MAX_PATH) : 0;
+    if (!n || n >= MAX_PATH) return L"";
+    const std::wstring path(buf, n);
+    const size_t at = path.find_last_of(L"\\/");
+    return at == std::wstring::npos ? L"" : path.substr(0, at + 1) + L"ViceHook.ini";
+}
+bool readAll(const std::wstring& path, std::string* out) {  // false: it's there and can't be read. No file: empty
+    out->clear();
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES;
+    char buf[8192];
+    DWORD got = 0;
+    bool ok = true;
+    while ((ok = ReadFile(h, buf, sizeof buf, &got, nullptr) != 0) && got > 0 && out->size() < 1024 * 1024) out->append(buf, got);
+    CloseHandle(h);
+    return ok && out->size() < 1024 * 1024;
+}
+std::string bareLine(const std::string& text, size_t from, size_t* next) {  // the line at FROM without spaces around it
+    const size_t e = text.find('\n', from);
+    *next = e == std::string::npos ? text.size() : e + 1;
+    return util::trim(text.substr(from, (e == std::string::npos ? text.size() : e) - from));
+}
+std::string iniGet(const std::string& text, const char* section, const char* key) {
+    bool in = false;
+    for (size_t at = 0, next; at < text.size(); at = next) {
+        const std::string l = bareLine(text, at, &next);
+        if (l.empty() || l[0] == ';') continue;
+        if (l[0] == '[') { in = util::lower(l) == "[" + util::lower(section) + "]"; continue; }
+        const size_t eq = l.find('=');
+        if (in && eq != std::string::npos && util::lower(util::trim(l.substr(0, eq))) == util::lower(key)) return util::trim(l.substr(eq + 1));
+    }
+    return "";
+}
 }  // namespace
+
+std::string iniWith(const std::string& text, const char* section, const char* key, const char* value, bool* ok) {
+    // Text as Windows keeps it with two bytes a letter, or with a mark in front that hides its first section: left alone
+    *ok = text.find('\0') == std::string::npos && text.compare(0, 2, "\xFF\xFE") != 0 && text.compare(0, 3, "\xEF\xBB\xBF") != 0;
+    if (!*ok) return text;
+    const std::string nl = text.find("\r\n") != std::string::npos || text.find('\n') == std::string::npos ? "\r\n" : "\n";
+    const std::string line = std::string(key) + "=" + value;
+    bool in = false;
+    size_t after = std::string::npos;  // where the section's title line ends
+    for (size_t at = 0, next; at < text.size(); at = next) {
+        const std::string l = bareLine(text, at, &next);
+        if (l.empty() || l[0] == ';') continue;
+        if (l[0] == '[') {
+            if (after != std::string::npos) in = false;  // Windows goes by the first section of a name
+            else if ((in = util::lower(l) == "[" + util::lower(section) + "]")) after = next;
+            continue;
+        }
+        const size_t eq = l.find('=');
+        if (!in || eq == std::string::npos || util::lower(util::trim(l.substr(0, eq))) != util::lower(key)) continue;
+        size_t end = next;
+        while (end > at && (text[end - 1] == '\n' || text[end - 1] == '\r')) --end;
+        return text.substr(0, at) + line + text.substr(end);
+    }
+    if (after != std::string::npos) return text.substr(0, after) + (text[after - 1] == '\n' ? "" : nl) + line + nl + text.substr(after);
+    return text + (text.empty() || text.back() == '\n' ? "" : nl) + "[" + section + "]" + nl + line + nl;
+}
+Blur blurState() {
+    if (!g_blur || g_inFrame < 0) return BLUR_NONE;
+    if (g_inFrame > 0 && (!g_seen || g_seen())) return BLUR_ON;
+    std::string text;  // (asked when Settings is made and the row pressed, not every frame)
+    return readAll(hookIni(), &text) && atoi(iniGet(text, "overlay", "in_frame").c_str()) != 0 ? BLUR_RESTART : BLUR_OFF;
+}
+bool setInFrame(bool on, std::string* why) {
+    const std::wstring path = hookIni();
+    std::string text;
+    if (path.empty() || !readAll(path, &text)) return *why = "ViceHook.ini couldn't be read", false;
+    bool ok = false;
+    const std::string now = iniWith(text, "overlay", "in_frame", on ? "1" : "0", &ok);
+    if (!ok) return *why = "ViceHook.ini is saved in a way the menu won't touch", false;
+    if (now == text) return true;
+    // written beside it and put in its place in one go, so a half-written file is never there
+    const std::wstring tmp = path + L".obm.tmp";
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    DWORD wrote = 0;
+    ok = h != INVALID_HANDLE_VALUE && WriteFile(h, now.data(), DWORD(now.size()), &wrote, nullptr) && wrote == now.size();
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(tmp.c_str());
+        return *why = "ViceHook.ini couldn't be written", false;
+    }
+    util::log("skin: ViceHook.ini [overlay] in_frame=%d, as the player asked in Settings (Blur the Game): from the next start", on ? 1 : 0);
+    return true;
+}
+void blur(float x, float y, float w, float h, float strength) {
+    if (g_blur && g_inFrame > 0) g_blur(x, y, w, h, strength, 0);
+}
+bool fade(float x, float y, float w, float h, uint32_t from, uint32_t to, bool across) {
+    if (!g_fade) return false;
+    g_fade(x, y, w, h, from, to, across ? 1 : 0, 0.f, 0.f);
+    return true;
+}
 
 void init() {
     if (g_done) return;
@@ -97,6 +201,13 @@ void init() {
         if (!p.empty()) g_banner = tex(util::toUtf8(p).c_str());
         if (g_banner >= 0 && info(g_banner, &w, &h, nullptr, nullptr) && w > 0 && h > 0) g_bannerW = float(w), g_bannerH = float(h);
         else g_banner = -1;
+    }
+    g_fade = find<GradientFn>("drawGradient"), g_blur = find<BlurFn>("drawBlur"), g_seen = find<SeenFn>("presentSeen");
+    {
+        std::string text;
+        const std::wstring ini = hookIni();
+        g_inFrame = ini.empty() || !readAll(ini, &text) ? -1 : atoi(iniGet(text, "overlay", "in_frame").c_str()) != 0;
+        util::log("skin: fades %s, blur %s", g_fade ? "ok" : "as strips", !g_blur ? "not in this ViceHook" : g_inFrame > 0 ? "ready (in_frame=1)" : g_inFrame == 0 ? "off (in_frame=0)" : "off (no ViceHook.ini to read)");
     }
     g_play = find<AudioPlayFn>("audioPlay"), g_stop = find<AudioStopFn>("audioStop");
     int sounds = 0;
@@ -143,4 +254,10 @@ void play(Sound s, int volume, bool held) {
     else if (++g_fails == 3) util::log("skin: the sounds don't start here: none are tried again this time");
     if (s == S_MOVE) g_moveId = id;
 }
+#ifdef OBM_TEST
+void simStart(int inFrame, bool fades) {
+    static const GradientFn own = g_fade;
+    g_inFrame = inFrame, g_fade = fades ? own : nullptr;
+}
+#endif
 }  // namespace skin
