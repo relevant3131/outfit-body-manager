@@ -86,7 +86,8 @@ int beThem(const OwnWant& w, const Before& before) {
     const uint64_t from = game::modelOf(was);
     util::log("real ped: becoming \"%s\" (model 0x%016llX, look %d) from %s (model 0x%016llX, %s)", shown.c_str(), (unsigned long long)w.model, w.look,
               before.lead ? leadName() : before.name.c_str(), (unsigned long long)from, session::story() ? "a ped of your own" : "a lead");
-    if (!session::story() || from != w.model) {
+    const bool same = session::story() && from == w.model;
+    if (!same) {
         step("Making " + shown);
         if (!game::setPlayerModel(w.model)) return util::notify("The game didn't let you become %s. Nothing changed. Try again in a moment.", shown.c_str()), 0;
         for (int i = 0; i < 60 && (!session::story() || !vh::invoke<BOOL>(0x273014C35F437051ull, game::me())); ++i) WAIT(50);  // IS_PED_READY_TO_RENDER
@@ -95,7 +96,7 @@ int beThem(const OwnWant& w, const Before& before) {
         util::log("real ped: control isn't on a ped of theirs (lead %d, away %d)", game::lead(), game::transformed() ? 1 : 0);
         return util::notify("Becoming %s didn't work. If anything looks wrong, use Undo & Fix.", shown.c_str()), 0;
     }
-    bodyshape::newPed();
+    bodyshape::newPed(same && was == game::me());
     g_ownWas = OwnWas{}, g_ownNow = OwnNow{};
     g_real = Real{true, game::me(), w.model, shown};
     if (!g_undoingPed) library::notePed([before] { goBackTo(before); });
@@ -110,12 +111,19 @@ int beThem(const OwnWant& w, const Before& before) {
 void slidersFrom(const json::Value& shape, const OwnWant& w, int its) {
     if (!session::story()) return;
     json::Value set = json::Value::object();
-    if (const json::Value* v = shape.get("sliders")) set = *v;
-    else if (!shape.flag("mp") && w.model && slidersGoOnAfter(shape, true)) {
-        bodyshape::PedBody b;
-        bodyshape::readPedBody(game::me(), &b);
+    const int lead = its == 0 ? 1 : 0;
+    bodyshape::PedBody b;
+    bodyshape::playedBody(&b);
+    if (const json::Value* v = shape.get("sliders")) {
+        set = *v;
+        // beta 5 could save a ped with that person's body twice (slidersToPed)
+        if (const json::Value* body = v->get("body"); body && v->s("over") != "ped") set.set("body", bodyshape::slidersToPed(json::Value(*body), b, b, lead, true));
+    } else if (!shape.flag("mp") && w.model && slidersGoOnAfter(shape, true)) {
         set = shape;
-        set.set("size", json::Value::number(sizeFromSwap(shape) ? 100.f : bodyshape::sizeAcross(float(shape.n("size", 100)), its == 0 ? 1 : 0, b.size, true)));
+        set.set("size", json::Value::number(sizeFromSwap(shape) ? 100.f : bodyshape::sizeAcross(float(shape.n("size", 100)), lead, b.size, true)));
+        const json::Value* part = shape.get("body_part");
+        const std::string saved = part && part->type == json::Value::Object ? part->s("shape") : "";
+        if (const json::Value* body = shape.get("body")) set.set("body", bodyshape::slidersToPed(json::Value(*body), saved.empty() ? b : bodyFrom(saved), b, lead));
     }
     if (shape.get("sizes") && !shape.s("sizes").empty()) director::putLeadSizes(shape.s("sizes"));
     std::string why;
@@ -158,7 +166,12 @@ bool pedForSex(uint64_t model, const std::string& name) { return askZexm(sexOf(m
 uint64_t bodyOfShape(const json::Value& shape) {  // whose body a save has; 0: Jason's or Lucia's own, or it isn't known
     if (shape.flag("mp")) { const uint64_t m = modelFromText(shape.s("look_of")); return game::leadOfModel(m) >= 0 ? 0 : m; }
     Part b;
-    if (partFrom(-1, BODY, shape.get("body_part"), &b, true)) return b.byLook && !b.matched && b.model < 0xFFFFFFFF00000000ull && game::leadOfModel(b.model) < 0 ? b.model : 0;
+    if (partFrom(-1, BODY, shape.get("body_part"), &b, true)) {
+        // (by its pieces: only with the same person's face, so a body on its own stays Jason's or Lucia's)
+        Part f;
+        const bool all = b.byLook || (partFrom(-1, FACE, shape.get("face_part"), &f, true) && !f.matched && f.model == b.model);
+        return all && !b.matched && b.model < 0xFFFFFFFF00000000ull && game::leadOfModel(b.model) < 0 ? b.model : 0;
+    }
     return shape.get("body_part") ? 0 : modelFromText(shape.s("body_of"));
 }
 bool pedForSave(const json::Value& shape, const std::string& who, const std::string& name, const std::function<int()>& given) {

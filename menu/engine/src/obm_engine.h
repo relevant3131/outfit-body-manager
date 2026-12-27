@@ -1617,6 +1617,8 @@ bool sizeOfSwap(float size, const std::string& who);  // 1.3.9: a height an olde
 int matchBody(const PedBody& donor, const std::string& who = "");  // who: "jason", "lucia", "" the played one
 #ifdef OBM_TEST
 // The menu test: a stand-in body for Jason's sliders (testBody)
+extern std::function<bool(const Ped&, PedBody*)> simBody;  // the body of a stand-in ped
+void testOwnBody(int who, const std::map<uint32_t, float>& values);  // 1 Lucia, 0 Jason: their own values, as read off them
 struct BodyStand {
     std::map<uint32_t, float> values;  // the controls and what's on them
     std::set<uint32_t> away;           // not on the body now (under clothes)
@@ -1625,10 +1627,13 @@ struct BodyStand {
     std::function<void(int)> frames;
     std::function<void()> newPed, restart;
 };
-void testBody(const std::function<void(BodyStand&)>& script);
+void testBody(const std::function<void(BodyStand&)>& script, bool ped = false);
 #endif
 std::string bodyText(const std::string& who = "");
 void setBodyText(const std::string& text, const std::string& who = "");
-void newPed();                 // 2.0.0 beta 5: you became somebody else: their sliders start at their own body
+void newPed(bool same = false);  // 2.0.0 beta 5: you became somebody else: their sliders start at their own body (same: the ped you were already)
+bool playedBody(PedBody* out);  // beta 5.1: the body of who you are, without what the sliders do to it
+json::Value slidersToPed(const json::Value& body, const PedBody& theirs, const PedBody& ped, int lead, bool sure = false);  // a lead's "body" as the ped's own
+json::Value slidersToLead(const json::Value& body, const PedBody& ped, int lead);                                           // and back
 float sizeAcross(float pct, int lead, float pedSize, bool toPed);  // Body Size of a lead's own as one of the ped's own, or back
 }  // namespace bodyshape

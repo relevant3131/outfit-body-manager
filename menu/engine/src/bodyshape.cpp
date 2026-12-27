@@ -1808,7 +1808,10 @@ float backTo(const Shape& sh, uint32_t id, bool inLook) {
     return !inLook && r != sh.real.end() ? r->second : ownOf(sh, id);
 }
 // The values each control should have for this character: base + the slider (more / less), clamped.
-void wanted(const Shape& sh, const std::vector<std::pair<uint32_t, bool>>& present, std::map<uint32_t, float>& out) {
+// ped (2.0.0 beta 7, Nate on a real ped: "the - number does nothing"): somebody's own body has its fullness in the "more" input, which
+// stayed where it was below 0 while only "less" went up against it. There "more" goes down to nothing first, then "less" up. Jason's
+// and Lucia's stay as they are: every save is made with them.
+void wanted(const Shape& sh, const std::vector<std::pair<uint32_t, bool>>& present, std::map<uint32_t, float>& out, bool ped = false) {
     out.clear();
     auto has = [&](uint32_t id) {
         for (auto& p : present) if (p.first == id) return true;
@@ -1823,6 +1826,11 @@ void wanted(const Shape& sh, const std::vector<std::pair<uint32_t, bool>>& prese
         if (!has(c.more) || sh.body[i] == 0) continue;
         const float s = sh.body[i] / 100.f;
         const bool pair = c.less && has(c.less);
+        if (ped && pair && s < 0) {
+            const float down = std::min(-s, std::max(0.f, ownOf(sh, c.more)));
+            out[c.more] = to(c.more, -down), out[c.less] = to(c.less, -s - down);
+            continue;
+        }
         out[c.more] = to(c.more, pair ? std::max(s, 0.f) : s);
         if (pair) out[c.less] = to(c.less, std::max(-s, 0.f));
     }
@@ -1872,7 +1880,7 @@ void stepBody(Shape& sh, const std::vector<Dof>& dofs, int who, bool inLook, dou
     present.reserve(dofs.size());
     for (const Dof& d : dofs) present.emplace_back(d.id, d.has);
     std::map<uint32_t, float> want;
-    wanted(sh, present, want);
+    wanted(sh, present, want, who == OTHER);
     g_onlyAway = want.empty();
     std::string stuck;
     for (auto it = put.begin(); it != put.end();) {
@@ -1999,6 +2007,31 @@ void applyBody(uintptr_t ped, Shape& sh, int who, double now) {
     stepBody(sh, g_dofs, who, wearlook::lookOn(game::me()), now, [store](uint32_t id, float v) { return guardedSet(store, id, v); });
 }
 
+// 2.0.0 beta 7, for the log: what each slider asked of the body, and what's on it now.
+void sayBody(uintptr_t ped, const Shape& sh, int who) {
+    const uintptr_t store = storeOf(ped);
+    if (!store) return;
+    dofsOf(store, g_dofs);
+    std::vector<std::pair<uint32_t, bool>> present;
+    for (const Dof& d : g_dofs) present.emplace_back(d.id, d.has);
+    std::map<uint32_t, float> want;
+    wanted(sh, present, want, who == OTHER);
+    const auto one = [&](uint32_t id) {
+        const auto d = std::find_if(g_dofs.begin(), g_dofs.end(), [id](const Dof& x) { return x.id == id && x.has; });
+        if (d == g_dofs.end()) return std::string("not on this body");
+        const auto w = want.find(id);
+        return util::fmt("own %.2f, asked %.2f, is %.2f", double(ownOf(sh, id)), double(w != want.end() ? w->second : ownOf(sh, id)), double(d->value));
+    };
+    std::string line;
+    int n = 0;
+    for (int i = 0; i < NC && n < 40; ++i) {
+        if (sh.body[i] == 0) continue;
+        const Control& c = kControls[i];
+        line += util::fmt("%s%s %+.0f%% (more: %s%s%s)", line.empty() ? "" : "; ", c.key, double(sh.body[i]), one(c.more).c_str(), c.less ? "; less: " : "", c.less ? one(c.less).c_str() : "");
+        if (++n % 5 == 0) util::log("bodyshape: %s's body sliders: %s", whoName(who), line.c_str()), line.clear();
+    }
+    if (!line.empty()) util::log("bodyshape: %s's body sliders: %s", whoName(who), line.c_str());
+}
 // 1.3.9 (Nate, 25 Dec: "the body swap works but im not same hight"): where the ground is under somebody standing at the size the
 // game made them: how far their foot joints are under the point their place is kept at, in the body's own measure. False when they
 // aren't standing still on level ground on both legs, or can't be read.
@@ -2335,43 +2368,44 @@ float testHold(float want, double seconds, const std::function<float(double)>& t
 }
 #ifdef OBM_TEST
 // The menu test: Jason's sliders on a stand-in body. A script of steps; what's on the body after it, per control asked for.
-void testBody(const std::function<void(BodyStand&)>& script) {
+void testBody(const std::function<void(BodyStand&)>& script, bool ped) {  // ped: a ped of your own, not Jason
+    const int W = ped ? OTHER : JASON;
     load();
-    const Shape keep = g_s[JASON];
-    const auto keepPut = g_written[JASON];
+    const Shape keep = g_s[W];
+    const auto keepPut = g_written[W];
     const auto keepRivals = g_rivals;
-    g_s[JASON] = Shape{}, g_written[JASON].clear(), g_rivals.clear();
+    g_s[W] = Shape{}, g_written[W].clear(), g_rivals.clear();
     BodyStand b;
     double now = 1000;
     bool read = false;
     b.slider = [&](const std::string& key, float pct) {
         for (int i = 0; i < NC; ++i)
             if (key == kControls[i].key) {
-                g_s[JASON].body[i] = pct;
-                if (g_written[JASON].empty()) g_ownAgain = true;
+                g_s[W].body[i] = pct;
+                if (g_written[W].empty()) g_ownAgain = true;
             }
         g_rivals.clear();
     };
     b.frames = [&](int n) {
-        Shape& sh = g_s[JASON];
+        Shape& sh = g_s[W];
         for (int k = 0; k < n; ++k, now += 1.0 / 30) {
             std::vector<Dof> dofs;
             for (const auto& v : b.values) if (!b.away.count(v.first)) dofs.push_back({v.first, v.second, true});
-            forgetLent(sh, JASON, b.inLook);
-            if ((!read || g_ownAgain) && anyBody(sh)) learnOwn(sh, dofs, JASON, b.inLook, g_ownAgain), read = true, g_ownAgain = false;
-            if (anyBody(sh) || !g_written[JASON].empty()) stepBody(sh, dofs, JASON, b.inLook, now, [&](uint32_t id, float v) { return b.values[id] = v, true; });
+            forgetLent(sh, W, b.inLook);
+            if ((!read || g_ownAgain) && anyBody(sh)) learnOwn(sh, dofs, W, b.inLook, g_ownAgain), read = true, g_ownAgain = false;
+            if (anyBody(sh) || !g_written[W].empty()) stepBody(sh, dofs, W, b.inLook, now, [&](uint32_t id, float v) { return b.values[id] = v, true; });
         }
     };
     b.newPed = [&] {  // as in tick
-        for (auto& w : g_written[JASON]) w.second.carried = true, w.second.tries = 0;
+        for (auto& w : g_written[W]) w.second.carried = true, w.second.tries = 0;
         g_rivals.clear(), read = false;
     };
     b.restart = [&] {  // the game started again: what's in the file stays
-        g_written[JASON].clear(), g_rivals.clear(), read = false;
-        g_s[JASON].real.clear();
+        g_written[W].clear(), g_rivals.clear(), read = false;
+        g_s[W].real.clear();
     };
     script(b);
-    g_s[JASON] = keep, g_written[JASON] = keepPut, g_rivals = keepRivals, g_ownAgain = false;
+    g_s[W] = keep, g_written[W] = keepPut, g_rivals = keepRivals, g_ownAgain = false;
 }
 #endif
 std::vector<uint32_t> testControls(const std::vector<std::string>& keys) {  // the menu test: the controls of these sliders
@@ -2381,6 +2415,7 @@ std::vector<uint32_t> testControls(const std::vector<std::string>& keys) {  // t
             if (k == c.key) v.push_back(c.more);
     return v;
 }
+void testOwnBody(int who, const std::map<uint32_t, float>& values) { load(), g_s[who == JASON ? JASON : LUCIA].base = values; }
 void testOwnSize(int who, float own) { load(), g_s[who == JASON ? JASON : LUCIA].own = own; }  // the menu test: as read off them
 void simSet(bool on, int who) {
     g_simOn = on;
@@ -2497,6 +2532,10 @@ void tick(double now) {
         sizeSet(ped, made - 1.f);
         g_sizeWritten = false, g_setSize = g_wroteSize[who] = made;
     }
+    static double lookAt = 0;  // 2.0.0 beta 7: on a ped of your own, what the sliders did, a moment after the last one moved
+    if (who == OTHER && g_bodyDirty && anyBody(sh)) lookAt = now + 1.5;
+    if (who != OTHER) lookAt = 0;
+    if (lookAt > 0 && now >= lookAt) lookAt = 0, sayBody(ped, sh, who);
     const bool changed = g_bodyDirty || g_faceDirty || g_fitDirty || g_bounceDirty;
     g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = false;
     applyPose(ped, sh, now, changed);
@@ -2630,10 +2669,14 @@ void bodyMoved() {
     g_bodyDirty = true;
     touch();
 }
+// The lowest a slider with a "more" input only goes on a body that has OWN of it: to none.
+float lowestOf(float own) { return -std::min(50.f, std::max(0.f, std::floor(own * 20.f + 0.5f) * 5.f)); }
 void groupPage(ui::Menu& m, int g) {
     if (!header(m)) return;
     Shape& s = cur();
     const std::set<uint32_t> have = presentControls();  // empty: not known (no game, loading): every row shows
+    PedBody body;
+    if (g_who == OTHER) playedBody(&body);
     // fat and muscle first, then the shape sliders, each under a title bar (a part with only one kind has none)
     const auto shown = [&](int i, bool shape) { return kControls[i].group == g && (kControls[i].kind == 0) == shape && (have.empty() || have.count(kControls[i].more)); };
     bool both[2] = {false, false};
@@ -2652,7 +2695,15 @@ void groupPage(ui::Menu& m, int g) {
                                 : "Right is more than the character's own.";
         if (c.group == G_ANATOMY) desc = std::string(c.key) == "anatomy_shape4" ? "Right leans it one way, left the other, from his own."
                                          : "Right is more, left is less than his own.";
-        const float lo = std::string(c.key) == "anatomy_size" ? -25.f : pair ? -100.f : -50.f;
+        float lo = std::string(c.key) == "anatomy_size" ? -25.f : pair ? -100.f : -50.f;
+        if (g_who == OTHER && c.group != G_ANATOMY) {  // 2.0.0 beta 7: as far down as this body goes, never a slider that does nothing
+            const auto own = body.controls.find(c.more);
+            if (own != body.controls.end() && !(pair && (have.empty() || have.count(c.less)))) {
+                lo = lowestOf(own->second);
+                desc = lo < 0 ? util::fmt("Right is more, left is less. This body has %.0f%% of it, so left stops there: that's none.", double(-lo))
+                              : std::string("Right is more. This body has none of it to take away, so there's no less.");
+            }
+        }
         m.real(c.label, &s.body[i], lo, 150.f, 5.f, "%+.0f%%", desc, bodyMoved).exp();
     }
     if (bars) m.section("Start over");
@@ -2913,6 +2964,7 @@ bool serviceSet(const std::string& whoName, const json::Value& in, std::string* 
 // Outfit & Body Manager (vendored change, 1.1.0): Body Swap's match. Another ped's body controls and size are read, and
 // the played character's sliders set to come as close to them as the body controls allow (a body that only comes with
 // someone's whole look, matched on your own body). bodyText / setBodyText keep the sliders from before, for the way back.
+std::function<bool(const Ped&, PedBody*)> simBody;  // the menu test: the body of a stand-in ped
 bool readPedBody(const Ped& p, PedBody* out) {
     *out = PedBody{};
 #if defined(_WIN32) && defined(_MSC_VER)
@@ -2933,6 +2985,7 @@ bool readPedBody(const Ped& p, PedBody* out) {
     }
 #else
     if (!g_simOn || !game::exists(p)) return false;
+    if (simBody && simBody(p, out)) return true;
     // the simulator: a body a little fuller in the chest and hips than the character's own, a little taller
     for (const Control& c : kControls)
         if (!strcmp(c.key, "breast_size") || !strcmp(c.key, "hip_width")) out->controls[c.more] = 0.3f;
@@ -2940,6 +2993,23 @@ bool readPedBody(const Ped& p, PedBody* out) {
 #endif
     return !out->controls.empty() || out->size > 0;
 }
+namespace {
+// The slider that makes a body with these own values look like D in control i, as matchBody sets it. False: D doesn't have it.
+bool matchPct(int i, const PedBody& d, const std::function<float(uint32_t)>& baseOf, float* pct) {
+    const Control& c = kControls[i];
+    if (!strcmp(c.key, "hip_height")) return false;  // moves the legs' joints: bent knees on another skeleton (1.1.0 test 4)
+    const auto m = d.controls.find(c.more);
+    if (m == d.controls.end()) return false;  // they have no such control: yours stays
+    float v = m->second - baseOf(c.more);
+    if (c.less) {
+        const auto l = d.controls.find(c.less);
+        if (l != d.controls.end()) v -= l->second - baseOf(c.less);
+    }
+    *pct = std::min(150.f, std::max(c.less ? -100.f : -50.f, std::round(v * 100.f * kMatchStrength)));
+    if (std::fabs(*pct) < 2.f) *pct = 0.f;
+    return true;
+}
+}  // namespace
 int matchBody(const PedBody& d, const std::string& whoName_) {
     load();
     const int who = serviceWho(whoName_);
@@ -2966,18 +3036,8 @@ int matchBody(const PedBody& d, const std::string& whoName_) {
     auto baseOf = [&](uint32_t id) { auto it = sh.base.find(id); return it != sh.base.end() ? it->second : 0.f; };
     int moved = 0;
     for (int i = 0; i < NC; ++i) {
-        const Control& c = kControls[i];
-        if (!strcmp(c.key, "hip_height")) continue;  // moves the legs' joints: bent knees on another skeleton (1.1.0 test 4)
-        const auto m = d.controls.find(c.more);
-        if (m == d.controls.end()) continue;  // they have no such control: yours stays
-        float v = m->second - baseOf(c.more);
-        if (c.less) {
-            const auto l = d.controls.find(c.less);
-            if (l != d.controls.end()) v -= l->second - baseOf(c.less);
-        }
-        float pct = std::round(v * 100.f * kMatchStrength);
-        pct = std::min(150.f, std::max(c.less ? -100.f : -50.f, pct));
-        if (std::fabs(pct) < 2.f) pct = 0.f;
+        float pct = 0;
+        if (!matchPct(i, d, baseOf, &pct)) continue;
         if (pct != sh.body[i]) ++moved;
         sh.body[i] = pct;
     }
@@ -3045,9 +3105,18 @@ std::string bodyText(const std::string& whoName_) {
     return out;
 }
 // 2.0.0 beta 5: you became somebody else: their sliders start at their own body, and what was set on the one before is forgotten.
-void newPed() {
+// same (beta 5.1): they're put on again over the very ped you are. Then what's known of that ped's own body, and what of ours is on
+// it, stays: read again, a body with sliders on it would count as its own, and the sliders would go on top of themselves.
+void newPed(bool same) {
     load();
-    g_s[OTHER] = Shape{}, g_written[OTHER].clear(), g_wroteSize[OTHER] = 0;
+    Shape s;
+    if (same) {
+        const Shape& was = g_s[OTHER];
+        s.base = was.base, s.lent = was.lent, s.real = was.real, s.own = was.own, s.ground = was.ground, s.sole = was.sole;
+    } else {
+        g_written[OTHER].clear(), g_wroteSize[OTHER] = 0, g_baseRead = false;
+    }
+    g_s[OTHER] = s;
     g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = true;
 }
 // A size in percent of a lead's own (0 Lucia, 1 Jason) as a percentage of the ped's own size, and the other way round (toPed false).
@@ -3056,6 +3125,95 @@ float sizeAcross(float pct, int lead, float pedSize, bool toPed) {
     if (!(pedSize > 0.8f && pedSize < 1.25f)) return 100.f;
     const float v = std::round((toPed ? pct * own / pedSize : pct * pedSize / own) * 10.f) / 10.f;
     return std::fabs(v - 100.f) < 1.5f ? 100.f : std::min(200.f, std::max(kLeastPct, v));
+}
+// 2.0.0 beta 5.1 (Hanna's log, 27 Dec 17:34: "why the hell are my boobs and butt twice as big now"): a lead's sliders count from Jason's
+// or Lucia's own body, and after a swap they hold what makes that body the person's. Put as they were on a ped that is that person, they
+// came on top of a body that has all of it already. So they're counted over between the two.
+bool playedBody(PedBody* out) {  // the body of the ped you control without anything of ours on it
+    if (!readPedBody(game::me(), out)) return false;
+    const int who = serviceWho("");
+    if (who < 0) return true;
+    for (auto& c : out->controls)
+        if (const auto own = g_s[who].base.find(c.first); own != g_s[who].base.end() && oursStill(g_written[who], c.first, c.second)) c.second = own->second;
+    if (g_s[who].own > 0 && (g_sizeWritten || g_simOn)) out->size = g_s[who].own;
+    return true;
+}
+namespace {
+std::function<float(uint32_t)> valuesOf(const std::map<uint32_t, float>& v) {
+    return [&v](uint32_t id) { const auto it = v.find(id); return it != v.end() ? it->second : 0.f; };
+}
+// The lead's own values: as they are, and as they are with the look off.
+std::vector<std::map<uint32_t, float>> ownOfLead(int lead) {
+    load();
+    const Shape& s = g_s[lead == 1 ? JASON : LUCIA];
+    std::vector<std::map<uint32_t, float>> v{s.base};
+    if (!s.lent.empty()) {
+        std::map<uint32_t, float> clean;
+        for (const auto& b : s.base)
+            if (!s.lent.count(b.first)) clean.insert(b);
+        for (const auto& r : s.real) clean[r.first] = r.second;
+        v.push_back(clean);
+    }
+    return v;
+}
+float sliderIn(const json::Value& body, int i) {
+    const json::Value* x = body.get(kControls[i].key);
+    return x && x->type == json::Value::Number && std::isfinite(x->num) ? std::min(150.f, std::max(-100.f, float(x->num))) : 0.f;
+}
+}  // namespace
+// BODY: the sliders of a save made as a lead (0 Lucia, 1 Jason) with THEIRS on (the person's body it was matched to). The sliders that
+// give PED, that person in the flesh, the body that was saved. When they aren't a match (they were set by hand over that person's own
+// body) they're theirs as they are. sure: only when they clearly are one (a save from beta 5, made as the ped itself).
+json::Value slidersToPed(const json::Value& body, const PedBody& theirs, const PedBody& ped, int lead, bool sure) {
+    float all = 0;
+    for (int i = 0; i < NC; ++i) all += std::fabs(sliderIn(body, i));
+    float best = sure ? all * 0.35f : all - 5.f;
+    std::map<uint32_t, float> base;
+    bool match = false;
+    for (const auto& own : ownOfLead(lead)) {
+        float off = 0;
+        for (int i = 0; i < NC; ++i) {
+            float pct = 0;
+            matchPct(i, theirs, valuesOf(own), &pct);
+            off += std::fabs(sliderIn(body, i) - pct);
+        }
+        if (all > 0 && off < best) best = off, base = own, match = true;
+    }
+    if (!match) {
+        if (all > 0) util::log("bodyshape: the save's body sliders (%.0f%% in all) were set over that person's own body: they go on as they are", all);
+        return body;
+    }
+    json::Value out = json::Value::object();
+    const auto from = valuesOf(base), to = valuesOf(ped.controls);
+    float left = 0;
+    for (int i = 0; i < NC; ++i) {
+        const float s = sliderIn(body, i);
+        if (s == 0) continue;
+        const Control& c = kControls[i];
+        if (!ped.controls.count(c.more)) { out.set(c.key, json::Value::number(s)); continue; }
+        // what was on the lead: their own value and the slider, one input for more and one for less
+        const bool pair = c.less && ped.controls.count(c.less);
+        float v = from(c.more) + s / 100.f - to(c.more);
+        if (pair) v -= from(c.less) - to(c.less);
+        float pct = std::min(150.f, std::max(-100.f, std::round(v * 100.f)));
+        if (std::fabs(pct) < 2.f) continue;
+        out.set(c.key, json::Value::number(pct));
+        left += std::fabs(pct);
+    }
+    util::log("bodyshape: the save's body sliders (%.0f%% in all) hold the shape of the person you are now: counted from their own body, %.0f%% are left", all, left);
+    return out;
+}
+// And back, for a save made as a ped: what PED's sliders are on Jason or Lucia with that person's body matched on them (matchBody).
+json::Value slidersToLead(const json::Value& body, const PedBody& ped, int lead) {
+    const auto own = ownOfLead(lead).back();
+    json::Value out = json::Value::object();
+    for (int i = 0; i < NC; ++i) {
+        float pct = 0;
+        matchPct(i, ped, valuesOf(own), &pct);
+        pct = std::min(150.f, std::max(-100.f, pct + sliderIn(body, i)));
+        if (pct != 0) out.set(kControls[i].key, json::Value::number(pct));
+    }
+    return out;
 }
 void setBodyText(const std::string& text, const std::string& whoName_) {
     load();

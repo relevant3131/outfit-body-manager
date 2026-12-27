@@ -70,6 +70,7 @@ void swapFor(const char* part);  // before Pick Someone opens from another page:
 std::vector<std::pair<const char*, std::string>> swapStrip();  // icon and words: whose face and body are on you
 // 1.4.1: as the ped a ZexM server gave you
 bool ownToShape(json::Value* shape);  // for a save of the whole character (false: can't be read)
+void storyBody(json::Value* shape, const bodyshape::PedBody& body, int lead);  // beta 5.1: and that person's body, matched on Jason (1) or Lucia (0)
 bool storyShape(json::Value* shape);  // an MP character's shape as a story one's (false: its exact face isn't in it)
 void ownFromShape(const json::Value& shape, const std::string& who, const std::string& name, std::function<int()> dress);  // dress: its clothes, on the worker; how many didn't go on ({}: none)
 void ownRows(ui::Menu& m);            // MP Characters: Choose a Ped, Someone Near You, Back to My ZexM Character
