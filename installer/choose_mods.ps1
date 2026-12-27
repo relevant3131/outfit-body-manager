@@ -170,7 +170,7 @@ function ViseFor($dir) {
     }
   }
   if (-not $exes) { return $null }
-  if (-not $script:walked) { Write-Host "  Checking if VISE is installed for this runner..."; FindRunners }
+  if (-not $script:walked) { Write-Host "  Looking for VISE beside your runner..."; FindRunners }
   $with = @(); $without = @()
   foreach ($p in $script:programs) {
     if ($names -notcontains $p[1]) { continue }
