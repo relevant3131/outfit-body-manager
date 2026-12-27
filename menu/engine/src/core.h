@@ -72,6 +72,7 @@ std::wstring toWide(const std::string& s);
 bool fileExists(const std::wstring& p);
 std::wstring moduleDir();                      // folder of OutfitBodyManager.asi (the mods folder)
 std::wstring dataDir();                        // <mods>\the engine\  (created on first use)
+std::wstring stateDir();                       // 1.4.1: what the menu remembers of the character: dataDir(), or its zexm folder in a game ZexM runs
 std::vector<std::string> readLines(const std::wstring& path);
 bool writeFile(const std::wstring& path, const std::string& text);
 // The same, by a short-lived thread (0.11.1): the game's frame doesn't wait for the disk (or antivirus). Until it is

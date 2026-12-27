@@ -59,11 +59,21 @@ const std::map<std::string, Page>& pages() {
                                                      {"Save As...", "Save With a Name...", "The same, but you type the name."},
                                                      {"Saving Options"}}},
                          {"-yours", {{"@more"}}}},
-                        {"Save My Outfit to the Game's Wardrobe", "Clothes Only", "Save Hair"}}},
+                        {"Save My Outfit to the Game's Wardrobe", "Clothes Only", "Save Hair", "Convert All to MP"}}},
         {"my_both", {{{"-save", {{"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
                                                  {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
                       {"-yours", {{"@more"}}},
-                      {"-bodies", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}}}}, {}}},
+                      {"-bodies", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}}}}, {"Convert All to MP"}}},
+        // the same two for ZexM, the multiplayer: from Saving Options, and in ZexM behind the My Looks tile
+        {"mp_outfits", {{{"-save", {{"They Go On in ZexM"}, {"Save My Outfit", nullptr, "Saves everything you have on. It gets a name by itself."},
+                                    {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
+                         {"-yours", {{"@more"}}},
+                         {"What an outfit keeps", {{"Clothes Only", nullptr, "Off: hair, makeup and tattoos are saved with the outfit too. On: only the clothes."}, {"Save Hair", nullptr, "On: your hair is saved with the clothes."}}},
+                         {"Story mode", {{"Convert All to SP", "Copy All to Story Mode", "A copy of each one in your story mode lists. These stay."}, {"Story Mode Outfits"}}}}, {}}},
+        {"mp_both", {{{"-save", {{"They Go On in ZexM"}, {"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
+                                 {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
+                      {"-yours", {{"@more"}}},
+                      {"Story mode", {{"Convert All to SP", "Copy All to Story Mode", "A copy of each one in your story mode lists. These stay."}, {"Story Mode Characters"}}}}, {}}},
         {"my_bodies", {{{"Save only your body", {{"Save My Body", nullptr, "Saves your face, body, hair and makeup. Your clothes aren't in it."},
                                                   {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
                         {"Your bodies", {{"@more"}}}}, {}}},
@@ -72,7 +82,8 @@ const std::map<std::string, Page>& pages() {
                          {"Save it in the game's own wardrobe", {{"Save as a New Outfit", nullptr, "Adds what you have on to the game's wardrobe, at every safehouse.", "hanger"},
                                                                   {"Replace the Saved Outfit I'm Wearing", "Replace the One I'm Wearing", "Saves over the game's saved outfit you have on. Its name stays.", "save"},
                                                                   {"Wardrobe Slots", nullptr, "Which of the game's ten outfit slots are full."},
-                                                                  {"Good to Know"}}}}, {}}},
+                                                                  {"Good to Know"}}},
+                         {"ZexM multiplayer", {{"Copy All Outfits to ZexM"}, {"Copy All Characters to ZexM"}, {"Looks for ZexM"}}}}, {}}},
         // ---- Your look
         {"clothes_new", {{{"-start", {{"Wardrobe"},  // only there when it can't be read, and says why
                                           {"Search All Clothing", nullptr, "Type a name, a color or a kind of clothing."},
@@ -171,7 +182,8 @@ const Row kHelp[] = {
 // Messages and help lines written for the old menu: its page names, and what those are here.
 const std::pair<const char*, const char*> kSaid[] = {
     {"Restore Character (Failsafe)", "Undo & Fix"}, {"Restore Character", "Undo & Fix"}, {"My Outfits or My Characters", "My Looks"}, {"in My Characters, on the Bodies page", "in My Looks > Characters > Bodies"},
-    {"My Outfits > ", "My Looks > "}, {"My Outfits", "My Looks"}, {"My Characters", "My Looks"}, {"a hairstyle in the Wardrobe", "a hairstyle in Hair & Makeup"}, {"in the Wardrobe", "in Clothes"},
+    {"My Outfits > ", "My Looks > "}, {"My Outfits", "My Looks"}, {"My Characters", "My Looks"}, {"SP Characters, on the Bodies page", "My Looks > Characters > Bodies"},
+    {"SP Outfits > ", "My Looks > "}, {"SP Outfits", "My Looks"}, {"SP Characters", "My Looks"}, {"MP Characters and MP Outfits", "My Looks"}, {"a hairstyle in the Wardrobe", "a hairstyle in Hair & Makeup"}, {"in the Wardrobe", "in Clothes"},
     {"Face and Body Swap work", "Swaps work"}, {"Clothing and Hair & Body", "Clothes and Hair & Makeup"}, {"Body Shape slider", "body slider"}, {"Body Shape works on the story character you play.", "These work on the character you play."},
 };
 // On every page here: these have their own place (Undo & Fix; X undoes anywhere).
@@ -218,12 +230,18 @@ int g_at[SETTINGS + 1], g_clothesMore = -1, g_bugs = -1, g_saving = -1;
 
 void homePage(ui::Menu& m) {
     m.title = kName, m.subtitle = kUnder, m.credit = kCredit;
+    if (session::arriving()) return void(m.info("Waiting for ZexM to Load You", "The menu does nothing until ZexM is done. Once you're in, walk around for about 15 seconds and it's ready."));
+    if (!session::allowed())
+        return void(m.info(session::late() ? "Off Until You Restart the Game" : "Off on This Server",
+                           session::late() ? "ZexM started after the menu did. Start the game again to use the menu on a server of your own."
+                                           : "In ZexM the menu only works on a server you host yourself, on this PC. Story mode works as always."));
     m.grid = m.hero = true;
+    const bool mp = session::on();  // ZexM keeps lists of its own
     for (const Tile& t : kHome) {
         if (*t.group) m.section(t.group);
-        m.link(t.name, g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);
+        m.link(t.name, mp && t.to == LOOKS ? library::mpOutfitsPage() : g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);
         if (t.to == LOOKS) {
-            const int o = library::count(true), c = library::countBoth();
+            const int o = mp ? library::countMp(true) : library::count(true), c = mp ? library::countMp(false) : library::countBoth();
             m.items.back().icon2 = "person";
             m.items.back().counts = {{util::fmt("%d", o), o == 1 ? "outfit" : "outfits"}, {util::fmt("%d", c), c == 1 ? "character" : "characters"}};
         }
@@ -435,18 +453,30 @@ int build(const Old& old) {
         const std::vector<ui::Item> slots = rowsOf(linkTo(m.items, "Save My Outfit to the Game's Wardrobe"));
         ui::Menu only;
         addNamed(only, m.items, {"Clothes Only", "Save Hair"});
+        for (ui::Item x : m.items) if (x.key == "Convert All to MP") x.label = x.key = "Copy All Outfits to ZexM", x.desc = "A copy of each saved outfit for ZexM, the multiplayer. These stay.", only.items.push_back(x);
+        for (ui::Item x : rowsOf(library::bothPage())) if (x.key == "Convert All to MP") x.label = x.key = "Copy All Characters to ZexM", x.desc = "A copy of each saved character for ZexM, the multiplayer. These stay.", only.items.push_back(x);
         m.items = std::move(only.items);
+        m.link("Looks for ZexM", library::mpOutfitsPage(), "Your outfits and characters for ZexM, the multiplayer.");
+        m.items.back().icon = "group";
         addRows(m, slots);
     };
     grow(library::outfitsPage(), nullptr, [](ui::Menu& m) {
         m.link("Saving Options", g_saving, "What an outfit keeps, and saving to the game's own wardrobe.");
         m.items.back().icon = "gear";
     });
+    grow(library::mpOutfitsPage(), nullptr, [](ui::Menu& m) {
+        if (session::on()) m.link("Story Mode Outfits", library::outfitsPage(), "The ones you saved in story mode. They go on here too.");
+    });
+    grow(library::mpBothPage(), nullptr, [](ui::Menu& m) {
+        if (session::on()) m.link("Story Mode Characters", library::bothPage(), "The ones you saved in story mode. You can be them here too.");
+    });
     grow(g_at[BODY], "Body & Face", bodyExtras);
     grow(g_at[UNDO], "Undo & Fix", [](ui::Menu& m) { faces::undoRow(m); });
 
     omui::addTabs({kMyLooks, {{library::outfitsPage(), kOutfits}, {library::bothPage(), kCharacters}}, [] { return library::onYou(); },
                    [](int tab) { return tab ? library::countBoth() : library::count(true); }});
+    omui::addTabs({"ZexM Looks", {{library::mpOutfitsPage(), kOutfits}, {library::mpBothPage(), kCharacters}}, [] { return library::onYou(); },
+                   [](int tab) { return library::countMp(!tab); }});
     omui::addTabs({"Swap", {{faces::swapPage(), "Pick Someone"}, {faces::swapMinePage(), "On You"}}, [] { return faces::swapStrip(); }, {}});
     omui::addSides({faces::personPage(), [](int dir) { return faces::personNext(dir); }, "Next person"});
     // whatever opens the old page (a row of another page, "Put On and Change Clothes") opens the new one

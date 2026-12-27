@@ -97,7 +97,12 @@ void onWheelKeyPicked(int vk) {
     util::toast(vk ? "Hold %s for your emote wheel" : "No keyboard key opens the emote wheel now%s", vk ? omui::keyName(vk).c_str() : "");
     ui::refresh();
 }
-void undoNow() { faces::stopHairWatch(); library::undoLast(); }
+void undoNow() {
+    // 1.4.1: Ctrl+Z is also the undo of ZexM's own character screen: there, ours only with the menu open
+    if (!session::allowed() || (session::on() && !ui::isOpen())) return;
+    faces::stopHairWatch();
+    library::undoLast();
+}
 void onResetYes(void*) {
     const bool newOne = omui::look().newMenu;  // the menu in use stays
     omui::look() = omui::Look();
@@ -299,7 +304,7 @@ void buildMenus() {
                "Capsik...): pick a person. Undo takes it off again.").markNew("1.3.2");
         if (shapeM >= 0)
             m.link("Body Shape", shapeM, "Every slider: fat and muscle per body part, chest, hips, size, face shape, clothes fit and "
-                   "bounce. Saved with My Characters.")
+                   "bounce. Saved with SP Characters.")
                 .exp();
         // 1.3.3 (NYZADAYZ: face sliders like an RPG creator; the sliders were three pages down in Body Shape)
         // 1.3.3 (Nate: "hows the limb sizing coming?? i want everything to be customizable down the the small details")
@@ -307,7 +312,7 @@ void buildMenus() {
                "arms, hands, legs and feet. Also in the Director, for anyone in your scene.", [] { director::pickMe(); }).markNew("1.3.3");
         if (bodyshape::faceMenu() >= 0)
             m.link("Face Shape", bodyshape::faceMenu(), "Sliders for the head, jaw and chin, cheeks, eyes (size, spacing, height, depth, "
-                   "iris, pupil), ears and neck. Saved with My Characters and codes.").markNew("1.3.3").testing();
+                   "iris, pupil), ears and neck. Saved with SP Characters and codes.").markNew("1.3.3").testing();
         m.link("Makeup", wardrobe::makeupPage(), "Makeup From Someone, then brows, facial hair and their colours.");
         faces::undoRow(m);
         faces::resetRow(m);
@@ -326,14 +331,34 @@ void buildMenus() {
     const SettingsPages settings = buildSettings();
     const int settingsM = settings.page;
     ui::get(home).rebuild = [=](ui::Menu& m) {
+        if (session::arriving()) {
+            m.info("Waiting for ZexM to Load You", "The menu does nothing until ZexM is done. Once you're in, walk around for about 15 seconds and it's ready.");
+            return;
+        }
+        if (!session::allowed()) {  // 1.4.1: ZexM, and not a server of your own
+            m.info(session::late() ? "Off Until You Restart the Game" : "Off on This Server",
+                   session::late() ? "ZexM started after the menu did. Start the game again to use the menu on a server of your own."
+                                   : "In ZexM the menu only works on a server you host yourself, on this PC. Story mode works as always.");
+            return;
+        }
+        if (session::on())
+            m.info("ZexM: Your Own Server", "Pick a look again each time you join. Never press Save in ZexM's character screen (/perso) with one on: ZexM may not be able to "
+                   "load it. Use Back to My ZexM Character first.");
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
-        m.link("My Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
+        m.link("SP Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
                "you've made here first. Bodies, in there, saves only the face and body.")
             .val([] { return util::fmt("%d", library::countBoth()); });
-        m.link("My Outfits", library::outfitsPage(), "What the Wardrobe has on you: clothes, hair, makeup, tattoos. They go on whichever character you have now, so you "
+        m.link("SP Outfits", library::outfitsPage(), "What the Wardrobe has on you: clothes, hair, makeup, tattoos. They go on whichever character you have now, so you "
                "can change outfits once your character is done.")
             .val([] { return util::fmt("%d", library::count(true)); });
+        // 1.4.1 (Nate: "SP Characters, SP Outfits, MP Characters, MP Outfits"): ZexM's, with lists of their own
+        m.link("MP Characters", library::mpBothPage(), session::ownPed() ? "Become anyone in the game, save who you are, or be someone you saved: face, body, hair and clothes."
+                                                                       : "Characters for ZexM, the multiplayer. Convert them from SP Characters, or save who you are now. They go on in ZexM.")
+            .val([] { return util::fmt("%d", library::countMp(false)); });
+        m.link("MP Outfits", library::mpOutfitsPage(), session::ownPed() ? "Outfits saved for ZexM. They go on whoever you are there."
+                                                                    : "Outfits for ZexM, the multiplayer. Convert them from SP Outfits, or save what you wear. They go on in ZexM.")
+            .val([] { return util::fmt("%d", library::countMp(true)); });
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
         studio::row(m);  // 2.0.0 beta (Nate: "just make a feature on the existing menu and when clicked it opens that full wardrobe studio thing")
@@ -376,10 +401,20 @@ void buildMenus() {
 // One frame of everything, each part timed for the log (cost.cpp).
 void tickAll(double now, float dt) {
     auto part = [](const char* what, auto&& run) { cost::Part p(what); run(); };
+    static bool s_may = true;  // 1.4.1 (session.cpp): off in a ZexM game that isn't on a server of your own
+    bool may = true;
+    part("other", [&] { may = session::tick(now); });
+    if (may != s_may) {
+        s_may = may;
+        omui::toHome();
+        if (!may) bodyshape::standAside();
+    }
     part("pad", [] { pads::tick(); });                        // the pad readers; keeping the menu's buttons from the game
     part("menu", [&] { omui::tick(now, dt); });               // input, the menu, notifications
+    if (!may) return;
     part("library", [&] { library::tick(now); });
-    part("swaps", [&] { outside::tick(now, faces::swappedNow() || wearlook::lookOn(game::me()), jobs::busy()); });  // another mod at work on the lead
+    if (!session::on())  // (on a ZexM server that would be the server, dressing them as it should)
+        part("swaps", [&] { outside::tick(now, faces::swappedNow() || wearlook::lookOn(game::me()), jobs::busy()); });  // another mod at work on the lead
     part("swaps", [&] { faces::tick(now); });                 // a face or skin you picked put back when the game builds the character again
     static bool saidNoLimits = false;  // 1.2.0, once a session, the first time the menu opens
     if (!saidNoLimits && ui::isOpen()) {
@@ -395,7 +430,7 @@ void tickAll(double now, float dt) {
     part("studio", [&] { studio::tick(now); });               // 2.0.0 beta: Solace Clothing Studio
     part("wardrobe", [&] { wardrobe::tick(now); });
     part("looks", [&] { wearlook::tick(now); });              // a look you wore put back when the game dresses Jason or Lucia again
-    part("failsafe", [&] { failsafe::tick(now); });           // each lead's restore point, once a session
+    if (!session::on()) part("failsafe", [&] { failsafe::tick(now); });  // each lead's restore point, once a session
     part("other", [&] { game::transformTick(now); });
     part("body shape", [&] { bodyshape::tick(now); });        // holds the body shape you set (nothing when nothing is set)
     part("other", [&] { research::tick(now); });              // Settings > Record the Game's Natives (1.3.2)
@@ -416,6 +451,7 @@ void uiMain() {
     instance::waitForTurn();  // 1.3.9: a second copy in the same game waits here, doing nothing
     if (!g_booted) g_booted = true, weather::bootWatch();
     srand(GetTickCount());
+    session::start();  // 1.4.1: before anything reads what the menu remembers of a character
     skin::init();  // 2.0.0: the new menu's lettering, banner and sounds
     omui::loadSettings();
     i18n::load();

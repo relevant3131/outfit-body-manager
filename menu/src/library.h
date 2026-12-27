@@ -13,6 +13,10 @@ int outfitsPage();
 int bothPage();
 int bodiesPage();       // Bodies, opened from My Characters
 int count(bool outfits);  // true: outfits; false: bodies
+int mpOutfitsPage();    // 1.4.1: the lists for ZexM
+int mpBothPage();
+int countMp(bool outfits);  // true: its outfits; false: its characters
+const char* outfitsName();  // the outfits list that is used now: "SP Outfits", or in ZexM "MP Outfits"
 int countBoth();          // characters
 std::vector<std::pair<const char*, std::string>> onYou();  // 2.0.0: icon and words: the saved outfit and character on you now
 void tick(double now);

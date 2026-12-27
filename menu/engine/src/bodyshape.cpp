@@ -312,7 +312,7 @@ float g_macro[2] = {};         // the Body Fat and Body Muscle rows (an average,
 int g_root = -1, g_groupMenu[G_COUNT] = {}, g_faceMenu = -1, g_faceSect[S_COUNT] = {}, g_fitMenu = -1, g_bounceMenu = -1;
 bool g_faceDirty = true, g_fitDirty = true, g_bounceDirty = true, g_bodyDirty = true;
 
-std::wstring iniPath() { return util::dataDir() + L"bodyshape.ini"; }
+std::wstring iniPath() { return util::stateDir() + L"bodyshape.ini"; }
 
 void load() {
     if (g_loaded) return;
@@ -2527,6 +2527,15 @@ void off() {
     }
 }
 
+void standAside() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    g_face.live.store(nullptr);
+    g_bounce.live.store(nullptr);
+    g_fit.live.store(nullptr);
+    g_hlOff.store(0);
+    g_ped = 0;  // the next tick reads the body afresh
+#endif
+}
 void shutdown(bool processExit) {
 #if defined(_WIN32) && defined(_MSC_VER)
     // DllMain: no game calls. The stubs stay (they're never freed); only our callbacks go, once no thread is inside
