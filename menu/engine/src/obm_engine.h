@@ -37,6 +37,7 @@
 //   main.cpp       DllMain, the two script fibers, the frame loop
 #pragma once
 
+#include <array>
 #include <functional>
 #include "core.h"
 #include "gameimage.h"
@@ -115,6 +116,7 @@ inline constexpr const char* kNpcInScene = "That ped is part of a story scene: M
 // Waits: worker fiber only.
 bool rebuildStoryCharacter(uint32_t charHash);
 bool transformed();                           // you're controlling another ped (a model change, or an NPC you took over)
+uint64_t leadBody(int lead);  // 1.4.1: the model of Jason's (1) or Lucia's (0) own body
 Ped basePed();                                // your story character, even while you're another ped
 uint32_t originalCharacter();                 // its persistent-character hash when known (0 if not)
 void transformTick(double now);               // UI fiber, every frame: visibility, hidden original, death
@@ -1141,6 +1143,7 @@ bool savesHeld();                         // 0.13.1: the game's saves wait now (
 bool studioHold();                        // 2.0.0, worker: the game's saves are held for the studio now (false: they can't be)
 bool saveRuns();                          // 2.0.0: one is being written
 void holdPauseSaves(const char* why);     // 2.0.0, every frame: the pause menu's Save too, where ViceHook can
+bool pauseSavesHeld();                   // 2.0.0 beta 5: that works here, and saves are held while you're somebody else
 bool saveGoing();                         // 1.4.2: one was let go with a look on, and the check after it is still to come
 void testAuto(bool on);                   // the simulator: Repair Automatically on or off for a test
 void testHoldModel(bool on);              // the simulator: Hold Saves While a Model on or off (0.13.1)
@@ -1168,6 +1171,7 @@ void resetAll();                       // Reset the engine: both characters' own
 int hookChainSelfTest(std::string* out);  // 1.3.3, Windows: the pose hook chained with another mod's, run (tests/hookchain); 0 ok
 void shutdown(bool processExit);       // DllMain detach: our pose callbacks off (no game calls; waits unless the game is exiting)
 void simSet(bool on, int who);         // the simulator only: the menu acts as if the game were there (who 0 Jason, 1 Lucia)
+void standAside();                     // 1.4.1, UI fiber: nothing of ours in the pose while tick doesn't run; the next tick sets it again
 }  // namespace bodyshape
 // 1.3.9 (outside.cpp): another mod that looks after the lead too, and turns them back into themselves
 namespace outside {
@@ -1259,6 +1263,24 @@ void forgetSwitch(const std::string& id);                       // a fresh Works
 void stopForRemoval(const std::string& id);                     // its shutdown runs and it stops (not saved as off)
 void updateReady(const std::string& id, const std::string& version);  // OBM_EVENT_ADDON_UPDATE_READY
 }  // namespace addons
+// 1.4.1 (session.cpp): a game that ZexM, the multiplayer, runs. All of it says "story mode" when its engine isn't there.
+namespace session {
+struct Link { std::array<uint8_t, 16> la{}, ra{}; uint16_t lp = 0, rp = 0; uint32_t pid = 0; };  // one end of a TCP connection
+std::vector<uint32_t> localEnds(const std::vector<Link>& all, uint32_t pid);
+void start();           // UI fiber, once, before anything reads what the menu remembers
+bool tick(double now);  // UI fiber, every frame: true, the menu's other parts run
+bool on();              // ZexM runs this game: nothing goes back on by itself
+bool allowed();         // story mode, or your own server on this PC once ZexM is done loading you
+bool arriving();        // your own server, and ZexM isn't done loading you: nothing of ours runs
+bool ownPed();          // you control a ped that's neither Jason nor Lucia: the one of your ZexM server, or story()
+bool story();           // 2.0.0 beta 5: story mode, and you became somebody else (game::setPlayerModel): the leads are left as they are
+bool late();            // its engine came after the menu had started
+#ifdef OBM_TEST
+void testEngine(bool here, const std::vector<Link>& links);
+void testWalks(bool on);
+void testReset();
+#endif
+}  // namespace session
 namespace instance {
 bool claim();                // OBM 1.3.9, any thread (DllMain too): this copy runs the game when no other does
 bool waitForTurn();          // UI fiber, before anything else: returns once this copy runs the game (WAITs meanwhile); false: it had to wait
@@ -1575,6 +1597,8 @@ int wearUnder(const Ped& p, const std::string& list, const std::string& name);  
 void layersNow(const Ped& p, std::vector<metaped::Worn>* off, std::vector<metaped::Worn>* on);
 int layersAs(const Ped& p, const std::vector<metaped::Worn>& off, const std::vector<metaped::Worn>& on, const std::string& name);
 std::string olderList(const std::string& list, const std::vector<metaped::Worn>& on, const std::string& name);
+void watchOwn(const std::string& what, const std::vector<uint32_t>& want);  // 1.4.1, in ZexM: what's on you now, looked at again 3 and 12 s later
+int dressMe(const std::string& list, const std::string& name, int* asked);  // 1.4.1, worker: the same on you in ZexM, hair too
 int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved outfit's clothes on any person; failed pieces, -2 nothing
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
 std::vector<metaped::Worn> clothesOf(const Ped& from);  // 1.3.9: those clothes, read now
@@ -1610,4 +1634,6 @@ void testBody(const std::function<void(BodyStand&)>& script);
 #endif
 std::string bodyText(const std::string& who = "");
 void setBodyText(const std::string& text, const std::string& who = "");
+void newPed();                 // 2.0.0 beta 5: you became somebody else: their sliders start at their own body
+float sizeAcross(float pct, int lead, float pedSize, bool toPed);  // Body Size of a lead's own as one of the ped's own, or back
 }  // namespace bodyshape

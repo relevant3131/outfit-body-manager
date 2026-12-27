@@ -9,16 +9,20 @@ std::string g_spCat, g_spSearch;
 std::vector<std::pair<std::string, uint64_t>> g_spRows;  // the list the person came from
 
 std::string groupName(const std::string& c) { return c == "Ambient Female" ? "Women in the Street" : c == "Ambient Male" ? "Men in the Street" : c == "Mission & Other" ? "Everyone Else" : c == "Random Events" ? "Chance Meetings" : c; }
-bool otherSex() { const int s = sexOf(g_who.model); return !g_who.live && s >= 0 && s != sexOfLead(game::lead()); }  // listed by Show Everyone: only their clothes
+// 2.0.0 beta 5: as a ped of your own (or ZexM's) all of somebody and their outfit; a face, a body and the rest by itself is Jason's and Lucia's
+bool canPick() { return game::lead() >= 0 || session::ownPed(); }
+bool anyone() { return g_rmEveryone || realNow(); }  // becoming somebody doesn't ask whether you were a man or a woman
+bool otherSex() { const int s = sexOf(g_who.model); return s >= 0 && s != sexNow(); }  // only their clothes, or all of them
+bool partly() { return game::lead() >= 0 && !otherSex(); }
 std::vector<std::pair<std::string, uint64_t>> peopleRows() {
-    const int sex = sexOfLead(game::lead());
+    const int sex = sexNow();
     const std::string q = util::lower(g_spSearch);
     std::vector<std::pair<std::string, uint64_t>> rows;
     for (const models::Category& c : models::categories(models::PEDS)) {
         if ((q.empty() && c.name != g_spCat) || !listedCategory(c.name)) continue;
         for (int i : c.items) {
             const models::Model& md = models::list(models::PEDS)[size_t(i)];
-            if (md.state < 0 || !rmFits(md.key, sex)) continue;
+            if (md.state < 0 || (anyone() ? sexOf(md.key) < 0 : sexOf(md.key) != sex)) continue;
             const std::string shown = personName(md.name);
             if (!q.empty() && util::lower(shown).find(q) == std::string::npos && util::lower(md.name).find(q) == std::string::npos) continue;
             if (std::none_of(rows.begin(), rows.end(), [&md](const auto& r) { return r.second == md.key; })) rows.emplace_back(shown, md.key);
@@ -35,14 +39,14 @@ void setWho(const std::pair<std::string, uint64_t>& r) {
     readyCount(r.second);
 }
 std::vector<std::string> everyCategory(int sex) {
-    if (!g_rmEveryone) return categories(sex);
+    if (!anyone()) return categories(sex);
     std::vector<std::string> v = categories(sex);
     for (const std::string& c : categories(1 - sex)) if (std::find(v.begin(), v.end(), c) == v.end()) v.push_back(c);
     return v;
 }
 void spPick(ui::Menu& m) {
-    const int sex = sexOfLead(game::lead());
-    if (sex < 0) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
+    const int sex = sexNow();
+    if (!canPick()) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
     m.action("Search by Name...", "Type part of a name, like Valentina or bartender.", [] {
         ui::textInput("Search people:", g_spSearch, [](const std::string& s) {
             g_spSearch = util::trim(s);
@@ -52,30 +56,30 @@ void spPick(ui::Menu& m) {
     });
     m.action("Nearest Person", "The person in front of you, or the one you aim at.", [] {
         g_nearAt = -1;
-        const Near n = nearest();
+        const Near n = nearest(realNow());
         if (!n.valid()) return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and try again.");
         const models::Model* md = models::find(models::PEDS, n.model);
         g_who = Who{};
         g_who.model = n.model, g_who.name = md ? personName(md->name) : "Someone", g_who.live = true, g_who.close = n;
         ui::push(g_spPerson);
-    }).val([] { return nearText(); });
+    }).val([] { return nearText(realNow()); });
     m.items.back().icon = "near";
-    m.toggle("Show Everyone", &g_rmEveryone, "On: men and women are both listed. From the other ones you can take the outfit; it may not fit.", [] { ui::refresh(); }).saveAs("Show Everyone's Outfits");
-    m.items.back().icon = "group";
+    if (!realNow()) m.toggle("Show Everyone", &g_rmEveryone, "On: men and women are both listed. From the other ones you can take the outfit; it may not fit.", [] { ui::refresh(); }).saveAs("Show Everyone's Outfits");
+    if (!realNow()) m.items.back().icon = "group";
     m.section("Everyone, by group");
     for (const std::string& c : everyCategory(sex)) m.link(groupName(c), g_spList, "Everyone in this group.", [c] { g_spCat = c, g_spSearch.clear(); }).saveAs(c), m.items.back().icon = "group";
 }
 void spPeople(ui::Menu& m) {
     m.title = g_spSearch.empty() ? groupName(g_spCat) : "\"" + g_spSearch + "\"";
-    const int sex = sexOfLead(game::lead());
-    if (sex < 0) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
+    const int sex = sexNow();
+    if (!canPick()) return void(m.info("Play as Jason or Lucia", "People are listed for the character you play."));
     const auto rows = peopleRows();
     g_rowKeys.clear();
     for (const auto& r : rows) {
         g_rowKeys.push_back(r.second);
         m.link(r.first, g_spPerson, "Select, then tick what you want from them.", [r, rows] { g_spRows = rows, setWho(r); });
         m.items.back().icon = "person";
-        if (g_rmEveryone && sexOf(r.second) != sex) m.val([s = sexOf(r.second)] { return std::string(s == 1 ? "Woman" : "Man"); });
+        if (anyone() && sexOf(r.second) != sex) m.val([s = sexOf(r.second)] { return std::string(s == 1 ? "Woman" : "Man"); });
     }
     if (rows.empty()) m.info("Nobody found", g_spSearch.empty() ? "No one here fits your character." : "Try part of the name.");
 }
@@ -114,7 +118,7 @@ void copyLive(const Ped& ped, const std::string& name) {  // worker: their cloth
 std::string ticked() {
     const Take& t = g_take;
     if (t.all) return "Everything";
-    const bool some = !otherSex(), listed = some && !g_who.live;
+    const bool some = partly(), listed = some && !g_who.live;
     std::vector<std::string> v;
     if (t.face && some) v.push_back("Face");
     if (t.body && some) v.push_back("Body");
@@ -129,7 +133,7 @@ std::string ticked() {
 void putOnTicked() {
     const Take t = g_take;
     const Who who = g_who;
-    const bool some = !otherSex(), listed = some && !who.live;
+    const bool some = partly(), listed = some && !who.live;
     if (ticked().empty()) return util::notify("Couldn't put anything on: tick what you want from %s first.", who.name.c_str());
     if (who.live && !game::exists(who.close.ped)) return util::notify("Couldn't find %s any more: they walked off. Go back and pick someone else.", who.name.c_str());
     if (t.all) return who.live ? cloneNearest(&who.close) : chooseWhole(who.model);
@@ -207,16 +211,17 @@ void tickedNow(bool* it) {  // Everything stands alone: ticking it takes the oth
 void spPersonPage(ui::Menu& m) {
     m.grid = true;
     m.title = g_who.name.empty() ? "Someone" : g_who.name;
-    if (game::lead() < 0) return void(m.info("Play as Jason or Lucia", "Go back to your story character first."));
-    const bool some = !otherSex(), live = g_who.live, listed = some && !live;
-    if (!some) g_take.all = false;
+    if (!canPick()) return void(m.info("Play as Jason or Lucia", "Go back to your story character first."));
+    const bool some = partly(), live = g_who.live, listed = some && !live, real = realNow() || session::on(), all = some || real;
+    if (!all) g_take.all = false;
     auto part = [&m](const char* name, bool* b, const char* help, int span, const char* icon, const char* sub = "") {
         m.toggle(name, b, help, [b] { tickedNow(b); }).noSave().tile(span, 0, icon, sub);
     };
-    if (some)
-        m.toggle("Everything", &g_take.all, live ? "All of them, exactly as they stand there. Undo puts you back." : "Become them: all of it at once. Undo puts you back.", [] { tickedNow(&g_take.all); })
+    if (all)
+        m.toggle("Everything", &g_take.all, session::on() ? "All of them on the character ZexM gave you." : real ? util::fmt("You really become them, and %s stays untouched. Undo puts you back.", leadBehind().c_str())
+                 : live ? "All of them, exactly as they stand there. Undo puts you back." : "Become them: all of it at once. Undo puts you back.", [] { tickedNow(&g_take.all); })
             .noSave().tile(12, 84, "all", "Face, body, skin tone, hair and clothes").testing();
-    m.section(some ? "Or pick what you like" : "What you can take");
+    m.section(all ? "Or pick what you like" : "What you can take");
     if (some) {
         const int span = listed ? 4 : 6;
         part("Face", &g_take.face, "Only their face. Your hair and the rest stay.", span, "face");
@@ -233,7 +238,7 @@ void spPersonPage(ui::Menu& m) {
             part("Body Hair", &g_take.bodyHair, "Their chest, arm and leg hair, if they have any.", 4, "chest");
         }
         part("Outfit", &g_take.outfit, "Their clothes and accessories. Your face, body and hair stay.", span, "hanger", live ? "as they wear it" : "as they come");
-    } else part("Outfit", &g_take.outfit, "Their clothes and accessories. They may not fit your character.", 12, "hanger", "as they come");
+    } else part("Outfit", &g_take.outfit, "Their clothes and accessories. They may not fit you.", 12, "hanger", live ? "as they wear it" : "as they come");
     const std::string what = ticked();
     m.action(what.empty() ? "Tick What You Want" : "Put On " + what, what.empty() ? "Tick one or more squares above, then come back here." : "Puts on everything you ticked. Undo takes all of it off again.", [] { putOnTicked(); })
         .saveAs("Put On").tile(12, 62, "check");
@@ -247,6 +252,19 @@ void spPersonPage(ui::Menu& m) {
 
 void spMine(ui::Menu& m) {
     const int w = game::lead();
+    if (session::ownPed()) {  // 2.0.0 beta 5
+        const std::string n = ownName();
+        m.section("Who you are");
+        m.info(n.empty() ? "Your ZexM Character" : n, session::on() ? "On the character ZexM gave you." : util::fmt("A character of your own, not Jason or Lucia. What you change never touches %s. Missions, saving the game and %s's guns stay with %s.", leadBehind().c_str(), leadBehind().c_str(), leadBehind().c_str()));
+        m.items.back().icon = "person";
+        if (session::on() && ownWasHere()) m.action("Back to My ZexM Character", "The face, body, hair and clothes ZexM gave you.", [] { backToOwnPed(); });
+        realRows(m);
+        m.section("When you take everything");
+        realToggle(m);
+        m.section("Put it back");
+        undoRow(m);
+        return;
+    }
     if (w < 0) return void(m.info("Play as Jason or Lucia", "Go back to your story character first."));
     const Lead& L = g_lead[w];
     m.section("From someone else");
@@ -275,6 +293,9 @@ void spMine(ui::Menu& m) {
     if (L.paused) m.info("Paused", "The game kept putting it back the way it was. Pick it again to try once more.");
     if (L.now.part[BODY].matched)
         m.info("Matched Body", util::fmt("%s's real body only comes with their whole look, so it's matched on yours: their shape and skin tone. Your own comes back with your own body.", L.now.part[BODY].name.c_str()));
+    m.section("When you take everything");
+    realRows(m);
+    realToggle(m);
     m.section("Put it back");
     if (!g_outfitBefore.empty()) {
         m.action("Put My Outfit Back", "What you wore before the last outfit you took from someone.", [] {
@@ -319,6 +340,7 @@ void swapFor(const char* part) {
     g_take.outfit = p == "outfit", g_take.makeup = p == "makeup", g_take.bodyHair = p == "bodyhair";
 }
 std::vector<std::pair<const char*, std::string>> swapStrip() {
+    if (session::ownPed()) return {{"person", ownName().empty() ? std::string("Your ZexM character") : ownName()}};
     const std::string f = faceSummary(), b = bodySummary();
     return {{"face", f.empty() ? "Your own" : f}, {"body", b.empty() ? "Your own" : b}};
 }

@@ -19,7 +19,7 @@
             for (size_t i = from; i < g_log.size(); ++i) if (g_log[i].find(what) != std::string::npos) return true;
             return false;
         };
-        load("My Characters", "Load Anna"), settle(300);
+        load("SP Characters", "Load Anna"), settle(300);
         for (uint32_t it : {hat, shades, jeans, cutoffs}) gone(it);
         otherMod(camo, kBase), otherMod(theirPants, kBase), otherMod(theirShades, kBase);
         settle(120);
@@ -28,34 +28,34 @@
         std::string t = saveNow(true, "", &redneck);
         ownList = false;
         CHECK(t.find("=F7374860:9925C067:44E21C90F7374860:FF0F0411:1") != std::string::npos, "the hat is saved as itself, with its key");
-        settle(300), load("My Characters", "Load Anna"), settle(300);
+        settle(300), load("SP Characters", "Load Anna"), settle(300);
         CHECK(!isOn(camo), "another character: it's off");
         for (int turn = 1; turn <= 4; ++turn) {
             const size_t from = g_log.size();
-            load("My Outfits", redneck);
+            load("SP Outfits", redneck);
             CHECK(isOn(camo) && !isOn(cap) && isOn(theirPants) && isOn(theirShades), "load %d in a row: the camo hat, never the cap", turn);
             CHECK(!said(from, ", except ") && !said(from, "isn't on as it was saved"), "and nothing is said to be missing");
             settle(300);
         }
         // the save as beta 4 left it in the look: the hat's item with the cap's key
-        load("My Characters", "Load Anna"), settle(300);
+        load("SP Characters", "Load Anna"), settle(300);
         outfitFile("exact-old.json", "Old Record", "=DD11CE7B:3F50F104,=F7374860:9925C067:44E21C9078F5BF12:FF0F0411:1");
         frames(40);
-        load("My Outfits", "Old Record");
+        load("SP Outfits", "Old Record");
         CHECK(isOn(camo) && !isOn(cap), "a save that holds the hat with the cap's key: the hat");
-        settle(300), load("My Characters", "Load Anna"), settle(300);
+        settle(300), load("SP Characters", "Load Anna"), settle(300);
         // a save with the item and no key at all
         outfitFile("exact-keyless.json", "Keyless", "=DD11CE7B:3F50F104,=F7374860:9925C067");
         frames(40);
         size_t from = g_log.size();
-        load("My Outfits", "Keyless");
+        load("SP Outfits", "Keyless");
         CHECK(isOn(camo) && !isOn(cap) && !said(from, ", except "), "a save with no key for it: its own item all the same");
-        settle(300), load("My Characters", "Load Anna"), settle(300);
+        settle(300), load("SP Characters", "Load Anna"), settle(300);
         // it doesn't load: no cap in its place, and the true reason, each time
         metaped::simNoLoad.insert(camo);
         for (int turn = 1; turn <= 2; ++turn) {
             from = g_log.size();
-            load("My Outfits", redneck);
+            load("SP Outfits", redneck);
             CHECK(!isOn(camo) && !isOn(cap) && isOn(theirPants), "the game doesn't load it (%d): no other cap goes on for it", turn);
             CHECK(said(from, "except Hat 78 (the game didn't load it)"), "and that's what is said");
             settle(300);
@@ -64,10 +64,10 @@
         wardrobe::testForgetWorked();
         g_fakeNever.insert(camo);
         from = g_log.size();
-        load("My Outfits", redneck);
+        load("SP Outfits", redneck);
         CHECK(!isOn(camo) && !isOn(cap) && said(from, "except Hat 78 (the game refused it on this body)"), "the game refuses it: said so too");
         g_fakeNever.erase(camo);
-        settle(300), load("My Outfits", redneck);
+        settle(300), load("SP Outfits", redneck);
         CHECK(isOn(camo), "and once it takes it again, it's on");
         settle(300);
         // picked in our own menu: the hat itself, also while the cap is on for another; a stand-in only when it won't come, and said
@@ -105,7 +105,7 @@
                 if (!f.second) { item = v[0], one = f.first->second, two = v[1]; break; }
             }
             g_fakeCat[item] = kGlasses, metaped::simKeyless.insert(item);
-            load("My Characters", "Load Anna"), settle(300);
+            load("SP Characters", "Load Anna"), settle(300);
             gone(shades), gone(theirShades), otherMod(item, two), settle(120);
             ownList = true;
             std::string second;
@@ -115,37 +115,37 @@
             snprintf(want, sizeof want, "=%08X:D49A5421:%08X%08X", item, two, item);
             CHECK(t.find(want) != std::string::npos, "a piece in the second of its versions is saved in that one (%s)", want);
             gone(item), otherMod(item, one), settle(60);
-            load("My Outfits", second);
+            load("SP Outfits", second);
             CHECK(isOn(item) && kits::simWorn[item] == two, "with the first one on, the load puts the second one on (%08X)", kits::simWorn[item]);
             settle(300);
-            load("My Outfits", second);
+            load("SP Outfits", second);
             CHECK(isOn(item) && kits::simWorn[item] == two, "and again");
             wardrobe::testPickExtra(item, one), jobs::runPosted();
             CHECK(isOn(item) && kits::simWorn[item] == one, "the first one picked in our menu goes on over the second: not \"already wearing\"");
             char keyless[96];
             snprintf(keyless, sizeof keyless, "=DD11CE7B:3F50F104,=%08X:D49A5421", item);
-            settle(300), load("My Characters", "Load Anna"), settle(300);
+            settle(300), load("SP Characters", "Load Anna"), settle(300);
             outfitFile("exact-unsure.json", "Unsure", keyless);
             frames(40);
             from = g_log.size();
-            load("My Outfits", "Unsure");
+            load("SP Outfits", "Unsure");
             CHECK(isOn(item) && said(from, "was saved without its exact version"), "an old save that doesn't say which version: on, and said that it may be another");
         }
         // a shop's piece in a version the shop doesn't have
-        settle(300), load("My Characters", "Load Anna"), settle(300);
+        settle(300), load("SP Characters", "Load Anna"), settle(300);
         gone(shades), otherMod(shades, 0x0BADCAFEu), metaped::simKeyless.insert(shades), settle(120);
         ownList = true;
         std::string shopName;
         t = saveNow(true, "", &shopName);
         ownList = false;
         CHECK(t.find("=815E5587:D49A5421:0BADCAFE815E5587") != std::string::npos, "a shop's glasses in another version, put on by another mod: saved in that version");
-        gone(shades), settle(60), load("My Outfits", shopName);
+        gone(shades), settle(60), load("SP Outfits", shopName);
         CHECK(isOn(shades) && kits::simWorn[shades] == 0x0BADCAFEu, "and back in it (%08X)", kits::simWorn[shades]);
         CHECK(wardrobe::displayName(0xE1A32478u, 0x1D79B81Cu) == "Hat (not in our lists)", "a hat no list has gets a plain name");
 
         // Nate: "i want it to always save that exact piece not just fix it for this specific hat": every version of every piece of our
         // other lists, and as many in no list at all, put on by another mod, saved, taken off, and put back both ways.
-        settle(300), load("My Characters", "Load Anna"), settle(300);
+        settle(300), load("SP Characters", "Load Anna"), settle(300);
         struct P { uint32_t item, version, alt; };
         std::vector<P> every;
         size_t standIns = 0;
@@ -220,5 +220,5 @@
         g_versions = false, kits::simWorn.clear();
         metaped::simKeyless = keylessWas, metaped::simNoKey = noKeyWas, metaped::simNoLoad = noLoadWas, metaped::simLods.clear(), metaped::simRequests.clear();
         wardrobe::testForgetWorked();
-        settle(300), load("My Characters", "Load Cleo Clean"), settle(300);
+        settle(300), load("SP Characters", "Load Cleo Clean"), settle(300);
     }

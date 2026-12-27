@@ -2,6 +2,29 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 5 (a very early test build, not a release)
+
+Be somebody else for real: neither Jason nor Lucia, and a man or a woman whoever you were before. Not tried in the game yet; the checks
+outside it pass.
+
+- **Everything** (Swap), the person near you and a saved character with somebody else's body now make you a ped of theirs in free roam.
+  Jason and Lucia wait untouched, with all their edits, and nothing you change on the ped lands on them.
+- **Back to Jason / Back to Lucia** is the first thing on Home while you're somebody else. Undo steps back there too.
+- Clothes, hair, makeup, tattoos, body and face sliders, longer or shorter parts, saved outfits and Save My Character work on the ped. The
+  nose, lips and brow sliders, a face or body by itself, the game's own wardrobe and Solace Clothing Studio stay Jason's and Lucia's.
+- **Missions** need Jason or Lucia, so you're them again by yourself when one starts, and after a death or a game load. Taking everything
+  from someone during a mission only changes how Jason or Lucia looks, as before. **Really Become Them** (Swap > On You) switched off makes
+  that story safe way the only one.
+- **Saving**: autosaves wait while you're somebody else, and with ViceHook 0.32 or newer the pause menu's Save too. With an older one, go back
+  to Jason or Lucia before you save.
+- **A third pick in the character switch**: hold D-pad Right, and the last person you were is beside Jason and Lucia, on LB. As them, RB
+  brings you back. The game's own switch between the two is untouched. Settings can switch it off.
+- **ZexM**: what the test build for ZexM had is in this menu too (your own server only; its looks are under My Looks there, and under My
+  Looks > Saving Options in story mode). Picking somebody of the other gender says what to do, and they go on by themselves once ZexM has
+  made you one. tools/zexm/obm_ped is a small script for your own server that does that with one command.
+- The installer sees VISE (from 1.4.4).
+- Beta 4.1's fix is in too: a saved piece comes back as exactly the piece it was.
+
 ## 2.0.0 beta 4.1 (a very early test build, not a release)
 
 Beta 4 with one fix: a saved piece comes back as exactly the piece it was, whatever put it on. Not tried in the game yet; the checks
@@ -104,6 +127,19 @@ On top of 1.4.3, one new row on Home. Untried in the game.
 - What's on when you leave stays on the character you wear, as any pick of the Wardrobe, and is kept only once it's saved in this menu.
 - You're put back on the same spot, facing the same way. Not in a vehicle, on a mission, while wanted, or as a full-swap ped.
 - Everything it relies on in the game is checked first; when something differs the row says so and nothing else changes.
+## 1.4.4
+
+An installer fix. The in-game menu is the same as in 1.4.3. Not confirmed on a player's PC yet; the installer's checks on Windows pass.
+
+- **The installer sees VISE when the mods folder isn't beside the runner's program.** VISE brings its own ViceHook, and two in one game
+  can crash it, so no second one goes in (since 1.3.5). It only looked right above the mods folder. Vodka's can be in AppData, with VISE
+  beside vodka.exe somewhere else: there a second ViceHook was offered. Now it looks beside the program Vodka's launcher starts, or else
+  beside the runner's programs on the PC, and asks when some have VISE and some don't. With no VISE nothing changes.
+- **A ViceHook.dll that's there besides VISE's**: the installer asks, and on a yes sets it aside under another name in the same folder
+  (ViceHook.dll.off). Never deleted, never without the yes. Before, it only said to take one out by hand.
+- **Where VISE's installer moved the menu into VISE's plugins folder**, the new menu goes there, not into the mods folder as a second copy.
+- A VISE with no ViceHook of its own no longer counts as having one: ViceHook is offered then.
+- The app no longer says "ViceHook not installed" when VISE's is in use. The Linux installer leaves ViceHook out beside VISE as well.
 
 ## 1.4.3
 
@@ -146,6 +182,30 @@ A small fix right after 1.4.1 (1.4.1 part 2). None of it has been confirmed in t
 
 None of this has been confirmed in the game yet; the checks outside it pass.
 
+- **ZexM, the multiplayer** (beta 0.4.2): the menu knows when ZexM runs the game. It works on a server you host yourself, on the same
+  PC, and stays off on any other, where ZexM gives the owner no way to allow it yet. On your own server nothing goes back on by
+  itself, because the server dresses you when you join: pick your outfit again after that. Your story mode looks and restore points
+  are kept apart, so neither lands on the other. Nothing changes in story mode. Not tried in the game yet.
+- **Your ZexM character gets the clothes** (Nate: a shirt "went on lucia" and never showed): in ZexM you're neither Jason nor Lucia, and
+  the Wardrobe dressed the game's own Lucia, who is still there out of sight. The Wardrobe, its search, Copy Someone's Outfit,
+  Ready-Made Outfits and your saved outfits now work on the character you control. The sliders and Restore Character still only work
+  on Jason or Lucia, and say so.
+  The menu looks again 3 and 12 seconds later and tells you if a pick didn't stay on; ViceHook.log has both. Not tried in the game yet.
+- **Be anyone in ZexM** (Nate: "outfits are loading but the body is still the previous spawned ped"): a ped you choose, someone near
+  you or a saved character goes on your ZexM character whole: face, body, skin, hair and clothes. It's the game's own look put on the
+  character ZexM made, which is never swapped for another. So your height and body sliders stay as ZexM has them, and a man's look
+  needs a man there (a woman's, a woman): change that in ZexM's own character screen. Not tried in the game yet.
+- **Nothing of ours runs while ZexM loads you** (Nate: "i cant load in now"): on your own server the menu now waits until ZexM is done.
+  Walk around for about 15 seconds after you join and it's ready. It waits again after each join and each change of person. Back to My
+  ZexM Character is always there now, and the menu tells you once not to press Save in ZexM's own character screen (/perso) with a look
+  from this menu on: ZexM would keep that look and may not be able to load it. On a server that has you as Jason or Lucia the same pages
+  work on them too, and nothing of the story's own way of switching them runs there. Not tried in the game yet.
+- **SP Characters, SP Outfits, MP Characters and MP Outfits**: My Characters and My Outfits are the SP ones now, with a one-person
+  icon and every save still in them. The MP ones, with a three-people icon, are lists of their own for ZexM. What you save in ZexM goes
+  there. In story mode you can save into them too, and they say that they go on in ZexM.
+- **Convert to MP and Convert to SP**, on each save, and Convert All on each list: a copy in the other list, with the original as it
+  is and no doubles when you do it again. An old character save that doesn't say whose face and body it has is named, and needs one
+  step first: put it on in story mode, then Save My Character in MP Characters.
 - **Search All Clothing**, at the top of Wardrobe > Clothing: one search over every list there and Extra Pieces, in a field that finds
   with every letter you type. A name, a color or a kind of clothing, or several words (black jacket). The shops' clothes come first,
   then the extra ones under "Extra pieces - may not work", each with the list it's from, and a result goes on or comes off right there.

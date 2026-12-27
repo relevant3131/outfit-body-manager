@@ -8,6 +8,7 @@
 #include "obm_engine.h"
 #include "director.h"
 #include "emotes.h"
+#include "faces.h"
 #include "newmenu.h"
 #include "studio.h"
 #include "omui.h"
@@ -539,6 +540,7 @@ void lockDraw(float x, float y, float w, float h, float side, float s, float alp
 void setLocked(bool on);
 extern bool g_locked;
 void wheelPad(uint32_t* hide, uint32_t* pass, uint32_t* passMs);  // wheel.inc: the emote wheel's button
+void slotPad(uint32_t* hide);  // switcher.inc: the third pick in the game's character switch
 // ---- 2.0.0 beta 2: the new menu beside the old one ----
 int g_homes[2] = {-1, -1};  // the old one's, the new one's
 std::map<int, int> g_alias;
@@ -833,6 +835,7 @@ void loadSettings() {
     g_keys.wheelPad = ini.geti("wheel_pad", g_keys.wheelPad);
     g_keys.lockKey = ini.geti("lock_key", g_keys.lockKey);
     g_keys.lockPad = ini.geti("lock_pad", g_keys.lockPad);
+    g_keys.switchSlot = ini.geti("switch_slot", 1) != 0;
     g_look.newMenu = ini.geti("new_menu", g_look.newMenu ? 1 : 0) != 0;
     g_look.solAccent = std::max(0, std::min(int(sizeof kAccents / sizeof kAccents[0]), ini.geti("new_accent", g_look.solAccent)));
     g_look.clear = std::max(0, std::min(100, ini.geti("new_clear", g_look.clear)));
@@ -865,6 +868,7 @@ void saveSettings() {
     ini.seti("wheel_pad", g_keys.wheelPad);
     ini.seti("lock_key", g_keys.lockKey);
     ini.seti("lock_pad", g_keys.lockPad);
+    ini.seti("switch_slot", g_keys.switchSlot ? 1 : 0);
     ini.seti("new_menu", g_look.newMenu ? 1 : 0);
     ini.seti("new_accent", g_look.solAccent);
     ini.seti("new_clear", g_look.clear);
@@ -878,6 +882,11 @@ void saveSettings() {
 }
 
 void setHome(int menuId) { g_home = menuId; }
+void toHome() {
+    g_modal = Modal::None;
+    ui::g_stack.clear();
+    if (ui::isOpen()) ui::push(g_home);
+}
 void setUndo(void (*undo)()) { g_undo = undo; }
 void setOnAction(void (*onAction)()) { g_onAction = onAction; }
 void setTitle(const std::string& brand) { g_brand = brand; }
@@ -1190,6 +1199,7 @@ bool openPressed() {
     }
     if (g_kbShown && typing()) hide |= XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;  // 1.4.1: Delete and Space there
     wheelPad(&hide, &pass, &passMs);
+    slotPad(&hide);
     lockPad(&hide, &pass);
     if (hide || pass) pads::guardPad(hide, pass, pass ? passMs : 0u);
     if (g_keys.undoKey > 0 && !typing() && g_modal != Modal::Key && keyEvent(g_keys.undoKey) && ui::keyDown(VK_CONTROL)) g_undoHit = true;
@@ -1284,10 +1294,11 @@ void drawSlider(float x, float cy, float w, float frac, float s, uint32_t accent
 enum Icon { I_NONE, I_HANGER, I_PERSON, I_SPARKLE, I_SHIRT, I_SLIDERS, I_RESTORE, I_GEAR, I_PAD, I_PALETTE, I_INFO,
             I_PICTURE, I_FACE, I_COPY, I_GRID, I_HOME, I_SWAP, I_CLAP,
             // 1.3.3 (Nate: "give everything an icon except for clothes and bulk stuff. only options")
-            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE, I_POSE, I_SUN };
+            I_PLAY, I_STOP, I_MOVE, I_TURN, I_TRASH, I_SAVE, I_PLUS, I_SEARCH, I_LOCK, I_SWITCH, I_LIST, I_GO, I_DICE, I_BONE, I_POSE, I_SUN,
+            I_PEOPLE };  // 1.4.1 (Nate: one person for SP, "the 3 people multiplayer logo" for MP)
 Icon iconOfPage(const std::string& image) {
     static const std::pair<const char*, Icon> kMap[] = {
-        {"home", I_HOME}, {"folder", I_LIST}, {"my_outfits", I_HANGER}, {"my_bodies", I_PERSON}, {"my_both", I_SPARKLE}, {"wardrobe", I_SHIRT},
+        {"home", I_HOME}, {"folder", I_LIST}, {"my_outfits", I_PERSON}, {"my_bodies", I_PERSON}, {"my_both", I_PERSON}, {"mp_outfits", I_PEOPLE}, {"mp_both", I_PEOPLE}, {"wardrobe", I_SHIRT},
         {"body_shape", I_SLIDERS}, {"restore_failsafe", I_RESTORE}, {"settings", I_GEAR}, {"settings_controls", I_PAD},
         {"settings_appearance", I_PALETTE}, {"settings_about", I_INFO}, {"settings_pictures", I_PICTURE},
         {"face_body", I_FACE}, {"face_swap", I_FACE}, {"body_swap", I_SWAP}, {"copy_outfit", I_COPY}, {"wardrobe_clothing", I_SHIRT}, {"wardrobe_clothing_search", I_SEARCH},
@@ -1308,7 +1319,7 @@ bool bulkPage(const ui::Menu& m) {
         "ready_outfits_looks", "swap_list", "swap_pick", "makeup_people", "wardrobe_category", "wardrobe_live_category",
         "wardrobe_extra_group", "wardrobe_clothing_search", "wardrobe_wearing", "wardrobe_live_wearing", "wardrobe_outfits", "wardrobe_live_outfits",
         "wardrobe_live_looks", "director_poses", "director_scenes", "settings_themes", "wardrobe_outfit_delete", "wardrobe_outfits_delete", "wardrobe_ped", "my_outfits", "my_bodies",
-        "my_both"};
+        "my_both", "mp_outfits", "mp_both"};
     for (const char* b : kBulk)
         if (m.image == b) return true;
     if (!m.image.empty()) return false;
@@ -1409,6 +1420,21 @@ void drawIcon(Icon ic, float cx, float cy, float S, uint32_t c, uint32_t bg) {
             b.push_back(cx + std::cos(a) * 0.36f * S), b.push_back(cy + 0.44f * S + std::sin(a) * 0.4f * S);
         }
         polyP(b, c);
+        break;
+    }
+    case I_PEOPLE: {  // one in front, one at each shoulder
+        auto person = [&](float x, float head, float r, float w, float h) {
+            circle(x, cy + head * S, r * S, c);
+            std::vector<float> b;
+            for (int i = 0; i <= 12; ++i) {
+                const float a = 3.1415927f + 3.1415927f * float(i) / 12.f;
+                b.push_back(x + std::cos(a) * w * S), b.push_back(cy + 0.42f * S + std::sin(a) * h * S);
+            }
+            polyP(b, c);
+        };
+        person(cx, -0.24f, 0.15f, 0.23f, 0.42f);
+        person(cx - 0.4f * S, -0.08f, 0.105f, 0.14f, 0.32f);
+        person(cx + 0.4f * S, -0.08f, 0.105f, 0.14f, 0.32f);
         break;
     }
     case I_SPARKLE: {
@@ -2132,6 +2158,7 @@ void handleMenu(float dt);
 #include "solace.inc"
 #include "lock.inc"
 #include "wheel.inc"
+#include "switcher.inc"
 uint32_t solAccent() { return K.acc ? K.acc : kSolAccent; }
 
 // ---- What the keys and buttons do --------------------------------------------------------------------------------------
@@ -2373,7 +2400,8 @@ void tick(double now, float dt) {
         drawLetters(a);
     }
     wheelDraw();
-    g_drew = (g_openAnim > 0.f && !ui::g_stack.empty()) || W.show > 0.f;
+    slotDraw(dt);
+    g_drew = (g_openAnim > 0.f && !ui::g_stack.empty()) || W.show > 0.f || T.show > 0.f;
     {
         std::lock_guard<std::mutex> lock(g_toastLock);
         g_drew = g_drew || !g_toasts.empty() || g_work.on || g_hint.on;
@@ -2381,6 +2409,12 @@ void tick(double now, float dt) {
     drawToasts();
 }
 bool wheelOpen() { return W.on; }
+std::string switchHint(bool ped) {
+    static int said[2] = {0, 0};
+    if (!g_keys.switchSlot || !g_havePad || said[ped]++ > 2) return "";
+    const bool ps = pads::connectedFamily() == 1;
+    return ped ? util::fmt(" Hold D-pad Right and press %s to go back.", ps ? "R1" : "RB") : util::fmt(" Hold D-pad Right and press %s to be them again.", ps ? "L1" : "LB");
+}
 bool controlsLocked() { return g_locked; }
 bool drewThisFrame() { return g_drew; }
 void windowSize(float* w, float* h) { *w = g_winW, *h = g_winH; }
