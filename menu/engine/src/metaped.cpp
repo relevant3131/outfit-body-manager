@@ -180,7 +180,6 @@ unsigned coverage(uint32_t c) {
 
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint64_t kResolveRva = 0x0526E340, kMetaRva = 0x00FE83B0, kRemoveRva = 0x027AB720;
 // Dressing a ped from its inventory, the way the game does it at 0x0384FA70 (it dresses peds there; the wardrobe is
 // read by 0x02772770):
@@ -293,7 +292,7 @@ bool readableIn(Regions& r, uint64_t p, size_t n) {
     }
     return true;
 }
-bool same(uint64_t rva, const uint8_t* sig, size_t n) { return readable(g_base + rva, n) && memcmp(reinterpret_cast<const void*>(g_base + rva), sig, n) == 0; }
+bool same(uint64_t rva, const uint8_t* sig, size_t n) { return gameimage::same(rva, sig, n); }  // 1.4.3: or behind the runner's own jump (larp 0.9)
 // 0.12.1: says which routine's first bytes differ and what is there, so a log from a layer that patches the image
 // (Vodka 4.3, issue report) shows where the signature moved instead of only "failed".
 bool sameLogged(const char* name, uint64_t rva, const uint8_t* sig, size_t n) {
@@ -360,7 +359,7 @@ bool check() {
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) { g_why = "game image unreadable"; return false; }
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
     memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
-    if (stamp != OBM_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
+    if (!gameimage::known(stamp, size)) { g_why = "needs game build 1.0.2.1"; return false; }
     const bool okResolve = sameLogged("resolve", kResolveRva, kResolveSig, sizeof kResolveSig);
     const bool okMeta = sameLogged("meta", kMetaRva, kMetaSig, sizeof kMetaSig);
     const bool okRemove = sameOrDetoured("remove", kRemoveRva, kRemoveSig, sizeof kRemoveSig, 10);

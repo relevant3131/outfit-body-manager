@@ -74,12 +74,18 @@ template <class F> F hookFn(const char* name) {
     const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
     return vh ? reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(vh, name))) : nullptr;
 }
+// 1.4.3: VISE stands in for ViceHook with a bridge of its own, which has no times to give.
+bool bridged() {
+    static const auto build = hookFn<int (*)(char*, int)>("getHookBuild");
+    char text[128] = {};
+    return build && build(text, int(sizeof text)) > 0 && strstr(text, "VISE");
+}
 // Every plugin's time, the dearest first (ViceHook's own count: a running average, and the most in the last 2 s).
 void pluginsLine() {
     static const auto count = hookFn<int (*)()>("getPluginCount");
     static const auto info = hookFn<int (*)(int, char*, int, uint32_t*)>("getPluginInfo");
     static const auto time = hookFn<float (*)(int, float*)>("getPluginTime");
-    if (!count || !info || !time) return;
+    if (!count || !info || !time || bridged()) return;
     struct One { std::string name; float ms, most; };
     std::vector<One> all;
     for (int i = 0, n = std::min(count(), 128); i < n; ++i) {
@@ -142,12 +148,10 @@ bool videoGuarded(double* used, double* budget) {
 #endif
 void worldLine() {
     std::string s;
-    static const auto all = hookFn<int (*)(int, Entity*, int)>("worldGetAll");
-    if (all) {
-        Entity none{};
-        const int people = all(0, &none, 0), cars = all(1, &none, 0), things = all(2, &none, 0);
-        if (people >= 0) s += util::fmt("%d people, %d vehicles and %d objects around", people, cars, things);
-    }
+    // 1.4.3: how many people, vehicles and objects are around is not asked for any more. That was new in 1.4.0 and only for this
+    // line, and a log from Vodka 0.9.2 with VISE's bridge ends right here, a minute in ("the game crashes after a few minutes";
+    // 1.3.8, without these lines, is fine there): the bridge asks the game for a script handle of every single thing in the world
+    // in the way that makes one for each that has none. Nothing here may do more than read Windows' own counters.
 #if OBM_CLOTHES_SCAN
     double used = 0, budget = 0;
     static bool said = false;

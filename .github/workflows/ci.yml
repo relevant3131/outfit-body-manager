@@ -70,6 +70,10 @@ jobs:
           $other = @($dlls | Where-Object { $_ -notin @("VICEHOOK.DLL", "USER32.DLL", "KERNEL32.DLL", "GDI32.DLL", "ADVAPI32.DLL", "HID.DLL", "SETUPAPI.DLL") })
           if ($other) { throw "it imports more than ViceHook and Windows: $($other -join ', ')" }
           if ($imports -match "(?i)VCRUNTIME|MSVCP") { throw "it needs the Visual C++ runtime (it should be linked in, /MT)" }
+          # 1.4.3: counting the world for a line in the log closed the game under VISE's bridge; it's not to come back
+          $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/menu/build/OutfitBodyManager.asi"))
+          if ($asi.Contains("worldGetAll")) { throw "it asks for everything in the world again (worldGetAll, see menu/src/cost.cpp)" }
+          if (-not $asi.Contains("getPluginTime")) { throw "the plugin's texts can't be read, so this check says nothing" }
       - name: The pose hook chained with another mod's hook (both orders, run for real)
         shell: pwsh
         run: tests/hookchain/run.ps1

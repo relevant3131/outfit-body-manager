@@ -39,6 +39,7 @@
 
 #include <functional>
 #include "core.h"
+#include "gameimage.h"
 #include <cstring>
 #include <set>
 #include <unordered_map>

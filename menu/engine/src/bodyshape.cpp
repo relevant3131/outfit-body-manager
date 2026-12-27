@@ -398,7 +398,7 @@ std::string g_poseWhy;         // why face / fit / bounce / standing can't run
 int g_state = 0;               // 0 not checked, 1 usable, -1 not usable
 
 #if defined(_WIN32) && defined(_MSC_VER)
-constexpr uint32_t kImageSize = 0x0B06D000u;
+constexpr uint32_t kImageSize = gameimage::kSize;  // the game's own part of the copy in memory
 constexpr uint32_t kEntityFromId = 0x04D9FA40, kSetParam = 0x04F95310;
 constexpr uint32_t kBoneIndex = 0x000746E0, kSkelUpdate = 0x04DA4DB0, kSkelPose = 0x04DA5740;
 constexpr uint32_t kWorldPos = 0x04FB4F10, kWorldRot = 0x05129280;
@@ -502,19 +502,19 @@ bool check() {
         g_why = "the game image can't be read";
         return false;
     }
-    if (stamp != OBM_GAME_BUILD || size != kImageSize) {
+    if (!gameimage::known(stamp, size)) {
         g_why = "needs game build 1.0.2.1";
         return false;
     }
     for (const Sig& s : kCoreSigs)
-        if (!sigOk(s)) {
+        if (!gameimage::same(s.rva, s.b, s.n)) {
             g_why = "the game's body-shape routines aren't where 1.0.2.1 has them";
             util::log("bodyshape: locked: the bytes at RVA %08X don't match", s.rva);
             return false;
         }
     g_poseWhy.clear();
     for (const Sig& s : kPoseSigs)
-        if (!sigOk(s)) {
+        if (!gameimage::same(s.rva, s.b, s.n)) {
             g_poseWhy = "the game's skeleton routines aren't where 1.0.2.1 has them";
             util::log("bodyshape: face, fit, bounce and standing locked: the bytes at RVA %08X don't match", s.rva);
             break;

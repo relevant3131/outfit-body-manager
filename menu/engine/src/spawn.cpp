@@ -21,7 +21,6 @@
 namespace vspawn {
 namespace {
 constexpr uint32_t kBuild = 1794606036u;
-constexpr uint32_t kImageSize = 0x0B06D000u;  // 1.4.1: and its size in memory, as every other part of the menu checks it
 constexpr uint64_t kPinRva = 0x381A110, kUnpinRva = 0x205D410;
 constexpr uint64_t kVehicleTask = 0xB160382E3F59FF92ull, kPedTask = 0x50C400F33D4A0D55ull;
 constexpr uint64_t kCreateVehicle = 0xE964952958DEF7B3ull, kCreatePed = 0x84FAC91ED5FE7B56ull;
@@ -387,13 +386,12 @@ bool ready(std::string* why) {
 }
 }  // namespace
 
-bool knownImage(uint32_t build, uint32_t size) { return build == kBuild && size == kImageSize; }
+bool knownImage(uint32_t build, uint32_t size) { return gameimage::known(build, size); }
 // The game in memory, for the log: its number and size, and whether it's the one the menu knows.
 std::string imageText() {
     if (!imageRange()) return "the game's image can't be read";
     const uint32_t size = uint32_t(g_imgHi - g_imgLo), pe = rd32(g_imgLo + 0x3C), stamp = rd32(g_imgLo + pe + 8);
-    return util::fmt("game image: number %u, %u bytes: %s", stamp, size, knownImage(stamp, size) ? "1.0.2.1 as the menu knows it"
-                     : "NOT the 1.0.2.1 the menu knows (other number or size): body sliders and pieces by key are off, the rest goes by the game's own commands");
+    return gameimage::text(stamp, size);
 }
 
 bool vehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out, std::string* why) {

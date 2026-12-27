@@ -2,6 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.4.3
+
+A crash fix. Not confirmed in the game yet; the checks outside it pass.
+
+- **The game no longer closes about a minute in** (a report on Vodka 0.9.2 with VISE: "the game crashes after a few minutes", and 1.3.8
+  is fine there). The log stops inside the menu's own lines about speed, new in 1.4.0, which are written 60 seconds after the start: the
+  next one asked ViceHook for every person, vehicle and object in the world, only to count them. VISE's stand-in for ViceHook answers
+  that by having the game make a script handle for every one that has none. That it stopped there is what the log shows; that the
+  handles are why is what the code says, not seen happen. The count is gone, a build that has it again fails its check, and the speed
+  lines only read Windows' own counters now. A report of 1.4.0 closing the game after a minute fits this too.
+- **larp-more-better 0.9's own copy of the game is known** (a report: "needs game build 1.0.2.1", no clothes went on). It has the same
+  number, the runner's own part behind the game's, so a larger size, and a jump at the start of some routines. The menu asked for the
+  exact size. A larger copy counts now when all 38 places the menu goes by hold what 1.0.2.1 has there, or that jump with the rest of
+  the routine after it; one byte that differs and everything that goes by address stays off, as before. The log says which it was, and
+  what differs. The plain copy is checked as it always was.
+
 ## 1.4.2
 
 A small fix right after 1.4.1 (1.4.1 part 2). None of it has been confirmed in the game yet; the checks outside it pass.

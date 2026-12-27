@@ -21,7 +21,7 @@ namespace kits {
 
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
+constexpr uint32_t kImageSize = gameimage::kSize;  // the game's own part of the copy in memory
 constexpr uint64_t kLookupRva = 0x02772490, kEnterRva = 0x00004B40, kLeaveRva = 0x04D9DAB0, kLockRva = 0x07895AB8;
 constexpr uint32_t kCountOff = 76, kItemsOff = 80, kMaxItems = 255;
 const uint8_t kLookupSig[] = {0x0f, 0xb7, 0xc1, 0x3b, 0x05, 0x3b, 0x10, 0x13, 0x05, 0x73, 0x21, 0xc1, 0xe0, 0x07, 0x48, 0x8d};
@@ -37,7 +37,7 @@ bool readable(uint64_t p, size_t n) {
             return false;
     return true;
 }
-bool same(uint64_t rva, const uint8_t* sig, size_t n) { return readable(g_base + rva, n) && memcmp(reinterpret_cast<const void*>(g_base + rva), sig, n) == 0; }
+bool same(uint64_t rva, const uint8_t* sig, size_t n) { return gameimage::same(rva, sig, n); }  // 1.4.3: or behind the runner's own jump (larp 0.9)
 // 1.3.8 (Nate's log, ViceHook 0.30.0 on larp: "the game's outfit pool code isn't the expected one", the same game image as
 // on the setups where it reads): the routine as expected, or hooked by another module in one of the known forms: a jump
 // written over its first whole instructions (E9 rel32; FF 25 with its address; mov rax, imm64 / jmp rax), any NOPs or
@@ -98,7 +98,7 @@ bool check() {
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) return false;
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
     memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
-    if (stamp != OBM_GAME_BUILD || size != kImageSize) return util::log("kits: off: not game build 1.0.2.1"), false;
+    if (!gameimage::known(stamp, size)) return util::log("kits: off: not game build 1.0.2.1"), false;
     // each is looked at (and logged), not only up to the first that differs; whole instructions: lookup 3+6, enter 2+2+1, leave 3+3
     const bool lookup = sameOrHooked("the outfit pool lookup", kLookupRva, kLookupSig, sizeof kLookupSig, {3, 9, 11, 14});
     const bool enter = sameOrHooked("the pool lock's enter", kEnterRva, kEnterSig, sizeof kEnterSig, {2, 4, 5, 6, 7, 8, 12, 15});

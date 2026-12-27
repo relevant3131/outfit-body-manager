@@ -4,7 +4,22 @@ yet, it offers to download it and put it in that folder for you. In game hold **
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
 `-portable.zip`, then `bash install.sh`.)
 
-## New in 1.4.2: a small fix after 1.4.1
+## New in 1.4.3: a crash fix
+
+A quick one, because the menu could close your game. Everything from 1.4.2 is in it too.
+
+- **Fixed: the game could close about a minute in.** It was reported on Vodka 0.9.2, and it was our bug. Once a minute had passed, the menu counted everything around you just for a line in the log, and with VISE installed that count could take the game down. It came with 1.4.0, and it's gone now. If 1.4.0, 1.4.1 or 1.4.2 crashed on you, try this one
+- **Clothes and body sliders on larp-more-better 0.9.1.** larp 0.9 can make its own copy of the game, and the menu didn't recognize it, so it said "needs game build 1.0.2.1". It checks that copy properly now and works if everything is where it should be. If it isn't, those parts stay off so nothing breaks, and the log says what's different
+- Everything else is the same as 1.4.2, and your saves and codes still work
+
+If larp 0.9.1 doesn't load any of your mods, that's something on larp's side and not from our menu.
+
+If something still breaks, send us your **ViceHook.log** (or vise.log if you use VISE) and tell us which runner and version you're on.
+<!-- discord-end -->
+
+## Older versions
+
+### New in 1.4.2: a small fix after 1.4.1
 
 This is a small one, think of it as 1.4.1 part 2. Everything new from 1.4.1 is in it too.
 
@@ -20,9 +35,6 @@ Already picked a tattoo in 1.4.1 and it's not on you? Take it off in the parlor 
 Clothes you pick in another mod still only stay for good if you save them as an outfit or a character in our menu.
 
 If something still breaks, send us your **ViceHook.log** (it's in your mods folder) and tell us what you did right before.
-<!-- discord-end -->
-
-## Older versions
 
 ### New in 1.4.1: bug fix update
 

@@ -26,7 +26,6 @@
 
 namespace haircolour {
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint32_t kSetsRva = 0x07BDFEF0, kPoolGenRva = 0x07C17778, kPoolPtrRva = 0x07C177A8;
 struct Sig { uint32_t rva; uint8_t n; uint8_t b[17]; };
 const Sig kSigs[] = {
@@ -83,9 +82,9 @@ bool check() {
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) return false;
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
     memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
-    if (stamp != OBM_GAME_BUILD || size != kImageSize) return util::log("hair colour: off: not game build 1.0.2.1"), false;
+    if (!gameimage::known(stamp, size)) return util::log("hair colour: off: not game build 1.0.2.1"), false;
     for (const Sig& s : kSigs)
-        if (!readable(g_base + s.rva, s.n) || memcmp(reinterpret_cast<const void*>(g_base + s.rva), s.b, s.n) != 0) {
+        if (!gameimage::same(s.rva, s.b, s.n)) {
             util::log("hair colour: off: the game's code at %08X isn't the expected one (another mod may have changed it)", s.rva);
             return false;
         }

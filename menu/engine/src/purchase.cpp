@@ -18,7 +18,6 @@ namespace wallet {
 
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint64_t kPedEntityRva = 0x0526E340;         // entity* (const 16-byte ped reference*)
 constexpr uint64_t kEntityFromHandleRva = 0x050AB0D0;  // inventory* (uint32 handle)
 constexpr uint64_t kPedHandleOff = 0x9C, kQueryOff = 0x198;
@@ -95,13 +94,12 @@ bool check() {
     if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
         !peek(g_base + pe + 0x18 + 0x38, &size, 4))
         return false;
-    if (stamp != OBM_GAME_BUILD || size != kImageSize) {
+    if (!gameimage::known(stamp, size)) {
         util::log("purchase: off: game build %08X is not 1.0.2.1", stamp);
         return false;
     }
     for (const Sig& s : kSigs) {
-        uint8_t now[12] = {};
-        if (!peek(g_base + s.rva, now, 12) || memcmp(now, s.b, 12) != 0) {
+        if (!gameimage::same(s.rva, s.b, 12)) {
             util::log("purchase: off: the bytes at RVA %08X don't match", s.rva);
             return false;
         }

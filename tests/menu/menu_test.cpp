@@ -3686,13 +3686,82 @@ int main() {
 
     printf("== a runner's own copy of the game (1.4.1)\n");
     CHECK(vspawn::knownImage(1794606036u, 0x0B06D000u), "1.0.2.1 as the menu knows it");
-    CHECK(!vspawn::knownImage(1794606036u, 0x0B06E000u), "the same number and another size: its addresses aren't used");
+    CHECK(!vspawn::knownImage(1794606036u, 0x0B06E000u), "the same number, another size, and nothing of it can be looked at: its addresses aren't used");
     CHECK(!vspawn::knownImage(1794606037u, 0x0B06D000u), "another number: not either");
     {
         Ped p;
         std::string why;
         CHECK(!vspawn::ped(1, Vector3{}, 0.f, &p, &why) && !why.empty(), "an image that can't be read: ViceHook's own call instead (%s)", why.c_str());
     }
+    printf("== a runner's larger copy of the game with everything in its place (1.4.3, larp 0.9)\n");
+    {
+        static std::vector<uint8_t> mem;           // the copy: the game's part, then the runner's own
+        static std::set<uint64_t> cannotRun;
+        constexpr uint32_t kMore = 0x00200000u, kWhole = gameimage::kSize + kMore;
+        mem.assign(kWhole, 0);
+        gameimage::View v;
+        v.base = 0x7FF600000000ull, v.size = kWhole;
+        v.read = [](uint64_t at, void* out, size_t n) {
+            if (at < 0x7FF600000000ull || at - 0x7FF600000000ull + n > mem.size()) return false;
+            memcpy(out, mem.data() + (at - 0x7FF600000000ull), n);
+            return true;
+        };
+        v.runs = [](uint64_t at) { return at >= 0x10000 && !cannotRun.count(at); };
+        const gameimage::TestPlace* places = nullptr;
+        const size_t count = gameimage::testPlaces(&places);
+        auto stock = [&] { for (size_t i = 0; i < count; ++i) memcpy(&mem[places[i].rva], places[i].b, places[i].n); };
+        auto put32 = [&](uint32_t at, int64_t x) { const int32_t d = int32_t(x); memcpy(&mem[at], &d, 4); };
+        // the runner's jump over a routine: E9 to a stub in its own part, FF 25 and ten INT3s, a slot with the address
+        uint32_t nextStub = gameimage::kSize + 0x1000, nextSlot = gameimage::kSize + 0x100000;
+        auto jump = [&](uint32_t rva, uint64_t to) {
+            const uint32_t stub = nextStub, slot = nextSlot;
+            nextStub += 16, nextSlot += 8;
+            mem[rva] = 0xE9, put32(rva + 1, int64_t(stub) - (rva + 5));
+            memset(&mem[stub], 0xCC, 16), mem[stub] = 0xFF, mem[stub + 1] = 0x25, put32(stub + 2, int64_t(slot) - (stub + 6));
+            memcpy(&mem[slot], &to, 8);
+            return stub;
+        };
+        std::string why;
+        stock();
+        CHECK(count >= 35 && gameimage::known(v, 1794606036u, kWhole, &why), "larger, everything in its place: the menu's addresses hold (%zu places; %s)", count, why.c_str());
+        CHECK(!gameimage::known(v, 1794606037u, kWhole, &why) && !gameimage::known(v, 1794606036u, gameimage::kSize - 0x1000, &why), "another number or a smaller one: no");
+        int starts = 0;
+        for (size_t i = 0; i < count; ++i)
+            if (places[i].start) ++starts, jump(places[i].rva, 0x7FF700001000ull + i * 16);
+        CHECK(starts > 20 && gameimage::known(v, 1794606036u, kWhole, &why), "and with the runner's jump over every routine's start (%s)", why.c_str());
+        CHECK(gameimage::same(v, places[0].rva, places[0].b, places[0].n) && gameimage::relay(v, places[0].rva) == 0x7FF700001000ull, "a routine behind that jump is still that routine, and where it leads is known");
+        int slipped = 0;
+        for (size_t i = 0; i < count; ++i) {  // every place counts: one changed byte anywhere is enough for a no
+            uint8_t& b = mem[places[i].rva + places[i].n - 1];
+            b ^= 1, slipped += gameimage::known(v, 1794606036u, kWhole, &why), b ^= 1;
+        }
+        CHECK(slipped == 0, "one byte that's different in any of the places: refused, as before (%s)", why.c_str());
+        {   // jumps that aren't the runner's: never called through
+            const uint32_t r = places[0].rva;
+            auto kept = std::vector<uint8_t>(&mem[r], &mem[r] + 16);
+            auto ok = [&] { return gameimage::same(v, r, places[0].b, places[0].n); };
+            uint32_t stub = jump(r, 0x7FF700002000ull);
+            mem[stub + 9] = 0x90;
+            CHECK(!ok(), "a stub without its INT3s isn't one");
+            mem[stub + 9] = 0xCC;
+            CHECK(ok(), "with them it is");
+            cannotRun.insert(0x7FF700002000ull);
+            CHECK(!ok(), "one that leads to something that can't be run isn't");
+            cannotRun.clear();
+            jump(r, 0);
+            CHECK(!ok(), "one that leads nowhere isn't");
+            put32(r + 1, 0x7FFFFFF0);
+            CHECK(!ok(), "a jump out of the copy isn't");
+            memcpy(&mem[r], kept.data(), 16);
+        }
+        gameimage::View small = v;
+        small.size = 0x1000;
+        CHECK(!gameimage::known(small, 1794606036u, kWhole, &why), "places outside the copy: no (%s)", why.c_str());
+        CHECK(!gameimage::known(gameimage::View{}, 1794606036u, kWhole, &why) && gameimage::known(gameimage::View{}, 1794606036u, gameimage::kSize, &why), "one that can't be read: no; the plain one needs no look");
+        mem.clear(), mem.shrink_to_fit();
+    }
+    CHECK(gameimage::text(1794606036u, gameimage::kSize).find("as the menu knows it") != std::string::npos && gameimage::text(1794606036u, gameimage::kSize + 0x1000).find("NOT the 1.0.2.1") != std::string::npos,
+          "the log says which: %s", gameimage::text(1794606036u, gameimage::kSize + 0x1000).c_str());
     printf("== a body slider back at 0 gives their own back (1.4.1)\n");
     {   // Jamie Cross, 25 Dec: "Setting the sliders to 0 doesn't bring back Jason's own size"
         const std::string key = "belly_fat";
