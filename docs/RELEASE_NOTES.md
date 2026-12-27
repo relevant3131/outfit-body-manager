@@ -4,7 +4,23 @@ yet, it offers to download it and put it in that folder for you. In game hold **
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
 `-portable.zip`, then `bash install.sh`.)
 
-## New in 1.4.3: a crash fix
+## New in 1.4.4: an installer fix for VISE
+
+A small one, and only the installer and the Windows app changed. The in-game menu is the same as in 1.4.3.
+
+- **Fixed: the installer could add a second ViceHook when you use VISE.** VISE comes with its own, and two of them can crash the game. On Vodka the mods folder can be in a different place than Vodka itself, so the installer didn't notice VISE there. It does now
+- **Already ended up with two?** The installer finds the extra one and asks if it should set it aside. It only gets renamed, never deleted, and it stays where it is if you say no
+- **VISE moved our menu into its "plugins" folder?** The installer updates it right there now, so you don't get a second copy in "mods"
+- The Windows app doesn't say "ViceHook not installed" anymore when you're using VISE's
+
+If you don't use VISE, nothing changes for you.
+
+If your game still crashes with VISE, send us your **vise.log** and tell us which runner and version you're on.
+<!-- discord-end -->
+
+## Older versions
+
+### New in 1.4.3: a crash fix
 
 A quick one, because the menu could close your game. Everything from 1.4.2 is in it too.
 
@@ -15,9 +31,6 @@ A quick one, because the menu could close your game. Everything from 1.4.2 is in
 If larp 0.9.1 doesn't load any of your mods, that's something on larp's side and not from our menu.
 
 If something still breaks, send us your **ViceHook.log** (or vise.log if you use VISE) and tell us which runner and version you're on.
-<!-- discord-end -->
-
-## Older versions
 
 ### New in 1.4.2: a small fix after 1.4.1
 

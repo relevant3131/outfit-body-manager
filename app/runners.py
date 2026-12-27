@@ -315,6 +315,15 @@ def install_into(mods, package, with_vicehook=False):
     return done
 
 
+def vise_beside(mods):
+    """1.4.4: VISE's folder when VISE, with its own ViceHook.dll, is beside this mods (or plugins) folder, or None."""
+    up = Path(mods).parent
+    for d in (up, up / "bin"):
+        if (d / "vise_core.dll").exists() and ((d / "ViceHook.dll").exists() or (d / "plugins" / "ViceHook.dll").exists()):
+            return d
+    return None
+
+
 def _ask(q):
     try:
         return input(q)
@@ -329,7 +338,7 @@ def main(argv):
     ap.add_argument("--mods-folder", help="put it in this folder, with no questions")
     ap.add_argument("--list", action="store_true", help="only list the mods folders found")
     ap.add_argument("--vicehook", action="store_true", help="also put in the ViceHook that comes with this download, "
-                    "where there's none (not in VISE's plugins folder: VISE has its own)")
+                    "where there's none (not where VISE is installed: VISE has its own)")
     ap.add_argument("--home", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     package = HERE
@@ -367,7 +376,10 @@ def main(argv):
         else:
             print("  Nothing picked: nothing was installed.")
             return 1
-    plugins = pick.name.lower() == "plugins" and (pick.parent / "vise_core.dll").exists()
+    plugins = (pick.name.lower() == "plugins" and (pick.parent / "vise_core.dll").exists()) or vise_beside(pick)
+    if plugins and a.vicehook:
+        print("  VISE is installed for this runner. It brings its own ViceHook, so no second one goes in (two in one game "
+              "crash it).")
     for line in install_into(pick, package, with_vicehook=a.vicehook and not plugins):
         print("  " + line)
     if not (pick / "ViceHook.dll").exists() and not plugins:

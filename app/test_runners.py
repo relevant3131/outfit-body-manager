@@ -150,6 +150,17 @@ def main():
                               str(lh / "Games/PengVIn/plugins"), "--vicehook"], capture_output=True, text=True)
         check("Linux installer: no second ViceHook in VISE's plugins folder",
               not (lh / "Games/PengVIn/plugins/ViceHook.dll").exists() and (lh / "Games/PengVIn/plugins/OutfitBodyManager.asi").exists())
+        vv = lh / "Games/Vodka"  # 1.4.4: VISE beside the program, the mods folder beside it too
+        for n in ("vodka.exe", "vise_core.dll", "mods/other.asi"):
+            touch(vv / n)
+        cmd = [sys.executable, str(pkg / "runners.py"), "--home", str(lh), "--mods-folder", str(vv / "mods"), "--vicehook"]
+        touch(vv / "ViceHook.dll", "vise's")
+        out = subprocess.run(cmd, capture_output=True, text=True)
+        check("Linux installer: no second ViceHook in the mods folder beside VISE", not (vv / "mods/ViceHook.dll").exists()
+              and (vv / "mods/OutfitBodyManager.asi").exists() and "brings its own ViceHook" in out.stdout)
+        (vv / "ViceHook.dll").unlink()
+        subprocess.run(cmd, capture_output=True, text=True)
+        check("Linux installer: a VISE with no ViceHook of its own: ours goes in", (vv / "mods/ViceHook.dll").read_text() == "vh")
     if fails:
         print(f"{fails} check(s) failed")
         return 1

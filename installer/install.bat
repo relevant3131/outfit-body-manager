@@ -82,13 +82,16 @@ if "%GIVEN:~-1%"=="\" set "GIVEN=%GIVEN:~0,-1%"
 :given_ok
 rem 1.1.3: the mods folder first, picked and checked, before anything is installed or downloaded.
 set "PICKED=%TEMP%\obm-pick-%RANDOM%%RANDOM%.txt"
-if exist "%PICKED%" del /q "%PICKED%" >nul 2>&1
+del /q "%PICKED%" "%PICKED%.vise" "%PICKED%.second" >nul 2>&1
 set "UPD="
 if "%MODE%"=="update" set "UPD=-Update"
 powershell -NoProfile -STA -ExecutionPolicy Bypass -File "%HERE%choose_mods.ps1" -Out "%PICKED%" -Given "%GIVEN%" %UPD%
 set "M="
 if exist "%PICKED%" set /p M=<"%PICKED%"
 if exist "%PICKED%" del /q "%PICKED%" >nul 2>&1
+set "VISE="
+if exist "%PICKED%.vise" set /p VISE=<"%PICKED%.vise"
+if exist "%PICKED%.vise" del /q "%PICKED%.vise" >nul 2>&1
 if not defined M (
   echo.
   echo  No mods folder was picked, so nothing was installed. Run install.bat again when you know which folder your
@@ -98,9 +101,7 @@ if not defined M (
 set "HADMENU=0"
 if exist "%M%\OutfitBodyManager.asi" set "HADMENU=1"
 rem 1.3.5: VISE beside the runner brings its own ViceHook.dll, and two hooks in one runner crash the game: none of ours goes in
-set "VISE="
-if exist "%M%\..\vise_core.dll" set "VISE=1"
-if exist "%M%\..\bin\vise_core.dll" set "VISE=1"
+rem 1.4.4: choose_mods.ps1 finds it beside the runner's program too, for a mods folder that's somewhere else (Vodka's in AppData)
 if defined VISE goto vise_note
 if exist "%M%\ViceHook.dll" goto vh_check
 
@@ -111,6 +112,7 @@ echo.
 echo  ViceHook isn't in that folder. It's the script hook that loads the in-game menu, so the menu can't load
 echo  without it. I can put the official ViceHook that comes with this download (or the newest one from its GitHub
 echo  page, checked^) into "%M%" (with no menu of its own: Outfit ^& Body Manager is your menu^).
+echo  If you use VISE, press N: it brings its own ViceHook, and two in one game crash it.
 echo.
 choice /c YN /n /m "  Install ViceHook now? [Y/N] "
 if errorlevel 2 goto vh_manual
@@ -139,9 +141,13 @@ goto put_menu
 
 :vise_note
 echo.
-echo  VISE is installed for this runner. It brings its own ViceHook, so no second ViceHook goes in (two in one runner
+echo  VISE is installed for this runner, in "%VISE%".
+echo  It brings its own ViceHook, so no second ViceHook goes in (two in one runner
 echo  crash the game^). The menu runs on VISE's. Posing works there; Body Part Sizes needs the real ViceHook 0.28.1 or newer.
-if exist "%M%\ViceHook.dll" echo  !! "%M%" has a ViceHook.dll as well as VISE's. If the game crashes at start, take one of them out.
+rem 1.4.4: another ViceHook.dll the runner would load too: set aside (renamed, never deleted) when the player says so
+if not exist "%PICKED%.second" goto put_menu
+for /f "usebackq delims=" %%S in ("%PICKED%.second") do call :second_hook "%%S"
+del /q "%PICKED%.second" >nul 2>&1
 goto put_menu
 
 :vh_manual
@@ -193,6 +199,29 @@ endlocal & exit /b 0
 :done_wait
 if not defined NOPAUSE if not "%MODE%"=="update" pause
 endlocal & exit /b 0
+
+rem ---- %1 a folder with a ViceHook.dll besides VISE's (1.4.4) ------------------------------------------------------
+:second_hook
+set "S=%~1"
+echo.
+echo  !! There's another ViceHook.dll in "%S%".
+echo  With VISE's that makes two, and the game can crash at start. I can set this one aside: it stays in that folder
+echo  under another name, and your mods stay as they are. If you also play without VISE from that folder, press N.
+echo.
+choice /c YN /n /m "  Set it aside? [Y/N] "
+if errorlevel 2 (
+  echo  Left as it is. If the game crashes at start, run install.bat again and press Y here.
+  exit /b 0
+)
+set "OFF=ViceHook.dll.off"
+if exist "%S%\%OFF%" set "OFF=ViceHook-%RANDOM%%RANDOM%.dll.off"
+ren "%S%\ViceHook.dll" "%OFF%" >nul 2>&1
+if exist "%S%\ViceHook.dll" (
+  echo  !! Couldn't rename it. Close the game, then run install.bat again.
+  exit /b 0
+)
+echo  Set aside: it's %OFF% now. To use it again, rename it back to ViceHook.dll.
+exit /b 0
 
 rem ---- %1 a mods folder with ViceHook.dll in it -------------------------------------------------------------------
 :install_into

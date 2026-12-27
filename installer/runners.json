@@ -8,7 +8,8 @@
     "(\"\" for the folder itself). exes: the runner's program files (wildcards *): wherever one is found, the mods folder",
     "beside its folder is used, and for a program in a bin folder the one beside bin first, the order the runners load them",
     "in. config: a JSON file of the runner's launcher and the key that names an extra mods folder. native_linux: a program",
-    "that runs as a Linux program, which can't load Windows plugins like this menu.",
+    "that runs as a Linux program, which can't load Windows plugins like this menu. program: a JSON file of the runner's",
+    "launcher and the key that names the program it starts (1.4.4: to see if VISE is beside it).",
     "find_in: folders searched for the runners' programs, as deep as depth. Drives: every fixed drive (Windows only)."
   ],
   "runners": [
@@ -16,7 +17,8 @@
     {"name": "larp-more-better", "exes": ["larp-launcher*.exe"], "marks": ["lmb.toml"]},
     {"name": "larp", "appdata": ["larp\\mods"], "exes": ["larp.exe", "larp-znver5.exe"]},
     {"name": "VODKA", "appdata": ["VODKA\\mods"], "env": [["LARP_MODS_DIR", ""]], "exes": ["vodka.exe"],
-     "config": [["%APPDATA%\\app.skuza.vodka\\launcher-config.json", "paths.modsDir"]]},
+     "config": [["%APPDATA%\\app.skuza.vodka\\launcher-config.json", "paths.modsDir"]],
+     "program": [["%APPDATA%\\app.skuza.vodka\\launcher-config.json", "paths.larpExe"]]},
     {"name": "victory-bogdy", "exes": ["victory-amd*.exe"]},
     {"name": "VIctory", "appdata": ["victory\\mods"], "env": [["VICTORY_HOME", "mods"]], "exes": ["victory*.exe"]},
     {"name": "ReVive", "appdata": ["VictoryX\\mods"], "exes": ["revive-runtime*.exe", "revive.exe"]},

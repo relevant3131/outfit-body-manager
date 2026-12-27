@@ -903,7 +903,7 @@ class GameDir:
             m = GameDir.resolve(mods)
             if m and str(m).lower() not in seen:
                 seen.add(str(m).lower())
-                out.append(m.parent)
+                out.append(m.parent if m.name.lower() == "mods" else m)  # 1.4.4: VISE's plugins folder is named itself
         return out
 
     def found(self):
@@ -927,8 +927,21 @@ class GameDir:
             return s
         m = self.mods_dir
         s["menu"] = (m / "OutfitBodyManager.asi").is_file()
-        s["vicehook"] = (m / "ViceHook.dll").is_file() or (m.parent / "ViceHook.dll").is_file()
+        s["vicehook"] = (m / "ViceHook.dll").is_file() or (m.parent / "ViceHook.dll").is_file() or self.vise_hook()
         return s
+
+    def vise_hook(self):
+        """1.4.4: VISE's own ViceHook runs the menu in this mods folder though it's beside a runner somewhere else
+        (Vodka's mods folder in AppData). install.bat wrote down where: vise.txt, mods folder|VISE's folder."""
+        try:
+            line = (Path(os.environ.get("LOCALAPPDATA") or "") / "OutfitBodyManager" / "vise.txt").read_text("utf-8-sig").strip()
+            mods, vise = line.split("|")
+            if not vise or os.path.normcase(os.path.abspath(mods)) != os.path.normcase(os.path.abspath(self.mods_dir)):
+                return False
+            v = Path(vise)
+            return (v / "vise_core.dll").is_file() and any(p.is_file() for p in (v / "ViceHook.dll", v / "plugins" / "ViceHook.dll"))
+        except (OSError, ValueError):
+            return False
 
     def menu_is_current(self, bundled: Path):
         """True when the in-game menu in this mods folder is the same file as `bundled` (the one that came with this app).
@@ -1143,6 +1156,8 @@ if __name__ == "__main__":
         assert all(update_offer(part2, v)["version"] == "1.4.2" for v in ("1.3.2", "1.4.0", "1.4.1")) and update_offer(part2, "1.4.2") is None
         crash = {**rel, "tag_name": "v1.4.3", "assets": [{"name": "OutfitBodyManager-1.4.3-portable.zip"}]}
         assert all(update_offer(crash, v)["version"] == "1.4.3" for v in ("1.3.8", "1.4.0", "1.4.1", "1.4.2")) and update_offer(crash, "1.4.3") is None
+        vise = {**rel, "tag_name": "v1.4.4", "assets": [{"name": "OutfitBodyManager-1.4.4-portable.zip"}]}
+        assert all(update_offer(vise, v)["version"] == "1.4.4" for v in ("1.3.8", "1.4.2", "1.4.3")) and update_offer(vise, "1.4.4") is None
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
         raw = json.dumps(old).encode()
@@ -1208,6 +1223,19 @@ if __name__ == "__main__":
         assert [x[0] for x in g.saved_slots()] == ["Lucia original outfit", "Lucia outfit 1"]
         st = g.status()
         assert not st["menu"] and not st["vicehook"]
+        # 1.4.4: VISE beside a runner somewhere else has the ViceHook for this folder, for as long as it's there
+        vise, note = Path(tmp) / "vodka app", Path(tmp) / "local" / "OutfitBodyManager" / "vise.txt"
+        (vise / "plugins").mkdir(parents=True)
+        note.write_text(f"{game / 'mods'}|{vise}")
+        (vise / "vise_core.dll").write_bytes(b"MZ")
+        assert not g.status()["vicehook"]
+        (vise / "ViceHook.dll").write_bytes(b"MZ")
+        assert g.status()["vicehook"] and not g.status()["menu"]
+        note.write_text(f"{runner / 'mods'}|{vise}")
+        assert not g.status()["vicehook"]
+        (vise / "plugins" / "OutfitBodyManager.asi").write_bytes(b"MZ")
+        (Path(tmp) / "local" / "OutfitBodyManager" / "installs.txt").write_text(f"{vise / 'plugins'}\n")
+        assert GameDir.recorded() == [vise / "plugins"] and GameDir(GameDir.recorded()[0]).status() == {"menu": True, "vicehook": True}
         (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
         (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
         st = g.status()
