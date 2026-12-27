@@ -87,5 +87,4 @@ void bePedAgain();
 void realRows(ui::Menu& m);           // Back to Jason / Be X Again
 void realToggle(ui::Menu& m);         // Really Become Them
 void realTick(double now);
-const char* switchHint(bool ped);     // the game's own switch, when it has them too
 }  // namespace faces

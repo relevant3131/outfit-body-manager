@@ -3877,7 +3877,6 @@ void forgetSwaps(int w) {
     save();
     util::log("swap: %s restored: the face and body swap forgotten", whoName(w));
 }
-const char* switchHint(bool) { return ""; }
 int g_fullPage = -1;
 
 void cloneRow(ui::Menu& m) {

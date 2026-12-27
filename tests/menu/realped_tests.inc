@@ -163,6 +163,7 @@
         CHECK(herself() && bodyshape::bodyText("lucia") == shapeWas, "a game load while you're him: Lucia, with nothing of his on her");
         CHECK(faces::lastPedName().size() && library::undoSteps() == herSteps, "he's still the last one, and no step of his is in her Undo");
 
+#include "switcher_tests.inc"
         // ---- the new menu
         omui::useNewMenu(true), frames(2);
         auto pickRow = [](const std::string& row) { const int r = rowOf(row); if (r >= 0) ui::select(r), key(VK_RETURN), frames(3); return r >= 0; };

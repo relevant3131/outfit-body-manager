@@ -80,6 +80,7 @@ struct Keys {
     // 2.0.0 beta 4: Lock Controls, with the menu open, each pressed on its own
     int lockKey = 'C';
     int lockPad = 0x0080;      // R3
+    bool switchSlot = true;    // 2.0.0 beta 5: the last person you were, as a third pick in the game's character switch
 };
 Keys& keys();
 struct PadCombo { const char* name; int hold, press; };
@@ -118,6 +119,7 @@ struct TabSet {                            // pages side by side under one name,
 void addTabs(TabSet t);
 struct Sides { int page; std::function<bool(int dir)> go; std::string hint; };  // LB / RB on a page: the one before or after
 void addSides(Sides s);
+std::string switchHint(bool ped);  // " Hold D-pad Right and press RB to go back." ("" with that switched off, or said a few times)
 void sfx(skin::Sound s, bool held = false);  // this frame's press did this (one sound a frame, the one that says most)
 
 // ---- The menu --------------------------------------------------------------------------------------------------------

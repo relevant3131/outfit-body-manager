@@ -8,6 +8,7 @@
 #include "obm_engine.h"
 #include "director.h"
 #include "emotes.h"
+#include "faces.h"
 #include "newmenu.h"
 #include "studio.h"
 #include "omui.h"
@@ -539,6 +540,7 @@ void lockDraw(float x, float y, float w, float h, float side, float s, float alp
 void setLocked(bool on);
 extern bool g_locked;
 void wheelPad(uint32_t* hide, uint32_t* pass, uint32_t* passMs);  // wheel.inc: the emote wheel's button
+void slotPad(uint32_t* hide);  // switcher.inc: the third pick in the game's character switch
 // ---- 2.0.0 beta 2: the new menu beside the old one ----
 int g_homes[2] = {-1, -1};  // the old one's, the new one's
 std::map<int, int> g_alias;
@@ -833,6 +835,7 @@ void loadSettings() {
     g_keys.wheelPad = ini.geti("wheel_pad", g_keys.wheelPad);
     g_keys.lockKey = ini.geti("lock_key", g_keys.lockKey);
     g_keys.lockPad = ini.geti("lock_pad", g_keys.lockPad);
+    g_keys.switchSlot = ini.geti("switch_slot", 1) != 0;
     g_look.newMenu = ini.geti("new_menu", g_look.newMenu ? 1 : 0) != 0;
     g_look.solAccent = std::max(0, std::min(int(sizeof kAccents / sizeof kAccents[0]), ini.geti("new_accent", g_look.solAccent)));
     g_look.clear = std::max(0, std::min(100, ini.geti("new_clear", g_look.clear)));
@@ -865,6 +868,7 @@ void saveSettings() {
     ini.seti("wheel_pad", g_keys.wheelPad);
     ini.seti("lock_key", g_keys.lockKey);
     ini.seti("lock_pad", g_keys.lockPad);
+    ini.seti("switch_slot", g_keys.switchSlot ? 1 : 0);
     ini.seti("new_menu", g_look.newMenu ? 1 : 0);
     ini.seti("new_accent", g_look.solAccent);
     ini.seti("new_clear", g_look.clear);
@@ -1195,6 +1199,7 @@ bool openPressed() {
     }
     if (g_kbShown && typing()) hide |= XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;  // 1.4.1: Delete and Space there
     wheelPad(&hide, &pass, &passMs);
+    slotPad(&hide);
     lockPad(&hide, &pass);
     if (hide || pass) pads::guardPad(hide, pass, pass ? passMs : 0u);
     if (g_keys.undoKey > 0 && !typing() && g_modal != Modal::Key && keyEvent(g_keys.undoKey) && ui::keyDown(VK_CONTROL)) g_undoHit = true;
@@ -2153,6 +2158,7 @@ void handleMenu(float dt);
 #include "solace.inc"
 #include "lock.inc"
 #include "wheel.inc"
+#include "switcher.inc"
 uint32_t solAccent() { return K.acc ? K.acc : kSolAccent; }
 
 // ---- What the keys and buttons do --------------------------------------------------------------------------------------
@@ -2394,7 +2400,8 @@ void tick(double now, float dt) {
         drawLetters(a);
     }
     wheelDraw();
-    g_drew = (g_openAnim > 0.f && !ui::g_stack.empty()) || W.show > 0.f;
+    slotDraw(dt);
+    g_drew = (g_openAnim > 0.f && !ui::g_stack.empty()) || W.show > 0.f || T.show > 0.f;
     {
         std::lock_guard<std::mutex> lock(g_toastLock);
         g_drew = g_drew || !g_toasts.empty() || g_work.on || g_hint.on;
@@ -2402,6 +2409,12 @@ void tick(double now, float dt) {
     drawToasts();
 }
 bool wheelOpen() { return W.on; }
+std::string switchHint(bool ped) {
+    static int said[2] = {0, 0};
+    if (!g_keys.switchSlot || !g_havePad || said[ped]++ > 2) return "";
+    const bool ps = pads::connectedFamily() == 1;
+    return ped ? util::fmt(" Hold D-pad Right and press %s to go back.", ps ? "R1" : "RB") : util::fmt(" Hold D-pad Right and press %s to be them again.", ps ? "L1" : "LB");
+}
 bool controlsLocked() { return g_locked; }
 bool drewThisFrame() { return g_drew; }
 void windowSize(float* w, float* h) { *w = g_winW, *h = g_winH; }

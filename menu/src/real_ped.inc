@@ -124,7 +124,7 @@ void slidersFrom(const json::Value& shape, const OwnWant& w, int its) {
 void saidBecame(const std::string& name, int left) {
     if (session::on()) return util::toast("You're %s now, exactly as they are. Your height stays as ZexM has it.", name.c_str());
     if (left > 0) util::notify("You're %s now, except %d of the clothing pieces that wouldn't go on.", name.c_str(), left);
-    else util::toast("You're %s now. %s stays untouched.%s", name.c_str(), leadName(), switchHint(true));
+    else util::toast("You're %s now. %s stays untouched.%s", name.c_str(), leadName(), omui::switchHint(true).c_str());
     static bool told = false;
     if (told) return;
     told = true;
@@ -205,7 +205,7 @@ void backToLead(std::function<void()> then) {
         g_real = Real{};
         util::log("real ped: %s again, after \"%s\"", name.c_str(), was.c_str());
         if (then) g_afterBack = then;
-        else util::toast("You're %s again. Nothing on %s has changed.%s", name.c_str(), name.c_str(), switchHint(false));
+        else util::toast("You're %s again. Nothing on %s has changed.%s", name.c_str(), name.c_str(), omui::switchHint(false).c_str());
     });
 }
 std::string lastPedName() {
