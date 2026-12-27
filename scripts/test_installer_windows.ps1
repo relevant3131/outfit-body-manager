@@ -228,14 +228,14 @@ function Vodka($keys) { return (Run "install.bat /fromsetup /nopause /mods `"$vm
 Launcher "$vv\vodka.exe"
 $out = Vodka "Y`r`n"
 Check "Vodka with VISE: VISE is noticed beside vodka.exe" (($out -match "VISE is installed for this runner") -and ($out -match [regex]::Escape($vv)))
-Check "Vodka with VISE: no second ViceHook offered or put in" (($out -notmatch "Install ViceHook now") -and -not (Test-Path "$vm\ViceHook.dll"))
+Check "Vodka with VISE: no second ViceHook offered or put in" (($out -notmatch "ViceHook isn't in that folder") -and -not (Test-Path "$vm\ViceHook.dll"))
 Check "Vodka with VISE: the menu went into the mods folder" ((Text "$vm\OutfitBodyManager.asi") -eq "ours-menu")
 Check "Vodka with VISE: the app is told where the ViceHook is" ((Text "$state\vise.txt") -eq "$vm|$vv")
 
 # a second ViceHook.dll already there: asked; left on a no, renamed on a yes, never deleted
 [IO.File]::WriteAllText("$vm\ViceHook.dll", "players-own")
 $out = Vodka "N`r`n"
-Check "a second ViceHook: the installer asks" ($out -match "Set it aside\?")
+Check "a second ViceHook: the installer asks" ($out -match "another ViceHook\.dll in")
 Check "a second ViceHook: a no leaves it" (((Text "$vm\ViceHook.dll") -eq "players-own") -and -not (Test-Path "$vm\*.off"))
 $out = Vodka ""
 Check "a second ViceHook: no answer leaves it" ((Text "$vm\ViceHook.dll") -eq "players-own")
@@ -249,7 +249,7 @@ Check "a second ViceHook: VISE's own and the other mods are left" (((Text "$vv\V
 # an update of a menu the game loaded from there
 [IO.File]::WriteAllText("$state\loaded.txt", "$vm\OutfitBodyManager.asi|1.4.3`r`n")
 $out = Run "install.bat /update" ""
-Check "an update with VISE: no ViceHook offered" (($out -match "VISE is installed for this runner") -and ($out -notmatch "ViceHook now") -and -not (Test-Path "$vm\ViceHook.dll"))
+Check "an update with VISE: no ViceHook offered" (($out -match "VISE is installed for this runner") -and ($out -notmatch "ViceHook isn't in that folder|Update ViceHook") -and -not (Test-Path "$vm\ViceHook.dll"))
 Remove-Item -LiteralPath "$state\loaded.txt"
 
 # VISE's own plugins folder has the menu (VISE's installer moves it there): that copy is the one replaced
@@ -264,34 +264,34 @@ Check "the menu in VISE's plugins: the app points there" ($cfg.game_folder -eq "
 # VISE's ViceHook can be in that folder itself: it's VISE's, not a second one
 Remove-Item -LiteralPath "$vv\ViceHook.dll"; [IO.File]::WriteAllText("$vv\plugins\ViceHook.dll", "vise-bridge")
 $out = Vodka "Y`r`nY`r`n"
-Check "VISE's ViceHook in its plugins folder is left alone" (($out -notmatch "Set it aside") -and ((Text "$vv\plugins\ViceHook.dll") -eq "vise-bridge"))
+Check "VISE's ViceHook in its plugins folder is left alone" (($out -notmatch "another ViceHook\.dll in") -and ((Text "$vv\plugins\ViceHook.dll") -eq "vise-bridge"))
 Remove-Item -LiteralPath "$vv\plugins\ViceHook.dll", "$vv\plugins\OutfitBodyManager.asi"; [IO.File]::WriteAllText("$vv\ViceHook.dll", "vise-bridge")
 
 # no launcher to say which: copies of Vodka with and without VISE are on this PC, so it's asked
 Remove-Item -LiteralPath $lc
 $env:OBM_TEST_DRIVES = "$drives\V;$drives\F"
 $out = Vodka "Y`r`n"
-Check "Vodka with and without VISE: it asks which" (($out -match "Do you play with the one that has VISE") -and ($out -match [regex]::Escape($fv)))
-Check "Vodka with and without VISE: yes means VISE's ViceHook" (($out -match "VISE is installed for this runner") -and ($out -notmatch "Install ViceHook now"))
+Check "Vodka with and without VISE: it asks which" (($out -match "is on your PC without VISE too") -and ($out -match [regex]::Escape($fv)))
+Check "Vodka with and without VISE: yes means VISE's ViceHook" (($out -match "VISE is installed for this runner") -and ($out -notmatch "ViceHook isn't in that folder"))
 $out = Vodka "N`r`n"
-Check "Vodka with and without VISE: no means ViceHook is offered" (($out -notmatch "VISE is installed for this runner") -and ($out -match "Install ViceHook now"))
+Check "Vodka with and without VISE: no means ViceHook is offered" (($out -notmatch "VISE is installed for this runner") -and ($out -match "ViceHook isn't in that folder"))
 # only the one with VISE on this PC: found with no question
 $env:OBM_TEST_DRIVES = "$drives\V"
 Remove-Item -LiteralPath "$al\vodka.exe"
 $out = Vodka ""
-Check "VISE found beside a Vodka that no launcher names" (($out -match "VISE is installed for this runner") -and ($out -notmatch "Do you play with"))
+Check "VISE found beside a Vodka that no launcher names" (($out -match "VISE is installed for this runner") -and ($out -notmatch "without VISE too"))
 
 # no VISE, or one with no ViceHook of its own: ViceHook is offered as before, and one that's there is left
 Remove-Item -LiteralPath "$vv\ViceHook.dll"
 $out = Vodka ""
-Check "a VISE with no ViceHook: ours is offered" (($out -match "Install ViceHook now") -and ($out -notmatch "VISE is installed for this runner"))
+Check "a VISE with no ViceHook: ours is offered" (($out -match "ViceHook isn't in that folder") -and ($out -notmatch "VISE is installed for this runner"))
 Remove-Item -LiteralPath "$vv\vise_core.dll"; Launcher "$vv\vodka.exe"
 $out = Vodka ""
-Check "no VISE: ViceHook is offered" (($out -match "Install ViceHook now") -and ($out -notmatch "VISE is installed for this runner"))
+Check "no VISE: ViceHook is offered" (($out -match "ViceHook isn't in that folder") -and ($out -notmatch "VISE is installed for this runner"))
 Check "no VISE: the app isn't told of one" (-not (Test-Path "$state\vise.txt"))
 Copy-Item -LiteralPath $sysDll -Destination "$vm\ViceHook.dll"
 $out = Vodka "Y`r`n"
-Check "no VISE: the ViceHook there stays, with no question" (($out -notmatch "Set it aside") -and ((Get-Item "$vm\ViceHook.dll").Length -eq (Get-Item $sysDll).Length))
+Check "no VISE: the ViceHook there stays, with no question" (($out -notmatch "another ViceHook\.dll in") -and ((Get-Item "$vm\ViceHook.dll").Length -eq (Get-Item $sysDll).Length))
 
 if ($fails) { Write-Host "$fails check(s) failed"; exit 1 }
 Write-Host "all installer checks passed"
