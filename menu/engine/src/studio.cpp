@@ -16,6 +16,7 @@
 #include "engine.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace studio {
 const char* const kName = "Solace Clothing Studio";
