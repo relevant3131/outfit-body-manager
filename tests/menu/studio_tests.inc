@@ -618,6 +618,155 @@ static void studioTests() {
         printf("        the shops' clothes: %zu for Jason, %zu for Lucia\n", men.size(), women.size());
         CHECK(men.size() > 1500 && women.size() > 1500, "both leads have the shops' clothes");
     }
+
+    // 27 Dec, Nate: "find a way i can open the studio as our 3rd option player", "the ped customization to be separate to the story characters
+    // customization", "i just want to be able to switch to jason or lucia and not have to respwn them. they show the last edits made when i was them"
+    printf("== Solace Clothing Studio: as a ped of your own\n");
+    {
+        using metaped::simBodies;
+        const uint64_t kL = 0x1234, kJ = 0x1235, kJasonModel = 0xFBF1DAE41545B75Dull;
+        uint64_t kHim = 0, kHer = 0;
+        for (const models::Model& m : models::list(models::PEDS)) {
+            const char b = game::leadOfModel(m.key) >= 0 ? 0 : wearlook::grownBody(m.key);
+            if (b == 'm' && !kHim) kHim = m.key;
+            if (b == 'f' && !kHer) kHer = m.key;
+        }
+        const auto menWas = g_men;
+        g_men = {kHim, kJasonModel};
+        const uint32_t lEdit = 0xE1E1E1E2u, pHead = 0xD7000001u, pTop = 0xD7000002u, pShoes = 0xD7000003u, pWatch = 0xD7000004u, jHead = 0xD7000005u, jTop = 0xD7000006u, kTops = 0x3F50F104u;
+        for (const auto& x : std::vector<std::pair<uint32_t, uint32_t>>{{lEdit, util::joaat("watches")}, {pHead, kHead}, {pTop, kUpper}, {pShoes, util::joaat("shoes")}, {pWatch, util::joaat("watches")}, {jHead, kHead}, {jTop, kTops}}) g_fakeCat[x.first] = x.second;
+        auto dress = [&](uint64_t p, const std::vector<uint32_t>& v) { metaped::SimBody b; for (uint32_t i : v) b.cats.push_back(g_fakeCat[i]), b.defs.push_back(i); simBodies[p] = b; };
+        auto on = [&](uint64_t p, uint32_t it) { const auto& d = simBodies[p].defs; return std::find(d.begin(), d.end(), uint64_t(it)) != d.end(); };
+        auto items = [&](uint64_t p) { std::vector<uint64_t> d = simBodies[p].defs; std::sort(d.begin(), d.end()); return d; };
+        const uint64_t his = root + 3;
+        auto who = [&] { return game::modelOf(game::me()); };
+        // both leads in the world with an edit or two each; the wardrobes know only part of what they have on
+        auto world = [&](bool jasonIn) {
+            start();
+            game::testLentReset();
+            g_otherHash = 0x072B3FF4u, g_otherModel = kJasonModel, g_otherIn = jasonIn, g_otherSpawns = 0, g_unseen.clear(), g_peds.clear(), g_playerNow = kL, g_luciaIn = true;
+            g_inventory.push_back({root + 30, his, hat, true}), g_inventory.push_back({root + 31, his, shades, false});
+            atStart = g_inventory;
+            dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, lEdit}), dress(kJ, {jHead, jTop, hat});
+            g_where[kL] = {100, 200, 30, 0}, g_where[kJ] = {900, 50, 10, 0};
+            sim.shelves = {{tank, 0x12510F45u}, {jeans}, {shades, hat}, {cutoffs}};
+            sim.add = [&](uint32_t item) { ++asks; g_inventory.push_back({nextId++, g_playerNow == kJ ? his : hers, item, false}); return 0; };
+        };
+        auto become = [&](uint64_t model, const std::vector<uint32_t>& has) {  // the game hands you a ped of theirs
+            const bool ok = game::setPlayerModel(model);
+            dress(g_playerNow, has);
+            for (int i = 0; i < 30; ++i) g_simTime += 1 / 30.0, game::transformTick(g_simTime);
+            return ok ? g_playerNow : 0;
+        };
+        // what's marked is what the game puts on the lead, and takes off; the lead is dressed a moment later
+        auto pick = [&](uint32_t piece, uint32_t off, uint64_t lead, uint64_t wardrobe, bool pressed) {
+            bool has = false;
+            for (InvItem& x : g_inventory) if (x.parent == wardrobe && x.item == piece) has = true;
+            if (!has) sim.booked.push_back(piece), g_inventory.push_back({nextId++, wardrobe, piece, false});
+            uint64_t rec = 0;
+            for (InvItem& x : g_inventory) if (x.parent == wardrobe) { x.worn = x.item == piece ? true : x.item == off ? false : x.worn; if (x.item == piece) rec = x.id; }
+            auto& b = simBodies[lead];
+            for (size_t i = b.defs.size(); i-- > 0;) if (b.defs[i] == off) b.defs.erase(b.defs.begin() + long(i)), b.cats.erase(b.cats.begin() + long(i));
+            if (!on(lead, piece)) b.defs.push_back(piece), b.cats.push_back(g_fakeCat[piece]);
+            sim.puts.push_back({{rec, 0}, true, pressed, false});
+        };
+        const auto tickWas = g_onTime;
+        g_onTime = [&, tickWas] { tickWas(); game::transformTick(g_simTime); };
+        auto seen = [&](uint64_t p) { return !g_unseen.count(p); };
+
+        // ---- a woman, while Lucia is the one behind her
+        world(true);
+        bodyshape::setBodyText("size=100;hip_width=20", "lucia"), bodyshape::setBodyText("size=100;belly_fat=15", "jason");
+        const std::string herShape = bodyshape::bodyText("lucia"), hisShape = bodyshape::bodyText("jason");
+        const auto luciaWas = items(kL), jasonWas = items(kJ);
+        const uint64_t ped = become(kHer, {pHead, pTop, cutoffs, pShoes, pWatch});
+        CHECK(ped && ped != kL && who() == kHer && game::lead() < 0 && session::story(), "you're a ped of your own");
+        bodyshape::setBodyText("size=100;hip_width=-10");
+        const std::string pedShape = bodyshape::bodyText();
+        bool pedSeen = false, leadSeen = false, live = false, looked = false, spot = false, shape = false, marked = false;
+        at = g_log.size();
+        const int madeWas = g_pedsMade, builtWas = g_respawns;
+        visit({{1.0, [&] { pedSeen = seen(ped), leadSeen = seen(g_playerNow), spot = g_playerNow == kL && g_where[ped].x == g_where[kL].x, shape = bodyshape::bodyText() == pedShape, marked = wornMark(cutoffs) && !wornMark(tank); }},
+               {1.5, [&] { pick(jeans, cutoffs, kL, hers, true); }},
+               {2.8, [&] { live = on(ped, jeans) && !on(ped, cutoffs) && on(ped, pWatch) && on(ped, pHead); }},
+               {3.0, [&] { pick(hat, 0, kL, hers, false); }},
+               {4.2, [&] { looked = on(ped, hat); }}});
+        CHECK(sim.opens == 1 && pedSeen && !leadSeen && spot, "the studio opens as her: she's the one you see, on that very spot, and Lucia never is");
+        CHECK(marked, "the screen shows what she wears as worn, not what Lucia wears");
+        CHECK(live, "a piece picked goes on her at once, in place of what it covers, and the rest of her stays");
+        CHECK(looked && !on(ped, hat), "one only looked at shows on her too, and is gone after it");
+        CHECK(shape && bodyshape::bodyText() == pedShape, "her sliders are hers all the while (%s)", pedShape.c_str());
+        CHECK(g_playerNow == ped && who() == kHer && session::story() && seen(ped) && !game::lent(), "after it you're her again, the same ped");
+        CHECK(on(ped, jeans) && !on(ped, cutoffs) && on(ped, pHead) && on(ped, pTop) && on(ped, pShoes) && on(ped, pWatch) && items(ped).size() == 5, "with the pick on her and everything else she came in with");
+        CHECK(items(kL) == luciaWas && items(kJ) == jasonWas, "Lucia and Jason have on exactly what they had, piece by piece");
+        CHECK(asBefore() && !studio::holdsSaves(), "their wardrobes too, record by record, with the same marks; then the game may save");
+        CHECK(bodyshape::bodyText("lucia") == herShape && bodyshape::bodyText("jason") == hisShape, "their sliders too");
+        CHECK(logged("Lucia is as before the visit: 5 pieces, 0 differ", at) && !util::fileExists(util::dataDir() + L"studio_lent.txt"), "and the log says so");
+        std::string why;
+        CHECK(game::restoreOriginal(&why) && g_playerNow == kL && items(kL) == luciaWas && seen(kL) && on(kL, lEdit) && g_pedsMade == madeWas && g_respawns == builtWas && !g_otherSpawns,
+              "then a switch to Lucia: the same Lucia with her last edits, nobody made or built again");
+        CHECK(items(kJ) == jasonWas && g_where[kJ].x == 900.f && seen(kJ), "and Jason is where he was, as he was");
+        CHECK(game::switchLead(true, &why) && g_playerNow == kJ && items(kJ) == jasonWas && items(kL) == luciaWas && !g_otherSpawns && g_respawns == builtWas, "and a switch to Jason: the same Jason, nobody made or built again %s", why.c_str());
+
+        // ---- the game dresses her by her wardrobe a while after it, when nobody sees her
+        world(true);
+        const uint64_t late = become(kHer, {pHead, pTop, cutoffs});
+        visit({{1.5, [&] { pick(jeans, cutoffs, kL, hers, true); }}});
+        dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, jeans});
+        for (int i = 0; i < 300; ++i) { g_simTime += 1 / 30.0, g_onTime(); jobs::runPosted(); }
+        CHECK(items(kL) == luciaWas && g_playerNow == late && on(late, jeans), "the game dresses Lucia again later, out of sight: put right too, before you switch to her");
+
+        // ---- a man, while Lucia is the one behind him: Jason opens it, from where he is
+        world(true);
+        const uint64_t man = become(kHim, {pHead, pTop, jeans, pShoes});
+        at = g_log.size();
+        bool byJason = false;
+        visit({{1.0, [&] { byJason = g_playerNow == kJ && !seen(kJ) && seen(man) && !seen(kL); }}, {1.5, [&] { pick(shades, 0, kJ, his, true); }}});
+        CHECK(sim.opens == 1 && byJason, "a man, last played Lucia: it's Jason's wardrobe that opens, and you see only him");
+        CHECK(g_playerNow == man && on(man, shades) && on(man, jeans) && on(man, pTop) && items(man).size() == 5, "his pick is on him");
+        CHECK(items(kJ) == jasonWas && items(kL) == luciaWas && asBefore(), "Jason and Lucia as they were, wardrobes and all");
+        CHECK(g_where[kJ].x == 900.f && g_where[kJ].y == 50.f && seen(kJ) && !g_otherSpawns, "Jason stands where he stood");
+        CHECK(game::restoreOriginal(&why) && g_playerNow == kL && items(kL) == luciaWas && seen(kL), "and it's still Lucia you go back to");
+
+        // ---- Jason parked by the game
+        world(false);
+        const uint64_t man2 = become(kHim, {pHead, pTop, jeans, pShoes});
+        visit({{1.5, [&] { pick(hat, 0, kJ, his, true); }}});
+        CHECK(sim.opens == 1 && g_playerNow == man2 && on(man2, hat) && g_otherSpawns == 1 && !g_otherIn && asBefore(), "Jason isn't in the world: brought in for it and parked again; a hat Jason wears too counts as a pick");
+
+        // ---- it doesn't open
+        world(true);
+        const uint64_t w2 = become(kHer, {pHead, pTop, cutoffs});
+        const auto wWas = items(w2);
+        sim.drops = 9;
+        visit({});
+        CHECK(g_playerNow == w2 && items(w2) == wWas && items(kL) == luciaWas && asBefore() && seen(w2) && !studio::holdsSaves(), "the game doesn't open it: you're her, nothing changed on anybody");
+        world(true);
+        const uint64_t w3 = become(kHer, {pHead, pTop, cutoffs});
+        sim.takesOver = false;
+        visit({});
+        CHECK(g_playerNow == w3 && items(kL) == luciaWas && asBefore() && seen(w3), "another mod in the way: the same");
+
+        // ---- whoever has control dies in it, and the plugin reloaded in the middle
+        world(true);
+        const uint64_t w4 = become(kHer, {pHead, pTop, cutoffs});
+        visit({{1.5, [&] { pick(jeans, cutoffs, kL, hers, true); }}, {2.0, [&] { g_deadPed = kL; }}});
+        g_deadPed = 0;
+        CHECK(g_playerNow == kL && !game::lent() && seen(kL) && !g_peds.count(w4) && asBefore() && !studio::holdsSaves(), "a death in the middle: you're Lucia, seen again, her wardrobe as it was, and nobody is left standing there");
+        world(true);
+        const uint64_t w5 = become(kHer, {pHead, pTop, cutoffs});
+        CHECK(game::lend(0, &why) && g_playerNow == kL && !seen(kL), "control lent");
+        util::writeFile(util::dataDir() + L"studio_lent.txt", util::fmt("%016llX %016llX %016llX %s\n", (unsigned long long)w5, 0ull, (unsigned long long)kHer, util::gameSessionId().empty() ? "-" : util::gameSessionId().c_str()));
+        game::testLentReset();
+        studio::testReset();
+        for (int i = 0; i < 900; ++i) { g_simTime += 1 / 30.0, g_onTime(); jobs::runPosted(); }
+        CHECK(g_playerNow == kL && seen(kL) && !g_peds.count(w5) && items(kL) == luciaWas, "cut short by a reload: the next start shows Lucia again and clears up");
+
+        simBodies.clear(), g_otherHash = 0, g_unseen.clear(), g_peds.clear(), g_playerNow = kL, g_men = menWas, g_onTime = tickWas;
+        g_inventory.clear();
+        game::testLentReset();
+        bodyshape::setBodyText("size=100", "lucia"), bodyshape::setBodyText("size=100", "jason");
+    }
     sim = studio::Sim{};
     studio::testReset();
     g_inventory.clear(), g_onTime = onTimeWas, g_fakeCat = catWas;

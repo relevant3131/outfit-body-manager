@@ -642,6 +642,9 @@ bool lent() { return g_lent.on; }
 Ped lentPed() { return g_lent.on ? g_lent.ped : Ped{}; }
 Ped shaped() { return g_lent.on ? g_lent.ped : me(); }
 Ped keeper() { return lead() >= 0 ? me() : basePed(); }
+#ifdef OBM_TEST
+void testLentReset() { g_lent = Lent{}, g_original = Ped{}, g_originalChar = 0, g_borrowedNpc = false, g_away = false, saveOriginal(); }
+#endif
 static void lentGlue() {  // your ped where the lead stands and turned the same way, or out of sight with them
     if (exists(g_lent.ped) && exists(g_lent.lead)) {
         const Vector3 at = coords(g_lent.lead);

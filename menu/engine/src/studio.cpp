@@ -97,6 +97,7 @@ void curtain(bool on, const std::string& say = "") {
 }
 std::string blocked() {
     if (const char* b = game::npcSwitchBlocked()) return i18n::tr(b);
+    if (session::on()) return "It's for story mode";
     if (session::story()) {
         if (!wearlook::grownBody(game::modelOf(game::me()))) return "It works for grown men and women. Go back to Jason or Lucia first";
     } else if (game::lead() < 0 || game::transformed()) return "Go back to Jason or Lucia first";
@@ -361,8 +362,20 @@ bool markAsOwn(Visit& v, std::string* why) {
     util::log("studio: the wardrobe shows what your ped wears: %zu of %zu pieces known to it (%zu borrowed), %d marked, %d of the lead's not for now", want.size(), v.ownWore.size(), book.size(), on, off);
     return true;
 }
+void lookBack(const Visit& v) {
+    const Ped me = game::me();
+    if (wearlook::lookOn(me)) {  // the ped you wear: their look first, if the game built the lead over it
+        std::vector<metaped::Worn> on;
+        metaped::worn(me, &on, nullptr);
+        bool there = true;
+        for (const metaped::Worn& x : v.wore)
+            if (metaped::buildPart(x.cat) && std::none_of(on.begin(), on.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) there = false;
+        if (!there) util::log("studio: the look went: on again: %d", wearlook::putOnAgain() ? 1 : 0);
+    }
+}
 // The lead as they were before the visit, piece by piece. How many differ after it.
 int leadAsBefore(const Visit& v) {
+    if (game::me() == v.me) lookBack(v);
     std::vector<metaped::Worn> is;
     auto differ = [&] {
         is.clear();
@@ -382,6 +395,22 @@ int leadAsBefore(const Visit& v) {
     for (const metaped::Worn& x : is) if (n && x.item && !wears(v.wore, x.item)) list += util::fmt(" +%08X", x.item);
     util::log("studio: %s %s: %zu pieces, %d differ%s", v.lead ? "Jason" : "Lucia", n ? "is NOT quite as before" : "is as before the visit", v.wore.size(), n, list.c_str());
     return n;
+}
+// The game dresses a lead a while after their worn marks changed, also one that's out of sight by then: looked at for some time after a
+// visit, so whoever you switch to has on what they had.
+struct Behind { Visit v; double until = 0, next = 0; int fixed = 0; } g_behind;
+void behindTick(double now) {
+    Behind& b = g_behind;
+    if (now >= b.until || now < b.next) return;
+    b.next = now + 1.0;
+    if (!game::exists(b.v.me) || game::me() == b.v.me || game::lead() >= 0) return void(b.until = 0);  // (parked, or you're them: theirs from here on)
+    std::vector<metaped::Worn> is;
+    if (jobs::busy() || !metaped::worn(b.v.me, &is, nullptr) || is.empty()) return;
+    const auto less = [](const std::vector<metaped::Worn>& a, const std::vector<metaped::Worn>& c) { return std::any_of(a.begin(), a.end(), [&](const metaped::Worn& x) { return x.item && !wears(c, x.item); }); };
+    if (!less(b.v.wore, is) && !less(is, b.v.wore)) return;
+    if (++b.fixed > 5) return void(b.until = 0);
+    util::log("studio: the game dressed %s again after the visit: put right", b.v.lead ? "Jason" : "Lucia");
+    jobs::post(kName, [] { if (game::exists(g_behind.v.me) && !(game::me() == g_behind.v.me)) leadAsBefore(g_behind.v); });
 }
 bool stock(Visit& v, std::string* why) {
     const bool male = v.lead == 1;
@@ -531,14 +560,7 @@ bool show(Visit& v, std::string* why) {
 void wearPicks(Visit& v, const std::vector<uint32_t>& listedAfter) {
     const Ped me = game::me();
     if (!game::exists(me) || game::lead() != v.lead) return;
-    if (wearlook::lookOn(me)) {  // the ped you wear: their look first, if the game built the lead over it
-        std::vector<metaped::Worn> on;
-        metaped::worn(me, &on, nullptr);
-        bool there = true;
-        for (const metaped::Worn& x : v.wore)
-            if (metaped::buildPart(x.cat) && std::none_of(on.begin(), on.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) there = false;
-        if (!there) util::log("studio: the look went: on again: %d", wearlook::putOnAgain() ? 1 : 0);
-    }
+    lookBack(v);
     const int left = wardrobe::studioWear(game::me(), v.wore, v.wears, v.listedBefore, listedAfter);
     if (left) util::log("studio: %d didn't go on", left);
 }
@@ -606,7 +628,9 @@ void visit() {
         }
         roomLeave(game::me());
         g_clock.lap("the way back");
+        if (v.own && game::me() == v.me) leadAsBefore(v);
         if (v.own && game::lentBack(&w)) {
+            g_behind = Behind{v, util::now() + 40.0, 0, 0};
             const int left = wardrobe::studioWear(game::me(), v.ownWore, v.wears, v.listedBefore, after);
             if (left) util::log("studio: %d didn't go on", left);
             g_clock.lap("your ped");
@@ -699,7 +723,7 @@ void row(ui::Menu& m) {
     const std::string all = util::fmt("All %s", grouped(onShow(game::lead() >= 0 ? game::lead() == 1 : PED::IS_PED_MALE(game::me()) != 0)).c_str());
     m.list(kName, &g_size, {all, util::fmt("Quick %zu", kShortList)},
            ok ? "The game's own wardrobe screen in a photo studio, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no "
-                "shop sells. Quick: a few from each shelf, opens fastest. It's free, and nothing is kept until you save it here. Looking for one piece? Use Search All Clothing."
+                "shop sells. Quick: a few from each shelf, opens fastest. It's free, and nothing is kept until you save it here. Opens as whoever you are, and changes nobody else."
               : "Not available now: " + why + ". Everything else in the menu works as before.")
         .onEnter([] { open(); })
         .noSave()
@@ -727,6 +751,7 @@ void tick(double now) {
             drawText(g_say.c_str(), 0.5f, 0.51f, 0.022f, 0xBEBEBEFFu, 1);
         }
     }
+    if (!g_on) behindTick(now);
     if (g_tidy && !g_on) return tidyTick(now);
     if (g_on || jobs::busy()) return;
     const int lead = game::lead();

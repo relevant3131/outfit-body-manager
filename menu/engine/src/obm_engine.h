@@ -125,6 +125,9 @@ bool lent();
 Ped lentPed();                                // your ped meanwhile (none when it isn't lent)
 void lentShow(bool ped);                      // who's seen of the two: your ped, or nobody
 Ped shaped();                                 // whose body the body sliders are for: your ped's also then, else the one you control
+#ifdef OBM_TEST
+void testLentReset();
+#endif
 Ped keeper();                                 // a ped of the story, whose inventory both wardrobes are in: you, or the lead behind you
 uint64_t leadBody(int lead);  // 1.4.1: the model of Jason's (1) or Lucia's (0) own body
 Ped basePed();                                // your story character, even while you're another ped

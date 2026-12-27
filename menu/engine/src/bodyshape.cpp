@@ -3130,7 +3130,7 @@ float sizeAcross(float pct, int lead, float pedSize, bool toPed) {
 // or Lucia's own body, and after a swap they hold what makes that body the person's. Put as they were on a ped that is that person, they
 // came on top of a body that has all of it already. So they're counted over between the two.
 bool playedBody(PedBody* out) {  // the body of the ped you control without anything of ours on it
-    if (!readPedBody(game::me(), out)) return false;
+    if (!readPedBody(game::shaped(), out)) return false;
     const int who = serviceWho("");
     if (who < 0) return true;
     for (auto& c : out->controls)
