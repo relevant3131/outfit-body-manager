@@ -140,13 +140,13 @@ void wheelTick(float dt) {
             if (g_havePad && push > 0.5f) W.sel = side(rx, -ry), W.pointedAt = g_now, W.byStick = true;
             else if (W.byStick && g_now - W.pointedAt > kStickKeeps) W.sel = -1, W.byStick = false;
             // the mouse: moved from the middle toward one. A frame or two first: ViceHook's own pointer starts then
-            const float s = g_winH / 1080.f, far = 300.f * s;
+            const float s = g_winH / 1080.f, reach = 300.f * s;
             if (W.byKey && g_haveMouse && g_now - W.openedAt > 0.06) {
                 const float dx = (g_mouse.x - g_mousePrev.x) * g_winW, dy = (g_mouse.y - g_mousePrev.y) * g_winH;
                 if (dx != 0 || dy != 0) {
                     W.mx += dx, W.my += dy;
                     const float d = std::sqrt(W.mx * W.mx + W.my * W.my);
-                    if (d > far) W.mx *= far / d, W.my *= far / d;
+                    if (d > reach) W.mx *= reach / d, W.my *= reach / d;
                     W.sel = d > 70.f * s ? side(W.mx, W.my) : -1, W.byStick = false;
                 }
             }
