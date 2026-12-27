@@ -2,6 +2,24 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 6 (a very early test build, not a release)
+
+Every piece of clothing in Solace Clothing Studio, and leaving it changes only what you picked. Not tried in the game yet; the checks
+outside it pass.
+
+- **All the clothes**: 16,747 pieces for Jason and 16,256 for Lucia, where beta 4 had about 2,500. The shops' clothes, 787 found ones (picked
+  up, rewards, story pieces and ones no shop sells), and some 28,000 only the game's people wear. Each is on the shelf of the shop piece it's
+  most like; belts, bags and badges are with the necklaces.
+- The row says how many there are: **All** is the default now, **Quick 600** opens fastest. The menu reads them from your own game files the
+  first time you open it, in the background. When it can't, the studio opens with the shops' clothes and says so.
+- It needs no other clothing mod, and works beside one.
+- **Leaving it** took off everything but the piece that was changed, on a ped you look like. Everything you came in with stays on now, but
+  for what a pick takes the place of; what a onesie covered comes back when it's swapped away.
+- **Looking at a piece** is only a look: one counts when you press the button for it.
+- **Leaving is faster**: you're back first, and what the studio borrowed is put away while you play. The game's saves wait until that's done.
+- While you're somebody else for real (beta 5) the studio stays shut and says why: it's Jason's and Lucia's own wardrobe.
+- Beta 5 and beta 4.1 are in.
+
 ## 2.0.0 beta 5 (a very early test build, not a release)
 
 Be somebody else for real: neither Jason nor Lucia, and a man or a woman whoever you were before. Not tried in the game yet; the checks

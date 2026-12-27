@@ -17,6 +17,21 @@
 #include <algorithm>
 #include <map>
 
+namespace studio {
+std::vector<int> shelfOf(const std::vector<std::vector<uint32_t>>& shelves, const std::vector<kitread::Piece>& npcs, const std::function<int(uint32_t)>& kindOf, int last) {
+    std::map<uint32_t, int> at;
+    for (size_t s = 0; s < shelves.size(); ++s) for (const uint32_t id : shelves[s]) at.emplace(id, int(s));
+    std::vector<int> v;
+    v.reserve(npcs.size());
+    for (const kitread::Piece& p : npcs) {
+        auto x = at.find(p.twin);
+        if (x == at.end()) x = at.emplace(p.twin, kindOf(p.twin)).first;
+        v.push_back(x->second >= 0 ? x->second : last);
+    }
+    return v;
+}
+}  // namespace studio
+
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <array>
 #include <atomic>
@@ -96,6 +111,16 @@ std::atomic<uint32_t> g_othersAnswer{0};    // times something else said a piece
 std::atomic<uint32_t> g_bookedCount{0};
 std::atomic<uint32_t> g_bookedItems[512];
 uint32_t g_bookedRead = 0;
+// Looking at a piece is no pick: it counts only when the button for it was pressed just before. (That a tile is asked for again isn't
+// enough: coming back to the same one does it too.) A visit where no press was seen at all, a pad nobody can read, goes without.
+std::atomic<double> g_pressedAt{-1e9};
+std::atomic<bool> g_pressSeen{false};
+constexpr double kPressed = 1.0;             // s from the press to the game's own question
+double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+bool pressed() { return !g_pressSeen || clockNow() - g_pressedAt < kPressed; }
+constexpr uint32_t kPuts = 1024;             // what the game's screen put on and took off, the newest last
+Put g_puts[kPuts];
+std::atomic<uint32_t> g_putCount{0};
 alignas(16) Ped g_who{};                     // the player as of this frame: natives can't be called from inside a script's own call
 alignas(16) uint64_t g_parent[2] = {};       // the wardrobe a shelf was filled from
 Handler g_isUnlocked = nullptr, g_isVisible = nullptr, g_getItem = nullptr, g_equipItem = nullptr, g_guidFromItem = nullptr;
@@ -119,7 +144,7 @@ bool wearAsked(uint32_t id, uint32_t slot) {
     static double lastAt = 0, focusAt = 0;
     if (slot != lastSlot && !offered(id)) return false;
     lastSlot = slot;
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const double t = clockNow();
     row = id == last && t - lastAt < 0.03 ? row + 1 : 1;
     const bool wear = slot == kMaskSlot ? row == 3 : id == focus && t - lastAt > 0.03 && t - focusAt > 0.03;
     if (id == last && t - lastAt < 0.03) focus = id, focusAt = t;
@@ -139,7 +164,7 @@ void guidFromItemStub(void* p) {
         return;
     }
     if (!parent || !to || !offered(id)) return;
-    if (wear && g_bookedCount.load() < 500) {
+    if (wear && pressed() && g_bookedCount.load() < 500) {
         // Known as ours before it's asked for: a piece the ledger doesn't know of would stay
         g_bookedItems[g_bookedCount.load()].store(id);
         g_bookedCount.fetch_add(1);
@@ -197,7 +222,14 @@ void equipItemStub(void* p) {
     const uint64_t asked = c->args[1];
     alignas(16) uint64_t real[4] = {};
     const uint64_t* g = reinterpret_cast<const uint64_t*>(asked);
-    if (standIn(g) && realGuid(c->args[0], g, real)) c->args[1] = reinterpret_cast<uint64_t>(real);
+    const bool booked = standIn(g) && realGuid(c->args[0], g, real);
+    if (booked) c->args[1] = reinterpret_cast<uint64_t>(real);
+    if (g) {
+        const uint32_t at = g_putCount.load();
+        const uint64_t* const is = booked ? real : g;
+        g_puts[at % kPuts] = {{is[0], is[1]}, (c->args[2] & 0xFF) != 0, pressed(), standIn(g) && !booked};
+        g_putCount.store(at + 1);
+    }
     g_equipItem(p);
     c->args[1] = asked;
 }
@@ -252,9 +284,9 @@ bool shelvesRead(bool male, std::vector<std::vector<uint32_t>>* out) {
     }
     return true;
 }
-int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more) {
+int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more, const std::vector<kitread::Piece>& npcs) {
     std::vector<Shelf> shelves;
-    if (more.empty() || !g_changed.empty() || !readShelves(male, shelves)) return 0;
+    if ((more.empty() && npcs.empty()) || !g_changed.empty() || !readShelves(male, shelves)) return 0;
     static const bool unload = util::onPluginUnload(&shelvesBack);
     if (!unload) return 0;  // nothing would put them back before a reload
     std::map<std::string, size_t> kindShelf;
@@ -279,24 +311,48 @@ int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more) {
     for (const auto& p : kPlace)
         for (size_t s = 0; s < shelves.size() && !kindShelf.count(p.kind); ++s)
             if (shelves[s].key == p.shelf) kindShelf[p.kind] = s;
+    const size_t last = kindShelf.count("Necklaces & Chains") ? kindShelf["Necklaces & Chains"] : 0;
     std::map<size_t, std::vector<uint32_t>> add;
+    std::map<std::string, int> odd;
+    int found = 0;
     for (const wardrobe::StudioItem& it : more) {
         if (listed.count(it.id)) continue;
         const auto byName = nameShelf.find({it.cat, it.name});
         const auto byKind = kindShelf.find(it.kind);
-        if (byName == nameShelf.end() && byKind == kindShelf.end()) continue;
-        add[byName != nameShelf.end() ? byName->second : byKind->second].push_back(it.id);
+        found += it.found;
+        if (byName == nameShelf.end() && byKind == kindShelf.end()) ++odd[it.kind];
+        add[byName != nameShelf.end() ? byName->second : byKind != kindShelf.end() ? byKind->second : last].push_back(it.id);
         listed.insert(it.id);
     }
-    int put = 0;
+    const size_t own = listed.size();
+    {   // the clothes no shop has, after those
+        std::vector<std::vector<uint32_t>> ids;
+        for (const Shelf& s : shelves) {
+            ids.emplace_back();
+            for (const Entry& e : s.items) ids.back().push_back(e[0]);
+        }
+        const std::vector<int> at = shelfOf(ids, npcs, [&](uint32_t twin) {
+            wardrobe::StudioItem it;
+            if (!wardrobe::studioItem(twin, &it)) return -1;
+            const auto byKind = kindShelf.find(it.kind);
+            return byKind == kindShelf.end() ? -1 : int(byKind->second);
+        }, int(last));
+        for (size_t i = 0; i < npcs.size(); ++i) if (at[i] >= 0 && listed.insert(npcs[i].item).second) add[size_t(at[i])].push_back(npcs[i].item);
+    }
+    std::string odds;
+    for (const auto& [k, n] : odd) odds += util::fmt("%s%s %d", odds.empty() ? "" : ", ", k.c_str(), n);
+    if (!odds.empty()) util::log("studio: no shelf of their kind, on the one with the necklaces: %s", odds.c_str());
+    int put = 0, over = 0;
+    size_t most = 0;
     for (const auto& [s, ids] : add) {
         std::vector<Entry> list = shelves[s].items;
         for (const uint32_t id : ids) {
+            if (list.size() >= kMostItems) { ++over; continue; }
             Entry e = list.front();
             e[0] = id;
             list.push_back(e);
         }
-        if (list.size() > kMostItems) continue;
+        most = std::max(most, list.size());
         void* own = _aligned_malloc(list.size() * sizeof(Entry), 16);  // never freed: the game may read it as long as it runs
         if (!own) break;
         memcpy(own, list.data(), list.size() * sizeof(Entry));
@@ -306,9 +362,9 @@ int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more) {
         if (!get(c.node + 0x28, c.list) || !get(c.node + 0x30, c.count)) break;
         const uint16_t n[2] = {uint16_t(list.size()), uint16_t(list.size())};
         g_changed.push_back(c);  // the longer list first, then its length
-        if (memPut(c.node + 0x28, &own, sizeof own) && memPut(c.node + 0x30, n, sizeof n)) put += int(ids.size());
+        if (memPut(c.node + 0x28, &own, sizeof own) && memPut(c.node + 0x30, n, sizeof n)) put += int(list.size() - shelves[s].items.size());
     }
-    util::log("studio: %d pieces no shelf has put on %zu shelves", put, add.size());
+    util::log("studio: %d pieces no shelf had put on %zu shelves (%d of them found or never sold, %zu no shop has); the longest has %zu; %d didn't fit", put, add.size(), found, listed.size() - own, most, over);
     return put;
 }
 void shelvesBack() {
@@ -333,6 +389,7 @@ bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& pieces, const std::
     g_bookedCount = 0;
     g_bookedRead = 0;
     g_othersAnswer = 0;
+    g_putCount = 0, g_pressSeen = false, g_pressedAt = -1e9;
     for (gatehook::Hook& h : g_hooks)
         if (!gatehook::still(h)) return hooksOut(), *why = "another mod changed the game's code meanwhile", false;
     answers(true);
@@ -359,7 +416,18 @@ std::vector<uint32_t> shelvesBooked() {
     for (const uint32_t n = g_bookedCount.load(); g_bookedRead < n && g_bookedRead < 512; ++g_bookedRead) v.push_back(g_bookedItems[g_bookedRead].load());
     return v;
 }
+void shelvesPress() { g_pressedAt = clockNow(), g_pressSeen = true; }
+std::vector<Put> shelvesPuts() {
+    std::vector<Put> v;
+    const uint32_t n = g_putCount.load();
+    for (uint32_t i = n > kPuts ? n - kPuts : 0; i < n; ++i) v.push_back(g_puts[i % kPuts]);
+    return v;
+}
 void shelvesClose() {
+    int by = 0, look = 0, none = 0;
+    for (const Put& p : shelvesPuts()) by += p.on && p.pressed, look += p.on && !p.pressed, none += p.none;
+    util::log("studio: the game's screen put something on %d times after a press and %d times without one (%d of all with no piece behind it); presses %s", by, look, none,
+              g_pressSeen ? "seen" : "never seen");
     if (g_othersAnswer) util::log("studio: %u times another mod said a piece on offer was there already", g_othersAnswer.load());
     hooksOut();
 }
@@ -368,24 +436,39 @@ void shelvesClose() {
 namespace studio {
 bool shelvesReady(std::string* why) { return !sim.shelves.empty() || (*why = "the game's list of clothes can't be read", false); }
 bool shelvesRead(bool, std::vector<std::vector<uint32_t>>* out) { return *out = sim.shelves, !out->empty(); }
-int shelvesFill(bool, const std::vector<wardrobe::StudioItem>&) { return 0; }
-void shelvesBack() {}
+int shelvesFill(bool, const std::vector<wardrobe::StudioItem>& more, const std::vector<kitread::Piece>& npcs) {
+    std::set<uint32_t> has;
+    for (const auto& s : sim.shelves) has.insert(s.begin(), s.end());
+    const std::vector<int> at = shelfOf(sim.shelves, npcs, [](uint32_t) { return -1; }, 0);
+    sim.filled.clear();
+    for (const wardrobe::StudioItem& it : more) if (has.insert(it.id).second) sim.shelves[0].push_back(it.id), sim.filled.push_back(it.id);
+    for (size_t i = 0; i < npcs.size(); ++i) if (has.insert(npcs[i].item).second) sim.shelves[size_t(at[i])].push_back(npcs[i].item), sim.filled.push_back(npcs[i].item);
+    return int(sim.filled.size());
+}
+void shelvesBack() {
+    for (auto& s : sim.shelves) s.erase(std::remove_if(s.begin(), s.end(), [](uint32_t id) { return std::find(sim.filled.begin(), sim.filled.end(), id) != sim.filled.end(); }), s.end());
+    sim.filled.clear();
+}
 bool shelvesTakeOver(std::string* why) { return sim.takesOver || (*why = "SomeMod.asi is in the way", false); }
 bool shelvesOpen(const Ped&, const std::vector<uint32_t>& offered, const std::vector<uint32_t>& shut, std::string*) { return sim.offered = offered, sim.shut = shut, sim.hooks = true; }
 void shelvesFrame(const Ped&, bool filling) { sim.filling = filling; }
 std::vector<uint32_t> shelvesBooked() { std::vector<uint32_t> v; v.swap(sim.booked); return v; }
 void shelvesClose() { sim.hooks = false; }
+void shelvesPress() {}
+std::vector<Put> shelvesPuts() { return sim.puts; }
 }  // namespace studio
 #else
 namespace studio {
 bool shelvesReady(std::string* why) { return *why = "the game's list of clothes can't be read", false; }
 bool shelvesRead(bool, std::vector<std::vector<uint32_t>>*) { return false; }
-int shelvesFill(bool, const std::vector<wardrobe::StudioItem>&) { return 0; }
+int shelvesFill(bool, const std::vector<wardrobe::StudioItem>&, const std::vector<kitread::Piece>&) { return 0; }
 void shelvesBack() {}
 bool shelvesTakeOver(std::string*) { return false; }
 bool shelvesOpen(const Ped&, const std::vector<uint32_t>&, const std::vector<uint32_t>&, std::string*) { return false; }
 void shelvesFrame(const Ped&, bool) {}
 std::vector<uint32_t> shelvesBooked() { return {}; }
 void shelvesClose() {}
+void shelvesPress() {}
+std::vector<Put> shelvesPuts() { return {}; }
 }  // namespace studio
 #endif

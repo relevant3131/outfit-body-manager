@@ -5,6 +5,147 @@
 
 #include <sys/mman.h>
 
+static std::string fileBytes(const char* path) {
+    std::string s;
+    if (FILE* f = fopen(path, "rb")) { char b[65536]; for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) s.append(b, n); fclose(f); }
+    return s;
+}
+static std::string studioListFile() {
+    std::string at = __FILE__;
+    return fileBytes((at.substr(0, at.rfind("tests/menu")) + "menu/assets/studio_pieces.bin").c_str());
+}
+static void studioPiecesTests() {
+    printf("== Solace Clothing Studio: the clothes no shop has\n");
+    const std::string file = studioListFile();
+    kitread::List l;
+    std::string why;
+    CHECK(kitread::readList(reinterpret_cast<const uint8_t*>(file.data()), file.size(), &l, &why), "the list in the menu can be read (%zu bytes) %s", file.size(), why.c_str());
+    size_t of[3] = {}, unnamed = 0, twinless = 0, notShop = 0, unwanted = 0, mine = 0;
+    std::set<std::pair<uint32_t, uint32_t>> seen;
+    std::set<uint32_t> texts;
+    for (const auto& t : l.texts) texts.insert(t.key);
+    for (const auto& p : l.pieces) {
+        if (p.lead == 1 || p.lead == 2) ++of[p.lead];
+        else ++of[0];
+        seen.insert({p.lead, p.item});
+        unnamed += !p.name && !p.colour, twinless += !p.twin;
+        wardrobe::StudioItem it;
+        if (p.twin) notShop += !wardrobe::studioItem(p.twin, &it) || !wardrobe::studioBookable(p.twin);
+        mine += wardrobe::studioItem(p.item, &it);
+        unwanted += !std::binary_search(l.wanted.begin(), l.wanted.end(), p.item);
+    }
+    CHECK(of[1] > 14000 && of[2] > 13000 && !of[0] && seen.size() == l.pieces.size(), "%zu for Jason and %zu for Lucia, each once", of[1], of[2]);
+    CHECK(!notShop && !mine && !unwanted && twinless < 400, "each has a shop's piece to stand next to but for %zu, none is a shop's own, and every definition is asked for", twinless);
+    CHECK(std::is_sorted(l.wanted.begin(), l.wanted.end()) && std::is_sorted(l.texts.begin(), l.texts.end(), [](const auto& a, const auto& b) { return a.key < b.key; }), "sorted, as they're looked up");
+    size_t placed[3] = {};
+    for (const auto& p : l.places) { wardrobe::StudioItem it; ++placed[p.lead <= 2 ? p.lead : 0]; if (!wardrobe::studioItem(p.twin, &it)) placed[0]++; }
+    CHECK(!placed[0] && placed[1] >= 25 && placed[2] >= 25, "a stand-in for every place on both (%zu, %zu)", placed[1], placed[2]);
+    size_t wrong = 0;
+    for (const auto& t : l.texts) wrong += !*t.text || strlen(t.text) > 60 || strchr(t.text, '~') || strchr(t.text, '<');
+    CHECK(!wrong && l.texts.size() > 2000, "%zu names, all plain", l.texts.size());
+    std::string cut = file.substr(0, file.size() / 2);
+    kitread::List none;
+    CHECK(!kitread::readList(reinterpret_cast<const uint8_t*>(cut.data()), cut.size(), &none, &why) && !why.empty(), "half a list: said, nothing is read (%s)", why.c_str());
+
+    // the found ones of the game's own lists
+    size_t found[2] = {}, all[2] = {};
+    std::set<uint32_t> both;
+    for (int m = 0; m < 2; ++m) for (const auto& it : wardrobe::studioItems(m == 1)) { ++all[m], found[m] += it.found; if (it.found) both.insert(it.id); }
+    printf("        with the shops': %zu for Jason, %zu for Lucia; found, given or never sold: %zu and %zu, %zu in all\n", all[1] + of[1], all[0] + of[2], found[1], found[0], both.size());
+    CHECK(found[0] > 100 && found[1] > 100, "found clothes are among them");
+
+    // the game's tables
+    std::vector<uint8_t> t;
+    auto entry = [&t](uint32_t key, uint32_t x) { const uint32_t e[4] = {key, x, key, 7}; t.insert(t.end(), reinterpret_cast<const uint8_t*>(e), reinterpret_cast<const uint8_t*>(e) + 16); };
+    entry(10, 1), entry(20, 2), entry(30, 3);
+    std::vector<uint32_t> put;
+    auto g = studio::grown(t.data(), 3, 16, {{25, 20}, {5, 30}, {30, 10}, {40, 99}, {25, 10}}, 100, &put);
+    auto at = [&g](size_t i, size_t k) { uint32_t v; memcpy(&v, g.data() + i * 16 + k * 4, 4); return v; };
+    CHECK(g.size() == 5 * 16 && at(0, 0) == 5 && at(0, 1) == 3 && at(0, 2) == 5 && at(3, 0) == 25 && at(3, 1) == 2 && at(3, 2) == 25 && at(4, 2) == 30, "a table grows by copies of the twins' entries under the new keys, in order");
+    CHECK((put == std::vector<uint32_t>{5, 25, 30}), "what's in it is known: new ones, and one that was there; none without a twin");
+    g = studio::grown(t.data(), 3, 16, {{25, 20}, {5, 30}, {6, 30}}, 4, &put);
+    CHECK(g.size() == 4 * 16 && put.size() == 1, "never more than it can hold");
+    std::swap_ranges(t.begin(), t.begin() + 16, t.begin() + 16);
+    CHECK(studio::grown(t.data(), 3, 16, {{25, 20}}, 100, &put).empty(), "one that isn't sorted isn't the table this knows");
+    // the tiles
+    std::vector<uint8_t> tiles(16 * studio::kTileGroup);
+    for (int i = 0; i < 16; ++i) memset(tiles.data() + i * studio::kTileGroup, 0x80, 16);
+    uint32_t groups = 16, count = 0;
+    auto tileOf = [&](const std::vector<uint8_t>& v, uint32_t n, uint32_t key) -> const uint8_t* {  // as the game looks one up
+        for (uint32_t i = 0, k = (key >> 7) & (n - 1); i < n; ++i, k = (k + 1) & (n - 1)) {
+            const uint8_t* p = v.data() + k * studio::kTileGroup;
+            for (int e = 0; e < 16; ++e) if (p[e] == (key & 0x7F) && !memcmp(p + 16 + e * studio::kTile, &key, 4)) return p + 16 + e * studio::kTile;
+            for (int e = 0; e < 16; ++e) if (p[e] == 0x80) return nullptr;
+        }
+        return nullptr;
+    };
+    int added = 0;
+    std::vector<kitread::Piece> col;
+    for (uint32_t i = 1; i <= 100; ++i) col.push_back({i * 0x9E3779B1u, 0, 1, 0, 0, 0xFF000000u | i, 0});
+    tiles = studio::grownTiles(tiles, &groups, &count, col, &added);
+    CHECK(added == 100 && count == 100 && groups == 16, "a hundred tiles in their colours");
+    std::vector<kitread::Piece> more;
+    for (uint32_t i = 1; i <= 5000; ++i) more.push_back({i * 0x85EBCA77u, col[i % 100].item, 1, 0, 0, i % 3 ? 0u : i, i % 5 ? 0u : col[3].item});
+    more.push_back({0x1234567u, 0x7654321u, 1, 0, 0, 0, 0});  // nothing to go by
+    const auto big = studio::grownTiles(tiles, &groups, &count, more, &added);
+    size_t ok = 0;
+    for (uint32_t i = 1; i <= 5000; ++i) {
+        const uint8_t* e = tileOf(big, groups, i * 0x85EBCA77u);
+        uint32_t c = 0;
+        if (e) memcpy(&c, e + 8, 4);
+        ok += e && c == (i % 5 == 0 ? col[3].abgr : i % 3 == 0 ? i : col[i % 100].abgr);
+    }
+    CHECK(added == 5000 && count == 5100 && ok == 5000 && groups >= 512 && tileOf(big, groups, col[7].item) && !tileOf(big, groups, 0x1234567u),
+          "and 5,000 more, each found again: like the shop's, in its colour, or as its twin (%zu right, %u groups)", ok, groups);
+    uint32_t less = count - 1;
+    CHECK(studio::grownTiles(big, &groups, &less, more, &added).empty(), "a table with another count than it says is left alone");
+    // the shelves
+    const std::vector<std::vector<uint32_t>> shelves = {{1, 2}, {3}, {4, 5}};
+    const auto on = studio::shelfOf(shelves, {{100, 3, 1, 0, 0, 0, 0}, {101, 5, 1, 0, 0, 0, 0}, {102, 77, 1, 0, 0, 0, 0}, {103, 78, 1, 0, 0, 0, 0}}, [](uint32_t t2) { return t2 == 77 ? 0 : -1; }, 1);
+    CHECK((on == std::vector<int>{1, 2, 0, 1}), "a piece goes next to its twin, else with its kind, else on the last resort: never nowhere");
+
+    // a kit file: two pieces, one with a pointer to a list of typed things that point at bytes
+    kitread::Bytes b(0x400);
+    auto w16 = [&b](size_t o, uint16_t v) { memcpy(b.data() + o, &v, 2); };
+    auto w32 = [&b](size_t o, uint32_t v) { memcpy(b.data() + o, &v, 4); };
+    auto w64 = [&b](size_t o, uint64_t v) { memcpy(b.data() + o, &v, 8); };
+    const uint64_t kBase = 0x50000000;
+    w64(0x28, kBase + 0x60), w64(0x38, kBase + 0x100), w16(0x48, 2), w16(0x4C, 3);
+    w32(0x60, 0xF795E8BAu), w64(0x70, kBase + 0xC0), w32(0x78, 88), w16(0x7E, 1);         // a definition: a list at +8
+    w32(0x80, 0x2513F6BAu), w64(0x90, kBase + 0xD0), w32(0x98, 16), w16(0x9E, 1);         // a typed thing: a pointer at +8
+    w32(0xC0, 1), w32(0xC4, 8), b[0xC8] = 0x5C, w32(0xD0, 2), w32(0xD4, 8), b[0xD8] = 7;
+    auto block = [&](int i, uint32_t type, uint32_t size, uint32_t to) { w32(0x100 + 16 * size_t(i), type), w32(0x104 + 16 * size_t(i), size), w64(0x108 + 16 * size_t(i), kBase + to); };
+    block(0, 0xF795E8BAu, 176, 0x200), block(1, 0x2513F6BAu, 32, 0x2C0), block(2, 0x11, 4, 0x2E0);
+    w32(0x200, 500), w32(0x208, 2), w64(0x210, 2), w32(0x200 + 84, 0xCAFE), w32(0x258, 400);
+    w64(0x2C8, 3), w64(0x2D8, 3 | (2ull << 20)), memcpy(b.data() + 0x2E0, "abcd", 4);
+    kitread::Definitions d, d2;
+    const std::vector<uint32_t> wanted = {400, 450, 500};
+    std::vector<std::atomic<uint8_t>> taken(3);
+    bool threw = false;
+    try { kitread::takeFrom(b, wanted, taken, &d), kitread::takeFrom(b, wanted, taken, &d2); } catch (const std::exception&) { threw = true; }
+    CHECK(!threw && d.items.size() == 2 && d2.items.empty() && d.typed.size() == 2, "a kit file's definitions are read, each once over all files");
+    kitread::append(&d, std::move(d2)), kitread::sortUp(&d);
+    std::vector<uint64_t> room(d.blob.size() / 8 + 2);
+    uint8_t* const blob = reinterpret_cast<uint8_t*>(room.data());
+    const uint64_t types[7] = {0x1111, 2, 3, 4, 5, 6, 7};
+    const bool fits = studio::settle(d, blob, types);
+    CHECK(fits && d.items[0] == 400 && d.items[1] == 500, "and put in memory, sorted");
+    if (fits) {
+        const uint8_t* def = blob + d.at[1];
+        uint32_t id = 0, cat = 0;
+        uint8_t* things = nullptr;
+        memcpy(&id, def, 4), memcpy(&cat, def + 84, 4), memcpy(&things, def + 16, 8);
+        uint64_t type = 0;
+        char *a = nullptr, *c = nullptr;
+        memcpy(&type, things, 8), memcpy(&a, things + 8, 8), memcpy(&c, things + 24, 8);
+        CHECK(id == 500 && cat == 0xCAFE && type == 0x1111 && a && *a == 'a' && c && *c == 'c', "with every pointer leading to what it led to in the file");
+    }
+    w64(0x210, 9);
+    for (auto& x : taken) x = 0;
+    threw = false;
+    try { kitread::takeFrom(b, wanted, taken, &d2); } catch (const std::exception&) { threw = true; }
+    CHECK(threw, "one that points outside itself is given up, not followed");
+}
 static void studioLedgerTests() {
     using studio::Ledger;
     using studio::Rec;
@@ -205,6 +346,7 @@ static void studioHookTests() {
 
 static void studioTests() {
     studioLedgerTests();
+    studioPiecesTests();
     studioHookTests();
     printf("== Solace Clothing Studio: the row\n");
     if (!ui::isOpen()) key(VK_F3), frames(3);
@@ -214,7 +356,7 @@ static void studioTests() {
     CHECK(goTo("Solace Clothing Studio"), "and can be chosen");
     capture("1b-home-studio");
     frames(4);
-    CHECK(drawn("Solace Clothing Studio") && drawn("Short list"), "its whole name fits, with what it opens");
+    CHECK(drawn("Solace Clothing Studio") && drawn("All 2,491"), "its whole name fits, with what it opens");
     g_toastsSeen = g_log.size();
     key(VK_RETURN), frames(3);
     CHECK(!studio::active() && !studio::holdsSaves() && ui::isOpen(), "a game it doesn't know: nothing starts, the menu stays");
@@ -238,6 +380,8 @@ static void studioTests() {
     const uint64_t root = 0xBB00000000000001ull, hers = root + 4;
     uint64_t nextId = 0;
     int refuseTake = 0, asks = 0, takes = 0, mostExtra = 0;
+    double backAt = 0;    // when you're back, and what was still in the wardrobe then
+    int extraAtBack = 0;
     double saveGap = 0;   // the longest the saves weren't held while something of a visit was in the wardrobe
     std::vector<InvItem> atStart;
     auto bodyOn = [&](const std::vector<uint32_t>& v) { simLook.clear(), simDefs.clear(); for (uint32_t i : v) simLook.push_back(g_fakeCat[i]), simDefs.push_back(i); };
@@ -295,7 +439,8 @@ static void studioTests() {
         key(VK_RETURN), frames(1);
         const bool closed = !ui::isOpen();
         jobs::runPosted();
-        for (int i = 0; i < 90; ++i) g_simTime += 1 / 30.0, g_onTime();
+        backAt = g_simTime, extraAtBack = extra();
+        for (int i = 0; i < 900; ++i) g_simTime += 1 / 30.0, g_onTime();
         return closed;
     };
     const std::wstring file = util::dataDir() + L"studio_visit.txt";
@@ -318,6 +463,18 @@ static void studioTests() {
     CHECK(logged("the test piece is out again", at) && logged("the wardrobe is as it was", at), "each step is in the log");
     CHECK(!sim.filling && std::is_sorted(sim.offered.begin(), sim.offered.end()) && std::binary_search(sim.offered.begin(), sim.offered.end(), hat) &&
               !std::binary_search(sim.offered.begin(), sim.offered.end(), tank), "on offer: what isn't hers");
+
+    start();  // Nate, 27 Dec: looking at a piece is no pick, and leaving takes no longer for all that was booked
+    const uint32_t onesie = 0xAD37E894u, own = 0xE1E1E1E1u;
+    g_fakeCat[onesie] = 0x98647411u, g_fakeCat[own] = util::joaat("watches");
+    bodyOn({0xD0000001u, 0xD0000003u, tank, cutoffs, own});
+    sim.shelves = {{tank}, {onesie}, {hat}, {0x465039C2u}, {jeans}, {shades}};
+    at = g_log.size();
+    auto recOf = [&](uint32_t it) { for (const InvItem& x : g_inventory) if (x.parent == hers && x.item == it) return x.id; return uint64_t(0); };
+    visit({{1.5, [&] { putOn(onesie, tank), putOn(onesie, cutoffs), sim.puts.push_back({{recOf(onesie), 0}, true, false, false}); }},
+           {3.0, [&] { putOn(hat, 0), sim.puts.push_back({{recOf(hat), 0}, true, true, false}); }}});
+    CHECK(isOn(hat) && isOn(tank) && isOn(cutoffs) && isOn(own) && !isOn(onesie) && asBefore(), "a onesie looked at, a hat picked: everything else she came in with is on, the onesie isn't");
+    CHECK(logged("was only looked at", at) && extraAtBack >= 4 && !studio::holdsSaves(), "she's back before the %d pieces are put away, and then the game may save", extraAtBack);
 
     start();
     bodyOn({0xD0000001u, 0xD0000003u, tank, cutoffs});
@@ -417,6 +574,41 @@ static void studioTests() {
         studio::testReset();
         for (int i = 0; i < 900; ++i) { g_simTime += 1 / 30.0, g_onTime(); jobs::runPosted(); }
         CHECK(asBefore() && !util::fileExists(file), "a visit cut short: the next start of the menu takes the rest out");
+    }
+
+    start();  // 27 Dec, Nate: "we need all clothing in the game including npcs", "found clothing as well"
+    {
+        const uint32_t npc = 0x0FFFFFF1u, npc2 = 0x0FFFFFF2u, his = 0x0FFFFFF3u;
+        g_fakeCat[npc] = g_fakeCat[jeans], g_fakeCat[npc2] = g_fakeCat[hat];
+        sim.pieces = {{npc, jeans, 2, 0, 0, 0, 0}, {npc2, hat, 2, 0, 0, 0, 0}, {his, hat, 1, 0, 0, 0, 0}};
+        sim.piecesReadIn = 3.0;
+        const auto shelvesWere = sim.shelves;
+        std::vector<std::vector<uint32_t>> during;
+        at = g_log.size();
+        visit({{1.0, [&] { during = sim.shelves; }}, {1.5, [&] { putOn(npc, cutoffs); }}});
+        auto offered = [&](uint32_t it) { return std::binary_search(sim.offered.begin(), sim.offered.end(), it); };
+        size_t missing = 0, foundOnes = 0;
+        for (const auto& it : wardrobe::studioItems(false)) {
+            bool there = false;
+            for (const auto& s2 : during) there = there || std::find(s2.begin(), s2.end(), it.id) != s2.end();
+            missing += !there || (!offered(it.id) && it.id != tank && it.id != cutoffs), foundOnes += it.found;
+        }
+        CHECK(sim.piecesAsked && offered(npc) && offered(npc2) && !offered(his), "all: what no shop has is on offer, for her only what's hers");
+        CHECK(!missing && foundOnes > 100, "and every piece of the game's own lists, the %zu found and never sold ones too (%zu missing)", foundOnes, missing);
+        CHECK(during.size() == 4 && std::find(during[1].begin(), during[1].end(), npc) != during[1].end(), "next to the shop piece it's most like");
+        CHECK(isOn(npc) && !isOn(cutoffs) && isOn(tank) && asBefore() && sim.shelves == shelvesWere && !studio::holdsSaves(), "one put on stays on her, and the wardrobe and the shelves are as they were");
+        CHECK(!logged("only the shops' clothes", at), "they were waited for while they were being read");
+        for (int i = 0; i < 5; ++i) g_simTime += 1 / 30.0, g_onTime();
+        ui::refresh(), frames(2);
+        start();
+        sim.pieces.clear();
+        at = g_log.size();
+        visit({{1.5, [&] { putOn(hat, 0); }}});
+        CHECK(sim.opens == 1 && isOn(hat) && asBefore() && logged("only the shops' clothes", at), "they can't be read: it opens with the shops' clothes, and says so");
+        studio::sim.pieces = {};
+        std::string none;
+        studio::piecesIn(false, &none);
+        g_fakeCat.erase(npc), g_fakeCat.erase(npc2);
     }
 
     start();
