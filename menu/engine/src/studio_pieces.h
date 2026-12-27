@@ -1,0 +1,26 @@
+// Outfit & Body Manager 2.0.0 beta - Solace Clothing Studio: the clothes no shop has, as pieces the game's wardrobe knows (see
+// studio_pieces.cpp). The plain logic of it is in here too, so it's tested without the game.
+#pragma once
+#include "studio_kits.h"
+
+namespace studio {
+void piecesWarm();                                     // reads them out of the game's files, once, on a thread of its own
+enum class Have { Not, Reading, Read, Failed };
+Have piecesHave(std::string* why);
+bool piecesIn(bool male, std::string* why);            // worker: into the game's tables for this lead, once. False: WHY, nothing of theirs is on offer
+const kitread::Piece* piece(uint32_t item);            // one of those that are in
+std::vector<kitread::Piece> piecesOf(bool male);       // those that are in, in the order they go on a shelf
+size_t piecesListed(bool male);                        // how many our list has for this lead
+const char* pieceText(uint32_t key);                   // a name of ours; nullptr: the game's own text
+bool definitionsIn();                                  // a piece's definition is there for whoever puts it on, a saved one too. False: not read (yet)
+
+// ---- the logic ---------------------------------------------------------------------------------------------------------------
+struct Added { uint32_t item, twin; };
+// One of the game's item tables (N entries of ENTRY bytes, sorted by the key they begin with) with a copy of each twin's entry under the
+// new piece's key. Empty: it isn't the table this knows. PUT: which are in it now (new or there before); at most MOST entries in all.
+std::vector<uint8_t> grown(const uint8_t* table, size_t n, size_t entry, const std::vector<Added>& add, size_t most, std::vector<uint32_t>* put);
+// The colour tiles of the shops: a hash table by piece (see studio_pieces.cpp). GROUPS becomes how many it has now. Empty: not the table this knows.
+constexpr size_t kTile = 40, kTileGroup = 16 + 16 * kTile;
+std::vector<uint8_t> grownTiles(const std::vector<uint8_t>& table, uint32_t* groups, uint32_t* count, const std::vector<kitread::Piece>& add, int* added);
+bool settle(const kitread::Definitions& d, uint8_t* blob, const uint64_t tables[7]);  // a copy of d.blob: its offsets made addresses in it
+}  // namespace studio
