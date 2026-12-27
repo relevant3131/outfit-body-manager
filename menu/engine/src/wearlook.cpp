@@ -2260,9 +2260,10 @@ int lookLeft(const Ped& p) {
     return leftOver(w, p, &left, false, true) > 0 ? 1 : 0;
 }
 void setGuardHold(bool (*hold)()) { g_guardHold = hold; }
-void standDown() {
+void standDown(int only) {  // only (2.0.0 beta 9): that lead. Restoring Jason took Lucia's look off too, and she was built afresh at the next switch (log, 27 Dec 17:29:13 and 17:32:37)
     load();
     for (int i = 0; i < 2; ++i) {
+        if (only >= 0 && i != only) continue;
         if (g_st[i].on) util::log("way back: %s's saved look (%s) switched off by the restore failsafe", whoName(i), modelLabel(g_st[i].model).c_str());
         g_st[i].on = false;
         g_paused[i] = false;

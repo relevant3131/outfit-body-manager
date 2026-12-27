@@ -227,6 +227,9 @@ std::string lastPedName() {
     readLast();
     return g_last.lead ? "" : g_last.name;
 }
+#ifdef OBM_TEST
+void testRestart() { g_lastRead = false, g_last = Before{}, g_lastText.clear(), g_real = Real{}; }  // the game started again: only the files are left
+#endif
 uint64_t lastPedModel() {
     if (session::story()) return game::modelOf(game::me());
     readLast();

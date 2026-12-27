@@ -438,7 +438,7 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     util::log("failsafe: restoring %s from %s (%s)", whoName(w), s.empty() ? "no restore point (their own look only)" : golden ? "the first good point" : "the latest point",
               s.empty() ? "-" : when(s).c_str());
     wardrobe::stayUndressedOff("you restored your character");
-    wearlook::standDown();
+    wearlook::standDown(w);
     struct NotKept { NotKept() { wardrobe::recordHeld(false); } ~NotKept() { wardrobe::recordHeld(true); } } notKept;
     std::string why;
     // 1. you, in the lead, in their own body (the existing ways back: the hidden ped, the record, a rebuild; the swap)

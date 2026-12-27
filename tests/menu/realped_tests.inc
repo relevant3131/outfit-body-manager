@@ -184,6 +184,18 @@
             faces::bePedAgain(), jobs::runPosted(), run(4);
             CHECK(meIs(kWoman) && bodyshape::bodyText() == first, "to and fro with the switch: the same (%s)", bodyshape::bodyText().c_str());
 
+            // the game started again: the third slot has her as she was left, clothes, body and hair
+            wardrobe::wearHairColour(hat, "Cap"), jobs::runPosted(), run(8);
+            const std::vector<uint32_t> herClothes = sorted(now());
+            const std::string herName = faces::pedName();
+            faces::backToLead(), jobs::runPosted(), run(4);
+            faces::testRestart(), run(2);
+            CHECK(faces::lastPedName() == herName, "after a restart the third slot still has her (%s)", faces::lastPedName().c_str());
+            faces::bePedAgain(), jobs::runPosted(), run(4);
+            CHECK(meIs(kWoman) && sorted(now()) == herClothes && has(hat) && bodyshape::bodyText() == first, "and she's as she was left: clothes, hair, body");
+            library::undoLast(), jobs::runPosted(), run(4);
+            faces::bePedAgain(), jobs::runPosted(), run(4);
+
             // saved as her, and put on both ways
             was = files("both");
             home2(), press("SP Characters", "Save My Character"), jobs::runPosted(), run(3);

@@ -203,7 +203,7 @@ static bool invRecord(uint64_t id, uint8_t* out) {
 static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
-namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
+namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); void testRestart(); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
 static bool g_inCar = false, g_inAir = false;  // 1.3.9: driving; falling
 static bool g_fadedOut = false;  // the screen is black: a load, a sleep
 static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }

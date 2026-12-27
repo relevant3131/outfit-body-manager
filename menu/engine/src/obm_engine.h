@@ -515,7 +515,7 @@ void tick(double now);
 void testReset();
 // The restore failsafe's side (failsafe.cpp, 0.12.0).
 int lookLeft(const Ped& p);                           // 1: a look (or a piece of the last one) is on p, 0 none, -1 not Jason or Lucia
-void standDown();                                     // both leads' looks off and the guard's pause and counts cleared (a restore runs)
+void standDown(int only = -1);                                // both leads' looks off and the guard's pause and counts cleared (a restore runs)
 // Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), the way-back guard leaves them alone: it
 // took a swapped body for a look's leftovers and rebuilt the lead, and the swap went back on, over and over (Nate).
 void setGuardHold(bool (*hold)());
