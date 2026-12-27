@@ -929,9 +929,10 @@ void leadSizesKeep(const Ped& p) {
 }
 std::string leadSizesTextNow() {
     const int w = game::lead();
-    if (w != 0 && w != 1) return "";
+    if (w != 0 && w != 1 && !session::story()) return "";
     const Ped me = game::me();
     const auto it = g_size.find(pk(me));
+    if (w < 0) return it == g_size.end() ? "" : sizesText(it->second);  // 2.0.0 beta 5: a ped of your own: only on them, and in their save
     if (it != g_size.end()) return sizesText(it->second);
     leadSizesRead();
     return sizesText(g_leadSize[w]);
@@ -939,11 +940,11 @@ std::string leadSizesTextNow() {
 void putLeadSizesNow(const std::string& text) {
     const int w = game::lead();
     const Ped me = game::me();
-    if ((w != 0 && w != 1) || !game::exists(me)) return;
+    if ((w != 0 && w != 1 && !session::story()) || !game::exists(me)) return;
     g_size[pk(me)] = sizesOf(text);  // the same adult limits as the rows
     const int refused = xfSet() ? applySizes(me) : -1;
     leadSizesKeep(me);
-    util::log("director: sizes: a body type's Body Part Sizes on %s (%zu bones%s)", w ? "Jason" : "Lucia", g_size[pk(me)].size(),
+    util::log("director: sizes: a body type's Body Part Sizes on %s (%zu bones%s)", w == 1 ? "Jason" : w == 0 ? "Lucia" : "your ped", g_size[pk(me)].size(),
               refused < 0 ? ", ViceHook too old to show them" : "");
 }
 void leadSizesTick(double now) {

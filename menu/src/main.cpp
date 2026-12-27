@@ -344,6 +344,7 @@ void buildMenus() {
         if (session::on())
             m.info("ZexM: Your Own Server", "Pick a look again each time you join. Never press Save in ZexM's character screen (/perso) with one on: ZexM may not be able to "
                    "load it. Use Back to My ZexM Character first.");
+        if (session::story()) faces::realRows(m);  // 2.0.0 beta 5: the one way back, first
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
         m.link("SP Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "

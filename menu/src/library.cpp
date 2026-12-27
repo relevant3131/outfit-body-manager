@@ -204,7 +204,7 @@ bool nameTaken(int k, const std::string& name, const std::string& exceptFile = "
 std::string nextName(int k, const std::string& who) {
     // 1.1.0: as someone else (a face or body swapped), named after them: "Valentina Outfit 1"
     const std::string as = faces::personNow();
-    const std::string there = mp(k) && session::ownPed() ? faces::ownName() : as;  // 1.4.1
+    const std::string there = session::ownPed() && (mp(k) || session::story()) ? faces::ownName() : as;  // 1.4.1
     const std::string base = (!there.empty() ? there : mp(k) ? std::string("MP") : whoName(who)) + (outfits(k) ? " Outfit" : k == BODIES ? " Body" : " Look");
     for (int n = 1;; ++n) {
         const std::string s = util::fmt("%s %d", base.c_str(), n);
@@ -249,11 +249,12 @@ const Entry* byFile(int k, const std::string& file) {
 }
 
 // ---- What the pages do -------------------------------------------------------------------------------------------------
+bool zexmPed() { return session::on() && session::ownPed(); }  // the one a ZexM server gave you, not a ped of your own in story mode
 // What the character wears (or their body) now. false: said why.
 // BOTH: the outfit in data and the body shape in shapeOut, on the same character.
 bool capture(int k, std::string* who, std::string* data, std::string* shapeOut = nullptr) {
     std::string why;
-    if (!mp(k) && session::ownPed())  // 1.4.1
+    if (!mp(k) && zexmPed())  // 1.4.1
         return util::notify("What you have on in ZexM is saved in MP Characters and MP Outfits. The SP lists are for story mode."), false;
     saveOptions(true);
     if (k != BODIES && !wardrobe::serviceCurrent(who, data, &why)) {
@@ -309,7 +310,23 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         if (!faces::ownToShape(&shape)) return util::notify("Your character can't be read just now. Try again in a moment."), false;
         for (const std::string& n : faces::notHeld()) if (std::find(missed.begin(), missed.end(), n) == missed.end()) missed.push_back(n);
         tellMissed();
-        if (shapeOut) *shapeOut = json::write(shape, false);
+        if (session::story() && !mp(k)) {  // 2.0.0 beta 5: all of it as "ped", and as much as Jason or Lucia can look like it, story safe
+            const json::Value ped = shape;
+            const std::string model = ped.s("look_of");
+            if (!faces::storyShape(&shape)) {
+                shape = json::Value::object();
+                shape.set("who", json::Value::string(ped.s("who"))), shape.set("face_of", json::Value::string(model)), shape.set("body_of", json::Value::string(model));
+            }
+            if (const json::Value* sliders = ped.get("sliders")) {
+                for (const char* key : {"body", "face", "fit", "bounce", "stand"}) if (const json::Value* v = sliders->get(key)) shape.set(key, *v);
+                bodyshape::PedBody b;
+                bodyshape::readPedBody(game::me(), &b);
+                shape.set("size", json::Value::number(bodyshape::sizeAcross(float(sliders->n("size", 100)), ped.s("who") == "jason" ? 1 : 0, b.size, false)));
+            }
+            shape.set("ped", ped);
+        }
+        if (k == BODIES) *who = shape.s("who"), *data = json::write(shape, false);
+        else if (shapeOut) *shapeOut = json::write(shape, false);
         return true;
     }
     if (!bodyshape::serviceGet("", &shape, &why)) {
@@ -457,6 +474,8 @@ void setKeepOn(int k, const Entry& e, bool on) {
     util::log("library: keep it on: %s for %s", on ? e.name.c_str() : "nothing", l ? "Jason" : "Lucia");
 }
 void putOn(int k, const Entry& e);
+bool wantsPed(int k, const Entry& e);
+namespace on_ { void now(int k, const std::string& file); }
 }  // namespace
 // 1.3.8: what a saved outfit's 1:1 list (=item:category:...) has of clothing that isn't on `on`: how many pieces are missing.
 int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on) {
@@ -481,14 +500,20 @@ void putOnNow(int k, const Entry& e);
 // face and body as they are.
 bool knowsWho(int k, const Entry& e, json::Value* shape) {
     if (!json::parse(k == BODIES ? e.data : e.shape, shape)) return false;
-    if (shape->flag("mp") || shape->get("face_of") || shape->get("body_of")) return true;
+    if (shape->flag("mp") || shape->get("ped") || shape->get("face_of") || shape->get("body_of")) return true;
     return (k != BODIES && faces::partsFromOutfit(e.data, shape)) || (!shape->get("style") && faces::partsFromName(e.name, shape));
+}
+// 2.0.0 beta 5: a saved character or body that's somebody else altogether makes you them; Jason or Lucia with only a face, or with
+// their own body, is put on Jason or Lucia.
+bool wantsPed(int k, const Entry& e) {
+    json::Value shape;
+    return !outfits(k) && faces::realNow() && knowsWho(k, e, &shape) && faces::wholePerson(shape);
 }
 // 1.4.1 (Nate in ZexM: "when i tried spawning on of my characters it said i have to switch to lucia", then "outfits are loading but
 // the body is still the previous spawned ped"): a ZexM server's player is neither Jason nor Lucia. An outfit goes on them piece
 // by piece; a character with its whole person first: whose face and body it has is in the save (faces::ownFromShape).
 void putOnOwn(int k, const Entry& e) {
-    util::log("zexm: putting %s \"%s\" (%s) on the ped you control", thing(k), e.name.c_str(), whoName(e.who).c_str());
+    util::log("%s: putting %s \"%s\" (%s) on the ped you control", session::on() ? "zexm" : "real ped", thing(k), e.name.c_str(), whoName(e.who).c_str());
     std::string list = e.data;
     json::Value shape;
     const bool person = !outfits(k) && knowsWho(k, e, &shape);
@@ -498,12 +523,14 @@ void putOnOwn(int k, const Entry& e) {
     if (person) {
         std::function<int()> dress;
         if (k != BODIES) dress = [list, name = e.name] { return std::max(0, wardrobe::dressMe(list, name, nullptr)); };
+        if (!session::on()) on_::now(k, e.file);
         return faces::ownFromShape(shape, e.who, e.name, dress);
     }
+    if (!session::on()) on_::now(k, e.file);
     jobs::post("Your clothes", [k, name = e.name, data = list, who = whoName(e.who)] {
         int asked = 0;
         const int left = wardrobe::dressMe(data, name, &asked);
-        util::log("zexm: \"%s\": %d of %d pieces didn't go on", name.c_str(), left, asked);
+        util::log("%s: \"%s\": %d of %d pieces didn't go on", session::on() ? "zexm" : "real ped", name.c_str(), left, asked);
         if (left == -2) util::notify("\"%s\" has no clothes to put on.", name.c_str());
         else if (left >= asked) util::notify("\"%s\" didn't go on: it was saved on %s, and the game has too few of its pieces for this body.", name.c_str(), who.c_str());
         else if (people(k)) util::notify("\"%s\": only the clothes and hair are on. It's an old save that doesn't say whose face and body it has: put it on in story mode, then save it in MP Characters.", name.c_str());
@@ -527,7 +554,9 @@ Copied copyOver(int k, const Entry& from) {
     Entry e = from;
     if (people(k)) {
         json::Value shape;
-        if (!knowsWho(k, e, &shape) || (!mp(to) && !faces::storyShape(&shape))) return Copied::Unknown;
+        if (!knowsWho(k, e, &shape)) return Copied::Unknown;
+        if (const json::Value* ped = shape.get("ped"); mp(to) && ped) { const json::Value all = *ped; shape = all; }  // 2.0.0 beta 5
+        if (!mp(to) && !faces::storyShape(&shape)) return Copied::Unknown;
         e.shape = json::write(shape, false);
     }
     const std::string base = util::utf8Len(e.name) > 44 ? util::utf8Prefix(e.name, 44) : e.name;
@@ -582,8 +611,10 @@ void convertAll(int k) {
     ui::refresh();
 }
 void putOn(int k, const Entry& e) {
-    if (session::ownPed()) return putOnOwn(k, e);
+    if (session::on() && session::ownPed()) return putOnOwn(k, e);
+    if (wantsPed(k, e) || (session::story() && outfits(k))) return putOnOwn(k, e);  // 2.0.0 beta 5
     if (mp(k)) return util::notify("MP saves go on in ZexM, on a server you host yourself.");
+    if (session::story()) return faces::backToLead([k, e] { if (!session::story()) putOn(k, e); });  // Jason's or Lucia's own: on them
     faces::saveStarts();
     putOnNow(k, e);
     faces::saveEnds([k, e] { putOnNow(k, e); });
@@ -989,14 +1020,14 @@ void listPage(ui::Menu& m, int k) {
     saveOptions(true);
     g_slotKind = -1, g_slotFile.clear();  // from the list: what the character wears now
     const bool o = outfits(k), b = people(k);
-    if (k == MP_BOTH && session::ownPed()) {
+    if (k == MP_BOTH && zexmPed()) {
         m.section("Become someone else", "on your own server");
         faces::ownRows(m);
     }
-    if (mp(k) && !session::ownPed())
+    if (mp(k) && !zexmPed())
         m.info("They Go On in ZexM", o ? "Put these on in ZexM, on a server you host yourself. What you save here in story mode is there too."
                                        : "Put these on in ZexM, on a server you host yourself. Save who you are in story mode here to be them there.");
-    if (!mp(k) && session::ownPed()) m.info("Saved in Story Mode", o ? "Select one to put it on here too. In ZexM, save in MP Outfits." : b ? "Select one to be them here too, but for their body sliders. In ZexM, save in MP Characters."
+    if (!mp(k) && zexmPed()) m.info("Saved in Story Mode", o ? "Select one to put it on here too. In ZexM, save in MP Outfits." : b ? "Select one to be them here too, but for their body sliders. In ZexM, save in MP Characters."
                                                                                                                        : "Select one to put it on here too, but for its body sliders.");
     else {
     m.section(o ? "Save what you have on" : b ? "Save who you are now" : "Save only your body", o || b ? "" : "clothes left out");
@@ -1018,7 +1049,7 @@ void listPage(ui::Menu& m, int k) {
         m.action(mp(k) ? "Convert All to SP" : "Convert All to MP", util::fmt("Makes a copy of each one here in %s. The ones that have a copy there are passed by, so you can do it again any time.", listName(otherKind(k))),
                  [k] { convertAll(k); }).markNew("1.4.1");
     }
-    const bool saves = mp(k) || !session::ownPed();  // 1.4.1
+    const bool saves = mp(k) || !zexmPed();  // 1.4.1
     if (o && saves) m.section("What a save holds");
     if (o && saves)
         m.toggle("Clothes Only", &g_clothesOnly, "Off: an outfit is saved with everything the Wardrobe has on you: clothes, accessories, hair, facial hair, "
@@ -1057,7 +1088,9 @@ void listPage(ui::Menu& m, int k) {
             m.action("Default " + name, util::fmt("%s as the game made them: their own face, body, skin and hair, every Body Shape slider at "
                      "its start, and any look from someone else off. Your clothes stay. Always here, and can't be deleted.", name.c_str()), [w] {
                 const int lead = game::lead();
-                if (session::ownPed()) {  // 1.4.1: be them there
+                if (session::story())  // 2.0.0 beta 5
+                    return faces::backToLead([w] { if (game::lead() == (w == "jason" ? 1 : 0)) faces::backToDefault(); else util::notify("You're %s. Default %s is %s's own body: play as %s to put it on.", w == "jason" ? "Lucia" : "Jason", whoName(w).c_str(), whoName(w).c_str(), whoName(w).c_str()); });
+                if (zexmPed()) {  // 1.4.1: be them there
                     json::Value own = json::Value::object();
                     own.set("face_of", json::Value::string("")), own.set("body_of", json::Value::string(""));
                     return faces::ownFromShape(own, w, whoName(w), {});
@@ -1080,7 +1113,7 @@ void itemPage(ui::Menu& m, int k) {
     const std::string file = e->file;
     const bool o = outfits(k), b = people(k);
     const auto keepRow = [&] {
-        if (k == BODIES || mp(k) || session::on()) return;  // 1.4.1: nothing goes back on by itself in ZexM
+        if (k == BODIES || mp(k) || session::on() || session::story() || wantsPed(k, *e)) return;  // 1.4.1: nothing goes back on by itself in ZexM
         const bool kept = keptOn(k, *e);
         m.action(kept ? "Stop Keeping It On" : "Keep It On", kept
                      ? "It goes back on after sleeping, a load or a respawn now. Select to stop."
@@ -1101,12 +1134,12 @@ void itemPage(ui::Menu& m, int k) {
              o ? "Put this outfit on, every piece exactly as saved." : b ? "Put on this whole character: face, body, hair and clothes."
                                                                        : "Put on this face and body. It was saved without clothes: yours stay on.",
              [k, file] { if (const Entry* x = byFile(k, file)) putOn(k, *x); });
-    if (b && (k == BOTH || session::ownPed()))  // a new outfit for someone saved: on, dressed, saved again beside this one
+    if (b && (k == BOTH || zexmPed()))  // a new outfit for someone saved: on, dressed, saved again beside this one
         m.action("Put On and Change Clothes", "Puts them on and opens the Wardrobe. Dress them, then use Save My Character: it's kept as a new "
                  "character, and this one stays as it is.", [k, file] {
             const Entry* x = byFile(k, file);
             if (!x) return;
-            const bool theirs = x->who.empty() || session::ownPed() || x->who == (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : "");
+            const bool theirs = x->who.empty() || zexmPed() || wantsPed(k, *x) || x->who == (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : "");
             putOn(k, *x);  // for the other lead it says who to play as
             if (theirs && wardrobe::menuId() >= 0) ui::push(wardrobe::menuId());
         });
@@ -1116,7 +1149,7 @@ void itemPage(ui::Menu& m, int k) {
                  : mp(k) ? "Makes a copy in SP Characters, for story mode: face, body, hair and clothes. This one stays as it is."
                          : "Makes a copy in MP Characters, to be them in ZexM: face, body, hair and clothes. Body sliders only work in story mode. This one stays as it is.",
                  [k, file] { convertOne(k, file); }).markNew("1.4.1");
-    if (!mp(k) && session::ownPed()) {  // 1.4.1: a story save is only changed in story mode
+    if (!mp(k) && zexmPed()) {  // 1.4.1: a story save is only changed in story mode
         m.info("Saved in story mode", "Put it on or convert it to MP here. Change it in story mode.");
         return;
     }
@@ -1237,7 +1270,7 @@ int bothPage() { return buildPages(), g_page[BOTH]; }
 int mpOutfitsPage() { return buildPages(), g_page[MP_OUTFITS]; }
 int mpBothPage() { return buildPages(), g_page[MP_BOTH]; }
 int countMp(bool outfits) { return int(g_lib[outfits ? MP_OUTFITS : MP_BOTH].size()); }
-const char* outfitsName() { return session::ownPed() ? "MP Outfits" : "SP Outfits"; }
+const char* outfitsName() { return zexmPed() ? "MP Outfits" : "SP Outfits"; }
 int bodiesPage() { return buildPages(), g_page[BODIES]; }
 int count(bool outfits) { return int(g_lib[outfits ? OUTFITS : BODIES].size()); }
 int countBoth() { return int(g_lib[BOTH].size()); }
@@ -1283,7 +1316,7 @@ void buildPages() {
 // piece tried on, an outfit, a body type, a slider). Up to 30 steps for each of Jason and Lucia.
 namespace {
 namespace undo_ {
-enum Kind { SWAP = 0, CLOTHES = 1, SHAPE = 2 };
+enum Kind { SWAP = 0, CLOTHES = 1, SHAPE = 2, WHO = 3 };  // WHO (2.0.0 beta 5): you became somebody: `also` is the way back
 struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std::string shape; bool withClothes = false, withHair = false, self = false; uint32_t sets[2] = {0, 0};
               bool withLayers = false; std::vector<metaped::Worn> layersOff, layersOn;
               std::function<void()> also; };  // 2.0.0: what else its Undo puts back (undoAlso)  // 1.3.9: Body Layers from before a character went on
@@ -1291,7 +1324,9 @@ struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std:
 bool g_hairStep = false, g_selfStep = false;
 std::vector<metaped::Worn> g_hairWas;
 uint32_t g_setsWas[2] = {0, 0};
-std::vector<Step> g_stack[2];
+std::vector<Step> g_stack[3];  // Lucia, Jason, a ped of your own
+int whose() { return game::lead() >= 0 ? game::lead() : session::story() ? 2 : -1; }
+const char* named(int w) { return w == 1 ? "Jason" : w == 0 ? "Lucia" : "your ped"; }
 std::vector<metaped::Worn> g_clothes;  // what's on now (the last steady read)
 std::string g_shape;
 uint64_t g_clothesSig = 0, g_shapeSig = 0, g_sig = 0;
@@ -1327,9 +1362,9 @@ bool shapeNow(std::string* out) {
 }
 bool quiet() {  // not now: nothing to read, or something is still changing them
     const Ped me = game::me();
-    if (game::lead() < 0 || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return true;
+    if (whose() < 0 || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return true;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return true;
-    if (outside::waiting(game::lead())) return g_rebase = true;  // 1.3.9: another mod is changing them, and what you picked goes back on after: no steps of yours
+    if (game::lead() >= 0 && outside::waiting(game::lead())) return g_rebase = true;  // 1.3.9: another mod is changing them, and what you picked goes back on after: no steps of yours
     if (jobs::busy() || omui::workingShown() || wearlook::applying()) return true;
     uint32_t item = 0;
     Ped who;
@@ -1352,7 +1387,8 @@ void tick(double now) {
     if (now < g_next) return;
     g_next = now + 0.75;
     const Ped me = game::me();
-    const int w = game::lead();
+    const int w = whose();
+    if (game::lead() >= 0) g_stack[2].clear();  // you're one of them again: what you did as somebody else stays with that one
     if (!(me == g_ped) || w != g_lead) {  // a load or the other lead: no step across it
         g_ped = me, g_lead = w;
         g_have = false, g_sig = 0, g_hairStep = false;
@@ -1373,7 +1409,7 @@ void tick(double now) {
         Step st;
         st.kind = CLOTHES, st.clothes = g_clothes;
         push(w, st);
-        util::log("undo: Body Layers changed: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+        util::log("undo: Body Layers changed: step %zu for %s", g_stack[w].size(), named(w));
         return;
     }
     std::string shape = g_shape;
@@ -1384,13 +1420,13 @@ void tick(double now) {
             st.kind = CLOTHES, st.clothes = g_clothes;
             if (g_hairStep) st.withHair = true, st.self = g_selfStep, st.hair = g_hairWas, st.sets[0] = g_setsWas[0], st.sets[1] = g_setsWas[1];
             push(w, st);
-            util::log("undo: clothes changed: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+            util::log("undo: clothes changed: step %zu for %s", g_stack[w].size(), named(w));
         }
         if (ss != g_shapeSig && !g_shape.empty()) {
             Step st;
             st.kind = SHAPE, st.shape = g_shape;
             push(w, st);
-            util::log("undo: body shape changed: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+            util::log("undo: body shape changed: step %zu for %s", g_stack[w].size(), named(w));
         }
     }
     g_clothes = clothes, g_clothesSig = cs, g_shape = shape, g_shapeSig = ss, g_have = true, g_rebase = false, g_hairStep = false;
@@ -1401,14 +1437,14 @@ void tick(double now) {
 void undoHair(bool self) {
     using namespace undo_;
     std::vector<metaped::Worn> on;
-    const int w = game::lead();
+    const int w = whose();
     if (w < 0 || !g_have || g_hairStep || !metaped::worn(game::me(), &on, nullptr)) return;
     g_hairWas.clear();
     for (metaped::Worn x : on)
         if (wardrobe::headHair(x.item, x.cat) || wardrobe::hairColourPiece(x) ||
             (self && (wardrobe::selfPiece(x.item, x.cat) || wardrobe::loosePiece(x.item, x.cat))))
             g_hairWas.push_back(x);
-    haircolour::chosen(w, &g_setsWas[0], &g_setsWas[1]);
+    if (w < 2) haircolour::chosen(w, &g_setsWas[0], &g_setsWas[1]);
     g_hairStep = self || !g_hairWas.empty(), g_selfStep = self;
 }
 void undoAlso(std::function<void()> worker) { undo_::g_also = std::move(worker); }
@@ -1425,23 +1461,33 @@ void noteSwap(int w, bool withClothes, const std::vector<metaped::Worn>& hair) {
     st.kind = SWAP, st.clothes = g_clothes, st.withClothes = withClothes && g_have, st.hair = hair;
     push(w, st);
     g_rebase = true;  // what the swap changed (a body's sliders, a clone's clothes) is part of this step
-    util::log("undo: a swap: step %zu for %s", g_stack[w].size(), w == 1 ? "Jason" : "Lucia");
+    util::log("undo: a swap: step %zu for %s", g_stack[w].size(), named(w));
+}
+void notePed(std::function<void()> back) {
+    using namespace undo_;
+    Step st;
+    st.kind = WHO;
+    g_also = std::move(back);
+    push(2, st);
+    g_rebase = true;
+    util::log("undo: you became somebody else: step %zu", g_stack[2].size());
 }
 size_t undoSteps() {
-    const int w = game::lead();
+    const int w = undo_::whose();
     return w < 0 ? 0 : undo_::g_stack[w].size();
 }
 void undoLast() {
     using namespace undo_;
-    const int w = game::lead();
+    const int w = whose();
     if (w < 0) return util::toast("Undo works as Jason or Lucia.");
     if (g_stack[w].empty()) return util::toast("Nothing to undo yet.");
     if (jobs::busy() || omui::workingShown()) return util::toast("Still changing: press Undo again in a moment.");
     const Step st = g_stack[w].back();
     g_stack[w].pop_back();
     g_rebase = true;  // where it ends is the current state, not a new step
-    util::log("undo: back one step for %s (%s, %zu left)", w == 1 ? "Jason" : "Lucia",
-              st.kind == SWAP ? "a swap" : st.kind == CLOTHES ? "clothes" : "body shape", g_stack[w].size());
+    util::log("undo: back one step for %s (%s, %zu left)", named(w),
+              st.kind == WHO ? "who you are" : st.kind == SWAP ? "a swap" : st.kind == CLOTHES ? "clothes" : "body shape", g_stack[w].size());
+    if (st.kind == WHO) return st.also();
     struct Layers {  // after the rest of the step
         const Step& st;
         ~Layers() {
@@ -1467,12 +1513,12 @@ void undoLast() {
         const Ped me = game::me();
         if (!game::exists(me)) return;
         const int left = wardrobe::clothesBack(me, was);
-        if (withHair && game::lead() == w) {  // 1.3.9: the hair, tattoos, makeup... the outfit changed
+        if (withHair && whose() == w) {  // 1.3.9: the hair, tattoos, makeup... the outfit changed
             std::vector<metaped::Worn> hair, selves;
             for (const metaped::Worn& x : all) (wardrobe::headHair(x.item, x.cat) || wardrobe::hairColourPiece(x) ? hair : selves).push_back(x);
             if (self) faces::giveSelf(me, selves, "Undo");
             faces::giveHair(me, hair, "Undo");
-            haircolour::choosePair(w, set, facial, "Undo");
+            if (w < 2) haircolour::choosePair(w, set, facial, "Undo");
         }
         if (left > 0) util::toast("Undone, except %d piece%s that didn't go back on.", left, left == 1 ? "" : "s");
         else util::toast("Undone: the clothes before.");
@@ -1563,7 +1609,7 @@ const List& listOf(int k, const Entry& e) {
     return l;
 }
 bool isOn(int k, const Entry& e) {
-    if (!e.who.empty() && e.who != (g_lead == 1 ? "jason" : g_lead == 0 ? "lucia" : "")) return false;
+    if (g_lead != 2 && !e.who.empty() && e.who != (g_lead == 1 ? "jason" : g_lead == 0 ? "lucia" : "")) return false;
     const auto it = g_kept.find(token(k, e.file));
     const Kept* kept = it != g_kept.end() && it->second.data == e.mark ? &it->second : nullptr;
     if (k != OUTFITS) return kept && kept->look == g_now.look;
@@ -1578,7 +1624,7 @@ void tick(double now) {
     g_at = now;
     read();
     Seen s;
-    const int lead = game::lead();
+    const int lead = undo_::whose();
     if (lead < 0 || undo_::quiet() || !look(&s)) { g_since = now; return; }  // still changing: what was said stays until it's done
     if (lead != g_lead || s.clothes != g_last.clothes || s.look != g_last.look) g_since = now;
     g_last = s, g_now = s, g_lead = lead;
@@ -1593,7 +1639,7 @@ void tick(double now) {
             faces::swapIds(&face, &body);
             json::Value shape;
             const bool parsed = k != OUTFITS && json::parse(k == BODIES ? e->data : e->shape, &shape);
-            const bool right = k == OUTFITS ? keepMissing(e->data, on) == 0 : parsed && shape.s("face_of") == face && shape.s("body_of") == body;
+            const bool right = k == OUTFITS || k == MP_OUTFITS ? keepMissing(e->data, on) == 0 : parsed && shape.s("face_of") == face && shape.s("body_of") == body;
             if (right) g_kept[token(k, e->file)] = {e->mark, s.clothes, s.self, s.look}, g_lately[k] = e->file, write();
             else util::log("library: \"%s\" isn't on as it was saved, so it gets no tick", e->name.c_str());
         }
@@ -1610,20 +1656,21 @@ void tick(double now) {
             if (l.ok && l.clothes == g_now.clothes && (g_from.empty() || e.file == g_on[BOTH])) g_from = e.name;
         }
 }
-void now(int k, const std::string& file) { g_pending.k = k, g_pending.lead = game::lead(), g_pending.file = file, g_pending.at = util::now(); }
-bool is(int k, const std::string& file) { g_asked = util::now(); return !file.empty() && g_lead == game::lead() && g_on[k] == file; }
+void now(int k, const std::string& file) { g_pending.k = k, g_pending.lead = faces::realNow() && !session::story() && byFile(k, file) && wantsPed(k, *byFile(k, file)) ? 2 : undo_::whose(), g_pending.file = file, g_pending.at = util::now(); }
+bool is(int k, const std::string& file) { g_asked = util::now(); return !file.empty() && g_lead == undo_::whose() && g_on[k] == file; }
 }  // namespace on_
 }  // namespace
 std::vector<std::pair<const char*, std::string>> onYou() {
     using namespace on_;
     g_asked = util::now();
-    const int lead = game::lead();
-    if (lead < 0) return {{"person", "Play as Jason or Lucia"}};
-    if (lead != g_lead) return {{"hanger", "..."}, {"person", lead == 1 ? "Jason" : "Lucia"}};
+    const int lead = undo_::whose();
+    const std::string me = lead == 1 ? "Jason" : lead == 0 ? "Lucia" : session::ownPed() ? faces::ownName() : "";
+    if (lead < 0) return {{"person", session::on() ? (me.empty() ? "Your ZexM character" : me) : "Play as Jason or Lucia"}};
+    if (lead != g_lead) return {{"hanger", "..."}, {"person", me}};
     const Entry *o = byFile(OUTFITS, g_on[OUTFITS]), *c = byFile(BOTH, g_on[BOTH]), *b = byFile(BODIES, g_on[BODIES]);
     const std::string as = faces::personNow();
     return {{"hanger", o ? o->name : !g_now.any ? "No clothes" : !g_from.empty() ? g_from + "'s clothes" : "Not saved"},
-            {"person", c ? c->name : b ? b->name : !as.empty() ? as : lead == 1 ? "Jason" : "Lucia"}};
+            {"person", c ? c->name : b ? b->name : !as.empty() ? as : me}};
 }
 
 // 1.3.8: Keep It On, looked at every second: after a fade (and 5 s once it's gone), outside a mission, the kept outfit goes
@@ -1646,6 +1693,7 @@ void keepTick(double now) {
     const size_t colon = tok.find(':');
     const int k = colon == std::string::npos ? -1 : atoi(tok.substr(0, colon).c_str());
     const Entry* e = (k == OUTFITS || people(k)) ? byFile(k, tok.substr(colon + 1)) : nullptr;
+    if (e && wantsPed(k, *e)) return;  // 2.0.0 beta 5: nobody is turned into somebody else by itself
     if (!e) {
         util::log("library: keep it on: %s's kept outfit is gone from the library: ended", l ? "Jason" : "Lucia");
         g_keepOn[l].clear();

@@ -28,6 +28,7 @@
 #include "obm_engine.h"
 #include "faces.h"
 #include "library.h"
+#include "director.h"
 #include "omversion.h"
 #include "omui.h"
 
@@ -200,6 +201,10 @@ std::map<uint64_t, Donor> g_donor;
 bool g_working = false;
 bool g_keepPending = false;  // a swap goes back on over an outfit that just went on
 bool g_keepOnLoad = true;
+// 2.0.0 beta 5 (Nate: "a clean or reliable way we could make it so we aren't neither jason or lucia"): all of somebody (Full Swap, a clone,
+// a saved character with somebody's body) makes you a ped of theirs, whoever you were; off, or on a mission, it only changes how
+// Jason or Lucia looks, as up to beta 4. (real_ped.inc)
+bool g_realOn = true;
 // Face Swap > Apply Their Skin Tone: a swapped face brings its skin tone (else yours stays). 1.2.0: off by default: the
 // face's skin tone didn't match the body (Nate)
 bool g_faceSkin = false;
@@ -258,6 +263,11 @@ int sexOf(uint64_t key) {
     return -1;
 }
 int sexOfLead(int w) { return w == 1 ? 0 : w == 0 ? 1 : -1; }
+bool realFits(uint64_t model, bool say);  // real_ped.inc
+bool safeFits(uint64_t model);
+void becomeOwn(uint64_t model);
+struct Near;
+void nearestOwn(const Near* them = nullptr);
 int sexNow() { return session::ownPed() ? (PED::IS_PED_MALE(game::me()) ? 0 : 1) : sexOfLead(game::lead()); }  // 1.4.1: whose clothes fit you
 std::string modelText(uint64_t key) { return util::fmt("0x%016llx", (unsigned long long)key); }  // someone not in the list
 
@@ -315,6 +325,7 @@ void save() {
         if (!hair.empty()) ini.set(p + "hair", piecesText(hair));
     }
     if (!g_keepOnLoad) ini.set("keep_on_load", "0");
+    if (!g_realOn) ini.set("real_ped", "0");
     ini.set("face_skin2", g_faceSkin ? "1" : "0");
     if (!g_bodySkin) ini.set("body_skin", "0");
     ini.set("ready_with", util::fmt("%d%d%d%d%d", g_rmHair, g_rmJewellery, g_rmHats, g_rmShoes, g_rmBags));
@@ -330,6 +341,7 @@ void load() {
     util::Ini ini;
     if (!ini.load(path())) return;
     g_keepOnLoad = ini.get("keep_on_load") != "0";
+    g_realOn = ini.get("real_ped") != "0";
     g_faceSkin = ini.get("face_skin2") == "1";  // 1.2.0: a new key, so the new default (off) holds for everyone
     g_bodySkin = ini.get("body_skin") != "0";
     if (const std::string r = ini.get("ready_with"); r.size() == 5)
@@ -1234,7 +1246,7 @@ std::vector<Worn> personHair(uint64_t model) {
 int leadNow(bool waitTurn = false) {
     const Ped me = game::me();
     const int w = game::lead();
-    if (session::ownPed()) return util::notify("This only works on Jason or Lucia, and in ZexM you're neither."), -1;  // 1.4.1
+    if (session::ownPed()) return util::notify(session::on() ? "This only works on Jason or Lucia, and in ZexM you're neither." : "This only works on Jason or Lucia. Go back to them first."), -1;  // 1.4.1
     if (w < 0 || !game::exists(me)) return util::notify("Face and Body Swap work on Jason or Lucia. Go back to your story character first."), -1;
     if (game::leadOfModel(game::modelOf(me)) != w) return util::notify("Face and Body Swap work on %s in their own body.", whoName(w)), -1;
     // 1.2.0: a character look on them (not one of ours) no longer stops a swap or a code's face and body: it's taken off
@@ -1482,6 +1494,8 @@ std::string g_outfitWho;
 // player can just customize it from there"): all of them from the list, in their own look: face, body, skin, hair and
 // clothes. Change anything after; Undo puts you back.
 void chooseWhole(uint64_t model) {
+    if (session::ownPed() || realNow()) return becomeOwn(model);
+    if (!safeFits(model)) return;  // a mission: only somebody whose body is like yours
     const int w0 = game::lead();
     const models::Model* m = models::find(models::PEDS, model);
     const std::string name = m ? personName(m->name) : "them";
@@ -1520,8 +1534,10 @@ void choose(int k, uint64_t model) {
 }
 // ---- Nearest Person: the one you aim at, else the one in front of you, else the nearest of your character's sex ----
 struct Near { Ped ped; uint64_t model = 0; float dist = 0; bool valid() const { return model != 0; } };
-Near g_near;
-double g_nearAt = -1;
+Near g_nearOf[2];  // of your body; anyone (2.0.0 beta 5)
+double g_nearAtOf[2] = {-1, -1};
+struct { void operator=(double v) { g_nearAtOf[0] = g_nearAtOf[1] = v; } } g_nearAt;
+constexpr int kAnySex = 2;
 bool fits(const Ped& p, int sex) {
     if (!game::exists(p) || ENTITY::IS_ENTITY_DEAD(p) || p == game::me()) return false;
     const uint64_t model = game::modelOf(p);
@@ -1529,15 +1545,18 @@ bool fits(const Ped& p, int sex) {
     // 1.1.4: anyone of the character's sex, also a model the list doesn't know (they were skipped, and someone further
     // away was picked); the sex by their body's key gender when the list can't tell
     const int s = sexOf(model);
+    if (sex == kAnySex) return s >= 0 && wearlook::grownBody(model);
     if (s >= 0) return s == sex;
     const int g = metaped::bodyGender(p), mine = metaped::bodyGender(game::me());
     return g >= 0 && mine >= 0 && g == mine;
 }
-Near nearest() {
+Near nearest(bool any = false) {  // any: men and women
+    Near& g_near = g_nearOf[any];
+    double& g_nearAt = g_nearAtOf[any];
     if (g_nearAt >= 0 && util::now() - g_nearAt < 0.5 && (!g_near.valid() || game::exists(g_near.ped))) return g_near;
     g_nearAt = util::now();
     g_near = Near{};
-    const int sex = sexNow();
+    const int sex = any ? kAnySex : sexNow();
     const Ped me = game::me();
     if (sex < 0 || !game::exists(me)) return g_near;
     int how = 0;
@@ -1567,8 +1586,8 @@ Near nearest() {
     if (game::exists(pick)) g_near = Near{pick, game::modelOf(pick), game::dist(game::coords(pick), game::coords(me))};
     return g_near;
 }
-std::string nearText() {
-    const Near n = nearest();
+std::string nearText(bool any = false) {
+    const Near n = nearest(any);
     if (!n.valid()) return "Nobody close";
     const models::Model* m = models::find(models::PEDS, n.model);
     return util::fmt("%s, %.0f m", m ? personName(m->name).c_str() : "Someone", double(n.dist));
@@ -1600,6 +1619,7 @@ void chooseNearest(int k, const Near* who = nullptr) {  // who (2.0.0): someone 
 // body shape, hair and its colour, and their clothes. Something to work from: change any of it after, Undo puts your
 // face and body back, Put My Outfit Back your clothes.
 void cloneNearest(const Near* them = nullptr) {
+    if (session::ownPed() || realNow()) return nearestOwn(them);
     g_nearAt = -1;
     const Near n = them ? *them : nearest();
     if (!n.valid())
@@ -1911,13 +1931,15 @@ void listPage(ui::Menu& m) {
         const uint64_t key = r.second;
         m.action(r.first, g_mode == FACE ? "Select: only the face changes." : g_mode == BODY ? "Select: only the body changes."
                                                                           : "Select: all of them on you, clothes and hair too.",
-                 [key] { if (session::ownPed()) becomeOwn(key); else if (g_mode == 2) chooseWhole(key); else choose(g_mode, key); });
+                 [key] { if (g_mode == 2 || session::ownPed()) chooseWhole(key); else choose(g_mode, key); });
     }
     if (rows.empty()) m.info("Nobody found", q.empty() ? "No one here fits your character." : "Try part of the name.");
 }
 void swapPage(ui::Menu& m, int k) {
     const int w = game::lead();
-    if (session::ownPed()) return void(m.info("Not in ZexM", "A face or a body by itself only goes on Jason or Lucia. For a whole person, see MP Characters."));
+    if (session::ownPed())
+        return void(session::on() ? m.info("Not in ZexM", "A face or a body by itself only goes on Jason or Lucia. For a whole person, see MP Characters.")
+                                  : m.info("Only on Jason or Lucia", "A face or a body by itself only goes on Jason or Lucia. You can be somebody else entirely with Full Swap."));
     if (w < 0) return void(m.info("Play as Jason or Lucia", "Go back to your story character first."));
     const Lead& L = g_lead[w];
     const Part& p = L.now.part[k];
@@ -2035,6 +2057,12 @@ int outfitPage() {
 std::string faceSummary() { return summary(FACE); }
 void swapIds(std::string* face, std::string* body) {
     const int w = game::lead();
+    if (session::story()) {  // 2.0.0 beta 5: all of somebody
+        const uint64_t model = game::modelOf(game::me());
+        const models::Model* m = models::find(models::PEDS, model);
+        *face = *body = m ? m->name : modelText(model);
+        return;
+    }
     for (int k = 0; k < 2; ++k) {
         std::string& out = *(k == FACE ? face : body);
         const Part& p = g_lead[w >= 0 ? w : 0].now.part[k];
@@ -2043,6 +2071,7 @@ void swapIds(std::string* face, std::string* body) {
 }
 std::string personNow() {
     const int w = game::lead();
+    if (session::story()) return pedName();
     if (w < 0) return "";
     const State& s = g_lead[w].now;
     return s.part[BODY].on() ? s.part[BODY].name : s.part[FACE].on() ? s.part[FACE].name : "";
@@ -2645,6 +2674,7 @@ bool heldTick(int w, const Ped& me, double now, double busyAt, double fadeAt) {
 void tick(double now) {
     prefetch(now);
     ownKeep();
+    realTick(now);
     if (session::on()) return;  // 1.4.1: ZexM's server dresses them: nothing goes back on by itself
     // 1.3.2: a load fades the screen out and gives the lead a new ped while nothing of ours runs
     static double fadeAt = -100, busyAt = -100;
@@ -3847,7 +3877,9 @@ void forgetSwaps(int w) {
     save();
     util::log("swap: %s restored: the face and body swap forgotten", whoName(w));
 }
+const char* switchHint(bool) { return ""; }
 int g_fullPage = -1;
+
 void cloneRow(ui::Menu& m) {
     // 1.3.9: Full Swap, beside Face Swap and Body Swap: anyone from the list or the person near you, all of them
     if (g_fullPage < 0) {
@@ -3859,7 +3891,9 @@ void cloneRow(ui::Menu& m) {
                    "from there; Undo puts you back.", [] { g_mode = 2; });
             p.action("Someone Near You", "The person in front of you (or the one you aim at), all of them, exactly as they are. Undo "
                      "puts all of it back.", [] { cloneNearest(); })
-                .val([] { return nearText(); });
+                .val([] { return nearText(realNow()); });
+            realRows(p);
+            realToggle(p);
         };
     }
     m.link("Full Swap", g_fullPage, "Become someone else entirely: face, body, skin, hair and clothes, from the list or the person "
@@ -3914,6 +3948,8 @@ OwnWas g_ownWas;
 OwnNow g_ownNow;
 bool ownWasHere() { return session::ownPed() && !g_ownWas.on.empty() && g_ownWas.ped == game::me() && g_ownWas.model == game::modelOf(game::me()); }
 bool ownNowHere() { return ownWasHere() && g_ownNow.model && g_ownNow.ped == game::me(); }
+const char* ownLog() { return session::on() ? "zexm" : "real ped"; }
+std::string g_ownShown;  // 2.0.0 beta 5: what the next one who goes on is called: the save's name, else the person's
 void ownKeep() {  // once per ped, before anything of ours is on (the menu runs only once ZexM is done loading you)
     static double next = 0;
     if (!session::ownPed() || !session::allowed() || ownWasHere() || jobs::busy() || util::now() < next) return;
@@ -3955,11 +3991,12 @@ int ownPieces(const Ped& me, const std::vector<Worn>& want, bool whole) {
     }
     return failed;
 }
-// Worker: 1 on, 0 it isn't (said why; what they had is back).
-int wearOwn(const OwnWant& w) {
+// Worker: 1 on, 0 it isn't (said why; what they had is back). quiet (2.0.0 beta 5): you're a ped of theirs already, so only the log says it.
+int wearOwn(const OwnWant& w, bool quiet = false) {
     const Ped me = game::me();
+    const auto say = [quiet](const std::string& t) { quiet ? util::log("real ped: %s", t.c_str()) : util::notify("%s", t.c_str()); return 0; };
     std::vector<Worn> was, theirs, on;
-    if (!session::ownPed() || !session::allowed() || !metaped::worn(me, &was, nullptr) || was.empty()) return util::notify("Your character can't be read just now. Try again in a moment."), 0;
+    if (!session::ownPed() || !session::allowed() || !metaped::worn(me, &was, nullptr) || was.empty()) return say("Your character can't be read just now. Try again in a moment.");
     const uint64_t mine = game::modelOf(me);
     if (!ownWasHere()) {
         g_ownWas = OwnWas{me, mine, -1, was};
@@ -3968,19 +4005,19 @@ int wearOwn(const OwnWant& w) {
     const std::string who = w.name.empty() ? std::string("your own character") : w.name;
     bodyshape::PedBody size;
     bodyshape::readPedBody(me, &size);
-    util::log("zexm: %s goes on the ped you control (model 0x%016llX, body %d, size %.3f): look %d of 0x%016llX, %zu parts by key, %zu of hair, makeup and tattoos", who.c_str(),
+    util::log("%s: %s goes on the ped you control (model 0x%016llX, body %d, size %.3f): look %d of 0x%016llX, %zu parts by key, %zu of hair, makeup and tattoos", ownLog(), who.c_str(),
               (unsigned long long)mine, metaped::bodyGender(me), double(size.size), w.look, (unsigned long long)w.model, w.parts.size(), w.style.size());
     step("Getting " + who + " ready");
     if (!wearlook::piecesOfModel(w.model, w.look, &theirs) || theirs.empty())
-        return util::notify("Couldn't get %s ready: the game didn't make them. Try again in a moment.", who.c_str()), 0;
+        return say("Couldn't get " + who + " ready: the game didn't make them. Try again in a moment.");
     looks::pinKit(w.model);
-    if (!game::exists(me) || me != game::me()) return util::notify("Your character changed before it started. Try again."), 0;
+    if (!game::exists(me) || me != game::me()) return say("Your character changed before it started. Try again.");
     step("Putting " + who + " on");
     std::string why;
     const looks::Result r = looks::wearFrom(me, w.model, w.look, &why);
     if (r != looks::Result::Done) {
-        util::log("zexm: the look call said %s (%s)", looks::text(r), why.c_str());
-        return util::notify("%s didn't go on: %s.", who.c_str(), why.empty() ? looks::text(r) : why.c_str()), 0;
+        util::log("%s: the look call said %s (%s)", ownLog(), looks::text(r), why.c_str());
+        return say(who + " didn't go on: " + (why.empty() ? std::string(looks::text(r)) : why) + ".");
     }
     for (int i = 0; i < 60 && game::exists(me) && !vh::invoke<BOOL>(0x273014C35F437051ull, me); ++i) WAIT(50);  // IS_PED_READY_TO_RENDER
     const uint32_t head = headOf(theirs);
@@ -3991,19 +4028,19 @@ int wearOwn(const OwnWant& w) {
     }
     size_t there = 0;
     for (const Worn& x : theirs) there += hasItem(on, x.item);
-    util::log("zexm: %s: %zu of the look's %zu pieces on, their head %08X %s", who.c_str(), there, theirs.size(), head, shows ? "on" : "NOT on");
+    util::log("%s: %s: %zu of the look's %zu pieces on, their head %08X %s", ownLog(), who.c_str(), there, theirs.size(), head, shows ? "on" : "NOT on");
     if (!shows) {
         std::vector<Worn> back = keyedOf(FACE, was);
         for (const Worn& x : was) if (!isFace(x.cat) && keyed(x)) back.push_back(x);
         ownPieces(me, back, false);
-        return util::notify("The game took %s, but the face on you didn't change, so it's put back.", who.c_str()), 0;
+        return say("The game took " + who + ", but the face on you didn't change, so it's put back.");
     }
     for (const Worn& y : on)  // what was on before and isn't theirs
         if (y.item && hasItem(was, y.item) && !hasItem(theirs, y.item)) metaped::removeItem(me, y.item, nullptr);
     int failed = 0;
     if (!w.parts.empty()) step("Putting the rest on"), failed += ownPieces(me, w.parts, false);
     if (!w.style.empty() || w.whole) step("Putting on the hair, makeup and the rest"), failed += ownPieces(me, w.style, w.whole);
-    if (failed) util::log("zexm: %s: %d pieces didn't go on", who.c_str(), failed);
+    if (failed) util::log("%s: %s: %d pieces didn't go on", ownLog(), who.c_str(), failed);
     g_ownNow = OwnNow{me, w.model, w.look, w.name};
     return 1;
 }
@@ -4015,10 +4052,10 @@ void ownBuilt(const OwnWant& w, const std::function<void()>& clothes) {
     if (!metaped::worn(me, &on, nullptr)) return;
     const uint32_t head = headOf(on);
     step("Building it as a whole");
-    wardrobe::rebuildKeeping(me, w.name.empty() ? "your ZexM character" : w.name.c_str());
+    wardrobe::rebuildKeeping(me, w.name.empty() ? "your character" : w.name.c_str());
     if (metaped::worn(me, &on, nullptr) && (!head || hasItem(on, head))) return;
-    util::log("zexm: the build took head %08X off again: the look once more, without a build", head);
-    if (wearOwn(w)) clothes();
+    util::log("%s: the build took head %08X off again: the look once more, without a build", ownLog(), head);
+    if (wearOwn(w, !session::on())) clothes();
 }
 void watchOwn(const std::string& name) {
     std::vector<Worn> on;
@@ -4028,12 +4065,12 @@ void watchOwn(const std::string& name) {
     wardrobe::watchOwn(name, want);
 }
 void runOwn(const std::string& title, std::function<void()> fn) {
-    if (g_working || jobs::busy()) return util::toast("Still changing: try again in a moment.");
+    if (g_working) return util::toast("Still changing: try again in a moment.");  // (another job, like a list being read: it waits its turn)
     g_working = true;
     omui::working(title, "Starting");
-    if (!jobs::post("Changing your ZexM character", [title, fn] {
+    if (!jobs::post(session::on() ? "Changing your ZexM character" : "Changing who you are", [title, fn] {
             g_title = title;
-            if (session::ownPed()) fn();
+            if (session::ownPed() || !session::on()) fn();
             else util::notify("This works on the character a ZexM server gave you.");
             g_title.clear();
             omui::working("");
@@ -4042,6 +4079,7 @@ void runOwn(const std::string& title, std::function<void()> fn) {
         }))
         g_working = false, omui::working("");
 }
+#include "real_ped.inc"
 void rememberOutfit() {
     std::string who, outfit, why;
     if (wardrobe::serviceCurrent(&who, &outfit, &why)) g_outfitBefore = outfit, g_outfitWho = who;
@@ -4049,23 +4087,29 @@ void rememberOutfit() {
 void becomeOwn(uint64_t model) {
     const models::Model* m = models::find(models::PEDS, model);
     const std::string name = m ? personName(m->name) : "them";
+    if (pedForSex(model, name)) return;
+    if (!session::on() && !realFits(model, true)) return;
     rememberOutfit();
-    runOwn("Turning you into " + name, [model, name] {
+    const Before before = whoBefore();
+    runOwn("Turning you into " + name, [model, name, before] {
         OwnWant w;
         w.model = model, w.name = name;
-        if (!wearOwn(w)) return;
+        g_ownShown = name;
+        if (!beThem(w, before)) return;
         watchOwn(name);
-        util::toast("You're %s now, clothes and all. Your height stays as ZexM has it.", name.c_str());
+        saidBecame(name, 0);
     });
 }
-void nearestOwn() {
+void nearestOwn(const Near* them) {
     g_nearAt = -1;
-    const Near n = nearest();
+    const Near n = them ? *them : nearest(!session::on());
     if (!n.valid()) return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and select it again.");
     const models::Model* m = models::find(models::PEDS, n.model);
     const std::string name = m ? personName(m->name) : "them";
+    if (!session::on() && !realFits(n.model, true)) return;
     rememberOutfit();
-    runOwn("Turning you into " + name, [ped = n.ped, model = n.model, name] {
+    const Before before = whoBefore();
+    runOwn("Turning you into " + name, [ped = n.ped, model = n.model, name, before] {
         if (!game::exists(ped)) return util::notify("They walked off. Walk up to someone and try again.");
         step("Reading them as they are");
         Donor live;
@@ -4075,12 +4119,13 @@ void nearestOwn() {
         w.model = model, w.name = name, w.whole = true;
         w.look = lookOfLive(-1, ped, model, live, FACE);
         if (w.look < 0) w.look = 0, w.parts = live.pieces;
-        if (!wearOwn(w)) return;
+        g_ownShown = name;
+        if (!beThem(w, before)) return;
         const auto dress = [clothes, name] { step("Putting their clothes on"); wardrobe::copyOutfit(clothes, name); };
         dress();
         ownBuilt(w, dress);
         watchOwn(name);
-        util::toast("You're %s now, exactly as they are. Your height stays as ZexM has it.", name.c_str());
+        saidBecame(name, 0);
     });
 }
 void backToOwnPed() {
@@ -4118,7 +4163,7 @@ void partsText(const char* key, const std::vector<Worn>& v, json::Value* shape) 
     shape->set(key, std::move(a));
 }
 }  // namespace
-std::string ownName() { return ownNowHere() ? g_ownNow.name : ""; }
+std::string ownName() { return session::story() ? pedName() : ownNowHere() ? g_ownNow.name : ""; }
 // UI fiber: the person you are on a ZexM server, for a save: whose look is under it, and every piece of the face, body, hair,
 // makeup and tattoos that's on, by key. What can't be put back by a save is named in g_notHeld.
 bool ownToShape(json::Value* shape) {
@@ -4151,7 +4196,13 @@ bool ownToShape(json::Value* shape) {
     partsText("parts", parts, shape);
     partsText("style", style, shape);
     shape->set("whole", json::Value::boolean(true));
-    util::log("zexm: this character for a save: look %d of 0x%016llX, %zu face and body pieces and %zu of hair, makeup and tattoos by key; by name only: %zu", ours ? g_ownNow.look : 0,
+    if (session::story()) {  // 2.0.0 beta 5: and the sliders, which work on a ped of your own
+        json::Value sliders;
+        std::string why;
+        if (bodyshape::serviceGet("ped", &sliders, &why)) sliders.set("who", json::Value::string("")), shape->set("sliders", sliders);
+        shape->set("sizes", json::Value::string(director::leadSizesText()));
+    }
+    util::log("%s: this character for a save: look %d of 0x%016llX, %zu face and body pieces and %zu of hair, makeup and tattoos by key; by name only: %zu", ownLog(), ours ? g_ownNow.look : 0,
               (unsigned long long)model, parts.size(), style.size(), g_notHeld.size());
     return true;
 }
@@ -4185,8 +4236,12 @@ bool storyShape(json::Value* shape) {
     return true;
 }
 // UI fiber: a saved character (or only a face and body, dress empty) on that ped. dress: its clothes, on the worker.
-void ownFromShape(const json::Value& shape, const std::string& who, const std::string& name, std::function<int()> given) {
-    runOwn("Putting on " + name, [shape, who, name, given] {
+void ownFromShape(const json::Value& saved, const std::string& who, const std::string& name, std::function<int()> given) {
+    const json::Value* const ped = saved.get("ped");  // 2.0.0 beta 5: saved as a ped of your own: that has all of it
+    const json::Value shape = ped && ped->type == json::Value::Object ? *ped : saved;
+    const Before before = whoBefore();
+    if (session::on() && pedForSave(shape, who, name, given)) return;
+    runOwn("Putting on " + name, [shape, who, name, given, before] {
         std::function<int()> dress = given;
         OwnWant w;
         for (const json::Value& v : shape.list("style")) {
@@ -4227,21 +4282,27 @@ void ownFromShape(const json::Value& shape, const std::string& who, const std::s
         }
         if (const int s = sexOf(w.model); s >= 0) its = s;
         int clothes = 0;
-        if (!w.model || (sex >= 0 && its >= 0 && its != sex)) {
+        const bool other = sex >= 0 && its >= 0 && its != sex;
+        if (!session::on()) {  // 2.0.0 beta 5: a ped of theirs, so whoever you were doesn't matter
+            if (!realFits(w.model, true)) return;
+        } else if (!w.model || other) {
             util::log("zexm: \"%s\": body %d on a ped of body %d: only the clothes", name.c_str(), its, sex);
             if (dress) clothes = dress(), step(""), watchOwn(name);
             return util::notify("\"%s\" is a %s, and your ZexM character is a %s, so %s. Change that in ZexM's own character screen first.", name.c_str(), its == 0 ? "man" : "woman",
                                 sex == 0 ? "man" : "woman", dress ? "only the clothes went on" : "nothing changed");
         }
         if (!dress)  // only a face and body: what you wear stays (the look comes with clothes of its own)
-            dress = [worn = wardrobe::clothesOf(game::me())] { wardrobe::copyOutfit(worn, "your clothes"); return 0; };
-        if (!wearOwn(w)) return;
+            dress = [worn = other ? std::vector<Worn>{} : wardrobe::clothesOf(game::me())] { if (!worn.empty()) wardrobe::copyOutfit(worn, "your clothes"); return 0; };
+        g_ownShown = name;
+        if (!beThem(w, before)) return;
         {
             step("Putting the clothes on");
             clothes = dress();
             ownBuilt(w, [&] { step("Putting the clothes on"); clothes = dress(); });
         }
+        slidersFrom(shape, w, its);
         watchOwn(name);
+        if (!session::on()) return saidBecame(name, clothes);
         if (clothes > 0) util::notify("You're \"%s\" now, except %d of the clothing pieces that wouldn't go on. Your height stays as ZexM has it.", name.c_str(), clothes);
         else util::toast("You're \"%s\" now. Your height and body sliders stay as ZexM has them.", name.c_str());
     });
@@ -4250,7 +4311,7 @@ void ownRows(ui::Menu& m) {
     facePage();  // the people pages
     m.link("Choose a Ped", g_pick, "Anyone in the game who's a man or a woman like your ZexM character: face, body, skin, hair and clothes on you. "
            "Your height stays.", [] { g_mode = 2; });
-    m.action("Someone Near You", "The person in front of you, or the one you aim at, exactly as they are.", [] { nearestOwn(); }).val([] { return nearText(); });
+    m.action("Someone Near You", "The person in front of you, or the one you aim at, exactly as they are.", [] { nearestOwn(); }).val([] { return nearText(!session::on()); });
     if (ownWasHere()) m.action("Back to My ZexM Character", "The face, body, hair and clothes ZexM gave you. Use it before you press Save in ZexM's own character screen (/perso).", [] { backToOwnPed(); });
 }
 

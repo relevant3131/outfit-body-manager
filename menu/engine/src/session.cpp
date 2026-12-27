@@ -234,7 +234,10 @@ void start() {
 bool on() { return g_on; }
 // Also as Jason or Lucia (a server without a character script can have you as one of them): what the story does with its two leads,
 // another ped in their place among it, is not for a ped that ZexM made.
-bool ownPed() { return g_on && game::exists(game::me()); }
+bool ownPed() { return g_on ? game::exists(game::me()) : story(); }
+// 2.0.0 beta 5 (Nate: "a clean or reliable way we could make it so we aren't neither jason or lucia"): a ped of your own in story mode is
+// dressed, saved and changed the way a ZexM server's is; the Jason or Lucia you were waits out of sight, with nothing of it on them.
+bool story() { return !g_on && game::transformed() && game::exists(game::me()) && game::lead() < 0; }
 bool allowed() { return !g_on || (g_mine && !g_late && g_arrived); }
 bool arriving() { return g_on && g_mine && !g_late && !g_arrived; }
 bool late() { return g_late; }

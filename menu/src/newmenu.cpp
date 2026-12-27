@@ -237,6 +237,10 @@ void homePage(ui::Menu& m) {
                                            : "In ZexM the menu only works on a server you host yourself, on this PC. Story mode works as always."));
     m.grid = m.hero = true;
     const bool mp = session::on();  // ZexM keeps lists of its own
+    if (session::story()) {  // 2.0.0 beta 5: the one way back, first
+        m.action("Back to " + faces::leadBehind(), util::fmt("You're %s now. %s is untouched, with all your edits.", faces::pedName().c_str(), faces::leadBehind().c_str()), [] { faces::backToLead(); })
+            .tile(12, 62, "undo", "You're " + faces::pedName());
+    }
     for (const Tile& t : kHome) {
         if (*t.group) m.section(t.group);
         m.link(t.name, mp && t.to == LOOKS ? library::mpOutfitsPage() : g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);
@@ -253,8 +257,7 @@ void clothesPage(ui::Menu& m) {
     m.items = rowsOf(linkTo(root, "Clothing"));
     addNamed(m, root, {"Wearing Now", "Take Off Everything", "Put Clothes Back"});
     addNamed(m, rowsOf(linkTo(root, "Hair & Body")), {"Earrings*", "Piercings*", "Grillz"});
-    studio::row(m);
-    m.items.back().sub = "In testing";
+    if (!session::ownPed()) studio::row(m), m.items.back().sub = "In testing";  // (the game's wardrobe is Jason's and Lucia's)
     m.link("Someone Else's Outfit", faces::swapPage(), "Pick anyone in the game, or someone near you, and wear their outfit.", [] { faces::swapFor("outfit"); });
     m.items.back().icon = "hanger";
     m.link("Clothing Options", g_clothesMore, "What the lists show, staying undressed and story looks.");

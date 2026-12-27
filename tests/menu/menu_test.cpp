@@ -175,6 +175,9 @@ static std::set<uint32_t> g_fakeNever;  // 1.3.9: pieces the game refuses on her
 static bool g_crowd = false;
 static uint64_t g_playerNow = 0x1234, g_nextPed = 0x9000;
 static bool g_luciaIn = true;
+static std::function<void(uint64_t, uint64_t)> g_onSwitch;  // 2.0.0 beta 5: control goes from one ped to another
+static std::set<uint64_t> g_men;  // models that are men
+static uint64_t g_deadPed = 0;
 static std::map<uint64_t, uint64_t> g_peds;  // ped -> model
 static int g_pedsMade = 0, g_respawns = 0;
 static uint64_t g_street = 0;  // 1.3.9: someone in the street, next to you
@@ -207,6 +210,7 @@ static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
 static int fakeSaveRunning() { return g_saveRuns; }
 static std::map<uint32_t, uint32_t> g_fakeCat;  // 1.3.9: an item's category, so a piece put on shows in the simulator's look
 namespace jobs { int runPosted(); }
+namespace weatherfix { extern int simMission; }
 namespace director { void putLeadSizes(const std::string& text); std::string leadSizesText(); }
 namespace haircolour { extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
 namespace bodyshape { void testOwnSize(int who, float own); std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
@@ -251,6 +255,7 @@ uint64_t* nativeCall() {
     const uint64_t kLuciaHash = g_leadHash, kPed = 0x1234;
     auto arg = [](size_t i) { return i < g_args.size() ? g_args[i] : 0ull; };
     if (g_nid == 0x20D007B80AB8D37Full) return g_ret[0] = g_fadedOut, g_ret;  // IS_SCREEN_FADED_OUT
+    if (g_deadPed && g_nid == 0x18AFB44582A4E077ull) return g_ret[0] = arg(0) == g_deadPed, g_ret;
     if (g_nid == 0xE2DA35F466854298ull) return g_ret[0] = g_inCar, g_ret;  // IS_PED_IN_ANY_VEHICLE
     if (g_nid == 0xB68DFF497791C813ull) return g_ret[0] = g_inAir, g_ret;  // IS_ENTITY_IN_AIR
     if (g_crowd) switch (g_nid) {
@@ -268,7 +273,8 @@ uint64_t* nativeCall() {
         case 0x6C660BB25792A0F9ull: memcpy(g_ret, &g_where[arg(0)], sizeof(Vector3)); return g_ret;                  // GET_ENTITY_COORDS
         case 0xF9F5FD94F97BC258ull: ++g_put; memcpy(&g_where[arg(0)], &g_args[2], sizeof(Vector3)); return g_ret;     // SET_ENTITY_COORDS
         case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash && g_luciaIn ? kPed : 0; return g_ret;            // _GET_PERSCHAR_PED_INDEX
-        case 0x0AB768C90340657Cull: g_playerNow = arg(1); g_ret[0] = 1; return g_ret;                                 // CHANGE_PLAYER_PED
+        case 0x8B7745B99260A055ull: g_ret[0] = g_men.count(arg(0) == kPed ? g_leadModel : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0); return g_ret;  // IS_PED_MALE
+        case 0x0AB768C90340657Cull: { const uint64_t was = g_playerNow; g_playerNow = arg(1); if (g_onSwitch) g_onSwitch(was, arg(1)); g_ret[0] = 1; return g_ret; }                                 // CHANGE_PLAYER_PED
         case 0x093C2D7884DFB077ull: g_luciaIn = false; return g_ret;                                                  // _FORCE_DESPAWN_PERSCHAR
         case 0x88668B8DF3523C56ull:                                                                                   // _FORCE_SPAWN_PERSCHAR
             if (!g_luciaIn) { g_luciaIn = true, g_fakeStuck = false, ++g_respawns; if (g_onRespawn) g_onRespawn(); }
@@ -2979,6 +2985,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         for (const std::string& f : files("both")) if (text(both + f).find("copy_of") != std::string::npos) remove((both + f).c_str());
         faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), settle(400);
     }
+#include "realped_tests.inc"
     for (const std::string& f : made) remove(f.c_str());
     for (const char* f : {"ld-anna.json", "ld-anna-old.json", "ld-bea.json", "ld-pants.json"}) remove((both + f).c_str());
     remove((outfits + "ld-outfit.json").c_str()), remove((bodies + "ld-body.json").c_str());
@@ -3250,6 +3257,8 @@ int main() {
     omui::loadSettings();
     CHECK(omui::newMenu(), "the new menu is the one that comes on");
     omui::look().newMenu = false;  // the tests from here on are the old menu's; the new one's are newMenuTests
+    CHECK(*faces::realOn(), "taking all of somebody makes you really them, as it comes");
+    *faces::realOn() = false;  // the tests from here on are Jason and Lucia looking like somebody; a ped of your own is realPedTests
     i18n::load();
     models::load();
     library::init();

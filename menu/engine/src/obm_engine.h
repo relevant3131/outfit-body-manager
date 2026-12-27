@@ -1144,6 +1144,7 @@ bool savesHeld();                         // 0.13.1: the game's saves wait now (
 bool studioHold();                        // 2.0.0, worker: the game's saves are held for the studio now (false: they can't be)
 bool saveRuns();                          // 2.0.0: one is being written
 void holdPauseSaves(const char* why);     // 2.0.0, every frame: the pause menu's Save too, where ViceHook can
+bool pauseSavesHeld();                   // 2.0.0 beta 5: that works here, and saves are held while you're somebody else
 bool saveGoing();                         // 1.4.2: one was let go with a look on, and the check after it is still to come
 void testAuto(bool on);                   // the simulator: Repair Automatically on or off for a test
 void testHoldModel(bool on);              // the simulator: Hold Saves While a Model on or off (0.13.1)
@@ -1272,7 +1273,8 @@ bool tick(double now);  // UI fiber, every frame: true, the menu's other parts r
 bool on();              // ZexM runs this game: nothing goes back on by itself
 bool allowed();         // story mode, or your own server on this PC once ZexM is done loading you
 bool arriving();        // your own server, and ZexM isn't done loading you: nothing of ours runs
-bool ownPed();          // on it, you control a ped of the server's own: neither Jason nor Lucia
+bool ownPed();          // you control a ped that's neither Jason nor Lucia: the one of your ZexM server, or story()
+bool story();           // 2.0.0 beta 5: story mode, and you became somebody else (game::setPlayerModel): the leads are left as they are
 bool late();            // its engine came after the menu had started
 #ifdef OBM_TEST
 void testEngine(bool here, const std::vector<Link>& links);
@@ -1619,4 +1621,6 @@ void testBody(const std::function<void(BodyStand&)>& script);
 #endif
 std::string bodyText(const std::string& who = "");
 void setBodyText(const std::string& text, const std::string& who = "");
+void newPed();                 // 2.0.0 beta 5: you became somebody else: their sliders start at their own body
+float sizeAcross(float pct, int lead, float pedSize, bool toPed);  // Body Size of a lead's own as one of the ped's own, or back
 }  // namespace bodyshape

@@ -599,7 +599,13 @@ void testUseImage(void* base) {
     g_patched = g_patchSeen = g_patchFail = false;
 }
 // 0.13.1: the failsafe's automatic repair waits for free roam (a mission's own outfit isn't a broken look).
+#ifdef OBM_TEST
+int simMission = -1;
+#endif
 int missionNow() {
+#ifdef OBM_TEST
+    return simMission;
+#endif
     if (!ready()) return -1;
     return rd<uint8_t>(kMission) || rd<uint8_t>(kActivity) ? 1 : 0;
 }

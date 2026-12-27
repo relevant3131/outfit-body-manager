@@ -1,5 +1,6 @@
 // Outfit & Body Manager - Face Swap and Body Swap (faces.cpp): another character's face, or body, on Jason or Lucia.
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <utility>
@@ -72,5 +73,19 @@ bool ownToShape(json::Value* shape);  // for a save of the whole character (fals
 bool storyShape(json::Value* shape);  // an MP character's shape as a story one's (false: its exact face isn't in it)
 void ownFromShape(const json::Value& shape, const std::string& who, const std::string& name, std::function<int()> dress);  // dress: its clothes, on the worker; how many didn't go on ({}: none)
 void ownRows(ui::Menu& m);            // MP Characters: Choose a Ped, Someone Near You, Back to My ZexM Character
-std::string ownName();                // who you are there by us ("" the one ZexM gave you)
+std::string ownName();                // who you are there by us ("" the one ZexM gave you); in story mode the ped of your own
+// 2.0.0 beta 5: a ped of your own in story mode (real_ped.inc)
+bool realNow();                       // all of somebody makes you really them, here and now: switched on, no mission, not ZexM
+bool* realOn();
+bool wholePerson(const json::Value& shape);  // a save that is somebody else's body, or a ped of your own
+std::string pedName();                // who you are, neither Jason nor Lucia ("" you're one of them)
+std::string leadBehind();             // "Jason" or "Lucia": who you go back to
+void backToLead(std::function<void()> then = nullptr);  // then: on the menu's own fiber, once you're them again
+std::string lastPedName();            // the last one you were, or are ("" nobody yet)
+uint64_t lastPedModel();
+void bePedAgain();
+void realRows(ui::Menu& m);           // Back to Jason / Be X Again
+void realToggle(ui::Menu& m);         // Really Become Them
+void realTick(double now);
+const char* switchHint(bool ped);     // the game's own switch, when it has them too
 }  // namespace faces

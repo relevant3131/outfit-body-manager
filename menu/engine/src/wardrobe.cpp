@@ -348,6 +348,7 @@ std::string label(const CatItem& c) {
 int whoMale() {
     if (g_who == 1) return 1;
     if (g_who == 2) return 0;
+    if (session::story()) return PED::IS_PED_MALE(game::me()) != 0;  // 2.0.0 beta 5: whose clothes fit the person you became
     // The story character whose ped you are (or were before a model change).
     const Ped base = game::basePed();
     {  // Outfit & Body Manager (1.1.0): the record and the ped's model together, so Jason is never taken for Lucia when
@@ -1939,7 +1940,7 @@ bool storyOutfitHash(uint32_t h, const util::Ini& ini) {
     return true;
 }
 void restoreStoryOutfit() {
-    if (session::ownPed()) return util::notify("Story outfits are Jason's and Lucia's, and in ZexM you're neither.");  // 1.4.1
+    if (session::ownPed()) return util::notify("Story outfits are Jason's and Lucia's, and right now you're neither.");  // 1.4.1
     failsafe::beforeChange("Restore Story Outfit");  // 0.12.0
     keepOff("you restored the story outfit");
     forgetDressing(whoName());  // 0.14.0 (#83): dressed again
@@ -4637,6 +4638,7 @@ std::string modelName(const Ped& p) {
 // of its own, and the game's own Lucia is still there, out of sight: the Wardrobe dressed her and saw it work. As such a ped the
 // whole Wardrobe is the live one, on the ped you control. What they wear is read again 3 and 12 seconds later, since the server
 // may dress them again (it looks for about 9 seconds after a join): in the log, and said once when a pick didn't stay.
+const char* ownLog() { return session::on() ? "zexm" : "own ped"; }
 struct OwnWatch { Ped p; std::string what; std::vector<uint32_t> want, all; double at[2] = {0, 0}; int step = 2; };
 OwnWatch g_ownWatch;
 void ownWatch(const Ped& p, const std::string& what, const std::vector<uint32_t>& want) {
@@ -4647,9 +4649,10 @@ void ownWatch(const Ped& p, const std::string& what, const std::vector<uint32_t>
     for (const metaped::Worn& x : on) if (x.item && !bodyPiece(x.item, x.cat)) w.all.push_back(x.item);
     for (uint32_t id : want) if (wearsPiece(on, id)) w.want.push_back(id);
     w.at[0] = util::now() + 3.0, w.at[1] = util::now() + 12.0, w.step = 0;
-    util::log("zexm: %s: on ped %s, %s; %zu of %zu asked for are on, %zu pieces on them [%s]", what.c_str(), pedLabel(p).c_str(),
+    util::log("%s: %s: on ped %s, %s; %zu of %zu asked for are on, %zu pieces on them [%s]", ownLog(), what.c_str(), pedLabel(p).c_str(),
               p == game::me() ? "the one you control" : "NOT the one you control", w.want.size(), want.size(), w.all.size(), pieceList(on).c_str());
     g_ownWatch = std::move(w);
+    if (!session::on()) return;
     static bool told = false;  // 1.4.1 (Nate: "i cant load in now"): ZexM's own Save keeps what you have on, and it loads you with that next time
     if (!told) told = true, util::notify("Don't press Save in ZexM's character screen (/perso) with a look from this menu on: ZexM may not be able to load it. MP Characters > Back to My ZexM Character takes it off.");
 }
@@ -4658,22 +4661,22 @@ void ownWatchTick(double now) {
     if (w.step > 1 || now < w.at[w.step] || jobs::busy()) return;
     const int secs = w.step++ ? 12 : 3;
     if (!alive(w.p) || w.p != game::me()) {
-        util::log("zexm: %s: %d s later you control another ped: that one %s", w.what.c_str(), secs, alive(w.p) ? "is still there" : "is gone");
+        util::log("%s: %s: %d s later you control another ped: that one %s", ownLog(), w.what.c_str(), secs, alive(w.p) ? "is still there" : "is gone");
         w.step = 2;
         return;
     }
     const std::vector<metaped::Worn> on = everyPiece(w.p);
-    if (on.empty()) return util::log("zexm: %s: %d s later what they wear can't be read", w.what.c_str(), secs);
+    if (on.empty()) return util::log("%s: %s: %d s later what they wear can't be read", ownLog(), w.what.c_str(), secs);
     std::string gone, came;
     size_t lost = 0;
     for (uint32_t id : w.all) if (!wearsPiece(on, id)) gone += util::fmt(" %08X", id);
     for (const metaped::Worn& x : on) if (x.item && !bodyPiece(x.item, x.cat) && std::find(w.all.begin(), w.all.end(), x.item) == w.all.end()) came += util::fmt(" %08X", x.item);
     for (uint32_t id : w.want) lost += !wearsPiece(on, id);
-    util::log("zexm: %s: %d s later: %zu of %zu still on%s%s%s%s", w.what.c_str(), secs, w.want.size() - lost, w.want.size(), gone.empty() ? "" : "; gone:", gone.c_str(),
+    util::log("%s: %s: %d s later: %zu of %zu still on%s%s%s%s", ownLog(), w.what.c_str(), secs, w.want.size() - lost, w.want.size(), gone.empty() ? "" : "; gone:", gone.c_str(),
               came.empty() ? "" : "; new:", came.c_str());
     if (!lost) return;
     w.step = 2;
-    util::notify("%s didn't stay on: something in ZexM changed you back after it. Try it once more.", w.what.c_str());
+    util::notify("%s didn't stay on: %s changed you back after it. Try it once more.", w.what.c_str(), session::on() ? "something in ZexM" : "the game or another mod");
 }
 // A piece picked on a page made for Jason's or Lucia's wardrobe (one still open when the server gave you its own ped).
 void ownPiece(uint32_t item, uint32_t cat, const std::string& name, bool on) {
@@ -4751,7 +4754,7 @@ void liveRows(ui::Menu& m) {
                  if (!liveReady(&q, &who)) return;
                  jobs::post(i18n::tr("Taking clothes off").c_str(), [q, who] { stripPed(q, who); });
              });
-    if (session::ownPed()) {  // 1.4.1: nothing keeps at the clothes by itself on a server that dresses you too
+    if (session::on()) {  // 1.4.1: nothing keeps at the clothes by itself on a server that dresses you too
     } else if (g_liveMode == Live::Self) {
         m.toggle(i18n::tr("Stay Undressed"), &g_keep, i18n::tr("Keeps you undressed: clothes the game puts back come "
                  "off again within half a second. Turns off when you put something on."),
@@ -4787,7 +4790,7 @@ void liveRows(ui::Menu& m) {
         ;
     m.link("Clothing", g_liveClothing, "Every top, jacket, pair of pants, shoes, hat, glasses, jewellery... Select any piece to put it on.");
     m.link("Hair & Body", g_liveBody, "Hairstyles, hair colour, facial hair, makeup, nails, tattoos, piercings, grills. Select any one to put it on.");
-    if (!session::ownPed())  // 1.4.1: (they can make you another model, which is for the server to do)
+    if (!session::on())  // 1.4.1: (they can make you another model, which is for the server to do)
         m.link("Outfits", g_liveOutfits, i18n::tr("Saved outfits of any model, every piece exact. Wear one and a ped of "
                                               "another model becomes that model in it. 15 slots, more at the bottom."));
     if (g_liveMode == Live::Npc) {
@@ -5371,12 +5374,13 @@ void buildLiveMenus() {
         }
         // Your story character's own outfits, while you're a model: back to them in that outfit.
         if (g_liveMode == Live::Self && game::transformed()) {
-            const std::string story = whoMale() ? "jason" : "lucia";
+            const bool jason = game::originalCharacter() != kLucia;  // the one you were, not the one whose body is like yours
+            const std::string story = jason ? "jason" : "lucia", label = i18n::name("category", jason ? "Jason" : "Lucia", jason ? "Jason" : "Lucia");
             for (int n = 1, most = slotCount(ini, story); n <= most; ++n) {
                 const std::string cur = ini.get(util::fmt("%s_%d", story.c_str(), n));
                 if (cur.empty()) continue;
-                m.action(util::fmt(i18n::tr("%s Outfit %d").c_str(), whoLabel().c_str(), n),
-                         util::fmt(i18n::tr("Back to %s, in their saved outfit %d.").c_str(), whoLabel().c_str(), n), [cur, n] {
+                m.action(util::fmt(i18n::tr("%s Outfit %d").c_str(), label.c_str(), n),
+                         util::fmt(i18n::tr("Back to %s, in their saved outfit %d.").c_str(), label.c_str(), n), [cur, n] {
                              keepOff("you changed into an outfit");
                              jobs::post(i18n::tr("Restoring your character").c_str(), [cur, n] {
                                  if (!game::restoreOriginal()) return util::notify("Couldn't switch back (ViceHook.log)");

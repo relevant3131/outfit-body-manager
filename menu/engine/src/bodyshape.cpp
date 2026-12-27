@@ -281,7 +281,7 @@ const char* const kBounceBone[2][2] = {{"sec_l_full_breast", "sec_r_full_breast"
 // ============================================================================================
 //  Each character's choices (the engine\bodyshape.ini)
 // ============================================================================================
-enum Who { JASON = 0, LUCIA = 1 };
+enum Who { JASON = 0, LUCIA = 1, OTHER = 2 };  // OTHER (2.0.0 beta 5): somebody else you are, neither of the two; never kept in bodyshape.ini
 constexpr uint32_t kJasonHash = 0x072B3FF4u, kLuciaHash = 0xD058819Fu;
 struct Shape {
     float body[NC] = {};       // percent: + the "more" input, - the "less" input
@@ -301,11 +301,11 @@ struct Shape {
     bool oldSize = false;      // set by a version that stopped at 97% and at 100% (sizeOfSwap)
 };
 struct Dof { uint32_t id; float value; bool has; };  // one control of a body: its value when it can be read
-Shape g_s[2];
-int g_who = -1;                // whose body is on screen now: JASON, LUCIA, or -1 (none: another model, no game)
-Shape& cur() { return g_s[g_who == JASON ? JASON : LUCIA]; }
-const char* whoKey(int w) { return w == JASON ? "jason" : "lucia"; }
-const char* whoName(int w) { return w == JASON ? "Jason" : "Lucia"; }
+Shape g_s[3];
+int g_who = -1;                // whose body is on screen now: JASON, LUCIA, OTHER, or -1 (none: another model, no game)
+Shape& cur() { return g_s[g_who == JASON ? JASON : g_who == OTHER ? OTHER : LUCIA]; }
+const char* whoKey(int w) { return w == JASON ? "jason" : w == OTHER ? "ped" : "lucia"; }
+const char* whoName(int w) { return w == JASON ? "Jason" : w == OTHER ? "Your Ped" : "Lucia"; }
 bool g_loaded = false, g_dirtySave = false;
 double g_saveAt = 0;
 float g_macro[2] = {};         // the Body Fat and Body Muscle rows (an average, set from the controls when a page opens)
@@ -1773,7 +1773,7 @@ std::map<uint32_t, Rival> g_rivals;
 // them, though the game keeps the values through some, and a control that wasn't on the body at the reset (under clothes) was taken
 // as put back. Now one is only forgotten once it reads as their own again, or as a value of the game's.
 struct Put { float value = 0; bool carried = false; int tries = 0; };
-std::map<uint32_t, Put> g_written[2];
+std::map<uint32_t, Put> g_written[3];
 bool g_ownAgain = false;        // 1.4.1: the first slider moves on a body nothing of ours is on: their own values are read again
 bool oursStill(const std::map<uint32_t, Put>& put, uint32_t id, float value) {
     const auto it = put.find(id);
@@ -1792,7 +1792,7 @@ int g_poseTries = 0;
 double g_poseRetryAt = 0;
 bool g_hipJobs = false;         // the two job hooks for standing height
 float g_gameSize = 0;           // 1.3.9: the size the game made the body on screen with (standing::gameSize)
-float g_wroteSize[2] = {};     // what this menu last wrote on Jason and on Lucia: still on them after a switch and back
+float g_wroteSize[3] = {};     // what this menu last wrote on Jason and on Lucia: still on them after a switch and back
 float g_seenSize = 0, g_setSize = 0;  // what the game last wrote itself, and what we wrote last
 double g_nextBind = 0;
 uintptr_t g_boundSkel = 0;
@@ -1972,6 +1972,7 @@ Ped g_whoPed;
 int g_whoCached = -1;
 uint64_t g_whoAt = 0, g_whoModel = 0;
 int playedWho() {
+    if (session::story()) return OTHER;  // 2.0.0 beta 5
     if (game::transformed()) return -1;
     const Ped me = game::me();
     if (!game::exists(me)) return -1;
@@ -2085,7 +2086,7 @@ void learnGround(Shape& sh, int who, double now) {
     next = now + (sh.ground > 0 && ++tries > 60 ? 15.0 : 1.0);  // (only how their feet lie is missing: no hurry after a minute)
     if (seen.size() > 64) seen.clear();
     if (seenWho != who) seen.clear(), seenWho = who;
-    const char sex = who == JASON ? 'm' : 'f';
+    const char sex = (who == OTHER ? PED::IS_PED_MALE(game::me()) != 0 : who == JASON) ? 'm' : 'f';
     for (const Ped& p : game::nearbyPeds(25.f, 16)) {
         const uint64_t model = game::modelOf(p);
         const char b = wearlook::bodyOf(model);
@@ -2251,7 +2252,7 @@ void sizeSeen(uintptr_t ped, const Shape& sh, int who, double now) {
     if (fresh) g_seenSize = is;
     if (!fresh && g_gameSize > 0 && now < nextLook) return;
     nextLook = now + 1.0;
-    const float made = standing::gameSize(sh.own, g_seenSize, g_setSize, PED::_GET_PED_HEIGHT(game::me()), who == 1);
+    const float made = standing::gameSize(sh.own, g_seenSize, g_setSize, PED::_GET_PED_HEIGHT(game::me()), who == OTHER ? !PED::IS_PED_MALE(game::me()) : who == 1);
     if (std::fabs(made - g_gameSize) > 1e-3f && made > 0) {
         if (g_gameSize > 0 || std::fabs(made - sh.own) > 1e-3f)
             util::log("bodyshape: standing: the game has %s at size %.3f now (own %.3f): that's what they stand by", whoName(who), made, sh.own);
@@ -2409,7 +2410,7 @@ void tick(double now) {
         util::toast("Body Shape: face, fit and bounce switched off after a fault (ViceHook.log)");
     }
     // Nothing set for either character and nothing of ours on the game: nothing to do (not even asking who is played).
-    if (!anyActive(g_s[0]) && !anyActive(g_s[1]) && g_written[0].empty() && g_written[1].empty() && !g_sizeWritten && !g_face.live.load() && !g_bounce.live.load() &&
+    if (!anyActive(g_s[0]) && !anyActive(g_s[1]) && !anyActive(g_s[OTHER]) && g_written[0].empty() && g_written[1].empty() && g_written[OTHER].empty() && !g_sizeWritten && !g_face.live.load() && !g_bounce.live.load() &&
         !g_fit.live.load() && g_hlOff.load() == 0)
         return;
     const int who = playedWho();
@@ -2457,7 +2458,7 @@ void tick(double now) {
     // the character's own size and body, read the first time something is set, before anything of ours is on them
     // (kept in bodyshape.ini, so later starts and an Insert reload use the same)
     if (sh.own <= 0 && anyActive(sh)) {
-        const float s = wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);  // 1.3.9: in somebody's look it's theirs that's there
+        const float s = who != OTHER && wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);  // 1.3.9: in somebody's look it's theirs that's there
         if (s > 0.8f && s < 1.25f) {
             sh.own = s;
             util::log("bodyshape: %s's own size is %.3f", whoName(who), s);
@@ -2512,7 +2513,7 @@ void off() {
         if (g_sizeWritten && g_s[g_pedWho].own > 0) sizeSet(g_ped, g_s[g_pedWho].own - 1.f);
         util::log("bodyshape: the character's own body put back");
     }
-    g_written[0].clear(), g_written[1].clear();
+    for (auto& w : g_written) w.clear();
     g_sizeWritten = false;
     g_face.live.store(nullptr);
     g_bounce.live.store(nullptr);
@@ -2558,21 +2559,21 @@ void refreshWho() {
 #if defined(_WIN32) && defined(_MSC_VER)
     if (check()) g_who = playedWho();
 #else
-    g_who = g_simOn ? g_simWho : -1;
+    g_who = session::story() ? int(OTHER) : g_simOn ? g_simWho : -1;
 #endif
 }
 std::string status() {
     std::string why;
     if (!supported(&why)) return why;
     refreshWho();
-    if (g_who < 0) return "Only on Jason or Lucia";
+    if (g_who < 0) return "Not on this ped";
     return whoName(g_who);
 }
 bool usable(std::string* why) {
     if (!supported(why)) return false;
     refreshWho();
     if (g_who < 0) {
-        if (why) *why = "Body Shape works on Jason and Lucia: go back to your story character (Model Changer > Restore Original Character).";
+        if (why) *why = "The sliders work on Jason, Lucia, and people you became in story mode. Not on this one.";
         return false;
     }
     return true;
@@ -2625,7 +2626,7 @@ void randomFace(Shape& s) {
 }
 
 void bodyMoved() {
-    if (g_written[g_who == JASON ? JASON : LUCIA].empty()) g_ownAgain = true;
+    if (g_written[g_who == JASON ? JASON : g_who == OTHER ? OTHER : LUCIA].empty()) g_ownAgain = true;
     g_bodyDirty = true;
     touch();
 }
@@ -2668,11 +2669,14 @@ void groupPage(ui::Menu& m, int g) {
 void facePage(ui::Menu& m, int sect) {
     if (!header(m)) return;
     Shape& s = cur();
+    int meshed = 0;
     for (int i = 0; i < NF; ++i) {
         if (kFace[i].section != sect) continue;
+        if (g_who == OTHER && kFace[i].kind == F_MESH) { ++meshed; continue; }  // facemesh.cpp knows Jason's and Lucia's own heads only
         m.real(kFace[i].label, &s.face[i], -100.f, 100.f, 5.f, "%+.0f%%", "Right is more, left is less. 0 is the character's own.",
                [] { g_faceDirty = true; touch(); }).exp();
     }
+    if (meshed) m.info("Only on Jason or Lucia", "The nose, lips and brow sliders reshape Jason's or Lucia's own head, so they do nothing on this person.").na();
 }
 }  // namespace
 
@@ -2826,10 +2830,11 @@ namespace {
 int serviceWho(const std::string& who) {
     if (who == "jason") return JASON;
     if (who == "lucia") return LUCIA;
+    if (who == "ped") return OTHER;
 #if defined(_WIN32) && defined(_MSC_VER)
     return playedWho();
 #else
-    return g_simOn ? g_simWho : -1;  // the simulator's character (simSet)
+    return session::story() ? int(OTHER) : g_simOn ? g_simWho : -1;  // the simulator's character (simSet)
 #endif
 }
 }  // namespace
@@ -2854,7 +2859,7 @@ bool serviceGet(const std::string& whoName, json::Value* out, std::string* why) 
     load();
     const int w = serviceWho(whoName);
     if (w < 0) {
-        *why = "you're not playing Jason or Lucia";
+        *why = "the sliders don't work on who you are now";
         return false;
     }
     const Shape& s = g_s[w];
@@ -2878,7 +2883,7 @@ bool serviceSet(const std::string& whoName, const json::Value& in, std::string* 
     load();
     const int w = serviceWho(whoName);
     if (w < 0) {
-        *why = "you're not playing Jason or Lucia";
+        *why = "the sliders don't work on who you are now";
         return false;
     }
     if (in.type != json::Value::Object) {
@@ -2948,7 +2953,7 @@ int matchBody(const PedBody& d, const std::string& whoName_) {
             if ((ped != g_ped || g_written[who].empty()) && !anyBody(sh))
                 if (const uintptr_t store = storeOf(ped)) readBase(store, sh, who), g_baseRead = ped == g_ped && who == g_pedWho;
             if (sh.own <= 0 && !g_sizeWritten) {
-                const float s = wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);
+                const float s = who != OTHER && wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);
                 if (s > 0.8f && s < 1.25f) sh.own = s;
             }
             // 1.3.9: where the ground is: under the very person when they were read standing there, else under the character themselves
@@ -3038,6 +3043,19 @@ std::string bodyText(const std::string& whoName_) {
     for (int i = 0; i < NC; ++i)
         if (s.body[i] != 0) out += util::fmt(";%s=%g", kControls[i].key, double(s.body[i]));
     return out;
+}
+// 2.0.0 beta 5: you became somebody else: their sliders start at their own body, and what was set on the one before is forgotten.
+void newPed() {
+    load();
+    g_s[OTHER] = Shape{}, g_written[OTHER].clear(), g_wroteSize[OTHER] = 0;
+    g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = true;
+}
+// A size in percent of a lead's own (0 Lucia, 1 Jason) as a percentage of the ped's own size, and the other way round (toPed false).
+float sizeAcross(float pct, int lead, float pedSize, bool toPed) {
+    const float own = lead == 1 ? kOwnSize[JASON] : kOwnSize[LUCIA];
+    if (!(pedSize > 0.8f && pedSize < 1.25f)) return 100.f;
+    const float v = std::round((toPed ? pct * own / pedSize : pct * pedSize / own) * 10.f) / 10.f;
+    return std::fabs(v - 100.f) < 1.5f ? 100.f : std::min(200.f, std::max(kLeastPct, v));
 }
 void setBodyText(const std::string& text, const std::string& whoName_) {
     load();
