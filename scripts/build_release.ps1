@@ -17,7 +17,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 if (-not $Version) { $Version = (Get-Content VERSION -TotalCount 1).Trim() }
 # 2.0.0: or x.y.z-beta.n. File names have it like that; everywhere it's read by a player it's "x.y.z beta n" ($Shown).
-if ($Version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+)?$') { throw "VERSION must be x.y.z or x.y.z-beta.n (got '$Version')" }
+if ($Version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+(\.\d+)?)?$') { throw "VERSION must be x.y.z, x.y.z-beta.n or x.y.z-beta.n.m (got '$Version')" }
 $Shown = $Version -replace '-beta\.', ' beta '
 $Dist = Join-Path $Root "dist"
 $Stage = Join-Path $Dist "OutfitBodyManager"

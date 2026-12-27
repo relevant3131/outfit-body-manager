@@ -439,7 +439,8 @@ void setKeepOn(int k, const Entry& e, bool on) {
 void putOn(int k, const Entry& e);
 }  // namespace
 // 1.3.8: what a saved outfit's 1:1 list (=item:category:...) has of clothing that isn't on `on`: how many pieces are missing.
-int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on) {
+// versions (2.0.0 beta 4.1): and in the version it was saved in, on the character you play.
+int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on, bool versions) {
     int missing = 0;
     for (const std::string& raw : util::split(list, ',')) {
         const std::string t = util::trim(raw);
@@ -448,7 +449,10 @@ int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on) {
         if (f.size() < 2) continue;
         const uint32_t item = uint32_t(strtoul(f[0].c_str(), nullptr, 16)), cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
         if (!item || !wardrobe::clothing(item, cat)) continue;
-        if (!std::any_of(on.begin(), on.end(), [item](const metaped::Worn& x) { return x.item == item; })) ++missing;
+        metaped::Worn x;
+        x.item = item, x.cat = cat;
+        if (f.size() >= 5) x.key.lo = strtoull(f[2].c_str(), nullptr, 16), x.key.hi = uint32_t(strtoul(f[3].c_str(), nullptr, 16)), x.key.gender = atoi(f[4].c_str()), x.keyAt = x.key.lo ? 0 : -1;
+        if (!std::any_of(on.begin(), on.end(), [item](const metaped::Worn& y) { return y.item == item; }) || (versions && !wardrobe::isOnAsSaved(game::me(), on, x))) ++missing;
     }
     return missing;
 }
@@ -1426,7 +1430,7 @@ void tick(double now) {
             faces::swapIds(&face, &body);
             json::Value shape;
             const bool parsed = k != OUTFITS && json::parse(k == BODIES ? e->data : e->shape, &shape);
-            const bool right = k == OUTFITS ? keepMissing(e->data, on) == 0 : parsed && shape.s("face_of") == face && shape.s("body_of") == body;
+            const bool right = k == OUTFITS ? keepMissing(e->data, on, true) == 0 : parsed && shape.s("face_of") == face && shape.s("body_of") == body;
             if (right) g_kept[token(k, e->file)] = {e->mark, s.clothes, s.self, s.look}, g_lately[k] = e->file, write();
             else util::log("library: \"%s\" isn't on as it was saved, so it gets no tick", e->name.c_str());
         }
