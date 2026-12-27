@@ -4,7 +4,7 @@
 namespace {
 int g_spPage = -1, g_spMine = -1, g_spPerson = -1;
 struct Take { bool all = false, face = false, body = false, skin = true, makeup = false, bodyHair = false, outfit = false; } g_take;
-struct Who { uint64_t model = 0; std::string name; bool live = false; Near near; } g_who;
+struct Who { uint64_t model = 0; std::string name; bool live = false; Near close; } g_who;
 std::string g_spCat, g_spSearch;
 std::vector<std::pair<std::string, uint64_t>> g_spRows;  // the list the person came from
 
@@ -56,7 +56,7 @@ void spPick(ui::Menu& m) {
         if (!n.valid()) return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and try again.");
         const models::Model* md = models::find(models::PEDS, n.model);
         g_who = Who{};
-        g_who.model = n.model, g_who.name = md ? personName(md->name) : "Someone", g_who.live = true, g_who.near = n;
+        g_who.model = n.model, g_who.name = md ? personName(md->name) : "Someone", g_who.live = true, g_who.close = n;
         ui::push(g_spPerson);
     }).val([] { return nearText(); });
     m.items.back().icon = "near";
@@ -131,15 +131,15 @@ void putOnTicked() {
     const Who who = g_who;
     const bool some = !otherSex(), listed = some && !who.live;
     if (ticked().empty()) return util::notify("Couldn't put anything on: tick what you want from %s first.", who.name.c_str());
-    if (who.live && !game::exists(who.near.ped)) return util::notify("Couldn't find %s any more: they walked off. Go back and pick someone else.", who.name.c_str());
-    if (t.all) return who.live ? cloneNearest(&who.near) : chooseWhole(who.model);
+    if (who.live && !game::exists(who.close.ped)) return util::notify("Couldn't find %s any more: they walked off. Go back and pick someone else.", who.name.c_str());
+    if (t.all) return who.live ? cloneNearest(&who.close) : chooseWhole(who.model);
     const bool face = t.face && some, body = t.body && some, makeup = t.makeup && listed, bodyHair = t.bodyHair && listed, outfit = t.outfit;
     if (body) g_bodySkin = t.skin;
     if (face) g_faceSkin = t.skin && (!body || g_bodySkin);
     if (face || body) save();
     const int n = face + body + makeup + bodyHair + outfit;
-    if (n == 1 && (face || body)) return who.live ? chooseNearest(face ? FACE : BODY, &who.near) : choose(face ? FACE : BODY, who.model);
-    if (n == 1 && outfit) return who.live ? copyNearestOutfit(&who.near) : wearReady(who.model, -1, who.name + "'s outfit");
+    if (n == 1 && (face || body)) return who.live ? chooseNearest(face ? FACE : BODY, &who.close) : choose(face ? FACE : BODY, who.model);
+    if (n == 1 && outfit) return who.live ? copyNearestOutfit(&who.close) : wearReady(who.model, -1, who.name + "'s outfit");
 
     // several at once: one job, and one Undo for all of it
     if (leadNow() < 0) return;
@@ -150,7 +150,7 @@ void putOnTicked() {
     const auto rest = [=] {
         if (makeup) step("Their makeup"), makeupWork(who.model, who.name, false, Ped());
         if (bodyHair) step("Their body hair"), bodyHairWork(who.model, who.name);
-        if (outfit) step("Their outfit"), who.live ? copyLive(who.near.ped, who.name) : readyWork(who.model, -1, who.name + "'s outfit");
+        if (outfit) step("Their outfit"), who.live ? copyLive(who.close.ped, who.name) : readyWork(who.model, -1, who.name + "'s outfit");
     };
     const std::string title = util::fmt("Putting on %s's %s", who.name.c_str(), util::lower(ticked()).c_str());
     if (face || body) {
@@ -158,10 +158,10 @@ void putOnTicked() {
             State s = g_lead[w].now;
             Donor live;
             if (who.live) {
-                if (!game::exists(who.near.ped)) return util::notify("They walked off before it started, so nothing changed. Try someone else.");
+                if (!game::exists(who.close.ped)) return util::notify("They walked off before it started, so nothing changed. Try someone else.");
                 step("Reading them as they are");
-                if (!liveDonor(who.near.ped, &live)) return util::notify("Couldn't read them. Walk up to someone else and try again.");
-                liveLookPed = &who.near.ped;
+                if (!liveDonor(who.close.ped, &live)) return util::notify("Couldn't read them. Walk up to someone else and try again.");
+                liveLookPed = &who.close.ped;
             }
             Part f, b;
             const bool got = (!face || partOf(w, FACE, who.model, &f, who.live ? &live : nullptr)) && (!body || partOf(w, BODY, who.model, &b, who.live ? &live : nullptr));
