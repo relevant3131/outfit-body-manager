@@ -318,10 +318,15 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
                 shape.set("who", json::Value::string(ped.s("who"))), shape.set("face_of", json::Value::string(model)), shape.set("body_of", json::Value::string(model));
             }
             if (const json::Value* sliders = ped.get("sliders")) {
-                for (const char* key : {"body", "face", "fit", "bounce", "stand"}) if (const json::Value* v = sliders->get(key)) shape.set(key, *v);
+                const int lead = ped.s("who") == "jason" ? 1 : 0;
                 bodyshape::PedBody b;
-                bodyshape::readPedBody(game::me(), &b);
-                shape.set("size", json::Value::number(bodyshape::sizeAcross(float(sliders->n("size", 100)), ped.s("who") == "jason" ? 1 : 0, b.size, false)));
+                bodyshape::playedBody(&b);
+                // beta 5.1: on Jason or Lucia these count from their own body, with that person's shape matched on it (and their own sliders
+                // are what comes back after)
+                if (const json::Value* body = sliders->get("body")) shape.set("body", bodyshape::slidersToLead(*body, b, lead));
+                faces::storyBody(&shape, b, lead);
+                for (const char* key : {"face", "fit", "bounce", "stand"}) if (const json::Value* v = sliders->get(key)) shape.set(key, *v);
+                shape.set("size", json::Value::number(bodyshape::sizeAcross(float(sliders->n("size", 100)), lead, b.size, false)));
             }
             shape.set("ped", ped);
         }

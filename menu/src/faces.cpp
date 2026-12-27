@@ -2391,7 +2391,7 @@ void fromShape(const json::Value& shape, const std::string* clothes) {
     Part& mb = g_lead[w].now.part[BODY];
     if (mb.on() && !mb.shape.empty() && (!asked[BODY] || mb.model == models[BODY])) {  // the body type's sliders just went on: the ones to come back to
         mb.prev = bodyshape::bodyText(whoKey(w));
-        bodyshape::matchBody(bodyFrom(mb.shape), whoKey(w));
+        if (!mb.fresh) bodyshape::matchBody(bodyFrom(mb.shape), whoKey(w));  // (beta 5.1: not the shape of a body that never went on: Hanna's log, 17:34:10)
         save();
     }
     const int load = ++g_loadNow;
@@ -3891,6 +3891,7 @@ void forgetSwaps(int w) {
     L.now = State{};
     L.mine.clear();
     L.paused = false;
+    L.hairWant.clear(), L.hairUntil = 0;  // beta 7: nor is the swap's hair put back for a while after
     save();
     util::log("swap: %s restored: the face and body swap forgotten", whoName(w));
 }
@@ -4215,12 +4216,23 @@ bool ownToShape(json::Value* shape) {
     if (session::story()) {  // 2.0.0 beta 5: and the sliders, which work on a ped of your own
         json::Value sliders;
         std::string why;
-        if (bodyshape::serviceGet("ped", &sliders, &why)) sliders.set("who", json::Value::string("")), shape->set("sliders", sliders);
+        if (bodyshape::serviceGet("ped", &sliders, &why)) sliders.set("who", json::Value::string("")), sliders.set("over", json::Value::string("ped")), shape->set("sliders", sliders);  // over (beta 5.1): counted from the ped's own body
         shape->set("sizes", json::Value::string(director::leadSizesText()));
     }
     util::log("%s: this character for a save: look %d of 0x%016llX, %zu face and body pieces and %zu of hair, makeup and tattoos by key; by name only: %zu", ownLog(), ours ? g_ownNow.look : 0,
               (unsigned long long)model, parts.size(), style.size(), g_notHeld.size());
     return true;
+}
+// 2.0.0 beta 5.1: the body of a ped's save, story safe: BODY is that person's shape, so it's matched on Jason or Lucia as Body Swap does.
+void storyBody(json::Value* shape, const bodyshape::PedBody& body, int lead) {
+    const json::Value* part = shape->get("body_part");
+    if (!part || part->type != json::Value::Object) return;
+    json::Value p = *part;
+    p.set("shape", json::Value::string(bodyStr(body)));
+    shape->set("body_part", p);
+    const Part& now = g_lead[lead].now.part[BODY];
+    shape->set("own_body", json::Value::string(now.on() && !now.prev.empty() ? now.prev : bodyshape::bodyText(whoKey(lead))));
+    shape->set("size_worn", json::Value::boolean(true));
 }
 bool storyShape(json::Value* shape) {
     if (!shape->flag("mp")) return true;  // it came from story mode
@@ -4288,7 +4300,11 @@ void ownFromShape(const json::Value& saved, const std::string& who, const std::s
             w.model = from >= 0 ? p[from].model : own, w.look = from >= 0 ? p[from].look : 0;
             w.name = from >= 0 ? p[from].name : who == "jason" ? "Jason" : "Lucia";
             for (int k = 0; k < 2; ++k) {
-                if (k == from || (from >= 0 && p[k].on() && p[k].model == w.model)) continue;
+                if (from >= 0 && p[k].on() && p[k].model == w.model) {  // beta 5.1: saved by its pieces: those, whichever of that person's looks they're from
+                    if (!session::on() && !p[k].byLook) w.parts.insert(w.parts.end(), p[k].pieces.begin(), p[k].pieces.end());
+                    continue;
+                }
+                if (k == from) continue;
                 std::vector<Worn> v = p[k].pieces;
                 Donor d;
                 if (!p[k].on() && from >= 0 && own && donor(own, &d)) v = directPart(k, d);
