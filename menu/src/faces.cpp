@@ -214,6 +214,7 @@ double g_fastUntil = 0;
 double g_nextLook = 0, g_winStart = 0;
 int g_winCount = 0;
 int g_page[2] = {-1, -1}, g_pick = -1, g_list = -1;
+int g_spList = -1;                // 2.0.0: the new menu's people page (swap_new.inc)
 std::vector<uint64_t> g_rowKeys;  // the people page's rows, in order
 bool g_prefetching = false;
 int g_prefRow = -1;
@@ -1570,9 +1571,9 @@ std::string nearText() {
     const models::Model* m = models::find(models::PEDS, n.model);
     return util::fmt("%s, %.0f m", m ? personName(m->name).c_str() : "Someone", double(n.dist));
 }
-void chooseNearest(int k) {
+void chooseNearest(int k, const Near* who = nullptr) {  // who (2.0.0): someone picked a moment ago, not whoever is nearest now
     g_nearAt = -1;
-    const Near n = nearest();
+    const Near n = who ? *who : nearest();
     if (!n.valid())
         return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and press Nearest Person again.");
     const models::Model* m = models::find(models::PEDS, n.model);
@@ -1596,9 +1597,9 @@ void chooseNearest(int k) {
 // 1.1.4: the person in front of you (or the one you aim at) exactly as they are, on you: their face, body, skin tone,
 // body shape, hair and its colour, and their clothes. Something to work from: change any of it after, Undo puts your
 // face and body back, Put My Outfit Back your clothes.
-void cloneNearest() {
+void cloneNearest(const Near* them = nullptr) {
     g_nearAt = -1;
-    const Near n = nearest();
+    const Near n = them ? *them : nearest();
     if (!n.valid())
         return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and select Clone Nearest Person again.");
     if (leadNow() < 0) return;
@@ -1819,7 +1820,7 @@ namespace {
 // UI fiber, every frame: the person under the people page's selection is read ahead once you stay on them a moment
 // (0.6 s), so picking them is quick. One at a time, and not while anything else runs.
 void prefetch(double now) {
-    if (!ui::isOpen() || g_list < 0 || ui::currentMenu() != g_list || g_working || g_prefetching || jobs::busy()) { g_prefRow = -1; return; }
+    if (!ui::isOpen() || g_list < 0 || (ui::currentMenu() != g_list && ui::currentMenu() != g_spList) || g_working || g_prefetching || jobs::busy()) { g_prefRow = -1; return; }
     const int row = ui::selected();
     if (row != g_prefRow) { g_prefRow = row, g_prefSince = now; return; }
     if (row < 0 || row >= int(g_rowKeys.size()) || now - g_prefSince < 0.6 || now < g_prefNext) return;
@@ -3236,9 +3237,9 @@ void backToDefault() {
 }
 
 // ---- Copy Someone's Outfit (Wardrobe): the clothes of the person you aim at, else the nearest ----
-void copyNearestOutfit() {
+void copyNearestOutfit(const Near* them = nullptr) {
     g_nearAt = -1;
-    const Near n = nearest();
+    const Near n = them ? *them : nearest();
     if (!n.valid()) return util::notify("Nobody close enough. Walk up to someone (within 25 m), or aim at them, and select it again.");
     if (leadNow() < 0) return;
     std::string who, outfit, why;
@@ -3363,6 +3364,45 @@ bool makeupCat(uint32_t cat) {
     return n.rfind("makeup", 0) == 0 || n.find("blush") != std::string::npos || n.find("lipstick") != std::string::npos ||
            n.find("eyeshadow") != std::string::npos || n.find("eyeliner") != std::string::npos;
 }
+// 2.0.0 beta 2: what the job does, on its own: the new menu's Put On does several of these in one job (putOnTicked).
+void makeupWork(uint64_t model, const std::string& name, bool other, const Ped& target) {
+    const Ped me = other ? target : game::me();
+    std::vector<Worn> v, pieces;
+    if (game::exists(me)) {
+        if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
+        // 1.3.2 (Nate: "it says vicki doesnt wear any makeup ... which is not true"): a story character's own makeup
+        // has no key in its record, and was taken for none. It's counted now, and goes on by the key the game
+        // builds for your body when there is one.
+        int theirs = 0;
+        for (Worn x : v) {
+            if (!makeupCat(x.cat)) continue;
+            ++theirs;
+            if (!keyed(x)) {
+                metaped::PieceKey k;
+                if (!metaped::pieceKey(me, x.item, &k, nullptr)) continue;
+                x.key = k, x.keyAt = 0;
+            }
+            pieces.push_back(x);
+        }
+        if (v.empty()) util::notify("%s couldn't be read just now. Try again in a moment.", name.c_str());
+        else if (!theirs) util::notify("%s wears no makeup the game lists as makeup. Try someone else.", name.c_str());
+        else if (pieces.empty()) {
+            util::notify("%s's makeup is part of their own face, so the game only shows it with their face. Take their face too to get it.",
+                         name.c_str());
+            util::log("makeup: %s's %d makeup pieces have no key for your body", name.c_str(), theirs);
+        } else {
+            const int failed = wearBatch(me, pieces);
+            if (!other && wearlook::lookOn(me))
+                for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look
+            if (failed < int(pieces.size())) {
+                if (other) util::toast("%s is wearing %s's makeup", g_mkForName.c_str(), name.c_str());
+                else util::toast("You're wearing %s's makeup", name.c_str());
+            }
+            else util::notify("%s's makeup didn't go on. Try someone else.", name.c_str());
+            util::log("makeup: %s's makeup (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);
+        }
+    }
+}
 void wearMakeupOf(uint64_t model, const std::string& name) {
     const bool other = mkForOther();
     if (!other && leadNow() < 0) return;
@@ -3370,113 +3410,81 @@ void wearMakeupOf(uint64_t model, const std::string& name) {
     g_working = true;
     omui::working(util::fmt("Putting on %s's makeup", name.c_str()), other ? util::fmt("On %s", g_mkForName.c_str()) : "Your face, hair and clothes stay");
     if (!jobs::post("Putting on someone's makeup", [model, name, other, target] {
-            const Ped me = other ? target : game::me();
-            std::vector<Worn> v, pieces;
-            if (game::exists(me)) {
-                if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
-                // 1.3.2 (Nate: "it says vicki doesnt wear any makeup ... which is not true"): a story character's own makeup
-                // has no key in its record, and was taken for none. It's counted now, and goes on by the key the game
-                // builds for your body when there is one.
-                int theirs = 0;
-                for (Worn x : v) {
-                    if (!makeupCat(x.cat)) continue;
-                    ++theirs;
-                    if (!keyed(x)) {
-                        metaped::PieceKey k;
-                        if (!metaped::pieceKey(me, x.item, &k, nullptr)) continue;
-                        x.key = k, x.keyAt = 0;
-                    }
-                    pieces.push_back(x);
-                }
-                if (v.empty()) util::notify("%s couldn't be read just now. Try again in a moment.", name.c_str());
-                else if (!theirs) util::notify("%s wears no makeup the game lists as makeup. Try someone else.", name.c_str());
-                else if (pieces.empty()) {
-                    util::notify("%s's makeup is part of their own face, so the game only shows it with their face: Face Swap > %s gives you it.",
-                                 name.c_str(), name.c_str());
-                    util::log("makeup: %s's %d makeup pieces have no key for your body", name.c_str(), theirs);
-                } else {
-                    const int failed = wearBatch(me, pieces);
-                    if (!other && wearlook::lookOn(me))
-                        for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look
-                    if (failed < int(pieces.size())) {
-                        if (other) util::toast("%s is wearing %s's makeup", g_mkForName.c_str(), name.c_str());
-                        else util::toast("You're wearing %s's makeup", name.c_str());
-                    }
-                    else util::notify("%s's makeup didn't go on. Try someone else.", name.c_str());
-                    util::log("makeup: %s's makeup (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);
-                }
-            }
+            makeupWork(model, name, other, target);
             omui::working("");
             g_working = false;
             ui::refresh();
         }))
         g_working = false, omui::working("");
 }
+void bodyHairWork(uint64_t model, const std::string& name) {
+    const Ped me = game::me();
+    std::vector<Worn> v, pieces;
+    if (game::exists(me)) {
+        if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
+        // 1.3.2 (Nate: "apparently nobody has body hair... which isnt true"): only their first look was read, and
+        // body hair may come only with another one (shirtless, swimwear). Up to six of their looks are read now,
+        // until one has it; the log lists the places their pieces fill, to find body hair kept elsewhere.
+        auto hasHair = [](const std::vector<Worn>& w) { return std::any_of(w.begin(), w.end(), [](const Worn& x) { return bodyHairCat(x.cat); }); };
+        if (!v.empty() && !hasHair(v)) {
+            const int looks = std::min(6, looks::countOf(me, model));
+            for (int l = 1; l < looks; ++l) {
+                std::vector<Worn> w;
+                if (wearlook::piecesOfModel(model, l, &w) && hasHair(w)) {
+                    util::log("body hair: %s's body hair is in their look %d", name.c_str(), l);
+                    v = w;
+                    break;
+                }
+            }
+            if (!hasHair(v)) {
+                std::string places;
+                for (const Worn& x : v) places += " " + metaped::name(x.cat);
+                util::log("body hair: none found on %s in %d looks; their first look's places:%s", name.c_str(), std::max(1, looks), places.c_str());
+            }
+        }
+        int theirs = 0;
+        for (Worn x : v) {
+            if (!bodyHairCat(x.cat)) continue;
+            ++theirs;
+            if (!keyed(x)) {
+                metaped::PieceKey k;
+                if (!metaped::pieceKey(me, x.item, &k, nullptr)) continue;
+                x.key = k, x.keyAt = 0;
+            }
+            pieces.push_back(x);
+        }
+        if (v.empty()) util::notify("%s couldn't be read just now. Try again in a moment.", name.c_str());
+        else if (!theirs) util::notify("%s has no body hair of their own. Try someone else.", name.c_str());
+        else if (pieces.empty()) {
+            util::notify("%s's body hair is made for their body only, so the game won't put it on yours. Try someone else.", name.c_str());
+            util::log("body hair: %s's %d pieces have no key for your body", name.c_str(), theirs);
+        } else {
+            // their body hair replaces yours: what's in that place now comes off first
+            std::vector<Worn> on;
+            metaped::worn(me, &on, nullptr);
+            for (const Worn& y : on)
+                if (bodyHairCat(y.cat) && !hasItem(pieces, y.item)) metaped::removeItem(me, y.item, nullptr);
+            const int failed = wearBatch(me, pieces);
+            if (wearlook::lookOn(me))
+                for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look
+            if (failed < int(pieces.size()) && game::lead() >= 0) {
+                g_bodyHairOn[game::lead()] = pieces;
+                g_bodyHairAt[game::lead()] = util::now();
+                g_bodyHairBack[game::lead()] = 0;
+                g_bodyHairGone[game::lead()] = -1;
+            }
+            if (failed < int(pieces.size())) util::toast("You have %s's body hair", name.c_str());
+            else util::notify("%s's body hair didn't go on. Try someone else.", name.c_str());
+            util::log("body hair: %s's (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);
+        }
+    }
+}
 void wearBodyHairOf(uint64_t model, const std::string& name) {
     if (leadNow() < 0) return;
     g_working = true;
     omui::working(util::fmt("Putting on %s's body hair", name.c_str()), "Your face, hair and clothes stay");
     if (!jobs::post("Putting on someone's body hair", [model, name] {
-            const Ped me = game::me();
-            std::vector<Worn> v, pieces;
-            if (game::exists(me)) {
-                if (!wearlook::piecesOfModel(model, 0, &v)) wearlook::piecesOfModel(model, -1, &v);
-                // 1.3.2 (Nate: "apparently nobody has body hair... which isnt true"): only their first look was read, and
-                // body hair may come only with another one (shirtless, swimwear). Up to six of their looks are read now,
-                // until one has it; the log lists the places their pieces fill, to find body hair kept elsewhere.
-                auto hasHair = [](const std::vector<Worn>& w) { return std::any_of(w.begin(), w.end(), [](const Worn& x) { return bodyHairCat(x.cat); }); };
-                if (!v.empty() && !hasHair(v)) {
-                    const int looks = std::min(6, looks::countOf(me, model));
-                    for (int l = 1; l < looks; ++l) {
-                        std::vector<Worn> w;
-                        if (wearlook::piecesOfModel(model, l, &w) && hasHair(w)) {
-                            util::log("body hair: %s's body hair is in their look %d", name.c_str(), l);
-                            v = w;
-                            break;
-                        }
-                    }
-                    if (!hasHair(v)) {
-                        std::string places;
-                        for (const Worn& x : v) places += " " + metaped::name(x.cat);
-                        util::log("body hair: none found on %s in %d looks; their first look's places:%s", name.c_str(), std::max(1, looks), places.c_str());
-                    }
-                }
-                int theirs = 0;
-                for (Worn x : v) {
-                    if (!bodyHairCat(x.cat)) continue;
-                    ++theirs;
-                    if (!keyed(x)) {
-                        metaped::PieceKey k;
-                        if (!metaped::pieceKey(me, x.item, &k, nullptr)) continue;
-                        x.key = k, x.keyAt = 0;
-                    }
-                    pieces.push_back(x);
-                }
-                if (v.empty()) util::notify("%s couldn't be read just now. Try again in a moment.", name.c_str());
-                else if (!theirs) util::notify("%s has no body hair of their own. Try someone else.", name.c_str());
-                else if (pieces.empty()) {
-                    util::notify("%s's body hair is made for their body only, so the game won't put it on yours. Try someone else.", name.c_str());
-                    util::log("body hair: %s's %d pieces have no key for your body", name.c_str(), theirs);
-                } else {
-                    // their body hair replaces yours: what's in that place now comes off first
-                    std::vector<Worn> on;
-                    metaped::worn(me, &on, nullptr);
-                    for (const Worn& y : on)
-                        if (bodyHairCat(y.cat) && !hasItem(pieces, y.item)) metaped::removeItem(me, y.item, nullptr);
-                    const int failed = wearBatch(me, pieces);
-                    if (wearlook::lookOn(me))
-                        for (const Worn& x : pieces) wearlook::pieceOn(me, x);  // kept with the look
-                    if (failed < int(pieces.size()) && game::lead() >= 0) {
-                        g_bodyHairOn[game::lead()] = pieces;
-                        g_bodyHairAt[game::lead()] = util::now();
-                        g_bodyHairBack[game::lead()] = 0;
-                        g_bodyHairGone[game::lead()] = -1;
-                    }
-                    if (failed < int(pieces.size())) util::toast("You have %s's body hair", name.c_str());
-                    else util::notify("%s's body hair didn't go on. Try someone else.", name.c_str());
-                    util::log("body hair: %s's (0x%016llX): %zu pieces, %d didn't go on", name.c_str(), (unsigned long long)model, pieces.size(), failed);
-                }
-            }
+            bodyHairWork(model, name);
             omui::working("");
             g_working = false;
             ui::refresh();
@@ -3641,6 +3649,51 @@ void readyList(ui::Menu& m) {
     }
     if (rows.empty()) m.info("Nobody found", q.empty() ? "No one here fits your character." : "Try part of the name.");
 }
+void readyWork(uint64_t model, int look, const std::string& name) {
+    const int w = game::lead();
+    const Ped me = game::me();
+    std::vector<Worn> v, pieces;
+    if (w < 0 || !game::exists(me)) {
+    } else if (!wearlook::piecesOfModel(model, look, &v)) {
+        util::notify("%s couldn't be read just now. Try it again in a moment.", name.c_str());
+    } else {
+        for (const Worn& x : v)
+            if (rmWanted(x)) pieces.push_back(x);
+        if (pieces.empty()) util::notify("%s has no clothes to put on.", name.c_str());
+        else {
+            g_title = util::fmt("Putting on %s", name.c_str());
+            int left = wardrobe::copyOnto(me, pieces, name);
+            g_title.clear();
+            // 1.3.8 (Nate's log: 1 on, 5 refused, a green tick): what's really on is counted before anything is said
+            int wanted = 0;
+            for (const Worn& x : pieces) wanted += metaped::name(x.cat) != "haircolor";
+            const int onNow = left < 0 ? 0 : wardrobe::piecesWornNow(game::me(), pieces);  // the ped now: a fresh build makes a new one
+            if (left >= 0) left = std::max(left, wanted - onNow);
+            if (left < 0) util::notify("%s didn't go on. Try it again in a moment.", name.c_str());
+            else if (wardrobe::lastCopyRolledBack())
+                util::notify("%s didn't go on: the game refused %d of its %d pieces, so your clothes stay as they were.", name.c_str(), left, wanted);
+            else {
+                if (g_rmHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
+                    Lead& L = g_lead[w];
+                    std::vector<Worn> on;
+                    metaped::worn(me, &on, nullptr);
+                    learnHair(L, on);
+                    L.hairWant = hairOf(L, on);
+                    L.hairUntil = util::now() + 20.0;
+                    L.hairFixes = 0;
+                }
+                if (left > 0)
+                    util::notify("You're wearing %s, except %d of its pieces the game wouldn't put on. Undo puts your outfit back.", name.c_str(), left);
+                else
+                    util::toast("You're wearing %s. Save it in My Outfits to keep it; Undo or Put My Outfit Back undoes it.", name.c_str());
+                if (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook)
+                    metaped::worn(me, &g_lead[w].mine, nullptr);  // the clothes over a swap's look are these now
+            }
+            util::log("ready-made outfits: %s (0x%016llX, look %d): %zu pieces, %d didn't go on", name.c_str(),
+                      (unsigned long long)model, look, pieces.size(), left);
+        }
+    }
+}
 void wearReady(uint64_t model, int look, const std::string& name) {
     if (leadNow() < 0) return;
     std::string who, outfit, why;
@@ -3648,49 +3701,7 @@ void wearReady(uint64_t model, int look, const std::string& name) {
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Its clothes and accessories, on you");
     if (!jobs::post("Putting on a ready-made outfit", [model, look, name] {
-            const int w = game::lead();
-            const Ped me = game::me();
-            std::vector<Worn> v, pieces;
-            if (w < 0 || !game::exists(me)) {
-            } else if (!wearlook::piecesOfModel(model, look, &v)) {
-                util::notify("%s couldn't be read just now. Try it again in a moment.", name.c_str());
-            } else {
-                for (const Worn& x : v)
-                    if (rmWanted(x)) pieces.push_back(x);
-                if (pieces.empty()) util::notify("%s has no clothes to put on.", name.c_str());
-                else {
-                    g_title = util::fmt("Putting on %s", name.c_str());
-                    int left = wardrobe::copyOnto(me, pieces, name);
-                    g_title.clear();
-                    // 1.3.8 (Nate's log: 1 on, 5 refused, a green tick): what's really on is counted before anything is said
-                    int wanted = 0;
-                    for (const Worn& x : pieces) wanted += metaped::name(x.cat) != "haircolor";
-                    const int onNow = left < 0 ? 0 : wardrobe::piecesWornNow(game::me(), pieces);  // the ped now: a fresh build makes a new one
-                    if (left >= 0) left = std::max(left, wanted - onNow);
-                    if (left < 0) util::notify("%s didn't go on. Try it again in a moment.", name.c_str());
-                    else if (wardrobe::lastCopyRolledBack())
-                        util::notify("%s didn't go on: the game refused %d of its %d pieces, so your clothes stay as they were.", name.c_str(), left, wanted);
-                    else {
-                        if (g_rmHair) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
-                            Lead& L = g_lead[w];
-                            std::vector<Worn> on;
-                            metaped::worn(me, &on, nullptr);
-                            learnHair(L, on);
-                            L.hairWant = hairOf(L, on);
-                            L.hairUntil = util::now() + 20.0;
-                            L.hairFixes = 0;
-                        }
-                        if (left > 0)
-                            util::notify("You're wearing %s, except %d of its pieces the game wouldn't put on. Undo puts your outfit back.", name.c_str(), left);
-                        else
-                            util::toast("You're wearing %s. Save it in My Outfits to keep it; Undo or Put My Outfit Back undoes it.", name.c_str());
-                        if (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook)
-                            metaped::worn(me, &g_lead[w].mine, nullptr);  // the clothes over a swap's look are these now
-                    }
-                    util::log("ready-made outfits: %s (0x%016llX, look %d): %zu pieces, %d didn't go on", name.c_str(),
-                              (unsigned long long)model, look, pieces.size(), left);
-                }
-            }
+            readyWork(model, look, name);
             omui::working("");
             g_working = false;
             ui::refresh();
@@ -3882,6 +3893,7 @@ void resetRow(ui::Menu& m) {
         .saveAs("Reset to My Own");
 }
 std::string personLabel(const std::string& model) { return personName(model); }  // 1.3.2, the Director
+#include "swap_new.inc"
 #ifdef OBM_TEST
 void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone
 void testPart(int k, uint64_t model) { choose(k ? BODY : FACE, model); }

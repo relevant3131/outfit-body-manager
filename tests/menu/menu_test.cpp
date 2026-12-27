@@ -3028,6 +3028,28 @@ int main() {
     CHECK(fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("slots_moved=1") != std::string::npos,
           "the old Outfits slots were looked at once (the one that's already in My Outfits not added twice)");
     CHECK(omui::look().side == 0, "the menu is on the left by default");
+    if (getenv("OBM_DUMP")) {
+        g_fakeGame = g_fakeMe = g_crowd = true, g_playerNow = 0x1234, g_luciaIn = true, g_waitAdvances = true;
+        metaped::simOn = looks::simOn = true; bodyshape::simSet(true, 1);
+        frames(4); key(VK_F3); frames(4);
+        std::set<int> seen;
+        std::function<void(int, int)> go = [&](int id, int d) {
+            const ui::Menu& m = ui::get(id);
+            printf("%*s## [%s] %s (%zu)%s\n", d * 3, "", m.image.c_str(), m.title.c_str(), m.items.size(), seen.count(id) ? " seen" : "");
+            if (!seen.insert(id).second) return;
+            const std::vector<ui::Item> items = m.items;
+            int k = 0;
+            for (const ui::Item& it : items) {
+                if (++k > 60) { printf("%*s   ...\n", d * 3, ""); break; }
+                if (!it.section.empty()) printf("%*s   == %s | %s\n", d * 3, "", it.section.c_str(), it.sectionNote.c_str());
+                static const char* const t[] = {"action", "toggle", "int", "float", "list", "link", "info"};
+                printf("%*s   - %s {%s}%s%s :: %.110s\n", d * 3, "", it.label.c_str(), t[int(it.type)], it.onRight ? " >" : "", it.badge != ui::Badge::None ? " BADGE" : "", it.desc.c_str());
+                if (it.type == ui::Type::Link && it.target >= 0 && d < 7) { if (it.fn) it.fn(); ui::push(it.target); jobs::runPosted(); go(it.target, d + 1); ui::pop(); }
+            }
+        };
+        go(ui::currentMenu(), 0);
+        return 0;
+    }
 
     printf("== opening and closing\n");
     frames(2);

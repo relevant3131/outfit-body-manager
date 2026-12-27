@@ -8,7 +8,10 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <functional>
+#include <utility>
 #include <vector>
+#include "skin.h"
 
 namespace ui { struct Menu; }
 namespace omui {
@@ -19,6 +22,14 @@ struct Look {
     int scale = 100;       // % of the menu's size at 1080p
     bool blur = true;      // the game blurred behind the menu (ViceHook 0.21 and newer; else a darker panel)
     bool warnings = true;  // warnings and errors as notifications too (always in ViceHook.log)
+    // 2.0.0 beta 2, the new menu (solace.inc, newmenu.cpp). The old one keeps its own settings above.
+    bool newMenu = true;   // false: the old menu
+    int solAccent = 0;     // 0: SolaceVI purple, else accentNames()[n - 1]
+    int clear = 50;        // how see-through the glass is, 0..100
+    bool solBlur = false;  // the game blurred behind it: only with ViceHook's in-frame overlay on, which is off as it comes
+    bool myTheme = false;  // your own theme's colours in place of the purple
+    bool sounds = true;    // soft keyboard sounds in the menu
+    int soundVol = 50;     // 0..100; 50: as they were made
 };
 Look& look();
 // 1.3.3: a theme (Settings > Appearance > Theme; shared as THEME1- codes by the desktop app). Colours 0xRRGGBBFF.
@@ -76,6 +87,21 @@ void setOnAction(void (*onAction)());      // 1.2.0: called whenever a row is se
 
 void loadSettings();
 void saveSettings();
+
+// ---- 2.0.0 beta 2: the new menu beside the old one (newmenu.cpp has its pages, solace.inc its look) ------------------------
+bool newMenu();
+void useNewMenu(bool on);                  // the other one, from its Home (kept in settings.ini)
+void setHomes(int oldHome, int newHome);
+void setAlias(int from, int to);           // in the new menu, whatever opens page `from` opens `to`
+struct TabSet {                            // pages side by side under one name, LB / RB (Tab) between them
+    std::string title;
+    std::vector<std::pair<int, std::string>> pages;
+    std::function<std::vector<std::pair<const char*, std::string>>()> strip;  // "On you": icon and words, always in view
+};
+void addTabs(TabSet t);
+struct Sides { int page; std::function<bool(int dir)> go; std::string hint; };  // LB / RB on a page: the one before or after
+void addSides(Sides s);
+void sfx(skin::Sound s, bool held = false);  // this frame's press did this (one sound a frame, the one that says most)
 
 // ---- The menu --------------------------------------------------------------------------------------------------------
 void setHome(int menuId);                  // the page the menu opens on

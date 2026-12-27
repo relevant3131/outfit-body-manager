@@ -35,6 +35,7 @@
 // ======================================================================================================================
 //  The page API (ui::Menu and friends) the engine builds its pages with
 // ======================================================================================================================
+namespace omui { int aliasOf(int page); }
 namespace ui {
 Settings settings;
 
@@ -132,6 +133,10 @@ Menu& Menu::thing(const char* kind, std::string id) {
 }
 Menu& Menu::swatch(std::function<uint32_t()> colour) { if (Item* it = last(*this)) it->swatch = std::move(colour); return *this; }
 
+Menu& Menu::tile(int span, float tall, const char* icon, std::string sub) {
+    if (Item* it = last(*this)) it->span = span, it->tall = tall, it->icon = icon, it->sub = std::move(sub);
+    return *this;
+}
 Menu& Menu::section(std::string title, std::string note) {
     nextSection = std::move(title), nextNote = std::move(note);
     return *this;
@@ -184,6 +189,7 @@ int menuCount() { return int(g_menus.size()); }
 int currentMenu() { return g_stack.empty() ? -1 : g_stack.back().id; }
 bool isOpen() { return g_open; }
 void push(int id) {
+    id = omui::aliasOf(id);
     if (id < 0 || id >= int(g_menus.size())) return;
     runRebuild(g_menus[size_t(id)]);
     g_stack.push_back(Frame{id, 0, 0});
@@ -286,7 +292,7 @@ void rect(float x, float y, float w, float h, uint32_t c) {
 void rrect(float x, float y, float w, float h, float r, uint32_t c) {
     if (w <= 0 || h <= 0 || !(c & 0xFF)) return;
     r = std::min(r, std::min(w, h) * 0.5f);
-    if (r < 1.f) return rect(x, y, w, h, c);
+    if (r < 1.f || g_look.newMenu) return rect(x, y, w, h, c);  // 2.0.0: the new menu is squared, its cards too
     float pts[56];
     int n = 0;
     const float cx[4] = {x + w - r, x + w - r, x + r, x + r}, cy[4] = {y + r, y + h - r, y + h - r, y + r};
@@ -317,7 +323,14 @@ float g_glowK = 1.f, g_textScale = 1.f;
 enum Font { F_BODY = 0, F_HEAD = 3, F_LIGHT = 4 };
 std::unordered_map<std::string, float> g_widths;
 float g_widthsFor = 0.f;
-int bodyFont(int font) { return font == F_BODY ? g_bodyFont : font; }  // 1.3.3: a theme's lettering
+// 1.3.3: a theme's lettering. 2.0.0: the new menu's own (skin.cpp), where this ViceHook can load it
+int bodyFont(int font) {
+    if (g_look.newMenu && font <= F_LIGHT) {
+        const int f = skin::font(font == F_HEAD);
+        if (f >= 0) return f;
+    }
+    return font == F_BODY ? g_bodyFont : font;
+}
 float textW(const std::string& s, float size, int font = F_BODY) {
     if (s.empty()) return 0.f;
     size *= g_textScale, font = bodyFont(font);
@@ -325,7 +338,7 @@ float textW(const std::string& s, float size, int font = F_BODY) {
     std::string key = s;
     key += '\x01';
     key += std::to_string(int(size * 10.f));
-    key += char('0' + font);
+    key += std::to_string(font);
     auto it = g_widths.find(key);
     if (it != g_widths.end()) return it->second;
     float w = getTextWidthFont(s.c_str(), size / g_winH, font) * g_winW;
@@ -338,7 +351,8 @@ float textW(const std::string& s, float size, int font = F_BODY) {
 void text(const std::string& s, float x, float cy, float size, uint32_t c, int align = 0, int font = F_BODY) {
     if (s.empty() || !(c & 0xFF)) return;
     size *= g_textScale, font = bodyFont(font);
-    drawTextFont(s.c_str(), x / g_winW, (cy - size * 0.74f) / g_winH, size / g_winH, c, align, font);
+    const float up = font > 5 ? 0.70f : 0.74f;  // 2.0.0: the new menu's lettering sits 0.70 of its size above the centre
+    drawTextFont(s.c_str(), x / g_winW, (cy - size * up) / g_winH, size / g_winH, c, align, font);
 }
 std::string fit(const std::string& s, float maxW, float size, int font = F_BODY) {
     if (textW(s, size, font) <= maxW) return s;
@@ -383,7 +397,7 @@ const Accent kAccents[] = {
 };
 // 1.3.3 (Nate: theme codes): the panel's colours come from the theme (the standard look unless a theme is on)
 uint32_t C_PANEL = 0x0A0E16E8, C_PANEL_SOLID = 0x0A0E16F6, C_HEADER = 0x0F1522F4, C_TEXT = 0xEEF1F7FF, C_DIM = 0xA4ADBFFF,
-         C_MUTED = 0x6E7790FF;
+         C_MUTED = 0x6E7790FF, C_CARD = 0x151C2BFF, C_FIELD = 0x0A0E16FF;
 float g_round = 1.f;  // corner roundness, 0 .. 1.5 of the standard
 constexpr uint32_t C_LINE = 0xFFFFFF14, C_ROWHOVER = 0xFFFFFF0C, C_WARN = 0xFFB547FF, C_BAD = 0xFF6B6BFF, C_SHADOW = 0x00000060;
 Theme g_theme;
@@ -512,7 +526,37 @@ void computeLayout(const ui::Menu& m, ui::Frame& fr) {
     l.footY = l.descY + l.descH;
     l.totalH = l.footY + l.footH - l.y;
 }
+void solColours();  // solace.inc: the new menu's colours
+// ---- 2.0.0 beta 2: the new menu beside the old one ----
+int g_homes[2] = {-1, -1};  // the old one's, the new one's
+std::map<int, int> g_alias;
+std::vector<TabSet> g_tabs;
+std::vector<Sides> g_sides;
+skin::Sound g_sfx = skin::S_NONE;
+bool g_sfxHeld = false, g_inPress = false;
 }  // namespace
+bool newMenu() { return g_look.newMenu; }
+int aliasOf(int page) {
+    if (!g_look.newMenu) return page;
+    const auto it = g_alias.find(page);
+    return it == g_alias.end() ? page : it->second;
+}
+void setHomes(int oldHome, int newHome) { g_homes[0] = oldHome, g_homes[1] = newHome, g_home = g_homes[g_look.newMenu]; }
+void setAlias(int from, int to) { if (from >= 0 && to >= 0 && from != to) g_alias[from] = to; }
+void addTabs(TabSet t) { g_tabs.push_back(std::move(t)); }
+void addSides(Sides s) { g_sides.push_back(std::move(s)); }
+void sfx(skin::Sound s, bool held) { if (s >= g_sfx) g_sfx = s, g_sfxHeld = held; }
+void useNewMenu(bool on) {
+    if (g_look.newMenu == on) return;
+    g_look.newMenu = on;
+    g_home = g_homes[on];
+    applyTheme();
+    g_widths.clear();
+    saveSettings();
+    util::log("menu: the %s menu from now on", on ? "new" : "old");
+    ui::g_stack.clear();
+    if (ui::g_open) ui::push(g_home);
+}
 
 // ======================================================================================================================
 //  Settings
@@ -524,7 +568,10 @@ std::vector<std::string> accentNames() {
     for (const Accent& a : kAccents) v.emplace_back(a.name);
     return v;
 }
+uint32_t mixRgb(uint32_t a, uint32_t b, float t);
+namespace { uint32_t solAccent(); }
 uint32_t accentColour() {
+    if (g_look.newMenu) return solAccent();
     if (g_theme.custom) return (g_theme.accent & 0xFFFFFF00u) | 0xFF;
     const int n = int(sizeof kAccents / sizeof kAccents[0]);
     return kAccents[std::max(0, std::min(g_look.accent, n - 1))].rgba;
@@ -536,6 +583,8 @@ uint32_t mixRgb(uint32_t a, uint32_t b, float t) {  // a toward b by t, colours 
     return (ch(24) << 24) | (ch(16) << 16) | (ch(8) << 8) | (a & 255);
 }
 void applyTheme() {
+    if (g_look.newMenu) return solColours();
+    C_CARD = 0x151C2BFF, C_FIELD = 0x0A0E16FF;
     const Theme& t = g_theme;
     if (!t.custom) {
         C_PANEL = 0x0A0E16E8, C_PANEL_SOLID = 0x0A0E16F6, C_HEADER = 0x0F1522F4, C_TEXT = 0xEEF1F7FF, C_DIM = 0xA4ADBFFF, C_MUTED = 0x6E7790FF;
@@ -718,7 +767,6 @@ std::string undoKeysText() {
     return out;
 }
 void loadSettings() {
-    loadTheme();
     util::Ini ini;
     ini.load(util::dataDir() + L"settings.ini");
     g_look.accent = ini.geti("accent", g_look.accent);
@@ -733,8 +781,16 @@ void loadSettings() {
     g_keys.undoKey = ini.geti("undo_key", g_keys.undoKey);
     g_keys.undoPadHold = ini.geti("undo_pad_hold", g_keys.undoPadHold);
     g_keys.undoPadPress = ini.geti("undo_pad_press", g_keys.undoPadPress);
+    g_look.newMenu = ini.geti("new_menu", g_look.newMenu ? 1 : 0) != 0;
+    g_look.solAccent = std::max(0, std::min(int(sizeof kAccents / sizeof kAccents[0]), ini.geti("new_accent", g_look.solAccent)));
+    g_look.clear = std::max(0, std::min(100, ini.geti("new_clear", g_look.clear)));
+    g_look.solBlur = ini.geti("new_blur", g_look.solBlur ? 1 : 0) != 0;
+    g_look.myTheme = ini.geti("new_theme", g_look.myTheme ? 1 : 0) != 0;
+    g_look.sounds = ini.geti("menu_sounds", g_look.sounds ? 1 : 0) != 0;
+    g_look.soundVol = std::max(0, std::min(100, ini.geti("menu_sound_volume", g_look.soundVol)));
     ui::settings.warnings = g_look.warnings;
     ui::settings.experimental = true;
+    loadTheme();
 }
 void saveSettings() {
     util::Ini ini;
@@ -751,6 +807,13 @@ void saveSettings() {
     ini.seti("undo_key", g_keys.undoKey);
     ini.seti("undo_pad_hold", g_keys.undoPadHold);
     ini.seti("undo_pad_press", g_keys.undoPadPress);
+    ini.seti("new_menu", g_look.newMenu ? 1 : 0);
+    ini.seti("new_accent", g_look.solAccent);
+    ini.seti("new_clear", g_look.clear);
+    ini.seti("new_blur", g_look.solBlur ? 1 : 0);
+    ini.seti("new_theme", g_look.myTheme ? 1 : 0);
+    ini.seti("menu_sounds", g_look.sounds ? 1 : 0);
+    ini.seti("menu_sound_volume", g_look.soundVol);
     ui::settings.warnings = g_look.warnings;
     ini.saveSoon(util::dataDir() + L"settings.ini", "# Outfit & Body Manager settings (the menu: Settings)\n");
 }
@@ -812,6 +875,8 @@ bool textInputActive() { return omui::typing(); }
 bool textInputLiveActive() { return omui::g_modal == omui::Modal::Live; }
 void textInputStop() { if (omui::typing()) omui::g_modal = omui::Modal::None; }
 void notice(const std::string& text, bool warn) {
+    if (g_open && text.rfind("Saved", 0) == 0) omui::sfx(skin::S_SAVED);  // 2.0.0: heard as it's said
+    else if (warn && omui::g_inPress) omui::sfx(skin::S_NOPE);
     if (text.empty() || (warn && !settings.warnings)) return;
     std::lock_guard<std::mutex> lock(omui::g_toastLock);
     for (omui::Toast& t : omui::g_toasts)
@@ -1857,9 +1922,9 @@ void drawModal(float alpha) {
     const float cy = l.y + l.headH + 30 * s;
     if (g_modal == Modal::Text) {
         const float ch = 176 * s;
-        rrect(cx, cy, cw, ch, 14 * s, withAlpha(0x151C2BFF, alpha));
+        rrect(cx, cy, cw, ch, 14 * s, withAlpha(C_CARD, alpha));
         text(fit(g_modalPrompt, cw - 40 * s, 18.f * s), cx + 20 * s, cy + 30 * s, 18.f * s, withAlpha(C_TEXT, alpha));
-        rrect(cx + 20 * s, cy + 54 * s, cw - 40 * s, 50 * s, 10 * s, withAlpha(0x0A0E16FF, alpha));
+        rrect(cx + 20 * s, cy + 54 * s, cw - 40 * s, 50 * s, 10 * s, withAlpha(C_FIELD, alpha));
         rrect(cx + 20 * s, cy + 102 * s, cw - 40 * s, 2 * s, 1 * s, withAlpha(accent, alpha));
         const bool caret = std::fmod(g_now, 1.0) < 0.55;
         const std::string shown = fit(g_modalText, cw - 80 * s, 19.f * s);
@@ -1869,7 +1934,7 @@ void drawModal(float alpha) {
     } else if (g_modal == Modal::Confirm) {
         const std::vector<std::string> wrapped = wrap(g_modalPrompt, cw - 40 * s, 17.f * s, 3);
         const float ch = 70 * s + float(wrapped.size()) * 22 * s + 2 * 50 * s;
-        rrect(cx, cy, cw, ch, 14 * s, withAlpha(0x151C2BFF, alpha));
+        rrect(cx, cy, cw, ch, 14 * s, withAlpha(C_CARD, alpha));
         for (size_t i = 0; i < wrapped.size(); ++i)
             text(wrapped[i], cx + 20 * s, cy + 30 * s + float(i) * 22 * s, 17.f * s, withAlpha(C_TEXT, alpha));
         const float by = cy + 44 * s + float(wrapped.size()) * 22 * s;
@@ -1882,7 +1947,7 @@ void drawModal(float alpha) {
         }
     } else if (g_modal == Modal::Key) {
         const float ch = 120 * s;
-        rrect(cx, cy, cw, ch, 14 * s, withAlpha(0x151C2BFF, alpha));
+        rrect(cx, cy, cw, ch, 14 * s, withAlpha(C_CARD, alpha));
         text("Press the key that should open the menu", cx + 20 * s, cy + 36 * s, 17.f * s, withAlpha(C_TEXT, alpha));
         text("Esc: no keyboard key    Backspace: keep it as it is", cx + 20 * s, cy + 80 * s, 13.5f * s, withAlpha(C_MUTED, alpha));
     }
@@ -1995,8 +2060,14 @@ void drawToasts() {
     }
 }
 
-// ---- What the keys and buttons do --------------------------------------------------------------------------------------
+#include "solace_icons.inc"
+bool overPanel();
 void handleMenu(float dt);
+#include "solace.inc"
+uint32_t solAccent() { return K.acc ? K.acc : kSolAccent; }
+
+// ---- What the keys and buttons do --------------------------------------------------------------------------------------
+
 void eraseLast(std::string* t) {
     size_t n = t->size();
     while (n > 0 && (static_cast<unsigned char>((*t)[n - 1]) & 0xC0) == 0x80) --n;
@@ -2125,6 +2196,7 @@ void handleModal(float dt) {
 }
 
 void handleMenu(float dt) {
+    if (g_look.newMenu) return solHandle(dt);
     if (ui::g_stack.empty()) return;
     ui::Frame& fr = ui::g_stack.back();
     ui::Menu& m = ui::get(fr.id);
@@ -2185,6 +2257,8 @@ void handleMenu(float dt) {
 
 void tick(double now, float dt) {
     g_now = now;
+    g_sfx = skin::S_NONE;
+    const bool wasOpen = ui::g_open;
     updateWindow(now);
     readPad();
     readMouse();
@@ -2201,7 +2275,7 @@ void tick(double now, float dt) {
         pads::block(typing() || g_modal == Modal::Key ? VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV
                                                                     : VH_BLOCK_PAD_NAV | pads::kBlockMenuKeys);
         // our other keys too (Esc would open the game's pause menu), where the layer lets single keys be kept
-        for (int vk : {VK_ESCAPE, VK_PRIOR, VK_NEXT, VK_HOME, VK_END, g_keys.key})
+        for (int vk : {VK_ESCAPE, VK_PRIOR, VK_NEXT, VK_HOME, VK_END, g_keys.key, g_look.newMenu ? VK_TAB : 0})
             if (vk > 0) pads::blockKey(vk);
         if (toggled) {
             // the press that opened it (d-pad Left, F3) isn't also a press in the menu: a list row stays as it is
@@ -2214,12 +2288,14 @@ void tick(double now, float dt) {
     }
     g_keyEvents.clear();
     if (!typing()) g_typed.clear();
+    if (!wasOpen && ui::g_open) sfx(skin::S_OPEN);
+    if (g_look.newMenu && g_look.sounds && (wasOpen || ui::g_open)) skin::play(g_sfx, g_look.soundVol, g_sfxHeld);  // never while it's closed
 
     // drawn last, after anything above changed the page
     g_openAnim = std::max(0.f, std::min(1.f, g_openAnim + (ui::g_open ? dt : -dt) / 0.12f));
     if (g_openAnim > 0.f && !ui::g_stack.empty()) {
         const float a = g_openAnim * g_openAnim * (3.f - 2.f * g_openAnim);
-        drawPanel(a);
+        g_look.newMenu ? solDraw(a) : drawPanel(a);
         drawCard(a);
         drawModal(a);
         drawLetters(a);

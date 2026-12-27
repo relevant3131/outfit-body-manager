@@ -1102,7 +1102,8 @@ namespace {
 namespace undo_ {
 enum Kind { SWAP = 0, CLOTHES = 1, SHAPE = 2 };
 struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std::string shape; bool withClothes = false, withHair = false, self = false; uint32_t sets[2] = {0, 0};
-              bool withLayers = false; std::vector<metaped::Worn> layersOff, layersOn; };  // 1.3.9: Body Layers from before a character went on
+              bool withLayers = false; std::vector<metaped::Worn> layersOff, layersOn;
+              std::function<void()> also; };  // 2.0.0: what else its Undo puts back (undoAlso)  // 1.3.9: Body Layers from before a character went on
 // 1.3.9: an outfit that brings its own hair is going on: the hair from before it, for that step
 bool g_hairStep = false, g_selfStep = false;
 std::vector<metaped::Worn> g_hairWas;
@@ -1155,7 +1156,9 @@ bool quiet() {  // not now: nothing to read, or something is still changing them
 }
 Step g_layersWas;  // 1.3.9: goes with the first step the character going on makes
 double g_layersUntil = 0;
+std::function<void()> g_also;
 void push(int w, Step st) {
+    st.also = std::move(g_also), g_also = nullptr;
     if (g_layersWas.withLayers && util::now() < g_layersUntil)
         st.withLayers = true, st.layersOff = g_layersWas.layersOff, st.layersOn = g_layersWas.layersOn;
     g_layersWas = Step{};
@@ -1225,6 +1228,7 @@ void undoHair(bool self) {
     haircolour::chosen(w, &g_setsWas[0], &g_setsWas[1]);
     g_hairStep = self || !g_hairWas.empty(), g_selfStep = self;
 }
+void undoAlso(std::function<void()> worker) { undo_::g_also = std::move(worker); }
 void undoLayers() {
     using namespace undo_;
     g_layersWas = Step{};
@@ -1258,6 +1262,7 @@ void undoLast() {
     struct Layers {  // after the rest of the step
         const Step& st;
         ~Layers() {
+            if (st.also) jobs::post("Undo", st.also);
             if (st.withLayers) jobs::post("Undo", [off = st.layersOff, on = st.layersOn] {
                 std::vector<metaped::Worn> back, now, was;  // only the ones the character took off: another person's aren't brought along
                 wardrobe::layersNow(game::me(), &was, &now);

@@ -2,6 +2,7 @@
 #pragma once
 #include <functional>
 #include <string>
+#include <utility>
 
 namespace json { struct Value; }
 namespace ui { struct Menu; }
@@ -59,4 +60,11 @@ void saveStarts();            // 1.3.9: a save goes on: its jobs are posted betw
 void saveEnds(std::function<void()> again);  // and how it goes on again, should another mod build the lead afresh over it
 void forgetSwaps(int w);      // 1.2.0: lead w's swap forgotten as it is (a restore put their own back): not put back
 void resetRow(ui::Menu& m);   // Reset to Original Jason / Lucia (Face & Body, Restore Character)  // an outfit's 1:1 list names the hair it was saved with
+// ---- 2.0.0 beta 2, the new menu's Swap (swap_new.inc): pick someone, then tick what to take ----
+int swapPage();              // Pick Someone
+int swapMinePage();          // On You: whose face and body, and the way back
+int personPage();            // one person: Everything, or face, body, skin tone, makeup, body hair, outfit; then Put On
+bool personNext(int dir);    // the one before or after them in the list they came from; false: there's none
+void swapFor(const char* part);  // before Pick Someone opens from another page: this part ticked ("outfit", "makeup", "bodyhair")
+std::vector<std::pair<const char*, std::string>> swapStrip();  // icon and words: whose face and body are on you
 }  // namespace faces
