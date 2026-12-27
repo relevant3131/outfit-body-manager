@@ -464,7 +464,18 @@ bool definitionsIn() {
 }
 bool piecesIn(bool male, std::string* why) {
     static bool s_tried[2] = {false, false};
-    if (!g_in[male].empty()) return true;
+    if (!g_in[male].empty()) {  // another mod may have put a table of its own in the place of ours since
+        std::vector<Added> add;
+        for (const kitread::Piece& p : g_in[male]) add.push_back({p.item, p.twin});
+        std::vector<uint32_t> in;
+        for (const Table& t : kTables) if (!extend(t, add, &in) && t.needed) return *why = "the game's item tables aren't as expected", false;
+        tiles(g_in[male]);
+        for (gatehook::Hook* h : {&g_uiHook, &g_tagsHook}) {
+            if (!gatehook::put(*h, base(), why)) return false;
+            gatehook::on(*h, true);
+        }
+        return true;
+    }
     if (s_tried[male]) return *why = "the game didn't take them", false;
     if (piecesHave(why) != Have::Read) return false;
     s_tried[male] = true;
@@ -511,9 +522,13 @@ bool piecesIn(bool male, std::string* why) {
     }
     if (!g_textEntries && !list().texts.empty()) {
         auto* e = static_cast<TextEntry*>(forGood(list().texts.size() * sizeof(TextEntry)));
-        for (size_t i = 0; e && i < list().texts.size(); ++i) e[i].text = list().texts[i].text;
-        g_textEntries = e;
-        if (!putFront(g_textFront)) g_textEntries = nullptr;
+        auto* say = static_cast<char*>(forGood(list().blob.size() + 1));  // the screen may still show one after a reload of the plugin
+        if (e && say) {
+            memcpy(say, list().blob.data(), list().blob.size());
+            for (size_t i = 0; i < list().texts.size(); ++i) e[i].text = say + (list().texts[i].text - list().blob.data());
+            g_textEntries = e;
+        }
+        if (g_textEntries && !putFront(g_textFront)) g_textEntries = nullptr;
     }
     if (!g_textEntries)  // a name of ours would show as its key: the twin's then
         for (auto* v : {&g_in[male], &g_byItem})

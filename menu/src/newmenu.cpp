@@ -88,7 +88,7 @@ const std::map<std::string, Page>& pages() {
         {"clothes_new", {{{"-start", {{"Wardrobe"},  // only there when it can't be read, and says why
                                           {"Search All Clothing", nullptr, "Type a name, a color or a kind of clothing."},
                                           {"Wearing Now", nullptr, "Everything you have on. Select a piece to take it off."},
-                                          {"Solace Clothing Studio", nullptr, "The game's own wardrobe screen in a photo studio. Try on every shop's clothes for free.", "studio"},
+                                          {"Solace Clothing Studio", nullptr, "The game's own wardrobe screen in a photo studio. Every piece of clothing in the game, for free.", "studio"},
                                           {"Someone Else's Outfit"}}},
                           {"Undress", {{"Take Off Everything", nullptr, "Takes off all your clothes, underwear too."},
                                        {"Put Clothes Back", nullptr, "Puts back what you had on before."}}},

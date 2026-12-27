@@ -88,7 +88,7 @@ void curtain(bool on, const std::string& say = "") {
 }
 std::string blocked() {
     if (const char* b = game::npcSwitchBlocked()) return i18n::tr(b);
-    if (game::lead() < 0 || game::transformed()) return "Go back to Jason or Lucia first: it opens their wardrobe";
+    if (game::lead() < 0 || game::transformed()) return "This is Jason's and Lucia's own wardrobe, so it can't open while you're somebody else. Go back to one of them first, or dress who you are now in Wardrobe";
     if (weatherfix::missionNow() == 1) return "Not during a mission or an activity";
     if (engine::world::wantedLevel() > 0) return "Lose the police first";
     if (failsafe::saveGoing() || failsafe::saveRuns()) return "The game is saving. Try again in a moment";
@@ -550,7 +550,9 @@ void row(ui::Menu& m) {
     const bool ok = scriptReady(&why);
     const std::string all = util::fmt("All %s", grouped(onShow(game::lead() == 1)).c_str());
     m.list(kName, &g_size, {all, util::fmt("Quick %zu", kShortList)},
-           ok ? "The game's own wardrobe screen in a photo studio, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no "
+           ok && game::transformed() ? "This is Jason's and Lucia's own wardrobe, so it can't open while you're somebody else. Go back to one of them first. Who you are now can wear "
+                                       "every piece too: they're in Wardrobe."
+           : ok ? "The game's own wardrobe screen in a photo studio, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no "
                 "shop sells. Quick: a few from each shelf, opens fastest. It's free, and nothing is kept until you save it here. Looking for one piece? Use Search All Clothing."
               : "Not available now: " + why + ". Everything else in the menu works as before.")
         .onEnter([] { open(); })

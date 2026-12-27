@@ -356,7 +356,7 @@ static void studioTests() {
     CHECK(goTo("Solace Clothing Studio"), "and can be chosen");
     capture("1b-home-studio");
     frames(4);
-    CHECK(drawn("Solace Clothing Studio") && drawn("Short list"), "its whole name fits, with what it opens");
+    CHECK(drawn("Solace Clothing Studio") && drawn("All 2,491"), "its whole name fits, with what it opens");
     g_toastsSeen = g_log.size();
     key(VK_RETURN), frames(3);
     CHECK(!studio::active() && !studio::holdsSaves() && ui::isOpen(), "a game it doesn't know: nothing starts, the menu stays");
