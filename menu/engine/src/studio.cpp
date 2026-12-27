@@ -69,7 +69,7 @@ std::string blocked() {
 }
 // Everything of the visit out of the wardrobe again, the worn marks as they were. True: the wardrobe is as it was.
 bool putRight(int lead, bool* hadPicks, std::string* why) {
-    bool flags = false;
+    bool flags = hadPicks && *hadPicks;
     for (int round = 0; round < 4; ++round) {
         wardrobe::Contents c;
         if (!readWardrobe(lead, &c, why)) return false;
@@ -107,18 +107,25 @@ bool putRight(int lead, bool* hadPicks, std::string* why) {
     return false;
 }
 // Before anything is put on: one piece booked and taken out again. If the game doesn't let go of it, nothing more is booked.
-bool provesOut(int lead, uint32_t item, std::string* why) {
+// One it has no place for says nothing about the rest: a few are tried.
+bool provesOut(int lead, const std::set<uint32_t>& may, std::string* why) {
     if (g_provedLead & (1 << lead)) return true;
-    g_ledger.booked(item);
-    remember();
-    int kept = 0, refused = 0;
-    const int r = wallet::addItems(game::me(), &item, 1, &kept, &refused, true);
-    WAIT(kAddWait);
-    wardrobe::Contents c;
-    if (!readWardrobe(lead, &c, why)) return false;
-    const int fresh = g_ledger.seen(recs(c));
-    remember();
-    util::log("studio: a test piece %08X: booked %d (%d kept, %d without a slot), in the wardrobe %d", item, r, kept, refused, fresh);
+    const std::vector<uint32_t> all(may.begin(), may.end());
+    int fresh = 0;
+    for (size_t i = 0; i < 5 && !fresh; ++i) {
+        const uint32_t item = all[i * all.size() / 5];
+        if (i && item == all[(i - 1) * all.size() / 5]) continue;
+        g_ledger.booked(item);
+        remember();
+        int kept = 0, refused = 0;
+        const int r = wallet::addItems(game::me(), &item, 1, &kept, &refused, true);
+        WAIT(kAddWait);
+        wardrobe::Contents c;
+        if (!readWardrobe(lead, &c, why)) return false;
+        fresh = g_ledger.seen(recs(c));
+        remember();
+        util::log("studio: a test piece %08X: booked %d (%d kept, %d without a slot), in the wardrobe %d", item, r, kept, refused, fresh);
+    }
     if (!fresh) return *why = "the game doesn't take the pieces", false;
     if (!putRight(lead, nullptr, why)) return false;
     util::log("studio: the test piece is out again: what's tried on can be taken back");
@@ -179,7 +186,7 @@ bool stock(const Visit& v, std::string* why) {
         } else if (wardrobe::studioBookable(id)) may.insert(id);
     }
     if (may.empty()) return *why = "there's nothing to add: every piece is yours already", false;
-    if (!provesOut(v.lead, *may.begin(), why)) return false;
+    if (!provesOut(v.lead, may, why)) return false;
     const std::vector<uint32_t> pieces = offer(shelves, owned, may, g_size == 1 ? 0 : kShortList);
     const std::vector<uint32_t> first = openers(shelves, owned, pieces);
     util::log("studio: %zu shelves list %zu pieces, %zu yours; %zu more on offer; %zu shelves are empty and get one", shelves.size(), listed, mine, pieces.size(), first.size());
@@ -293,7 +300,7 @@ void visit() {
         if (picks && heldNow != v.held) wardrobe::setHeldOutfitOf(personOf(v.lead), v.held), util::log("studio: the outfit the game holds put back: %08X, was %08X", v.held, heldNow);
         if (right && picks) {
             wearPicks(v, after);
-            right = putRight(v.lead, nullptr, &w);  // once more: dressing can touch it
+            right = putRight(v.lead, &picks, &w);  // once more, the marks too: dressing can touch it
         }
         roomLeave(game::me());
         if (right) {

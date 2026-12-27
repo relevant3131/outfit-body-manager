@@ -228,6 +228,19 @@ static void studioTests() {
     visit({});
     CHECK(sim.opens == 0 && asBefore() && !sim.away, "no floor there: back, and nothing left");
 
+    start();  // no place for some of them
+    {
+        const auto add = sim.add;
+        int n = 0;
+        sim.add = [&, add](uint32_t item) { return ++n <= 2 ? 1 : add(item); };
+        visit({{1.5, [&] { putOn(hat, 0); }}});
+        CHECK(sim.opens == 1 && asBefore() && isOn(hat), "the first pieces have no place in the wardrobe: the next one is tried, and it opens");
+        start();
+        sim.add = [](uint32_t) { return 1; };
+        at = g_log.size();
+        visit({});
+        CHECK(sim.opens == 0 && asBefore() && !studio::holdsSaves() && logged("the game doesn't take the pieces", at), "none has: it doesn't open, and says so");
+    }
     start();  // the game doesn't let go of a piece
     refuseTake = 1;
     at = g_log.size();
