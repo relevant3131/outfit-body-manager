@@ -296,6 +296,38 @@
             dressLucia(hers), bodyshape::setBodyText(leadWas, "lucia"), run(4);
         }
 
+        // ---- the story's icons on the map ("you can remove the mission icons for the ped too")
+        {
+            const uint32_t kMission = util::joaat("blip_style_mission"), kStore = util::joaat("blip_style_store"), kTimed = 0x50A12A3A;
+            mapicons::testReset(false), g_iconCalls = 0;
+            g_icons = {{0x101, kMission, false}, {0x202, kStore, false}, {0x301, kTimed, false}, {0x405, kMission, true}, {0x501, util::joaat("blip_style_waypoint"), false}};
+            mapicons::simRead = [&](std::vector<mapicons::Icon>* out) { *out = g_icons; return true; };
+            auto icons = [&](double secs, bool away) { for (const double until = g_simTime + secs; g_simTime < until;) frame(), mapicons::tick(g_simTime, away); };
+            auto shown = [&](int id) { for (const auto& x : g_icons) if (x.id == id) return !x.hidden; return false; };
+            icons(3, false);
+            CHECK(g_iconCalls == 0, "as Jason or Lucia no icon is touched");
+            icons(2, true);
+            CHECK(!shown(0x101) && !shown(0x301) && mapicons::hiddenNow() == 2, "as a ped: the missions are off the map");
+            CHECK(shown(0x202) && shown(0x501), "shops and your waypoint stay");
+            g_icons.push_back({0x601, kMission, false}), icons(2, true);
+            CHECK(!shown(0x601), "one the story puts up meanwhile goes too");
+            const int calls = g_iconCalls;
+            icons(5, true);
+            CHECK(g_iconCalls == calls, "and they're asked once each, not over and over");
+            frame(), mapicons::tick(g_simTime, false);
+            CHECK(shown(0x101) && shown(0x301) && shown(0x601), "Jason or Lucia again: they're back at once");
+            icons(2, false);
+            CHECK(!shown(0x405) && mapicons::hiddenNow() == 0, "one the story hid itself stays hidden");
+            icons(2, true), mapicons::testReset(true);
+            icons(1, false);
+            CHECK(shown(0x101) && shown(0x301) && shown(0x601) && mapicons::hiddenNow() == 0, "the mod loaded again in between: back all the same");
+            icons(2, true);
+            g_icons = {{0x102, kMission, false}, {0x203, kStore, false}};
+            icons(1, false);
+            CHECK(shown(0x102) && mapicons::hiddenNow() == 0, "a game load makes them all anew: nothing left to bring back");
+            mapicons::simRead = nullptr, g_icons.clear(), mapicons::testReset(false);
+        }
+
         // ---- a mission
         faces::testWhole(kMan), jobs::runPosted(), run(4);
         CHECK(meIs(kMan), "him");

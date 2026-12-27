@@ -2,6 +2,16 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 9 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **No mission icons as a ped**: while you're somebody else, the story's missions are off the map and the minimap. They're back the moment
+  you're Jason or Lucia. Only the icons: nothing of the story changes. Shops, safehouses, activities and your waypoint stay. Settings has a
+  switch for it.
+- **Restoring Jason leaves Lucia's look on, and the other way round.** It came off both, so the other was built again at the next switch.
+- The last person you were is in the switch after a restart too, as you left them (it was so before; now it's tested).
+
 ## 2.0.0 beta 7 (a very early test build, not a release)
 
 The first fixes from beta 5 in the game. These are not tried in the game yet; the checks outside it pass.

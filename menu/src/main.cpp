@@ -147,6 +147,8 @@ SettingsPages buildSettings() {
             .val([] { return omui::keyName(omui::keys().wheelKey); });
         m.toggle("Third Pick in the Character Switch", &omui::keys().switchSlot, "Hold D-pad Right, as you do to switch between Jason and Lucia: the last person you became is there too, "
                  "with LB. RB brings you back.", [] { omui::saveSettings(); }).noSave();
+        m.toggle("Hide Mission Icons as a Ped", &omui::keys().hideMissions, "While you're somebody else, the story's missions aren't on the map. They're back when you're Jason or Lucia.",
+                 [] { omui::saveSettings(); }).noSave();
         if (omui::newMenu()) {  // 2.0.0 beta 4 (Nate): the bar at the bottom of the new menu
             std::vector<std::string> lockNames;
             for (const auto& c : omui::lockButtons()) lockNames.emplace_back(c.name);
@@ -416,6 +418,7 @@ void tickAll(double now, float dt) {
     part("menu", [&] { omui::tick(now, dt); });               // input, the menu, notifications
     if (!may) return;
     part("library", [&] { library::tick(now); });
+    part("other", [&] { mapicons::tick(now, omui::keys().hideMissions && session::story() && weatherfix::missionNow() != 1 && !CAM::IS_SCREEN_FADED_OUT()); });  // 2.0.0 beta 9
     if (!session::on())  // (on a ZexM server that would be the server, dressing them as it should)
         part("swaps", [&] { outside::tick(now, faces::swappedNow() || wearlook::lookOn(game::me()), jobs::busy()); });  // another mod at work on the lead
     part("swaps", [&] { faces::tick(now); });                 // a face or skin you picked put back when the game builds the character again

@@ -217,6 +217,8 @@ namespace haircolour { extern uint32_t simDrawn; void testSets(const std::vector
 namespace bodyshape { void testOwnSize(int who, float own); std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
+static std::vector<mapicons::Icon> g_icons;  // the map's
+static int g_iconCalls = 0;
 static bool g_versions = false;  // 2.0.0 beta 4.1: the game remembers which version of a piece it was given
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { bool testWearingNow(std::vector<std::string>* rows, const std::string& select); extern std::function<std::vector<uint32_t>()> simWardrobe; extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
@@ -301,6 +303,10 @@ uint64_t* nativeCall() {
         case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash ? kPed : 0; break;      // _GET_PERSCHAR_PED_INDEX
         case 0x8213FCAC2369AA2Bull: g_ret[0] = g_fakeHeld[arg(0)]; break;                   // _GET_PERSCHAR_OUTFIT
         case 0x12E2F421D207632Dull: g_fakeHeld[arg(0)] = arg(1); break;                      // _SET_PERSCHAR_OUTFIT
+        case 0x40E921D099D2C9B5ull: case 0xC2873E904FA62842ull:  // a modifier on an icon of the map, or off it (2.0.0 beta 9)
+            g_ret[0] = 0;
+            for (auto& x : g_icons) if (uint64_t(x.id) == (arg(0) & 0xFFFFFFFFull) && uint32_t(arg(1)) == 0xB946AEF0u) x.hidden = g_nid == 0x40E921D099D2C9B5ull, ++g_iconCalls, g_ret[0] = 1;
+            return g_ret;
         case 0x33E80177B03DA5B6ull: {                                                       // a piece on a ped (by key)
             const uint32_t item = uint32_t(arg(2));
             if (const auto v = metaped::simVariants.find(item); v != metaped::simVariants.end() && v->second != uint32_t(arg(2) >> 32)) break;  // no such variant

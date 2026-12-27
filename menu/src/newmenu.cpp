@@ -156,6 +156,7 @@ const std::map<std::string, Page>& pages() {
                                         {"Emote Wheel Pad Button", "Emote Wheel (Controller)", "Hold it, point with the right stick, let go. Add emotes in Director > Animation.", "star"},
                                         {"Emote Wheel Key", "Emote Wheel (Keyboard)", "Hold it, point with the mouse, let go. Select this, then press the key you want.", "star"},
                                         {"Third Pick in the Character Switch", "Third Switch Slot", "Hold D-pad Right to switch, and the last person you became is there too, on LB. RB brings you back.", "group"},
+                                        {"Hide Mission Icons as a Ped", "Hide Missions as a Ped", "While you're somebody else, the story's missions aren't on the map. They're back when you're Jason or Lucia.", "person"},
                                         {"Lock Controls Pad Button", "Lock Controls (Controller)", "Press it on its own, in this menu: the game only gets walking and looking.", "lock"},
                                         {"Lock Controls Key", "Lock Controls (Keyboard)", "The same on the keyboard. Select this, then press the key you want.", "lock"},
                                         {"In the Menu", "All the Buttons", "Up and Down move, A selects, B goes back and X is undo. LB and RB flip between two pages. The mouse works too."}}},

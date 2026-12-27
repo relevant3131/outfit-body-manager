@@ -81,6 +81,7 @@ struct Keys {
     int lockKey = 'C';
     int lockPad = 0x0080;      // R3
     bool switchSlot = true;    // 2.0.0 beta 5: the last person you were, as a third pick in the game's character switch
+    bool hideMissions = true;  // 2.0.0 beta 9: the story's icons off the map while you're a ped of your own
 };
 Keys& keys();
 struct PadCombo { const char* name; int hold, press; };

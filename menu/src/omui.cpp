@@ -836,6 +836,7 @@ void loadSettings() {
     g_keys.lockKey = ini.geti("lock_key", g_keys.lockKey);
     g_keys.lockPad = ini.geti("lock_pad", g_keys.lockPad);
     g_keys.switchSlot = ini.geti("switch_slot", 1) != 0;
+    g_keys.hideMissions = ini.geti("hide_mission_icons", 1) != 0;
     g_look.newMenu = ini.geti("new_menu", g_look.newMenu ? 1 : 0) != 0;
     g_look.solAccent = std::max(0, std::min(int(sizeof kAccents / sizeof kAccents[0]), ini.geti("new_accent", g_look.solAccent)));
     g_look.clear = std::max(0, std::min(100, ini.geti("new_clear", g_look.clear)));
@@ -869,6 +870,7 @@ void saveSettings() {
     ini.seti("lock_key", g_keys.lockKey);
     ini.seti("lock_pad", g_keys.lockPad);
     ini.seti("switch_slot", g_keys.switchSlot ? 1 : 0);
+    ini.seti("hide_mission_icons", g_keys.hideMissions ? 1 : 0);
     ini.seti("new_menu", g_look.newMenu ? 1 : 0);
     ini.seti("new_accent", g_look.solAccent);
     ini.seti("new_clear", g_look.clear);
