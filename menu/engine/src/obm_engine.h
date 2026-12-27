@@ -1435,6 +1435,14 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std:
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();
 std::string displayName(uint32_t item);
+std::string displayName(uint32_t item, uint32_t cat);  // 2.0.0 beta 4.1: a plain name ("Hat (not in our lists)") for a piece no list of ours has
+// 2.0.0 beta 4.1: a saved piece is on only as the piece it was: its own item, in its own version. Why one isn't, as it's said on screen.
+enum class NotOn { Unknown, NotLoaded, Refused, NoVersion, Nothing, OtherVersion };
+void keysAsHeld(const Ped& p, std::vector<metaped::Worn>* on);  // the item and version the game itself holds, for pieces whose record has no key
+bool isOnAsSaved(const Ped& p, const std::vector<metaped::Worn>& on, const metaped::Worn& x);
+bool versionUnknown(const metaped::Worn& x);  // saved without its version, and our lists have more than one
+NotOn whyNot(const Ped& p, const metaped::Worn& x);
+std::string whyNotText(NotOn why, bool many);
 void setOnPieceOff(void (*fn)(const Ped& p, uint32_t item));  // 1.3.9: told when a piece comes off a ped in the Wardrobe
 bool isCatalog(uint32_t item);  // 1.3.8: a piece of the Wardrobe's own lists  // 1.3.8: a piece's name as the Wardrobe shows it ("Boots 3", or the category and hash)
 bool peoplesPiece(uint32_t item);
