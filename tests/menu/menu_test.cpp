@@ -13,6 +13,7 @@
 #include "library.h"
 #include "faces.h"
 #include "omui.h"
+#include "newmenu.h"
 #include "standing.h"
 
 #include <chrono>
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <regex>
 #include <set>
+#include <dirent.h>
 #include <sys/stat.h>
 
 void obmTestBuildMenus();  // main.cpp (OBM_TEST)
@@ -191,7 +193,7 @@ static bool invRecord(uint64_t id, uint8_t* out) {
 static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
-namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); void testPart(int k, uint64_t model); }
+namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
 static bool g_inCar = false, g_inAir = false;  // 1.3.9: driving; falling
 static bool g_fadedOut = false;  // the screen is black: a load, a sleep
 static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
@@ -2345,6 +2347,58 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         load("My Characters", "Default Lucia");
         g_onRespawn();
         settle(400);
+    }
+    {   // 2.0.0 beta 2, the new menu's Swap: several squares ticked, one Put On, and one Undo for all of it
+        auto on1 = [&](uint32_t it) { return std::find(simDefs.begin(), simDefs.end(), uint64_t(it)) != simDefs.end(); };
+        auto fresh = [&] {
+            load("My Characters", "Default Lucia"), g_onRespawn(), settle(300);
+            wearlook::testReset(), faces::forgetSwaps(0), settle(120);
+        };
+        auto take = [&](const char* what, const Ped* live = nullptr) { faces::testTake(kAnna, what, live), jobs::runPosted(), frames(2), jobs::runPosted(), settle(200); };
+        auto undo = [&] { library::undoLast(), jobs::runPosted(), frames(2), jobs::runPosted(), settle(200); };
+        fresh();
+        auto sorted = [&] { auto v = simDefs; std::sort(v.begin(), v.end()); return v; };
+        auto start = sorted();
+        take("makeup outfit");
+        CHECK(on1(aLips) && on1(aTee) && on1(lHead) && on1(lHair) && !on1(lTee) && !on1(aHead), "their makeup and outfit in one go: both on, your face and hair stay");
+        undo();
+        CHECK(sorted() == start, "one Undo takes both off: exactly what was on before");
+        fresh();
+        start = sorted();
+        take("body makeup outfit");
+        CHECK(on1(aUp) && on1(aLow) && on1(aLips) && on1(aTee) && on1(lHead) && !on1(aHead) && !on1(lTee), "their body, makeup and outfit at once: your own face stays");
+        undo();
+        CHECK(sorted() == start, "one Undo for the three: exactly what was on before");
+        CHECK(on1(lHead) && on1(lUp) && on1(lLow) && on1(lTee) && on1(lShorts) && on1(lHair) && !on1(aUp) && !on1(aLips) && !on1(aTee), "one Undo: yourself again, in your own clothes, no makeup");
+        settle(200);
+        CHECK(on1(lUp) && !on1(aLips), "and that stays so");
+        fresh();
+        take("face body skin");
+        CHECK(on1(aHead) && on1(aUp) && on1(lTee) && !on1(aTee), "face and body together: your clothes stay");
+        const size_t two = library::undoSteps();
+        undo();
+        CHECK(two == library::undoSteps() + 1 && on1(lHead) && on1(lUp), "and one Undo for both");
+        fresh();
+        take("outfit");
+        CHECK(on1(aTee) && on1(lHead) && !on1(aLips), "one square alone does what its old page did: the outfit only");
+        undo();
+        take("makeup");
+        CHECK(on1(aLips) && on1(lTee) && !on1(aTee), "the makeup only");
+        undo();
+        // someone near you, as they stand there; and one who has walked off
+        g_street = 0x7000, g_peds[g_street] = kAnna, on[g_street] = {aHead, aEyes, aUp, aLow, aHair, copper, jeans, tank, aLips};
+        Ped them{};
+        them.a = g_street;
+        fresh();
+        take("body outfit", &them);
+        CHECK(on1(aUp) && on1(tank) && on1(jeans) && on1(lHead) && !on1(lTee), "someone near you: their body and what they have on right now");
+        undo();
+        CHECK(on1(lUp) && on1(lTee) && !on1(tank), "one Undo here too");
+        g_peds.erase(g_street), on.erase(g_street), g_street = 0;
+        const auto before = simDefs;
+        take("body outfit", &them);
+        CHECK(simDefs == before, "gone meanwhile: nothing changes");
+        fresh();
     }
     {   // 1.3.9 (Nate, 25 Dec: "the male full swap and full swap with someone near you is sorta broken i see different peds ...
         // less time and not spawning as older peds and respawning a bunch of times"): Jason, with another mod in the game that

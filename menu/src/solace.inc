@@ -212,7 +212,7 @@ int solFill(const ui::Menu& m, int top, float maxH, float s, bool pieces, bool p
 std::vector<std::string> solHelp(const ui::Item* it, float w, float size, bool* all) {
     *all = false;
     if (!it) return {};
-    std::string d = it->desc;
+    std::string d = newmenu::said(it->desc);
     for (size_t at; (at = d.find("Item 0x")) != std::string::npos;) {  // the piece's number: for reports, and those have the log
         const size_t end = d.find('.', at);
         d.erase(at, end == std::string::npos ? std::string::npos : end + 1 - at);
@@ -228,10 +228,11 @@ std::vector<std::string> solHelp(const ui::Item* it, float w, float size, bool* 
         if ((d[i] == '.' || d[i] == '!' || d[i] == '?') && d[i + 1] == ' ' && wrap(d.substr(0, i + 1), w, size, 9).size() <= 2) best = d.substr(0, i + 1);
     return wrap(best.empty() ? d : best, w, size, 2);
 }
-void solLayout(const ui::Menu& m, ui::Frame& fr) {
+void solLayoutAt(const ui::Menu& m, ui::Frame& fr, float s) {
     Layout& l = g_l;
     const int n = int(m.items.size());
-    const float s = l.s = g_winH / 1080.f * float(std::max(70, std::min(150, g_look.scale))) / 100.f, G = kSolGap * s;
+    l.s = s;
+    const float G = kSolGap * s;
     l.w = kSolW * s, l.x = g_look.side == 0 ? kSolX * s : g_winW - kSolX * s - l.w, l.y = kSolX * s;
     const TabSet* tabs = solTabs(fr.id);
     const bool strip = tabs && tabs->strip;
@@ -311,7 +312,12 @@ void solLayout(const ui::Menu& m, ui::Frame& fr) {
     }
     l.headH = std::min(P.bannerH, 104.f * s), l.listY = P.bodyY, l.listH = P.bodyH, l.descY = P.footY, l.descH = P.footH - 46 * s, l.footY = P.footY + P.footH - 46 * s, l.footH = 46 * s;
     l.totalH = P.footY + P.footH - l.y;
-    if (l.y + l.totalH > g_winH) l.y -= std::min(l.y - 4 * s, l.y + l.totalH - g_winH);  // (a very large Menu Size)
+}
+
+void solLayout(const ui::Menu& m, ui::Frame& fr) {
+    float s = g_winH / 1080.f * float(std::max(70, std::min(150, g_look.scale))) / 100.f;
+    solLayoutAt(m, fr, s);
+    for (int i = 0; i < 3 && g_l.y + g_l.totalH > g_winH - 8.f; ++i) solLayoutAt(m, fr, s *= (g_winH - 9.f) / (g_l.y + g_l.totalH));  // tiles don't scroll: a large Menu Size stops where the page fills the screen
 }
 
 // ---- Drawing --------------------------------------------------------------------------------------------------------------
@@ -682,9 +688,12 @@ void solActivate(int index) {
     const bool info = index >= 0 && index < int(m.items.size()) && m.items[size_t(index)].type == Type::Info && !m.items[size_t(index)].fn;
     if (na) return sfx(skin::S_NOPE);
     if (info) return;
+    const bool saves = m.items[size_t(index)].type == Type::Action && m.items[size_t(index)].key.compare(0, 4, "Save") == 0;
     g_inPress = true;
     activate(index);
     g_inPress = false;
+    if (g_modal != Modal::None) return sfx(skin::S_CLICK);  // a name to type, or a question
+    if (saves) return;                                       // heard when it's saved
     sfx(ui::g_open && (ui::g_stack.size() > depth || ui::currentMenu() != page) ? skin::S_CLICK : skin::S_SELECT);
 }
 void solHandle(float dt) {

@@ -6,6 +6,7 @@
 // (R3 + d-pad Left), the text box, the yes / no card and the notifications. Drawn with ViceHook's overlay; no
 // OutfitBodyManager.asi involved.
 #include "obm_engine.h"
+#include "newmenu.h"
 #include "omui.h"
 #include "omversion.h"
 
@@ -874,7 +875,8 @@ void textInputLive(const std::string& initial, std::function<void(const std::str
 bool textInputActive() { return omui::typing(); }
 bool textInputLiveActive() { return omui::g_modal == omui::Modal::Live; }
 void textInputStop() { if (omui::typing()) omui::g_modal = omui::Modal::None; }
-void notice(const std::string& text, bool warn) {
+void notice(const std::string& said, bool warn) {
+    const std::string text = omui::newMenu() ? newmenu::said(said) : said;
     if (g_open && text.rfind("Saved", 0) == 0) omui::sfx(skin::S_SAVED);  // 2.0.0: heard as it's said
     else if (warn && omui::g_inPress) omui::sfx(skin::S_NOPE);
     if (text.empty() || (warn && !settings.warnings)) return;

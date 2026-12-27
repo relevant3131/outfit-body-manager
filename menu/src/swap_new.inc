@@ -9,7 +9,7 @@ std::string g_spCat, g_spSearch;
 std::vector<std::pair<std::string, uint64_t>> g_spRows;  // the list the person came from
 
 std::string groupName(const std::string& c) { return c == "Ambient Female" ? "Women in the Street" : c == "Ambient Male" ? "Men in the Street" : c == "Mission & Other" ? "Everyone Else" : c == "Random Events" ? "Chance Meetings" : c; }
-bool otherSex() { return !g_who.live && sexOf(g_who.model) != sexOfLead(game::lead()); }  // listed by Show Everyone: only their clothes
+bool otherSex() { const int s = sexOf(g_who.model); return !g_who.live && s >= 0 && s != sexOfLead(game::lead()); }  // listed by Show Everyone: only their clothes
 std::vector<std::pair<std::string, uint64_t>> peopleRows() {
     const int sex = sexOfLead(game::lead());
     const std::string q = util::lower(g_spSearch);
@@ -214,7 +214,7 @@ void spPersonPage(ui::Menu& m) {
         m.toggle(name, b, help, [b] { tickedNow(b); }).noSave().tile(span, 0, icon, sub);
     };
     if (some)
-        m.toggle("Everything", &g_take.all, live ? "All of them, exactly as they stand there. Undo puts you back." : "Become them: all of it at once. X puts you back.", [] { tickedNow(&g_take.all); })
+        m.toggle("Everything", &g_take.all, live ? "All of them, exactly as they stand there. Undo puts you back." : "Become them: all of it at once. Undo puts you back.", [] { tickedNow(&g_take.all); })
             .noSave().tile(12, 84, "all", "Face, body, skin tone, hair and clothes").testing();
     m.section(some ? "Or pick what you like" : "What you can take");
     if (some) {

@@ -1,4 +1,32 @@
 // 2.0.0 beta 2: the new menu (menu/src/newmenu.cpp, solace.inc, swap_new.inc). Part of menu_test.cpp.
+// Every page and row from this Home on, with a page's image (else its title) as its name. Long lists of pieces and people: the
+// first few entries only. deep: how many presses from Home each page is, the first way it was found.
+struct Tree { std::map<std::string, std::set<std::string>> rows; std::map<std::string, int> deep; std::map<std::string, std::string> way; };
+static void walk(Tree* t) {
+    std::vector<std::pair<int, int>> todo;
+    std::set<std::string> seen;
+    std::function<void(int, const std::string&)> go = [&](int d, const std::string& way) {
+        const int id = ui::currentMenu();
+        const ui::Menu& m = ui::get(id);
+        const std::string name = m.image.empty() ? m.title : m.image, one = name == "wardrobe_category" || name == "wardrobe_more" ? name + ":" + m.title : name;
+        if (!t->deep.count(name) || t->deep[name] > d) t->deep[name] = d, t->way[name] = way;
+        for (size_t i = 0; i < m.items.size(); ++i) t->rows[name].insert(m.items[i].key);
+        if (!seen.insert(one).second || d > 8) return;
+        const std::vector<ui::Item> items = m.items;
+        int people = 0;
+        for (const ui::Item& it : items) {
+            if (it.type != ui::Type::Link || it.target < 0) continue;
+            const std::string& to = ui::get(it.target).image;
+            if ((to == "swap_new_person" || to == "ready_outfits_looks" || to.find("_list") != std::string::npos || to.find("_group") != std::string::npos || to == "swap_new_people") && ++people > 2) continue;
+            if (it.fn) it.fn();
+            ui::push(it.target);
+            jobs::runPosted();
+            go(d + 1, way + " > " + it.label);
+            ui::pop();
+        }
+    };
+    go(0, "Home");
+}
 static void newMenuTests() {
     printf("== the new menu (2.0.0 beta 2)\n");
     const bool gameWas = g_fakeGame, meWas = g_fakeMe, crowdWas = g_crowd, waitWas = g_waitAdvances, simWas = metaped::simOn, looksWas = looks::simOn;
@@ -28,24 +56,241 @@ static void newMenuTests() {
         go(library::bothPage(), 1), go(faces::swapMinePage(), 1);
         return;
     }
-    capture("n1-home");
-    auto open = [](const char* row) { goTo(row), key(VK_RETURN), frames(4), jobs::runPosted(), frames(2); };
     auto home = [] { while (ui::currentMenu() >= 0 && ui::get(ui::currentMenu()).image != "home_new") key(VK_BACK); };
-    auto pick = [](const char* row) { const int r = rowOf(row); if (r >= 0) ui::select(r), key(VK_RETURN), frames(4), jobs::runPosted(), frames(2); return r >= 0; };
-    (void)open;
-    pick("My Looks"), capture("n2-outfits");
-    key(VK_TAB), capture("n3-characters"), key(VK_TAB);
-    pick("Saving Options"), capture("n4-saving"), home();
-    pick("Swap"), capture("n5-swap");
-    key(VK_TAB), capture("n6-onyou"), key(VK_TAB);
-    pick("Story Characters"), capture("n7-people");
-    pick("Alicia"), capture("n8-person"), home();
-    pick("Clothes"), capture("n9-clothes"), pick("Hoodies"), capture("n10-hoodies"), key(VK_BACK), pick("Clothing Options"), capture("n11-options"), home();
-    pick("Hair & Makeup"), capture("n12-hair"), home();
-    pick("Body & Face"), capture("n13-body"), pick("Chest"), capture("n14-chest"), home();
-    pick("Director"), capture("n15-director"), home();
-    pick("Weather"), capture("n16-weather"), home();
-    pick("Undo & Fix"), capture("n17-undo"), home();
-    pick("Settings"), capture("n18-settings"), home();
+    auto pick = [](const std::string& row) { const int r = rowOf(row); if (r >= 0) ui::select(r), key(VK_RETURN), frames(4), jobs::runPosted(), frames(2); return r >= 0; };
+    auto pad = [](WORD b) { g_padNow.buttons = b, frames(1), g_padNow.buttons = 0, frames(2); };
+    auto image = [] { return ui::currentMenu() < 0 ? std::string() : page().image; };
+    CHECK(image() == "home_new" && drawn("SolaceVI") && drawn("Designed by malviafx") && drawn("My Looks") && drawn("Undo & Fix"), "F3 opens the new Home: the name, who designed it, its tiles");
+    CHECK(g_pictures > 0, "with the banner picture");
+
+    // ---- nothing lost
+    {
+        Tree now, was;
+        walk(&now);
+        for (int p : {library::bothPage(), faces::swapMinePage()}) {  // the pages behind a tab: one press from Home, as the first one is
+            ui::push(p);
+            Tree tab;
+            walk(&tab);
+            for (auto& r : tab.rows) now.rows[r.first].insert(r.second.begin(), r.second.end());
+            for (auto& r : tab.deep) if (!now.deep.count(r.first)) now.deep[r.first] = r.second + 1, now.way[r.first] = "Home > (tab)" + tab.way[r.first].substr(4);
+            ui::pop();
+        }
+        omui::useNewMenu(false), frames(2);
+        CHECK(image() == "home" && drawn("OUTFIT & BODY MANAGER"), "the old menu is one switch away, as it was");
+        walk(&was);
+        omui::useNewMenu(true), frames(2);
+        // rows that are one with another now, or a page's name that went: where what they did is
+        static const std::map<std::string, std::string> kMoved = {
+            {"home: My Characters", "my_both"}, {"home: My Outfits", "my_outfits"}, {"home: Wardrobe", "clothes_new"}, {"home: Face & Body", "body_shape"}, {"home: Restore Character", "restore_failsafe"},
+            {"my_outfits: Save My Outfit to the Game's Wardrobe", "saving_new"},
+            {"wardrobe: Clothing", "clothes_new"}, {"wardrobe: Hair & Body", "hair_new"}, {"wardrobe: More Options", "clothes_options"},
+            {"wardrobe: Copy Someone's Outfit", "swap_new: Nearest Person"}, {"copy_outfit: Copy Nearest Person", "swap_new: Nearest Person"}, {"wardrobe: Ready-Made Outfits", "swap_new_person: Outfit"},
+            {"face_body: Face Swap", "swap_new_person: Face"}, {"face_body: Body Swap", "swap_new_person: Body"}, {"face_body: Full Swap", "swap_new_person: Everything"}, {"face_body: Body Shape", "body_shape"},
+            {"face_body: Body Hair From Someone", "swap_new_person: Body Hair"}, {"face_makeup: Makeup From Someone", "swap_new_person: Makeup"},
+            {"face_swap: Choose a Face", "swap_new_person: Face"}, {"face_swap: Apply Their Skin Tone", "swap_new_mine: Apply Their Skin Tone (face)"}, {"face_swap: Undo", "swap_new_mine: Undo Last Change"},
+            {"body_swap: Choose a Body", "swap_new_person: Body"}, {"body_swap: Apply Their Skin Tone", "swap_new_mine: Apply Their Skin Tone (body)"}, {"body_swap: Undo", "swap_new_mine: Undo Last Change"},
+            {"full_swap: Choose Someone", "swap_new_person: Everything"}, {"full_swap: Someone Near You", "swap_new: Nearest Person"},
+            {"settings: Controls", "settings_new: Pad Combo"}, {"settings: Appearance", "settings_new: See-Through"}, {"settings: Use the New Menu", "settings_new: Use the Old Menu"},
+            {"settings_appearance: Accent Colour", "settings_new: Color"}, {"settings_appearance: Blur Behind the Menu", "settings_new: Blur the Game"}, {"weather: More Weather Types", "weather_new: Winter"}};
+        std::set<std::string> any;
+        for (const auto& r : now.rows) any.insert(r.second.begin(), r.second.end());
+        int rows = 0, lost = 0;
+        for (const auto& r : was.rows)
+            for (const std::string& k : r.second) {
+                ++rows;
+                if ((now.rows.count(r.first) && now.rows[r.first].count(k)) || any.count(k)) continue;
+                const auto m = kMoved.find(r.first + ": " + k);
+                const size_t at = m == kMoved.end() ? 0 : m->second.find(": ");
+                if (m != kMoved.end() && (at == std::string::npos ? now.rows.count(m->second) : now.rows.count(m->second.substr(0, at)) && now.rows[m->second.substr(0, at)].count(m->second.substr(at + 2)))) continue;
+                ++lost;
+                printf("        gone: %s: %s\n", r.first.c_str(), k.c_str());
+            }
+        CHECK(rows > 900 && !lost, "every row of the old menu is in the new one (%d rows, %d missing)", rows, lost);
+        int most = 0, wasMost = 0;
+        std::string deepest;
+        for (const auto& d : now.deep) if (d.second > most) most = d.second, deepest = now.way[d.first];
+        for (const auto& d : was.deep) wasMost = std::max(wasMost, d.second);
+        CHECK(most <= 4, "at most four presses deep (it was %d): %s", wasMost, deepest.c_str());
+        printf("        pages: %zu, it was %zu\n", now.deep.size(), was.deep.size());
+        // every page here draws with nothing outside the screen, at every size, on both sides
+        g_bad = 0, g_lowest = 0;
+        for (int side : {0, 1})
+            for (int scale : {70, 100, 120, 150}) {
+                omui::look().side = side, omui::look().scale = scale;
+                for (const char* t : {"My Looks", "Swap", "Clothes", "Hair & Makeup", "Body & Face", "Director", "Weather", "Undo & Fix", "Settings"}) {
+                    const float was = g_lowest;
+                    pick(t), key(VK_END), key(VK_HOME);
+                    if (g_lowest > 1.001f && was <= 1.001f) printf("        %s at %d%%: %.3f\n", t, scale, g_lowest);
+                    const float in = g_lowest; home(); if (g_lowest > 1.001f && in <= 1.001f) { printf("        home after %s at %d%%: %.3f\n", t, scale, g_lowest); for (const auto& x : g_texts) printf("[%s]", x.c_str()); }
+                }
+            }
+        omui::look().side = 0, omui::look().scale = 100, frames(2);
+        CHECK(!g_bad && g_lowest <= 1.001f, "every page fits on the screen, small and large, left and right (%d bad, lowest %.3f)", g_bad, g_lowest);
+    }
+
+    // ---- getting around
+    home(), key(VK_HOME);
+    CHECK(ui::selected() == 0 && page().items[0].label == "My Looks", "My Looks first");
+    key(VK_DOWN);
+    CHECK(page().items[size_t(ui::selected())].label == "Swap", "Down: Swap");
+    key(VK_RIGHT), key(VK_RIGHT);
+    CHECK(page().items[size_t(ui::selected())].label == "Hair & Makeup", "Right twice: Hair & Makeup");
+    key(VK_DOWN);
+    CHECK(page().items[size_t(ui::selected())].label == "Undo & Fix", "Down: the tile under it");
+    key(VK_DOWN);
+    CHECK(page().items[size_t(ui::selected())].label == "My Looks", "Down again: round to the top");
+    pick("My Looks");
+    CHECK(image() == "my_outfits" && drawn("Outfits") && drawn("Characters"), "My Looks: Outfits first, both names in view");
+    pad(0x0200);
+    CHECK(image() == "my_both" && drawn("LB") && drawn("RB"), "RB: Characters");
+    pad(0x0200);
+    CHECK(image() == "my_both", "RB again: still Characters");
+    pad(0x0100);
+    CHECK(image() == "my_outfits", "LB: Outfits");
+    key(VK_TAB);
+    CHECK(image() == "my_both", "Tab on a keyboard");
+    pad(0x2000);
+    CHECK(image() == "home_new", "B: Home, whichever tab it was");
+    pick("Swap"), key(VK_TAB);
+    CHECK(image() == "swap_new_mine" && rowOf("Reset to Original Lucia") >= 0, "Swap has two tabs too: what's on you, and the way back");
+    key(VK_TAB), pick("Story Characters");
+    const std::string first = page().items[0].label, second = page().items[1].label;
+    pick(first);
+    CHECK(image() == "swap_new_person" && page().title == first && rowOf("Everything") == 0 && rowOf("Tick What You Want") > 0, "a person: %s, with squares to tick", first.c_str());
+    pick("Body"), pick("Outfit");
+    CHECK(rowOf("Put On Body, Skin Tone and Outfit") > 0, "the button says what it will put on");
+    pad(0x0200);
+    CHECK(page().title == second && rowOf("Put On Body, Skin Tone and Outfit") > 0, "RB: the next person, %s, with the same squares ticked", second.c_str());
+    pad(0x0100);
+    CHECK(page().title == first, "LB: back to the one before");
+    pick("Everything");
+    CHECK(rowOf("Put On Everything") > 0, "Everything takes the others off");
+    pick("Face");
+    CHECK(rowOf("Put On Face and Skin Tone") > 0, "and a single one takes Everything off");
+    pick("Face"), pick("Skin Tone");
+    CHECK(rowOf("Tick What You Want") > 0, "skin tone alone can't be taken: it says so and stays off");
+    home();
+    // a page opened by something of the old menu is the new one
+    ui::push(wardrobe::menuId());
+    CHECK(image() == "clothes_new" && rowOf("Solace Clothing Studio") >= 0 && rowOf("Solace Clothing Studio") <= 4, "whatever opens the Wardrobe opens Clothes, with the studio near the top");
+    home();
+    ui::push(library::outfitsPage());
+    {   // something of the player's named like a row that has its own place
+        ui::Menu m;
+        m.image = "my_outfits";
+        m.action("Clothes Only", "", [] {}).right([] {}, "Options");
+        m.toggle("Clothes Only", nullptr, "");
+        newmenu::arrange(m);
+        CHECK(m.items.size() == 1 && m.items[0].onRight, "an outfit someone called \"Clothes Only\" stays in the list");
+    }
+    home();
+
+    // ---- the sounds: one a press, each kind its own
+    auto heard = [&](const std::function<void()>& what) { g_played.clear(), what(); std::string s; for (const Played& p : g_played) s += (s.empty() ? "" : " ") + p.file; return s; };
+    frames(30), key(VK_HOME), frames(30);
+    std::string s = heard([] { key(VK_DOWN); });
+    CHECK(s.rfind("move", 0) == 0 && g_played.size() == 1, "moving: a soft one (%s)", s.c_str());
+    CHECK(std::fabs(g_played[0].volume * 4.3204f - 1.f) < 0.02f, "as loud as it was made (%.3f of the file)", g_played[0].volume);
+    std::string last;
+    bool twice = false;
+    std::set<std::string> kinds;
+    for (int i = 0; i < 40; ++i) { frames(4); const std::string x = heard([] { key(VK_DOWN); }); twice = twice || x == last, last = x, kinds.insert(x); }
+    CHECK(!twice && kinds.size() == 4, "never the same one twice in a row, four of them");
+    CHECK(heard([&] { ui::select(0), key(VK_RETURN); }) == "click", "opening a page");
+    CHECK(heard([&] { key(VK_BACK); }) == "back", "going back");
+    CHECK(heard([&] { pick("Clothes"), pick("Clothing Options"); }) == "click click", "two pages, two clicks");
+    CHECK(heard([&] { pick("Men's and Women's"); }) == "select", "switching something on");
+    pick("Men's and Women's"), home();
+    const auto lookWas = metaped::simLook;
+    const auto defsWas = metaped::simDefs;
+    const auto catWas = g_fakeCat;
+    metaped::simLook = {0x378AD10Cu, 0x3817131Du, 0x44925BFDu, 0xB7174333u, 0x917311A8u}, metaped::simDefs = {0xE1000001u, 0xE1000002u, 0xE1000003u, 0xE1000010u, 0xE1000011u};
+    for (size_t i = 0; i < 5; ++i) g_fakeCat[uint32_t(metaped::simDefs[i])] = metaped::simLook[i];
+    const uint64_t base = 0xC00000;  // a wardrobe in the game with two pieces on
+    const auto stockWas = g_inventory;
+    g_inventory = {{base, 0, 0x11111111u, false}, {base + 1, base, 0x4F31C2D3u, false}, {base + 2, base, 0x4F31C2D3u, false}, {base + 3, base + 1, 0x350BCC77u, false}, {base + 4, base + 2, 0x350BCC77u, false},
+                   {base + 10, base + 3, 0x28B9713Fu, true}, {base + 11, base + 4, 0xF31883A7u, true}, {base + 12, base + 4, 0x12510F45u, true}, {base + 13, base + 4, 0xEB888E63u, true}};
+    frames(300);
+    s = heard([&] { pick("My Looks"), pick("Save My Outfit"), frames(60), jobs::runPosted(), frames(10); });
+    CHECK(s == "click saved", "a save: its own sound, and only that one (%s)", s.c_str());
+    CHECK(heard([&] { pick("Save With a Name..."); }) == "click", "typing a name opens");
+    key(VK_ESCAPE), home();
+    pick("Swap"), pick("Story Characters"), pick(first), pick("Everything"), pick("Everything");
+    CHECK(heard([&] { pick("Tick What You Want"); }) == "nope", "nothing ticked: it can't");
+    home();
+    CHECK(heard([] { key(VK_F3), frames(20); }).empty(), "closing it: quiet");
+    CHECK(heard([] { key(VK_DOWN), key(VK_RETURN), frames(20); }).empty(), "closed: nothing at all");
+    CHECK(heard([] { key(VK_F3), frames(20); }) == "open", "opening it");
+    {   // a direction held down: not a pile of them
+        pick("Clothes"), pick("Footwear"), g_played.clear();
+        const double t0 = g_simTime;
+        g_padNow.buttons = 0x0002, frames(200), g_padNow.buttons = 0, frames(2);
+        double gap = 9;
+        for (size_t i = 1; i < g_played.size(); ++i) gap = std::min(gap, g_played[i].at - g_played[i - 1].at);
+        CHECK(g_played.size() > 5 && gap > 0.11 && ui::selected() > 40, "held down in a long list: it speeds up, and the sounds keep apart (%zu in %.1f s, row %d)", g_played.size(), g_simTime - t0, ui::selected());
+        home();
+    }
+    omui::look().soundVol = 100;
+    heard([] { key(VK_DOWN); });
+    CHECK(!g_played.empty() && g_played[0].volume > 0.99f, "turned all the way up there's room above that");
+    omui::look().sounds = false;
+    CHECK(heard([&] { key(VK_DOWN), pick("Settings"), home(); }).empty(), "switched off: nothing");
+    omui::look() = omui::Look(), frames(2);
+
+    // ---- saves are the same whichever menu made them
+    {
+        const std::string dir = g_root + "mods/OutfitBodyManager/library/outfits/";
+        auto names = [&] { std::set<std::string> v; if (DIR* d = opendir(dir.c_str())) { while (dirent* e = readdir(d)) v.insert(e->d_name); closedir(d); } return v; };
+        auto bare = [](std::string t) {  // without its name and when it was made
+            for (const char* k : {"\"name\":", "\"created\":"}) { const size_t a = t.find(k); if (a == std::string::npos) continue; const size_t e = t.find_first_of(",}", a); t.erase(a, e - a); }
+            return t;
+        };
+        auto made = [&](bool newOne) {
+            omui::useNewMenu(newOne), frames(2);
+            while (ui::currentMenu() >= 0 && image() != (newOne ? "home_new" : "home")) key(VK_BACK);
+            const auto was = names();
+            pick(newOne ? "My Looks" : "My Outfits"), pick("Save My Outfit"), frames(60), jobs::runPosted(), frames(10);
+            for (const std::string& n : names()) if (!was.count(n)) { const std::string t = bare(fileText(dir + n)); remove((dir + n).c_str()); return t; }
+            return std::string();
+        };
+        const std::string a = made(false), b = made(true);
+        CHECK(!a.empty() && a == b, "an outfit saved in the new menu is the file the old one writes (%zu and %zu bytes)", a.size(), b.size());
+        home();
+    }
+
+    // ---- the switch, both ways, kept
+    pick("Settings");
+    CHECK(rowOf("Menu Sounds") >= 0 && rowOf("Open (Controller)") >= 0 && rowOf("Color") >= 0 && rowOf("Themes") >= 0, "Settings is one page");
+    pick("Use the Old Menu");
+    CHECK(image() == "home" && drawn("My Characters") && fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("new_menu=0") != std::string::npos, "Use the Old Menu: there it is, and it stays that way");
+    pick("Settings"), pick("Use the New Menu");
+    CHECK(image() == "home_new" && fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("new_menu=1") != std::string::npos, "Use the New Menu: back again");
+    for (const auto& names : {std::string("Kerosene"), std::string("kerosene")}) {
+        bool found = false;
+        for (int i = 0; i < ui::menuCount(); ++i) for (const ui::Item& it : ui::get(i).items) found = found || (it.label + it.desc).find(names) != std::string::npos;
+        CHECK(!found, "no other mod's name on any page (%s)", names.c_str());
+    }
+
+    // pictures of every page (OBM_TEST_FRAMES)
+    home(), key(VK_HOME), capture("n01-home");
+    pick("My Looks"), capture("n02-outfits"), key(VK_TAB), capture("n03-characters"), key(VK_TAB);
+    pick("Save With a Name..."), capture("n04-name"), key(VK_ESCAPE);
+    pick("Saving Options"), capture("n05-saving"), pick("Save as a New Outfit"), capture("n06-question"), key(VK_ESCAPE), home();
+    pick("Swap"), capture("n07-swap"), key(VK_TAB), capture("n08-onyou"), key(VK_TAB);
+    pick("Story Characters"), capture("n09-people");
+    pick("Alicia"), pick("Body"), pick("Outfit"), ui::select(rowOf("Makeup")), capture("n10-person");
+    pick("Everything"), pick("Everything"), pick("Tick What You Want"), capture("n11-message"), home();
+    pick("Clothes"), capture("n12-clothes"), key(VK_END), capture("n13-clothes-end"), pick("Hoodies"), key(VK_DOWN), key(VK_DOWN), key(VK_DOWN), capture("n14-hoodies"), key(VK_BACK);
+    pick("Clothing Options"), capture("n15-options"), home();
+    pick("Hair & Makeup"), capture("n16-hair"), home();
+    pick("Body & Face"), capture("n17-body"), key(VK_END), capture("n18-body-end"), pick("Chest"), capture("n19-chest"), home();
+    pick("Director"), capture("n20-director"), home();
+    pick("Weather"), capture("n21-weather"), home();
+    pick("Undo & Fix"), capture("n22-undo"), home();
+    pick("Settings"), capture("n23-settings"), key(VK_END), capture("n24-settings-end"), home();
+    pick("Clothes"), pick("Search All Clothing"), type("hoodie"), capture("n25-search"), key(VK_ESCAPE), home();
+    pad(0x0002), capture("n26-home-pad"), pad(0x0001);
+    key(VK_HOME);
+    g_inventory = stockWas, metaped::simLook = lookWas, metaped::simDefs = defsWas, g_fakeCat = catWas;
     g_fakeGame = gameWas, g_fakeMe = meWas, g_crowd = crowdWas, g_waitAdvances = waitWas, metaped::simOn = simWas, looks::simOn = looksWas;
 }

@@ -163,6 +163,12 @@ const Row kHelp[] = {
     {"Apply Shoes", "Shoes", "On: their shoes come with it."},
     {"Apply Bags & Gear", "Bags & Gear", "On: their bags, belts and holsters come with it."},
 };
+// Messages and help lines written for the old menu: its page names, and what those are here.
+const std::pair<const char*, const char*> kSaid[] = {
+    {"Restore Character (Failsafe)", "Undo & Fix"}, {"Restore Character", "Undo & Fix"}, {"My Outfits or My Characters", "My Looks"}, {"in My Characters, on the Bodies page", "in My Looks > Characters > Bodies"},
+    {"My Outfits > ", "My Looks > "}, {"My Outfits", "My Looks"}, {"My Characters", "My Looks"}, {"a hairstyle in the Wardrobe", "a hairstyle in Hair & Makeup"}, {"in the Wardrobe", "in Clothes"},
+    {"Face and Body Swap work", "Swaps work"}, {"Clothing and Hair & Body", "Clothes and Hair & Makeup"}, {"Body Shape slider", "body slider"},
+};
 // On every page here: these have their own place (Undo & Fix; X undoes anywhere).
 const char* const kOffEverywhere[] = {"Undo Last Change", "Reset to My Own", "Restore Lucia (First Good Point)", "Restore Jason (First Good Point)"};
 
@@ -355,6 +361,12 @@ bool arrange(ui::Menu& m) {
         for (size_t i = 0; i < in.size(); ++i)
             if (!used[i]) put(i, "More", nullptr);
     return true;
+}
+
+std::string said(std::string t) {
+    for (const auto& w : kSaid)
+        for (size_t at = 0; (at = t.find(w.first, at)) != std::string::npos; at += strlen(w.second)) t.replace(at, strlen(w.first), w.second);
+    return t;
 }
 
 int build(const Old& old) {
