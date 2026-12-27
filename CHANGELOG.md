@@ -2,6 +2,25 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 1 (a very early test build, not a release)
+
+Solace Clothing Studio didn't open in its first try in the game: something had already changed one of the game's own clothing commands,
+and 1.9.0 left a changed one alone. This one hasn't been tried in the game yet; the checks outside it pass.
+
+- The five commands it answers for are taken over at the very start, before you're moved and before anything is booked, on top of another
+  mod's change when there is one: both work, the studio first. When that can't be, it says so at once, and names the mod when that's known.
+  The log has what each of the five starts with, and whose jump is there.
+- It opens and closes faster. The room is asked for as soon as the row is chosen, the shelves are filled while it loads, the spot in it is
+  known instead of searched for, and you're on the way back while everything is put right. Short list has up to 600 pieces and only shelves
+  that show already, so nothing has to be booked for it and taken out again. The log has the time of each step.
+- The room stays in the game's memory once it was used: the second time in a row it didn't load again. After 8 seconds instead of 20 the
+  studio opens where you stand, and says so.
+- Your car comes along out of sight and is put back where it was: the game had taken it away meanwhile. If it's gone anyway, one of the
+  same model is put in its place, and you're told.
+- A piece put on from another mod's own shelf in there goes out of the wardrobe again with the rest.
+- Betas: called "2.0.0 beta 1" in the menu, the app and the log. The app and update.bat offer the real 2.0.0 to a beta, and never send it
+  back to an older version.
+
 ## 1.9.0 (a very early test build for 2.0.0, not a release)
 
 On top of 1.4.3, one new row on Home. Untried in the game.

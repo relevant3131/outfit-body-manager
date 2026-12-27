@@ -16,7 +16,9 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 if (-not $Version) { $Version = (Get-Content VERSION -TotalCount 1).Trim() }
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be x.y.z (got '$Version')" }
+# 2.0.0: or x.y.z-beta.n. File names have it like that; everywhere it's read by a player it's "x.y.z beta n" ($Shown).
+if ($Version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+)?$') { throw "VERSION must be x.y.z or x.y.z-beta.n (got '$Version')" }
+$Shown = $Version -replace '-beta\.', ' beta '
 $Dist = Join-Path $Root "dist"
 $Stage = Join-Path $Dist "OutfitBodyManager"
 $Work = Join-Path $Root "build"
@@ -25,13 +27,13 @@ New-Item -ItemType Directory -Force -Path $Stage, $Work, "$Stage\licenses" | Out
 function Step($t) { Write-Host ""; Write-Host "==== $t" -ForegroundColor Cyan }
 function Run($exe, [string[]]$a) { & $exe @a; if ($LASTEXITCODE -ne 0) { throw "$exe failed ($LASTEXITCODE)" } }
 
-Step "OutfitBodyManager.asi $Version"
-$parts = $Version.Split('.')
+Step "OutfitBodyManager.asi $Shown"
+$parts = ($Version -split '-')[0].Split('.')
 $verBin = "$($parts[0]),$($parts[1]),$($parts[2]),0"
 $Build = if ($env:GITHUB_SHA) { $env:GITHUB_SHA.Substring(0, 7) } else { "" }  # 1.3.9: the log says which test build it is
 @(
   "// The tool's version (scripts/build_release.ps1 writes this file from VERSION for each release).",
-  "#pragma once", "#define OM_VERSION `"$Version`"", "#define OM_VER_BIN $verBin", "#define OM_VER_STR `"$Version`"",
+  "#pragma once", "#define OM_VERSION `"$Shown`"", "#define OM_VER_BIN $verBin", "#define OM_VER_STR `"$Shown`"",
   "#define OM_BUILD `"$Build`"  // the commit it was built from, on GitHub"
 ) | Set-Content -Encoding ascii menu\src\omversion.h
 Push-Location menu
@@ -41,16 +43,16 @@ Pop-Location
 if (-not $built) { throw "menu\build.bat failed" }
 Copy-Item "menu\build\OutfitBodyManager.asi" "$Stage\OutfitBodyManager.asi"
 
-Step "The app $Version"
-"VERSION = `"$Version`"" | Set-Content -Encoding ascii app\version.py
+Step "The app $Shown"
+"VERSION = `"$Shown`"" | Set-Content -Encoding ascii app\version.py
 Run python @("app\omcore.py")
 $vfile = Join-Path $Work "version_info.txt"
 @"
 VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[StringFileInfo([StringTable('040904B0', [
   StringStruct('CompanyName', 'Flock'), StringStruct('FileDescription', 'Outfit & Body Manager'),
-  StringStruct('FileVersion', '$Version'), StringStruct('InternalName', 'OutfitBodyManager'),
+  StringStruct('FileVersion', '$Shown'), StringStruct('InternalName', 'OutfitBodyManager'),
   StringStruct('LegalCopyright', 'MIT License'), StringStruct('OriginalFilename', 'OutfitBodyManager.exe'),
-  StringStruct('ProductName', 'Outfit & Body Manager'), StringStruct('ProductVersion', '$Version')])]),
+  StringStruct('ProductName', 'Outfit & Body Manager'), StringStruct('ProductVersion', '$Shown')])]),
   VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 "@ | Set-Content -Encoding utf8 $vfile
 # 1.3.1: one folder (the exe beside its _internal folder), not one self-unpacking exe. Windows Defender took the 1.3.1
@@ -66,7 +68,7 @@ foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "ch
 # 1.3.5: the Linux installer (install.sh runs runners.py with the system's python3) and its steps
 Copy-Item app\runners.py "$Stage\runners.py"
 Copy-Item docs\LINUX.txt "$Stage\LINUX.txt"
-$Version | Set-Content -Encoding ascii "$Stage\version.txt"
+$Shown | Set-Content -Encoding ascii "$Stage\version.txt"
 Copy-Item docs\README.txt "$Stage\README.txt"
 Copy-Item CHANGELOG.md "$Stage\CHANGELOG.md"
 Copy-Item LICENSE "$Stage\licenses\OutfitBodyManager-LICENSE.txt"

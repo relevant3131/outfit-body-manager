@@ -6,11 +6,13 @@
 // (purchase.cpp), and from then on the stand-in leads to the real record. When the visit ends the game's own answers are back.
 //
 // Credits: the shelves' layout, the stand-ins and how "put it on" is told from "look at it" are from the engine this menu is
-// built on (MIT licence, see menu/engine/LICENSE), its pull request #446 by D-E-N-U; so are the single native handlers and the
-// way they're taken over. Carried here with what this menu needs of it.
+// built on (MIT licence, see menu/engine/LICENSE), its pull request #446 by D-E-N-U; so are the script commands that are answered
+// for. Carried here with what this menu needs of it.
 //
-// Game build 1.0.2.1 only. Every handler's first bytes are checked; one that differs is left alone and the visit doesn't start.
+// Game build 1.0.2.1 only. The commands are taken over at the very start of a visit, before anything else is done, and on top of
+// another mod's own change when there is one (studio_hooks.h). When that can't be, the visit doesn't start.
 #include "studio.h"
+#include "studio_hooks.h"
 
 #include <algorithm>
 #include <map>
@@ -82,69 +84,15 @@ bool readShelves(bool male, std::vector<Shelf>& out) {
 struct Changed { uintptr_t node = 0, list = 0, ours = 0; uint32_t count = 0; };  // a longer list of ours in a shelf, and what was there
 std::vector<Changed> g_changed;
 
-// ---- Single native handlers taken over -------------------------------------------------------------------------------------
 struct Call { uint64_t* args; uint64_t* out; };
 using Handler = void (*)(void*);
-struct Hook { uint32_t rva; Handler stub; Handler* original; const char* what; uint8_t* at; uint8_t saved[16]; int moved; bool on; };
-uint8_t* g_tramp = nullptr;
-bool codeReadable(uint64_t p, size_t n) {
-    MEMORY_BASIC_INFORMATION mi;
-    for (uint64_t q = p & ~0xFFFull; q < p + n; q += 0x1000)
-        if (!VirtualQuery(reinterpret_cast<void*>(q), &mi, sizeof(mi)) || mi.State != MEM_COMMIT || (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) || !(mi.Protect & 0xF0)) return false;
-    return true;
-}
-// How these handlers start: one to four pushes, sub rsp, cmp dword [rcx+10h], 0; mov rsi, rcx; js. All of it works from anywhere, so
-// it can be moved. 0: not like that (another mod's jump, a runner's own copy): left alone.
-int startOf(const uint8_t* p) {
-    int i = 0;
-    while (i < 4 && (p[i] == 0x56 || p[i] == 0x57 || p[i] == 0x53 || p[i] == 0x55)) ++i;
-    if (!i || !(p[i] == 0x48 && p[i + 1] == 0x83 && p[i + 2] == 0xEC)) return 0;
-    i += 4;
-    if (!(p[i] == 0x83 && p[i + 1] == 0x79 && p[i + 2] == 0x10 && p[i + 3] == 0x00)) return 0;
-    i += 4;
-    if (!(p[i] == 0x48 && p[i + 1] == 0x89 && p[i + 2] == 0xCE)) return 0;
-    i += 3;
-    if (!(p[i] == 0x78 || (p[i] == 0x0F && p[i + 1] == 0x88))) return 0;
-    return i >= 12 && i <= 15 ? i : 0;
-}
-bool patch(uint8_t* at, const uint8_t* bytes, size_t n) {
-    DWORD old = 0;
-    if (!VirtualProtect(at, n, PAGE_EXECUTE_READWRITE, &old)) return false;
-    memcpy(at, bytes, n);
-    VirtualProtect(at, n, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), at, n);
-    return true;
-}
-bool hookOn(Hook& h, int slot) {
-    if (h.on) return true;
-    if (!g_tramp) g_tramp = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-    h.at = static_cast<uint8_t*>(const_cast<void*>(static_cast<const void*>(getGameBase()))) + h.rva;
-    if (!g_tramp || !codeReadable(reinterpret_cast<uint64_t>(h.at), 24)) return false;
-    h.moved = startOf(h.at);
-    if (!h.moved) return util::log("studio: %s (game+0x%X) doesn't start as the game's own: left alone", h.what, h.rva), false;
-    memcpy(h.saved, h.at, 16);
-    uint8_t* t = g_tramp + slot * 48;  // the moved start, then on in the game's own
-    memcpy(t, h.at, size_t(h.moved));
-    const uint8_t jmp[6] = {0xFF, 0x25, 0, 0, 0, 0};
-    memcpy(t + h.moved, jmp, 6);
-    const uint64_t back = reinterpret_cast<uint64_t>(h.at) + uint64_t(h.moved);
-    memcpy(t + h.moved + 6, &back, 8);
-    FlushInstructionCache(GetCurrentProcess(), t, 48);
-    *h.original = reinterpret_cast<Handler>(t);
-    uint8_t in[16] = {0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0, 0x90, 0x90, 0x90, 0x90};
-    const uint64_t to = reinterpret_cast<uint64_t>(h.stub);
-    memcpy(in + 2, &to, 8);
-    return h.on = patch(h.at, in, size_t(h.moved));
-}
-void hookOff(Hook& h) {
-    if (h.on && patch(h.at, h.saved, size_t(h.moved))) h.on = false;
-}
 
 // ---- The answers of a visit --------------------------------------------------------------------------------------------------
 constexpr uint64_t kStandIn = 0x534F4C4100000000ull, kStandInHi = 0x4345535400000000ull;  // no record of the game's looks like that
 constexpr uint32_t kMaskSlot = 0x31EF8D0C;
 std::vector<uint32_t> g_offered, g_shut;    // sorted; set before the hooks go in, not changed while they're in
 std::atomic<bool> g_filling{true};          // a shelf being filled asks as if a piece was put on
+std::atomic<uint32_t> g_othersAnswer{0};    // times something else said a piece on offer is there already
 std::atomic<uint32_t> g_bookedCount{0};
 std::atomic<uint32_t> g_bookedItems[512];
 uint32_t g_bookedRead = 0;
@@ -186,7 +134,11 @@ void guidFromItemStub(void* p) {
     uint64_t* to = reinterpret_cast<uint64_t*>(c->args[4]);
     const bool wear = wearAsked(id, slot) && !g_filling;
     g_guidFromItem(p);
-    if ((c->out[0] & 0xFF) || !parent || !to || !offered(id)) return;
+    if (c->out[0] & 0xFF) {
+        if (offered(id)) g_othersAnswer.fetch_add(1);
+        return;
+    }
+    if (!parent || !to || !offered(id)) return;
     if (wear && g_bookedCount.load() < 500) {
         // Known as ours before it's asked for: a piece the ledger doesn't know of would stay
         g_bookedItems[g_bookedCount.load()].store(id);
@@ -206,7 +158,8 @@ bool realGuid(uint64_t inv, const uint64_t* g, uint64_t* real) {  // the record 
     alignas(16) uint64_t got[4] = {};
     uint64_t args[8] = {inv, reinterpret_cast<uint64_t>(parent), uint32_t(g[0]), uint32_t(g[1]), reinterpret_cast<uint64_t>(got)};
     uint64_t out[4] = {};
-    struct { uint64_t* args; uint64_t* out; int32_t count; } ctx{args, out, 5};
+    // as the game's own calls are laid out, with room behind it: another mod's code may be asked before the game's
+    struct { uint64_t* args; uint64_t* out; int32_t count, results; uint64_t none[6]; } ctx{args, out, 5, 1, {}};
     g_guidFromItem(&ctx);
     real[0] = got[0];
     real[1] = got[1];
@@ -249,19 +202,40 @@ void equipItemStub(void* p) {
     c->args[1] = asked;
 }
 // The record first, then what can hand out a stand-in: a stand-in is never out while nothing answers for it. Off the other way.
-Hook g_hooks[] = {
-    {0x3E8A4B0, getItemStub, &g_getItem, "the inventory's record", nullptr, {}, 0, false},
-    {0x3E89DC0, equipItemStub, &g_equipItem, "putting a piece on", nullptr, {}, 0, false},
-    {0x44CB870, isUnlockedStub, &g_isUnlocked, "is it unlocked", nullptr, {}, 0, false},
-    {0x44CB930, isVisibleStub, &g_isVisible, "is it shown", nullptr, {}, 0, false},
-    {0x3E8A200, guidFromItemStub, &g_guidFromItem, "a piece's record id", nullptr, {}, 0, false},
+gatehook::Hook g_hooks[] = {
+    {0x3E8A4B0, getItemStub, &g_getItem, "the inventory's record"},
+    {0x3E89DC0, equipItemStub, &g_equipItem, "putting a piece on"},
+    {0x44CB870, isUnlockedStub, &g_isUnlocked, "is it unlocked"},
+    {0x44CB930, isVisibleStub, &g_isVisible, "is it shown"},
+    {0x3E8A200, guidFromItemStub, &g_guidFromItem, "a piece's record id"},
 };
 constexpr int kHooks = int(sizeof(g_hooks) / sizeof(g_hooks[0]));
-void hooksOff() {
-    for (int i = kHooks - 1; i >= 0; --i) hookOff(g_hooks[i]);
+bool g_answering = false;
+int g_putAgain = 0;
+void answers(bool yes) {
+    g_answering = yes;
+    if (yes) for (int i = 0; i < kHooks; ++i) gatehook::on(g_hooks[i], true);
+    else for (int i = kHooks - 1; i >= 0; --i) gatehook::on(g_hooks[i], false);
+}
+void hooksOut() {
+    answers(false);
+    for (int i = kHooks - 1; i >= 0; --i) gatehook::takeOut(g_hooks[i]);
 }
 }  // namespace
 
+bool shelvesTakeOver(std::string* why) {
+    static const bool unload = util::onPluginUnload(&hooksOut);
+    if (!unload) return *why = "this ViceHook is too old for it", false;
+    const auto base = reinterpret_cast<uint64_t>(getGameBase());
+    g_answering = false, g_putAgain = 0;
+    bool all = true;
+    for (gatehook::Hook& h : g_hooks) {  // every one is looked at and logged, not only up to the first that can't be
+        std::string w;
+        if (!gatehook::put(h, base, &w)) all = false, *why = why->empty() ? w : *why;
+    }
+    if (!all) hooksOut();
+    return all;
+}
 bool shelvesReady(std::string* why) {
     std::vector<Shelf> s;
     if (!readShelves(true, s) || !readShelves(false, s)) return *why = "the game's list of clothes can't be read", false;
@@ -349,9 +323,7 @@ void shelvesBack() {
     g_changed.clear();
 }
 bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& pieces, const std::vector<uint32_t>& shut, std::string* why) {
-    static const bool unload = util::onPluginUnload(&hooksOff);
-    if (!unload) return *why = "this ViceHook is too old for it", false;
-    hooksOff();
+    answers(false);
     g_who = me;
     g_filling = true;
     g_offered = pieces;
@@ -360,21 +332,37 @@ bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& pieces, const std::
     std::sort(g_shut.begin(), g_shut.end());
     g_bookedCount = 0;
     g_bookedRead = 0;
-    for (int i = 0; i < kHooks; ++i)
-        if (!hookOn(g_hooks[i], i)) return hooksOff(), *why = "another mod or this copy of the game is in the way", false;
+    g_othersAnswer = 0;
+    for (gatehook::Hook& h : g_hooks)
+        if (!gatehook::still(h)) return hooksOut(), *why = "another mod changed the game's code meanwhile", false;
+    answers(true);
     util::log("studio: %zu pieces on offer, %zu owned ones the game hides shown too", g_offered.size(), g_shut.size());
     return true;
 }
 void shelvesFrame(const Ped& me, bool filling) {
     g_who = me;
     g_filling = filling;
+    static double next = 0;
+    if (!g_answering || util::now() < next) return;
+    next = util::now() + 0.5;
+    for (gatehook::Hook& h : g_hooks) {  // another mod put its own back over ours: in front of it again, a few times at most
+        if (gatehook::still(h) || g_putAgain >= 5) continue;
+        std::string w;
+        const bool ok = gatehook::put(h, reinterpret_cast<uint64_t>(getGameBase()), &w);
+        if (ok) gatehook::on(h, true);
+        ++g_putAgain;
+        util::log("studio: %s was taken from us meanwhile: %s", h.what, ok ? "taken back" : w.c_str());
+    }
 }
 std::vector<uint32_t> shelvesBooked() {
     std::vector<uint32_t> v;
     for (const uint32_t n = g_bookedCount.load(); g_bookedRead < n && g_bookedRead < 512; ++g_bookedRead) v.push_back(g_bookedItems[g_bookedRead].load());
     return v;
 }
-void shelvesClose() { hooksOff(); }
+void shelvesClose() {
+    if (g_othersAnswer) util::log("studio: %u times another mod said a piece on offer was there already", g_othersAnswer.load());
+    hooksOut();
+}
 }  // namespace studio
 #elif defined(OBM_TEST)
 namespace studio {
@@ -382,6 +370,7 @@ bool shelvesReady(std::string* why) { return !sim.shelves.empty() || (*why = "th
 bool shelvesRead(bool, std::vector<std::vector<uint32_t>>* out) { return *out = sim.shelves, !out->empty(); }
 int shelvesFill(bool, const std::vector<wardrobe::StudioItem>&) { return 0; }
 void shelvesBack() {}
+bool shelvesTakeOver(std::string* why) { return sim.takesOver || (*why = "SomeMod.asi is in the way", false); }
 bool shelvesOpen(const Ped&, const std::vector<uint32_t>& offered, const std::vector<uint32_t>& shut, std::string*) { return sim.offered = offered, sim.shut = shut, sim.hooks = true; }
 void shelvesFrame(const Ped&, bool filling) { sim.filling = filling; }
 std::vector<uint32_t> shelvesBooked() { std::vector<uint32_t> v; v.swap(sim.booked); return v; }
@@ -393,6 +382,7 @@ bool shelvesReady(std::string* why) { return *why = "the game's list of clothes 
 bool shelvesRead(bool, std::vector<std::vector<uint32_t>>*) { return false; }
 int shelvesFill(bool, const std::vector<wardrobe::StudioItem>&) { return 0; }
 void shelvesBack() {}
+bool shelvesTakeOver(std::string*) { return false; }
 bool shelvesOpen(const Ped&, const std::vector<uint32_t>&, const std::vector<uint32_t>&, std::string*) { return false; }
 void shelvesFrame(const Ped&, bool) {}
 std::vector<uint32_t> shelvesBooked() { return {}; }

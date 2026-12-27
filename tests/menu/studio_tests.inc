@@ -1,6 +1,9 @@
 // Outfit & Body Manager 2.0.0 beta: Solace Clothing Studio, without the game (part of menu_test.cpp). What can't be seen here: the
 // room, the game's screen, and whether the game lets go of a piece (the visit asks that itself before it puts anything on).
 #include "studio.h"
+#include "studio_hooks.h"
+
+#include <sys/mman.h>
 
 static void studioLedgerTests() {
     using studio::Ledger;
@@ -81,8 +84,128 @@ static void studioLedgerTests() {
     CHECK(studio::spotScore(5, 1.8f, 2, 2) > studio::spotScore(5, 5, 2, 2) && studio::spotScore(6, 1.8f, 2, 2) > studio::spotScore(3.5f, 1.8f, 2, 2), "a backdrop close behind, and air behind the camera");
 }
 
+// Real code in real memory: a stand-in for the game's commands, laid out as they are, and other mods' jumps over them.
+static int g_hookSteps = 0;
+static void (*g_hookBefore)(void*) = nullptr;
+static void hookOurs(void* p) { g_hookSteps += 100; g_hookBefore(p); }
+static void (*g_otherBefore)(void*) = nullptr;
+static void hookOther(void* p) { g_hookSteps += 10; g_otherBefore(p); }
+static void (*g_laterBefore)(void*) = nullptr;
+static void hookLater(void* p) { g_hookSteps += 1000; g_laterBefore(p); }
+static void studioHookTests() {
+    using namespace gatehook;
+    printf("== Solace Clothing Studio: in front of the game's commands, with another mod there or not\n");
+    auto* mem = static_cast<uint8_t*>(mmap(nullptr, 0x10000, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    // push rsi; push rdi; sub rsp, 28h; cmp dword [rcx+10h], 0; mov rsi, rcx; js +5; ... here: count one in [rdi], as this system passes it
+    auto game = [&](uint32_t at) {
+        // (rdi holds the argument here, not rcx: the compare reads rcx, so it's given a place that can be read)
+        const uint8_t code[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE, 0x78, 0x02, 0xFF, 0x07, 0x48, 0x83, 0xC4, 0x28, 0x5F, 0x5E, 0xC3};
+        memset(mem + at, 0xCC, 64);
+        memcpy(mem + at, code, sizeof code);
+    };
+    alignas(16) static uint8_t readable[64] = {};
+    auto call = [&](uint32_t at) {  // the command as a script calls it. How many times the game's own ran; g_hookSteps: who was in front
+        int ran = 0;
+        g_hookSteps = 0;
+        int* arg = &ran;
+        void* fn = mem + at;
+        __asm__ volatile("sub $128, %%rsp\n call *%[fn]\n add $128, %%rsp" : "+D"(arg) : [fn] "r"(fn), "c"(readable) : "rax", "rdx", "rsi", "r8", "r9", "r10", "r11", "memory", "cc");
+        return ran;
+    };
+    (void)hookOurs, (void)call;
+    const uint64_t base = reinterpret_cast<uint64_t>(mem);
+    std::string why;
+    const std::vector<uint8_t> clean = [&] { game(0x100); return std::vector<uint8_t>(mem + 0x100, mem + 0x120); }();
+    auto asWas = [&](uint32_t at) { return memcmp(mem + at, clean.data(), clean.size()) == 0; };
+    // the other mod's way in: five bytes to a small relay, as MinHook does; its own copy of the start leads back
+    auto otherIn = [&](uint32_t at, uint32_t relay, void (*fn)(void*), void (**before)(void*), std::vector<uint8_t>* saved) {
+        saved->assign(mem + at, mem + at + 5);
+        uint8_t* t = mem + relay + 32;
+        if (mem[at] == 0xE9) {  // over ours: straight on to it
+            int32_t r;
+            memcpy(&r, mem + at + 1, 4);
+            const uint64_t to = base + at + 5 + int64_t(r);
+            const uint8_t j[6] = {0xFF, 0x25, 0, 0, 0, 0};
+            memcpy(t, j, 6), memcpy(t + 6, &to, 8);
+        } else {
+            memcpy(t, mem + at, 6);  // push, push, sub
+            const uint8_t j[6] = {0xFF, 0x25, 0, 0, 0, 0};
+            const uint64_t back = base + at + 6;
+            memcpy(t + 6, j, 6), memcpy(t + 12, &back, 8);
+        }
+        *before = reinterpret_cast<void (*)(void*)>(t);
+        const uint8_t j[6] = {0xFF, 0x25, 0, 0, 0, 0};
+        const uint64_t to = reinterpret_cast<uint64_t>(fn);
+        memcpy(mem + relay, j, 6), memcpy(mem + relay + 6, &to, 8);
+        const int32_t r = int32_t(relay) - int32_t(at + 5);
+        mem[at] = 0xE9, memcpy(mem + at + 1, &r, 4);
+    };
+    auto otherOut = [&](uint32_t at, const std::vector<uint8_t>& saved) { memcpy(mem + at, saved.data(), 5); };
+
+    Hook h{0x100, hookOurs, &g_hookBefore, "a test command"};
+    CHECK(call(0x100) == 1 && g_hookSteps == 0, "the stand-in runs");
+    CHECK(put(h, base, &why) && !asWas(0x100) && !h.over, "over the game's own start (%s)", why.c_str());
+    CHECK(call(0x100) == 1 && g_hookSteps == 0, "put in, it leads straight on: nothing changes yet");
+    on(h, true);
+    CHECK(call(0x100) == 1 && g_hookSteps == 100, "switched on: ours first, then the game's (%d)", g_hookSteps);
+    takeOut(h);
+    CHECK(asWas(0x100) && call(0x100) == 1 && g_hookSteps == 0, "taken out: byte for byte as it was");
+    for (int pushes = 1; pushes <= 4; ++pushes) {  // the shapes the game has
+        uint8_t b[32] = {};
+        int i = 0;
+        for (; i < pushes; ++i) b[i] = uint8_t("\x56\x57\x53\x55"[i]);
+        const uint8_t rest[] = {0x48, 0x83, 0xEC, 0x20, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE, 0x0F, 0x88};
+        memcpy(b + i, rest, sizeof rest);
+        const Look l = look(b, 0x1000, [](uint64_t) -> uint64_t { return 0; });
+        CHECK(l.start == Start::Own && l.moved == pushes + 4, "%d pushes: %d bytes move", pushes, l.moved);
+        b[i + 4] = 0x90;
+        CHECK(look(b, 0x1000, [](uint64_t) -> uint64_t { return 0; }).start == Start::Unknown, "one byte different: left alone");
+    }
+
+    std::vector<uint8_t> saved, saved2;
+    otherIn(0x100, 0x2000, hookOther, &g_otherBefore, &saved);
+    CHECK(call(0x100) == 1 && g_hookSteps == 10, "another mod is there first (%d)", g_hookSteps);
+    Hook k{0x100, hookOurs, &g_hookBefore, "a test command"};
+    CHECK(put(k, base, &why) && k.over, "ours goes in on top of its jump (%s)", why.c_str());
+    CHECK(call(0x100) == 1 && g_hookSteps == 10, "only theirs runs before a visit");
+    on(k, true);
+    CHECK(call(0x100) == 1 && g_hookSteps == 110, "in a visit both do, and the game's own once (%d)", g_hookSteps);
+    takeOut(k);
+    CHECK(call(0x100) == 1 && g_hookSteps == 10, "after it, theirs is as it was");
+    otherOut(0x100, saved);
+    CHECK(asWas(0x100), "and when they go, the game's own is whole again");
+
+    otherIn(0x100, 0x2000, hookOther, &g_otherBefore, &saved);  // theirs goes while ours is on top
+    Hook m{0x100, hookOurs, &g_hookBefore, "a test command"};
+    put(m, base, &why), on(m, true);
+    otherOut(0x100, saved);
+    CHECK(!still(m) && call(0x100) == 1 && g_hookSteps == 0, "the other one goes first: the game's own runs, and ours is seen to be gone");
+    CHECK(put(m, base, &why) && (on(m, true), true) && call(0x100) == 1 && g_hookSteps == 100, "it can be put in again (%d)", g_hookSteps);
+    otherIn(0x100, 0x3000, hookLater, &g_laterBefore, &saved2);  // a third comes on top of ours
+    CHECK(call(0x100) == 1 && g_hookSteps == 1100, "one that comes later goes on top of ours: both run (%d)", g_hookSteps);
+    CHECK(put(m, base, &why) && (on(m, true), true) && call(0x100) == 1 && g_hookSteps == 1100, "ours in front again: each still runs once, no circle (%d)", g_hookSteps);
+    takeOut(m);
+    CHECK(call(0x100) == 1 && g_hookSteps == 1000, "ours out: theirs leads through what we left, to the game's own (%d)", g_hookSteps);
+    otherOut(0x100, saved2);
+    CHECK(call(0x100) == 1 && g_hookSteps == 0, "and that way still works when they've gone too");
+
+    game(0x200);  // mov rax, imm64; jmp rax: the other kind
+    const uint64_t far = base + 0x100;
+    mem[0x200] = 0x48, mem[0x201] = 0xB8, memcpy(mem + 0x202, &far, 8), mem[0x20A] = 0xFF, mem[0x20B] = 0xE0;
+    game(0x100);
+    Hook n{0x200, hookOurs, &g_hookBefore, "a test command"};
+    CHECK(put(n, base, &why) && n.over && (on(n, true), true) && call(0x200) == 1 && g_hookSteps == 100, "a jump by address works too (%d)", g_hookSteps);
+    takeOut(n);
+    CHECK(call(0x200) == 1 && mem[0x200] == 0x48 && mem[0x20B] == 0xE0, "and is whole after");
+    memset(mem + 0x300, 0x90, 32);
+    Hook u{0x300, hookOurs, &g_hookBefore, "a test command"};
+    CHECK(!put(u, base, &why) && mem[0x300] == 0x90 && why.find("isn't as it should be") != std::string::npos, "something nobody knows: nothing is written, and it's said (%s)", why.c_str());
+    // the pages stay: gates are never freed
+}
+
 static void studioTests() {
     studioLedgerTests();
+    studioHookTests();
     printf("== Solace Clothing Studio: the row\n");
     if (!ui::isOpen()) key(VK_F3), frames(3);
     while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
@@ -167,7 +290,9 @@ static void studioTests() {
         if (!ui::isOpen()) key(VK_F3), frames(3);
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         ui::refresh(), frames(2);
-        goTo("Solace Clothing Studio"), key(VK_RETURN), frames(1);
+        goTo("Solace Clothing Studio");
+        for (int i = 0; i < 15; ++i) g_simTime += 1 / 30.0, g_onTime();
+        key(VK_RETURN), frames(1);
         const bool closed = !ui::isOpen();
         jobs::runPosted();
         for (int i = 0; i < 90; ++i) g_simTime += 1 / 30.0, g_onTime();
@@ -222,7 +347,21 @@ static void studioTests() {
     start();
     sim.room = false;
     visit({});
-    CHECK(sim.opens == 0 && asks == 0 && !studio::holdsSaves() && asBefore(), "no room anywhere: nothing is booked");
+    CHECK(sim.opens == 0 && !studio::holdsSaves() && asBefore(), "no room anywhere: it doesn't open, and what was booked meanwhile is out again (%d)", asks);
+    start();
+    sim.takesOver = false;
+    at = g_log.size();
+    visit({});
+    CHECK(sim.opens == 0 && asks == 0 && sim.movedAt == 0 && !studio::holdsSaves() && asBefore() && logged("SomeMod.asi is in the way", at),
+          "another mod in the way: found before you're moved and before anything is booked, and it's named");
+    start();
+    sim.loadsFor = 4.0;
+    visit({});
+    CHECK(sim.opens == 1 && sim.openedAt - sim.movedAt < 4.3 && asBefore(), "the shelves are filled while the room loads: open %.1f s after the move, %.1f of them the room's", sim.openedAt - sim.movedAt, sim.loadsFor);
+    CHECK(sim.warmed > 0, "and the room is asked for while the row is chosen");
+    start();
+    visit({{1.5, [&] { g_inventory.push_back({nextId++, hers, 0x77777777u, true}); }}});
+    CHECK(asBefore(), "a piece another mod's shelf put on: out again with the rest");
     start();
     sim.holdsFloor = false;
     visit({});

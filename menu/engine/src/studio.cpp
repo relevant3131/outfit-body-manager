@@ -1,11 +1,17 @@
 // Outfit & Body Manager 2.0.0 beta - Solace Clothing Studio: one visit from the start to the end.
 //
 // The whole visit is one job on the worker fiber, so everything else of the menu that would change the character waits, as it
-// does during any job. In order: what you have and wear is written down, the game's saves are held, you're put in the studio,
-// a piece is booked and taken out again (if that doesn't work nothing more is done), the shelves are filled, the screen opens.
-// When you leave it: what you're wearing is noted, everything booked is taken out of the wardrobe again, the worn marks go back,
-// what you picked goes on you the way any pick of the Wardrobe does (on the ped you wear, too), the wardrobe is compared with how
-// it was, and only then may the game save. If it can't be made as it was, the saves stay held and you're told to load your last one.
+// does during any job. In order: what you have and wear is written down, the game's saves are held, the game's clothing commands are
+// taken over (if that can't be, nothing else is done), you're put in the studio, and while it loads a piece is booked and taken out
+// again (if that doesn't work nothing more is booked) and the shelves are filled; then the screen opens.
+// When you leave it: what you're wearing is noted, and while the place you came from loads the worn marks go back, what you picked
+// goes on you the way any pick of the Wardrobe does (on the ped you wear, too), everything booked is taken out of the wardrobe again,
+// it's compared with how it was, and only then may the game save. If it can't be made as it was, the saves stay held and you're told
+// to load your last one.
+//
+// What still takes its time, and why: 600 ms after pieces are booked (closer together the game fell over), 200 ms between two taken
+// out (nobody knows that it can go faster; the log says how many there were), 2.5 s from the move to the screen, most of which the
+// room takes anyway (one opened right after a move can close by itself). Each stage's time is in the log.
 #include "studio.h"
 #include "engine.h"
 
@@ -14,7 +20,7 @@
 namespace studio {
 const char* const kName = "Solace Clothing Studio";
 namespace {
-constexpr size_t kShortList = 400;
+constexpr size_t kShortList = 600;
 constexpr int kAddWait = 600;        // ms after booking: closer together the game fell over (the engine's notes)
 constexpr int kTakeWait = 200;       // ms between two pieces taken out
 constexpr size_t kRoomForMore = 5100;  // pieces the wardrobes may hold before a visit: past about 5,600 they vanish without a word
@@ -32,6 +38,24 @@ double g_leadSince = -1;
 double g_leaveAt = -1e9;               // asked to leave from the menu, once; twice: at once
 bool g_leave = false;
 
+// The log's times: each stage by itself, and all of it at the end.
+struct Clock {
+    double from = 0, last = 0;
+    std::string all;
+    void start() { from = last = util::now(), all.clear(); }
+    void lap(const char* what) {
+        const double now = util::now();
+        all += util::fmt("%s%s %.0f", all.empty() ? "" : ", ", what, (now - last) * 1000);
+        last = now;
+    }
+    std::string text() const { return util::fmt("%.1f s: ms: ", util::now() - from) + all; }
+} g_clock;
+// Waits, and the room goes on loading.
+void pause(int ms) {
+    const double from = util::now();
+    do { roomStep(game::me()); WAIT(0); } while (util::now() - from < ms / 1000.0);
+}
+
 std::vector<Rec> recs(const wardrobe::Contents& c) {
     std::vector<Rec> v;
     v.reserve(c.items.size());
@@ -41,7 +65,7 @@ std::vector<Rec> recs(const wardrobe::Contents& c) {
 bool readWardrobe(int lead, wardrobe::Contents* c, std::string* why) {
     for (int i = 0; i < 5; ++i) {  // mid-change it can be unreadable for a moment
         if (wardrobe::load(game::me(), c, why, lead) && !c->items.empty() && c->male == lead) return true;
-        WAIT(200);
+        pause(200);
     }
     if (why->empty()) *why = "it isn't there";
     return false;
@@ -88,17 +112,17 @@ bool putRight(int lead, bool* hadPicks, std::string* why) {
         *why = w;
         if (flags) {
             for (const Flag& f : g_ledger.plan(recs(c), true).flags) wardrobe::equip(c.inv, f.rec.g, f.on);
-            WAIT(400);
+            pause(400);
         }
         int n = 0;
         for (const Rec& r : p.remove) {
             const int res = wallet::removeItemAt(game::me(), r.item, r.g);
             if (res != 0) util::log("studio: %08X: taking it out answered %d", r.item, res);
             g_say = util::fmt("Putting everything back: %d of %zu", ++n, p.remove.size());
-            WAIT(kTakeWait);
+            pause(kTakeWait);
         }
         for (int i = 0; i < 10; ++i) {  // it's done on the game's own time
-            WAIT(200);
+            pause(200);
             if (readWardrobe(lead, &c, why) && g_ledger.clean(recs(c), flags, &w)) return true;
         }
         *why = w;
@@ -119,7 +143,7 @@ bool provesOut(int lead, const std::set<uint32_t>& may, std::string* why) {
         remember();
         int kept = 0, refused = 0;
         const int r = wallet::addItems(game::me(), &item, 1, &kept, &refused, true);
-        WAIT(kAddWait);
+        pause(kAddWait);
         wardrobe::Contents c;
         if (!readWardrobe(lead, &c, why)) return false;
         fresh = g_ledger.seen(recs(c));
@@ -131,6 +155,16 @@ bool provesOut(int lead, const std::set<uint32_t>& may, std::string* why) {
     util::log("studio: the test piece is out again: what's tried on can be taken back");
     g_provedLead |= 1 << lead;
     return true;
+}
+
+// A new piece that's worn and that nobody here booked: another mod put its own piece on in the game's screen (Wardrobe Studio's are on
+// the same shelves). It was tried on in here like the others, so it goes with them.
+bool adopt(const wardrobe::Contents& c) {
+    const std::vector<Rec> now = recs(c);
+    bool any = false;
+    for (const Rec& r : g_ledger.plan(now).strangers)
+        if (r.worn) g_ledger.booked(r.item), any = true, util::log("studio: %08X was put on by another mod's shelf: it goes with the rest", r.item);
+    return any && g_ledger.seen(now) > 0;
 }
 
 struct Visit {
@@ -162,8 +196,7 @@ bool prepare(Visit& v, std::string* why) {
     util::log("studio: %s: %zu pieces in the wardrobe (%zu in both), %zu worn there, %zu on the body, held outfit %08X, look on %d", v.lead ? "Jason" : "Lucia", c.items.size(), both,
               v.listedBefore.size(), v.wore.size(), v.held, wearlook::lookOn(v.me) ? 1 : 0);
     if (!shelvesReady(why)) return false;
-    remember();
-    return true;
+    return shelvesTakeOver(why);  // before anything is moved or booked
 }
 bool stock(const Visit& v, std::string* why) {
     const bool male = v.lead == 1;
@@ -197,7 +230,7 @@ bool stock(const Visit& v, std::string* why) {
         int kept = 0, refused = 0;
         wallet::addItems(v.me, first.data() + at, n, &kept, &refused, true);
         g_say = util::fmt("Filling the shelves: %zu of %zu", at + size_t(n), first.size());
-        WAIT(kAddWait);
+        pause(kAddWait);
     }
     if (!first.empty()) {
         if (!readWardrobe(v.lead, &c, why)) return false;
@@ -226,7 +259,8 @@ bool show(const Visit& v, std::string* why) {
             const bool shown = screenShown(), on = shown || screenOn();
             if (!shownAt && shown) {
                 shownAt = now;
-                util::log("studio: the screen is open after %.1f s", now - from);
+                g_clock.lap("the game's screen");
+                util::log("studio: the screen is open after %.1f s; since you pressed Enter %s", now - from, g_clock.text().c_str());
                 g_darkTo = 0.f, g_say.clear();
             }
             shelvesFrame(game::me(), !shownAt || now - shownAt < 1.0);
@@ -239,7 +273,7 @@ bool show(const Visit& v, std::string* why) {
                 for (const uint32_t id : shelvesBooked()) g_ledger.booked(id), fresh = true, ++worn, util::log("studio: put on: %08X (%s), no. %zu", id, wardrobe::itemLabel(id).c_str(), worn);
                 wardrobe::Contents c;
                 std::string w;
-                if (shownAt && wardrobe::load(game::me(), &c, &w, v.lead) && g_ledger.seen(recs(c)) > 0) fresh = true;
+                if (shownAt && wardrobe::load(game::me(), &c, &w, v.lead)) fresh = g_ledger.seen(recs(c)) > 0 || fresh, fresh = adopt(c) || fresh;
                 if (fresh) remember();
             }
             if (!game::exists(game::me()) || ENTITY::IS_ENTITY_DEAD(game::me())) { util::log("studio: the character is gone"); break; }
@@ -271,38 +305,54 @@ void wearPicks(Visit& v, const std::vector<uint32_t>& listedAfter) {
 void visit() {
     Visit v;
     std::string why;
-    bool came = false, right = true;
+    bool came = false, right = true, fallback = false;
+    g_clock.start();
     curtain(true, "Opening the studio");
+    g_clock.lap("curtain");
     if (prepare(v, &why)) {
-        const bool there = roomEnter(v.me, &v.where);
-        if (!there) why = "There's no room for the camera here. Try again somewhere open";
-        if (there && stock(v, &why)) {
-            g_say = "Opening the studio";
-            WAIT(2500);  // a menu opened right after a move can close by itself
-            if (!roomStand(v.me)) why = "the floor there didn't hold";
-            else came = show(v, &why);
+        remember();
+        g_clock.lap("saves held, checks");
+        roomStart(v.me);
+        const bool full = stock(v, &why);  // the room loads meanwhile
+        g_clock.lap("shelves");
+        if (full) {
+            const bool there = roomReady(v.me, &v.where, &fallback);
+            g_clock.lap("rest of the room");
+            if (!there) why = "There's no room for the camera here. Try again somewhere open";
+            g_say = fallback ? "The studio didn't load: opening where you stand" : "Opening the studio";
+            if (there && !roomStand(v.me)) why = "the floor there didn't hold";
+            else if (there) g_clock.lap("standing still"), came = show(v, &why);
         }
         // The end, whatever happened before it
+        g_clock.start();
         curtain(true, "Putting everything back");
-        WAIT(600);
+        WAIT(300);  // the game's own end of its screen
         metaped::worn(game::me(), &v.wears, nullptr);
         std::vector<uint32_t> after;
         std::string w;
         wardrobe::Contents c;
-        if (readWardrobe(v.lead, &c, &w))
+        if (readWardrobe(v.lead, &c, &w)) {
+            if (adopt(c)) remember();
             for (const wardrobe::Owned& o : c.items) if (o.worn) after.push_back(o.item);
+        }
         shelvesClose();
         scriptBack();
         shelvesBack();
+        g_clock.lap("closing");
+        roomHome(game::me());  // it loads while everything is put right
         bool picks = false;
         const uint32_t heldNow = wardrobe::heldOutfitOf(personOf(v.lead));
         right = putRight(v.lead, &picks, &w);
+        g_clock.lap("putting right");
         if (picks && heldNow != v.held) wardrobe::setHeldOutfitOf(personOf(v.lead), v.held), util::log("studio: the outfit the game holds put back: %08X, was %08X", v.held, heldNow);
         if (right && picks) {
             wearPicks(v, after);
             right = putRight(v.lead, &picks, &w);  // once more, the marks too: dressing can touch it
+            g_clock.lap("your picks");
         }
         roomLeave(game::me());
+        g_clock.lap("the way back");
+        util::log("studio: closed in %s", g_clock.text().c_str());
         if (right) {
             util::log("studio: the wardrobe is as it was: the game may save again");
             forget();
@@ -314,6 +364,7 @@ void visit() {
     curtain(false);
     if (!right) util::notify("%s: something tried on couldn't be taken out of your wardrobe. The game won't save by itself now: load your last save, and don't save by hand", kName);
     else if (!came) util::notify("%s: %s", kName, why.c_str());
+    else if (fallback) util::notify("%s: the studio room didn't load this time, so it opened where you stood. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName);
     else util::toast("What you have on is only worn. To keep it, save it in My Outfits or My Characters");
     if (!why.empty()) util::log("studio: %s", why.c_str());
     util::log("studio: the visit is over");
@@ -362,13 +413,20 @@ void row(ui::Menu& m) {
     const bool ok = scriptReady(&why);
     m.list(kName, &g_size, {"Short list", "Everything"},
            ok ? "The game's own wardrobe screen in a photo studio, from anywhere on foot. Every shop's clothes, tried on for free: nothing stays in your save "
-                "until you save it here. Short list opens with a few hundred pieces, Everything takes longer."
+                "until you save it here. Short list opens and closes fastest, Everything takes longer."
               : "Not available now: " + why + ". Everything else in the menu works as before.")
         .onEnter([] { open(); })
         .noSave()
         .testing();
 }
 void tick(double now) {
+    static double look = 0;
+    if (!g_on && !g_stuck && now >= look && ui::isOpen()) {  // its row is chosen: the room loads while you're still in the menu
+        look = now + 0.25;
+        const int at = ui::selected();
+        std::string why;
+        if (at >= 0 && ui::currentMenu() >= 0 && size_t(at) < ui::get(ui::currentMenu()).items.size() && ui::get(ui::currentMenu()).items[size_t(at)].key == kName && scriptReady(&why) && blocked().empty()) roomWarm();
+    }
     if (holdsSaves()) failsafe::holdPauseSaves("Not saved: leave Solace Clothing Studio first");
     static double last = 0;
     const float dt = std::min(0.1f, float(now - last));

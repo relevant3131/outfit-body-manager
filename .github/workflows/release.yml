@@ -53,7 +53,7 @@ jobs:
             dist/*.txt
       - name: Publish
         id: pub
-        if: steps.v.outputs.exists != '1'
+        if: steps.v.outputs.exists != '1' && !contains(steps.v.outputs.version, '-')  # 2.0.0: a beta is never published from here
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

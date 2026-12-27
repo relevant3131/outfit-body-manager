@@ -828,12 +828,14 @@ def _vtuple(v):
 def update_offer(release, current):
     """GitHub's latest release (its API's JSON) against the running version. -> {"version", "url", "notes"} when there's
     one to install, else None. Like update.bat: any other version is offered (releases were renumbered once), but only a
-    full release that has the portable zip update.bat installs."""
+    full release that has the portable zip update.bat installs. 2.0.0: a beta ("2.0.0 beta 1") is offered the release it
+    leads up to and anything after that, never an older one: it's ahead of those."""
     if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
         return None
     tag = _vtuple(release.get("tag_name", ""))
     have = _vtuple(current)
-    if not tag or not have or tag == have:
+    beta = "beta" in str(current)
+    if not tag or not have or (tag < have if beta else tag == have):
         return None
     assets = [a.get("name", "") for a in release.get("assets") or [] if isinstance(a, dict)]
     if not any(re.match(r"^OutfitBodyManager-.*-portable\.zip$", n) for n in assets):
@@ -1143,6 +1145,12 @@ if __name__ == "__main__":
         assert all(update_offer(part2, v)["version"] == "1.4.2" for v in ("1.3.2", "1.4.0", "1.4.1")) and update_offer(part2, "1.4.2") is None
         crash = {**rel, "tag_name": "v1.4.3", "assets": [{"name": "OutfitBodyManager-1.4.3-portable.zip"}]}
         assert all(update_offer(crash, v)["version"] == "1.4.3" for v in ("1.3.8", "1.4.0", "1.4.1", "1.4.2")) and update_offer(crash, "1.4.3") is None
+        # 2.0.0: from a beta to the real one, and from 1.4.x too; a beta isn't sent back to what came before it
+        two = {**rel, "tag_name": "v2.0.0", "assets": [{"name": "OutfitBodyManager-2.0.0-portable.zip"}]}
+        assert all(update_offer(two, v)["version"] == "2.0.0" for v in ("1.4.2", "1.4.3", "1.9.0", "2.0.0 beta 1", "2.0.0 beta 12", "2.0.0-beta.3"))
+        assert update_offer(two, "2.0.0") is None and update_offer(crash, "2.0.0 beta 1") is None and update_offer(next_, "2.0.0-beta.1") is None
+        after = {**rel, "tag_name": "v2.0.1", "assets": [{"name": "OutfitBodyManager-2.0.1-portable.zip"}]}
+        assert update_offer(after, "2.0.0 beta 1")["version"] == "2.0.1"
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
         raw = json.dumps(old).encode()

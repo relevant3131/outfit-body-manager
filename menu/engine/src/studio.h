@@ -58,6 +58,7 @@ private:
 };
 // Which shop pieces a visit offers. shelves: each shelf's items in order; may: not owned and bookable; most: 0 all, else so many
 // at most, up to `each` of a shelf. Sorted.
+constexpr size_t kEnoughShelves = 12;  // so many that show already: a short list takes only those
 std::vector<uint32_t> offer(const std::vector<std::vector<uint32_t>>& shelves, const std::set<uint32_t>& owned, const std::set<uint32_t>& may, size_t most,
                             size_t each = 40);
 // The screen leaves out a shelf nothing is owned of: one piece for each of those, from what's offered.
@@ -67,11 +68,14 @@ float spotScore(float front, float back, float left, float right);
 
 // ---- studio_room.cpp (worker fiber) -------------------------------------------------------------------------------------
 struct Place { Vector3 pos{}; float heading = 0; };
-struct Room { const char* name; float x, y, z; };
-bool roomEnter(const Ped& me, std::string* where);    // false: none could be used, you're back where you were
-void roomLeave(const Ped& me);                        // back to the exact spot, facing the same way, the car as it was
-bool roomAway();                                      // you're away from where you were
+void roomWarm();                                      // the room loads while you're still in the menu (any fiber)
+void roomStart(const Ped& me);                        // off you go: held there while it loads
+void roomStep(const Ped& me);                         // every frame while something else of the visit is done
+bool roomReady(const Ped& me, std::string* where, bool* fallback);  // waits for it; fallback: it's where you stand. False: nowhere
 bool roomStand(const Ped& me);                        // let go there; false: you fell
+void roomHome(const Ped& me);                         // on the way back: held there while it loads
+void roomLeave(const Ped& me);                        // waits for it: the exact spot, facing the same way, the car as it was
+bool roomAway();                                      // you're away from where you were
 
 // ---- studio_script.cpp ---------------------------------------------------------------------------------------------------
 enum class Open { Started, Busy, NotReady, Unsupported, Failed };
@@ -85,6 +89,7 @@ void scriptBack();                                    // the numbers changed in 
 // ---- studio_shelves.cpp --------------------------------------------------------------------------------------------------
 bool shelvesReady(std::string* why);                  // the game's shop catalogue can be read
 bool shelvesRead(bool male, std::vector<std::vector<uint32_t>>* out);  // each shelf's items
+bool shelvesTakeOver(std::string* why);               // the game's answers can be changed: tried before anything else is done
 int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more);  // pieces no shelf has, put on the one with their like: how many
 void shelvesBack();                                   // the shelves as the game had them
 bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& offered, const std::vector<uint32_t>& shut, std::string* why);  // the answers changed
@@ -95,7 +100,9 @@ void shelvesClose();                                  // the game's own answers 
 #ifdef OBM_TEST
 // The menu's test: a stand-in for the game's side of a visit (its screen, its shelves, the inventory's bookings).
 struct Sim {
-    bool on = false, room = true, holdsFloor = true, away = false, hooks = false;
+    bool on = false, room = true, holdsFloor = true, away = false, hooks = false, takesOver = true;
+    double loadsFor = 0, movedAt = 0;                  // how long the room takes
+    int warmed = 0;
     std::vector<std::vector<uint32_t>> shelves;
     int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened

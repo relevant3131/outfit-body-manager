@@ -158,6 +158,28 @@ Check "update asked nothing" ($out -notmatch "Type a number")
 Check "update left the other mods" (((Text "$mods\OtherMenu.asi") -eq "other-mod") -and ((Text "$mods\MovedMenu.asi") -eq "moved-mod"))
 Check "update put nothing in the decoy folder" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
 
+# 8b. 2.0.0: update.bat's own decision, taken from the file and asked with GitHub answers of ours: a beta gets the release it leads up
+#     to and what comes after, never an older one; everyone else gets any other version, as before.
+$bat = [IO.File]::ReadAllText("$tool\update.bat")
+$decide = [regex]::Match($bat, '(?m)-Command "(\$r=Get-Content.*?)"`\)').Groups[1].Value
+Check "update.bat's decision can be read" ($decide -match "REL_VER=")
+$env:WORK = Join-Path $root "decide"
+New-Item -ItemType Directory -Force -Path $env:WORK | Out-Null
+foreach ($c in @(@("1.4.3", "v2.0.0", "NEWER=1"), @("1.4.3", "v1.4.3", ""), @("2.0.0 beta 1", "v2.0.0", "NEWER=1"), @("2.0.0 beta 1", "v2.0.1", "NEWER=1"),
+                 @("2.0.0 beta 1", "v1.4.3", "AHEAD=1"), @("2.0.0", "v2.0.0", ""), @("1.9.0", "v2.0.0", "NEWER=1"), @("2.0.0", "v1.4.3", "NEWER=1"))) {
+  [IO.File]::WriteAllText("$env:WORK\release.json", '{"tag_name":"' + $c[1] + '","assets":[]}')
+  $env:HAVE = $c[0]
+  $said = (& powershell -NoProfile -NonInteractive -Command $decide | Where-Object { $_ -match "^(NEWER|AHEAD)=" }) -join ","
+  Check "on $($c[0]) with $($c[1]) out: $(if ($c[2]) { $c[2] } else { 'nothing' })" ($said -eq $c[2])
+}
+Remove-Item Env:HAVE, Env:WORK
+[IO.File]::WriteAllText("$tool\version.txt", "99.0.0 beta 1")
+$out = Run "update.bat" ""
+if ($out -notmatch "Couldn't reach GitHub" -and $out -notmatch "had no release in it") {
+  Check "a beta ahead of the newest release keeps its files and says so" (($out -match "ahead of the newest release") -and ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu"))
+}
+[IO.File]::WriteAllText("$tool\version.txt", $have)
+
 # 9. Uninstall.
 $out = Run "uninstall.bat" "Y"
 Check "uninstall removed OutfitBodyManager.asi" (-not (Test-Path "$mods\OutfitBodyManager.asi"))

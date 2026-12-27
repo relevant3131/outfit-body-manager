@@ -138,7 +138,8 @@ std::vector<uint32_t> offer(const std::vector<std::vector<uint32_t>>& shelves, c
                 if (may.count(id)) out.insert(id);
         return {out.begin(), out.end()};
     }
-    // The short list: shelves that show already come first (nothing has to be booked for those), then the fullest ones
+    // The short list: shelves that show already come first (nothing has to be booked for those, so it opens and closes at once), then,
+    // when those are only a few, the fullest ones
     struct Row { size_t at, n; bool shows; };
     std::vector<Row> order;
     for (size_t i = 0; i < shelves.size(); ++i) {
@@ -147,7 +148,9 @@ std::vector<uint32_t> offer(const std::vector<std::vector<uint32_t>>& shelves, c
         if (r.n) order.push_back(r);
     }
     std::stable_sort(order.begin(), order.end(), [](const Row& a, const Row& b) { return a.shows != b.shows ? a.shows : a.n > b.n; });
+    const size_t showing = size_t(std::count_if(order.begin(), order.end(), [](const Row& r) { return r.shows; }));
     for (const Row& r : order) {
+        if (!r.shows && showing >= kEnoughShelves) break;
         size_t put = 0;
         for (const uint32_t id : shelves[r.at]) {
             if (out.size() >= most || put >= each) break;
