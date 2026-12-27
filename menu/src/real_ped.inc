@@ -145,11 +145,12 @@ bool askZexm(int its, uint64_t model, const std::string& name) {
     const int sex = sexNow();
     if (!session::on() || sex < 0 || its < 0 || its == sex) return g_pendingPed = Pending{}, false;
     g_pendingPed = Pending{};
-    g_pendingPed.its = its, g_pendingPed.name = name, g_pendingPed.model = model, g_pendingPed.until = util::now() + 300.0;
+    g_pendingPed.its = its, g_pendingPed.name = name, g_pendingPed.model = model, g_pendingPed.until = util::now() + 300.0;  // (as long as ZexM may take, and a while to type it)
     const models::Model* m = models::find(models::PEDS, model);
-    const std::string cmd = "/obmped " + (m ? m->name : std::string(its ? "woman" : "man"));
+    if (!m) m = models::find(models::PEDS, game::leadBody(its ? 0 : 1));  // Jason's or Lucia's own body: theirs
+    const std::string cmd = "/obmped" + (m ? " " + m->name : std::string());
     util::log("zexm: \"%s\" is a %s, the ped ZexM gave you a %s: waiting for one that fits (%s)", name.c_str(), its ? "woman" : "man", sex ? "woman" : "man", cmd.c_str());
-    util::notify("%s is a %s and ZexM has you as a %s. Type %s in the chat (needs our little script on your server), or change it in ZexM's own /perso. %s goes on by itself after that.",
+    util::notify("%s is a %s and ZexM has you as a %s. Type %s in the chat (needs our obm_ped script on your server), or change it in ZexM's own /perso. Then walk around: %s goes on by itself.",
                  name.c_str(), its ? "woman" : "man", sex ? "woman" : "man", cmd.c_str(), name.c_str());
     return true;
 }

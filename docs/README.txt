@@ -46,6 +46,13 @@ go to play it on yourself; the X in the middle does nothing. To put an animation
 Lock Controls, at the bottom of the menu: click the right stick, or press C. Only walking and looking around reach the
 game until you press it again or close the menu. All of these can be changed in Settings.
 
+Being somebody else: Swap, pick a person, Everything. You're really them then, man or woman, and Jason and Lucia keep their
+own look and edits. Back to Jason (or Lucia) is the first thing on Home. The last person you were is also in the character
+switch: hold d-pad Right, then LB; RB brings you back. Go back to Jason or Lucia before you save the game; a mission does it
+for you. If you'd rather only look like them, switch off Really Become Them in Swap > On You.
+On your own ZexM server: ZexM decides if you're a man or a woman there. tools/zexm/obm_ped on the project's page is a small
+script that changes it with one command.
+
   My Characters ...... your whole look: face, body, hair and clothes, saved together and put on at once (an
                        automatic name, or Save As... with a name you type), and with Right: rename, duplicate,
                        pin to top, replace with what you have on, delete. For another outfit on someone you've

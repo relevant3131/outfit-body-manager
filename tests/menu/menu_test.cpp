@@ -2965,8 +2965,23 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         std::string who, list, why;
         CHECK(wardrobe::serviceCurrent(&who, &list, &why) && who == "lucia" && list.find("B1D0F5B1") != std::string::npos && list.find("D0000006") == std::string::npos,
               "saving an outfit reads what you wear, not what she does");
-        looks::simDress = dressWas;
         CHECK(!g_onOthers, "nothing went on anyone else in all of it (%d)", g_onOthers);
+        {   // 2.0.0 beta 5 (Nate: "i have to be a ped of that gender ... it should fully swap"): the ped is ZexM's to change
+            uint64_t man = 0;
+            for (const models::Model& m : models::list(models::PEDS)) if (!man && game::leadOfModel(m.key) < 0 && wearlook::grownBody(m.key) == 'm') man = m.key;
+            const std::string name = models::find(models::PEDS, man)->name;
+            const std::vector<uint64_t> hers2 = simDefs;
+            g_men = {man}, looks::simLooks[man] = 2, g_logged.clear();
+            faces::testWhole(man), jobs::runPosted(), own(2);
+            CHECK(simDefs == hers2 && game::modelOf(game::me()) == kBea && logged("Type /obmped") == 1 && logged(("/obmped " + name).c_str()) >= 1, "a man while ZexM has you as a woman: nothing half done, it says what to type (/obmped %s)", name.c_str());
+            g_peds[kMine] = man, dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShoes});  // ZexM's own function made you another ped
+            session::testWalks(false), own(8);
+            CHECK(!session::allowed() && faces::ownName().empty(), "ZexM is at work on the new one: the menu keeps its hands off");
+            session::testWalks(true), own(24);
+            CHECK(session::allowed() && !faces::ownName().empty() && logged("a ped of the right gender now") == 1, "you walk about a while: he goes on by himself (%s)", faces::ownName().c_str());
+            g_men.clear();
+        }
+        looks::simDress = dressWas;
 
         session::testReset();
         g_wearer = 0, g_playerNow = 0x1234, g_peds.erase(kMine), metaped::simLookOf = lookWas;

@@ -2,6 +2,28 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 5 (a very early test build, not a release)
+
+Be somebody else for real: neither Jason nor Lucia, and a man or a woman whoever you were before. Not tried in the game yet; the checks
+outside it pass.
+
+- **Everything** (Swap), the person near you and a saved character with somebody else's body now make you a ped of theirs in free roam.
+  Jason and Lucia wait untouched, with all their edits, and nothing you change on the ped lands on them.
+- **Back to Jason / Back to Lucia** is the first thing on Home while you're somebody else. Undo steps back there too.
+- Clothes, hair, makeup, tattoos, body and face sliders, longer or shorter parts, saved outfits and Save My Character work on the ped. The
+  nose, lips and brow sliders, a face or body by itself, the game's own wardrobe and Solace Clothing Studio stay Jason's and Lucia's.
+- **Missions** need Jason or Lucia, so you're them again by yourself when one starts, and after a death or a game load. Taking everything
+  from someone during a mission only changes how Jason or Lucia looks, as before. **Really Become Them** (Swap > On You) switched off makes
+  that story safe way the only one.
+- **Saving**: autosaves wait while you're somebody else, and with ViceHook 0.32 or newer the pause menu's Save too. With an older one, go back
+  to Jason or Lucia before you save.
+- **A third pick in the character switch**: hold D-pad Right, and the last person you were is beside Jason and Lucia, on LB. As them, RB
+  brings you back. The game's own switch between the two is untouched. Settings can switch it off.
+- **ZexM**: what the test build for ZexM had is in this menu too (your own server only; its looks are under My Looks there, and under My
+  Looks > Saving Options in story mode). Picking somebody of the other gender says what to do, and they go on by themselves once ZexM has
+  made you one. tools/zexm/obm_ped is a small script for your own server that does that with one command.
+- The installer sees VISE (from 1.4.4).
+
 ## 2.0.0 beta 4 (a very early test build, not a release)
 
 An emote wheel, and a lock for the game's controls. Neither has been tried in the game yet; the checks outside it pass.
