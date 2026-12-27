@@ -29,7 +29,7 @@ size_t undoSteps();
 void undoHair(bool self);  // the hair on now (self: tattoos, makeup and the like too) goes into the next clothes step
 void undoAlso(std::function<void()> worker);  // 2.0.0: the next step's Undo does this too, after the rest (worker fiber); nullptr: forget it
 // 1.3.8 (Keep It On): how many clothing pieces of a saved outfit's 1:1 list aren't in `on` (hair and body aren't counted).
-int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on);
+int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on, bool versions = false);
 // 1.3.2, the Director: every saved outfit (and outfit + body set) as {name, its outfit list}.
 std::vector<std::pair<std::string, std::string>> outfitList();
 }  // namespace library

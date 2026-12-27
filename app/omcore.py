@@ -1160,7 +1160,7 @@ if __name__ == "__main__":
         assert all(update_offer(crash, v)["version"] == "1.4.3" for v in ("1.3.8", "1.4.0", "1.4.1", "1.4.2")) and update_offer(crash, "1.4.3") is None
         # 2.0.0: from a beta to the real one, and from 1.4.x too; a beta isn't sent back to what came before it
         two = {**rel, "tag_name": "v2.0.0", "assets": [{"name": "OutfitBodyManager-2.0.0-portable.zip"}]}
-        assert all(update_offer(two, v)["version"] == "2.0.0" for v in ("1.4.2", "1.4.3", "1.9.0", "2.0.0 beta 1", "2.0.0 beta 12", "2.0.0-beta.3"))
+        assert all(update_offer(two, v)["version"] == "2.0.0" for v in ("1.4.2", "1.4.3", "1.9.0", "2.0.0 beta 1", "2.0.0 beta 12", "2.0.0 beta 4.1", "2.0.0-beta.3"))
         assert update_offer(two, "2.0.0") is None and update_offer(crash, "2.0.0 beta 1") is None and update_offer(next_, "2.0.0-beta.1") is None
         after = {**rel, "tag_name": "v2.0.1", "assets": [{"name": "OutfitBodyManager-2.0.1-portable.zip"}]}
         assert update_offer(after, "2.0.0 beta 1")["version"] == "2.0.1"

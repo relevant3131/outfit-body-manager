@@ -3083,6 +3083,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 for (const Worn& x : pieces) if (wardrobe::clothing(x.item, x.cat)) g_lastClothes[w].push_back(x);
                 std::vector<Worn> before;
                 metaped::worn(me, &before, nullptr);
+                wardrobe::keysAsHeld(me, &before);  // 2.0.0 beta 4.1: what goes back is what was on, in its own version
                 const std::vector<uint32_t> forNow = wearlook::passingNow(me);  // 1.4.1: on, but not yours to keep (another mod's)
                 std::vector<Worn> pieces2 = pieces;
                 keysFromTheirLooks(w, me, &pieces2, name, false);
@@ -3160,8 +3161,11 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 if ((L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me)) metaped::worn(me, &L.mine, nullptr);
                 // 1.3.8 (Nate's log: boots 64897FFC "no key", then "0 didn't go on"): what didn't go on is counted on the
                 // character there now, and said by name
+                // 2.0.0 beta 4.1 (Nate's log, 27 Dec 16:41:40: "the game has no version of it for this body", and nothing had been
+                // refused: another hat was on in its place): on is the very piece that was saved, and why it isn't is what happened
                 std::string notOn;
                 int notCount = 0;
+                std::set<wardrobe::NotOn> whys;
                 // 1.3.9 (his log, 23:32:20: "the game has no version of them for this body" for eight pieces that had just been
                 // on): another mod built them again in the middle of this, so nothing on them now says what fits
                 const bool cut = game::lead() != w || !game::exists(me) || outside::struck(w) >= t0 || (metaped::pedObject(game::me()) != object && game::changes() == changesBefore);
@@ -3169,22 +3173,34 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 if (left >= 0) {
                     const std::vector<Worn> now = [] { std::vector<Worn> v; metaped::worn(game::me(), &v, nullptr); return v; }();
                     for (const Worn& x : pieces)
-                        if (metaped::name(x.cat) != "haircolor" && !hasItem(now, x.item) && !(keyed(x) && hasItem(now, uint32_t(x.key.lo)))) {
+                        if (metaped::name(x.cat) != "haircolor" && !wardrobe::isOnAsSaved(game::me(), now, x)) {
                             ++notCount;
-                            if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item);
+                            const wardrobe::NotOn why = wardrobe::whyNot(game::me(), x);
+                            whys.insert(why);
+                            util::log("swap: %s: %08X (%s), saved %s, isn't on: %s", name.c_str(), x.item, metaped::name(x.cat).c_str(),
+                                      keyed(x) ? util::fmt("in version %08X", uint32_t(x.key.lo >> 32)).c_str() : "without its version", wardrobe::whyNotText(why, false).c_str());
+                            if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item, x.cat);
                         }
                     for (const Worn& x : hairSaved)  // 1.3.9: its hairstyle too
                         if (metaped::hair(x.cat) && !wardrobe::hairColourPiece(x) && !hasItem(now, x.item) && !(keyed(x) && hasItem(now, uint32_t(x.key.lo)))) {
-                            ++notCount;
-                            if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item);
+                            ++notCount, whys.insert(wardrobe::whyNot(game::me(), x));
+                            if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item, x.cat);
                         }
-                    left = std::max(left, notCount);
+                    left = now.empty() ? std::max(left, notCount) : notCount;  // what's on now is the answer, however many tries it took
                 }
-                if (left == 0) util::toast("%s: %s", whoName(w), name.c_str());  // 1.2.0: no "didn't fit" (in the log below)
+                std::string unsure;  // an older save: the piece is known, which version of it isn't
+                for (const Worn& x : pieces)
+                    if (left == 0 && wardrobe::versionUnknown(x)) {
+                        util::log("swap: %s: %08X (%s) was saved without its version", name.c_str(), x.item, metaped::name(x.cat).c_str());
+                        if (unsure.empty()) unsure = wardrobe::displayName(x.item, x.cat);
+                    }
+                if (left == 0 && !unsure.empty())
+                    util::notify("%s: %s. %s was saved without its exact version: if it looks different, put the right one on and save again", whoName(w), name.c_str(), unsure.c_str());
+                else if (left == 0) util::toast("%s: %s", whoName(w), name.c_str());  // 1.2.0: no "didn't fit" (in the log below)
                 else if (cut) util::log("swap: %s: cut off: something else built %s again meanwhile", name.c_str(), whoName(w));
                 else if (left > 0)
-                    util::notify("%s: %s, except %s%s (the game has no version of %s for this body)", whoName(w), name.c_str(), notOn.c_str(),
-                                 notCount > 3 ? util::fmt(" and %d more", notCount - 3).c_str() : "", notCount == 1 ? "it" : "them");
+                    util::notify("%s: %s, except %s%s (%s)", whoName(w), name.c_str(), notOn.c_str(), notCount > 3 ? util::fmt(" and %d more", notCount - 3).c_str() : "",
+                                 whys.size() == 1 ? wardrobe::whyNotText(*whys.begin(), notCount > 1).c_str() : "why each one: ViceHook.log");
                 util::log("swap: %s put on over the swap: %zu clothing pieces, %d didn't go on", name.c_str(), pieces.size(), left);
                 g_title.clear();
             }

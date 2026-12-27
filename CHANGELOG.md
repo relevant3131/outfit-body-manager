@@ -23,6 +23,26 @@ outside it pass.
   Looks > Saving Options in story mode). Picking somebody of the other gender says what to do, and they go on by themselves once ZexM has
   made you one. tools/zexm/obm_ped is a small script for your own server that does that with one command.
 - The installer sees VISE (from 1.4.4).
+- Beta 4.1's fix is in too: a saved piece comes back as exactly the piece it was.
+
+## 2.0.0 beta 4.1 (a very early test build, not a release)
+
+Beta 4 with one fix: a saved piece comes back as exactly the piece it was, whatever put it on. Not tried in the game yet; the checks
+outside it pass, with every version of every piece in our other lists and 3,000 in none of them.
+
+- A camo hat put on with another mod and saved here came back as another cap, then as no hat at all, by turns, with "the game has no
+  version of it for this body". The save had the right hat: the menu put on a stand-in, a similar piece that 30 hats share. 3,136
+  pieces have one.
+- **Saving** writes down the item and the version the game itself holds for each piece of clothing, also when our lists don't have that
+  piece or that version of it, and for a shop's piece worn in a version the shop doesn't sell.
+- **Loading** puts on that item in that version and nothing else. A similar piece never goes on in its place. The same item on in another
+  version is changed for the right one, and "is it on" goes by both.
+- **When one can't go on**, the notice says why: the game didn't load it, refused it, or has no version of it for this body.
+- **Picking one of those pieces in our own lists** puts on the piece itself. Only when the game can't, a similar one goes on, and the
+  menu says so.
+- A piece no list of ours has shows as "Hat (not in our lists)" instead of a number.
+- An older save that holds a piece without its version gets the piece back in the version our lists have. When there are several, the menu
+  says it may be another one: put the right one on and save again.
 
 ## 2.0.0 beta 4 (a very early test build, not a release)
 
