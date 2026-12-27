@@ -246,7 +246,10 @@ Result creditBank(int64_t amount, int64_t* before = nullptr, int64_t* after = nu
 Result topUpBank(int64_t target, int64_t* before = nullptr, int64_t* after = nullptr);  // up to target, never down (WouldLower)
 // A batch of items through the game's own transaction builder, the way a shop books a purchase (Wardrobe > Add All to
 // Wardrobe; wallet.cpp addItems). 0 committed, 1 not ready, 2 no transaction, 3 nothing to commit, 4 fault.
-int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused);
+int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused, bool quiet = false);  // quiet: no "+ piece" on the screen
+// 2.0.0: one record out of the inventory by its id. 0 asked for (it's done on the game's own time), 1 refused, 4 a fault, below 0 not usable.
+int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2]);
+bool removes();  // it can be asked for on this copy of the game
 // 0.13.0 (weapon customization): one item into a slot of one owned item, through the same transaction: of the slots the
 // game's own slot search offers for it, the one whose owner is `parent` (a gun's GUID) and, when given, of type `slot`.
 // Each slot offered is logged ("wallet: slot"). 0 committed; 5 no such slot offered (*offered: how many were); the rest
@@ -955,6 +958,12 @@ void stayUndressedOff(const char* why);  // Stay Undressed off (Restore dresses 
 void recordHeld(bool on);           // off while a look comes off: the outfit the game holds then isn't kept as a story outfit
 bool load(const Ped& p, Contents* out, std::string* why, int who = -1); // what a story character owns and wears (who: 1 Jason, 0 Lucia)
 int equip(int inv, const uint64_t guid[2], bool on, uint32_t reason = 0);                  // put on / take off an owned item
+// 2.0.0, Solace Clothing Studio (studio.cpp): the shops' clothes for a lead's shelves, and what was picked there put on them.
+struct StudioItem { uint32_t id = 0; uint16_t cat = 0, name = 0; std::string kind; };
+bool studioItem(uint32_t id, StudioItem* out);        // false: no piece of the shops' lists
+std::vector<StudioItem> studioItems(bool male);       // every garment and accessory of theirs
+bool studioBookable(uint32_t id);                     // the wardrobe has a place for it
+int studioWear(const Ped& me, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after);  // worker: what the wardrobe listed as worn before and after; how many didn't go on
 int buildMenu();
 void tick(double now);
 void testWear(uint32_t id);  // lab: the menu's wear path
@@ -1130,6 +1139,9 @@ bool havePoint(int w);                    // a restore point is kept for lead w 
 int restoreBothNow(bool golden);          // worker: both leads back (golden: their first good points first), ending on the one you play (or Match Body swapped you from); how many
 bool* repairAuto();                       // 0.13.1: Repair Automatically (a lead found without a head or body is restored, no button)
 bool savesHeld();                         // 0.13.1: the game's saves wait now (a lead isn't themselves)
+bool studioHold();                        // 2.0.0, worker: the game's saves are held for the studio now (false: they can't be)
+bool saveRuns();                          // 2.0.0: one is being written
+void holdPauseSaves(const char* why);     // 2.0.0, every frame: the pause menu's Save too, where ViceHook can
 bool saveGoing();                         // 1.4.2: one was let go with a look on, and the check after it is still to come
 void testAuto(bool on);                   // the simulator: Repair Automatically on or off for a test
 void testHoldModel(bool on);              // the simulator: Hold Saves While a Model on or off (0.13.1)

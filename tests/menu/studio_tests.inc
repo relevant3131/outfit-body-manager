@@ -1,0 +1,286 @@
+// Outfit & Body Manager 2.0.0 beta: Solace Clothing Studio, without the game (part of menu_test.cpp). What can't be seen here: the
+// room, the game's screen, and whether the game lets go of a piece (the visit asks that itself before it puts anything on).
+#include "studio.h"
+
+static void studioLedgerTests() {
+    using studio::Ledger;
+    using studio::Rec;
+    printf("== Solace Clothing Studio: what a visit put in the wardrobe, and what has to go again\n");
+    auto rec = [](uint32_t item, uint64_t id, bool worn) { Rec r; r.item = item, r.worn = worn, r.g[0] = id, r.g[1] = 7; return r; };
+    const std::vector<Rec> had = {rec(0xA1, 1, true), rec(0xA2, 2, true), rec(0xA3, 3, false), rec(0xA4, 4, false)};
+    Ledger l;
+    l.begin(0, had);
+    std::string why;
+    CHECK(l.clean(had, true, &why), "nothing done: as it was");
+    l.booked(0xB1), l.booked(0xB2);
+    std::vector<Rec> now = had;
+    now.push_back(rec(0xB1, 11, false)), now.push_back(rec(0xC1, 12, false));
+    CHECK(l.seen(now) == 1 && l.oursCount() == 1, "a booked piece is known by its record, one nobody asked for isn't ours");
+    CHECK(l.plan(now).remove.size() == 1 && l.plan(now).strangers.size() == 1 && l.plan(now).flags.empty() && l.plan(now).picks.empty(), "it goes, the other one is left alone");
+    now[0].worn = false, now[4].worn = true;  // the new one in place of the first
+    now.push_back(rec(0xB2, 13, true));
+    l.seen(now);
+    auto p = l.plan(now);
+    CHECK(p.picks.size() == 2 && p.remove.size() == 2 && p.flags.size() == 3 && p.flags[0].on && p.flags[0].rec.item == 0xA1, "worn ones come off, what was worn goes on first");
+    for (const auto& f : p.flags) for (Rec& r : now) if (r.g[0] == f.rec.g[0]) r.worn = f.on;
+    CHECK(!l.clean(now, true, &why) && why.find("still there") != std::string::npos, "not done before they're out (%s)", why.c_str());
+    now.erase(std::remove_if(now.begin(), now.end(), [&](const Rec& r) { return l.ours(r.g); }), now.end());
+    CHECK(l.clean(now, true, &why), "then it's as it was, with the other one still there");
+    now[1].worn = false;
+    CHECK(!l.clean(now, true, &why) && l.clean(now, false, &why), "a worn mark that differs is seen when it was ours to put back");
+    CHECK(l.plan(now, true).flags.size() == 1 && l.plan(now, true).flags[0].on, "and put back when asked");
+    now[1].worn = true;
+    std::vector<Rec> renamed = now;
+    renamed[2].g[0] = 99;
+    CHECK(l.clean(renamed, true, &why), "a piece the game gave another record is still that piece");
+    renamed.erase(renamed.begin() + 2);
+    CHECK(!l.clean(renamed, false, &why) && why.find("gone") != std::string::npos, "one of theirs gone is said (%s)", why.c_str());
+    // bought twice: only as many as were asked for
+    Ledger t;
+    t.begin(1, had);
+    t.booked(0xA3);
+    std::vector<Rec> twice = had;
+    twice.push_back(rec(0xA3, 21, false)), twice.push_back(rec(0xA3, 22, false));
+    CHECK(t.seen(twice) == 1 && t.plan(twice).remove.size() == 1, "one asked for: one of two alike is ours");
+    // another save
+    std::vector<Rec> other;
+    for (int i = 0; i < 6; ++i) other.push_back(rec(uint32_t(0xE0 + i), uint64_t(100 + i), i < 2));
+    CHECK(l.plan(other).otherSave && l.plan(other).remove.empty() && l.clean(other, true, &why), "another save's wardrobe is left alone");
+    // the file
+    const std::string text = l.text("s1");
+    auto lines = util::split(text, '\n');
+    Ledger back;
+    CHECK(Ledger::parse(lines, "s1", &back) && back.text("s1") == text && back.lead() == 0 && back.oursCount() == 2, "kept in a file and read again");
+    t.booked(0xB9);
+    lines = util::split(t.text("s1"), '\n');
+    std::vector<Rec> later = had;
+    later.push_back(rec(0xB9, 50, true));
+    CHECK(Ledger::parse(lines, "s1", &back) && back.seen(later) == 1, "after a reload: a piece asked for just before it is ours");
+    CHECK(Ledger::parse(lines, "s2", &back) && back.seen(later) == 0, "after another start of the game: the same piece bought since isn't");
+    lines.resize(lines.size() / 2);
+    CHECK(!Ledger::parse(lines, "s1", &back), "half a file: nothing is done from it");
+
+    printf("== Solace Clothing Studio: which pieces are on offer\n");
+    std::vector<std::vector<uint32_t>> shelves(10);
+    std::set<uint32_t> owned, may;
+    for (uint32_t s = 0; s < 10; ++s)
+        for (uint32_t i = 0; i < 20 + s * 10; ++i) shelves[s].push_back(s * 1000 + i), may.insert(s * 1000 + i);
+    for (uint32_t s : {2u, 3u}) owned.insert(s * 1000), may.erase(s * 1000);
+    auto all = studio::offer(shelves, owned, may, 0), few = studio::offer(shelves, owned, may, 200);
+    CHECK(all.size() == may.size() && std::is_sorted(all.begin(), all.end()), "everything: %zu", all.size());
+    CHECK(few.size() == 200 && std::is_sorted(few.begin(), few.end()), "the short list: %zu", few.size());
+    CHECK(std::binary_search(few.begin(), few.end(), 2001u) && std::binary_search(few.begin(), few.end(), 3001u) && std::binary_search(few.begin(), few.end(), 9000u) &&
+              !std::binary_search(few.begin(), few.end(), 0u), "shelves that show already first, then the fullest");
+    const auto open10 = studio::openers(shelves, owned, all), open3 = studio::openers(shelves, owned, few);
+    CHECK(open10.size() == 8 && open3.size() <= 4, "one piece for each empty shelf on offer (%zu, and %zu for the short list)", open10.size(), open3.size());
+    shelves.push_back({9000u, 9500u});
+    CHECK(studio::openers(shelves, owned, all).size() == 8, "a shelf that shares one isn't given another");
+
+    printf("== Solace Clothing Studio: a spot with room for the camera\n");
+    CHECK(studio::spotScore(3.0f, 2, 2, 2) < 0 && studio::spotScore(6, 0.3f, 2, 2) < 0 && studio::spotScore(6, 2, 0.2f, 2) < 0, "no room before you, a wall at your back or side: no");
+    CHECK(studio::spotScore(5, 1.8f, 2, 2) > studio::spotScore(5, 5, 2, 2) && studio::spotScore(6, 1.8f, 2, 2) > studio::spotScore(3.5f, 1.8f, 2, 2), "a backdrop close behind, and air behind the camera");
+}
+
+static void studioTests() {
+    studioLedgerTests();
+    printf("== Solace Clothing Studio: the row\n");
+    if (!ui::isOpen()) key(VK_F3), frames(3);
+    while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+    ui::refresh(), frames(2);
+    CHECK(rowOf("Solace Clothing Studio") == rowOf("Wardrobe") + 1 && rowOf("Wardrobe") > 0, "it's on Home, under Wardrobe (%d, %d)", rowOf("Solace Clothing Studio"), rowOf("Wardrobe"));
+    CHECK(goTo("Solace Clothing Studio"), "and can be chosen");
+    capture("1b-home-studio");
+    frames(4);
+    CHECK(drawn("Solace Clothing Studio") && drawn("Short list"), "its whole name fits, with what it opens");
+    g_toastsSeen = g_log.size();
+    key(VK_RETURN), frames(3);
+    CHECK(!studio::active() && !studio::holdsSaves() && ui::isOpen(), "a game it doesn't know: nothing starts, the menu stays");
+
+    printf("== Solace Clothing Studio: a whole visit\n");
+    using metaped::simLook;
+    using metaped::simDefs;
+    const uint32_t tank = 0xDD11CE7Bu, cutoffs = 0xB1D0F5B1u, jeans = 0xC0A6F1ECu, shades = 0x815E5587u, hat = 0x4DAFC1C6u, body = 0xF31883A7u;
+    const uint32_t kTank = 0x3F50F104u, kShorts = 0x917311A8u, kPants = 0x1D4C528Au, kShades = 0xD49A5421u, kHat = 0x9925C067u, kHead = 0x378AD10Cu, kUpper = 0x3817131Du;
+    const auto catWas = g_fakeCat;
+    for (const auto& x : std::vector<std::pair<uint32_t, uint32_t>>{{tank, kTank}, {cutoffs, kShorts}, {jeans, kPants}, {shades, kShades}, {hat, kHat}, {0xD0000001u, kHead}, {0xD0000003u, kUpper}}) g_fakeCat[x.first] = x.second;
+    g_fakeGame = g_fakeMe = g_crowd = true, g_fakeLock = false, g_waitAdvances = true;
+    g_playerNow = 0x1234, g_luciaIn = true, g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull;
+    metaped::simOn = true;
+    const auto onTimeWas = g_onTime;
+    simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(+[](uint32_t ms) -> uint32_t { g_heldUntil = g_simTime + ms / 1000.0; return g_saveWaits; });
+    simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&fakeSaveRunning);
+    failsafe::testReset();
+    studio::Sim& sim = studio::sim;
+
+    const uint64_t root = 0xBB00000000000001ull, hers = root + 4;
+    uint64_t nextId = 0;
+    int refuseTake = 0, asks = 0, takes = 0, mostExtra = 0;
+    double saveGap = 0;   // the longest the saves weren't held while something of a visit was in the wardrobe
+    std::vector<InvItem> atStart;
+    auto bodyOn = [&](const std::vector<uint32_t>& v) { simLook.clear(), simDefs.clear(); for (uint32_t i : v) simLook.push_back(g_fakeCat[i]), simDefs.push_back(i); };
+    auto isOn = [&](uint32_t it) { return std::find(simDefs.begin(), simDefs.end(), uint64_t(it)) != simDefs.end(); };
+    auto wornMark = [&](uint32_t it) { for (const InvItem& x : g_inventory) if (x.item == it && x.parent == hers && x.worn) return true; return false; };
+    auto extra = [&] { return int(g_inventory.size()) - int(atStart.size()); };
+    auto start = [&] {
+        g_inventory = {{root, 0, 0x11111111u, false}, {root + 1, root, 0x4F31C2D3u, false}, {root + 2, root, 0x4F31C2D3u, false}, {root + 3, root + 1, 0x350BCC77u, false}, {hers, root + 2, 0x350BCC77u, false},
+                       {root + 10, root + 3, 0x28B9713Fu, true}, {root + 11, hers, body, true}, {root + 20, hers, tank, true}, {root + 21, hers, cutoffs, true}};
+        atStart = g_inventory, nextId = root + 1000, refuseTake = asks = takes = mostExtra = 0, saveGap = 0;
+        bodyOn({0xD0000001u, 0xD0000003u, tank, cutoffs});
+        g_fakeHeld.clear();
+        sim = studio::Sim{};
+        sim.on = true;
+        sim.shelves = {{tank, 0x12510F45u}, {jeans}, {shades, hat}, {cutoffs}};
+        sim.add = [&](uint32_t item) { ++asks; g_inventory.push_back({nextId++, hers, item, false}); return 0; };
+        sim.take = [&](uint32_t, uint64_t g) {
+            ++takes;
+            if (refuseTake) return 1;
+            g_inventory.erase(std::remove_if(g_inventory.begin(), g_inventory.end(), [g](const InvItem& x) { return x.id == g; }), g_inventory.end());
+            return 0;
+        };
+        studio::testReset();
+    };
+    std::vector<std::pair<double, std::function<void()>>> plan;  // seconds after the screen opened: what the player does there
+    g_onTime = [&] {
+        static bool in = false;
+        if (in) return;
+        in = true;
+        studio::tick(g_simTime);
+        failsafe::tick(g_simTime);
+        mostExtra = std::max(mostExtra, extra());
+        if (extra() > 0 && g_simTime > g_heldUntil) saveGap = std::max(saveGap, g_simTime - g_heldUntil);
+        for (auto& p : plan)
+            if (p.second && studio::screenShown() && g_simTime > sim.openedAt + p.first) { const auto f = p.second; p.second = nullptr; f(); }
+        in = false;
+    };
+    // in the game's screen: PIECE on in place of OFF. One that isn't owned is booked by our answer to the game, as studio_shelves.cpp does
+    auto putOn = [&](uint32_t piece, uint32_t off) {
+        bool has = false;
+        for (InvItem& x : g_inventory) if (x.parent == hers && x.item == piece) has = true;
+        if (!has) sim.booked.push_back(piece), sim.add(piece);
+        for (InvItem& x : g_inventory) if (x.parent == hers) x.worn = x.item == piece ? true : x.item == off ? false : x.worn;
+        for (size_t i = simDefs.size(); i-- > 0;) if (simDefs[i] == off) simDefs.erase(simDefs.begin() + i), simLook.erase(simLook.begin() + i);
+        if (!isOn(piece)) simDefs.push_back(piece), simLook.push_back(g_fakeCat[piece]);
+    };
+    auto visit = [&](std::vector<std::pair<double, std::function<void()>>> what) {
+        plan = std::move(what);
+        for (int i = 0; i < 90; ++i) g_simTime += 1 / 30.0, g_onTime();
+        if (!ui::isOpen()) key(VK_F3), frames(3);
+        while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+        ui::refresh(), frames(2);
+        goTo("Solace Clothing Studio"), key(VK_RETURN), frames(1);
+        const bool closed = !ui::isOpen();
+        jobs::runPosted();
+        for (int i = 0; i < 90; ++i) g_simTime += 1 / 30.0, g_onTime();
+        return closed;
+    };
+    const std::wstring file = util::dataDir() + L"studio_visit.txt";
+    auto asBefore = [&] {
+        if (g_inventory.size() != atStart.size()) return false;
+        for (size_t i = 0; i < atStart.size(); ++i)
+            if (g_inventory[i].id != atStart[i].id || g_inventory[i].worn != atStart[i].worn) return false;
+        return true;
+    };
+    auto logged = [&](const char* what, size_t from) { return std::any_of(g_log.begin() + long(from), g_log.end(), [&](const std::string& l) { return l.find(what) != std::string::npos; }); };
+
+    start();
+    size_t at = g_log.size();
+    CHECK(visit({{1.5, [&] { putOn(jeans, cutoffs); }}, {2.5, [&] { putOn(hat, 0); }}}) && sim.opens == 1, "Enter: the menu closes and the game's screen opens once");
+    CHECK(asks >= 3 && mostExtra >= 2, "pieces were booked for it (%d, %d at once)", asks, mostExtra);
+    CHECK(asBefore(), "after it the wardrobe is what it was, record by record, with the same marks");
+    CHECK(isOn(jeans) && isOn(hat) && isOn(tank) && !isOn(cutoffs), "what was picked is still on her");
+    CHECK(saveGap == 0, "the game's saves were held all the while (%.2f s not)", saveGap);
+    CHECK(!studio::holdsSaves() && !studio::active() && !util::fileExists(file) && !sim.hooks && !sim.away, "and are let go once it's checked; the game's answers and place are back");
+    CHECK(logged("the test piece is out again", at) && logged("the wardrobe is as it was", at), "each step is in the log");
+    CHECK(!sim.filling && std::is_sorted(sim.offered.begin(), sim.offered.end()) && std::binary_search(sim.offered.begin(), sim.offered.end(), hat) &&
+              !std::binary_search(sim.offered.begin(), sim.offered.end(), tank), "on offer: what isn't hers");
+
+    start();
+    bodyOn({0xD0000001u, 0xD0000003u, tank, cutoffs});
+    visit({});
+    CHECK(asBefore() && isOn(tank) && isOn(cutoffs), "nothing picked: nothing changes");
+
+    start();
+    g_inventory.push_back({root + 22, hers, jeans, false}), atStart = g_inventory;
+    visit({{1.5, [&] { putOn(jeans, cutoffs); }}});
+    CHECK(g_inventory.size() == atStart.size() && wornMark(jeans) && !wornMark(cutoffs) && isOn(jeans), "only their own clothes changed: that stays, as at home");
+
+    start();
+    g_leadHash = 0xD058819Fu;
+    g_fakeHeld[g_leadHash] = 0x777;
+    visit({{1.5, [&] { putOn(hat, 0); g_fakeHeld[g_leadHash] = 0x888; }}});
+    CHECK(g_fakeHeld[g_leadHash] == 0x777 && asBefore(), "an outfit the game made for them with it is let go, theirs is back");
+
+    start();
+    sim.drops = 1;
+    visit({});
+    CHECK(sim.opens == 2 && asBefore(), "the game drops the first try: one more, then open");
+    start();
+    sim.drops = 9;
+    at = g_log.size();
+    visit({});
+    CHECK(sim.opens == 2 && asBefore() && !studio::holdsSaves() && logged("the game didn't open its wardrobe", at), "it never opens: everything is put back and it says so");
+    start();
+    sim.room = false;
+    visit({});
+    CHECK(sim.opens == 0 && asks == 0 && !studio::holdsSaves() && asBefore(), "no room anywhere: nothing is booked");
+    start();
+    sim.holdsFloor = false;
+    visit({});
+    CHECK(sim.opens == 0 && asBefore() && !sim.away, "no floor there: back, and nothing left");
+
+    start();  // the game doesn't let go of a piece
+    refuseTake = 1;
+    at = g_log.size();
+    visit({});
+    CHECK(sim.opens == 0 && asks == 1 && extra() == 1, "a piece that can't be taken out again: found with the first one, before anything opens (%d booked)", asks);
+    CHECK(studio::holdsSaves() && !studio::active() && saveGap == 0 && util::fileExists(file) && logged("NOT as it was", at), "the saves stay held");
+    key(VK_F3), frames(2);
+    visit({});
+    CHECK(sim.opens == 0 && asks == 1, "and it doesn't open again");
+    g_inventory = atStart;  // the last save loaded
+    for (int i = 0; i < 600; ++i) g_simTime += 1 / 30.0, g_onTime();
+    CHECK(!studio::holdsSaves() && !util::fileExists(file), "a save from before it is loaded: held no longer");
+
+    start();  // another save loaded in the middle of a visit
+    visit({{2.0, [&] {
+        for (InvItem& x : g_inventory) x.id += 0x100000, x.parent += x.parent ? 0x100000 : 0;
+        for (InvItem& x : g_inventory) if (x.item == tank || x.item == cutoffs) x.item ^= 0x1111;
+    }}});
+    CHECK(takes <= 1 + 3 && !studio::holdsSaves(), "another save's wardrobe isn't touched");
+
+    start();  // the plugin reloaded in the middle of a visit: what it wrote down is taken out by the next one
+    visit({});
+    {
+        studio::Ledger l;
+        std::vector<studio::Rec> had;
+        for (const InvItem& x : g_inventory) if (x.parent == hers) { studio::Rec r; r.item = x.item, r.worn = x.worn, r.g[0] = x.id; had.push_back(r); }
+        l.begin(0, had);
+        l.booked(hat);
+        g_inventory.push_back({nextId++, hers, hat, true});
+        studio::Rec r;
+        r.item = hat, r.worn = true, r.g[0] = nextId - 1;
+        had.push_back(r);
+        l.seen(had);
+        util::writeFile(file, l.text(util::gameSessionId().empty() ? "-" : util::gameSessionId()));
+        studio::testReset();
+        for (int i = 0; i < 900; ++i) { g_simTime += 1 / 30.0, g_onTime(); jobs::runPosted(); }
+        CHECK(asBefore() && !util::fileExists(file), "a visit cut short: the next start of the menu takes the rest out");
+    }
+
+    start();
+    CHECK(wardrobe::studioBookable(jeans) && !wardrobe::studioBookable(0x4E50A4A8u) && !wardrobe::studioBookable(body), "what the wardrobe has no place for isn't on offer");
+    {
+        const auto men = wardrobe::studioItems(true), women = wardrobe::studioItems(false);
+        printf("        the shops' clothes: %zu for Jason, %zu for Lucia\n", men.size(), women.size());
+        CHECK(men.size() > 1500 && women.size() > 1500, "both leads have the shops' clothes");
+    }
+    sim = studio::Sim{};
+    studio::testReset();
+    g_inventory.clear(), g_onTime = onTimeWas, g_fakeCat = catWas;
+    simVhExports().clear();
+    failsafe::testReset();
+    g_fakeGame = g_fakeMe = g_crowd = g_waitAdvances = false;
+    metaped::simOn = false;
+    if (!ui::isOpen()) key(VK_F3), frames(3);
+    while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+}

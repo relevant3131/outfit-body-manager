@@ -1,0 +1,408 @@
+// Outfit & Body Manager 2.0.0 beta - Solace Clothing Studio: one visit from the start to the end.
+//
+// The whole visit is one job on the worker fiber, so everything else of the menu that would change the character waits, as it
+// does during any job. In order: what you have and wear is written down, the game's saves are held, you're put in the studio,
+// a piece is booked and taken out again (if that doesn't work nothing more is done), the shelves are filled, the screen opens.
+// When you leave it: what you're wearing is noted, everything booked is taken out of the wardrobe again, the worn marks go back,
+// what you picked goes on you the way any pick of the Wardrobe does (on the ped you wear, too), the wardrobe is compared with how
+// it was, and only then may the game save. If it can't be made as it was, the saves stay held and you're told to load your last one.
+#include "studio.h"
+#include "engine.h"
+
+#include <algorithm>
+
+namespace studio {
+const char* const kName = "Solace Clothing Studio";
+namespace {
+constexpr size_t kShortList = 400;
+constexpr int kAddWait = 600;        // ms after booking: closer together the game fell over (the engine's notes)
+constexpr int kTakeWait = 200;       // ms between two pieces taken out
+constexpr size_t kRoomForMore = 5100;  // pieces the wardrobes may hold before a visit: past about 5,600 they vanish without a word
+const wchar_t* const kFile = L"studio_visit.txt";
+
+int g_size = 0;                      // 0 a short list, 1 every shop piece
+bool g_on = false;                   // a visit's job runs
+bool g_stuck = false;                // it couldn't be made as it was: the saves stay held
+int g_provedLead = 0;                // bit 0 Lucia, bit 1 Jason: taking out worked this session
+float g_dark = 0, g_darkTo = 0;      // the curtain
+std::string g_say;                   // on it
+Ledger g_ledger;
+int g_leftover = 0;                  // the file of a visit that was cut short: 0 not looked at, 1 looked at
+double g_leadSince = -1;
+double g_leaveAt = -1e9;               // asked to leave from the menu, once; twice: at once
+bool g_leave = false;
+
+std::vector<Rec> recs(const wardrobe::Contents& c) {
+    std::vector<Rec> v;
+    v.reserve(c.items.size());
+    for (const wardrobe::Owned& o : c.items) v.push_back({o.item, o.slot, o.worn, {o.guid[0], o.guid[1]}});
+    return v;
+}
+bool readWardrobe(int lead, wardrobe::Contents* c, std::string* why) {
+    for (int i = 0; i < 5; ++i) {  // mid-change it can be unreadable for a moment
+        if (wardrobe::load(game::me(), c, why, lead) && !c->items.empty() && c->male == lead) return true;
+        WAIT(200);
+    }
+    if (why->empty()) *why = "it isn't there";
+    return false;
+}
+std::string session() {
+    std::string s = util::gameSessionId();
+    std::replace(s.begin(), s.end(), ' ', '_');
+    return s.empty() ? "-" : s;
+}
+void remember() { util::writeFile(util::dataDir() + kFile, g_ledger.text(session())); }
+void forget() { DeleteFileW((util::dataDir() + kFile).c_str()); }
+void curtain(bool on, const std::string& say = "") {
+    g_darkTo = on ? 1.f : 0.f;
+    g_say = say;
+    for (const double from = util::now(); std::fabs(g_dark - g_darkTo) > 0.01f && util::now() - from < 2.0;) WAIT(0);
+}
+std::string blocked() {
+    if (const char* b = game::npcSwitchBlocked()) return i18n::tr(b);
+    if (game::lead() < 0 || game::transformed()) return "Go back to Jason or Lucia first: it opens their wardrobe";
+    if (weatherfix::missionNow() == 1) return "Not during a mission or an activity";
+    if (engine::world::wantedLevel() > 0) return "Lose the police first";
+    if (failsafe::saveGoing() || failsafe::saveRuns()) return "The game is saving. Try again in a moment";
+    if (ENTITY::IS_ENTITY_IN_AIR(game::me())) return "Stand still first";
+    return "";
+}
+// Everything of the visit out of the wardrobe again, the worn marks as they were. True: the wardrobe is as it was.
+bool putRight(int lead, bool* hadPicks, std::string* why) {
+    bool flags = false;
+    for (int round = 0; round < 4; ++round) {
+        wardrobe::Contents c;
+        if (!readWardrobe(lead, &c, why)) return false;
+        for (const uint32_t id : shelvesBooked()) g_ledger.booked(id);
+        g_ledger.seen(recs(c));
+        const Ledger::Plan p = g_ledger.plan(recs(c));
+        if (p.otherSave) return util::log("studio: another save was loaded meanwhile: nothing of it is touched"), true;
+        if (!p.picks.empty()) flags = true;
+        if (!round) {
+            for (const Rec& r : p.strangers) util::log("studio: %08X is new in the wardrobe and wasn't put there here: left alone", r.item);
+            util::log("studio: putting right: %zu pieces to take out (%zu of them worn), %zu worn marks to put back", p.remove.size(), p.picks.size(), p.flags.size());
+        }
+        if (hadPicks) *hadPicks = *hadPicks || flags;
+        std::string w;
+        if (g_ledger.clean(recs(c), flags, &w)) return true;
+        *why = w;
+        if (flags) {
+            for (const Flag& f : g_ledger.plan(recs(c), true).flags) wardrobe::equip(c.inv, f.rec.g, f.on);
+            WAIT(400);
+        }
+        int n = 0;
+        for (const Rec& r : p.remove) {
+            const int res = wallet::removeItemAt(game::me(), r.item, r.g);
+            if (res != 0) util::log("studio: %08X: taking it out answered %d", r.item, res);
+            g_say = util::fmt("Putting everything back: %d of %zu", ++n, p.remove.size());
+            WAIT(kTakeWait);
+        }
+        for (int i = 0; i < 10; ++i) {  // it's done on the game's own time
+            WAIT(200);
+            if (readWardrobe(lead, &c, why) && g_ledger.clean(recs(c), flags, &w)) return true;
+        }
+        *why = w;
+        util::log("studio: round %d: not as it was yet: %s", round + 1, w.c_str());
+    }
+    return false;
+}
+// Before anything is put on: one piece booked and taken out again. If the game doesn't let go of it, nothing more is booked.
+bool provesOut(int lead, uint32_t item, std::string* why) {
+    if (g_provedLead & (1 << lead)) return true;
+    g_ledger.booked(item);
+    remember();
+    int kept = 0, refused = 0;
+    const int r = wallet::addItems(game::me(), &item, 1, &kept, &refused, true);
+    WAIT(kAddWait);
+    wardrobe::Contents c;
+    if (!readWardrobe(lead, &c, why)) return false;
+    const int fresh = g_ledger.seen(recs(c));
+    remember();
+    util::log("studio: a test piece %08X: booked %d (%d kept, %d without a slot), in the wardrobe %d", item, r, kept, refused, fresh);
+    if (!fresh) return *why = "the game doesn't take the pieces", false;
+    if (!putRight(lead, nullptr, why)) return false;
+    util::log("studio: the test piece is out again: what's tried on can be taken back");
+    g_provedLead |= 1 << lead;
+    return true;
+}
+
+struct Visit {
+    Ped me;
+    int lead = -1;
+    uint32_t held = 0;                       // the outfit the game holds for them
+    std::vector<metaped::Worn> wore, wears;  // on the body before and after
+    std::vector<uint32_t> listedBefore;
+    std::string where;
+};
+uint32_t personOf(int lead) { return lead == 1 ? 0x072B3FF4u : 0xD058819Fu; }
+
+bool prepare(Visit& v, std::string* why) {
+    v.me = game::me();
+    v.lead = game::lead();
+    if (!failsafe::studioHold()) return *why = "The game's saves can't be held on this setup, so it stays shut: nothing tried on may end up in your save", false;
+    for (int i = 0; i < 80 && failsafe::saveRuns(); ++i) WAIT(100);
+    if (failsafe::saveRuns()) return *why = "The game is saving. Try again in a moment", false;
+    wardrobe::Contents c;
+    if (!readWardrobe(v.lead, &c, why)) return *why = "Your wardrobe can't be read now (" + *why + ")", false;
+    wardrobe::Contents other;
+    std::string none;
+    const size_t both = c.items.size() + (wardrobe::load(v.me, &other, &none, 1 - v.lead) && other.male == 1 - v.lead ? other.items.size() : 0);
+    if (both > kRoomForMore) return *why = "Your wardrobe is too full to add anything to it", false;
+    g_ledger.begin(v.lead, recs(c));
+    for (const wardrobe::Owned& o : c.items) if (o.worn) v.listedBefore.push_back(o.item);
+    v.held = wardrobe::heldOutfitOf(personOf(v.lead));
+    metaped::worn(v.me, &v.wore, nullptr);
+    util::log("studio: %s: %zu pieces in the wardrobe (%zu in both), %zu worn there, %zu on the body, held outfit %08X, look on %d", v.lead ? "Jason" : "Lucia", c.items.size(), both,
+              v.listedBefore.size(), v.wore.size(), v.held, wearlook::lookOn(v.me) ? 1 : 0);
+    if (!shelvesReady(why)) return false;
+    remember();
+    return true;
+}
+bool stock(const Visit& v, std::string* why) {
+    const bool male = v.lead == 1;
+    std::vector<std::vector<uint32_t>> shelves;
+    if (g_size == 1) shelvesFill(male, wardrobe::studioItems(male));
+    if (!shelvesRead(male, &shelves)) return *why = "the game's list of clothes can't be read", false;
+    wardrobe::Contents c;
+    if (!readWardrobe(v.lead, &c, why)) return false;
+    std::set<uint32_t> owned, may;
+    for (const wardrobe::Owned& o : c.items) owned.insert(o.item);
+    size_t listed = 0, mine = 0;
+    std::vector<uint32_t> shut;
+    std::set<uint32_t> all;
+    for (const auto& s : shelves) all.insert(s.begin(), s.end());
+    for (const uint32_t id : all) {
+        ++listed;
+        if (owned.count(id)) {
+            ++mine;
+            if (!UNLOCK::UNLOCK_IS_VISIBLE(id, 0) || !UNLOCK::UNLOCK_IS_UNLOCKED(id, 0)) shut.push_back(id);
+        } else if (wardrobe::studioBookable(id)) may.insert(id);
+    }
+    if (may.empty()) return *why = "there's nothing to add: every piece is yours already", false;
+    if (!provesOut(v.lead, *may.begin(), why)) return false;
+    const std::vector<uint32_t> pieces = offer(shelves, owned, may, g_size == 1 ? 0 : kShortList);
+    const std::vector<uint32_t> first = openers(shelves, owned, pieces);
+    util::log("studio: %zu shelves list %zu pieces, %zu yours; %zu more on offer; %zu shelves are empty and get one", shelves.size(), listed, mine, pieces.size(), first.size());
+    for (size_t at = 0; at < first.size(); at += 25) {
+        const int n = int(std::min<size_t>(25, first.size() - at));
+        for (int i = 0; i < n; ++i) g_ledger.booked(first[at + size_t(i)]);
+        remember();
+        int kept = 0, refused = 0;
+        wallet::addItems(v.me, first.data() + at, n, &kept, &refused, true);
+        g_say = util::fmt("Filling the shelves: %zu of %zu", at + size_t(n), first.size());
+        WAIT(kAddWait);
+    }
+    if (!first.empty()) {
+        if (!readWardrobe(v.lead, &c, why)) return false;
+        const int fresh = g_ledger.seen(recs(c));
+        util::log("studio: %d of %zu are in the wardrobe", fresh, first.size());
+        remember();
+    }
+    return shelvesOpen(v.me, pieces, shut, why);
+}
+// The screen from asking for it until it's closed. False: it never came.
+bool show(const Visit& v, std::string* why) {
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        const Open o = screenOpen(v.me, v.lead == 1, why);
+        if (o == Open::Busy && attempt == 0) {  // a load or a scene still ending
+            util::log("studio: not yet: %s", why->c_str());
+            for (int i = 0; i < 100; ++i) WAIT(100);
+            continue;
+        }
+        if (o != Open::Started) return false;
+        util::log("studio: the screen was asked for (try %d)", attempt + 1);
+        const double from = util::now();
+        double shownAt = 0, readAt = 0;
+        size_t worn = 0;
+        for (;;) {
+            const double now = util::now();
+            const bool shown = screenShown(), on = shown || screenOn();
+            if (!shownAt && shown) {
+                shownAt = now;
+                util::log("studio: the screen is open after %.1f s", now - from);
+                g_darkTo = 0.f, g_say.clear();
+            }
+            shelvesFrame(game::me(), !shownAt || now - shownAt < 1.0);
+            if (!on && !screenWaits() && (shownAt || now - from > 6.0)) break;
+            if (!shownAt && now - from > 65.0) break;
+            if (g_leave) return util::log("studio: left from the menu"), true;
+            if (now - readAt > 1.0) {  // what was put on meanwhile: known by its record, so it can go again whatever happens
+                readAt = now;
+                bool fresh = false;
+                for (const uint32_t id : shelvesBooked()) g_ledger.booked(id), fresh = true, ++worn, util::log("studio: put on: %08X (%s), no. %zu", id, wardrobe::itemLabel(id).c_str(), worn);
+                wardrobe::Contents c;
+                std::string w;
+                if (shownAt && wardrobe::load(game::me(), &c, &w, v.lead) && g_ledger.seen(recs(c)) > 0) fresh = true;
+                if (fresh) remember();
+            }
+            if (!game::exists(game::me()) || ENTITY::IS_ENTITY_DEAD(game::me())) { util::log("studio: the character is gone"); break; }
+            WAIT(0);
+        }
+        if (shownAt && util::now() - shownAt > 2.0) return util::log("studio: the screen was closed after %.0f s, %zu pieces put on", util::now() - shownAt, worn), true;
+        util::log("studio: the screen %s", shownAt ? "closed by itself" : "didn't come");
+        curtain(true, "One more try");
+        scriptBack();
+        WAIT(2000);
+    }
+    return *why = "the game didn't open its wardrobe", false;
+}
+// What was picked goes on the way a pick in the Wardrobe does, and nothing of it is kept until it's saved.
+void wearPicks(Visit& v, const std::vector<uint32_t>& listedAfter) {
+    const Ped me = game::me();
+    if (!game::exists(me) || game::lead() != v.lead) return;
+    if (wearlook::lookOn(me)) {  // the ped you wear: their look first, if the game built the lead over it
+        std::vector<metaped::Worn> on;
+        metaped::worn(me, &on, nullptr);
+        bool there = true;
+        for (const metaped::Worn& x : v.wore)
+            if (metaped::buildPart(x.cat) && std::none_of(on.begin(), on.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) there = false;
+        if (!there) util::log("studio: the look went: on again: %d", wearlook::putOnAgain() ? 1 : 0);
+    }
+    const int left = wardrobe::studioWear(game::me(), v.listedBefore, listedAfter);
+    util::log("studio: what you picked is on you (%d didn't go on)", left);
+}
+void visit() {
+    Visit v;
+    std::string why;
+    bool came = false, right = true;
+    curtain(true, "Opening the studio");
+    if (prepare(v, &why)) {
+        const bool there = roomEnter(v.me, &v.where);
+        if (!there) why = "There's no room for the camera here. Try again somewhere open";
+        if (there && stock(v, &why)) {
+            g_say = "Opening the studio";
+            WAIT(2500);  // a menu opened right after a move can close by itself
+            if (!roomStand(v.me)) why = "the floor there didn't hold";
+            else came = show(v, &why);
+        }
+        // The end, whatever happened before it
+        curtain(true, "Putting everything back");
+        WAIT(600);
+        metaped::worn(game::me(), &v.wears, nullptr);
+        std::vector<uint32_t> after;
+        std::string w;
+        wardrobe::Contents c;
+        if (readWardrobe(v.lead, &c, &w))
+            for (const wardrobe::Owned& o : c.items) if (o.worn) after.push_back(o.item);
+        shelvesClose();
+        scriptBack();
+        shelvesBack();
+        bool picks = false;
+        const uint32_t heldNow = wardrobe::heldOutfitOf(personOf(v.lead));
+        right = putRight(v.lead, &picks, &w);
+        if (picks && heldNow != v.held) wardrobe::setHeldOutfitOf(personOf(v.lead), v.held), util::log("studio: the outfit the game holds put back: %08X, was %08X", v.held, heldNow);
+        if (right && picks) {
+            wearPicks(v, after);
+            right = putRight(v.lead, nullptr, &w);  // once more: dressing can touch it
+        }
+        roomLeave(game::me());
+        if (right) {
+            util::log("studio: the wardrobe is as it was: the game may save again");
+            forget();
+        } else {
+            g_stuck = true;
+            util::log("studio: NOT as it was: %s. The game's saves stay held", w.c_str());
+        }
+    }
+    curtain(false);
+    if (!right) util::notify("%s: something tried on couldn't be taken out of your wardrobe. The game won't save by itself now: load your last save, and don't save by hand", kName);
+    else if (!came) util::notify("%s: %s", kName, why.c_str());
+    else util::toast("What you have on is only worn. To keep it, save it in My Outfits or My Characters");
+    if (!why.empty()) util::log("studio: %s", why.c_str());
+    util::log("studio: the visit is over");
+}
+void open() {
+    if (g_on) {  // the way out when the game's screen is gone and that wasn't noticed
+        if (util::now() - g_leaveAt < 10.0) g_leave = true, ui::close();
+        else g_leaveAt = util::now(), util::notify("%s is open: leave it with Back in the game's own menu. If it isn't on your screen any more, press this again", kName);
+        return;
+    }
+    if (g_stuck) return util::notify("%s: load your last save first", kName);
+    if (jobs::busy()) return util::notify("One moment, something is still being put on");
+    std::string why = blocked();
+    if (why.empty() && scriptReady(&why) && !wallet::removes()) why = "this copy of the game isn't one it knows";
+    if (!why.empty()) return util::notify("%s: %s", kName, why.c_str());
+    util::log("studio: opened from the menu, %s", g_size == 1 ? "every shop piece" : "the short list");
+    if (!jobs::post(kName, [] {
+            g_on = true;
+            g_leave = false;
+            visit();
+            g_on = false;
+        })) return;
+    g_on = true;  // from this frame on
+    ui::close();
+}
+// A visit that was cut short (the plugin reloaded, the game closed): the saves were held, so after a new start there's nothing of it
+// left. After a reload there can be: taken out by the ids written down, never by what a piece is.
+void leftovers() {
+    Ledger l;
+    const auto lines = util::readLines(util::dataDir() + kFile);
+    if (lines.empty()) return;
+    if (!Ledger::parse(lines, session(), &l)) return util::log("studio: the last visit's file can't be read: nothing done"), forget();
+    g_ledger = l;
+    std::string why;
+    const bool ok = putRight(l.lead(), nullptr, &why);
+    util::log("studio: the last visit was cut short: %s", ok ? "nothing of it is left" : why.c_str());
+    if (ok) forget();
+    else g_stuck = true;
+}
+}  // namespace
+
+bool active() { return g_on; }
+bool holdsSaves() { return g_on || g_stuck; }
+void row(ui::Menu& m) {
+    std::string why;
+    const bool ok = scriptReady(&why);
+    m.list(kName, &g_size, {"Short list", "Everything"},
+           ok ? "The game's own wardrobe screen in a photo studio, from anywhere on foot. Every shop's clothes, tried on for free: nothing stays in your save "
+                "until you save it here. Short list opens with a few hundred pieces, Everything takes longer."
+              : "Not available now: " + why + ". Everything else in the menu works as before.")
+        .onEnter([] { open(); })
+        .noSave()
+        .testing();
+}
+void tick(double now) {
+    if (holdsSaves()) failsafe::holdPauseSaves("Not saved: leave Solace Clothing Studio first");
+    static double last = 0;
+    const float dt = std::min(0.1f, float(now - last));
+    last = now;
+    if (g_dark != g_darkTo) g_dark = g_darkTo > g_dark ? std::min(g_darkTo, g_dark + dt * 3.f) : std::max(g_darkTo, g_dark - dt * 3.f);
+    if (g_dark > 0.f) {
+        drawRect(0.f, 0.f, 1.f, 1.f, 0x00000000u | uint32_t(g_dark * 255.f + 0.5f));
+        if (g_dark > 0.9f && !g_say.empty()) {
+            drawText(kName, 0.5f, 0.46f, 0.034f, 0xFFFFFFFFu, 1);
+            drawText(g_say.c_str(), 0.5f, 0.51f, 0.022f, 0xBEBEBEFFu, 1);
+        }
+    }
+    if (g_on || jobs::busy()) return;
+    const int lead = game::lead();
+    if (lead < 0 || CAM::IS_SCREEN_FADED_OUT()) { g_leadSince = -1; return; }
+    if (g_leadSince < 0) g_leadSince = now;
+    if (g_stuck) {  // another save was loaded: its wardrobe isn't the one of the visit
+        static double next = 0;
+        if (now < next || now - g_leadSince < 5.0) return;
+        next = now + 5.0;
+        wardrobe::Contents c;
+        std::string why;
+        const int whose = g_ledger.lead();  // (played or not: both wardrobes are in one inventory)
+        if (wardrobe::load(game::me(), &c, &why, whose) && c.male == whose && g_ledger.clean(recs(c), true, &why)) {
+            g_stuck = false;
+            forget();
+            util::log("studio: the wardrobe is all right now: the game may save again");
+        }
+        return;
+    }
+    if (g_leftover == 0 && now - g_leadSince > 12.0) {
+        g_leftover = 1;
+        if (util::fileExists(util::dataDir() + kFile)) jobs::post(kName, [] { leftovers(); });
+    }
+}
+#ifdef OBM_TEST
+void testReset() {
+    g_on = g_stuck = g_leave = false;
+    g_provedLead = 0, g_leftover = 0, g_leadSince = -1, g_leaveAt = -1e9;
+    g_dark = g_darkTo = 0;
+    g_ledger = Ledger{};
+}
+#endif
+}  // namespace studio

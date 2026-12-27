@@ -219,6 +219,11 @@ uint64_t* nativeCall() {
             return g_ret;
         }
         uint64_t id = 0;
+        if (g_nid == 0x7AD89F2F8CBCEE1Dull) {                                                             // a piece put on or off (its worn mark)
+            memcpy(&id, ptr(1), 8);
+            for (InvItem& x : g_inventory) if (x.id == id) x.worn = g_args[2] != 0;
+            return g_ret;
+        }
         if (g_nid == 0x3B546F7668FF1710ull) return memcpy(&id, ptr(1), 8), g_ret[0] = invRecord(id, ptr(2)), g_ret;
         if (g_nid == 0xD4C7C4BB3265B7A0ull) {
             memcpy(&id, ptr(1), 8);
@@ -1409,6 +1414,15 @@ static void loadTests() {
                 listed = {0x465039C2u};
                 for (uint32_t it : ink) go(it);
                 go(hoodie);
+            }
+            {   // 2.0.0 beta: what was picked in Solace Clothing Studio goes on the ped they wear, whose own face and body stay
+                const uint32_t cap = 0x4DAFC1C6u, trousers = 0xC0A6F1ECu, top = 0xDD11CE7Bu;
+                std::vector<uint32_t> person;
+                for (size_t i = 0; i < simDefs.size(); ++i) if (simLook[i] == kHead || simLook[i] == kUpper || simLook[i] == kLower) person.push_back(uint32_t(simDefs[i]));
+                const int left = wardrobe::studioWear(lucia, {top}, {cap, trousers, top});
+                CHECK(left == 0 && isOn(cap) && isOn(trousers) && !person.empty() && std::all_of(person.begin(), person.end(), isOn) && wearlook::lookOn(lucia),
+                      "%s: picks from the studio go on the ped they wear, face and body stay (%d didn't go on, %zu parts of the person)", who, left, person.size());
+                go(cap), go(trousers);
             }
             // Wearing Now over a look: what's on them, not what only the game's wardrobe lists
             {
@@ -2946,6 +2960,9 @@ static void scanTests() {
     metaped::simOn = simWas, looks::simOn = false, g_waitAdvances = advWas, g_fakeGame = g_fakeMe = g_crowd = false, g_peds.clear(), g_pedsMade = 0;
 }
 
+static double g_heldUntil = -1e9;  // the game's saves are held till then
+static size_t g_toastsSeen = 0;
+#include "studio_tests.inc"
 int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
@@ -3352,7 +3369,7 @@ int main() {
     capture("4c-default-bodies");
     key(VK_BACK);
     // 1.2.0: Face & Body holds everything about the person, in the order you'd use it
-    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == 3 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
+    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == rowOf("Wardrobe") + 2 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
     {
         std::string why;
         CHECK(facemesh::selfTest(&why), "the nose, lips and brows shapes%s%s", why.empty() ? "" : ": ", why.c_str());
@@ -4851,6 +4868,7 @@ int main() {
 
     unwornTests();
     scanTests();
+    studioTests();
     if (!ui::isOpen()) key(VK_F3), frames(3);
     while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
     goTo("Settings"), key(VK_RETURN), frames(2);

@@ -2,6 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 1.9.0 (a very early test build for 2.0.0, not a release)
+
+On top of 1.4.3, one new row on Home. Untried in the game.
+
+- **Solace Clothing Studio**, in testing: the game's own wardrobe screen from anywhere on foot, in the game's own photo studio (Jet Set
+  Photography; its car showroom, then where you stand, when that can't be used), with the shops' clothes on its shelves. Short list opens
+  with up to 400 pieces, Everything with all of them (about 2,300 for Jason, 2,500 for Lucia).
+- What isn't owned is only shown as owned. It's booked, free and without a message, when it's put on; one piece for each shelf that would
+  be empty is booked to begin with, since the game leaves those out.
+- Nothing of it is meant to end up in a save. The game's saves wait from before the first piece until the wardrobe has been compared,
+  record by record, with how it was. The first piece of a session is taken out again before anything else is booked, and if the game doesn't
+  let go of it the studio doesn't open. When it can't be made as it was, the saves stay held until the last save is loaded.
+- What's on when you leave stays on the character you wear, as any pick of the Wardrobe, and is kept only once it's saved in this menu.
+- You're put back on the same spot, facing the same way. Not in a vehicle, on a mission, while wanted, or as a full-swap ped.
+- Everything it relies on in the game is checked first; when something differs the row says so and nothing else changes.
+
 ## 1.4.3
 
 A crash fix. Not confirmed in the game yet; the checks outside it pass.

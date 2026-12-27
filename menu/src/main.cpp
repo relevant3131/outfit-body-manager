@@ -17,6 +17,7 @@
 #include "director.h"
 #include "themes.h"
 #include "faces.h"
+#include "studio.h"
 #include "library.h"
 #include "omui.h"
 #include "omversion.h"
@@ -284,6 +285,7 @@ void buildMenus() {
             .val([] { return util::fmt("%d", library::count(true)); });
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
+        studio::row(m);  // 2.0.0 beta (Nate: "just make a feature on the existing menu and when clicked it opens that full wardrobe studio thing")
         m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "
                "and back to your own.")
             .val([] { const std::string p = faces::personNow(); return p; });
@@ -339,6 +341,7 @@ void tickAll(double now, float dt) {
         game::learnRotationUnits();
         vspawn::tickLate(now);  // 1.3.9: a hidden ped the game was too late with is removed when it comes, not left in the world
     });
+    part("studio", [&] { studio::tick(now); });               // 2.0.0 beta: Solace Clothing Studio
     part("wardrobe", [&] { wardrobe::tick(now); });
     part("looks", [&] { wearlook::tick(now); });              // a look you wore put back when the game dresses Jason or Lucia again
     part("failsafe", [&] { failsafe::tick(now); });           // each lead's restore point, once a session

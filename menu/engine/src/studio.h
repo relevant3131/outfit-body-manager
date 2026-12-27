@@ -1,0 +1,110 @@
+// Outfit & Body Manager 2.0.0 beta - Solace Clothing Studio: the game's own wardrobe screen, opened from anywhere, in a
+// photo studio, with the shops' clothes on its shelves. One row on Home opens it; F3's own pages stay as they are.
+//   studio.cpp          one visit from the start to the end: the saves held, there, the screen, back, everything put right
+//   studio_ledger.cpp   what the visit put in the wardrobe and what has to go again (plain logic, tested without the game)
+//   studio_room.cpp     where: the game's own photo studio, a spot in it with room for the camera, and the way back
+//   studio_script.cpp   the game's script machine: its wardrobe screen started where you stand
+//   studio_shelves.cpp  the screen's shelves: pieces you don't own shown as if you did, booked only when they're put on
+// Rules (Nate): nothing tried on stays in the save; what's on when you leave stays on you, and is kept only once it's saved
+// with this menu. Game build 1.0.2.1 only; every place is checked first, and when one doesn't fit the row says so.
+#pragma once
+#include "obm_engine.h"
+
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace studio {
+extern const char* const kName;  // "Solace Clothing Studio"
+void row(ui::Menu& m);           // the row on Home
+void tick(double now);           // UI fiber, every frame
+bool active();                   // a visit is on (or its end isn't sure yet)
+bool holdsSaves();               // the game's saves wait for it (failsafe.cpp)
+
+// ---- studio_ledger.cpp ------------------------------------------------------------------------------------------------
+struct Rec { uint32_t item = 0, slot = 0; bool worn = false; uint64_t g[2] = {}; };
+struct Flag { Rec rec; bool on = false; };
+class Ledger {
+public:
+    void begin(int lead, const std::vector<Rec>& before);
+    void booked(uint32_t item);                       // the game was asked for one of this item
+    int seen(const std::vector<Rec>& now);            // the wardrobe as it is: new records of booked items are ours; how many are new
+    bool ours(const uint64_t g[2]) const;
+    struct Plan {
+        bool otherSave = false;                       // most of what was there before is gone: another save, nothing of it is ours to touch
+        std::vector<uint32_t> picks;                  // our pieces that are worn
+        std::vector<Flag> flags;                      // worn marks to put back as they were (when there are picks, or asked for)
+        std::vector<Rec> remove;                      // our records still there
+        std::vector<Rec> strangers;                   // new, and nobody asked for them here: left alone, said in the log
+        size_t lost = 0;                              // there before, gone now
+    };
+    Plan plan(const std::vector<Rec>& now, bool flagsToo = false) const;
+    bool clean(const std::vector<Rec>& now, bool flagsToo, std::string* why) const;  // nothing of ours left, the marks as before
+    bool any() const { return !m_ours.empty() || !m_waiting.empty(); }
+    int lead() const { return m_lead; }
+    size_t oursCount() const { return m_ours.size(); }
+    std::string text(const std::string& session) const;  // for the file kept while a visit is on
+    static bool parse(const std::vector<std::string>& lines, const std::string& session, Ledger* out);
+private:
+    int m_lead = -1;
+    std::vector<Rec> m_before;                        // by record id
+    std::vector<Rec> m_ours;
+    std::vector<uint32_t> m_waiting;                  // booked, not seen yet
+    const Rec* before(const uint64_t g[2]) const;
+    std::vector<const Rec*> match(const std::vector<Rec>& now, size_t* lost, size_t* byId) const;
+};
+// Which shop pieces a visit offers. shelves: each shelf's items in order; may: not owned and bookable; most: 0 all, else so many
+// at most, up to `each` of a shelf. Sorted.
+std::vector<uint32_t> offer(const std::vector<std::vector<uint32_t>>& shelves, const std::set<uint32_t>& owned, const std::set<uint32_t>& may, size_t most,
+                            size_t each = 40);
+// The screen leaves out a shelf nothing is owned of: one piece for each of those, from what's offered.
+std::vector<uint32_t> openers(const std::vector<std::vector<uint32_t>>& shelves, const std::set<uint32_t>& owned, const std::vector<uint32_t>& offered);
+// A spot in the room: how far the view goes before you, how close the wall behind you is, the headroom. Below 0: not usable.
+float spotScore(float front, float back, float left, float right);
+
+// ---- studio_room.cpp (worker fiber) -------------------------------------------------------------------------------------
+struct Place { Vector3 pos{}; float heading = 0; };
+struct Room { const char* name; float x, y, z; };
+bool roomEnter(const Ped& me, std::string* where);    // false: none could be used, you're back where you were
+void roomLeave(const Ped& me);                        // back to the exact spot, facing the same way, the car as it was
+bool roomAway();                                      // you're away from where you were
+bool roomStand(const Ped& me);                        // let go there; false: you fell
+
+// ---- studio_script.cpp ---------------------------------------------------------------------------------------------------
+enum class Open { Started, Busy, NotReady, Unsupported, Failed };
+bool scriptReady(std::string* why);                   // this build, the story runs, the routine is where it should be
+Open screenOpen(const Ped& me, bool male, std::string* why);
+bool screenOn();                                      // its session is on
+bool screenShown();                                   // and it's on the screen
+bool screenWaits();                                   // asked for, neither taken nor dropped yet
+void scriptBack();                                    // the numbers changed in the game's script are its own again
+
+// ---- studio_shelves.cpp --------------------------------------------------------------------------------------------------
+bool shelvesReady(std::string* why);                  // the game's shop catalogue can be read
+bool shelvesRead(bool male, std::vector<std::vector<uint32_t>>* out);  // each shelf's items
+int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more);  // pieces no shelf has, put on the one with their like: how many
+void shelvesBack();                                   // the shelves as the game had them
+bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& offered, const std::vector<uint32_t>& shut, std::string* why);  // the answers changed
+void shelvesFrame(const Ped& me, bool filling);       // every frame of a visit
+std::vector<uint32_t> shelvesBooked();                // what was booked since the last call
+void shelvesClose();                                  // the game's own answers again
+
+#ifdef OBM_TEST
+// The menu's test: a stand-in for the game's side of a visit (its screen, its shelves, the inventory's bookings).
+struct Sim {
+    bool on = false, room = true, holdsFloor = true, away = false, hooks = false;
+    std::vector<std::vector<uint32_t>> shelves;
+    int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
+    double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened
+    std::vector<uint32_t> offered, shut, booked;
+    bool filling = true;
+    std::function<int(uint32_t item)> add;             // booked: 0 committed
+    std::function<int(uint32_t item, uint64_t g)> take;
+};
+extern Sim sim;
+void testReset();                                      // as after a start of the game
+#endif
+}  // namespace studio

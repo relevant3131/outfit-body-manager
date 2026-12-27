@@ -18,7 +18,7 @@ const std::map<std::string, Page>& pages() {
     static const ui::Group kUndo = {"Undo and fix", "", {"Undo Last Change", "Reset to My Own", "Restore Character", "Restore Lucia (First*", "Restore Jason (First*"}};
     static const std::map<std::string, Page> v = {
         {"home", {{{"Your saved looks", "save them, put them on", {"My Characters", "My Outfits"}},
-                   {"Change your look", "clothes, hair, face, body", {"Wardrobe", "Face & Body"}},
+                   {"Change your look", "clothes, hair, face, body", {"Wardrobe", "Solace Clothing Studio", "Face & Body"}},
                    {"The world around you", "", {"Director", "Weather"}},
                    kUndo}, "This menu"}},
         // ---- Wardrobe

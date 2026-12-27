@@ -9951,4 +9951,70 @@ int dressPed(const Ped& p, const std::string& list) {
     if (pieces.empty()) return -2;
     return copyClothes(p, pieces, "the outfit");
 }
+// 2.0.0, Solace Clothing Studio (studio.cpp).
+bool studioItem(uint32_t id, StudioItem* out) {
+    const CatItem* c = catalog(id);
+    if (!c || isBody(id)) return false;
+    *out = {id, c->cat, c->name, kCats[c->cat].name};
+    return true;
+}
+std::vector<StudioItem> studioItems(bool male) {
+    std::vector<StudioItem> v;
+    for (int i = 0; i < kItemCount; ++i) {
+        const CatItem& it = kItems[i];
+        if (kCats[it.cat].group != 0 || isBody(it.id) || !it.gender || !genderFits(it, male, -1) || std::string(kCats[it.cat].name) == "Other") continue;
+        v.push_back({it.id, it.cat, it.name, kCats[it.cat].name});
+    }
+    return v;
+}
+bool studioBookable(uint32_t id) {
+    const CatItem* c = catalog(id);  // (not these four: parachute bags and two outfits have no place in the wardrobe)
+    return c && kCats[c->cat].group == 0 && !isBody(id) && id != 0x4E50A4A8 && id != 0x84E508BA && id != 0x916416E4 && id != 0xE3C07CEB;
+}
+int studioWear(const Ped& me, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after) {
+    if (!alive(me)) return -1;
+    auto has = [](const std::vector<uint32_t>& v, uint32_t it) { return std::find(v.begin(), v.end(), it) != v.end(); };
+    std::vector<uint32_t> on, off, all;
+    for (const uint32_t it : after) {
+        const CatItem* c = catalog(it);
+        if (!c || kCats[c->cat].group != 0 || isBody(it)) continue;
+        all.push_back(it);
+        if (!has(before, it)) on.push_back(it);
+    }
+    for (const uint32_t it : before) if (!isBody(it) && !has(after, it)) off.push_back(it);
+    if (on.empty()) return 0;
+    failsafe::beforeChange("Solace Clothing Studio");
+    if (wearlook::lookOn(me)) {
+        lookFollowsWardrobe(me, on, off, all);
+    } else {
+        std::vector<uint32_t> now;
+        for (const metaped::Worn& x : everyPiece(me)) now.push_back(x.item);
+        std::vector<metaped::Worn> pieces;
+        bool missing = false;
+        for (const uint32_t it : all) {
+            metaped::Worn x;
+            x.item = it;
+            pieces.push_back(x);
+            missing = missing || !showsOn(now, it);
+        }
+        if (missing) copyOnto(me, pieces, "the studio's picks");  // the game built them again meanwhile
+        else {  // they have it on: known as put on here from now on
+            std::vector<uint32_t>& mine = addedOn(me);
+            for (const uint32_t it : on) {
+                if (!has(mine, it)) mine.push_back(it);
+                g_putOnAt[it] = util::now();
+            }
+        }
+    }
+    int left = 0;
+    std::vector<uint32_t> now;
+    if (alive(me)) for (const metaped::Worn& x : everyPiece(me)) now.push_back(x.item);
+    for (const uint32_t it : on) {
+        const bool shown = showsOn(now, it);
+        left += !shown;
+        util::log("wardrobe: from the studio: %08X (%s): %s", it, itemName(it).c_str(), shown ? "on" : "not on");
+    }
+    ui::refresh();
+    return left;
+}
 }  // namespace wardrobe
