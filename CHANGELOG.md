@@ -2,6 +2,20 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 18 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Every piece of clothing is in Solace Clothing Studio beside VISE too.** With VISE 0.9 it had 4,830 pieces instead of 33,032. For the
+  clothes no shop has, the menu answers three of the game's questions about a piece, and the ViceHook that comes with that VISE refuses every
+  such request. The menu's own way in, used wherever ViceHook can't help, only knew how the game's script commands start; it knows these
+  three as well now, and the game's texts. Nothing of VISE's is changed, and with ViceHook, or a VISE that can do it, everything goes as before.
+- **The studio's sections always have their names.** They only went in together with the clothes no shop has, so without those the store's
+  menus were blank.
+- **The installer doesn't talk you out of the real ViceHook.** With VISE and the real ViceHook both there, it asked "Set it aside?", also where
+  both ran fine, and the menu lost what only the real one can do. Now it asks whether the game crashes as it starts, and changes nothing if not.
+- **When there are fewer clothes, the menu says so in plain words:** how many of how many, and why, after the visit and on the studio's row.
+
 ## 2.0.0 beta 17 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

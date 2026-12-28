@@ -22,6 +22,8 @@ enum class Start {
 struct Look {
     Start start = Start::Unknown;
     int moved = 0;      // Own: how many bytes of whole instructions make room for ours
+    int branch = 0;     // Own: where in those a short "je" is, that has to be written anew in its new place; 0: none
+    bool plain = false; // Own: no script command but a function of the game that any of its threads may call
     uint64_t to = 0;    // Jump: where it leads
 };
 // B: at least 24 bytes read at AT. slot: reads the 8 bytes a jump names its goal by; 0: it can't be read.
@@ -45,4 +47,7 @@ void on(Hook& h, bool yes);       // our answer, or straight on
 bool still(const Hook& h);        // are our bytes still there?
 void takeOut(Hook& h);            // the bytes as they were, or, when something else is there now, only straight on
 std::string hex(const uint8_t* b, size_t n);
+// The menu's test and, on Windows, tests/hookchain: the four functions that aren't script commands, as the game has them, in MEM (a page that
+// can be written and run, zeros): put in, on, off and out, called all the while. False: OUT says what isn't right.
+bool plainTest(uint8_t* mem, std::string* out);
 }  // namespace gatehook

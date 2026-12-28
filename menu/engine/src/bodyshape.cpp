@@ -3280,6 +3280,13 @@ bool foreignHook(uint8_t* routine, uint8_t* work, volatile LONG* counter, const 
     return true;
 }
 }  // namespace
+int patchHeld(uint64_t at, const uint8_t* bytes, size_t n) {
+    Patch p;
+    if (n > sizeof p.bytes) return -3;
+    p.target = uintptr_t(at), p.n = n;
+    memcpy(p.bytes, bytes, n);
+    return patchCode(&p, 1);
+}
 int hookChainSelfTest(std::string* out) {
     auto fail = [out](int code, const std::string& why) { if (out) *out = why; return code; };
     const uintptr_t baseWas = g_base;

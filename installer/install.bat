@@ -142,10 +142,12 @@ goto put_menu
 :vise_note
 echo.
 echo  VISE is installed for this runner, in "%VISE%".
-echo  It brings its own ViceHook, so no second ViceHook goes in (two in one runner
-echo  crash the game^). The menu runs on VISE's. Posing works there; Body Part Sizes needs the real ViceHook 0.28.1 or newer.
+echo  It brings its own ViceHook, so I don't put in a second one (two in one runner can crash the game^).
 rem 1.4.4: another ViceHook.dll the runner would load too: set aside (renamed, never deleted) when the player says so
-if not exist "%PICKED%.second" goto put_menu
+if exist "%PICKED%.second" goto vise_second
+echo  The menu runs on VISE's. Posing works there; Body Part Sizes needs the real ViceHook 0.28.1 or newer.
+goto put_menu
+:vise_second
 for /f "usebackq delims=" %%S in ("%PICKED%.second") do call :second_hook "%%S"
 del /q "%PICKED%.second" >nul 2>&1
 goto put_menu
@@ -204,13 +206,17 @@ rem ---- %1 a folder with a ViceHook.dll besides VISE's (1.4.4) ----------------
 :second_hook
 set "S=%~1"
 echo.
-echo  !! There's another ViceHook.dll in "%S%".
-echo  With VISE's that makes two, and the game can crash at start. I can set this one aside: it stays in that folder
-echo  under another name, and your mods stay as they are. If you also play without VISE from that folder, press N.
+rem 2.0.0 beta 18: Hanna's PC ran fine with both, and Y here took the real ViceHook away from the menu. So: only when the game crashes
+echo  You also have the real ViceHook, in "%S%".
+echo  Both can work fine together, and then it's best to keep both. On some PCs the game crashes as it starts.
 echo.
-choice /c YN /n /m "  Set it aside? [Y/N] "
+echo   N: my game starts fine, or I don't know. Nothing changes.
+echo   Y: my game crashes as it starts. I turn the real ViceHook off by renaming it. The menu then runs on VISE's own
+echo      ViceHook, and Body Part Sizes stops working until you turn the real one on again.
+echo.
+choice /c YN /n /m "  Does your game crash as it starts? [Y/N] "
 if errorlevel 2 (
-  echo  Left as it is. If the game crashes at start, run install.bat again and press Y here.
+  echo  Both stay. If the game ever crashes as it starts, run install.bat again and press Y here.
   exit /b 0
 )
 set "OFF=ViceHook.dll.off"
@@ -220,7 +226,7 @@ if exist "%S%\ViceHook.dll" (
   echo  !! Couldn't rename it. Close the game, then run install.bat again.
   exit /b 0
 )
-echo  Set aside: it's %OFF% now. To use it again, rename it back to ViceHook.dll.
+echo  Turned off: it's %OFF% now. To turn it on again, close the game and rename it back to ViceHook.dll.
 exit /b 0
 
 rem ---- %1 a mods folder with ViceHook.dll in it -------------------------------------------------------------------

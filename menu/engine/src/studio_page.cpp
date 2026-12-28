@@ -83,6 +83,7 @@ Doors::Now Doors::look(double now) {
 #include <atomic>
 #include <mutex>
 #include <stdexcept>
+#include <thread>
 
 namespace studio {
 namespace page {
@@ -564,6 +565,30 @@ int selfTest(std::string* out) {
     bool inside = false;
     const bool well = util::guarded([&] { for (int i = 0; i < 20; ++i) desk.frame(), turnFirstAfterTheirs(&inside, [] {}, [&] { return desk.due(); }, [&] { return desk.step(a, 0, [] { return std::string(); }); }, [] {}); }, &how);
     say(well && desk.at() == At::Up && a.asked >= 20, "the page's turn with our scripts' questions in the middle of it");
+    auto* const mem = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    std::atomic<bool> stop{false};
+    std::atomic<int> wrong{0}, calls{0};
+    std::thread other;
+    bool in = false;
+    const bool fine = util::guarded([&] {
+        std::string w;
+        in = gatehook::plainTest(mem, &w);
+        if (!in) return void(how = w);
+        // and while another thread of the game calls one of them without a pause: always the one answer or the other
+        static uint64_t (*before)(uint64_t, uint64_t, uint64_t) = nullptr;
+        const auto ours = +[](uint64_t x, uint64_t y, uint64_t z) -> uint64_t { return before(x, y, z) + 1000; };
+        other = std::thread([&] { while (!stop) { const uint64_t r = reinterpret_cast<uint64_t (*)(uint64_t, uint64_t, uint64_t)>(reinterpret_cast<void*>(mem))(1, 70, 0); wrong += r != 123 && r != 1123, ++calls; } });
+        while (!calls) Sleep(1);
+        for (int i = 0; i < 15 && in; ++i) {
+            gatehook::Hook h{0, reinterpret_cast<void (*)(void*)>(ours), reinterpret_cast<void (**)(void*)>(&before), "a stand-in"};
+            in = gatehook::put(h, reinterpret_cast<uint64_t>(mem), &w);
+            gatehook::on(h, true), Sleep(2), gatehook::takeOut(h);
+        }
+        how = in ? util::fmt("%d calls meanwhile, %d wrong", calls.load(), wrong.load()) : w;
+    }, &how);
+    stop = true;
+    if (other.joinable()) other.join();
+    say(fine && in && !wrong, "in front of the game's own functions, also those with no script command's start");
     return bad;
 }
 }  // namespace page

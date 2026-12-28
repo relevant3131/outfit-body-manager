@@ -676,6 +676,10 @@ void readPieces(bool male) {
     if (!w.empty()) g_only = w, util::log("studio: only the shops' clothes: %s", w.c_str());
     g_clock.lap("pieces");
 }
+std::string grouped(int n) { return n < 1000 ? util::fmt("%d", n) : util::fmt("%d,%03d", n / 1000, n % 1000); }
+size_t listedFor(bool male) {  // what our store has for them when everything is in
+    return size_t(std::count_if(store::lists().stock.begin(), store::lists().stock.end(), [male](const auto& s) { return store::lists().sections[s.first].tree == (male ? 1u : 2u); }));
+}
 // Our store, for the store page.
 bool stockStore(Visit& v, std::string* why) {
     const bool male = v.lead == 1;
@@ -1089,7 +1093,8 @@ void visit() {
     curtain(false);
     if (t.lost) util::notify("%s: the game didn't give you your own ped back, so you're %s. The character switch or Home has them, as they were before the studio", kName, game::lead() == 1 ? "Jason" : "Lucia");
     else if (!t.came) util::notify("%s: %s", kName, why.c_str());
-    else if (!g_only.empty()) util::notify("%s: only the shops' clothes this time: %s. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName, g_only.c_str());
+    else if (!g_only.empty()) util::notify("%s: %s of %s clothes this time, only what the shops sell: %s. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName,
+                                           grouped(g_count[v.lead == 1]).c_str(), grouped(int(listedFor(v.lead == 1))).c_str(), g_only.c_str());
     else if (t.fallback) util::notify("%s: the studio room didn't load this time, so it opened where you stood. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName);
     else util::toast("What you have on is only worn. To keep it, save it in My Outfits or My Characters");
     if (!why.empty()) util::log("studio: %s", why.c_str());
@@ -1171,13 +1176,12 @@ int onShow(bool male) {
     }
     return s_lists[male];
 }
-std::string grouped(int n) { return n < 1000 ? util::fmt("%d", n) : util::fmt("%d,%03d", n / 1000, n % 1000); }
 void row(ui::Menu& m) {
     std::string why;
     const bool ok = scriptReady(&why);
     const std::string all = util::fmt("All %s", grouped(onShow(game::lead() >= 0 ? game::lead() == 1 : PED::IS_PED_MALE(game::me()) != 0)).c_str());
     m.list(kName, &g_size, {all, "The old way", util::fmt("Quick %zu", kShortList)},
-           ok ? "A store of our own in the game's own store menu, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no shop "
+           ok ? (g_only.empty() ? std::string() : "Fewer clothes the last time, only what the shops sell: " + g_only + ". ") + "A store of our own in the game's own store menu, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no shop "
                 "sells, in sections. The old way: the wardrobe screen, as before. Quick: a few from each shelf. It's free, and nothing is kept until you save it here. Opens as whoever "
                 "you are, and changes nobody else."
               : "Not available now: " + why + ". Everything else in the menu works as before.")

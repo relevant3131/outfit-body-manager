@@ -497,13 +497,25 @@ bool definitionsIn() {
     s_done = 1;
     return true;
 }
+// The names of our store's sections and of the pieces no shop has. On its own: a store with the shops' clothes only needs its sections' names too
+// (Hanna, 28 Dec: "menus have no names").
+void namesIn() {
+    if (g_textEntries || list().texts.empty()) return;
+    auto* e = static_cast<TextEntry*>(forGood(list().texts.size() * sizeof(TextEntry)));
+    auto* say = static_cast<char*>(forGood(list().blob.size() + 1));  // the screen may still show one after a reload of the plugin
+    if (!e || !say) return;
+    memcpy(say, list().blob.data(), list().blob.size());
+    for (size_t i = 0; i < list().texts.size(); ++i) e[i].text = say + (list().texts[i].text - list().blob.data());
+    g_textEntries = e;
+    if (!putFront(g_textFront)) g_textEntries = nullptr;
+}
 bool piecesIn(bool male, std::string* why) {
     static bool s_tried[2] = {false, false};
     if (!g_in[male].empty()) {  // another mod may have put a table of its own in the place of ours since
         std::vector<Added> add;
         for (const auto* from : {&g_in[male], &g_lentIn[male]}) for (const kitread::Piece& p : *from) add.push_back({p.item, p.twin});
         std::vector<uint32_t> in;
-        for (const Table& t : kTables) if (!extend(t, add, &in) && t.needed) return *why = "the game's item tables aren't as expected", false;
+        for (const Table& t : kTables) if (!extend(t, add, &in) && t.needed) return *why = "another mod changed the game's list of clothes", false;
         tiles(g_in[male]);
         for (gatehook::Hook* h : {&g_uiHook, &g_tagsHook}) {
             if (!gatehook::put(*h, base(), why)) return false;
@@ -511,10 +523,10 @@ bool piecesIn(bool male, std::string* why) {
         }
         return true;
     }
-    if (s_tried[male]) return *why = "the game didn't take them", false;
+    if (s_tried[male]) return *why = "something else in your game keeps the rest out", false;
     if (piecesHave(why) != Have::Read) return false;
     s_tried[male] = true;
-    if (!definitionsIn()) return *why = "the game didn't take them", false;
+    if (!definitionsIn()) return *why = "something else in your game keeps the rest out", false;
     std::string w;
     const bool texts = gatehook::put(g_uiHook, base(), &w);
     const bool tags = gatehook::put(g_tagsHook, base(), &w);
@@ -558,7 +570,7 @@ bool piecesIn(bool male, std::string* why) {
     }
     std::vector<uint32_t> in[3];
     for (int i = 0; i < 3; ++i)
-        if (!extend(kTables[i], add, &in[i]) && kTables[i].needed) return util::log("studio: the game's %s aren't as expected", kTables[i].name), *why = "the game's item tables aren't as expected", false;
+        if (!extend(kTables[i], add, &in[i]) && kTables[i].needed) return util::log("studio: the game's %s aren't as expected", kTables[i].name), *why = "another mod changed the game's list of clothes", false;
     const auto isIn = [](const std::vector<uint32_t>& v, uint32_t it) { return std::binary_search(v.begin(), v.end(), it); };
     const size_t could = have.size();
     have.erase(std::remove_if(have.begin(), have.end(), [&](const kitread::Piece& p) { return !isIn(in[0], p.item) || !isIn(in[2], p.item); }), have.end());
@@ -574,16 +586,7 @@ bool piecesIn(bool male, std::string* why) {
         g_idCount.store(uint32_t(g_byItem.size()), std::memory_order_release);
         putFront(g_listedFront), putFront(g_flagsFront);
     }
-    if (!g_textEntries && !list().texts.empty()) {
-        auto* e = static_cast<TextEntry*>(forGood(list().texts.size() * sizeof(TextEntry)));
-        auto* say = static_cast<char*>(forGood(list().blob.size() + 1));  // the screen may still show one after a reload of the plugin
-        if (e && say) {
-            memcpy(say, list().blob.data(), list().blob.size());
-            for (size_t i = 0; i < list().texts.size(); ++i) e[i].text = say + (list().texts[i].text - list().blob.data());
-            g_textEntries = e;
-        }
-        if (g_textEntries && !putFront(g_textFront)) g_textEntries = nullptr;
-    }
+    namesIn();
     if (!g_textEntries)  // a name of ours would show as its key: the twin's then
         for (auto* v : {&g_in[male], &g_byItem})
             for (kitread::Piece& p : *v) p.name = pieceText(p.name) ? 0 : p.name, p.colour = pieceText(p.colour) ? 0 : p.colour;
@@ -596,6 +599,7 @@ bool piecesIn(bool male, std::string* why) {
 }
 void piecesOpen(const std::vector<uint32_t>& all) {
     if (all.empty()) return g_open.store(nullptr);
+    namesIn();
     auto* const o = static_cast<ForSale*>(forGood(sizeof(ForSale) + all.size() * 4));
     if (!o) return;
     std::vector<uint32_t> v = all;

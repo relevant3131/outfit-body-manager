@@ -311,6 +311,22 @@ static void studioHookTests() {
         CHECK(look(b, 0x1000, [](uint64_t) -> uint64_t { return 0; }).start == Start::Unknown, "one byte different: left alone");
     }
 
+    {   // Hanna's PC, 28 Dec, VISE 0.9.10: its ViceHook hooks nothing for anybody, and ours knew only how script commands start
+        std::string how;
+        CHECK(plainTest(mem + 0x8000, &how), "the game's look-up of a piece and its unlock list are answered for by our own gate too %s", how.c_str());
+        const auto none = [](uint64_t) -> uint64_t { return 0; };
+        const char* const his[4] = {"0F B6 C1 48 8D 0C 40 C1 E1 04 48 03 0D FF 06 AF 0A E9 9A E4 DB 03 CC CC", "56 53 85 D2 74 78 83 79 04 00 74 76 44 8B 09 45 85 C9 74 63 41 FF C9 48",
+                                    "56 57 53 48 83 EC 20 48 8D 71 28 48 89 CB 89 D7 48 89 F1 E8 D8 61 6C FF",
+                                    "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 78 C5 F9 7F 74 24 60 4C 89"};  // from the log; the last as the game has it
+        for (const char* t : his) {
+            uint8_t b[24] = {};
+            for (int i = 0; i < 24; ++i) b[i] = uint8_t(strtoul(t + 3 * i, nullptr, 16));
+            const Look l = look(b, 0x1000, none);
+            bool other = false;
+            for (int i = 0; i < 13; ++i) { b[i] ^= 1; other = other || look(b, 0x1000, none).start == Start::Own; b[i] ^= 1; }
+            CHECK(l.start == Start::Own && l.plain && l.moved >= 5 && l.moved <= 7 && !other, "as the log has it: known, %d bytes move; one byte different: left alone", l.moved);
+        }
+    }
     std::vector<uint8_t> saved, saved2;
     otherIn(0x100, 0x2000, hookOther, &g_otherBefore, &saved);
     CHECK(call(0x100) == 1 && g_hookSteps == 10, "another mod is there first (%d)", g_hookSteps);
