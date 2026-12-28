@@ -128,7 +128,6 @@ void lentShow(bool ped);                      // who's seen of the two: your ped
 // here stays out of sight, and your ped stands where the last one near you does. None: where the lead stands.
 void lentCopy(const Ped& copy);
 std::string lentState();                      // who is where and seen or not, for the log
-std::vector<Ped> pedsLike(uint64_t model);    // every ped of a model the game has, near or far, seen or not. 0: of any
 Ped shaped();                                 // whose body the body sliders are for: your ped's also then, else the one you control
 #ifdef OBM_TEST
 void testLentReset();

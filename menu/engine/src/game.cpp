@@ -689,16 +689,6 @@ std::string lentState() {
     for (const Ped& p : g_lent.copies) s += "; " + one("the screen's copy", p);
     return s + util::fmt(" (shown again %d times)", g_lent.copyShown);
 }
-std::vector<Ped> pedsLike(uint64_t model) {
-    std::vector<Ped> out;
-    using All = int (*)(int, Entity*, int);
-    static Entity all[1024];
-    const auto get = reinterpret_cast<All>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "worldGetAll")));
-    const int n = get ? get(0, all, 1024) : -1;
-    for (int i = 0; i < std::min(n, 1024); ++i) if (exists(all[i]) && (!model || uint64_t(modelOf(all[i])) == model)) out.push_back(all[i]);
-    if (n < 0) for (const Ped& p : nearbyPeds(20.f, 64)) if (!model || uint64_t(modelOf(p)) == model) out.push_back(p);
-    return out;
-}
 void lentShow(bool ped) {
     if (!g_lent.on) return;
     g_lent.showPed = ped;
