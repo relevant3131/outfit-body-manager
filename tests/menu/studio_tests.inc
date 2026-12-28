@@ -352,7 +352,7 @@ static void studioHookTests() {
     // the pages stay: gates are never freed
 }
 
-// 2.0.0 beta 12: our store for the game's store page: its sections, how it lies in memory, what it costs, and the page's order of steps
+// 2.0.0 beta 13: our store for the game's store page: its sections, how it lies in memory, what it costs, and the page's order of steps
 static std::string sectionsFile() {
     const std::string at = __FILE__;
     return fileBytes((at.substr(0, at.rfind("tests/menu")) + "menu/assets/studio_sections.bin").c_str());

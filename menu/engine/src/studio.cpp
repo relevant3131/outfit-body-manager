@@ -71,7 +71,7 @@ void pause(int ms) {
     do { roomStep(game::me()); WAIT(0); } while (util::now() - from < ms / 1000.0);
 }
 
-// The way it opens: the game's store page with our store on it, or its wardrobe screen, as before 2.0.0 beta 12. Everything else of a visit is the
+// The way it opens: the game's store page with our store on it, or its wardrobe screen, as before 2.0.0 beta 13. Everything else of a visit is the
 // same: held saves, the room, whose clothes they are, and what goes again after it.
 enum Size { kStore = 0, kShelves = 1, kQuick = 2 };
 bool storeWay() { return g_size == kStore; }

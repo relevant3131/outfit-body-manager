@@ -2,6 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 13 (a very early test build, not a release)
+
+Solace Clothing Studio, rebuilt. Not tried in the game yet; the checks outside it pass.
+
+- **It opens the game's own store menu** now, with a store of ours in it, instead of the wardrobe screen. Every piece of clothing we know is
+  there for Jason, for Lucia and for a ped of your own: 32,990 of them, all free.
+- **14 sections** to begin with, from Tops to Loose Pieces, and one with the other gender's clothes. A long list is split by color, so none
+  is over 240 pieces. The names are the ones the rest of the menu uses, so search, saves and favorites are as they were.
+- **The old way** is still there: left or right on the row. The wardrobe screen opens as before, and so does Quick.
+- As before: only what you pick stays on, nothing is bought or kept in your save, and Jason and Lucia are left as they were when you're a
+  ped of your own.
+- **Your saves are safe with it.** Outfits, characters and bodies saved with 1.4.3 and betas 7 to 10 were loaded with this one and with the
+  version that made them: the same pieces on, and no file changed. The one difference is wanted: since beta 10 an outfit's tattoos and
+  makeup go on a ped of your own too.
+- Not in it yet: the salon and the tattoo parlor, and a room of its own.
+
 ## 2.0.0 beta 11 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
