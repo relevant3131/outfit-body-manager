@@ -187,15 +187,9 @@ static bool g_otherIn = false;                      // in the world, not parked
 static std::map<uint64_t, int> g_alpha;              // peds made see-through
 static std::set<uint64_t> g_unseen;                 // peds that aren't shown
 static int g_otherSpawns = 0;
-// 2.0.0 beta 11: ViceHook's worldGetAll
-static int fakeWorldPeds(int kind, Entity* out, int cap) {
-    if (kind != 0) return 0;
-    std::vector<uint64_t> all{0x1234};
-    if (g_otherIn) all.push_back(0x1235);
-    for (const auto& p : g_peds) all.push_back(p.first);
-    for (int i = 0; i < cap && i < int(all.size()); ++i) out[i] = Entity{}, out[i].a = all[size_t(i)];
-    return int(all.size());
-}
+// 2.0.0 beta 11: nothing may ask ViceHook for everything in the world: under VISE's bridge that ends the game
+static int g_worldAsked = 0;
+static int fakeWorldPeds(int, Entity*, int) { return ++g_worldAsked, 0; }
 static uint64_t g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull;  // 1.3.9: ped 0x1234 is Lucia, or Jason
 static std::function<void()> g_onTime;  // 1.3.9: what goes on in the game while the clock runs, also in the middle of a job
 static std::map<uint64_t, Vector3> g_where;  // 1.3.9: where each ped is (0, 0, 0 until it's put somewhere)

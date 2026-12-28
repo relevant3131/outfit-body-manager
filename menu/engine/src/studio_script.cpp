@@ -3,6 +3,8 @@
 // Credits: the way in is from the engine this menu is built on (MIT licence, see menu/engine/LICENSE): its pull requests #206
 // by Solilord and #446 by D-E-N-U found the story script's wardrobe controller, the call that starts a session, the numbers
 // that decide how long its lists may load, and the lock small pastimes put on it. Carried here with what this menu needs of it.
+// Where the script keeps the copy a screen dresses is known from Leonida Outfitters by SirReborn (asked, and fine with it); the code here is
+// our own.
 //
 // Game build 1.0.2.1 only: the types are looked up by their hashes, the routine's first bytes and the numbers in the script
 // are checked before anything is touched, the call is under SEH, and after one that didn't come back as it should there is none
@@ -82,16 +84,11 @@ uintptr_t allocation(uintptr_t ptr) {
     MEMORY_BASIC_INFORMATION region{};
     return ptr && VirtualQuery(reinterpret_cast<const void*>(ptr), &region, sizeof(region)) ? reinterpret_cast<uintptr_t>(region.AllocationBase) : 0;
 }
-// The controller of the wardrobe, in the script's two heaps: the one the story keeps, else the only one there is.
-struct Found { uintptr_t ctl = 0; bool storys = false; };
-Found findController(const Story& s) {
-    const auto type = typeRecord(s.shared, kCtlIndex, kCtlHash);
-    if (!type) return {};
-    const auto ownerType = typeRecord(importProgram(s.root, kSharedStory), 0x41A, 0xE9B5D96A49B84556ull);
+// Everything in the script's two heaps, word by word: EACH(what the word would be as an object's type, the object). Read as a copy, nothing
+// is asked of the game. False: it couldn't be read to the end.
+template <typename Each> bool walkHeaps(Each&& each, unsigned* failures) {
     const auto oldHeap = allocation(rd<uintptr_t>(image() + 0xABCE1E8)), youngHeap = allocation(rd<uintptr_t>(image() + 0xABCE178));
-    std::vector<uint64_t> block(32768);
-    uintptr_t any = 0, storys = 0;
-    unsigned anyCount = 0, storyCount = 0, failures = 0;
+    static std::vector<uint64_t> block(32768);  // (one fiber at a time: nothing in here waits)
     size_t budget = 32 * 1024 * 1024;
     for (const auto heap : {oldHeap, youngHeap == oldHeap ? uintptr_t(0) : youngHeap}) {
         if (!heap) continue;
@@ -105,17 +102,8 @@ Found findController(const Story& s) {
                     const size_t amount = (std::min)({size_t(end - cursor), budget, block.size() * sizeof(uint64_t)});
                     SIZE_T copied = 0;
                     if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(cursor), block.data(), amount, &copied)) {
-                        for (size_t i = 0; i < copied / sizeof(uint64_t); ++i) {
-                            const auto t = block[i] & kTypeMask;
-                            const auto object = cursor + i * sizeof(uint64_t);
-                            if (t == type) {
-                                ++anyCount, any = object;
-                            } else if (ownerType && t == ownerType) {
-                                const auto owned = rd<uintptr_t>(object + 0x88);
-                                if (isOfType(owned, type)) ++storyCount, storys = owned;
-                            }
-                        }
-                    } else ++failures;
+                        for (size_t i = 0; i < copied / sizeof(uint64_t); ++i) each(uintptr_t(block[i] & kTypeMask), uintptr_t(cursor + i * sizeof(uint64_t)));
+                    } else ++*failures;
                     cursor += amount;
                     budget -= amount;
                 }
@@ -123,10 +111,28 @@ Found findController(const Story& s) {
             cursor = end;
         }
     }
+    return budget != 0;
+}
+// The controller of the wardrobe, in the script's two heaps: the one the story keeps, else the only one there is.
+struct Found { uintptr_t ctl = 0; bool storys = false; };
+Found findController(const Story& s) {
+    const auto type = typeRecord(s.shared, kCtlIndex, kCtlHash);
+    if (!type) return {};
+    const auto ownerType = typeRecord(importProgram(s.root, kSharedStory), 0x41A, 0xE9B5D96A49B84556ull);
+    uintptr_t any = 0, storys = 0;
+    unsigned anyCount = 0, storyCount = 0, failures = 0;
+    const bool whole = walkHeaps([&](uintptr_t t, uintptr_t object) {
+        if (t == type) {
+            ++anyCount, any = object;
+        } else if (ownerType && t == ownerType) {
+            const auto owned = rd<uintptr_t>(object + 0x88);
+            if (isOfType(owned, type)) ++storyCount, storys = owned;
+        }
+    }, &failures);
     const auto chosen = storyCount == 1 ? storys : anyCount == 1 ? any : 0;
     util::log("studio: the wardrobe's controller: %u found, %u the story's, ready %d%s%s", anyCount, storyCount, chosen && rd<uintptr_t>(chosen + kProvider) ? 1 : 0,
-              budget ? "" : ", the search was cut short", failures ? ", some memory couldn't be read" : "");
-    if (!budget || failures || storyCount > 1) return {};
+              whole ? "" : ", the search was cut short", failures ? ", some memory couldn't be read" : "");
+    if (!whole || failures || storyCount > 1) return {};
     return {chosen, storyCount == 1};
 }
 // No C++ objects with destructors in here (SEH).
@@ -254,6 +260,30 @@ bool ctlThere() {
     if (f.ctl != g_ctl) util::log("studio: the wardrobe's controller moved in the script's memory"), g_ctl = f.ctl;
     return true;
 }
+
+// ---- The copy of the lead the screen dresses. The script keeps a small object for every copy of a person it makes for a screen, with the
+// copy's own handle in it. The type's number isn't the same in every script, so it's looked for by its name. (Asking for every ped in the
+// world would do too, but that ends the game under VISE's bridge: see worldLine in menu/src/cost.cpp.)
+constexpr uint64_t kBodyHash = 0x79607531A2CA289Cull;
+constexpr uintptr_t kBodyPed = 0x50;
+uintptr_t g_bodyType = 0, g_bodyProgram = 0;
+uintptr_t bodyType(const Story& s) {
+    if (g_bodyProgram == s.shared && s.shared && (!g_bodyType || rd<uint64_t>(g_bodyType + 0x10) == kBodyHash)) return g_bodyType;
+    g_bodyProgram = s.shared, g_bodyType = 0;
+    const auto table = s.shared ? rd<uintptr_t>(s.shared + 0x30) : 0;
+    const auto count = s.shared ? rd<uint32_t>(s.shared + 0x28) : 0;
+    if (!table || count > 0x20000) return 0;
+    std::vector<uint8_t> all(size_t(count) * 0x88);
+    if (all.empty() || !readTo(table, all.data(), all.size())) return 0;
+    for (uint32_t i = 0; i < count && !g_bodyType; ++i) {
+        uint64_t hash = 0;
+        memcpy(&hash, all.data() + size_t(i) * 0x88 + 0x10, 8);
+        if (hash == kBodyHash) g_bodyType = typeRecord(s.shared, i, kBodyHash);
+    }
+    util::log("studio: the script's kind for the screen's copy %s", g_bodyType ? "is there" : "wasn't found: the peds near you are looked through instead");
+    return g_bodyType;
+}
+std::vector<uintptr_t> g_bodies;  // where such objects were at the last look
 }  // namespace
 
 bool scriptReady(std::string* why) {
@@ -321,6 +351,28 @@ void scriptBack() {
     lockBack();
     numbersBack();
     g_ctl = 0;
+    g_bodies.clear();
+}
+std::vector<Ped> screenCopies(bool look) {
+    std::vector<Ped> out;
+    const auto type = bodyType(story());
+    if (!type) return g_bodies.clear(), out;
+    if (look) {
+        const double from = util::now();
+        unsigned failures = 0;
+        g_bodies.clear();
+        const bool whole = walkHeaps([&](uintptr_t t, uintptr_t object) { if (t == type && g_bodies.size() < 256) g_bodies.push_back(object); }, &failures);
+        static int said = 0;
+        if (said < 3) ++said, util::log("studio: %zu of the script's copies of people looked up in %.1f ms%s%s", g_bodies.size(), (util::now() - from) * 1000.0, whole ? "" : ", cut short",
+                                        failures ? ", some memory couldn't be read" : "");
+    }
+    for (const auto o : g_bodies) {
+        if (!isOfType(o, type)) continue;
+        Ped p{};
+        p.a = rd<uint64_t>(o + kBodyPed), p.b = rd<uint64_t>(o + kBodyPed + 8);
+        if (!(p == Ped{}) && std::find(out.begin(), out.end(), p) == out.end() && game::exists(p)) out.push_back(p);
+    }
+    return out;
 }
 }  // namespace studio
 #elif defined(OBM_TEST)
@@ -336,6 +388,13 @@ bool screenShown() { return sim.openedAt >= 0 && util::now() >= sim.openedAt && 
 bool screenOn() { return screenShown(); }
 bool screenWaits() { return sim.openedAt >= 0 && util::now() < sim.openedAt; }
 void scriptBack() { sim.openedAt = -1; }
+std::vector<Ped> screenCopies(bool look) {
+    static std::vector<Ped> last;
+    if (look) ++sim.looks, last = sim.copies ? sim.copies() : std::vector<Ped>{};
+    std::vector<Ped> out;
+    for (const Ped& p : last) if (game::exists(p)) out.push_back(p);
+    return out;
+}
 }  // namespace studio
 #else
 namespace studio {
@@ -345,5 +404,6 @@ bool screenOn() { return false; }
 bool screenShown() { return false; }
 bool screenWaits() { return false; }
 void scriptBack() {}
+std::vector<Ped> screenCopies(bool) { return {}; }
 }  // namespace studio
 #endif

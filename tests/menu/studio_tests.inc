@@ -659,6 +659,12 @@ static void studioTests() {
             g_where[kL] = {100, 200, 30, 0}, g_where[kJ] = {900, 50, 10, 0};
             sim.shelves = {{tank, 0x12510F45u}, {jeans}, {shades, hat}, {cutoffs}};
             sim.add = [&](uint32_t item) { ++asks; g_inventory.push_back({nextId++, g_playerNow == kJ ? his : hers, item, false}); return 0; };
+            // the copies of people the game's script keeps: an old one that's gone, and the screen's own (0x7777) while there is one
+            sim.copies = [] {
+                std::vector<Ped> v(2);
+                v[0].a = 0x6666, v[1].a = 0x7777;
+                return v;
+            };
         };
         auto become = [&](uint64_t model, const std::vector<uint32_t>& has) {  // the game hands you a ped of theirs
             const bool ok = game::setPlayerModel(model);
@@ -727,7 +733,7 @@ static void studioTests() {
                {2.8, [&] { live = on(ped, jeans) && !on(ped, cutoffs) && on(ped, pWatch) && on(ped, pHead); }},
                {3.0, [&] { pick(hat, 0, kL, hers, false); }},
                {4.2, [&] { looked = on(ped, hat); }}});
-        CHECK(copiesMade == 1 && copySeen <= 1 && leadSeenFor <= 1, "the copy the game's screen makes of Lucia is never seen, nor Lucia herself: a frame behind the curtain at most (%d, %d)", copySeen, leadSeenFor);
+        CHECK(sim.looks > 0 && copiesMade == 1 && copySeen <= 1 && leadSeenFor <= 1, "the copy the game's screen makes of Lucia is never seen, nor Lucia herself: a frame behind the curtain at most (%d, %d)", copySeen, leadSeenFor);
         CHECK(sim.opens == 1 && pedSeen && !leadSeen && spot, "the studio opens as her: she's the one you see, on that very spot, and Lucia never is");
         CHECK(marked, "the screen shows what she wears as worn, not what Lucia wears");
         CHECK(live, "a piece picked goes on her at once, in place of what it covers, and the rest of her stays");
@@ -828,6 +834,7 @@ static void studioTests() {
         for (int i = 0; i < 900; ++i) { g_simTime += 1 / 30.0, g_onTime(); jobs::runPosted(); }
         CHECK(g_playerNow == kL && seen(kL) && !g_peds.count(w5) && items(kL) == luciaWas, "cut short by a reload: the next start shows Lucia again and clears up");
 
+        CHECK(g_worldAsked == 0, "and in all of this nobody asked for every ped in the world (%d times): that ends the game on Vodka", g_worldAsked);
         simVhExports().erase("worldGetAll"), g_alpha.clear();
         simBodies.clear(), g_otherHash = 0, g_unseen.clear(), g_peds.clear(), g_playerNow = kL, g_men = menWas, g_onTime = tickWas;
         g_inventory.clear();

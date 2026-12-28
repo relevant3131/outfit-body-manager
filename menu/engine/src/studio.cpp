@@ -284,19 +284,29 @@ bool byKey(const Ped& p, const metaped::Worn& x) {  // on, by the very key it's 
 struct Double {
     std::vector<Ped> known;                 // the peds there were before the screen was asked for
     Ped copy;
-    double at = 0, readAt = 0, markedAt = -1e9, lookAt = 0, since = 0, toldAt = 0;
+    double at = 0, readAt = 0, markedAt = -1e9, lookAt = 0, scriptAt = -1e9, since = 0, toldAt = 0;
     uint32_t puts = 0;
     int tries = 0, looked = 0, copies = 0;
     std::vector<uint32_t> marks, shown, base;
     bool ready() const { return !(copy == Ped{}); }
-    void begin() { known = game::pedsLike(0); }
+    // Who could be it: the copies of people the game's script keeps for its screens, and the peds near you. Never every ped in the world:
+    // asking for that ends the game under VISE's bridge (menu/src/cost.cpp, worldLine).
+    std::vector<Ped> around() {
+        const double now = util::now();
+        const bool look = now - scriptAt >= (game::exists(copy) ? 2.0 : 0.1);  // the script's memory gone through: some ms, so now and then
+        if (look) scriptAt = now;
+        std::vector<Ped> all = screenCopies(look);
+        for (const Ped& p : game::nearbyPeds(20.f, 64)) if (std::find(all.begin(), all.end(), p) == all.end()) all.push_back(p);
+        return all;
+    }
+    void begin() { known = around(); }
     void find(const Visit& v, bool open) {  // every frame until it's there, then ten times a second: the screen may make another
         const double now = util::now();
         if (game::exists(copy) && now - lookAt < 0.1) return;
         lookAt = now;
         const Vector3 me = game::coords(v.me);
         const uint64_t model = uint64_t(game::modelOf(v.me));
-        for (const Ped& p : game::pedsLike(0)) {
+        for (const Ped& p : around()) {
             if (p == v.me || p == game::lentPed() || p == copy) continue;
             const bool old = std::find(known.begin(), known.end(), p) != known.end(), like = uint64_t(game::modelOf(p)) == model;
             const float d = game::dist(game::coords(p), me);
@@ -316,7 +326,7 @@ struct Double {
         const Ped from = game::exists(copy) ? copy : v.me;
         if (now - toldAt > 10.0) {
             toldAt = now, util::log("studio: in the picture: %s", game::lentState().c_str());
-            if (!ready()) for (const Ped& p : game::pedsLike(0))
+            if (!ready()) for (const Ped& p : around())
                 if (const float d = game::dist(game::coords(p), game::coords(v.me)); d < 6.f && !(p == v.me) && !(p == game::lentPed()))
                     util::log("studio: no copy found, but %016llX:%llX (model 0x%016llX) is %.2f m off, seen %d", (unsigned long long)p.a, (unsigned long long)p.b, (unsigned long long)game::modelOf(p), d, ENTITY::IS_ENTITY_VISIBLE(p) ? 1 : 0);
         }

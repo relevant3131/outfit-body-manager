@@ -87,6 +87,7 @@ Open screenOpen(const Ped& me, bool male, std::string* why);
 bool screenOn();                                      // its session is on
 bool screenShown();                                   // and it's on the screen
 bool screenWaits();                                   // asked for, neither taken nor dropped yet
+std::vector<Ped> screenCopies(bool look);             // the copies of people the game's script keeps for its screens; look: looked up again
 void scriptBack();                                    // the numbers changed in the game's script are its own again
 
 // ---- studio_shelves.cpp --------------------------------------------------------------------------------------------------
@@ -130,6 +131,8 @@ struct Sim {
     std::vector<uint32_t> filled;                      // put on the shelves
     std::vector<Put> puts;
     bool filling = true;
+    std::function<std::vector<Ped>()> copies;          // the copies of people the script keeps
+    int looks = 0;                                     // times it was looked through
     std::function<int(uint32_t item)> add;             // booked: 0 committed
     std::function<int(uint32_t item, uint64_t g)> take;
 };
