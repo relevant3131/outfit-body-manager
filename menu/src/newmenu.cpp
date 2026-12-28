@@ -60,7 +60,8 @@ const std::map<std::string, Page>& pages() {
                                                      {"Saving Options"}}},
                          {"-yours", {{"@more"}}}},
                         {"Save My Outfit to the Game's Wardrobe", "Clothes Only", "Save Hair", "Convert All to MP"}}},
-        {"my_both", {{{"-save", {{"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
+        {"my_both", {{{"-back", {{"Back to*", nullptr, nullptr, "undo"}}},  // beta 10 (Nate: off Home, "into characters"): only there while you're a ped of your own
+                      {"-save", {{"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
                                                  {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
                       {"-yours", {{"@more"}}},
                       {"-bodies", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}}}}, {"Convert All to MP"}}},
@@ -111,7 +112,8 @@ const std::map<std::string, Page>& pages() {
                                                   {"Restore Story Outfit", nullptr, "Puts back the mission outfit you had on before you changed."}}}},
                              // these have their own places
                              {"Clothing", "Hair & Body", "Wearing Now", "Take Off Everything", "Put Clothes Back", "Body Layers"}}},
-        {"hair_new", {{{"Hair", {{"Wardrobe"}, {"Hairstyles"}, {"Hair Color Picker", "Hair Color", "Every hair color in the game, one after the other."},
+        {"hair_new", {{{"Hair", {{"Wardrobe"}, {"Hairstyles"}, {"Hair Color"},  // (a ped's list of them: beta 10, it was at the bottom)
+                                 {"Hair Color Picker", "Hair Color", "Every hair color in the game, one after the other."},
                                  {"More Hair Colors"}, {"Any Hair Colour", "Your Own Hair Color", nullptr}, {"Hair Red"}, {"Hair Green"}, {"Hair Blue"}}},
                        {"Beard and brows", {{"Facial Hair"}, {"Facial Hair Color"}, {"Facial Hair & Brow Color Picker", "Beard & Brow Color"},
                                             {"Any Facial Hair & Brow Colour", "Your Own Beard & Brow Color"}, {"Facial Hair Red", "Beard Red"}, {"Facial Hair Green", "Beard Green"}, {"Facial Hair Blue", "Beard Blue"},
@@ -239,10 +241,6 @@ void homePage(ui::Menu& m) {
                                            : "In ZexM the menu only works on a server you host yourself, on this PC. Story mode works as always."));
     m.grid = m.hero = true;
     const bool mp = session::on();  // ZexM keeps lists of its own
-    if (session::story()) {  // 2.0.0 beta 5: the one way back, first
-        m.action("Back to " + faces::leadBehind(), util::fmt("You're %s now. %s is untouched, with all your edits.", faces::pedName().c_str(), faces::leadBehind().c_str()), [] { faces::backToLead(); })
-            .tile(12, 62, "undo", "You're " + faces::pedName());
-    }
     for (const Tile& t : kHome) {
         if (*t.group) m.section(t.group);
         m.link(t.name, mp && t.to == LOOKS ? library::mpOutfitsPage() : g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);

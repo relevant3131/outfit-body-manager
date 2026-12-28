@@ -122,6 +122,47 @@
         CHECK(library::onYou().size() == 2 && (frames(200), library::onYou()[1].second == title), "On you says so (%s)", library::onYou()[1].second.c_str());
         load("SP Outfits", "Load Outfit"), run(4);
         CHECK(meIs(kMan2) && has(cutoffs) && has(cHead) && sorted(kept[0x1234]) == sorted(hers), "a saved outfit goes on him");
+        // beta 10 (Nate, 28 Dec: "tattoos on my outfit are gone again"; his log, 20:26:12: "Hanna - Tattoos" on a ped of their own, "0 of 6
+        // pieces didn't go on", and nothing said of the tattoos): what an outfit has besides clothes and hair goes on a ped of yours too
+        {
+            const std::string outs = g_root + "mods/OutfitBodyManager/library/outfits/";
+            auto self = [&](uint32_t it) { return util::fmt(",self:%08X:%08X:44E21C90%08X:FF0F0411:1", it, g_fakeCat[it], it); };
+            outfitFile("rp-tat.json", "Ped Tattoos", "only:clothes,self:worn,under:worn," + tokens({tank, hat, cutoffs}) + self(cTat) + self(aLips) + ",hairset:00000000:00000000");
+            outfitFile("rp-bare.json", "Ped Bare Skin", "only:clothes,self:worn,under:worn," + tokens({tank, cutoffs}) + ",hairset:00000000:00000000");
+            outfitFile("rp-old.json", "Ped Old Save", "only:clothes," + tokens({tank, hat}));
+            g_logged.clear();
+            load("SP Outfits", "Ped Tattoos"), run(6);
+            CHECK(meIs(kMan2) && has(tank) && has(cTat) && has(aLips) && has(cHead) && has(cHair), "an outfit's tattoo and makeup go on him with its clothes, his face and hair stay");
+            CHECK(logged("tattoos, makeup, facial hair") >= 1, "and the log says so");
+            load("SP Outfits", "Ped Old Save"), run(6);
+            CHECK(has(cTat) && has(aLips), "an older outfit that says nothing about them leaves them on");
+            const auto had = files("outfits");
+            while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+            press("SP Outfits", "Save My Outfit"), jobs::runPosted(), run(3);
+            std::string fresh;
+            for (const std::string& f : files("outfits")) if (std::find(had.begin(), had.end(), f) == had.end()) fresh = f;
+            const std::string kept1 = file(outs + fresh);
+            CHECK(!fresh.empty() && kept1.find("self:87327A77") != std::string::npos && kept1.find("self:D100000B") != std::string::npos, "saved as him: the tattoo and the makeup are in it (%s)", fresh.c_str());
+            load("SP Outfits", "Ped Bare Skin"), run(6);
+            CHECK(has(cutoffs) && !has(cTat) && !has(aLips) && has(cHead) && has(cHair), "one saved with bare skin: bare skin, nothing else of him gone");
+            library::undoLast(), jobs::runPosted(), run(4);
+            CHECK(has(cTat) && has(aLips), "Undo: both back");
+            load("SP Outfits", "Ped Bare Skin"), run(6);
+            const size_t t0 = kept1.find("\"name\": \"") + 9;
+            load("SP Outfits", kept1.substr(t0, kept1.find('"', t0) - t0)), run(6);
+            CHECK(has(cTat) && has(aLips) && has(hat), "and the one he saved brings them back");
+            faces::backToLead(), jobs::runPosted(), run(4);
+            CHECK(herself(), "none of it on Lucia");
+            faces::bePedAgain(), jobs::runPosted(), run(4);
+            CHECK(meIs(kMan2) && has(cTat) && has(aLips), "him again: still on");
+            load("SP Outfits", "Ped Bare Skin"), run(6);
+            g_fakeNever = {cTat}, g_logged.clear();
+            load("SP Outfits", "Ped Tattoos"), run(6);
+            CHECK(!has(cTat) && has(aLips) && logged("of its") >= 1, "a tattoo the game refuses: told, never left out without a word");
+            g_fakeNever.clear();
+            load("SP Outfits", "Load Outfit"), run(6);
+            for (const std::string& f : {std::string("rp-tat.json"), std::string("rp-bare.json"), std::string("rp-old.json"), fresh}) remove((outs + f).c_str());
+        }
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         goTo("SP Characters"), key(VK_RETURN), frames(3), goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(3);
         const std::string mpCopy = file(g_root + "mods/OutfitBodyManager/library/mp/characters/" + mine);
@@ -399,19 +440,28 @@
         capture("7c-ped-person-new");
         home();
         faces::testWhole(kMan2), jobs::runPosted(), run(4), ui::refresh(), frames(3);
-        CHECK(rowOf("Back to Lucia") == 0, "as him the new Home starts with the way back");
+        CHECK(rowOf("Back to Lucia") < 0 && rowOf("My Looks") == 0, "as him the new Home has no way back on it either: it's on Characters");
         capture("7d-ped-home-new");
         for (const char* tile : {"My Looks", "Swap", "Clothes", "Hair & Makeup", "Body & Face", "Director", "Undo & Fix", "Settings"}) {
             home(), pickRow(tile), frames(4);
             CHECK(page().image != "home_new" && !page().items.empty() && rowOf("Play as Jason or Lucia") < 0 && rowOf("Not Available") < 0, "%s works as him (%zu rows, first: %s)", tile, page().items.size(), page().items[0].label.c_str());
             if (!strcmp(tile, "Clothes")) capture("7e-ped-clothes-new");
             if (!strcmp(tile, "Body & Face")) capture("7f-ped-body-new");
+            if (!strcmp(tile, "Hair & Makeup")){
+                capture("7j-ped-hair-new");
+                CHECK(rowOf("Hairstyles") >= 0 && rowOf("Hair Color") == rowOf("Hairstyles") + 1, "as him Hair Color is right under Hairstyles (%d, %d)", rowOf("Hairstyles"), rowOf("Hair Color"));
+            }
         }
         ui::push(faces::swapMinePage()), frames(3);
         CHECK(rowOf("Back to Lucia") >= 0 && rowOf("Really Become Them") > 0, "On You: who you are, the way back, and the story safe switch");
         capture("7g-ped-onyou-new");
-        home(), pickRow("Back to Lucia"), jobs::runPosted(), run(4);
-        CHECK(herself(), "one press on Home: Lucia");
+        ui::push(library::bothPage()), frames(3);
+        CHECK(rowOf("Back to Lucia") == 0 && rowOf("Save My Character") == 1, "Characters starts with the way back (%d)", rowOf("Back to Lucia"));
+        capture("7k-ped-characters-new");
+        pickRow("Back to Lucia"), jobs::runPosted(), run(4);
+        CHECK(herself(), "one press there: Lucia");
+        ui::refresh(), frames(3);
+        CHECK(rowOf("Back to Lucia") < 0 && rowOf("Save My Character") >= 0, "as Lucia it isn't there");
         CHECK(!g_onOthers, "in all of it nothing went on anybody you weren't (%d)", g_onOthers);
         omui::useNewMenu(false), frames(2);
 

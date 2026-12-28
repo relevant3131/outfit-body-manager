@@ -3988,7 +3988,8 @@ uint32_t headOf(const std::vector<Worn>& v) {
     return 0;
 }
 // Worker: `want` on, each in place of what's in its place; whole: the rest of the hair, makeup and tattoos off. How many didn't go on.
-int ownPieces(const Ped& me, const std::vector<Worn>& want, bool whole) {
+// kept: the save's own face and body pieces, on already (beta 10: lipstick is filed with the face, and came off again as "not in the makeup").
+int ownPieces(const Ped& me, const std::vector<Worn>& want, bool whole, const std::vector<Worn>& kept = {}) {
     const int failed = want.empty() ? 0 : wearBatch(me, want);
     WAIT(0);
     std::vector<Worn> on;
@@ -3996,7 +3997,7 @@ int ownPieces(const Ped& me, const std::vector<Worn>& want, bool whole) {
     const bool hair = std::any_of(want.begin(), want.end(), [&on](const Worn& x) { return wardrobe::headHair(x.item, x.cat) && !wardrobe::hairColourPiece(x) && hasItem(on, x.item); });
     const bool colour = std::any_of(want.begin(), want.end(), [&on](const Worn& x) { return wardrobe::hairColourPiece(x) && hasItem(on, x.item); });
     for (const Worn& y : on) {
-        if (!y.item || hasItem(want, y.item)) continue;
+        if (!y.item || hasItem(want, y.item) || hasItem(kept, y.item)) continue;
         const std::string pl = place(y);
         bool off = std::any_of(want.begin(), want.end(), [&](const Worn& x) { return place(x) == pl && hasItem(on, x.item); });
         if (!off && whole && styleCat(y.cat)) {
@@ -4056,7 +4057,7 @@ int wearOwn(const OwnWant& w, bool quiet = false) {
         if (y.item && hasItem(was, y.item) && !hasItem(theirs, y.item)) metaped::removeItem(me, y.item, nullptr);
     int failed = 0;
     if (!w.parts.empty()) step("Putting the rest on"), failed += ownPieces(me, w.parts, false);
-    if (!w.style.empty() || w.whole) step("Putting on the hair, makeup and the rest"), failed += ownPieces(me, w.style, w.whole);
+    if (!w.style.empty() || w.whole) step("Putting on the hair, makeup and the rest"), failed += ownPieces(me, w.style, w.whole, w.parts);
     if (failed) util::log("%s: %s: %d pieces didn't go on", ownLog(), who.c_str(), failed);
     g_ownNow = OwnNow{me, w.model, w.look, w.name};
     return 1;

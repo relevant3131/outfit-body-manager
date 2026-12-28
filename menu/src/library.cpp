@@ -536,6 +536,7 @@ void putOnOwn(int k, const Entry& e) {
         return faces::ownFromShape(shape, e.who, e.name, dress);
     }
     if (!session::on()) on_::now(k, e.file);
+    if (outfits(k) && (wardrobe::outfitHasHair(list) || wardrobe::outfitHasSelf(list))) undoHair(wardrobe::outfitHasSelf(list));  // 2.0.0 beta 10: Undo puts these back too, as on Jason and Lucia
     jobs::post("Your clothes", [k, name = e.name, data = list, who = whoName(e.who)] {
         int asked = 0;
         const int left = wardrobe::dressMe(data, name, &asked);
@@ -1032,6 +1033,10 @@ void listPage(ui::Menu& m, int k) {
     if (k == MP_BOTH && zexmPed()) {
         m.section("Become someone else", "on your own server");
         faces::ownRows(m);
+    }
+    if (k == BOTH && session::story() && omui::newMenu()) {  // 2.0.0 beta 10: from Home to here (the old menu has it on its Home)
+        m.section("You're " + faces::pedName());
+        m.action("Back to " + faces::leadBehind(), util::fmt("You're %s now. %s is untouched, with all your edits.", faces::pedName().c_str(), faces::leadBehind().c_str()), [] { faces::backToLead(); });
     }
     if (mp(k) && !zexmPed())
         m.info("They Go On in ZexM", o ? "Put these on in ZexM, on a server you host yourself. What you save here in story mode is there too."

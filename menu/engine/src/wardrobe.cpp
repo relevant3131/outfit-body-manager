@@ -10250,6 +10250,45 @@ int dressMe(const std::string& list, const std::string& name, int* asked) {
     keepOff("you changed into an outfit");
     return dressIn(me, list, name, true, asked);
 }
+// 2.0.0 beta 10 (Nate, 28 Dec: "tattoos on my outfit are gone again"; his log, 20:26:12: "Hanna - Tattoos" on a ped of their own, "0 of 6
+// pieces didn't go on" and not a word of the tattoos in it): what an outfit holds besides clothes and hair (tattoos, makeup, facial hair,
+// nails, grillz and the like) on a ped of your own, as faces::giveSelf does it on Jason and Lucia over a swap: the ones in it on, others of
+// that kind off, a ped's own brows and nails left. An outfit that says nothing about them changes nothing. Worker. How many didn't go on;
+// asked: how many there are in it.
+int wearSelf(const Ped& p, const std::string& list, const std::string& what, int* asked) {
+    if (!alive(p) || !outfitHasSelf(list)) return 0;
+    const std::vector<metaped::Worn> saved = savedSelf(list), was = everyPiece(p);
+    layersWanted(p, saved);
+    const int body = metaped::bodyGender(p);
+    std::vector<metaped::PieceKey> keys;
+    std::vector<metaped::Worn> want;
+    auto isOn = [](const std::vector<metaped::Worn>& on, const metaped::Worn& x) { return wearsPiece(on, x.item) || (x.keyAt >= 0 && wearsPiece(on, uint32_t(x.key.lo))); };
+    int left = 0, had = 0;
+    std::string names;
+    for (const metaped::Worn& x : selfFor(was, saved)) {
+        want.push_back(x);
+        if (isOn(was, x)) { ++had; continue; }
+        metaped::PieceKey k = x.key;
+        const bool has = x.keyAt >= 0 && k.lo, fits = body < 0 || k.gender < 0 || k.gender == body;
+        if (metaped::PieceKey mine; (!has || !fits) && builtKey(p, x.item, &mine, has ? uint32_t(k.lo >> 32) : 0)) k = mine;  // saved on another body: its key for this one
+        else if (!has) continue;  // counted below
+        keys.push_back(k);
+    }
+    if (!keys.empty()) wearKeys(p, keys, nullptr);
+    for (int i = 0; i < 3; ++i) WAIT(0);
+    const std::vector<metaped::Worn> now = everyPiece(p);
+    const bool look = wearlook::lookOn(p);
+    for (const metaped::Worn& x : want) {
+        if (!isOn(now, x)) { ++left, names += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str()); continue; }
+        if (look) for (const metaped::Worn& y : now) if (y.item == x.item) wearlook::pieceOn(p, y);
+    }
+    const int off = selfOff(p, saved, what);
+    picksAs(p, was, saved, false, what);
+    util::log("wardrobe: %s: tattoos, makeup, facial hair and the like as saved: %zu in it, %d on already, %d put on, %d didn't go on%s, %d others off", what.c_str(), want.size(), had,
+              int(want.size()) - had - left, left, names.c_str(), off);
+    if (asked) *asked += int(want.size());
+    return left;
+}
 int dressIn(const Ped& p, const std::string& list, const std::string& what, bool own, int* asked) {
     std::vector<metaped::Worn> all, pieces;
     for (const std::string& raw : util::split(list, ',')) {
@@ -10282,13 +10321,16 @@ int dressIn(const Ped& p, const std::string& list, const std::string& what, bool
         for (const metaped::Worn& x : all) if (x.cat && hairPiece(x.item, x.cat) && !wearsPiece(hair, x.item)) hair.push_back(x);
     for (const metaped::Worn& x : hair) (colourPiece(x.item, x.cat) ? colours : pieces).push_back(x);
     if (asked) *asked = int(pieces.size());
-    if (pieces.empty()) return -2;
+    const bool self = !savedSelf(list).empty();
+    if (pieces.empty() && !self) return -2;
     std::vector<uint32_t> want;
     for (const metaped::Worn& x : pieces) want.push_back(x.item);
-    const int left = copyClothes(p, pieces, what);
-    if (left < int(pieces.size())) {
+    int left = pieces.empty() ? 0 : copyClothes(p, pieces, what);
+    if (pieces.empty() || left < int(pieces.size())) {
         if (!colours.empty()) wearColours(p, colours, what);
         wearUnder(p, list, what);
+        left = std::max(left, 0) + wearSelf(p, list, what, asked);
+        if (self) for (const metaped::Worn& x : savedSelf(list)) want.push_back(x.item);  // watched like the clothes: a log says if one comes off
     }
     if (alive(p)) ownWatch(p, what, want);
     return left;
