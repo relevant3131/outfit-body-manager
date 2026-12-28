@@ -127,6 +127,7 @@ struct Sim {
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened
     uint32_t highlighted = 0;                          // the store page: what's highlighted on it
     bool button = false;                               // the button that picks is down
+    std::function<void()> tickBreaks;                  // something in the menu's script (throws)
     double restFor = 0;                                // the store page: at rest that long before it's over
     std::vector<uint32_t> offered, shut, booked;
     std::string list;                                  // the file with the clothes no shop has

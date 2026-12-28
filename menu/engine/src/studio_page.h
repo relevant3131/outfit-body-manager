@@ -8,8 +8,11 @@
 // opened, given its turn and put away with are in the game's own list of that kind's functions, where the wardrobe's are in its own. That one
 // can be opened where you stand was seen in Leonida Outfitters. The code is our own.
 #pragma once
+#include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
+#include <utility>
 
 namespace studio {
 namespace page {
@@ -42,6 +45,7 @@ public:
     At at() const { return m_at; }
     const std::string& why() const { return m_why; }
     unsigned turns() const { return m_turns; }
+    bool left() const { return m_leave; }
     bool closing() const { return m_seen && m_rest > 0; }               // it was there and is at rest: gone from the screen, not put away yet
     static constexpr int kLoadFrames = 900, kRestFrames = 30, kTries = 60;
 private:
@@ -77,6 +81,77 @@ private:
     bool m_turned = false, m_both = false;
 };
 
+// ---- who works when (plain logic too) ----------------------------------------------------------------------------------------------------
+// The page's turn, ViceHook's scripts (ours with them) and the story's script are all on one thread, one inside the other. ViceHook runs the
+// scripts in the first PLAYER_PED_ID of a frame. The page asks for that too: when its turn was the first of the frame, our scripts ran in the
+// middle of it, asked after the page, and that was locked by the turn. Windows' C++ library throws then, and both our scripts were stopped
+// (beta 16, Nate's PC, 28 Dec 08:22 UTC: 0xE06D7363 twice in the same millisecond). So: ViceHook has its turn first, nothing is locked while
+// the game works, and scripts that come by in the middle of a turn all the same wait for the next frame.
+template <class Mutex> class Desk {
+public:
+    // The scripts' side
+    void ask(double now) {
+        std::lock_guard<Mutex> l(m_lock);
+        ++m_visit, m_run.ask(), m_doors.ask(now), m_first.clear();
+    }
+    void leave() { std::lock_guard<Mutex> l(m_lock); m_run.leave(); }
+    At at() { std::lock_guard<Mutex> l(m_lock); return m_run.at(); }
+    bool closing() { std::lock_guard<Mutex> l(m_lock); return m_run.closing(); }
+    std::string why() { std::lock_guard<Mutex> l(m_lock); return m_run.why(); }
+    bool both() { std::lock_guard<Mutex> l(m_lock); return m_doors.both(); }
+    Doors::Now look(double now, std::string* first) {  // FIRST: how the first turn of the visit came about, once
+        std::lock_guard<Mutex> l(m_lock);
+        first->clear(), first->swap(m_first);
+        return m_doors.look(now);
+    }
+    void frame() { ++m_frame; }                                      // another frame: one more turn is due
+    // The game's side
+    bool due() const { return m_frame.load() != m_stepped.load(); }
+    // One turn. FIRST(): how it came about. False: not now.
+    template <class First> bool step(Game& g, double now, First first) {
+        Run run;
+        unsigned visit = 0;
+        {
+            std::unique_lock<Mutex> l(m_lock, std::defer_lock);
+            if (m_by.load() || !l.try_lock()) return false;
+            m_by = here(), m_since = now, m_stepped = m_frame.load();
+            run = m_run, visit = m_visit;
+            if (!m_doors.hasTurned()) m_doors.turned(), m_first = first();
+        }
+        struct Over { std::atomic<const void*>& by; ~Over() { by = nullptr; } } over{m_by};
+        run.step(g);
+        std::lock_guard<Mutex> l(m_lock);
+        if (visit != m_visit) return true;                             // asked for anew meanwhile: that one counts
+        if (m_run.left()) run.leave();
+        m_run = std::move(run);
+        return true;
+    }
+    bool inside(double now) const { return m_by.load() == here() && now - m_since.load() < 20.0; }  // a turn is on, on this thread, and we're in it
+private:
+    static const void* here() { static thread_local char me; return &me; }
+    Mutex m_lock;                                                      // the run and the doors; never while the game works
+    Run m_run;
+    Doors m_doors;
+    std::string m_first;
+    unsigned m_visit = 0;
+    std::atomic<int32_t> m_frame{0}, m_stepped{-1};
+    std::atomic<const void*> m_by{nullptr};
+    std::atomic<double> m_since{0};
+};
+// What our answer to the story's command does. VICEHOOK(): the command as it was, with ViceHook's own turn of the frame in it; STEP(): the
+// page's turn, true when it had one. The page asks the same command: INSIDE says it's that. AGAIN(): the answer, once more after a turn.
+template <class V, class D, class S, class A> void turnFirstAfterTheirs(bool* inside, V vicehook, D due, S step, A again) {
+    if (*inside) return vicehook();
+    struct In { bool* in; explicit In(bool* i) : in(i) { *in = true; } ~In() { *in = false; } };
+    bool had = false;
+    {
+        In in(inside);
+        vicehook();
+        had = due() && step();
+    }
+    if (had) again();
+}
+
 // ---- in the game -----------------------------------------------------------------------------------------------------------------
 struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true, own = false; };  // z: the middle of the body; own: for a ped of your own
 bool can(std::string* why);                          // this copy of the game, and the command can be answered for
@@ -85,9 +160,11 @@ At at();
 uint32_t highlighted();                              // what's highlighted on it now: a piece or a section; 0: nothing, or it isn't up
 bool closing();                                      // off the screen already, a moment before it's Over
 std::string why();                                   // why it failed
+bool midTurn();                                      // the page is having its turn right now, and we're inside it: nothing of ours is done meanwhile
 bool turnless();                                     // it had no turn at all for so long that it can't come: given up
 void frame();                                        // worker, every frame of a visit: what a page needs from outside
 void leave();
+int selfTest(std::string* out);                      // tests/hookchain, on Windows
 void off();                                          // the game's command is its own again
 }  // namespace page
 }  // namespace studio

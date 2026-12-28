@@ -15,6 +15,13 @@ int main(int argc, char** argv) {
     const int r = fn(why, sizeof why);
     printf("%s: %s (%d)\n", r == 0 ? "ok" : "FAIL", why, r);
     if (r) return 1;
+    // 2.0.0 beta 17: the studio's turns and its guard against faults, with Windows' own library and compiler
+    auto studio = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(m, "OBM_StudioSelfTest")));
+    if (!studio) { printf("FAIL: no OBM_StudioSelfTest export\n"); return 2; }
+    char text[2048] = {};
+    const int s = studio(text, sizeof text);
+    printf("%s", text);
+    if (s) return 1;
     // 1.3.9: the plugin loaded a second time in the same game (Nate's log: by the launcher and by ViceHook): one copy runs
     if (argc < 3) return 0;
     using Runs = int (*)();

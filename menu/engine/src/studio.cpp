@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <stdexcept>
 
 namespace studio {
 const char* const kName = "Solace Clothing Studio";
@@ -53,6 +54,8 @@ double g_leadSince = -1;
 double g_leaveAt = -1e9;               // asked to leave from the menu, once; twice: at once
 bool g_leave = false;
 bool g_opening = false;                // the dark before the game's screen: Back or Escape leaves (Nate, 28 Dec: two minutes of "One more try")
+double g_tickAt = 0;                   // the menu's script came by last
+bool g_failed = false;                 // something of the visit broke off in the menu's script
 constexpr const char* kLeft = "you left before it opened";
 
 // The log's times: each stage by itself, and all of it at the end.
@@ -830,8 +833,12 @@ bool show(Visit& v, std::string* why) {
         double shownAt = 0, readAt = 0;
         bool lit = false, closing = false;
         size_t worn = 0;
+        int stopped = 0;
         for (;;) {
             const double now = util::now();
+            if (g_failed) throw std::runtime_error("the menu's part of it broke off");
+            stopped = now - g_tickAt > 4.0 ? stopped + 1 : 0;
+            if (stopped > 5) throw std::runtime_error("the menu itself has stopped");
             const bool shown = pageShown(), on = shown || pageOn();
             if (!shownAt && shown) {
                 shownAt = now, g_opening = false;
@@ -897,16 +904,40 @@ void wearPicks(Visit& v, const std::vector<uint32_t>& listedAfter) {
     const int left = wardrobe::studioWear(game::me(), v.wore, v.wears, v.listedBefore, listedAfter);
     if (left) util::log("studio: %d didn't go on", left);
 }
+// Our page is ended before anything is put back. Still on its way: it gives up at its next turn, with what the game had loaded for it given back.
+// BROKE: it can be on the screen; only the player closes it properly, so it's waited for.
+void pageEnd(bool broke) {
+    if (broke && game::lent()) game::lentCopiesGone();
+    if (!storeWay()) return;
+    page::leave();
+    const double from = util::now();
+    bool said = false;
+    g_watch = true;
+    for (;;) {
+        const double t = util::now() - from;
+        const page::At at = page::at();
+        if (at == page::At::Coming ? page::turnless() || t > 1.0 : at != page::At::Up || !broke || t > 600.0) break;
+        if (at == page::At::Up && !said) {
+            said = true, g_darkTo = 0.f, g_say.clear();
+            util::log("studio: its menu is still open: waiting until it's closed");
+            util::notify("%s: something went wrong. Leave its menu with Back and everything is put back", kName);
+        }
+        if (util::now() - g_tickAt > 3.0) page::frame();
+        WAIT(0);
+    }
+    g_watch = false;
+}
 std::string pedText(const Ped& p) { return util::fmt("%016llX %016llX %016llX %s\n", (unsigned long long)p.a, (unsigned long long)p.b, (unsigned long long)game::modelOf(p), session().c_str()); }
-void visit() {
+struct Trip {
     Visit v;
     std::string why;
-    bool came = false, fallback = false, lost = false;
-    g_clock.start();
-    g_opening = true;
-    struct Shut { ~Shut() { g_opening = false; } } shut;
-    curtain(true, "Opening the studio");
-    g_clock.lap("curtain");
+    bool held = false, came = false, fallback = false, lost = false;  // held: from here on there's something to put back
+    bool returned = false;  // your own ped has control again
+};
+void visitThere(Trip& t) {
+    Visit& v = t.v;
+    std::string& why = t.why;
+    bool &came = t.came, &fallback = t.fallback;
     if (session::story()) {  // a ped of your own
         const Ped ped = game::me();
         v.own = true;
@@ -915,105 +946,151 @@ void visit() {
         if (!game::lend(PED::IS_PED_MALE(ped) ? 1 : 0, &why)) v.own = false, why = "it needs Jason or Lucia for a moment, and " + why;
         g_clock.lap("control lent");
     }
-    if (why.empty() && prepare(v, &why)) {
-        remember();
-        g_clock.lap("saves held, checks");
-        roomStart(v.me);
-        bool full = stock(v, &why);  // the room loads meanwhile
-        g_clock.lap("shelves");
-        if (full && g_leave) full = false, why = kLeft;
-        if (full) {
-            const bool there = roomReady(v.me, &v.where, &fallback);
-            g_clock.lap("rest of the room");
-            if (!there) why = g_leave ? kLeft : "There's no room for the camera here. Try again somewhere open";
-            g_say = fallback ? "The studio didn't load: opening where you stand" : "Opening the studio";
-            if (there && g_leave) why = kLeft;
-            else if (there && !roomStand(v.me)) why = "the floor there didn't hold";
-            else if (there) g_clock.lap("standing still"), came = show(v, &why);
-        }
-        // The end, whatever happened before it
-        g_opening = false;
-        g_clock.start();
-        curtain(true, "Putting everything back");
-        game::lentShow(false);
-        WAIT(300);  // the game's own end of its screen
-        metaped::worn(game::me(), &v.wears, nullptr);
-        for (const metaped::Worn& x : v.keyed) if (!wears(v.wears, x.item)) v.wears.push_back(x);
-        std::vector<uint32_t> after;
-        bool byHand = false;
-        std::string w;
-        wardrobe::Contents c;
-        if (readWardrobe(v.lead, &c, &w)) {
-            if (adopt(c)) remember();
-            after = selected(c, v.listedBefore);
-        }
-        if (v.own && storeWay()) {  // what your ped was given here comes first; the page's own marks only for what wasn't pressed here
-            std::vector<metaped::Worn> kept;
-            for (const metaped::Worn& x : v.keyed) if (std::find(v.mine.begin(), v.mine.end(), x.item) != v.mine.end()) kept.push_back(x);
-            std::vector<uint32_t> all = v.mine;
-            for (const uint32_t it : after) {
-                metaped::Worn x;
-                x.item = it;
-                const auto in = [it](const std::vector<uint32_t>& l) { return std::find(l.begin(), l.end(), it) != l.end(); };
-                if (in(all) || in(v.pressed) || in(v.listedBefore) || wardrobe::studioRoom(kept, x)) continue;
-                all.push_back(it), util::log("studio: the store page has %08X (%s) as picked too", it, wardrobe::itemLabel(it).c_str());
-            }
-            after = all;
-        } else if (storeWay() && !g_picks.empty()) {  // as Jason or Lucia the page puts a pick on itself and the wardrobe marks it: only if it marked nothing at all
-            std::vector<uint32_t> odd;
-            std::string what;
-            for (const uint32_t it : g_picks) {
-                what += util::fmt(" %08X (%s)", it, wardrobe::itemLabel(it).c_str());
-                if (const auto had = std::find(odd.begin(), odd.end(), it); had != odd.end()) odd.erase(had);
-                else odd.push_back(it);
-            }
-            const bool kept = std::any_of(after.begin(), after.end(), [&v](uint32_t it) { return std::find(v.listedBefore.begin(), v.listedBefore.end(), it) == v.listedBefore.end(); }) || after.size() != v.listedBefore.size();
-            util::log("studio: the button was pressed on %zu pieces:%s; the game %s", g_picks.size(), what.c_str(), kept ? "marked what's picked itself" : "marked none of it: put on from here");
-            if (!kept) for (const uint32_t it : odd) if (!wears(v.wore, it)) after.push_back(it), byHand = true;
-        }
-        util::log("studio: closing: what's on is written down (%zu pieces); taking our clothes out of the game's lists", v.wears.size());
-        if (!storeWay()) shelvesClose();
-        pageBack();
-        if (!storeWay()) shelvesBack();
-        g_clock.lap("closing");
-        util::log("studio: closing: the game's lists are its own again; on the way back");
-        roomHome(game::me());  // it loads while everything is put right
-        bool picks = v.own || byHand;  // (the marks were made another's: back in any case)
-        const uint32_t heldNow = wardrobe::heldOutfitOf(personOf(v.lead));
-        marksRight(v.lead, &picks, &w);
-        g_clock.lap("worn marks");
-        util::log("studio: closing: the wardrobe's marks are looked after");
-        if (picks && heldNow != v.held) wardrobe::setHeldOutfitOf(personOf(v.lead), v.held), util::log("studio: the outfit the game holds put back: %08X, was %08X", v.held, heldNow);
-        // As themselves and with nothing of the visit on, the game's own wardrobe has the last word, as at home
-        if (v.own) {
-            if (game::me() == v.me) leadAsBefore(v), marksRight(v.lead, &picks, &w);
-            g_clock.lap("the lead as before");
-        } else if (picks || (came && v.look)) {
-            wearPicks(v, after);
-            g_clock.lap("your clothes");
-            if (picks && !marksRight(v.lead, &picks, &w)) util::log("studio: %s", w.c_str());  // once more: dressing can touch them
-        }
-        roomLeave(game::me());
-        g_clock.lap("the way back");
-        if (v.own && game::me() == v.me) leadAsBefore(v);
-        if (v.own) util::log("studio: closing: giving control back to your ped");
-        if (v.own && game::lentBack(&w)) {
-            g_behind = Behind{v, util::now() + 40.0, 0, 0};
-            const int left = wardrobe::studioWear(game::me(), v.ownWore, v.wears, v.listedBefore, after);
-            if (left) util::log("studio: %d didn't go on", left);
-            g_clock.lap("your ped");
-        } else if (v.own) lost = true;
-        util::log("studio: closed in %s", g_clock.text().c_str());
-        remember();
-        tidyStart(v.lead);  // the rest while you play on; it says so itself when it can't
+    if (!why.empty() || !prepare(v, &why)) return;
+    t.held = true;
+    remember();
+    g_clock.lap("saves held, checks");
+    roomStart(v.me);
+    bool full = stock(v, &why);  // the room loads meanwhile
+    g_clock.lap("shelves");
+    if (full && g_leave) full = false, why = kLeft;
+    if (full) {
+        const bool there = roomReady(v.me, &v.where, &fallback);
+        g_clock.lap("rest of the room");
+        if (!there) why = g_leave ? kLeft : "There's no room for the camera here. Try again somewhere open";
+        g_say = fallback ? "The studio didn't load: opening where you stand" : "Opening the studio";
+        if (there && g_leave) why = kLeft;
+        else if (there && !roomStand(v.me)) why = "the floor there didn't hold";
+        else if (there) g_clock.lap("standing still"), came = show(v, &why);
     }
-    if (game::lent() && !game::lentBack(&why)) lost = true;
+}
+void visitBack(Trip& t) {
+    Visit& v = t.v;
+    const bool came = t.came;
+    bool& lost = t.lost;
+    // The end, whatever happened before it
+    g_opening = false;
+    g_clock.start();
+    curtain(true, "Putting everything back");
+    game::lentShow(false);
+    WAIT(300);  // the game's own end of its screen
+    metaped::worn(game::me(), &v.wears, nullptr);
+    for (const metaped::Worn& x : v.keyed) if (!wears(v.wears, x.item)) v.wears.push_back(x);
+    std::vector<uint32_t> after;
+    bool byHand = false;
+    std::string w;
+    wardrobe::Contents c;
+    if (readWardrobe(v.lead, &c, &w)) {
+        if (adopt(c)) remember();
+        after = selected(c, v.listedBefore);
+    }
+    if (v.own && storeWay()) {  // what your ped was given here comes first; the page's own marks only for what wasn't pressed here
+        std::vector<metaped::Worn> kept;
+        for (const metaped::Worn& x : v.keyed) if (std::find(v.mine.begin(), v.mine.end(), x.item) != v.mine.end()) kept.push_back(x);
+        std::vector<uint32_t> all = v.mine;
+        for (const uint32_t it : after) {
+            metaped::Worn x;
+            x.item = it;
+            const auto in = [it](const std::vector<uint32_t>& l) { return std::find(l.begin(), l.end(), it) != l.end(); };
+            if (in(all) || in(v.pressed) || in(v.listedBefore) || wardrobe::studioRoom(kept, x)) continue;
+            all.push_back(it), util::log("studio: the store page has %08X (%s) as picked too", it, wardrobe::itemLabel(it).c_str());
+        }
+        after = all;
+    } else if (storeWay() && !g_picks.empty()) {  // as Jason or Lucia the page puts a pick on itself and the wardrobe marks it: only if it marked nothing at all
+        std::vector<uint32_t> odd;
+        std::string what;
+        for (const uint32_t it : g_picks) {
+            what += util::fmt(" %08X (%s)", it, wardrobe::itemLabel(it).c_str());
+            if (const auto had = std::find(odd.begin(), odd.end(), it); had != odd.end()) odd.erase(had);
+            else odd.push_back(it);
+        }
+        const bool kept = std::any_of(after.begin(), after.end(), [&v](uint32_t it) { return std::find(v.listedBefore.begin(), v.listedBefore.end(), it) == v.listedBefore.end(); }) || after.size() != v.listedBefore.size();
+        util::log("studio: the button was pressed on %zu pieces:%s; the game %s", g_picks.size(), what.c_str(), kept ? "marked what's picked itself" : "marked none of it: put on from here");
+        if (!kept) for (const uint32_t it : odd) if (!wears(v.wore, it)) after.push_back(it), byHand = true;
+    }
+    util::log("studio: closing: what's on is written down (%zu pieces); taking our clothes out of the game's lists", v.wears.size());
+    if (!storeWay()) shelvesClose();
+    pageBack();
+    if (!storeWay()) shelvesBack();
+    g_clock.lap("closing");
+    util::log("studio: closing: the game's lists are its own again; on the way back");
+    roomHome(game::me());  // it loads while everything is put right
+    bool picks = v.own || byHand;  // (the marks were made another's: back in any case)
+    const uint32_t heldNow = wardrobe::heldOutfitOf(personOf(v.lead));
+    marksRight(v.lead, &picks, &w);
+    g_clock.lap("worn marks");
+    util::log("studio: closing: the wardrobe's marks are looked after");
+    if (picks && heldNow != v.held) wardrobe::setHeldOutfitOf(personOf(v.lead), v.held), util::log("studio: the outfit the game holds put back: %08X, was %08X", v.held, heldNow);
+    // As themselves and with nothing of the visit on, the game's own wardrobe has the last word, as at home
+    if (v.own) {
+        if (game::me() == v.me) leadAsBefore(v), marksRight(v.lead, &picks, &w);
+        g_clock.lap("the lead as before");
+    } else if (picks || (came && v.look)) {
+        wearPicks(v, after);
+        g_clock.lap("your clothes");
+        if (picks && !marksRight(v.lead, &picks, &w)) util::log("studio: %s", w.c_str());  // once more: dressing can touch them
+    }
+    roomLeave(game::me());
+    g_clock.lap("the way back");
+    if (v.own && game::me() == v.me) leadAsBefore(v);
+    if (v.own) util::log("studio: closing: giving control back to your ped");
+    if (v.own && (t.returned = t.returned || game::lentBack(&w))) {
+        g_behind = Behind{v, util::now() + 40.0, 0, 0};
+        const int left = wardrobe::studioWear(game::me(), v.ownWore, v.wears, v.listedBefore, after);
+        if (left) util::log("studio: %d didn't go on", left);
+        g_clock.lap("your ped");
+    } else if (v.own) lost = true;
+    util::log("studio: closed in %s", g_clock.text().c_str());
+    remember();
+    tidyStart(v.lead);  // the rest while you play on; it says so itself when it can't
+}
+// When putting things back breaks off itself: one by one what must not stay as it is.
+void visitLeast(Trip& t) {
+    const std::pair<const char*, std::function<void()>> all[] = {
+        {"the store page", [] { pageBack(); }},
+        {"the worn marks", [&t] { std::string w; bool picks = true; marksRight(t.v.lead, &picks, &w); }},
+        {"the way back", [] { if (roomAway()) roomHome(game::me()), roomLeave(game::me()); }},
+        {"your ped", [&t] { std::string w; game::lentCopiesGone(); if (game::lent() && !game::lentBack(&w)) t.lost = true; }},
+        {"the wardrobe", [&t] { remember(), tidyStart(t.v.lead); }},
+    };
+    for (const auto& [what, f] : all) {
+        std::string how;
+        if (!util::guarded(f, &how)) util::log("studio: %s: broke off: %s", what, how.c_str());
+    }
+}
+// (Nate, 28 Dec, beta 16: both our scripts were stopped in the middle of a visit, and nobody ended it.) Whatever breaks off in it, a visit is
+// ended the same way: its page closed, everybody back where and how they were, the saves let go.
+void visit() {
+    Trip t;
+    Visit& v = t.v;
+    std::string& why = t.why;
+    std::string how;
+    g_clock.start();
+    g_opening = true, g_failed = false, g_tickAt = util::now();
+    struct Shut { ~Shut() { g_opening = false; } } shut;
+    curtain(true, "Opening the studio");
+    g_clock.lap("curtain");
+    const bool broke = !util::guarded([&t] { visitThere(t); }, &how);
+    if (broke) {
+        util::log("studio: the visit broke off: %s", how.c_str());
+        t.came = false, g_watch = false, g_opening = false, g_failed = false;
+        why = "something went wrong in it, so it was closed and everything put back";
+    }
+    if (t.held) {
+        if (!util::guarded([broke] { pageEnd(broke); }, &how)) util::log("studio: closing its menu broke off: %s", how.c_str());
+        g_watch = false;
+        bool back = false;
+        for (int i = 0; i < 2 && !back; ++i) if (!(back = util::guarded([&t] { visitBack(t); }, &how))) util::log("studio: putting everything back broke off: %s", how.c_str());
+        if (!back) visitLeast(t);
+    }
+    if (game::lent() && !game::lentBack(&why)) t.lost = true;
+    if (util::now() - g_tickAt > 3.0) for (int i = 0; i < 1200 && g_tidy; ++i) tidyTick(util::now()), WAIT(50);  // the menu's script does it otherwise
     DeleteFileW((util::dataDir() + kLentFile).c_str());
     curtain(false);
-    if (lost) util::notify("%s: the game didn't give you your own ped back, so you're %s. The character switch or Home has them, as they were before the studio", kName, game::lead() == 1 ? "Jason" : "Lucia");
-    else if (!came) util::notify("%s: %s", kName, why.c_str());
+    if (t.lost) util::notify("%s: the game didn't give you your own ped back, so you're %s. The character switch or Home has them, as they were before the studio", kName, game::lead() == 1 ? "Jason" : "Lucia");
+    else if (!t.came) util::notify("%s: %s", kName, why.c_str());
     else if (!g_only.empty()) util::notify("%s: only the shops' clothes this time: %s. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName, g_only.c_str());
-    else if (fallback) util::notify("%s: the studio room didn't load this time, so it opened where you stood. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName);
+    else if (t.fallback) util::notify("%s: the studio room didn't load this time, so it opened where you stood. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName);
     else util::toast("What you have on is only worn. To keep it, save it in My Outfits or My Characters");
     if (!why.empty()) util::log("studio: %s", why.c_str());
     util::log("studio: the visit is over");
@@ -1108,7 +1185,10 @@ void row(ui::Menu& m) {
         .noSave()
         .testing();
 }
-void tick(double now) {
+void tickNow(double now) {
+#ifdef OBM_TEST
+    if (sim.tickBreaks) sim.tickBreaks();
+#endif
     backTick();
     if (g_watch && (pickDown(false) || pickDown(true))) shelvesPress();
     if (g_watch && storeWay()) {
@@ -1160,6 +1240,19 @@ void tick(double now) {
     if (g_leftover == 0 && now - g_leadSince > 12.0) {
         g_leftover = 1;
         if (util::fileExists(util::dataDir() + kFile) || util::fileExists(util::dataDir() + kLentFile)) jobs::post(kName, [] { if (util::fileExists(util::dataDir() + kLentFile)) lentLeftover(); leftovers(); });
+    }
+}
+void tick(double now) {
+    static int bad = 0;                                // times in a row
+    g_tickAt = util::now();
+    if (bad > 300 && !g_on) return;
+    std::string how;
+    if (util::guarded([now] { tickNow(now); }, &how)) return void(bad = 0);
+    if (++bad == 1 || bad == 300) util::log("studio: the menu's part broke off: %s (%d in a row)", how.c_str(), bad);
+    if (g_on) g_failed = true;                         // the visit is ended
+    else if (bad == 300 && (g_tidy || g_stuck)) {
+        g_tidy = g_stuck = false;
+        util::notify("%s: some pieces tried on may still be in your wardrobe. Load your last save to be sure", kName);
     }
 }
 #ifdef OBM_TEST

@@ -526,6 +526,82 @@ static void studioStoreTests() {
         CHECK((beside(l, 1, 102, 3) == std::vector<uint32_t>{103, 101, 104}) && (beside(l, 1, 104, 3) == std::vector<uint32_t>{103}) && (beside(l, 2, 103, 3) == std::vector<uint32_t>{101, 104}) && beside(l, 2, 105, 3).empty(),
               "the rows next to a piece: in its list, on into the next color of it as in All, never another section's or the other lead's");
     }
+    printf("== Solace Clothing Studio: whose turn it is\n");
+    {   // Nate's PC, 28 Dec, beta 16: our scripts ran inside the page's turn and asked after it: 0xE06D7363, twice, and both were stopped
+        using namespace studio::page;
+        struct Strict {  // as Windows' own: a second time on the same thread throws
+            bool held = false;
+            void lock() { if (held) throw std::system_error(std::make_error_code(std::errc::resource_deadlock_would_occur)); held = true; }
+            bool try_lock() { return held ? false : held = true; }
+            void unlock() { held = false; }
+        };
+        struct World : Game {
+            Desk<Strict> desk;
+            bool on = true, inside = false, behind = false, countsInTurn = false, second = false;
+            int calls = 1, frame = 0, ticked = -1, faults = 0, midway = 0, ran = 0, turns = 0, most = 0, wrong = 0, answer = 0, closeAt = 1000, seen = 0;
+            At at = At::Off;
+            // ViceHook: its scripts in the first of a frame, whether it sits on the first bytes or on the call inside: the same to whoever is in front
+            void theirs() {
+                if (ticked != frame) {
+                    ticked = frame;
+                    if (desk.inside(frame / 30.0)) ++midway;  // (WAIT goes on waiting)
+                    else for (int script = 0; script < 2; ++script) try {
+                        std::string first;
+                        if (script == 0) desk.frame(), desk.look(frame / 30.0, &first), desk.closing();
+                        else at = desk.at(), desk.closing(), desk.why(), ++ran;
+                    } catch (const std::system_error&) { ++faults; }
+                }
+                answer = 7;
+            }
+            void ours() {
+                if (!on) return theirs();
+                turnFirstAfterTheirs(&inside, [&] { theirs(); }, [&] { return desk.due(); }, [&] { return desk.step(*this, frame / 30.0, [] { return std::string("x"); }); }, [&] { theirs(); });
+            }
+            void other() {  // the second command: no scripts of ViceHook's in it
+                if (!on || inside || !desk.due()) return;
+                turnFirstAfterTheirs(&inside, [&] { ask(); }, [&] { return desk.due(); }, [&] { return desk.step(*this, frame / 30.0, [] { return std::string("x"); }); }, [] {});
+            }
+            void ask() { if (behind) { theirs(); if (ticked == frame) ours(); } else ours(); }  // the story's script, and the page's
+            bool in() { answer = 0; if (countsInTurn) ++frame; ask(); wrong += answer != 7, answer = 99; ask(); return true; }
+            bool find(bool* t, bool*, std::string*) override { return *t = true, in(); }
+            bool resting(bool* y) override { return *y = true, in(); }
+            bool load() override { return in(); }
+            bool loaded(bool* y) override { return *y = true, in(); }
+            bool open() override { return in(); }
+            bool turn(Turn* t) override { ++turns, ++seen; const bool rest = turns > closeAt; t->answer = rest ? -1 : -2, t->stage = rest ? 0 : 3, t->drawn = !rest; return in(); }
+            void putAway() override { in(); }
+            void play(int frames) {
+                for (int i = 0; i < frames; ++i) {
+                    ++frame, seen = 0;
+                    for (int c = 0; c < calls; ++c) {
+                        answer = 0;
+                        if (second) other(); else { ask(); wrong += answer != 7; }
+                    }
+                    if (second) ask();
+                    most = std::max(most, seen);
+                }
+            }
+        };
+        for (const int calls : {1, 2, 40}) for (const bool behind : {false, true}) for (const bool second : {false, true}) {
+            World w;
+            w.calls = calls, w.behind = behind, w.second = second, w.closeAt = 60;
+            w.desk.ask(0);
+            w.play(30);
+            const bool up = w.desk.at() == At::Up;
+            w.play(200);
+            CHECK(up && w.desk.at() == At::Over && !w.faults && !w.midway && w.most == 1 && !w.wrong && w.ran >= 229, "%d calls a frame, %s ViceHook's tick, by the %s command: the page comes up, one turn a frame, and closes; our scripts never ran inside its turn (%d faults, %d, %d wrong)",
+                  calls, behind ? "behind" : "in front of", second ? "second" : "first", w.faults, w.midway, w.wrong);
+        }
+        World w;  // the game counts a frame on in the middle of the page's turn: ViceHook runs the scripts there after all
+        w.countsInTurn = true, w.desk.ask(0), w.play(60);
+        CHECK(w.desk.at() == At::Up && !w.faults && w.midway > 10 && !w.wrong, "a new frame begins inside a turn: our scripts wait for the next one, and nothing breaks (%d times)", w.midway);
+        World l;
+        l.desk.ask(0), l.play(3), l.desk.leave(), l.play(3);
+        CHECK(l.desk.at() == At::Failed && !l.turns, "left while it's still coming: it never opens");
+        World a;
+        a.desk.ask(0), a.play(30), a.desk.ask(1), a.play(1);
+        CHECK(a.desk.at() == At::Coming, "asked for anew: from the start");
+    }
     printf("== Solace Clothing Studio: whose stack the store page's turn is taken on\n");  // Nate, 28 Dec, beta 15: stuck on "One more try"
     using namespace studio::page;
     const Starts from{0x7FF900001000ull, 0x7FF900002000ull};
@@ -632,17 +708,17 @@ static void studioTests() {
         studio::testReset();
     };
     std::vector<std::pair<double, std::function<void()>>> plan;  // seconds after the screen opened: what the player does there
+    bool menuStopped = false;  // the menu's script is gone
     g_onTime = [&] {
         static bool in = false;
         if (in) return;
-        in = true;
-        studio::tick(g_simTime);
+        struct In { bool& i; In(bool& x) : i(x) { i = true; } ~In() { i = false; } } inNow(in);  // (what the player does there may break off)
+        if (!menuStopped) studio::tick(g_simTime);
         failsafe::tick(g_simTime);
         mostExtra = std::max(mostExtra, extra());
         if (extra() > 0 && g_simTime > g_heldUntil) saveGap = std::max(saveGap, g_simTime - g_heldUntil);
         for (auto& p : plan)
             if (p.second && studio::screenShown() && g_simTime > sim.openedAt + p.first) { const auto f = p.second; p.second = nullptr; f(); }
-        in = false;
     };
     // in the game's screen: PIECE on in place of OFF. One that isn't owned is booked by our answer to the game, as studio_shelves.cpp does
     auto putOn = [&](uint32_t piece, uint32_t off) {
@@ -703,6 +779,45 @@ static void studioTests() {
           "it never gets a turn: given up once, not tried again, everything as before, and it says so (%.1f s from the menu, the room and the clothes in it)", backAt - asked);
     start(), at = g_log.size();
     CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && sim.opens == 1 && isOn(jeans) && asBefore(), "and it opens the next time");
+    // Nate, 28 Dec, beta 16: both our scripts were stopped in the middle of a visit. Whatever breaks off, the visit is ended
+    {
+        const auto oops = [] { throw std::runtime_error("made up by the test"); };
+        const auto fine = [&] { return !sim.stocked && !sim.hooks && !sim.away && asBefore() && !studio::holdsSaves() && !studio::active() && saveGap == 0 && !util::fileExists(file) && isOn(tank); };
+        start(), at = g_log.size();
+        visit({{1.0, [&] { buy(jeans, cutoffs); }}, {2.0, oops}});
+        CHECK(fine() && sim.opens == 1 && backAt >= sim.openedAt + sim.openFor && logged("the visit broke off: a C++ error: made up by the test", at) && logged("waiting until it's closed", at) && logged("the visit is over", at),
+              "the visit itself breaks off while the store is open: it waits until it's closed, then all is put back and the saves are let go");
+        start(), at = g_log.size();
+        visit({{2.0, [&] { sim.tickBreaks = [&] { sim.tickBreaks = nullptr; oops(); }; }}});
+        CHECK(fine() && logged("the menu's part broke off", at) && logged("the visit is over", at), "the menu's part of it breaks off once: the same");
+        start(), at = g_log.size();
+        const auto openFirst = g_onTime;
+        g_onTime = [&, openFirst] { if (sim.movedAt > 0 && g_simTime > sim.movedAt + 1.0 && !sim.opens) g_onTime = openFirst, oops(); openFirst(); };
+        visit({});
+        g_onTime = openFirst;
+        CHECK(fine() && sim.opens == 0 && isOn(cutoffs) && logged("the visit broke off", at), "before the store opens: the same");
+        start(), at = g_log.size();
+        double from = 0;
+        visit({{1.0, [&] { buy(jeans, cutoffs); }}, {1.5, [&] { from = g_simTime; }}, {2.0, [&] {
+            g_onTime = [&, openFirst] { if (g_simTime > sim.openedAt + sim.openFor + 0.2) g_onTime = openFirst, oops(); openFirst(); };
+        }}});
+        g_onTime = openFirst;
+        CHECK(from > 0 && fine() && logged("putting everything back broke off", at) && logged("the visit is over", at), "while everything is put back: the rest is put back all the same");
+        start(), at = g_log.size();  // and when it does each time: at least everybody's place, the marks and the saves
+        int broken = 0;
+        visit({{1.0, [&] { buy(jeans, cutoffs); }}, {2.0, [&] {
+            g_onTime = [&, openFirst] { if (g_simTime > sim.openedAt + sim.openFor + 0.2 + broken * 0.2 && broken < 2) ++broken, oops(); openFirst(); };
+        }}});
+        g_onTime = openFirst;
+        CHECK(broken == 2 && !sim.stocked && !sim.away && asBefore() && !studio::holdsSaves() && !studio::active() && logged("the visit is over", at), "and when that breaks off twice: your place, the marks and the saves are");
+        start(), sim.openFor = 20, at = g_log.size();
+        visit({{2.0, [&] { menuStopped = true; }}});
+        const bool over = !sim.stocked && !sim.away && asBefore() && !studio::active() && !studio::holdsSaves();
+        menuStopped = false, sim.openFor = 5;
+        CHECK(over && logged("the menu itself has stopped", at) && logged("the visit is over", at), "the menu's script is gone: the visit ends itself, and the wardrobe is put right without it");
+        start(), at = g_log.size();
+        CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && sim.opens == 1 && isOn(jeans) && fine() && !logged("broke off", at), "and the next visit goes as ever");
+    }
     double pressAt = 0;  // Back at that time after the room was moved to
     const auto tickOnly = g_onTime;
     g_onTime = [&, tickOnly] { sim.back = pressAt > 0 && sim.movedAt > 0 && g_simTime > sim.movedAt + pressAt && g_simTime < sim.movedAt + pressAt + 0.2; tickOnly(); };
@@ -1227,6 +1342,25 @@ static void studioTests() {
             g_onTime = tickNow;
             CHECK(sim.opens == 1 && g_playerNow == w6 && !game::lent() && items(w6) == w6Was && items(kL) == luciaWas && asBefore() && seen(w6) && g_where[w6].x == placeWas.x && !studio::holdsSaves() && !studio::active(),
                   "a store page that never gets a turn, %s: you're her again where you were, she and Lucia as they were", back ? "left with Back" : "given up");
+        }
+        for (const int when : {0, 1, 2}) {  // beta 16: something breaks off in it: before the store opens, in it, on the way out
+            world(true);
+            const uint64_t w7 = become(kHer, {pHead, pTop, cutoffs});
+            const auto w7Was = items(w7);
+            const auto placeWas = g_where[w7];
+            const auto tickNow = g_onTime;
+            bool done = false;
+            at = g_log.size();
+            g_onTime = [&, tickNow] {
+                const double t = when == 0 ? sim.movedAt + 1.0 : when == 1 ? sim.openedAt + 2.0 : sim.openedAt + sim.openFor + 0.3;
+                if (!done && sim.movedAt > 0 && (when == 0 || sim.opens) && g_simTime > t) { done = true; throw std::runtime_error("made up by the test"); }
+                tickNow();
+            };
+            visit({});
+            g_onTime = tickNow;
+            CHECK(done && g_playerNow == w7 && !game::lent() && items(w7) == w7Was && items(kL) == luciaWas && items(kJ) == jasonWas && asBefore() && seen(w7) && g_where[w7].x == placeWas.x && !studio::holdsSaves() && !studio::active() &&
+                      logged("broke off", at) && !logged("didn't give you your own ped back", at), "as a ped of your own something breaks off %s: you're her again where you were, she, Lucia and Jason as they were, and the game may save",
+                  when == 0 ? "before the store opens" : when == 1 ? "in the store" : "on the way out");
         }
         way = 1;
         world(true);

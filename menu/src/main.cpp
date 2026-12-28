@@ -18,6 +18,7 @@
 #include "themes.h"
 #include "faces.h"
 #include "studio.h"
+#include "studio_page.h"
 #include "library.h"
 #include "newmenu.h"
 #include "omui.h"
@@ -539,6 +540,12 @@ extern "C" __declspec(dllexport) int OBM_HookChainSelfTest(char* out, int len) {
 }
 #endif
 #if defined(_WIN32) && defined(_MSC_VER)
+extern "C" __declspec(dllexport) int OBM_StudioSelfTest(char* out, int len) {  // 2.0.0 beta 17
+    std::string text;
+    const int r = studio::page::selfTest(&text);
+    if (out && len > 0) snprintf(out, size_t(len), "%s", text.c_str());
+    return r;
+}
 // 1.3.9: tests/hookchain loads the built plugin twice in one process: 1, this copy runs; 0, it waits for the other
 extern "C" __declspec(dllexport) int OBM_CopyRuns() { return instance::claim() ? 1 : 0; }
 #endif

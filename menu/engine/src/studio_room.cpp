@@ -186,7 +186,12 @@ void roomWarm() {
 #endif
     warm(0);
 }
-bool roomAway() { return g_away; }
+bool roomAway() {
+#ifdef OBM_TEST
+    if (sim.on) return sim.away;
+#endif
+    return g_away;
+}
 void roomStart(const Ped& me) {
 #ifdef OBM_TEST
     if (sim.on) return void((sim.away = true, sim.movedAt = util::now()));

@@ -82,6 +82,7 @@ Doors::Now Doors::look(double now) {
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <atomic>
 #include <mutex>
+#include <stdexcept>
 
 namespace studio {
 namespace page {
@@ -357,13 +358,12 @@ public:
     }
 };
 InGame g_game;
-Run g_run;
-std::mutex g_lock;                                // the run: stepped on the game's stack, asked and read by the worker
+Desk<std::mutex> g_desk;                          // the run: stepped on the game's stack, asked and read by our scripts
+Where g_where;                                    // of the next visit: written while nothing is on
 std::atomic<bool> g_on{false};
-std::atomic<int32_t> g_frame{0};                  // the worker's count, so there's one step a frame
-int32_t g_stepped = -1;
 std::atomic<uint32_t> g_calls{0}, g_elsewhere{0}, g_foreign{0};
-double g_stepAt = 0, g_askedAt = 0, g_saidAt = 0;
+std::atomic<double> g_stepAt{0};
+double g_askedAt = 0, g_saidAt = 0;
 
 // Whose stack is this? The first few that aren't the story's own are in the log.
 Starts starts() {
@@ -405,44 +405,46 @@ struct StackBase {                                // the base the game keeps for
     }
     ~StackBase() { if (at) at[0] = was[0], at[1] = was[1]; }
 };
-Doors g_doors;                                    // under g_lock
-std::string g_first;                              // under g_lock: the first turn of a visit, for the log
-void stepHere(const char* what) {
+bool stepHere(const char* what) {
     const auto slots = __readgsqword(0x58);
     for (unsigned i = 0; slots && i < 128; ++i) {
         const auto block = rd<uintptr_t>(slots + i * 8);
         const auto thread = block ? rd<uintptr_t>(block + 0x1478) : 0;
         if (!thread || rd<uint32_t>(rd<uintptr_t>(thread + 0x20) + 0x10) != kStoryRoot) continue;
         StackBase base;
-        if (!base.right(block)) { ++g_foreign; return; }
-        std::unique_lock<std::mutex> l(g_lock, std::try_to_lock);
-        if (!l.owns_lock()) return;
-        g_stepped = g_frame.load(), g_stepAt = util::now();
-        if (!g_doors.hasTurned()) g_doors.turned(), g_first = util::fmt("%s, thread %lu, %s", what, GetCurrentThreadId(), base.own ? util::fmt("its own stack, begun %d bytes under the base%s", base.own, base.at ? "" : ", none kept").c_str() : "the base the game keeps");
-        g_game.thread = thread;
-        g_run.step(g_game);
-        return;
+        if (!base.right(block)) { ++g_foreign; return false; }
+        const double now = util::now();
+        g_stepAt = now;
+        g_game.thread = thread, g_game.where = g_where;
+        return g_desk.step(g_game, now, [&] {
+            return util::fmt("%s, thread %lu, %s", what, GetCurrentThreadId(), base.own ? util::fmt("its own stack, begun %d bytes under the base%s", base.own, base.at ? "" : ", none kept").c_str() : "the base the game keeps");
+        });
     }
     ++g_elsewhere;
+    return false;
 }
-// Who the player is: the story script asks every frame. The page has its turn first, then the game answers as ever.
-void turnOfOurs(const char* what) {
-    static thread_local bool inside = false;      // the page's own turn calls the command too
-    if (!inside && g_on.load(std::memory_order_relaxed)) {
-        inside = true;
-        ++g_calls;
-        if (g_stepped != g_frame.load()) stepHere(what);
-        inside = false;
-    }
-}
+// Who the player is: the story script asks every frame. ViceHook's scripts have their turn first, then the page, then the game answers as ever.
+thread_local bool g_inside = false;               // ViceHook's scripts and the page's own turn call the commands too
+bool dueNow() { return g_on.load(std::memory_order_relaxed) && g_desk.due(); }
 void (*g_playerPed)(void*) = nullptr;
 void (*g_exists)(void*) = nullptr;
-void playerPedOurs(void* call) { turnOfOurs("who the player is"), g_playerPed(call); }
+void playerPedOurs(void* call) {
+    if (!g_on.load(std::memory_order_relaxed)) return g_playerPed(call);
+    ++g_calls;
+    const auto game = [call] { g_playerPed(call); };
+    turnFirstAfterTheirs(&g_inside, game, dueNow, [] { return stepHere("who the player is"); }, game);
+}
 void existsOurs(void* call) {                     // its question is kept: our turn may write over it
-    struct Call { uint64_t* args; uint64_t* out; };
+    struct Call { uint64_t* args; uint64_t* out; int32_t count, returns; };
     auto* c = static_cast<Call*>(call);
+    if (g_inside || !dueNow()) return g_exists(call);
+    ++g_calls;
     const uint64_t a[2] = {c->args[0], c->args[1]};
-    turnOfOurs("is somebody there");
+    turnFirstAfterTheirs(&g_inside, [] {           // ViceHook's turn is in the other command
+        uint64_t out[4] = {};
+        Call who{nullptr, out, 0, 1};
+        reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(getGameBase()) + 0x4504480)(&who);
+    }, dueNow, [] { return stepHere("is somebody there"); }, [] {});
     c->args[0] = a[0], c->args[1] = a[1];
     g_exists(call);
 }
@@ -478,13 +480,9 @@ bool can(std::string* why) {
 }
 bool open(const Where& w, std::string* why) {
     if (!can(why)) return false;
-    bool both = false;
-    {
-        std::lock_guard<std::mutex> l(g_lock);
-        g_game.where = w;
-        g_run.ask();
-        g_doors.ask(util::now()), both = g_doors.both(), g_first.clear();
-    }
+    g_where = w;
+    g_desk.ask(util::now());
+    const bool both = g_desk.both();
     { std::lock_guard<std::mutex> l(g_triedLock); g_tried.clear(); }
     g_gaveUp = false;
     g_noView.in(story().shared);
@@ -495,29 +493,17 @@ bool open(const Where& w, std::string* why) {
     if (both) secondDoor();
     return true;
 }
-At at() {
-    std::lock_guard<std::mutex> l(g_lock);
-    return g_run.at();
-}
+At at() { return g_desk.at(); }
 uint32_t highlighted() { return g_on ? g_at.load() : 0; }
-bool closing() {
-    std::lock_guard<std::mutex> l(g_lock);
-    return g_run.closing();
-}
-std::string why() {
-    std::lock_guard<std::mutex> l(g_lock);
-    return g_run.why();
-}
+bool closing() { return g_desk.closing(); }
+std::string why() { return g_desk.why(); }
+bool midTurn() { return g_desk.inside(util::now()); }
 bool turnless() { return g_gaveUp; }
 void frame() {
     if (!g_on) return;
-    ++g_frame;
-    Doors::Now is;
+    g_desk.frame();
     std::string first;
-    {
-        std::lock_guard<std::mutex> l(g_lock);
-        is = g_doors.look(util::now()), first.swap(g_first);
-    }
+    const Doors::Now is = g_desk.look(util::now(), &first);
     if (!first.empty()) util::log("studio: the store page has its turn in %s, after %.2f s", first.c_str(), util::now() - g_askedAt);
     if (is == Doors::Now::Second) secondDoor();
     if (is == Doors::Now::GiveUp && !g_gaveUp) {
@@ -535,16 +521,50 @@ void frame() {
         g_saidAt = now, util::log("studio: the store page had no turn for %.1f s: the command was called %u times, %u not by the story, %u on another stack", now - g_stepAt, g_calls.load(), g_elsewhere.load(),
                                   g_foreign.load());
 }
-void leave() {
-    std::lock_guard<std::mutex> l(g_lock);
-    g_run.leave();
-}
+void leave() { g_desk.leave(); }
 void off() {
     g_on = false, g_at = 0;
     if (g_noView.on) g_noView.out(story().shared);
     if (g_hook) gatehook::on(*g_hook, false);
     if (g_second) gatehook::on(*g_second, false);
     if (g_goal) vh::invoke<void>(0xEB6E2CA502645108ull, g_goal), g_goal = 0;
+}
+// tests/hookchain (CI on Windows): what only Windows' own compiler and library can show. 0: all of it as it should be.
+namespace {
+struct Asks final : Game {  // our scripts' questions in the middle of a turn, as on Nate's PC on 28 Dec
+    Desk<std::mutex>* desk = nullptr;
+    int asked = 0;
+    bool ask() { std::string first; desk->frame(), desk->look(0, &first), desk->at(), desk->closing(), desk->why(), ++asked; return true; }
+    bool find(bool* t, bool*, std::string*) override { return *t = true, ask(); }
+    bool resting(bool* y) override { return *y = true, ask(); }
+    bool load() override { return ask(); }
+    bool loaded(bool* y) override { return *y = true, ask(); }
+    bool open() override { return ask(); }
+    bool turn(Turn* t) override { return t->answer = -2, t->stage = 3, t->drawn = true, ask(); }
+    void putAway() override { ask(); }
+};
+}  // namespace
+int selfTest(std::string* out) {
+    int bad = 0;
+    std::string how;
+    const auto say = [&](bool ok, const char* what) { bad += !ok, *out += std::string(ok ? "ok: " : "FAIL: ") + what + (how.empty() ? "" : " (" + how + ")") + "\n", how.clear(); };
+    bool ran = false;
+    say(util::guarded([&] { ran = true; }, &how) && ran, "guarded: work that goes well");
+    say(!util::guarded([] { throw std::runtime_error("made up"); }, &how) && how.find("made up") != std::string::npos, "guarded: a C++ error is caught");
+    say(!util::guarded([] { *reinterpret_cast<volatile int*>(uintptr_t(8)) = 1; }, &how) && how.find("C0000005") != std::string::npos, "guarded: a fault is caught");
+    std::mutex m;  // beta 16's way: asked for again by the thread that has it
+    const bool threw = !util::guarded([&] { m.lock(); m.lock(); }, &how);
+    say(true, threw ? "(a mutex asked for twice by one thread throws here: what stopped the scripts)" : "(a mutex asked for twice by one thread doesn't throw here)");
+    if (!threw) m.unlock();
+    m.unlock();
+    Desk<std::mutex> desk;
+    Asks a;
+    a.desk = &desk;
+    desk.ask(0);
+    bool inside = false;
+    const bool well = util::guarded([&] { for (int i = 0; i < 20; ++i) desk.frame(), turnFirstAfterTheirs(&inside, [] {}, [&] { return desk.due(); }, [&] { return desk.step(a, 0, [] { return std::string(); }); }, [] {}); }, &how);
+    say(well && desk.at() == At::Up && a.asked >= 20, "the page's turn with our scripts' questions in the middle of it");
+    return bad;
 }
 }  // namespace page
 }  // namespace studio
@@ -569,6 +589,7 @@ At at() {
 uint32_t highlighted() { return at() == At::Up && !closing() ? sim.highlighted : 0; }
 bool closing() { return sim.openedAt >= 0 && util::now() >= sim.openedAt + sim.openFor - sim.restFor; }
 std::string why() { return "the game kept its store page shut"; }
+bool midTurn() { return false; }
 bool turnless() { return g_simDoors.look(util::now()) == Doors::Now::GiveUp; }
 #else
 bool can(std::string* why) { return *why = "not in this build", false; }
@@ -577,10 +598,15 @@ At at() { return At::Off; }
 uint32_t highlighted() { return 0; }
 bool closing() { return false; }
 std::string why() { return ""; }
+bool midTurn() { return false; }
 bool turnless() { return false; }
 #endif
 void frame() {}
-void leave() {}
+void leave() {
+#ifdef OBM_TEST
+    if (at() == At::Coming) sim.openedAt = -1;
+#endif
+}
 void off() {}
 }  // namespace page
 }  // namespace studio

@@ -3,10 +3,12 @@
 // Translations (0.10.0): fmt / notify / toast translate their format text, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
 #include "obm_engine.h"
+#include "studio_page.h"
 #include <xinput.h>
 
 #include <algorithm>
 #include <cstdlib>
+#include <exception>
 #include <map>
 #include <mutex>
 
@@ -585,3 +587,39 @@ bool util::padState(Pad* out) {
 }
 
 int util::padFamily() { return g_padFamily; }
+namespace {
+bool cppGuard(const std::function<void()>& f, std::string* what) {
+    try {
+        f();
+        return true;
+    } catch (const std::exception& e) {
+        *what = std::string("a C++ error: ") + e.what();
+    } catch (...) {
+        *what = "a C++ error";
+    }
+    return false;
+}
+#if defined(_WIN32) && defined(_MSC_VER)
+int faultGuard(const std::function<void()>& f, std::string* what, DWORD* code) {  // no C++ objects here (__try)
+    __try {
+        return cppGuard(f, what) ? 1 : 0;
+    } __except ((*code = GetExceptionCode()) == EXCEPTION_STACK_OVERFLOW ? EXCEPTION_CONTINUE_SEARCH : EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+#endif
+}  // namespace
+bool util::guarded(const std::function<void()>& f, std::string* what) {
+#if defined(_WIN32) && defined(_MSC_VER)
+    DWORD code = 0;
+    const int r = faultGuard(f, what, &code);
+    if (r < 0) *what = fmt("a fault, 0x%08lX", code);
+    return r == 1;
+#else
+    return cppGuard(f, what);
+#endif
+}
+void util::rest(DWORD ms) {
+    scriptWait(ms);
+    while (studio::page::midTurn()) scriptWait(0);
+}

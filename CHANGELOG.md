@@ -2,6 +2,19 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 17 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Solace Clothing Studio no longer stops the menu as the store opens.** On one PC both of the menu's scripts were stopped the moment the
+  game's store menu came up, and the game stayed in the dark. The store menu had its turn before ViceHook had run the menu's scripts in that
+  frame, so they ran in the middle of it and got in each other's way. ViceHook has its turn first now, nothing is locked while the game
+  works, and should the menu's scripts still come by in the middle of a turn, they wait for the next frame. It's a matter of timing, so it
+  could have happened on any PC and with any ViceHook.
+- **Whatever goes wrong in the studio, the visit is ended properly:** its menu closed, you back where and how you were, borrowed pieces out of
+  your wardrobe, and the game free to save. Before, a fault in it left everything as it was at that moment.
+- **Leaving while the store is still opening** gives back what the game had loaded for it.
+
 ## 2.0.0 beta 16 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
