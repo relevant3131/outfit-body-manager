@@ -45,7 +45,7 @@ Look look(const uint8_t* b, uint64_t at, uint64_t (*slot)(uint64_t)) {
         return l;
     }
     // Four functions of the game that aren't script commands (studio_pieces.cpp). ViceHook answers for them where it can; the ViceHook that
-    // comes with VISE 0.9 says no to every hook (Hanna, 28 Dec: 4,830 clothes instead of 33,032). Known by these bytes only: what's moved of them
+    // comes with VISE before 1.1 says no to every hook (Hanna, 28 Dec: 4,830 clothes instead of 33,032). Known by these bytes only: what's moved of them
     // works from anywhere, a short "je" apart.
     struct Known { uint8_t size, moved, branch, b[16]; };
     static const Known kKnown[] = {

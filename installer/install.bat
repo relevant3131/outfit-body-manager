@@ -145,7 +145,7 @@ echo  VISE is installed for this runner, in "%VISE%".
 echo  It brings its own ViceHook, so I don't put in a second one (two in one runner can crash the game^).
 rem 1.4.4: another ViceHook.dll the runner would load too: set aside (renamed, never deleted) when the player says so
 if exist "%PICKED%.second" goto vise_second
-echo  The menu runs on VISE's. Posing works there; Body Part Sizes needs the real ViceHook 0.28.1 or newer.
+echo  The menu runs on VISE's. Body Part Sizes needs VISE 1.0.0 or newer there.
 goto put_menu
 :vise_second
 for /f "usebackq delims=" %%S in ("%PICKED%.second") do call :second_hook "%%S"
@@ -212,7 +212,7 @@ echo  Both can work fine together, and then it's best to keep both. On some PCs 
 echo.
 echo   N: my game starts fine, or I don't know. Nothing changes.
 echo   Y: my game crashes as it starts. I turn the real ViceHook off by renaming it. The menu then runs on VISE's own
-echo      ViceHook, and Body Part Sizes stops working until you turn the real one on again.
+echo      ViceHook. Body Part Sizes needs VISE 1.0.0 or newer there.
 echo.
 choice /c YN /n /m "  Does your game crash as it starts? [Y/N] "
 if errorlevel 2 (

@@ -653,6 +653,10 @@ void applySize() {
     if (!game::exists(p) || g_sizePart < 0 || g_sizePart >= kSizePartCount) return;
     if (!xfSet()) {
         const uint32_t v = getHookVersion();
+#if defined(_WIN32) && defined(_MSC_VER)
+        if (GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "vise_compat_vicehook_init"))  // the one that comes with VISE: no update of ours brings it
+            return util::notify("Body Part Sizes needs VISE 1.0.0 or newer. Update VISE with its own installer, then start the game again.");
+#endif
         return util::notify("Body Part Sizes needs ViceHook 0.28.1 or newer (yours is %u.%u.%u). Close the game and run update.bat "
                             "in the Outfit & Body Manager folder: it puts in a new ViceHook.", (v >> 16) & 255, (v >> 8) & 255, v & 255);
     }

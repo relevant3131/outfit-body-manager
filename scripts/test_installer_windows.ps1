@@ -257,7 +257,7 @@ Check "Vodka with VISE: the app is told where the ViceHook is" ((Text "$state\vi
 # a second ViceHook.dll already there: asked; left on a no, renamed on a yes, never deleted
 [IO.File]::WriteAllText("$vm\ViceHook.dll", "players-own")
 $out = Vodka "N`r`n"
-Check "a second ViceHook: the installer asks" ($out -match "another ViceHook\.dll in")
+Check "a second ViceHook: the installer asks" (($out -match "You also have the real ViceHook, in") -and ($out -match "Does your game crash as it starts\?"))
 Check "a second ViceHook: a no leaves it" (((Text "$vm\ViceHook.dll") -eq "players-own") -and -not (Test-Path "$vm\*.off"))
 $out = Vodka ""
 Check "a second ViceHook: no answer leaves it" ((Text "$vm\ViceHook.dll") -eq "players-own")
