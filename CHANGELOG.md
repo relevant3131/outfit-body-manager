@@ -11,6 +11,10 @@ Not tried in the game yet; the checks outside it pass.
   whole, so every hair color, hairstyle, beard and beard color you pick does that now, and so do a saved outfit's own hair and Undo. Beta 10
   guessed the nearest color instead, which was often wrong. That's gone, and what it had written down isn't used.
 - Pick a few colors quickly and only the last one is built.
+- **Solace Clothing Studio as a ped of your own**: Lucia (or Jason) stood beside your ped, and the clothes went on her. The game's wardrobe
+  screen dresses a copy it makes of them. That copy is out of sight now, your ped stands in its place, and what you look at and pick goes on
+  your ped.
+- No more "removed from your inventory" messages for the clothes the studio borrows.
 
 ## 2.0.0 beta 10 (a very early test build, not a release)
 
