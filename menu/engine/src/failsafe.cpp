@@ -399,7 +399,7 @@ bool repairBody(int w, const Ped& p, const Snap* s) {
             metaped::PieceKey k = x.key;
             if (x.keyAt < 0 && !metaped::pieceKey(p, x.item, &k)) continue;
             for (int i = 0; i < 40 && metaped::pieceLoaded(k) == 0; ++i) {
-                if (i % 10 == 0) metaped::requestPiece(k, nullptr);
+                if (i % 10 == 0) wardrobe::askPiece(k);
                 WAIT(50);
             }
             put += metaped::wearPiece(p, k) ? 1 : 0;

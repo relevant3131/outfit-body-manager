@@ -16,7 +16,19 @@ Solace Clothing Studio, rebuilt. Not tried in the game yet; the checks outside i
 - **Your saves are safe with it.** Outfits, characters and bodies saved with 1.4.3 and betas 7 to 10 were loaded with this one and with the
   version that made them: the same pieces on, and no file changed. The one difference is wanted: since beta 10 an outfit's tattoos and
   makeup go on a ped of your own too.
+- Beta 12 is in, and the studio brings a piece's files in before it asks for the piece too.
 - Not in it yet: the salon and the tattoo parlor, and a room of its own.
+
+## 2.0.0 beta 12 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Hair and other pieces on a saved character load** when that character is the first thing you put on. The game only knows many pieces of its
+  own people once the kit they come from is in. The menu asked for them before that, and the game then refuses them until a restart. The kits
+  come first now, for every piece on a character, an outfit or Undo, not only hair.
+- **A piece that didn't load isn't given up on until a restart.** Pick it again after 20 seconds and it's waited for again. When something else
+  already spoiled it, the menu asks for it in a second way.
+- "The game didn't load" is said once, not at every pick.
 
 ## 2.0.0 beta 11 (a very early test build, not a release)
 

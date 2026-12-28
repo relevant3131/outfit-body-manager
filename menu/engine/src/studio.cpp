@@ -294,8 +294,7 @@ struct Visit {
 };
 bool wears(const std::vector<metaped::Worn>& v, uint32_t item) { return std::any_of(v.begin(), v.end(), [item](const metaped::Worn& x) { return x.item == item; }); }
 bool byKey(const Ped& p, const metaped::Worn& x) {  // on, by the very key it's worn with
-    if (x.keyAt < 0 || !x.key.lo) return false;
-    metaped::requestPiece(x.key, nullptr);
+    if (x.keyAt < 0 || !x.key.lo || !wardrobe::askPiece(x.key)) return false;  // (one the game doesn't know yet isn't asked for: it would never come)
     for (int i = 0; i < 20 && game::exists(p) && metaped::pieceLoaded(x.key) == 0; ++i) WAIT(100);
     return game::exists(p) && metaped::wearPiece(p, x.key);
 }

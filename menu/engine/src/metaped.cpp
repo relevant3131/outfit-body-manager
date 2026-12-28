@@ -1047,7 +1047,10 @@ bool pieceKey(const Ped&, uint32_t item, PieceKey* out, std::string* why, uint32
     out->gender = 1;
     return true;
 }
+std::set<std::pair<uint64_t, uint32_t>> simFailed;  // 2.0.0 beta 12, as in game: a key asked for while no kit that's in defines it fails for good
 int pieceLoaded(const PieceKey& k) {
+    if (simRequests.empty()) simFailed.clear();  // (a test starts over)
+    if (simFailed.count({k.lo, k.hi})) return 0;
     if (simNoLoad.count(uint32_t(k.lo))) return 0;
     if (simStrict.count(uint32_t(k.lo)) && int((k.hi & 0xFFu) >> 4) != simGender) return 0;
     if (simUnregistered.count(uint32_t(k.lo))) return 0;  // as in game: the request is taken, the entry fails (state 7)
@@ -1060,6 +1063,8 @@ int pieceLoaded(const PieceKey& k) {
 }
 bool requestPiece(const PieceKey& k, std::string* why) {
     if (!supported(why)) return false;
+    if (simRequests.empty()) simFailed.clear();
+    if (simUnregistered.count(uint32_t(k.lo))) simFailed.insert({k.lo, k.hi});
     ++simRequests[uint32_t(k.lo)];
     return true;
 }

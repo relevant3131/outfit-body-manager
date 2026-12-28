@@ -431,7 +431,12 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
         x.key = everyLod(x.key);
         todo.push_back(x);
     }
-    for (const Worn& x : todo) metaped::requestPiece(x.key, nullptr);
+    {   // 2.0.0 beta 12 (Nate, 28 Dec: Andy's pigtails on a saved character never loaded): the kits their pieces come from first
+        std::vector<metaped::PieceKey> keys;
+        for (const Worn& x : todo) keys.push_back(x.key);
+        wardrobe::kitsFirst(me, keys, 2.5);
+    }
+    for (const Worn& x : todo) wardrobe::askPiece(x.key);
     std::vector<bool> done(todo.size(), false);
     size_t left = todo.size();
     const double start = util::now();
@@ -439,9 +444,10 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
         const bool last = util::now() - start > 3.0;  // 1.2.0: 3 s, not 5 (a face swap took too long)
         for (size_t i = 0; i < todo.size(); ++i) {
             if (done[i]) continue;
-            if (metaped::pieceLoaded(todo[i].key) == 0 && !last) continue;
+            // one whose kit didn't come in was waited for already: not again here
+            if (metaped::pieceLoaded(todo[i].key) == 0 && !last && (util::now() - start < 0.3 || wardrobe::mayAskPiece(todo[i].key))) continue;
             done[i] = true, --left;
-            if (!metaped::wearPiece(me, todo[i].key)) {
+            if (!wardrobe::mayAskPiece(todo[i].key) || !metaped::wearPiece(me, todo[i].key)) {
                 ++failed, wardrobe::countRefusal();
                 util::log("swap: %08X (%s) didn't go on", todo[i].item, metaped::name(todo[i].cat).c_str());
             }
@@ -450,7 +456,7 @@ int wearBatch(const Ped& me, std::vector<Worn> want) {
         if (util::now() > nextAsk) {  // asked again once a second, in case a request was dropped
             nextAsk = util::now() + 1.0;
             for (size_t i = 0; i < todo.size(); ++i)
-                if (!done[i]) metaped::requestPiece(todo[i].key, nullptr);
+                if (!done[i]) wardrobe::askPiece(todo[i].key);
         }
         WAIT(0);
     }
@@ -574,8 +580,11 @@ int fixHair(const Ped& me, const std::vector<Worn>& want, const char* when) {
     for (const Worn& y : on)
         if (hairish(y.cat) && !hasItem(want, y.item) && std::find(off.begin(), off.end(), y.item) == off.end()) off.push_back(y.item);
     if (put.empty() && off.empty()) return 0;
+    std::vector<metaped::PieceKey> keys;
+    for (const Worn& x : put) keys.push_back(x.key);
+    wardrobe::kitsFirst(me, keys, 2.5);  // 2.0.0 beta 12
     for (uint32_t it : off) metaped::removeItem(me, it, nullptr);
-    for (const Worn& x : put) metaped::requestPiece(x.key, nullptr);
+    for (const Worn& x : put) wardrobe::askPiece(x.key);
     for (const double until = util::now() + 3.0; util::now() < until;) {
         bool all = true;
         for (const Worn& x : put) all = all && metaped::pieceLoaded(x.key) != 0;
@@ -1860,7 +1869,7 @@ void prefetch(double now) {
             const std::string was = g_title;
             g_title.clear();  // no card for a read ahead
             if (donor(key, &d, true))  // 1.2.0: their face and body asked for already, so a pick goes on at once
-                for (const Worn& x : d.pieces) metaped::requestPiece(everyLod(x.key), nullptr);
+                for (const Worn& x : d.pieces) wardrobe::askPiece(everyLod(x.key));  // (2.0.0 beta 12: not before its kit is in)
             g_title = was;
             g_prefetching = false;
         }))

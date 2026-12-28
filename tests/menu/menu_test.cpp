@@ -242,7 +242,7 @@ std::vector<metaped::Worn> testRead(const std::string& tokens);
 bool testExactly(const Ped& p, const std::vector<metaped::Worn>& want, std::vector<metaped::Worn>* left);
 void testForgetWorked();
 }
-namespace metaped { extern std::set<uint32_t> simNoLoad; }
+namespace metaped { extern std::set<uint32_t> simNoLoad; extern std::set<std::pair<uint64_t, uint32_t>> simFailed; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
@@ -2367,6 +2367,69 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
                     }
                     if (how == 2) CHECK(said.find("Cleo: ") != std::string::npos && said.find("Lucia") == std::string::npos, "and names who they look like: %s", said.c_str());
                 }
+            }
+            // 2.0.0 beta 12 (Nate, 28 Dec: Andy's pigtails on Charlotte didn't load; his log: asked for before their kit was registered,
+            // and refused from then on until a restart, with the same notice at each of eight picks)
+            {
+                metaped::simLookOf = wasLookOf;
+                std::vector<std::string> r = two("Hairstyles", false)[0];
+                const uint32_t it = itemOf(r);
+                auto said = [&](size_t from) { int n = 0; for (size_t i = from; i < g_log.size(); ++i) n += g_log[i].find(": the game didn't load") != std::string::npos; return n; };
+                auto spoilt = [&] { return std::count_if(metaped::simFailed.begin(), metaped::simFailed.end(), [&](const auto& k) { return uint32_t(k.first) == it; }); };
+                const std::vector<std::string> way = {"Wardrobe", "Hair & Body", "Hairstyles", "More Hairstyles", r[1]};
+                auto pick = [&] { openPage(way), goTo(rowName(r, true)), key(VK_RETURN), jobs::runPosted(), frames(2); };
+                faces::forgetSwaps(0), remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str()), wearlook::testReset(), wardrobe::testForgetKits();
+                dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
+                load("SP Characters", "Load Cleo Clean"), settle(200);
+                letGo(), looks::simPin = wasPin;
+                pick();
+                std::string with;
+                CHECK(isOn(it), "a hairstyle of the game's people, picked");
+                saveNow(false, "", &with);
+                load("SP Characters", "Load Cleo Clean"), settle(200);
+                // after a restart, its kit takes a moment
+                letGo(), metaped::simFailed.clear(), wardrobe::testForgetKits();
+                double due = 0;
+                looks::simPin = [&](uint64_t m) { if (!brings.count(m) || !std::count(brings[m].begin(), brings[m].end(), it)) return wasPin(m); if (!due) due = g_simTime + 0.7; if (g_simTime >= due) wasPin(m); };
+                load("SP Characters", with), settle(200);
+                CHECK(isOn(it) && !spoilt(), "the first thing after a start is a character with it: its kit first, then the hair, and it's on (%d asked for too early)", int(spoilt()));
+                // its kit never comes: not asked for, and it holds nothing up
+                load("SP Characters", "Load Cleo Clean"), settle(200);
+                letGo(), metaped::simFailed.clear(), wardrobe::testForgetKits(), looks::simPin = nullptr;
+                double t0 = g_simTime;
+                load("SP Characters", with);
+                const double once = g_simTime - t0;
+                CHECK(!isOn(it) && !spoilt(), "a kit that doesn't come in: the hair isn't asked for, so it isn't spoilt for later");
+                settle(200), load("SP Characters", "Load Cleo Clean"), settle(200);
+                t0 = g_simTime, load("SP Characters", with);
+                const double twice = g_simTime - t0;
+                t0 = g_simTime, settle(200), load("SP Characters", "Load Cleo Clean"), settle(200);
+                looks::simPin = wasPin, wardrobe::testForgetKits();
+                t0 = g_simTime, load("SP Characters", with);
+                const double fine = g_simTime - t0;
+                CHECK(isOn(it), "and once it comes, the same character has it");
+                CHECK(once < fine + 12 && twice < fine + 6.5, "and it's waited for once, not at every step nor at the next load (%.1f s, then %.1f s; %.1f s with it)", once, twice, fine);
+                // picked by hand while it doesn't come in: said once, not at each pick; and it's waited for again soon, not after a restart
+                settle(200), load("SP Characters", "Load Cleo Clean"), settle(200);
+                metaped::simRequests.clear(), wardrobe::testForgetKits(), wardrobe::testForgetWorked(), metaped::simNoLoad.insert(it);
+                size_t from = g_log.size();
+                pick();
+                CHECK(!isOn(it) && said(from) == 1, "one that doesn't come in: said (%d)", said(from));
+                from = g_log.size();
+                for (int n = 0; n < 3; ++n) t0 = g_simTime, pick();
+                CHECK(!isOn(it) && !said(from) && g_simTime - t0 < 2.6, "picked three times more: not said again (%d), and not waited for (%.1f s)", said(from), g_simTime - t0);
+                metaped::simNoLoad.erase(it), settle(1500);
+                pick();
+                CHECK(isOn(it), "half a minute on it comes in, without a restart");
+                // spoilt before the kit was in (another mod, or a build of ours before this one): the game's own key for it brings it
+                load("SP Characters", "Load Cleo Clean"), settle(200);
+                wardrobe::testForgetKits(), wardrobe::testForgetWorked(), metaped::simRequests.clear();
+                metaped::simRequests[lTee] = 1;  // (a request made: what's spoilt stays so)
+                for (uint32_t hi : {0xFF0F0401u, 0xFF0F0411u}) metaped::simFailed.insert({uint64_t(0x44E21C90u) << 32 | it, hi});
+                pick();
+                CHECK(isOn(it), "one asked for too early by something else: it goes on all the same");
+                metaped::simFailed.clear();
+                settle(200);
             }
             looks::simPin = wasPin, metaped::simLookOf = wasLookOf, metaped::simGender = wasGender;
             wardrobe::testForgetKits(), wardrobe::testBothGenders(false);
