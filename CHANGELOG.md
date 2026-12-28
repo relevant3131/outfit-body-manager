@@ -24,6 +24,7 @@ yet; the checks outside it pass.
   you select stays on them; what you only look at doesn't.
 - The game has a wardrobe for Jason and Lucia only. So one of the two opens it for you, out of sight, and gets everything back: the clothes
   they had on, their wardrobe and where they stood. Nothing you pick for your ped lands on them, and nothing of theirs on your ped.
+- A piece you only look at shows on your ped while you look, then it's gone.
 - **Switching to Jason or Lucia** after it shows them with your last edits, and nobody is made or built again for it.
 - If something cuts the studio short (a death, another save), you're Jason or Lucia as they were, and your ped is in the character switch.
 - Beta 7 is in.
