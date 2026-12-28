@@ -3546,7 +3546,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     if (sayStandIn) util::notify(i18n::tr("%s: the game couldn't put %s on, so a similar one is on instead").c_str(), shown.c_str(), name.c_str());
     if (quiet) return true;
     if (sayStandIn) {
-    } else if (ownHair)
+    } else if (ownHair && !(p == game::me() && catName == "Hair Color"))  // (on the one you play it's drawn on that hair too: hairfollow.cpp, which says so when it can't)
         util::notify(i18n::tr("%s: %s is on, but colours only show on the catalog's hairstyles. Put one on from Hair & Body > Hairstyles first").c_str(),
                      shown.c_str(), name.c_str());
     else if (shows && withHead) util::notify(i18n::tr("%s: %s, with its head").c_str(), shown.c_str(), name.c_str());
@@ -3713,8 +3713,17 @@ void restorePed(const Ped p, const std::string who) {
     if (!alive(p)) return util::notify(i18n::tr("%s is gone").c_str(), who.c_str());
     PedState& st = stateOf(p);
     if (!st.snapped) return util::notify(i18n::tr("%s is in its own clothes: Outfit & Body Manager hasn't changed them").c_str(), who.c_str());
-    const std::vector<Saved> original = st.original;
+    std::vector<Saved> original = st.original;
     const uint64_t model = st.model;
+    // 2.0.0 beta 10 (Nate's log, 28 Dec 20:17:21: Put Clothes Back on a ped of his own, and the pigtails he had just picked were the
+    // hair from before again): on the one you play it's about clothes. Hair, colours, makeup, beards, nails and tattoos stay as they are now.
+    const bool own = p == game::me();
+    auto theirs = [own](uint32_t item, uint32_t cat) { return own && (metaped::hair(cat) || headHair(item, cat) || selfPiece(item, cat) || personGroup(item, cat) >= 0); };
+    std::vector<metaped::Worn> stay;
+    if (own) {
+        for (const metaped::Worn& x : everyPiece(p)) if (theirs(x.item, x.cat)) stay.push_back(x);
+        original.erase(std::remove_if(original.begin(), original.end(), [&](const Saved& s) { return theirs(s.item, s.cat); }), original.end());
+    }
     int originalLook = st.originalLook >= 0 ? st.originalLook : knownLook(model, originalItems(st));
     std::vector<metaped::Component> before, after;
     metaped::look(p, &before, nullptr);
@@ -3746,6 +3755,17 @@ void restorePed(const Ped p, const std::string who) {
             return util::notify(i18n::tr("%s: look %d didn't go on: %s").c_str(), who.c_str(), originalLook, i18n::tr(why).c_str());
         }
         settle(p, before, &after);
+        if (own && alive(p)) {  // the look brings its own hair and makeup: what was on goes back
+            std::vector<metaped::PieceKey> again;
+            const std::vector<metaped::Worn> now = everyPiece(p);
+            for (const metaped::Worn& x : stay)
+                if (metaped::PieceKey k = x.key; !wearsPiece(now, x.item) && ((x.keyAt >= 0 && k.lo) || builtKey(p, x.item, &k, 0))) again.push_back(k);
+            if (!again.empty()) wearKeys(p, again, nullptr);
+            const std::vector<metaped::Worn> with = everyPiece(p);
+            const bool hairOn = std::any_of(stay.begin(), stay.end(), [&with](const metaped::Worn& x) { return metaped::hair(x.cat) && wearsPiece(with, x.item); });
+            for (const metaped::Worn& x : with)
+                if (theirs(x.item, x.cat) && !wearsPiece(stay, x.item) && !naturalPiece(x.item, x.cat) && (!metaped::hair(x.cat) || hairOn)) metaped::removeItem(p, x.item, nullptr);
+        }
         if (!game::exists(p)) return util::notify(i18n::tr("%s is gone").c_str(), who.c_str());
         PedState& back = stateOf(p);  // looked up again: the wait can drop a gone ped's state
         back.added.clear();
@@ -3758,7 +3778,7 @@ void restorePed(const Ped p, const std::string who) {
     for (const Piece& q : piecesOn(p)) {
         bool was = false;
         for (const Saved& s : original) was |= s.item == q.item;
-        if (!was && metaped::removeItem(p, q.item, nullptr)) ++off;
+        if (!was && !wearsPiece(stay, q.item) && metaped::removeItem(p, q.item, nullptr)) ++off;
     }
     if (off) WAIT(200);
     std::vector<uint32_t> missing;
@@ -7974,6 +7994,11 @@ std::vector<std::pair<uint32_t, std::string>> testRows() {  // one piece of ever
     for (int c = 0; c < kCatCount; ++c)
         for (int i = 0; i < kItemCount; ++i)
             if (kItems[i].cat == c && !isBody(kItems[i].id)) { v.push_back({kItems[i].id, std::string(kCats[c].group ? "body:" : "clothing:") + kCats[c].name}); break; }
+    return v;
+}
+std::vector<uint32_t> testShopHair() {  // beta 10
+    std::vector<uint32_t> v;
+    for (int i = 0; i < kItemCount; ++i) if (std::string(kCats[kItems[i].cat].name) == "Hairstyles") v.push_back(kItems[i].id);
     return v;
 }
 // 1.3.9, the game's people: every row of theirs (list, group, name, item, 1 men 2 women 0 both), who brings each in, and the

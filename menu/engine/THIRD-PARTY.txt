@@ -95,6 +95,9 @@ What the game's own people wear (Hair & Body > More Hairstyles and the like, Fac
   hairstyles, beards, brows, lashes, body hair and colours were found by hashing here (tools/research/people_pieces.py), and the groups and labels
   in the menu are our own. No file of theirs is included. https://github.com/NotHGM/gta6-hash-database
 
+The colors the shops show for hair colors (hair_swatches.inc, 2.0.0; data) - ragetools/vi-data (above)
+  The game's own color number for each hair color its shops sell, from the shops' data as its swatches.json lists it.
+
 Every other piece the game's people wear (Extra Pieces and Hair & Body, 1.4.1; research only) - shyncf-source/gta6-runtime-hashes, FrosttysBots/VicePeds (MIT),
   Kirito1337x/kirito-trainer (MIT), lynxnathan/rage-tools-vi (MIT), ragetools/vi-data and DurtyFree/gta-vi-data-dumps (above)
   Which pieces the game's people wear, where each goes and which piece it is a color or version of, by the game's own numbers

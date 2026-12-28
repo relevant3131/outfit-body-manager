@@ -217,7 +217,8 @@ namespace jobs { int runPosted(); }
 namespace weatherfix { extern int simMission; }
 namespace pads { extern uint32_t g_simGuardHide; }
 namespace director { void putLeadSizes(const std::string& text); std::string leadSizesText(); }
-namespace haircolour { extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
+namespace hairfollow { void testReset(bool files); }
+namespace haircolour { extern std::function<bool(std::vector<uint32_t>*)> simGameSets; extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
 namespace bodyshape { void testOwnSize(int who, float own); std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
@@ -226,7 +227,7 @@ static int g_iconCalls = 0;
 static bool g_iconStuck = false;  // one that won't come back
 static bool g_versions = false;  // 2.0.0 beta 4.1: the game remembers which version of a piece it was given
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
-namespace wardrobe { bool testWearingNow(std::vector<std::string>* rows, const std::string& select); extern std::function<std::vector<uint32_t>()> simWardrobe; extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
+namespace wardrobe { bool testWearingNow(std::vector<std::string>* rows, const std::string& select); extern std::function<std::vector<uint32_t>()> simWardrobe; extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows();  std::vector<uint32_t> testShopHair(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
                      void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testPickExtra(uint32_t item, uint32_t pack); void testForget(); int testExtraCount(int kind); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace wardrobe {

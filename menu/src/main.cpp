@@ -448,6 +448,7 @@ void tickAll(double now, float dt) {
     part("director", [&] { director::tick(now); });           // the Director's live posing and moving (1.3.2)
     part("face sliders", [&] { facemesh::tick(now); });       // 1.3.3: the nose, lips and brows sliders on the played character's own head model
     part("weather", [&] { weather::tick(now); });             // 1.3.3: Director > Weather kept
+    part("hair colour", [&] { hairfollow::tick(now); });      // 2.0.0 beta 10: a colour of the list on hair that doesn't take it by itself
     part("hair colour", [&] { haircolour::tick(now); });      // Any Hair Colour (1.3.2): the colour picked kept on the hair
 }
 

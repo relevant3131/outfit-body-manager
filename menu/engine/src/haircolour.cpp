@@ -56,6 +56,7 @@ std::vector<Colour> g_sets;   // every set, in colour order
 int g_pick[2][2] = {{-1, -1}, {-1, -1}};  // [lead: 0 Lucia, 1 Jason][target]: index into g_sets, -1 the game's own
 float g_rgb[2][2][3] = {};
 std::unordered_map<uint32_t, uint32_t> g_orig;  // a hair handle: the set the game gave it
+uint32_t g_wrote = 0;  // the set written on the head's hair last
 bool g_loaded = false;
 double g_next = 0;
 // 1.3.2 (Nate: it "applys more then it should"): Left/Right and the sliders only choose; the colour goes on when you
@@ -331,7 +332,66 @@ bool pickerChose(int lead, int t) {
 int placeKind(uint32_t place) { return targetOf(place); }
 #ifdef OBM_TEST
 uint32_t simDrawn = 0;  // the menu test: the colour set the game draws on the head's hair
+std::function<bool(std::vector<uint32_t>*)> simGameSets;  // and the ones it gave the hair itself
 #endif
+// 2.0.0 beta 10 (hairfollow.cpp): a colour set drawn on the hair of the one you play, whoever that is, while no slider colour is on it.
+namespace {
+Ped g_followPed;
+uint32_t g_follow = 0;
+}  // namespace
+void follow(const Ped& p, uint32_t set) {
+    if (set != g_follow || !(p == g_followPed)) g_next = 0;
+    g_followPed = p, g_follow = set;
+}
+uint32_t following(const Ped& p) { return p == g_followPed ? g_follow : 0; }
+// The colour sets the game itself gave the head's hair of p (never one written here), each once. false: they can't be read now.
+bool gameSets(const Ped& p, std::vector<uint32_t>* out) {
+    out->clear();
+#ifdef OBM_TEST
+    (void)p;
+    return simGameSets && simGameSets(out);
+#elif defined(_WIN32) && defined(_MSC_VER)
+    if (g_state < 0) return false;
+    load();
+    if (g_sets.empty() || !check()) return false;
+    const uint64_t ped = metaped::pedObject(p);
+    if (!ped) return false;
+    Hair hair[128];
+    const int n = guardedHair(ped, hair, 128);
+    if (n < 0) return fault("reading the hair"), false;
+    for (int i = 0; i < n; ++i) {
+        if (hair[i].target != 0) continue;
+        uint32_t cur = 0;
+        if (!guardedName(hair[i].obj, &cur, 0)) return fault("reading a hair's colour"), false;
+        const auto it = g_orig.find(hair[i].handle);
+        if (it != g_orig.end() && cur == g_wrote) cur = it->second;
+        if (cur && std::find(out->begin(), out->end(), cur) == out->end()) out->push_back(cur);
+    }
+    std::sort(out->begin(), out->end());
+    return !out->empty();
+#else
+    (void)p;
+    return false;
+#endif
+}
+uint32_t nearestSet(uint32_t rgb) {
+    load();
+    const float c[3] = {float((rgb >> 16) & 0xFF), float((rgb >> 8) & 0xFF), float(rgb & 0xFF)};
+    const int i = nearest(c);
+    return i < 0 ? 0 : g_sets[size_t(i)].name;
+}
+double setsApart(uint32_t a, uint32_t b) {
+    load();
+    const Colour *x = nullptr, *y = nullptr;
+    for (const Colour& c : g_sets) {
+        if (c.name == a) x = &c;
+        if (c.name == b) y = &c;
+    }
+    if (!x || !y) return 1e9;
+    double p[3], q[3];
+    toLab(x->r, x->g, x->b, p), toLab(y->r, y->g, y->b, q);
+    return std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]));
+}
 // 1.3.9 (Nate: "it should have ... dark brown or black hair ... i have ... blonde hair"; the save held the colour piece Golden
 // Blonde): a colour from the Wardrobe's list can be worn and not drawn (the game draws it when it builds the hair), so the
 // name of the set on the hair itself is what's seen. 0: it can't be read, or the strands differ.
@@ -439,31 +499,39 @@ void tick(double now) {
     g_next = now + 0.25;
     if (g_state < 0) return;
     const int w = game::lead();
-    if (w != 0 && w != 1) return;
+    const bool lead = w == 0 || w == 1;
+    const Ped me = game::me();
+    const uint32_t list = following(me);  // beta 10: a colour of the Wardrobe's list on hair that wouldn't take it by itself
+    if (!lead && !list && g_orig.empty()) return;
     load();
-    const bool any = g_pick[w][0] >= 0 || g_pick[w][1] >= 0;
+    const bool any = (lead && (g_pick[w][0] >= 0 || g_pick[w][1] >= 0)) || list;
     if (!any && g_orig.empty()) return;
     if (!check()) return;
-    const uint64_t ped = metaped::pedObject(game::me());
+    const uint64_t ped = metaped::pedObject(me);
     if (!ped) return;
     Hair hair[128];
     const int n = guardedHair(ped, hair, 128);
     if (n < 0) return fault("reading the hair");
-    if (s_report && !waiting) {
+    if (lead && s_report && !waiting) {
         s_report = false;
         int on[2] = {0, 0};
         for (int i = 0; i < n; ++i) ++on[hair[i].target];
         util::log("hair colour: %s has %d head hair and %d facial hair, brow or chest hair pieces it can colour", w ? "Jason" : "Lucia", on[0], on[1]);
     }
+    uint32_t wrote = g_wrote;
     for (int i = 0; i < n; ++i) {
-        const int p = g_pick[w][hair[i].target];
+        const int p = lead ? g_pick[w][hair[i].target] : -1;
+        const bool head = hair[i].target == 0;
+        const uint32_t set = p >= 0 && p < int(g_sets.size()) ? g_sets[size_t(p)].name : head ? list : 0;
         uint32_t cur = 0;
         if (!guardedName(hair[i].obj, &cur, 0)) return fault("reading a hair's colour");
-        if (p >= 0 && p < int(g_sets.size())) {
-            const uint32_t want = g_sets[size_t(p)].name;
-            if (cur == want) continue;
-            g_orig[hair[i].handle] = cur;  // the game's own (it put it back, or it's new hair)
-            if (!guardedName(hair[i].obj, &cur, want)) return fault("writing a hair's colour");
+        if (set) {
+            const bool ours = head && cur == g_wrote && g_orig.count(hair[i].handle);  // one written here before
+            if (cur != set) {
+                if (!ours) g_orig[hair[i].handle] = cur;  // the game's own (it put it back, or it's new hair)
+                if (!guardedName(hair[i].obj, &cur, set)) return fault("writing a hair's colour");
+            }
+            wrote = head ? set : wrote;
         } else {
             const auto it = g_orig.find(hair[i].handle);
             if (it == g_orig.end()) continue;
@@ -471,6 +539,7 @@ void tick(double now) {
             g_orig.erase(it);
         }
     }
+    g_wrote = wrote;
     if (!any) g_orig.clear();
 #else
     (void)now;

@@ -161,7 +161,80 @@
             CHECK(!has(cTat) && has(aLips) && logged("of its") >= 1, "a tattoo the game refuses: told, never left out without a word");
             g_fakeNever.clear();
             load("SP Outfits", "Load Outfit"), run(6);
+            // Put Clothes Back is about clothes (his log, 20:17:21: the hair he had picked was gone again)
+            const uint32_t hair2 = 0xD5000015u;
+            g_fakeCat[hair2] = kHair;
+            wardrobe::wearHairColour(hair2, "Other Hair"), jobs::runPosted(), run(4);
+            CHECK(has(hair2) && !has(cHair), "another hairstyle on him");
+            ui::push(wardrobe::menuId()), frames(3);
+            { const int r = rowOf("Put Clothes Back"); CHECK(r >= 0, "Put Clothes Back is there"); ui::select(r), key(VK_RETURN), jobs::runPosted(), run(4); }
+            CHECK(has(hair2) && !has(cHair) && has(aLips) && has(cTee) && !has(cutoffs), "Put Clothes Back: his first clothes, the hair and makeup he has now");
+            load("SP Outfits", "Load Outfit"), run(6);
             for (const std::string& f : {std::string("rp-tat.json"), std::string("rp-bare.json"), std::string("rp-old.json"), fresh}) remove((outs + f).c_str());
+        }
+        // beta 10 (Nate, 28 Dec: "hair stops switching again i noticed on andys pig tails"; his log: every color he picked over them was worn,
+        // none of it says it was drawn): hair of the game's own people keeps its own color, so the list's color is written on it
+        {
+            const uint32_t pink = 0x88F3B695u, green = 0xCAB3FBD3u, own = 0x3A2A20u, pinkGame = 0x8A2A50u, pinkNear = 0x7B3343u, greenNear = 0x325142u;
+            uint32_t shop = 0, shop2 = 0;
+            const std::vector<uint32_t> shops = wardrobe::testShopHair();
+            shop = shops[0], shop2 = shops[1];
+            CHECK(shop && shop2 && !wardrobe::isCatalog(cHair), "two of the shops' hairstyles, and his own");
+            for (uint32_t h : {shop, shop2}) g_fakeCat[h] = kHair;
+            for (uint32_t c : {pink, green}) g_fakeCat[c] = kHairColour;
+            haircolour::testSets({own, pinkGame, pinkNear, greenNear, 0x101010u, 0xC0A070u});
+            haircolour::simGameSets = [&](std::vector<uint32_t>* out) {
+                const bool story = has(cHair);
+                *out = {story || !(has(pink) || has(green)) ? own : has(pink) ? pinkGame : greenNear};
+                return has(cHair) || has(shop) || has(shop2);
+            };
+            hairfollow::testReset(true);
+            auto look = [&](double secs) { for (const double until = g_simTime + secs; g_simTime < until;) frame(), hairfollow::tick(g_simTime), jobs::runPosted(); };
+            auto put = [&](uint32_t it, const char* n) { wardrobe::wearHairColour(it, n), jobs::runPosted(), look(3); };
+            auto drawn = [&] { return haircolour::following(game::me()); };
+            uint32_t luciaHair = 0, luciaFacial = 0;
+            haircolour::chosen(0, &luciaHair, &luciaFacial);
+            put(shop, "Shop Hair"), put(pink, "Bright Pink");
+            CHECK(has(shop) && has(pink) && !drawn(), "a shop's hairstyle takes the color by itself: nothing is written on it");
+            put(cHair, "His Own Hair");
+            CHECK(has(cHair) && !has(shop) && has(pink), "his own hair on again, the color still worn");
+            put(green, "Green");
+            CHECK(has(green) && !has(pink) && drawn() == greenNear, "a color picked over it that the game doesn't draw: drawn on it (%08X)", drawn());
+            put(pink, "Bright Pink");
+            CHECK(has(pink) && drawn() == pinkGame, "the next one: in the very set the game draws it in on other hair (%08X)", drawn());
+            put(shop2, "Shop Hair 2");
+            CHECK(has(shop2) && !has(cHair) && !drawn(), "a shop's hairstyle after it: goes on, and in its own color");
+            put(cHair, "His Own Hair");
+            CHECK(drawn() == pinkGame, "and back: his hair in the color he has on");
+            hairfollow::testReset(false), look(3);
+            CHECK(drawn() == pinkGame, "known from then on, also after a restart");
+            {   // whatever hair is on, the next one takes its place: the shops' and the ones the game's people wear, Andy's pigtails among them
+                std::vector<std::vector<std::string>> people;
+                std::vector<uint32_t> theirs = {0xA226AE63u};
+                wardrobe::testPeople(&people);
+                for (const auto& r : people) if (r[0] == "Hairstyles" && theirs.size() < 25) theirs.push_back(uint32_t(strtoul(r[3].c_str(), nullptr, 16)));
+                int n = 0;
+                std::string bad;
+                for (size_t k = 0; k < theirs.size() * 2; ++k) {
+                    const uint32_t h = k % 2 ? shops[(k * 7) % shops.size()] : theirs[k / 2];
+                    if (g_fakeCat[h] = kHair, has(h)) continue;
+                    wardrobe::wearHairColour(h, "Hair"), jobs::runPosted(), look(1);
+                    int hairs = 0;
+                    for (uint32_t i : now()) hairs += g_fakeCat[i] == kHair;
+                    ++n;
+                    if (hairs != 1 || !has(h)) bad += util::fmt(" %08X(%d)", h, hairs);
+                }
+                CHECK(n > 40 && bad.empty(), "%d switches between the shops' hair and the game's people's: always the one picked, never two (%s)", n, bad.c_str());
+            }
+            put(cHair, "His Own Hair");
+            const uint32_t him = drawn();
+            faces::backToLead(), jobs::runPosted(), run(4), look(3);
+            uint32_t h2 = 0, f2 = 0;
+            haircolour::chosen(0, &h2, &f2);
+            CHECK(him && herself() && !drawn() && h2 == luciaHair && f2 == luciaFacial, "none of it is on Lucia");
+            haircolour::simGameSets = nullptr, haircolour::testSets({}), hairfollow::testReset(true);
+            faces::bePedAgain(), jobs::runPosted(), run(4);
+            { metaped::removeItem(game::me(), pink, nullptr); load("SP Outfits", "Load Outfit"), run(6); }
         }
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         goTo("SP Characters"), key(VK_RETURN), frames(3), goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(3);

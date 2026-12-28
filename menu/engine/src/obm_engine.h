@@ -862,7 +862,15 @@ void choosePair(int lead, uint32_t hair, uint32_t facial, const char* why);
 // two seconds after it went on if the game draws another by then (0: none, or let go of).
 uint32_t drawn(int lead);
 void seenAs(int lead, uint32_t set, const char* why);
+// 2.0.0 beta 10, for hairfollow.cpp: a set drawn on p's head hair when no slider colour is (0: the game's own again), the sets the
+// game itself gave that hair, the set nearest a colour (0xRRGGBB), and how far two sets are apart to the eye (about 2: just seen)
+void follow(const Ped& p, uint32_t set);
+uint32_t following(const Ped& p);
+bool gameSets(const Ped& p, std::vector<uint32_t>* out);
+uint32_t nearestSet(uint32_t rgb);
+double setsApart(uint32_t a, uint32_t b);
 }  // namespace haircolour
+namespace hairfollow { void tick(double now); }  // 2.0.0 beta 10: a colour of the Wardrobe's list shows on every hairstyle
 // Clothing Scan (clothes_scan.cpp): what the game's people wear, into a file to send. Only in test builds: the build says so
 // (/DOBM_CLOTHES_SCAN, .github/workflows/ci.yml), so a release never has it.
 #ifndef OBM_CLOTHES_SCAN
