@@ -453,6 +453,7 @@ bool Ini::load(const std::wstring& path) {
 bool Ini::save(const std::wstring& path, const char* header) const {
     std::string out;
     if (header) out += header;
+    if (!out.empty() && out.back() != '\n') out += '\n';  // 2.0.0 beta 10: some came without one, and the first setting was read as part of the comment (Lucia's hair colour slider was gone after a restart)
     for (const auto& p : kv) out += p.first + "=" + p.second + "\n";
     return writeFile(path, out);
 }
@@ -460,6 +461,7 @@ bool Ini::save(const std::wstring& path, const char* header) const {
 void Ini::saveSoon(const std::wstring& path, const char* header) const {
     std::string out;
     if (header) out += header;
+    if (!out.empty() && out.back() != '\n') out += '\n';  // 2.0.0 beta 10: some came without one, and the first setting was read as part of the comment (Lucia's hair colour slider was gone after a restart)
     for (const auto& p : kv) out += p.first + "=" + p.second + "\n";
     writeFileSoon(path, out);
 }

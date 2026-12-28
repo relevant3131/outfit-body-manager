@@ -123,6 +123,6 @@ void tick(double now) {
     judge(me);
 }
 #ifdef OBM_TEST
-void testReset(bool files) { g_seen.clear(), g_style = g_colour = 0, g_sets.clear(), g_done = false, g_ped = Ped{}, g_next = g_since = 0; if (files) g_setOf.clear(), g_keeps.clear(), g_read = true; }
+void testReset(bool files) { g_seen.clear(), g_style = g_colour = 0, g_sets.clear(), g_done = false, g_ped = Ped{}, g_next = g_since = 0; g_setOf.clear(), g_keeps.clear(), g_read = files; }
 #endif
 }  // namespace hairfollow

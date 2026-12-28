@@ -15,6 +15,7 @@
 #include "director.h"
 #include "faces.h"
 #include "library.h"
+#include "walks.h"
 #include "omui.h"
 #include "omversion.h"
 
@@ -1076,6 +1077,9 @@ void listPage(ui::Menu& m, int k) {
         m.section("Only a body", "without the clothes");
         m.link("Bodies", g_page[BODIES], "Save or put on just a face and body: your clothes stay on. The body types you saved before are in here.")
             .val([] { return util::fmt("%zu", g_lib[BODIES].size()); });
+        m.link("Walking Styles", walks::page(), "Walk like somebody else in the game. Jason, Lucia and your peds each keep their own.")  // 2.0.0 beta 10
+            .val([] { std::string n; walkstyle::picked(&n); return n; });
+        m.items.back().icon = "shoe";
     }
     std::vector<std::string> folders;
     for (const Entry& e : g_lib[k])

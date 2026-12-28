@@ -535,6 +535,73 @@
         CHECK(herself(), "one press there: Lucia");
         ui::refresh(), frames(3);
         CHECK(rowOf("Back to Lucia") < 0 && rowOf("Save My Character") >= 0, "as Lucia it isn't there");
+        // beta 10 (Nate, 28 Dec: "i want walking styles ... move it to the characters tab and under bodies"): somebody else's walk on the one
+        // you play, Jason, Lucia and each ped apart, and your own whenever the game needs it
+        {
+            uint64_t boobie = 0, cop = 0, copMan = 0;
+            for (const models::Model& m : models::list(models::PEDS)) {
+                if (m.name == "cs_boobie_ike") boobie = m.key;
+                if (m.name == "s_f_x_pg_policeambient_00") cop = m.key;
+                if (m.name == "s_m_x_pg_policeambient_00") copMan = m.key;
+            }
+            const uint32_t hersOwn = 0x11110000u;
+            walkstyle::testReset(true);
+            walkstyle::simSet = [&](uint64_t model, uint32_t* pace) { *pace = 0x77; return model == boobie ? 0xB00B1Eu : model == cop ? 0xC0Fu : model == copMan ? 0xC0Au : model % 50 == 3 ? uint32_t(model | 1) : 0x5A5Au; };
+            walkstyle::simWant = walkstyle::simUse = hersOwn;
+            auto walk = [&](double secs, bool takes = true) {
+                for (const double until = g_simTime + secs; g_simTime < until;) {
+                    frame(), walkstyle::tick(g_simTime), jobs::runPosted();
+                    if (walkstyle::simAgain) walkstyle::simWant = hersOwn, walkstyle::simAgain = false;  // the game picks hers again
+                    if (takes) walkstyle::simUse = walkstyle::simWant;
+                }
+            };
+            walk(3);
+            CHECK(walkstyle::simWant == hersOwn && !walkstyle::on(), "nothing picked: nothing is written");
+            ui::push(library::bothPage()), frames(3);
+            CHECK(rowOf("Walking Styles") == rowOf("Bodies") + 1 && rowOf("Bodies") > 0, "Walking Styles is right under Bodies (%d, %d)", rowOf("Bodies"), rowOf("Walking Styles"));
+            capture("7l-lucia-characters-new");
+            pickRow("Walking Styles");
+            CHECK(rowOf("Your Own Walk") == 0 && rowOf("Boobie Ike") > 0 && rowOf("Cop") > rowOf("Boobie Ike") && rowOf("More Walks") > rowOf("Cop"), "your own first, then the people, the kinds, and everybody else's on one page");
+            capture("7m-walks-new");
+            pickRow("Boobie Ike"), walk(2);
+            CHECK(walkstyle::simWant == 0xB00B1Eu && walkstyle::on() && page().items[size_t(rowOf("Boobie Ike"))].worn(), "picked: his walk is on her, and the row says so");
+            walkstyle::simBusy = true, walk(1);
+            CHECK(walkstyle::simWant == hersOwn && !walkstyle::on(), "a weapon out: her own at once");
+            walkstyle::simBusy = false, walk(3);
+            CHECK(walkstyle::simWant == 0xB00B1Eu, "put away: his again");
+            weatherfix::simMission = 1, walk(1);
+            CHECK(walkstyle::simWant == hersOwn, "a mission: her own");
+            weatherfix::simMission = 0, walk(3);
+            CHECK(walkstyle::simWant == 0xB00B1Eu, "over: his");
+            pickRow("Cop"), walk(3);
+            CHECK(walkstyle::simWant == 0xC0Fu, "another one: a policewoman's, since she's a woman");
+            pickRow("More Walks");
+            CHECK(page().items.size() > 5 && rowOf("Boobie Ike") < 0, "%zu others, each walk once", page().items.size());
+            capture("7n-walks-more-new");
+            key(VK_BACK), frames(3);
+            faces::testWhole(kMan), jobs::runPosted(), run(4);
+            const uint32_t his = 0x22220000u;
+            walkstyle::simWant = walkstyle::simUse = his, walk(3);
+            CHECK(walkstyle::simWant == his && !walkstyle::picked(nullptr), "a ped of your own walks his own way: hers is hers");
+            ui::refresh(), frames(3), pickRow("Cop"), walk(3);
+            CHECK(walkstyle::simWant == 0xC0Au, "the same row on him: a policeman's");
+            faces::backToLead(), jobs::runPosted(), run(4);
+            walkstyle::simWant = walkstyle::simUse = hersOwn, walk(3);
+            std::string whoseWalk;
+            CHECK(walkstyle::simWant == 0xC0Fu && walkstyle::picked(&whoseWalk) == cop && whoseWalk == "Cop", "back to Lucia: the one she had");
+            walkstyle::testReset(false), walkstyle::simWant = walkstyle::simUse = hersOwn, walk(3);
+            CHECK(walkstyle::simWant == 0xC0Fu, "and after a restart");
+            for (int k = 0; k < 8; ++k) walkstyle::simWant = hersOwn, walk(4);
+            CHECK(walkstyle::simWant == hersOwn, "a game that keeps putting hers back is let be");
+            pickRow("Your Own Walk"), walk(3);
+            CHECK(walkstyle::simWant == hersOwn && !walkstyle::picked(nullptr), "Your Own Walk: hers, for good");
+            g_logged.clear(), pickRow("Boobie Ike"), walk(6, false);
+            CHECK(walkstyle::simWant == hersOwn && logged("didn't take that walk") == 1, "one the game doesn't change over to: taken back, and said once");
+            walkstyle::pick(0, ""), walkstyle::simSet = nullptr, walkstyle::testReset(true);
+            ui::refresh(), frames(3);
+            CHECK(rowOf("Not in This Game Version") >= 0 && rowOf("Cop") < 0, "another version of the game: says so, no rows that do nothing");
+            home();
+        }
         CHECK(!g_onOthers, "in all of it nothing went on anybody you weren't (%d)", g_onOthers);
         omui::useNewMenu(false), frames(2);
 

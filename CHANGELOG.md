@@ -2,6 +2,24 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 10 (a very early test build, not a release)
+
+Hair, tattoos and the first walking styles. Not tried in the game yet; the checks outside it pass.
+
+- **Tattoos on a saved outfit** were gone when it went on a ped of your own. An outfit's tattoos, makeup, beard, nails and grillz go on them
+  with its clothes now, as they do on Jason and Lucia. Undo puts back the ones from before, and a piece the game refuses is said. Lipstick
+  on a saved ped stays on too.
+- **Hair colors on every hairstyle.** Hair of the game's own people, like Andy's pigtails, kept its own color whatever you picked from the
+  list, and the menu said it was on. The color is drawn on it now, and stays with that hair. Hairstyles from the shops are left as they were.
+- **Put Clothes Back** on a ped of your own is about clothes: it no longer brings back the hair, makeup and tattoos from before.
+- **Hair Color** is right under Hairstyles as a ped too.
+- **Walking Styles**, on Characters under Bodies: walk like one of 21 people from the story or 12 kinds of people, and More Walks has every
+  other one in the game. Jason, Lucia and each ped of your own keep their own pick. Your own walk comes back by itself with a weapon out, in
+  a fight, in water, in a car and on missions.
+- **Back to Lucia (or Jason)** is off Home and at the top of Characters. The character switch still has it.
+- Lucia's own hair color from the sliders was forgotten after a restart. It's kept now.
+- Betas 8 and 9 are in, and in the studio a piece you only look at shows on a ped of your own.
+
 ## 2.0.0 beta 9 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

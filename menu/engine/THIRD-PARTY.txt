@@ -98,6 +98,12 @@ What the game's own people wear (Hair & Body > More Hairstyles and the like, Fac
 The colors the shops show for hair colors (hair_swatches.inc, 2.0.0; data) - ragetools/vi-data (above)
   The game's own color number for each hair color its shops sell, from the shops' data as its swatches.json lists it.
 
+How the game picks a walk (Walking Styles, 2.0.0; research only) - Modmee Character Editor by KLVS and Z-ROX (GPL-3.0),
+  https://github.com/Modmee/modmee-character-editor
+  Where the game keeps the name of a person's walk, that it changes over by itself, and the first bytes of the game's routines
+  that say so. No code of theirs is included. Which people and kinds of people have a walk of their own was read from the names
+  of the game's animation folders in ragetools/vi-data (above); the rows and their names in the menu are our own.
+
 Every other piece the game's people wear (Extra Pieces and Hair & Body, 1.4.1; research only) - shyncf-source/gta6-runtime-hashes, FrosttysBots/VicePeds (MIT),
   Kirito1337x/kirito-trainer (MIT), lynxnathan/rage-tools-vi (MIT), ragetools/vi-data and DurtyFree/gta-vi-data-dumps (above)
   Which pieces the game's people wear, where each goes and which piece it is a color or version of, by the game's own numbers

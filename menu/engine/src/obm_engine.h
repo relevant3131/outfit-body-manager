@@ -870,6 +870,15 @@ bool gameSets(const Ped& p, std::vector<uint32_t>* out);
 uint32_t nearestSet(uint32_t rgb);
 double setsApart(uint32_t a, uint32_t b);
 }  // namespace haircolour
+// 2.0.0 beta 10: somebody else's way of walking on the one you play (walkstyle.cpp), kept for Jason, Lucia and each ped of your own apart
+namespace walkstyle {
+bool works();                                       // this copy of the game is known
+uint32_t setFor(uint64_t model);                    // the name of that model's walk (0: none, or not known)
+uint64_t picked(std::string* name);                 // whose walk the one you play has (0: their own)
+bool on();                                          // it's on them this moment (not with a weapon out and the like)
+void pick(uint64_t model, const std::string& name);  // 0: their own
+void tick(double now);
+}  // namespace walkstyle
 namespace hairfollow { void tick(double now); }  // 2.0.0 beta 10: a colour of the Wardrobe's list shows on every hairstyle
 // Clothing Scan (clothes_scan.cpp): what the game's people wear, into a file to send. Only in test builds: the build says so
 // (/DOBM_CLOTHES_SCAN, .github/workflows/ci.yml), so a release never has it.

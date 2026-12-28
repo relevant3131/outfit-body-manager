@@ -64,7 +64,7 @@ const std::map<std::string, Page>& pages() {
                       {"-save", {{"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
                                                  {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
                       {"-yours", {{"@more"}}},
-                      {"-bodies", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}}}}, {"Convert All to MP"}}},
+                      {"-bodies", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}, {"Walking Styles"}}}}, {"Convert All to MP"}}},
         // the same two for ZexM, the multiplayer: from Saving Options, and in ZexM behind the My Looks tile
         {"mp_outfits", {{{"-save", {{"They Go On in ZexM"}, {"Save My Outfit", nullptr, "Saves everything you have on. It gets a name by itself."},
                                     {"Save As...", "Save With a Name...", "The same, but you type the name."}}},

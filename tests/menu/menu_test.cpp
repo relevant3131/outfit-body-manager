@@ -218,6 +218,7 @@ namespace weatherfix { extern int simMission; }
 namespace pads { extern uint32_t g_simGuardHide; }
 namespace director { void putLeadSizes(const std::string& text); std::string leadSizesText(); }
 namespace hairfollow { void testReset(bool files); }
+namespace walkstyle { extern std::function<uint32_t(uint64_t, uint32_t*)> simSet; extern uint32_t simWant, simUse; extern bool simAgain, simBusy; void testReset(bool files); }
 namespace haircolour { extern std::function<bool(std::vector<uint32_t>*)> simGameSets; extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
 namespace bodyshape { void testOwnSize(int who, float own); std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
