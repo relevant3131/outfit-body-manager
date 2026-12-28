@@ -190,11 +190,11 @@ const char* busy(const Ped& me) {
     if (ENTITY::IS_ENTITY_DEAD(me)) return "down";
     if (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) || PED::IS_PED_GETTING_INTO_A_VEHICLE(me)) return "a vehicle";
 #ifndef OBM_TEST
-    if (PED::IS_PED_ARMED(me, 7) || vh::invoke<BOOL>(0x4A3021953243129Dull, me) || PED::IS_PED_SHOOTING(me)) return "a weapon in hand";  // (the call: IS_PED_AIMING)
+    if (WEAPON::IS_PED_ARMED(me, 7) || vh::invoke<BOOL>(0x4A3021953243129Dull, me) || PED::IS_PED_SHOOTING(me)) return "a weapon in hand";  // (the call: IS_PED_AIMING)
     if (PED::IS_PED_IN_MELEE_COMBAT(me) || PED::IS_PED_GOING_INTO_COVER(me)) return "a fight";
     if (PED::IS_PED_SWIMMING(me) || PED::IS_PED_SWIMMING_UNDER_WATER(me)) return "swimming";
     if (PED::IS_PED_CLIMBING(me) || PED::_IS_PED_CLIMBING_LADDER(me) || PED::IS_PED_VAULTING(me)) return "climbing";
-    if (PED::IS_PED_FALLING(me) || PED::IS_PED_RAGDOLL(me) || PED::IS_PED_GETTING_UP(me) || PED::IS_PED_IN_PARACHUTE_FREE_FALL(me)) return "falling";
+    if (PED::IS_PED_FALLING(me) || PED::IS_PED_RAGDOLL(me) || TASK::IS_PED_GETTING_UP(me) || PED::IS_PED_IN_PARACHUTE_FREE_FALL(me)) return "falling";
 #endif
     return nullptr;
 }
