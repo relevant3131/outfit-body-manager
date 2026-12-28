@@ -747,7 +747,25 @@ static void studioRoomTests() {
     CHECK(!studio::roomTestInside(w, game::vec(0, 0, 0), &p), "one that isn't there: it doesn't count, however much room the yard has");
 }
 
+// 2.0.0 beta 19: the store raises the arm of its copy; your own ped takes that over
+#include "posecopy.h"
+static void studioArmTests() {
+    printf("== Solace Clothing Studio: the arm for a watch\n");
+    using namespace posecopy;
+    // root 0, hip 1 (legs 2, 3), spine 4, 5, neck 6, head 7 (jaw 8, eye 9), arm 10, hand 11, finger 12
+    const std::vector<int16_t> rig = {-1, 0, 1, 2, 0, 4, 5, 6, 7, 8, 5, 10, 11};
+    CHECK((upperBody(rig, 4, 7) == std::vector<int>{4, 5, 6, 7, 10, 11, 12}), "from the waist up: spine, neck, head and arms, not the face and not the legs");
+    CHECK(upperBody(rig, -1, 7).empty() && upperBody({0, 0}, 1, -1).size() == 1, "a rig without a spine, or one that goes round: nothing hangs");
+    CHECK(!armUp(1.f, 0.98f, 1.02f, false) && armUp(1.f, 0.95f, 1.3f, false) && armUp(1.f, 1.1f, 0.9f, true) && !armUp(1.f, 1.1f, 0.9f, false) && !armUp(1.f, 1.0f, 1.03f, true), "hanging hands aren't up; one that's up stays so until it's down");
+    float q[4] = {0, 0, 0, 1};
+    const float to[4] = {0, 0, -0.70710678f, -0.70710678f}, bad[4] = {9, 0, 0, 1};
+    CHECK(turnTo(q, to, 0.5f) && std::fabs(q[2] - 0.3826834f) < 0.001f && std::fabs(q[3] - 0.9238795f) < 0.001f, "half of a quarter turn, the short way");
+    CHECK(turnTo(q, to, 1.f) && std::fabs(q[2] - 0.70710678f) < 1e-5f, "all of it: the same as theirs");
+    CHECK(!turnTo(q, bad, 1.f) && std::fabs(q[2] - 0.70710678f) < 1e-5f, "what isn't a turn (somebody being built anew) changes nothing");
+}
+
 static void studioTests() {
+    studioArmTests();
     studioRoomTests();
     studioLedgerTests();
     studioPiecesTests();
@@ -1422,6 +1440,35 @@ static void studioTests() {
                 CHECK(!logged("not on your ped now", at) && !logged("so not picked", at), "with nothing said to be missing");
                 CHECK(items(kL) == luciaWas && items(kJ) == jasonWas && asBefore() && !studio::holdsSaves(), "Lucia and Jason as they were");
                 sim.restFor = 0, sim.openFor = 5, sim.pieces = {};
+            }
+            {   // 2.0.0 beta 19: the arm for a watch
+                way = 0, world(true);
+                const uint64_t own = become(aMan ? kHim : kHer, {pHead, pTop, jeans, pShoes});
+                sim.restFor = 0.5, sim.openFor = 30;
+                at = g_log.size();
+                float weight = -1, most = 0;
+                bool hookedEarly = false, right = true, raises = true;
+                bodyshape::simBorrow = [&](const Ped& from, const Ped& to, float w, bodyshape::Borrowed* b) {
+                    const bool watch = sim.highlighted == 0xDDAA75D6u;
+                    right = right && !(from == to) && to == game::lentPed() && !(from == Ped{});
+                    weight = w, most = std::max(most, w), hookedEarly = hookedEarly || (!watch && w > 0.99f && most < 0.99f);
+                    b->theirs.hip = b->yours.hip = 1.f;
+                    b->theirs.left = game::vec(0.3f, 0.4f, watch && raises ? 1.3f : 0.97f), b->theirs.right = game::vec(-0.3f, 0, 0.97f);
+                    b->yours.left = game::vec(0.3f, 0.4f, 0.97f + (watch && raises ? 0.23f * w : 0)), b->yours.right = game::vec(-0.3f, 0, 0.97f);
+                    return true;
+                };
+                std::vector<float> w;
+                auto note = [&] { w.push_back(weight); };
+                visit({{1.0, [&] { sim.highlighted = jeans; }}, {2.0, note}, {2.1, [&] { sim.highlighted = 0xDDAA75D6u; }}, {4.0, note}, {5.5, note}, {6.0, [&] { sim.highlighted = jeans; }}, {8.0, note}});
+                CHECK(w.size() == 4 && w[0] == 0 && w[1] == 1 && w[2] == 1 && w[3] == 0 && right && !hookedEarly, "as a %s: your ped takes the copy's pose while its arm is up for a watch, and only then", aMan ? "man" : "woman");
+                CHECK(logged("studio: the arm: Watches: up", at) && !logged("see-through", at), "and the log says how it went");
+                raises = false, at = g_log.size(), way = 0, world(true);
+                become(aMan ? kHim : kHer, {pHead, pTop, jeans, pShoes});
+                visit({{1.0, [&] { sim.highlighted = 0xDDAA75D6u; }}, {6.0, [&] { sim.highlighted = 0; }}});
+                CHECK(logged("see-through now instead of hidden", at) && logged("NOT up", at), "a copy that isn't posed while it's hidden: see-through then, and the log says so");
+                bodyshape::simBorrow = nullptr, sim.highlighted = 0;
+                CHECK(!studio::holdsSaves() && !sim.stocked && !game::lent(), "and everything ends as always");
+                (void)own;
             }
             g_fakeCat.erase(foundOne);
         }

@@ -49,6 +49,7 @@
 //   - nothing is written while every slider is at its start; Unload the engine puts the character's own body back.
 #include "obm_engine.h"
 #include "standing.h"
+#include "posecopy.h"
 
 #include <atomic>
 #include <cstring>
@@ -62,6 +63,9 @@
 #endif
 
 namespace bodyshape {
+#ifdef OBM_TEST
+std::function<bool(const Ped&, const Ped&, float, Borrowed*)> simBorrow;
+#endif
 namespace {
 
 // ============================================================================================
@@ -1677,7 +1681,37 @@ std::string hipBind(uintptr_t ped, float off, float ground = 0, bool only = fals
 
 // ---- the callbacks the stubs call --------------------------------------------------------------
 std::atomic<int> g_poseFault{0};  // 1: a fault inside the pose callback switched the pose features off
+// 2.0.0 beta 19: another person's pose from the waist up (posecopy.h)
+constexpr int kBorrowMost = 512;
+struct Borrow { uintptr_t from = 0, to = 0; int nFrom = 0, nTo = 0, n = 0; int16_t a[kBorrowMost] = {}, b[kBorrowMost] = {}; };
+Ring<Borrow> g_borrow;
+std::atomic<float> g_borrowWeight{0.f};
+std::atomic<unsigned> g_borrowSeen{0}, g_borrowDone{0};  // passes of theirs, and of yours with it on
+std::atomic<int> g_borrowFault{0};
+void borrowStep(uintptr_t skel) {
+    const Borrow* B = g_borrow.live.load(std::memory_order_acquire);
+    if (!B) return;
+    if (skel == B->from) return void(g_borrowSeen.fetch_add(1, std::memory_order_relaxed));
+    const float w = g_borrowWeight.load(std::memory_order_relaxed);
+    if (skel != B->to || !(w > 0.001f)) return;
+    const uintptr_t from = *reinterpret_cast<uintptr_t*>(B->from), to = *reinterpret_cast<uintptr_t*>(skel);
+    if (!from || !to || *reinterpret_cast<int32_t*>(B->from + 0x1D8) != B->nFrom || *reinterpret_cast<int32_t*>(skel + 0x1D8) != B->nTo) return;
+    bool wrote = false;
+    for (int i = 0; i < B->n; ++i) wrote |= posecopy::turnTo(reinterpret_cast<float*>(to + size_t(B->b[i]) * 48), reinterpret_cast<const float*>(from + size_t(B->a[i]) * 48), w);
+    if (!wrote) return;
+    reinterpret_cast<UpdateFn>(g_base + kSkelUpdate)(skel);
+    g_borrowDone.fetch_add(1, std::memory_order_relaxed);
+}
+void borrowSafely(uintptr_t skel) {
+    __try {
+        borrowStep(skel);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {  // they're gone, or being built anew: until it's asked for again
+        g_borrow.live.store(nullptr);
+        g_borrowFault.fetch_add(1);
+    }
+}
 void poseCallback(uintptr_t skel) {
+    borrowSafely(skel);
     __try {
         hipPose(skel);
         facePose(skel);
@@ -2567,6 +2601,88 @@ void off() {
     }
 }
 
+// Which bone of the one is which of the other: by number when both rigs are made the same, else the ones known by name.
+#if defined(_WIN32) && defined(_MSC_VER)
+namespace {
+bool borrowBind(const Skel& f, const Skel& t, Borrow* B) {
+    B->from = f.obj, B->to = t.obj, B->nFrom = f.n, B->nTo = t.n, B->n = 0;
+    std::vector<int16_t> pf(f.n0), pt(t.n0);
+    for (uint32_t i = 0; i < f.n0; ++i) pf[i] = int16_t(parentOf(f, int(i)));
+    for (uint32_t i = 0; i < t.n0; ++i) pt[i] = int16_t(parentOf(t, int(i)));
+    auto add = [&](int a, int b) {
+        const int sa = slotOf(f, a), sb = slotOf(t, b);
+        if (sa >= 0 && sb >= 0 && B->n < kBorrowMost) B->a[B->n] = int16_t(sa), B->b[B->n] = int16_t(sb), ++B->n;
+    };
+    const int spine = boneIndex(f.obj, "skel_spine0"), head = boneIndex(f.obj, "skel_head");
+    const bool same = pf == pt && spine >= 0 && spine == boneIndex(t.obj, "skel_spine0") && head == boneIndex(t.obj, "skel_head") && boneIndex(f.obj, "skel_l_hand") == boneIndex(t.obj, "skel_l_hand");
+    if (same) for (const int i : posecopy::upperBody(pf, spine, head)) add(i, i);
+    else {
+        std::vector<std::string> names = {"skel_spine0", "skel_spine1", "skel_spine2", "skel_spine3", "skel_neck0", "skel_neck1", "skel_neck2", "skel_head"};
+        for (const char* side : {"l", "r"}) {
+            for (const char* n : {"clavicle", "upperarm", "forearm", "hand"}) names.push_back(std::string("skel_") + side + "_" + n);
+            for (int i = 0; i < 5; ++i) for (int k = 0; k < 4; ++k) names.push_back(util::fmt("skel_%s_finger%d%d", side, i, k));
+        }
+        for (const std::string& n : names) if (const int a = boneIndex(f.obj, n.c_str()), b = boneIndex(t.obj, n.c_str()); a >= 0 && b >= 0) add(a, b);
+    }
+    static double said = -100;
+    if (util::now() - said > 20.0) said = util::now(), util::log("bodyshape: another's pose: %d bones from the waist up, %s (%u and %u bones, %d and %d posed)", B->n, same ? "the same rig" : "by name", f.n0, t.n0, f.n, t.n);
+    return B->n >= 6;
+}
+}  // namespace
+#endif
+bool borrowPose(const Ped& from, const Ped& to, float weight, bool hook, Borrowed* s) {
+#ifdef OBM_TEST
+    if (simBorrow) return simBorrow(from, to, weight, s);
+#endif
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (!check() || !g_poseWhy.empty()) return s->why = g_state > 0 ? g_poseWhy : g_why, false;
+    Skel f, t;
+    if (!openSkel(uintptr_t(metaped::pedObject(from)), f) || !openSkel(uintptr_t(metaped::pedObject(to)), t) || f.obj == t.obj) return s->why = "no skeleton yet", false;
+    float p[3], l[3], r[3];
+    const auto hands = [&](const Skel& k, Borrowed::Hands* h) {
+        if (!worldPos(k.obj, boneIndex(k.obj, "skel_pelvis"), p) || !worldPos(k.obj, boneIndex(k.obj, "skel_l_hand"), l) || !worldPos(k.obj, boneIndex(k.obj, "skel_r_hand"), r)) return false;
+        h->hip = p[2], h->left = game::vec(l[0], l[1], l[2]), h->right = game::vec(r[0], r[1], r[2]);
+        return true;
+    };
+    if (!hands(f, &s->theirs) || !hands(t, &s->yours)) return s->why = "its hands aren't found", false;
+    static uint32_t tabF = 0, tabT = 0;
+    static double next = 0;
+    const double now = util::now();
+    if (hook) {
+        if (!g_poseOk) {
+            if (now < g_poseRetryAt) return s->why = "the pose hook waits", true;
+            const std::string why = installHook(H_POSE);
+            if (!why.empty()) {
+                g_poseRetryAt = now + 2.0;
+                if (++g_poseTries >= 4 || why.find("stayed inside") == std::string::npos) g_poseWhy = why;
+                return s->why = why, true;
+            }
+            attach(H_POSE, &poseCallback);
+            g_poseOk = true;
+        }
+        const Borrow* B = g_borrow.live.load();
+        if (now >= next && (!B || B->from != f.obj || B->to != t.obj || B->nFrom != f.n || B->nTo != t.n || tabF != tableOf(f) || tabT != tableOf(t))) {
+            next = now + 0.1;  // (a set a pose thread still reads isn't the one being filled)
+            Borrow* fresh = g_borrow.fresh();
+            tabF = tableOf(f), tabT = tableOf(t);
+            g_borrow.live.store(borrowBind(f, t, fresh) ? fresh : nullptr, std::memory_order_release);
+        }
+    }
+    g_borrowWeight.store(weight);
+    s->seen = g_borrowSeen.load(), s->done = g_borrowDone.load(), s->faults = g_borrowFault.load();
+    return true;
+#else
+    (void)from, (void)to, (void)weight, (void)hook;
+    return s->why = "not here", false;
+#endif
+}
+void borrowOver() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    g_borrowWeight.store(0.f);
+    g_borrow.live.store(nullptr);
+#endif
+}
+
 void standAside() {
 #if defined(_WIN32) && defined(_MSC_VER)
     g_face.live.store(nullptr);
@@ -2584,6 +2700,7 @@ void shutdown(bool processExit) {
     g_bounce.live.store(nullptr);
     g_fit.live.store(nullptr);
     g_hlOff.store(0);
+    g_borrow.live.store(nullptr);
     if (g_state > 0) detachAll(!processExit);
 #else
     (void)processExit;

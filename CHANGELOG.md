@@ -2,6 +2,21 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 19 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Solace Clothing Studio opens right where you stand.** You're turned to the side with room for the camera, or taken a few steps aside when
+  there's none or you're on a road, and after it you're on the exact spot you came from. In the dark, two soft lights stand before you.
+- **When there's no room where you are, it goes to the white photo studio.** The room it used until now was never entered: the game called it
+  ready while you stood in the yard before its door. A room counts only when the game says you're inside it now, and when none works you stay
+  where you are and it says so.
+- **The arm comes up for watches, bracelets and the rest of the wrist with a ped of your own too.** The store raises the arm of its own copy of
+  Jason or Lucia, which is out of sight then. Your ped takes over that pose from the waist up while the arm is up.
+- **2,374 plain black pieces are out of the studio.** They were no clothes but the bare shapes the game makes its pieces from, without a fabric or
+  a color. Every one of them is there in its real colors. The 1,601 of them in Extra Pieces and Search are gone too. An outfit saved with
+  one keeps it.
+
 ## 2.0.0 beta 18 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

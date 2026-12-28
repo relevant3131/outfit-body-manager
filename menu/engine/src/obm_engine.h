@@ -127,6 +127,8 @@ void lentShow(bool ped);                      // who's seen of the two: your ped
 // 2.0.0 beta 11: the game's wardrobe screen doesn't show whoever opened it: it hides them and dresses a copy it makes. Every copy given
 // here stays out of sight, and your ped stands where the last one near you does. None: where the lead stands.
 void lentCopy(const Ped& copy);
+void lentStand(Vector3 off, bool glass);     // your ped that far from the copy's own place; glass: the copy is there but see-through, so the game goes on posing it
+Ped lentStandsFor();                          // the copy your ped is in the place of (none: it's the lead)
 void lentCopiesGone();                       // the screen closes and takes its copies away: nothing of ours touches them any more
 std::string lentState();                      // who is where and seen or not, for the log
 Ped shaped();                                 // whose body the body sliders are for: your ped's also then, else the one you control
@@ -1223,6 +1225,19 @@ int patchHeld(uint64_t at, const uint8_t* bytes, size_t n);  // 2.0.0 beta 18, W
 int hookChainSelfTest(std::string* out);  // 1.3.3, Windows: the pose hook chained with another mod's, run (tests/hookchain); 0 ok
 void shutdown(bool processExit);       // DllMain detach: our pose callbacks off (no game calls; waits unless the game is exiting)
 void simSet(bool on, int who);         // the simulator only: the menu acts as if the game were there (who 0 Jason, 1 Lucia)
+// 2.0.0 beta 19: the pose of one person on another from the waist up, every frame while it's wanted (UI fiber). weight 0: only looked at;
+// hook: it's going to be used. False: it can't be said, or done (why).
+struct Borrowed {
+    struct Hands { float hip = 0; Vector3 left{}, right{}; } theirs, yours;
+    unsigned seen = 0, done = 0;         // times the game posed them, and you with it
+    int faults = 0;
+    std::string why;
+};
+bool borrowPose(const Ped& from, const Ped& to, float weight, bool hook, Borrowed* s);
+void borrowOver();
+#ifdef OBM_TEST
+extern std::function<bool(const Ped&, const Ped&, float, Borrowed*)> simBorrow;
+#endif
 void standAside();                     // 1.4.1, UI fiber: nothing of ours in the pose while tick doesn't run; the next tick sets it again
 }  // namespace bodyshape
 // 1.3.9 (outside.cpp): another mod that looks after the lead too, and turns them back into themselves

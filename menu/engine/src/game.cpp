@@ -664,8 +664,19 @@ static Ped lentSpot() {  // who your ped stands in for: the screen's copy, when 
         if (exists(g_lent.copies[i]) && (!exists(g_lent.lead) || dist(coords(g_lent.copies[i]), coords(g_lent.lead)) < 5.f)) return g_lent.copies[i];
     return g_lent.lead;
 }
+static Vector3 g_lentOff{};              // 2.0.0 beta 19: your ped this far from the copy's place, so its hand is where the copy's is
+static bool g_lentGlass = false;
+void lentStand(Vector3 off, bool glass) { g_lentOff = off, g_lentGlass = glass; }
+Ped lentStandsFor() {
+    if (!g_lent.on) return Ped{};
+    const Ped p = lentSpot();
+    return p == g_lent.lead ? Ped{} : p;
+}
 static void lentUnseen() {  // the lead and every copy of them. Seen again and again: something shows them each frame, so see-through as well
-    for (const Ped& p : g_lent.copies)
+    if (g_lentGlass) {
+        for (const Ped& p : g_lent.copies)
+            if (exists(p) && !(p == g_lent.ped) && !(p == g_lent.lead) && !ENTITY::IS_ENTITY_VISIBLE(p)) ENTITY::SET_ENTITY_ALPHA(p, 0, FALSE), ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
+    } else for (const Ped& p : g_lent.copies)
         if (exists(p) && !(p == g_lent.ped) && !(p == g_lent.lead) && ENTITY::IS_ENTITY_VISIBLE(p)) {
             ENTITY::SET_ENTITY_VISIBLE(p, FALSE);
             if (++g_lent.copyShown == 4) for (const Ped& q : g_lent.copies) if (exists(q)) ENTITY::SET_ENTITY_ALPHA(q, 0, FALSE);
@@ -678,7 +689,7 @@ static void lentGlue() {  // your ped where the one it stands in for is and turn
     lentUnseen();
     const Ped spot = lentSpot();
     if (exists(g_lent.ped) && exists(spot)) {
-        const Vector3 at = coords(spot);
+        const Vector3 is = coords(spot), at = vec(is.x + g_lentOff.x, is.y + g_lentOff.y, is.z + g_lentOff.z);
         if (dist(coords(g_lent.ped), at) > 0.01f) ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_lent.ped, at, FALSE, FALSE, FALSE, -1.0f);
         const float h = heading(spot);
         if (std::fabs(heading(g_lent.ped) - h) > 0.001f) ENTITY::SET_ENTITY_HEADING(g_lent.ped, h);
@@ -692,7 +703,7 @@ void lentCopy(const Ped& copy) {
     v.push_back(copy);
     lentGlue();
 }
-void lentCopiesGone() { g_lent.copies.clear(); }
+void lentCopiesGone() { g_lent.copies.clear(), g_lentOff = Vector3{}, g_lentGlass = false; }
 std::string lentState() {
     auto one = [](const char* who, const Ped& p) {
         if (!exists(p)) return util::fmt("%s gone", who);

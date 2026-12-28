@@ -19,6 +19,7 @@
 // out (nobody knows that it can go faster; the log says how many there were), 2.5 s from the move to the screen, most of which the
 // room takes anyway (one opened right after a move can close by itself). Each stage's time is in the log.
 #include "studio.h"
+#include "posecopy.h"
 #include "studio_page.h"
 #include "studio_store.h"
 #include "engine.h"
@@ -1189,6 +1190,57 @@ void row(ui::Menu& m) {
         .noSave()
         .testing();
 }
+// 2.0.0 beta 19 (Nate, 28 Dec: "for stuff that goes on the wrist [...] the arm needs to come out like the store where it shows the arm"). The page
+// raises the arm of its copy, and the camera goes there. As Jason or Lucia the copy is who you see. With a ped of your own it's out of sight, so
+// your ped takes over its pose from the waist up while an arm of it is up, and stands so that its hand is where the copy's is.
+struct Arm {
+    bool up = false, glass = false, told = false;
+    float weight = 0;
+    Vector3 off{};
+    double wristSince = 0, last = 0;
+    unsigned seenAt = 0;
+    std::string kind;
+    static bool wrist(uint32_t it, std::string* kind) {
+        wardrobe::StudioItem s;
+        const kitread::Piece* p = isPiece(it) ? piece(it) : nullptr;
+        if (!isPiece(it) || !(wardrobe::studioItem(it, &s) || (p && wardrobe::studioItem(p->twin, &s)))) return false;
+        *kind = s.kind;
+        return s.kind == "Watches" || s.kind == "Bracelets" || s.kind == "Rings" || s.kind == "Gloves";
+    }
+    void stop() {
+        if (last > 0) bodyshape::borrowOver(), game::lentStand(Vector3{}, false);
+        *this = Arm{};
+    }
+    void step(double now) {
+        const Ped copy = game::lentStandsFor(), ped = game::lentPed();
+        if (!game::exists(copy) || !game::exists(ped)) return stop();
+        const float dt = last > 0 ? std::min(0.1f, float(now - last)) : 0.f;
+        last = now;
+        const bool hand = wrist(page::highlighted(), &kind);
+        if (!hand) wristSince = 0, told = false;
+        else if (wristSince == 0) wristSince = now;
+        bodyshape::Borrowed b;
+        const bool ok = bodyshape::borrowPose(copy, ped, weight, up || hand, &b);
+        if (ok) up = posecopy::armUp(b.theirs.hip, b.theirs.left.z, b.theirs.right.z, up);
+        else up = false;
+        weight = posecopy::towards(weight, up ? 1.f : 0.f, dt * 5.f);
+        const bool left = b.theirs.left.z > b.theirs.right.z;
+        const Vector3 to = left ? b.theirs.left : b.theirs.right, is = left ? b.yours.left : b.yours.right;
+        const float k = up && weight > 0.9f ? std::min(1.f, dt * 6.f) : 0.f;
+        off = up ? game::vec(off.x + (to.x - is.x) * k, off.y + (to.y - is.y) * k, off.z + (to.z - is.z) * k) : game::vec(off.x * (1 - dt * 6.f), off.y * (1 - dt * 6.f), off.z * (1 - dt * 6.f));
+        if (const float m = std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z); m > 0.25f) off = game::vec(off.x * 0.25f / m, off.y * 0.25f / m, off.z * 0.25f / m);
+        // One that's out of sight may not be posed at all: it's there then, but see-through
+        if (hand && ok && !up && !glass && now - wristSince > 1.0) glass = true, util::log("studio: the arm: the copy's isn't up after a second (posed %u times): it's see-through now instead of hidden", b.seen);
+        if (!hand && !up) glass = false;
+        game::lentStand(off, glass);
+        if (hand && !told && now - wristSince > 2.5) {
+            told = true;
+            util::log("studio: the arm: %s: %s; the copy's hands %.2f and %.2f over its hip, your ped's %.2f and %.2f; %.2f m apart; posed %u times, your ped with it %u%s%s", kind.c_str(), up ? "up" : "NOT up",
+                      b.theirs.left.z - b.theirs.hip, b.theirs.right.z - b.theirs.hip, b.yours.left.z - b.yours.hip, b.yours.right.z - b.yours.hip, game::dist(to, is), b.seen, b.done,
+                      b.faults ? util::fmt(", broke off %d times", b.faults).c_str() : "", b.why.empty() ? "" : (": " + b.why).c_str());
+        }
+    }
+} g_arm;
 void tickNow(double now) {
 #ifdef OBM_TEST
     if (sim.tickBreaks) sim.tickBreaks();
@@ -1196,6 +1248,8 @@ void tickNow(double now) {
     backTick();
     if (g_watch && (pickDown(false) || pickDown(true))) shelvesPress();
     if (g_watch) roomLight();
+    if (g_watch && storeWay() && game::lent() && page::at() == page::At::Up && !page::closing()) g_arm.step(now);
+    else g_arm.stop();
     if (g_watch && storeWay()) {
         page::frame();  // here and not in the visit's own loop: that one stands still while a piece goes on, and the page would with it
         pressTick(now);
