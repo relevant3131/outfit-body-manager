@@ -546,7 +546,8 @@ static void studioStoreTests() {
     { Fake g; g.loadFor = 5000; studio::page::Run r; const std::string s = run(g, r, 1200); CHECK(s == "cF" && !g.opens && g.away == 1, "it never loads: not opened, put away"); }
     { Fake g; g.rests = false; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cF" && !g.loads && !g.away, "the page is at something already: left alone"); }
     { Fake g; g.there = false; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cF" && r.why() == "gone" && !g.loads, "it can't be made: why"); }
-    { Fake g; g.breakAt = 8; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cUO" && g.turns == 8, "the script breaks off in the middle: no turn more"); }
+    { Fake g; g.breakAt = 8; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cUO" && g.turns == 8 && r.broke() && !g.away, "the script breaks off in the middle: no turn more, and nothing else is asked of it"); }
+    { Fake g; g.breakAt = 2; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cF" && g.turns == 2 && r.broke() && !g.away && r.why() == "the game's store menu broke off", "before it's up: the same, and it never came (%s)", r.why().c_str()); }
     { Fake g; g.loadFor = 50; studio::page::Run r; const std::string s = run(g, r, 100, 20); CHECK(s == "cF" && !g.opens && g.away == 1, "left before it's there: never opened"); }
 
     {
@@ -927,6 +928,7 @@ static void studioTests() {
         if (!isOn(piece)) simDefs.push_back(piece), simLook.push_back(g_fakeCat[piece]);
     };
     const char* rowName = "Solace Clothing Studio";
+    bool pickAll = false;  // the row turned to All before Enter
     auto visit = [&](std::vector<std::pair<double, std::function<void()>>> what) {
         plan = std::move(what);
         for (int i = 0; i < 90; ++i) g_simTime += 1 / 30.0, g_onTime();
@@ -935,6 +937,7 @@ static void studioTests() {
         ui::refresh(), frames(2);
         goTo(rowName);
         for (int i = 0; i < 15; ++i) g_simTime += 1 / 30.0, g_onTime();
+        if (std::exchange(pickAll, false)) studio::testWay(0);
         key(VK_RETURN), frames(1);
         const bool closed = !ui::isOpen();
         jobs::runPosted();
@@ -977,6 +980,27 @@ static void studioTests() {
           "it never gets a turn: given up once, not tried again, everything as before, and it says so (%.1f s from the menu, the room and the clothes in it)", backAt - asked);
     start(), at = g_log.size();
     CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && sim.opens == 1 && isOn(jeans) && asBefore(), "and it opens the next time");
+    // Nathan, 28 Dec, beta 17: "whats causing nate to crash": the page broke off in the game's script. Never asked again, and the old way opens instead
+    {
+        const std::wstring asked = util::dataDir() + L"studio_opening.txt";
+        const auto clean = [&] { return !sim.stocked && !sim.hooks && !sim.away && asBefore() && !studio::holdsSaves() && !studio::active() && isOn(tank) && isOn(cutoffs); };
+        CHECK(!util::fileExists(asked), "a visit that went well leaves no note that the store was asked for");
+        start(), sim.breaks = true, at = g_log.size();
+        visit({});
+        CHECK(sim.opens == 1 && clean() && logged("the picture is given back", at) && logged("it opens The old way now", at) && !logged("One more try", at) && util::fileExists(asked),
+              "the store menu breaks off: asked for once, everything as before, the saves let go, and it says what the row does now");
+        at = g_log.size();
+        CHECK(visit({{1.5, [&] { putOn(jeans, cutoffs); }}}) && sim.opens == 2 && isOn(jeans) && asBefore() && logged("opened from the menu, the wardrobe screen", at), "the same row pressed again: the old way, and it dresses her");
+        pickAll = true, at = g_log.size();
+        visit({});
+        CHECK(sim.opens == 2 && !logged("the visit is over", at) && logged("broke off earlier", at), "All picked in the same game: not opened, and why");
+        start(), at = g_log.size();  // the game was started again
+        CHECK(visit({{1.5, [&] { putOn(jeans, cutoffs); }}}) && logged("The old way is chosen on the row", at) && logged("opened from the menu, the wardrobe screen", at) && util::fileExists(asked), "after a start of the game the row still opens the old way");
+        start(), pickAll = true, at = g_log.size();
+        CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && sim.opens == 1 && logged("opened from the menu, our store", at) && isOn(jeans) && !util::fileExists(asked), "All picked on it again: the store, and when that comes up all is forgotten");
+        start(), at = g_log.size();
+        CHECK(visit({}) && logged("our store", at), "so the next time it's the store from the start");
+    }
     // Nate, 28 Dec, beta 16: both our scripts were stopped in the middle of a visit. Whatever breaks off, the visit is ended
     {
         const auto oops = [] { throw std::runtime_error("made up by the test"); };
@@ -1557,6 +1581,21 @@ static void studioTests() {
         visit({});
         CHECK(g_playerNow == w2 && items(w2) == wWas && items(kL) == luciaWas && asBefore() && seen(w2) && !studio::holdsSaves(), "the game doesn't open it: you're her, nothing changed on anybody");
         way = 0;
+        for (const bool copyLeft : {false, true}) {  // Nathan's PC, beta 17: the store menu breaks off. With the copy of the lead it had made still standing there, or not
+            world(true);
+            const uint64_t w5 = become(kHer, {pHead, pTop, cutoffs});
+            const auto w5Was = items(w5);
+            const auto placeWas = g_where[w5];
+            sim.breaks = true, at = g_log.size();
+            const auto copiesWas = sim.copies;
+            const uint64_t left = 0xC0D1E5ull + copyLeft;
+            if (copyLeft) sim.copies = [&] { std::vector<Ped> v; if (sim.broke) { Ped q; q.a = left; g_where[left] = g_where[g_playerNow]; v.push_back(q); } return v; };
+            visit({});
+            sim.copies = copiesWas;
+            CHECK(sim.opens == 1 && g_playerNow == w5 && !game::lent() && items(w5) == w5Was && items(kL) == luciaWas && asBefore() && seen(w5) && g_where[w5].x == placeWas.x && !studio::holdsSaves() && !studio::active() && logged("opens The old way now", at),
+                  "it breaks off as a ped of your own%s: you're her where you stood, dressed, and nothing changed on anybody", copyLeft ? ", with a copy left standing" : "");
+            DeleteFileW((util::dataDir() + L"studio_opening.txt").c_str());
+        }
         for (const bool back : {false, true}) {  // beta 15: stuck in the dark. Given up, or left with Back
             world(true);
             const uint64_t w6 = become(kHer, {pHead, pTop, cutoffs});

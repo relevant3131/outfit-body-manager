@@ -2,6 +2,18 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 21 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **When the game's store menu breaks off as it opens, the game should go on.** On one PC the store of Solace Clothing Studio broke off while the
+  game was building it, and the game closed a moment later. The game's own script had been left in the middle of that call. It's put back as it
+  was now, and the visit ends like any other: you're where you stood, dressed as before, and the game may save again.
+- **After that the row opens The old way by itself, and says so.** Also after a new start, until All is picked again. Solace Hair Salon and
+  Solace Tattoo Parlor use the same store menu: they stay shut until the game is started again, and then ask once more before they open.
+- **The log names what broke off**: the error, where in the game, who called it, and the last piece or name that was asked for.
+- **The store menu asking who you are no longer lets other mods' scripts start in the middle of its turn.**
+
 ## 2.0.0 beta 20 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

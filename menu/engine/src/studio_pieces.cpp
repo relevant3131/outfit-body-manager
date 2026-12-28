@@ -29,6 +29,7 @@
 #include <thread>
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <intrin.h>
+#include "studio_vm.h"
 #endif
 
 namespace studio {
@@ -298,6 +299,7 @@ uint32_t twinOf(uint32_t item) {
     return a < s->count && s->rows[a * 2] == item ? s->rows[a * 2 + 1] : 0;
 }
 uint64_t findOurs(uint64_t body, uint64_t item) {
+    vm::asked("a piece's definition", uint32_t(item));
     const uint64_t own = g_find(body, item);
     if (own || uint8_t(body) != 0) return own;
     const uint32_t id = uint32_t(item);
@@ -325,11 +327,13 @@ bool ours(const void* unlocks, uint32_t item) {
 }
 uint8_t (*g_listed)(void*, uint32_t, uint8_t) = nullptr;
 uint8_t listedOurs(void* unlocks, uint32_t item, uint8_t any) {
+    vm::asked("if it's unlocked", item);
     const uint8_t own = g_listed(unlocks, item, any);
     return own ? own : uint8_t(ours(unlocks, item));
 }
 uint8_t* (*g_flags)(void*, uint32_t) = nullptr;
 uint8_t* flagsOurs(void* unlocks, uint32_t item) {
+    vm::asked("its flags", item);
     static thread_local uint8_t s_flags[8];
     uint8_t* const own = g_flags(unlocks, item);
     if (!ours(unlocks, item)) return own;
@@ -342,6 +346,7 @@ struct TextEntry { const void* functions; const char* text; };
 TextEntry* g_textEntries = nullptr;
 uint64_t (*g_textFind)(uint64_t*, uint32_t, uint8_t, void*) = nullptr;
 uint64_t textOurs(uint64_t* file, uint32_t key, uint8_t final_, void* ref) {
+    vm::asked("a text", key);
     const uint64_t asked = file ? *file : 0;
     const uint64_t own = g_textFind(file, key, final_, ref);
     if (own || !g_textEntries) return own;
@@ -375,6 +380,7 @@ void (*g_uiData)(void*) = nullptr;
 void uiDataOurs(void* p) {
     auto* c = static_cast<Call*>(p);
     const uint64_t asked = c->args[0];
+    vm::asked("a piece's texts", uint32_t(asked));
     const kitread::Piece* const x = piece(uint32_t(asked));
     if (!x) return g_uiData(p);
     const uint64_t out = c->args[1];
@@ -398,6 +404,7 @@ void (*g_kitTags)(void*) = nullptr;
 void kitTagsOurs(void* p) {
     auto* c = static_cast<Call*>(p);
     const uint64_t asked = c->args[1];
+    vm::asked("a piece's tags", uint32_t(asked));
     g_kitTags(p);
     if (c->out[0]) return;
     const kitread::Piece* const x = piece(uint32_t(asked));

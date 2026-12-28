@@ -40,6 +40,7 @@ constexpr int kAddWait = 600;        // ms after booking: closer together the ga
 constexpr int kTakeWait = 200;       // ms between two pieces taken out
 constexpr size_t kRoomForMore = 5100;  // pieces the wardrobes may hold before a visit: past about 5,600 they vanish without a word
 const wchar_t* const kFile = L"studio_visit.txt";
+const wchar_t* const kAskedFile = L"studio_opening.txt";  // while the game's store menu comes up: still there after a start of the game, it never came
 const wchar_t* const kLentFile = L"studio_lent.txt";  // while control is lent: your ped, its model, the run of the game
 
 int g_size = 0;                      // 0 our store with every piece, 1 the wardrobe screen with them, 2 that with a short list of the shops' (opens fastest)
@@ -60,6 +61,7 @@ bool g_leave = false;
 bool g_opening = false;                // the dark before the game's screen: Back or Escape leaves (Nate, 28 Dec: two minutes of "One more try")
 double g_tickAt = 0;                   // the menu's script came by last
 bool g_failed = false;                 // something of the visit broke off in the menu's script
+int g_doubt = -1;                      // the store menu ended the game, or broke off in it, the last time it was asked for: 1; not looked yet: -1
 salon::Kind g_kind = salon::Kind::None; // what this visit is to
 constexpr const char* kLeft = "you left before it opened";
 
@@ -84,6 +86,15 @@ void pause(int ms) {
 // The way it opens: the game's store page with our store on it, or its wardrobe screen, as before 2.0.0 beta 13. Everything else of a visit is the
 // same: held saves, the room, whose clothes they are, and what goes again after it.
 enum Size { kStore = 0, kShelves = 1, kQuick = 2 };
+// (Nathan, 28 Dec: "whats causing nate to crash".) Where the store menu ended the game once, the row opens the old way first, until All is chosen
+// again: nobody has to find that out twice.
+bool doubt() {
+    if (g_doubt < 0) {
+        g_doubt = util::fileExists(util::dataDir() + kAskedFile) ? 1 : 0;
+        if (g_doubt) g_size = kShelves, util::log("studio: the last time the game's store menu was asked for it never came, or broke off: The old way is chosen on the row until All is picked again");
+    }
+    return g_doubt == 1;
+}
 bool salonOn() { return salon::kind() != salon::Kind::None; }           // 2.0.0 beta 20: this visit is to the salon or the parlor
 bool storeWay() { return g_size == kStore || salonOn(); }
 const char* here() { return salon::title(salon::kind()); }                // what to call it
@@ -834,6 +845,17 @@ std::vector<uint32_t> selected(const wardrobe::Contents& c, const std::vector<ui
     }
     return v;
 }
+// The store menu broke off in the game's script. The script is put right again where the call was made (studio_vm.h); what the game had made for
+// the menu by then goes from here: the picture is the player's own again, and the copy of the lead that would be left standing is gone.
+void broken(Visit& v) {
+    curtain(true, "Putting everything back");
+    if (game::lent() || salonOn()) game::lentCopiesGone();
+    CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+    int gone = 0;
+    for (Ped p : screenCopies(true))
+        if (game::exists(p) && !(p == v.me) && !(p == game::me()) && !(p == game::lentPed()) && game::modelOf(p) == game::modelOf(v.me) && game::dist(game::coords(p), game::coords(v.me)) < 1.5f) gone += game::deleteEntity(p);
+    util::log("studio: the store menu broke off: the picture is given back, %d cop%s of %s taken away", gone, gone == 1 ? "y" : "ies", v.lead ? "Jason" : "Lucia");
+}
 // The screen from asking for it until it's closed. False: it never came.
 bool show(Visit& v, std::string* why) {
     struct Watch { Watch() { g_watch = true; } ~Watch() { g_watch = false; } } watching;
@@ -843,6 +865,12 @@ bool show(Visit& v, std::string* why) {
     g_picks.clear();
     const bool other = v.own || salonOn();  // who's in the picture isn't the screen's copy
     if (other) twin.begin();
+    struct Asked {
+        bool on = storeWay();
+        Asked() { if (on) util::writeFile(util::dataDir() + kAskedFile, "asked for\n"); }
+        void done() { if (on) on = false, DeleteFileW((util::dataDir() + kAskedFile).c_str()); }
+        ~Asked() { if (on && page::broke()) util::writeFile(util::dataDir() + kAskedFile, "broke off\n"); else done(); }
+    } asked;
     for (int attempt = 0; attempt < 2; ++attempt) {
         const Open o = pageOpen(v.me, v.lead == 1, why);
         if (o == Open::Busy && attempt == 0) {  // a load or a scene still ending
@@ -870,6 +898,7 @@ bool show(Visit& v, std::string* why) {
                 g_clock.lap("the game's screen");
                 util::log("studio: the screen is open after %.1f s; since you pressed Enter %s", now - from, g_clock.text().c_str());
             }
+            if (shownAt && shown && now - shownAt > 3.0) asked.done();  // it came, and it stays
             if (shownAt && !closing && ((storeWay() && page::closing()) || !shown)) {
                 closing = true, util::log("studio: closing: it's off the screen after %.1f s", now - shownAt);
                 if (other) twin.over(), game::lentShow(false), g_darkTo = 1.f;
@@ -911,6 +940,7 @@ bool show(Visit& v, std::string* why) {
         util::log("studio: the screen %s", shownAt ? "closed by itself" : "didn't come");
         const bool slow = util::now() - from > 15.0;  // it isn't waited for twice as long
         const std::string whyNot = page::why();
+        if (storeWay() && page::broke()) return broken(v), *why = whyNot, false;
         if (storeWay()) page::leave();
         curtain(true, "One more try"), g_opening = true;
         if (storeWay()) {
@@ -1121,6 +1151,12 @@ void visit() {
         if (!back) visitLeast(t);
     }
     if (game::lent() && !game::lentBack(&why)) t.lost = true;
+    if (storeWay() && page::broke()) {
+        t.came = false;
+        if (salonOn()) why = "the game's store menu broke off, so it was closed and you look as you did before. It stays shut until you start the game again. Everything in it is on this menu's own pages too";
+        else g_size = kShelves, why = "the game's store menu broke off, so it was closed and you look as you did before. Press it again: it opens The old way now";
+        why += ". If you can't move, load your last save";
+    }
     if (util::now() - g_tickAt > 3.0) for (int i = 0; i < 1200 && g_tidy; ++i) tidyTick(util::now()), WAIT(50);  // the menu's script does it otherwise
     DeleteFileW((util::dataDir() + kLentFile).c_str());
     curtain(false);
@@ -1140,6 +1176,10 @@ void open(salon::Kind kind = salon::Kind::None) {
         else g_leaveAt = util::now(), util::notify("%s is open: leave it with Back in the game's own menu. If it isn't on your screen any more, press this again", here());
         return;
     }
+    if (page::broke() && (kind != salon::Kind::None || g_size == kStore))
+        return util::notify("%s: the game's store menu broke off earlier. Start the game again to open it another time%s", salon::title(kind), kind != salon::Kind::None ? ". Everything in it is on this menu's own pages too" : ", or pick The old way on this row");
+    if (doubt() && kind != salon::Kind::None) return g_doubt = 0, util::notify("%s: the game's store menu stopped your game the last time. Press this again to try it anyway. Everything in it is on this menu's own pages too", salon::title(kind));
+    if (kind == salon::Kind::None && g_size == kStore) g_doubt = 0;  // chosen again
     if (g_stuck) return util::notify("%s: load your last save first", kName);
     if (g_tidy) return util::notify("%s: the last visit's pieces are still being put away. Try again in a moment", kName);
     if (jobs::busy()) return util::notify("One moment, something is still being put on");
@@ -1213,10 +1253,10 @@ int onShow(bool male) {
 }
 void row(ui::Menu& m) {
     std::string why;
-    const bool ok = scriptReady(&why);
+    const bool ok = scriptReady(&why), old = doubt();
     const std::string all = util::fmt("All %s", grouped(onShow(game::lead() >= 0 ? game::lead() == 1 : PED::IS_PED_MALE(game::me()) != 0)).c_str());
     m.list(kName, &g_size, {all, "The old way", util::fmt("Quick %zu", kShortList)},
-           ok ? (g_only.empty() ? std::string() : "Fewer clothes the last time, only what the shops sell: " + g_only + ". ") + "A store of our own in the game's own store menu, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no shop "
+           ok ? (old ? std::string("The store menu stopped your game the last time, so this opens The old way. Pick All to try it again. ") : std::string()) + (g_only.empty() ? std::string() : "Fewer clothes the last time, only what the shops sell: " + g_only + ". ") + "A store of our own in the game's own store menu, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no shop "
                 "sells, in sections. The old way: the wardrobe screen, as before. Quick: a few from each shelf. It's free, and nothing is kept until you save it here. Opens as whoever "
                 "you are, and changes nobody else."
               : "Not available now: " + why + ". Everything else in the menu works as before.")
@@ -1363,7 +1403,7 @@ void tick(double now) {
 void testWay(int size) { g_size = size; }
 void testReset() {
     g_on = g_stuck = g_leave = g_tidy = g_opening = false;
-    g_provedLead = 0, g_leftover = 0, g_leadSince = -1, g_leaveAt = -1e9;
+    g_provedLead = 0, g_leftover = 0, g_leadSince = -1, g_leaveAt = -1e9, g_doubt = -1;
     g_dark = g_darkTo = 0;
     g_ledger = Ledger{};
 }

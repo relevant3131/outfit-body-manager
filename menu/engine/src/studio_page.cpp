@@ -9,6 +9,7 @@
 namespace studio {
 namespace page {
 // ---- The order of things -----------------------------------------------------------------------------------------------------------
+namespace { constexpr const char* kBroke = "the game's store menu broke off"; }
 void Run::ask() {
     *this = Run{};
     m_at = At::Coming, m_step = Step::Find;
@@ -18,40 +19,45 @@ void Run::end(Game& g, At at, const char* why) {
     m_at = at, m_step = Step::None;
     if (why) m_why = why;
 }
+// What it had loaded stays: the half of it that's there may still use it, and nobody knows which half.
+void Run::brokeOff() {
+    m_broke = true, m_held = false;
+    m_at = m_seen ? At::Over : At::Failed, m_step = Step::None;
+    m_why = kBroke;
+}
 void Run::step(Game& g) {
-    constexpr const char* kBroke = "the game's script didn't answer: start the game again before another try";
     if (m_step == Step::None) return;
     if (m_leave && m_step != Step::Turns) return end(g, At::Failed, "it was left before it opened");
     bool yes = false;
     switch (m_step) {
     case Step::Find: {
         bool later = false;
-        if (!g.find(&yes, &later, &m_why)) return end(g, At::Failed, kBroke);
+        if (!g.find(&yes, &later, &m_why)) return brokeOff();
         if (later && ++m_tries < kTries) return;
         if (!yes) return end(g, At::Failed, m_why.empty() ? "the game's store page couldn't be made ready" : nullptr);
-        if (!g.resting(&yes)) return end(g, At::Failed, kBroke);
+        if (!g.resting(&yes)) return brokeOff();
         if (!yes) return end(g, At::Failed, "the game's store page is busy");
         m_step = Step::Load;
         return;
     }
     case Step::Load:
         m_held = true;
-        if (!g.load()) return end(g, At::Failed, kBroke);
+        if (!g.load()) return brokeOff();
         m_step = Step::Wait, m_frames = 0;
         return;
     case Step::Wait:
-        if (!g.loaded(&yes)) return end(g, At::Failed, kBroke);
+        if (!g.loaded(&yes)) return brokeOff();
         if (yes) m_step = Step::Open;
         else if (++m_frames >= kLoadFrames) end(g, At::Failed, "the game didn't get its store page loaded");
         return;
     case Step::Open:
-        if (!g.open()) return end(g, At::Failed, kBroke);
+        if (!g.open()) return brokeOff();
         m_step = Step::Turns;
         return;
     case Step::Turns: {
         Turn t;
         ++m_turns;
-        if (!g.turn(&t)) return end(g, m_seen ? At::Over : At::Failed, kBroke);
+        if (!g.turn(&t)) return brokeOff();
         if (!m_seen && (t.stage >= 2 || t.drawn)) m_seen = true, m_at = At::Up;
         // At rest for a while: closed by the player, or it never came
         m_rest = t.answer == kAtRest && t.stage == 0 ? m_rest + 1 : 0;
@@ -324,7 +330,7 @@ public:
     bool turn(Turn* t) override {
         uint64_t r[4] = {};
         const double from = util::now();
-        if (!one(kTurn, 1, r)) return util::log("studio: the store page's turn broke off (it showed %s, highlighted %s)", named(seen.list).c_str(), named(seen.at).c_str()), false;
+        if (!one(kTurn, 1, r)) return util::log("studio: the store page's turn broke off after %.0f ms (%s; it showed %s, highlighted %s)", (util::now() - from) * 1000.0, shape.empty() ? "its first" : shape.c_str(), named(seen.list).c_str(), named(seen.at).c_str()), false;
         const double took = util::now() - from;
         if (took > 0.1 && ++slow <= 40) util::log("studio: the store page took %.0f ms for one frame (it showed %s)", took * 1000.0, named(seen.list).c_str());
         const uintptr_t p = page();
@@ -429,14 +435,23 @@ thread_local bool g_inside = false;               // ViceHook's scripts and the 
 bool dueNow() { return g_on.load(std::memory_order_relaxed) && g_desk.due(); }
 void (*g_playerPed)(void*) = nullptr;
 void (*g_exists)(void*) = nullptr;
+struct Call { uint64_t* args; uint64_t* out; int32_t count, returns; };
+// While the page has its turn it gets the answer from right before it: the same, and no other mod's scripts start in the middle of the turn.
+thread_local bool g_turning = false;
+thread_local uint64_t g_who[2] = {};
+bool turnHere(const char* what) {
+    struct In { In() { g_turning = true; } ~In() { g_turning = false; } } in;
+    return stepHere(what);
+}
 void playerPedOurs(void* call) {
-    if (!g_on.load(std::memory_order_relaxed)) return g_playerPed(call);
+    auto* c = static_cast<Call*>(call);
+    if (!g_on.load(std::memory_order_relaxed) || c->count < 0) return g_playerPed(call);  // (below 0: which command it is, not who)
     ++g_calls;
+    if (g_turning && c->out) return void(memcpy(c->out, g_who, sizeof g_who));
     const auto game = [call] { g_playerPed(call); };
-    turnFirstAfterTheirs(&g_inside, game, dueNow, [] { return stepHere("who the player is"); }, game);
+    turnFirstAfterTheirs(&g_inside, [&] { game(); if (c->out) memcpy(g_who, c->out, sizeof g_who); }, dueNow, [] { return turnHere("who the player is"); }, game);
 }
 void existsOurs(void* call) {                     // its question is kept: our turn may write over it
-    struct Call { uint64_t* args; uint64_t* out; int32_t count, returns; };
     auto* c = static_cast<Call*>(call);
     if (g_inside || !dueNow()) return g_exists(call);
     ++g_calls;
@@ -445,7 +460,8 @@ void existsOurs(void* call) {                     // its question is kept: our t
         uint64_t out[4] = {};
         Call who{nullptr, out, 0, 1};
         reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(getGameBase()) + 0x4504480)(&who);
-    }, dueNow, [] { return stepHere("is somebody there"); }, [] {});
+        memcpy(g_who, out, sizeof g_who);
+    }, dueNow, [] { return turnHere("is somebody there"); }, [] {});
     c->args[0] = a[0], c->args[1] = a[1];
     g_exists(call);
 }
@@ -455,6 +471,8 @@ gatehook::Hook* g_hook = nullptr;
 gatehook::Hook* g_second = nullptr;
 bool g_front = false;                             // ViceHook's own hook instead
 bool g_gaveUp = false;                            // this time: no turn at all
+bool g_broke = false;                             // since the game started
+std::atomic<uint32_t> g_midway{0};                // our scripts came by in the middle of its turn
 void secondDoor() {
     std::string why;
     for (gatehook::Hook& h : g_hooks) {
@@ -475,6 +493,7 @@ bool can(std::string* why) {
     static const bool unload = util::onPluginUnload(&unloaded);
     if (!unload) return *why = "this ViceHook is too old for it", false;
     if (!scriptReady(why)) return false;
+    if (broke()) return *why = "the game's store menu broke off earlier. Start the game again before you open it another time", false;
     if (g_front || (g_hook && gatehook::still(*g_hook))) return true;
     for (gatehook::Hook& h : g_hooks) if (gatehook::put(h, reinterpret_cast<uint64_t>(getGameBase()), why)) return g_hook = &h, true;
     return g_front = frontPut(g_hooks[0].rva, reinterpret_cast<void*>(&playerPedOurs), reinterpret_cast<void**>(&g_playerPed), g_hooks[0].what);
@@ -498,7 +517,12 @@ At at() { return g_desk.at(); }
 uint32_t highlighted() { return g_on ? g_at.load() : 0; }
 bool closing() { return g_desk.closing(); }
 std::string why() { return g_desk.why(); }
-bool midTurn() { return g_desk.inside(util::now()); }
+bool broke() { return g_broke = g_broke || g_desk.broke(); }
+bool midTurn() {
+    const bool is = g_desk.inside(util::now());
+    if (is) ++g_midway;
+    return is;
+}
 bool turnless() { return g_gaveUp; }
 void frame() {
     if (!g_on) return;
@@ -524,6 +548,7 @@ void frame() {
 }
 void leave() { g_desk.leave(); }
 void off() {
+    if (g_on && g_midway) util::log("studio: our scripts came by %u times in the middle of the page's turn and waited", g_midway.exchange(0));
     g_on = false, g_at = 0;
     if (g_noView.on) g_noView.out(story().shared);
     if (g_hook) gatehook::on(*g_hook, false);
@@ -565,6 +590,41 @@ int selfTest(std::string* out) {
     bool inside = false;
     const bool well = util::guarded([&] { for (int i = 0; i < 20; ++i) desk.frame(), turnFirstAfterTheirs(&inside, [] {}, [&] { return desk.due(); }, [&] { return desk.step(a, 0, [] { return std::string(); }); }, [] {}); }, &how);
     say(well && desk.at() == At::Up && a.asked >= 20, "the page's turn with our scripts' questions in the middle of it");
+    // A script call that breaks off in the middle: everything it moved is as before, whichever way it ends (Nathan's PC, 28 Dec, beta 17)
+    {
+        alignas(16) static uint8_t thread[0x200], block[0x1500], lock[0x40];
+        static const auto word = [](uint8_t* at) -> uint64_t& { return *reinterpret_cast<uint64_t*>(at); };
+        static const auto moved = [](void* t) {
+            for (const uint32_t o : kMoves) word(static_cast<uint8_t*>(t) + o) += 0x1000 + o;
+            word(block + kRuns) = 0x1234, word(lock) = 0x7700000001ull, *reinterpret_cast<uint32_t*>(lock + 0x20) = 3;
+        };
+        Lock l;
+        l.at = reinterpret_cast<uintptr_t>(lock), l.owner = 0x10, l.count = 0x20;
+        l.give = [](uintptr_t at) { if (!--*reinterpret_cast<uint32_t*>(at + 0x20)) *reinterpret_cast<uint64_t*>(at) = 0; };
+        struct Way { const char* what; unsigned long code; bool fine; ScriptCall fn; };
+        static const Way kAll[] = {
+            {"one that comes back", 0, true, [](void* t, FunctionRef*, uint32_t, const uint64_t*, uint64_t* r, uint32_t) { *r = 7, static_cast<uint8_t*>(t)[0x10] = 2; }},
+            {"one in which a thread is only named", 0, true, [](void* t, FunctionRef*, uint32_t, const uint64_t*, uint64_t* r, uint32_t) { RaiseException(0x406D1388, 0, 0, nullptr); *r = 7, static_cast<uint8_t*>(t)[0x10] = 2; }},
+            {"one that faults", 0xC0000005, false, [](void* t, FunctionRef*, uint32_t, const uint64_t*, uint64_t*, uint32_t) { moved(t), *reinterpret_cast<volatile int*>(uintptr_t(24)) = 1; }},
+            {"one with a C++ error", 0xE06D7363, false, [](void* t, FunctionRef*, uint32_t, const uint64_t*, uint64_t*, uint32_t) { moved(t); throw std::runtime_error("made up"); }},
+            {"one that comes back unfinished", 0, false, [](void* t, FunctionRef*, uint32_t, const uint64_t*, uint64_t*, uint32_t) { moved(t), static_cast<uint8_t*>(t)[0x10] = 0; }},
+        };
+        for (const Way& w : kAll) {
+            memset(thread, 0, sizeof thread), memset(block, 0, sizeof block), memset(lock, 0, sizeof lock);
+            for (uint32_t i = 0; i < 0x200; i += 8) word(thread + i) = 0x5000 + i;
+            thread[0x10] = 1, word(block + kRuns) = reinterpret_cast<uint64_t>(thread), *reinterpret_cast<uint32_t*>(block + 0x10) = 0x77;
+            uint8_t before[sizeof thread], then[sizeof block];
+            memcpy(before, thread, sizeof thread), memcpy(then, block, sizeof block);
+            FunctionRef f{1, 0, 0};
+            uint64_t r = 0;
+            Broke b;
+            const bool back = callKept(w.fn, reinterpret_cast<uintptr_t>(thread), reinterpret_cast<uintptr_t>(block), l, &f, 0, nullptr, 1, &r, &b);
+            const bool same = !memcmp(before, thread, sizeof thread) && !memcmp(then, block, sizeof block) && !*reinterpret_cast<uint32_t*>(lock + 0x20) && !word(lock);
+            how = util::fmt("%08lX, %d callers known, %zu KB free, lock given back %d times", b.code, b.ways, b.room / 1024, b.locks);
+            const bool all = back == w.fine && same && b.code == w.code && b.room > 0x1000 && (w.fine ? r == 7 : b.mended && b.locks == 3) && (w.code != 0xC0000005 || (b.write == 1 && b.data == 24 && b.ways > 2));
+            say(all, util::fmt("a script call: %s", w.what).c_str());
+        }
+    }
     auto* const mem = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     std::atomic<bool> stop{false};
     std::atomic<int> wrong{0}, calls{0};
@@ -598,22 +658,24 @@ namespace studio {
 namespace page {
 #ifdef OBM_TEST
 namespace { Doors g_simDoors; }
-bool can(std::string* why) { return scriptReady(why); }
+bool can(std::string* why) { return !sim.broke ? scriptReady(why) : (*why = "the game's store menu broke off earlier. Start the game again before you open it another time", false); }
 bool open(const Where&, std::string*) {
     ++sim.opens;
     g_simDoors.ask(util::now());
     if (sim.turnless) return sim.openedAt = 1e18, true;
     g_simDoors.turned();
     sim.openedAt = sim.opens <= sim.drops ? -1 : util::now() + 1.0;
+    if (sim.breaks) sim.broke = true, sim.breaks = false, sim.openedAt = -1;
     return true;
 }
+bool broke() { return sim.broke; }
 At at() {
     if (sim.openedAt < 0) return At::Failed;
     return util::now() < sim.openedAt ? At::Coming : util::now() < sim.openedAt + sim.openFor ? At::Up : At::Over;
 }
 uint32_t highlighted() { return at() == At::Up && !closing() ? sim.highlighted : 0; }
 bool closing() { return sim.openedAt >= 0 && util::now() >= sim.openedAt + sim.openFor - sim.restFor; }
-std::string why() { return "the game kept its store page shut"; }
+std::string why() { return sim.broke ? "the game's store menu broke off" : "the game kept its store page shut"; }
 bool midTurn() { return false; }
 bool turnless() { return g_simDoors.look(util::now()) == Doors::Now::GiveUp; }
 #else
@@ -623,6 +685,7 @@ At at() { return At::Off; }
 uint32_t highlighted() { return 0; }
 bool closing() { return false; }
 std::string why() { return ""; }
+bool broke() { return false; }
 bool midTurn() { return false; }
 bool turnless() { return false; }
 #endif

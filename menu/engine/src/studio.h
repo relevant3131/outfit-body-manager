@@ -132,6 +132,7 @@ struct Sim {
     double loadsFor = 0, movedAt = 0;                  // how long the room takes
     int warmed = 0, loud = 0;                          // pieces taken out a way the game tells the player about
     std::vector<std::vector<uint32_t>> shelves, before;
+    bool breaks = false, broke = false;                // the store page breaks off the next time it's asked for; it did
     int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
     bool turnless = false, back = false;               // the store page never gets a turn; Back is down
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened

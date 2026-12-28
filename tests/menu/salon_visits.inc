@@ -49,6 +49,27 @@
             auto plus = [](std::vector<uint64_t> v, std::initializer_list<uint32_t> more) { v.insert(v.end(), more.begin(), more.end()), std::sort(v.begin(), v.end()); return v; };
             way = 1;  // (whatever the studio's own row is set to)
 
+            for (const bool own : {false, true}) {                 // the store menu breaks off (Nathan's PC, beta 17)
+                rowName = "Solace Hair Salon";
+                world(true);
+                const uint64_t p = own ? become(kHer, {pHead, pTop, cutoffs, pShoes, hat}) : (dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, hat}), kL);
+                const auto was = items(p);
+                const Vector3 stood = g_where[p];
+                const std::wstring asked = util::dataDir() + L"studio_opening.txt";
+                sim.breaks = true, at = g_log.size();
+                visit({});
+                CHECK(sim.opens == 1 && items(p) == was && chairs.empty() && seen(p) && g_playerNow == p && g_where[p].x == stood.x && asBefore() && !studio::holdsSaves() && !studio::active() && logged("stays shut until you start the game again", at) && util::fileExists(asked),
+                      "it breaks off for %s: no chair, dressed as before with the hat, where they stood, and it says so", own ? "a ped of your own" : "Lucia");
+                at = g_log.size();
+                visit({});
+                CHECK(sim.opens == 1 && items(p) == was && logged("broke off earlier", at), "pressed again: not opened, and why");
+                const auto broke = [&] { studio::testReset(), sim.broke = false; };
+                broke(), at = g_log.size();
+                visit({});
+                const bool told = sim.opens == 1 && logged("stopped your game the last time", at);
+                visit({});
+                CHECK(told && sim.opens == 2 && !util::fileExists(asked), "after a start of the game the first press says what happened, the second one opens it");
+            }
             for (const bool own : {false, true}) {
                 const char* const who_ = own ? "a ped of your own" : "Lucia";
                 rowName = "Solace Hair Salon";

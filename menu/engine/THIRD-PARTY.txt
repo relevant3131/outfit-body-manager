@@ -70,6 +70,8 @@ Solace Clothing Studio (2.0.0 beta; MIT, code included) - the engine's own proje
 Solace Clothing Studio's store (2.0.0 beta 13; research only, no code included)
   - VISE by letilav0 (MIT, https://github.com/letilav0/VISE), docs/re-notes-store-menu.md: the kind of the game's store page and what makes it,
     the section the wardrobe's lists begin at, how the stores' lists and prices lie in memory.
+  - ViceHook by Ethan Aldrich (MIT, https://github.com/0x000NULL/vicehook): what the game puts back after a call of one of its script's functions,
+    and how the lock of its script commands counts (2.0.0 beta 21). The code is our own.
   - Florinida Research Library by ItsMK1 (https://github.com/ItsMK1/florinida-research-library), its lists of the game's script types: which
     functions the store page and the wardrobe have, and in which order.
   Solace Clothing Studio was inspired by Leonida Outfitters. A few places in the game's script were first seen there: how a store page goes on

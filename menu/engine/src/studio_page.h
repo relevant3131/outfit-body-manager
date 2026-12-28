@@ -44,6 +44,7 @@ public:
     void step(Game& g);                                                 // once a frame
     At at() const { return m_at; }
     const std::string& why() const { return m_why; }
+    bool broke() const { return m_broke; }                              // the script didn't come back as it should: nothing more is asked of it
     unsigned turns() const { return m_turns; }
     bool left() const { return m_leave; }
     bool closing() const { return m_seen && m_rest > 0; }               // it was there and is at rest: gone from the screen, not put away yet
@@ -52,10 +53,11 @@ private:
     enum class Step { None, Find, Load, Wait, Open, Turns } m_step = Step::None;
     At m_at = At::Off;
     std::string m_why;
-    bool m_leave = false, m_held = false, m_seen = false;
+    bool m_leave = false, m_held = false, m_seen = false, m_broke = false;
     int m_frames = 0, m_rest = 0, m_tries = 0;
     unsigned m_turns = 0;
     void end(Game& g, At at, const char* why);
+    void brokeOff();
 };
 
 // ---- whose call is it (plain logic too) -------------------------------------------------------------------------------------------------
@@ -97,6 +99,7 @@ public:
     void leave() { std::lock_guard<Mutex> l(m_lock); m_run.leave(); }
     At at() { std::lock_guard<Mutex> l(m_lock); return m_run.at(); }
     bool closing() { std::lock_guard<Mutex> l(m_lock); return m_run.closing(); }
+    bool broke() { std::lock_guard<Mutex> l(m_lock); return m_run.broke(); }
     std::string why() { std::lock_guard<Mutex> l(m_lock); return m_run.why(); }
     bool both() { std::lock_guard<Mutex> l(m_lock); return m_doors.both(); }
     Doors::Now look(double now, std::string* first) {  // FIRST: how the first turn of the visit came about, once
@@ -160,6 +163,7 @@ At at();
 uint32_t highlighted();                              // what's highlighted on it now: a piece or a section; 0: nothing, or it isn't up
 bool closing();                                      // off the screen already, a moment before it's Over
 std::string why();                                   // why it failed
+bool broke();                                        // it broke off in the game's script, now or earlier since the game started: it isn't opened again
 bool midTurn();                                      // the page is having its turn right now, and we're inside it: nothing of ours is done meanwhile
 bool turnless();                                     // it had no turn at all for so long that it can't come: given up
 void frame();                                        // worker, every frame of a visit: what a page needs from outside
