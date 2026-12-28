@@ -36,6 +36,8 @@ END
 403 RCDATA "../assets/banner.jpg"
 // 2.0.0 beta 6: Solace Clothing Studio: the clothes no shop has (tools/research/studio_list.py makes it, studio_pieces.cpp reads it)
 404 RCDATA "../assets/studio_pieces.bin"
+// and the sections of its store (tools/research/studio_sections.py makes it, studio_store.cpp reads it)
+405 RCDATA "../assets/studio_sections.bin"
 500 RCDATA "../assets/sounds/move1.wav"
 501 RCDATA "../assets/sounds/move2.wav"
 502 RCDATA "../assets/sounds/move3.wav"

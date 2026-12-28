@@ -8,10 +8,12 @@ void piecesWarm();                                     // reads them out of the 
 enum class Have { Not, Reading, Read, Failed };
 Have piecesHave(std::string* why);
 bool piecesIn(bool male, std::string* why);            // worker: into the game's tables for this lead, once. False: WHY, nothing of theirs is on offer
+void piecesOpen(const std::vector<uint32_t>& all);     // for sale for as long as our store is open, whatever the story has unlocked; none: over
 const kitread::Piece* piece(uint32_t item);            // one of those that are in
 std::vector<kitread::Piece> piecesOf(bool male);       // those that are in, in the order they go on a shelf
 size_t piecesListed(bool male);                        // how many our list has for this lead
 const char* pieceText(uint32_t key);                   // a name of ours; nullptr: the game's own text
+bool frontPut(uint32_t rva, void* ours, void** before, const char* what);  // a function of the game answered for by ViceHook, or by a gate
 bool definitionsIn();                                  // a piece's definition is there for whoever puts it on, a saved one too. False: not read (yet)
 
 // ---- the logic ---------------------------------------------------------------------------------------------------------------

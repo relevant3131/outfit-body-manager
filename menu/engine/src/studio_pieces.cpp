@@ -14,6 +14,7 @@
 //
 // Game build 1.0.2.1 only. Before anything is changed the look-up is asked for pieces the shops have: it has to know them.
 #include "studio_pieces.h"
+#include "studio_store.h"
 
 #include "obm_engine.h"
 #include "studio.h"
@@ -165,12 +166,14 @@ const kitread::List& list() {
     return g_list;
 }
 std::vector<kitread::Piece> g_in[2];      // of Lucia, of Jason: in the tables
-std::vector<kitread::Piece> g_byItem;     // both, sorted
-void nowIn(bool male, std::vector<kitread::Piece>&& v) {
-    g_in[male] = std::move(v);
-    std::vector<kitread::Piece> all = g_in[0];
-    all.insert(all.end(), g_in[1].begin(), g_in[1].end());
-    std::sort(all.begin(), all.end(), [](const kitread::Piece& a, const kitread::Piece& b) { return a.item < b.item; });
+std::vector<kitread::Piece> g_lentIn[2];  // and pieces of the other's list: only the store has those
+std::vector<kitread::Piece> g_byItem;     // all of them, sorted
+void nowIn(bool male, std::vector<kitread::Piece>&& v, std::vector<kitread::Piece>&& lent) {
+    g_in[male] = std::move(v), g_lentIn[male] = std::move(lent);
+    std::vector<kitread::Piece> all;
+    for (const auto* from : {&g_in[0], &g_in[1], &g_lentIn[0], &g_lentIn[1]}) all.insert(all.end(), from->begin(), from->end());
+    std::stable_sort(all.begin(), all.end(), [](const kitread::Piece& a, const kitread::Piece& b) { return a.item < b.item; });
+    all.erase(std::unique(all.begin(), all.end(), [](const kitread::Piece& a, const kitread::Piece& b) { return a.item == b.item; }), all.end());  // in its own list first
     g_byItem.swap(all);
 }
 }  // namespace
@@ -244,6 +247,13 @@ bool putFront(Front& f) {
     return ok;
 }
 
+}  // namespace
+bool frontPut(uint32_t rva, void* ours, void** before, const char* what) {
+    static std::map<uint32_t, Front> s_more;
+    Front& f = s_more.try_emplace(rva, Front{rva, ours, before, what}).first->second;
+    return putFront(f);
+}
+namespace {
 // The definitions
 uint8_t* g_blob = nullptr;
 struct Entry { uint32_t item; const void* definition; };
@@ -265,10 +275,15 @@ uint64_t findOurs(uint64_t body, uint64_t item) {
 // The unlock list. It's saved with the game, so nothing is put in it: only answered for.
 std::atomic<const uint32_t*> g_ids{nullptr};  // every piece that's in, sorted
 std::atomic<uint32_t> g_idCount{0};
+struct ForSale { uint32_t count; uint32_t ids[1]; };
+std::atomic<const ForSale*> g_open{nullptr};     // what the store has, for as long as it's open: also what the story hasn't unlocked yet
 bool ours(const void* unlocks, uint32_t item) {
     const uint32_t n = g_idCount.load(std::memory_order_acquire);
     const uint32_t* const p = g_ids.load(std::memory_order_acquire);
-    return p && item && unlocks == *reinterpret_cast<void* const*>(base() + kUnlocks) && std::binary_search(p, p + n, item);
+    if (!item || unlocks != *reinterpret_cast<void* const*>(base() + kUnlocks)) return false;
+    if (p && std::binary_search(p, p + n, item)) return true;
+    const ForSale* const o = g_open.load(std::memory_order_acquire);
+    return o && std::binary_search(o->ids, o->ids + o->count, item);
 }
 uint8_t (*g_listed)(void*, uint32_t, uint8_t) = nullptr;
 uint8_t listedOurs(void* unlocks, uint32_t item, uint8_t any) {
@@ -294,7 +309,8 @@ uint64_t textOurs(uint64_t* file, uint32_t key, uint8_t final_, void* ref) {
     if (own || !g_textEntries) return own;
     const auto& t = g_list.texts;
     const auto at = std::lower_bound(t.begin(), t.end(), key, [](const kitread::Text& a, uint32_t b) { return a.key < b; });
-    if (at == t.end() || at->key != key) return own;
+    const char* const section = at == t.end() || at->key != key ? store::text(key) : nullptr;
+    if (!section && (at == t.end() || at->key != key)) return own;
     constexpr uint32_t kSample = 0x71FCF300;
     uint64_t any = 0xFFFFFFFF00000000ull;
     const auto* sample = reinterpret_cast<const TextEntry*>(g_textFind(&any, kSample, uint8_t(1), ref));
@@ -302,8 +318,14 @@ uint64_t textOurs(uint64_t* file, uint32_t key, uint8_t final_, void* ref) {
         if (file) *file = asked;
         return own;
     }
-    TextEntry* const e = g_textEntries + (at - t.begin());
-    e->functions = sample->functions;
+    static std::map<uint32_t, TextEntry> s_sections;  // the store's own (one lock: they're few, and asked for once each)
+    static std::mutex s_lock;
+    TextEntry* e = nullptr;
+    if (section) {
+        std::lock_guard<std::mutex> l(s_lock);
+        e = &s_sections[key];
+        e->functions = sample->functions, e->text = section;
+    } else e = g_textEntries + (at - t.begin()), e->functions = sample->functions;
     if (file) *file = any;
     return reinterpret_cast<uint64_t>(e);
 }
@@ -354,7 +376,7 @@ gatehook::Hook g_uiHook{kUiData, uiDataOurs, &g_uiData, "a piece's texts on the 
 gatehook::Hook g_tagsHook{kKitTags, kitTagsOurs, &g_kitTags, "a piece's tags"};
 void allOut() {  // before a reload: ViceHook takes its own hooks out
     g_stop = true;
-    g_entries = nullptr, g_idCount = 0;
+    g_entries = nullptr, g_idCount = 0, g_open = nullptr;
     for (gatehook::Hook* h : {&g_uiHook, &g_tagsHook}) gatehook::takeOut(*h);
     for (Front* f : {&g_findFront, &g_listedFront, &g_flagsFront, &g_textFront}) if (f->gate.in) gatehook::takeOut(f->gate);
     if (g_reader.joinable()) g_reader.join();
@@ -466,7 +488,7 @@ bool piecesIn(bool male, std::string* why) {
     static bool s_tried[2] = {false, false};
     if (!g_in[male].empty()) {  // another mod may have put a table of its own in the place of ours since
         std::vector<Added> add;
-        for (const kitread::Piece& p : g_in[male]) add.push_back({p.item, p.twin});
+        for (const auto* from : {&g_in[male], &g_lentIn[male]}) for (const kitread::Piece& p : *from) add.push_back({p.item, p.twin});
         std::vector<uint32_t> in;
         for (const Table& t : kTables) if (!extend(t, add, &in) && t.needed) return *why = "the game's item tables aren't as expected", false;
         tiles(g_in[male]);
@@ -504,14 +526,29 @@ bool piecesIn(bool male, std::string* why) {
         have.push_back(p);
         add.push_back({p.item, p.twin});
     }
+    // The other's list, for the store: after this one's own, so those have the room
+    std::vector<kitread::Piece> lent;
+    {
+        std::map<uint32_t, const kitread::Piece*> of;
+        for (const kitread::Piece& p : list().pieces) if ((p.lead == 1) != male) of.emplace(p.item, &p);
+        for (const store::Lent& l : store::lists().lent) {
+            const auto p = of.find(l.item);
+            if ((l.lead == 1) != male || p == of.end() || firstOf(findGuarded(l.item)) != l.item) continue;
+            lent.push_back(*p->second);
+            lent.back().twin = l.twin;
+            add.push_back({l.item, l.twin});
+        }
+    }
     std::vector<uint32_t> in[3];
     for (int i = 0; i < 3; ++i)
         if (!extend(kTables[i], add, &in[i]) && kTables[i].needed) return util::log("studio: the game's %s aren't as expected", kTables[i].name), *why = "the game's item tables aren't as expected", false;
     const auto isIn = [](const std::vector<uint32_t>& v, uint32_t it) { return std::binary_search(v.begin(), v.end(), it); };
     const size_t could = have.size();
     have.erase(std::remove_if(have.begin(), have.end(), [&](const kitread::Piece& p) { return !isIn(in[0], p.item) || !isIn(in[2], p.item); }), have.end());
-    const int coloured = tiles(have);
-    nowIn(male, std::move(have));
+    lent.erase(std::remove_if(lent.begin(), lent.end(), [&](const kitread::Piece& p) { return !isIn(in[0], p.item) || !isIn(in[2], p.item); }), lent.end());
+    int coloured = tiles(have);
+    if (const int more = tiles(lent); more > 0 && coloured >= 0) coloured += more;
+    nowIn(male, std::move(have), std::move(lent));
     // asked for by the game's own threads: a new list each time, the longer one first
     auto* ids = static_cast<uint32_t*>(forGood((g_byItem.size() + 1) * 4));
     if (ids) {
@@ -534,26 +571,38 @@ bool piecesIn(bool male, std::string* why) {
         for (auto* v : {&g_in[male], &g_byItem})
             for (kitread::Piece& p : *v) p.name = pieceText(p.name) ? 0 : p.name, p.colour = pieceText(p.colour) ? 0 : p.colour;
     gatehook::on(g_uiHook, true), gatehook::on(g_tagsHook, true);
-    util::log("studio: %zu clothes no shop has are in for %s: %zu listed, %zu without a definition, %zu of the body, %zu without room; %d tiles", g_in[male].size(), male ? "Jason" : "Lucia",
-              piecesListed(male), none, body, could - g_in[male].size(), coloured);
+    util::log("studio: %zu clothes no shop has are in for %s: %zu listed, %zu without a definition, %zu of the body, %zu without room; %d tiles; %zu of the other's list", g_in[male].size(),
+              male ? "Jason" : "Lucia", piecesListed(male), none, body, could - g_in[male].size(), coloured, g_lentIn[male].size());
     if (g_in[male].empty()) return *why = "the game has none of them", false;
     return true;
+}
+void piecesOpen(const std::vector<uint32_t>& all) {
+    if (all.empty()) return g_open.store(nullptr);
+    auto* const o = static_cast<ForSale*>(forGood(sizeof(ForSale) + all.size() * 4));
+    if (!o) return;
+    std::vector<uint32_t> v = all;
+    std::sort(v.begin(), v.end());
+    o->count = uint32_t(v.size()), memcpy(o->ids, v.data(), v.size() * 4);
+    putFront(g_listedFront), putFront(g_flagsFront);
+    g_open.store(o, std::memory_order_release);
 }
 #elif defined(OBM_TEST)
 void piecesWarm() { sim.piecesAsked = true; }
 Have piecesHave(std::string* why) { return sim.pieces.empty() ? (*why = "not in this test", Have::Failed) : sim.piecesReadIn > 0 && util::now() - sim.movedAt < sim.piecesReadIn ? Have::Reading : Have::Read; }
 bool definitionsIn() { return false; }
 bool piecesIn(bool male, std::string* why) {
-    if (sim.pieces.empty()) return *why = "not in this test", nowIn(male, {}), false;
+    if (sim.pieces.empty()) return *why = "not in this test", nowIn(male, {}, {}), false;
     std::vector<kitread::Piece> v;
     for (const kitread::Piece& p : sim.pieces) if ((p.lead == 1) == male) v.push_back(p);
-    nowIn(male, std::move(v));
+    nowIn(male, std::move(v), {});
     return true;
 }
+void piecesOpen(const std::vector<uint32_t>&) {}
 #else
 void piecesWarm() {}
 Have piecesHave(std::string* why) { return *why = "not in this build", Have::Failed; }
 bool definitionsIn() { return false; }
 bool piecesIn(bool, std::string* why) { return *why = "not in this build", false; }
+void piecesOpen(const std::vector<uint32_t>&) {}
 #endif
 }  // namespace studio

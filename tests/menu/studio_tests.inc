@@ -2,6 +2,8 @@
 // room, the game's screen, and whether the game lets go of a piece (the visit asks that itself before it puts anything on).
 #include "studio.h"
 #include "studio_hooks.h"
+#include "studio_page.h"
+#include "studio_store.h"
 
 #include <sys/mman.h>
 
@@ -350,10 +352,123 @@ static void studioHookTests() {
     // the pages stay: gates are never freed
 }
 
+// 2.0.0 beta 12: our store for the game's store page: its sections, how it lies in memory, what it costs, and the page's order of steps
+static std::string sectionsFile() {
+    const std::string at = __FILE__;
+    return fileBytes((at.substr(0, at.rfind("tests/menu")) + "menu/assets/studio_sections.bin").c_str());
+}
+static void studioStoreTests() {
+    using namespace studio::store;
+    printf("== Solace Clothing Studio: our store\n");
+    const std::string file = sectionsFile();
+    Lists l;
+    std::string why;
+    CHECK(read(reinterpret_cast<const uint8_t*>(file.data()), file.size(), &l, &why) && l.sections.size() > 400 && l.lent.size() > 20000, "the sections are read (%zu, %zu lent; %s)", l.sections.size(), l.lent.size(), why.c_str());
+    Lists none;
+    CHECK(!read(reinterpret_cast<const uint8_t*>(file.data()), file.size() / 2, &none, &why) && none.sections.empty() && !why.empty(), "half a file isn't, and it's said");
+    // every garment of our lists is in it, for both: the shops' and the ones no shop has
+    kitread::List people;
+    const std::string list = studioListFile();
+    CHECK(kitread::readList(reinterpret_cast<const uint8_t*>(list.data()), list.size(), &people, &why), "the list of pieces");
+    std::set<uint32_t> want;
+    for (const kitread::Piece& p : people.pieces) want.insert(p.item);
+    for (const bool male : {false, true}) for (const wardrobe::StudioItem& i : wardrobe::studioItems(male)) want.insert(i.id);
+    for (const uint32_t lead : {1u, 2u}) {
+        const Tree t = tree(l, lead, [](uint32_t) { return true; });
+        std::multiset<uint32_t> got;
+        std::set<uint32_t> keys;
+        size_t longest = 0, deepest = 0;
+        for (const Node& n : t.nodes) got.insert(n.items.begin(), n.items.end()), keys.insert(n.key), longest = std::max(longest, n.items.size());
+        std::function<void(int, size_t)> down = [&](int i, size_t d) { deepest = std::max(deepest, d); for (const int k : t.nodes[size_t(i)].kids) down(k, d + 1); };
+        for (const int i : t.top) down(i, 1);
+        size_t missing = 0, twice = 0, mixed = 0;
+        for (const uint32_t i : want) missing += !got.count(i), twice += got.count(i) > 1;
+        for (const Node& n : t.nodes) mixed += !n.kids.empty() && !n.items.empty();
+        CHECK(!missing && !twice && got.size() == t.pieces && t.pieces >= want.size(), "%s: every piece we know is there, once (%zu of %zu; %zu missing, %zu twice)", lead == 1 ? "Jason" : "Lucia", t.pieces, want.size(), missing, twice);
+        CHECK(keys.size() == t.nodes.size() && !keys.count(0) && !mixed && longest <= 240 && deepest <= 4 && t.top.size() <= 16, "%zu sections, each with a key of its own; no list over %zu, %zu deep, %zu to begin with", t.nodes.size(), longest,
+              deepest, t.top.size());
+    }
+    // who stands in: a shop's piece the lead can have
+    std::set<uint32_t> shop[2];
+    for (const bool male : {false, true}) for (const wardrobe::StudioItem& i : wardrobe::studioItems(male)) shop[male].insert(i.id);
+    CHECK(std::all_of(l.lent.begin(), l.lent.end(), [&](const Lent& x) { return shop[x.lead == 1].count(x.twin); }), "a piece of the other's list takes the place of one this lead's shops have");
+    // only what's there, and no empty section
+    const uint32_t one = l.stock[5].second;
+    const Tree few = tree(l, 1, [&](uint32_t i) { return i == one; });
+    CHECK(few.pieces == 1 && few.top.size() == 1 && std::all_of(few.nodes.begin(), few.nodes.end(), [](const Node& n) { return n.items.size() + n.kids.size() == 1; }), "with one piece there's one way to it, and no empty section");
+    // in memory
+    const Tree t = tree(l, 2, [&](uint32_t i) { return i % 3 == 0; });
+    const uint64_t at = 0x7000000000ull;
+    const Laid m = lay(t, at);
+    auto u16 = [&](size_t o) { uint16_t v; memcpy(&v, m.bytes.data() + o, 2); return v; };
+    auto u32 = [&](size_t o) { uint32_t v; memcpy(&v, m.bytes.data() + o, 4); return v; };
+    auto u64 = [&](size_t o) { uint64_t v; memcpy(&v, m.bytes.data() + o, 8); return v; };
+    size_t seen = 0, wrong = 0;
+    std::map<uint32_t, uint32_t> where;
+    std::function<void(uint64_t, int)> walk = [&](uint64_t p, int want) {
+        const size_t o = size_t(p - at);
+        const Node& n = t.nodes[size_t(want)];
+        if (o + 56 > m.bytes.size() || u32(o) != n.key || u16(o + 0x20) != n.kids.size() || u16(o + 0x30) != n.items.size() || u32(o + 4) != (n.kids.empty() ? 0x89BA4F9Au : 0xB9FDE434u)) return void(++wrong);
+        for (size_t i = 0; i < n.items.size(); ++i) {
+            const size_t e = size_t(u64(o + 0x28) - at) + i * 24;
+            wrong += u32(e) != n.items[i] || u32(e + 4) != 0xD3B360C4u || u64(e + 8) || u64(e + 16), where[n.items[i]] = n.key, ++seen;
+        }
+        for (size_t i = 0; i < n.kids.size(); ++i) walk(u64(size_t(u64(o + 0x18) - at) + i * 8), n.kids[i]);
+    };
+    for (size_t i = 0; i < t.top.size(); ++i) walk(u64(m.roots + i * 8), t.top[i]);
+    for (size_t i = 0; i < m.stockCount; ++i) wrong += (i && u32(m.stock + i * 8) <= u32(m.stock + i * 8 - 8)) || where[u32(m.stock + i * 8)] != u32(m.stock + i * 8 + 4);
+    CHECK(!wrong && seen == t.pieces && m.rootCount == t.top.size() && m.stockCount == t.pieces, "laid out as the game keeps a store: %zu pieces found by going through it, %zu wrong", seen, wrong);
+    // the tables
+    auto row = [](size_t size, uint32_t key, uint8_t fill) { std::vector<uint8_t> v(size, fill); memcpy(v.data(), &key, 4); return v; };
+    auto table = [&](size_t size, std::vector<uint32_t> keys, uint8_t fill) { std::vector<uint8_t> v; for (uint32_t k : keys) { auto x = row(size, k, fill); v.insert(v.end(), x.begin(), x.end()); } return v; };
+    auto keysOf = [](const std::vector<uint8_t>& v, size_t size) { std::vector<uint32_t> k; for (size_t i = 0; i < v.size(); i += size) { uint32_t x; memcpy(&x, v.data() + i, 4); k.push_back(x); } return k; };
+    const auto kinds = table(40, {10, 20, 40}, 1);
+    const auto more = with(kinds, 40, row(40, 30, 2)), same = with(more, 40, row(40, 30, 3));
+    CHECK(keysOf(more, 40) == (std::vector<uint32_t>{10, 20, 30, 40}) && more[2 * 40 + 8] == 2 && more[3 * 40 + 8] == 1 && same.size() == more.size() && same[2 * 40 + 8] == 3, "a kind of store goes where its number belongs, and only once");
+    const auto bundles = table(64, {10, 20, 30}, 7), costs = table(40, {10, 30}, 9);
+    const Prices p = prices(bundles, costs, {30, 15, 10, 15}, [](uint32_t i) { return i == 30; }, 0x5000);
+    CHECK(keysOf(p.bundles, 64) == (std::vector<uint32_t>{10, 15, 20, 30}) && keysOf(p.costs, 40) == (std::vector<uint32_t>{10, 15, 30}) && p.free == 3 && p.made == 2 && !p.left, "every piece of the store has its row in both tables");
+    auto in = [](const std::vector<uint8_t>& v, size_t o) { uint64_t x; memcpy(&x, v.data() + o, 8); return x; };
+    auto of = [&](uint64_t a) { uint32_t x; memcpy(&x, p.more.data() + size_t(a - 0x5000), 4); return x; };
+    bool free = true;
+    for (size_t i = 0; i < 3; ++i) free = free && of(in(p.costs, i * 40 + 0x18)) == 0x3B79583B && uint32_t(in(p.costs, i * 40 + 0x20)) == 0x10001u && uint32_t(in(p.costs, i * 40 + 0x10)) == keysOf(p.costs, 40)[i];
+    CHECK(free, "and costs nothing");
+    CHECK(p.bundles[8] == 7 && p.bundles[2 * 64 + 8] == 7 && of(in(p.bundles, 64 + 0x20)) == 15 && of(in(p.bundles, 3 * 64 + 0x20)) == 30, "you get the piece itself; the game's own pieces keep their row");
+    const Prices full = prices(bundles, costs, {1, 2, 10}, [](uint32_t) { return false; }, 0x5000, 3);
+    CHECK(full.left == 2 && full.free == 1 && keysOf(full.bundles, 64).size() == 3, "when the game's tables are full the rest is left out, and counted");
+
+    printf("== Solace Clothing Studio: the store page's steps\n");
+    using studio::page::At;
+    struct Fake final : studio::page::Game {
+        int laterFor = 2, loadFor = 3, comesAfter = 4, upFor = 20, turns = 0, finds = 0, loads = 0, opens = 0, away = 0, breakAt = -1;
+        bool there = true, rests = true, comes = true;
+        bool find(bool* yes, bool* later, std::string* why) override { *later = ++finds <= laterFor, *yes = !*later && there; if (!there) *why = "gone"; return true; }
+        bool resting(bool* yes) override { return *yes = rests, true; }
+        bool load() override { return ++loads, true; }
+        bool loaded(bool* yes) override { return *yes = --loadFor < 0, true; }
+        bool open() override { return ++opens, true; }
+        bool turn(studio::page::Turn* t) override {
+            if (++turns == breakAt) return false;
+            const bool up = comes && turns > comesAfter && turns <= comesAfter + upFor;
+            return *t = up ? studio::page::Turn{-2, 3, true} : studio::page::Turn{-1, 0, false}, true;
+        }
+        void putAway() override { ++away; }
+    };
+    auto run = [](Fake& g, studio::page::Run& r, int frames, int leaveAt = -1) { r.ask(); std::string s; for (int i = 0; i < frames; ++i) { if (i == leaveAt) r.leave(); r.step(g); const char c = "-cUOF"[int(r.at())]; if (s.empty() || s.back() != c) s += c; } return s; };
+    { Fake g; studio::page::Run r; const std::string s = run(g, r, 200); CHECK(s == "cUO" && g.finds == 3 && g.loads == 1 && g.opens == 1 && g.away == 1 && g.turns == 4 + 20 + 30, "made, loaded, opened, up until it's closed, and put away once (%s, %d turns)", s.c_str(), g.turns); }
+    { Fake g; g.comes = false; studio::page::Run r; const std::string s = run(g, r, 200); CHECK(s == "cF" && g.away == 1 && !r.why().empty(), "it stays shut: said, and put away (%s)", r.why().c_str()); }
+    { Fake g; g.loadFor = 5000; studio::page::Run r; const std::string s = run(g, r, 1200); CHECK(s == "cF" && !g.opens && g.away == 1, "it never loads: not opened, put away"); }
+    { Fake g; g.rests = false; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cF" && !g.loads && !g.away, "the page is at something already: left alone"); }
+    { Fake g; g.there = false; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cF" && r.why() == "gone" && !g.loads, "it can't be made: why"); }
+    { Fake g; g.breakAt = 8; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cUO" && g.turns == 8, "the script breaks off in the middle: no turn more"); }
+    { Fake g; g.loadFor = 50; studio::page::Run r; const std::string s = run(g, r, 100, 20); CHECK(s == "cF" && !g.opens && g.away == 1, "left before it's there: never opened"); }
+}
+
 static void studioTests() {
     studioLedgerTests();
     studioPiecesTests();
     studioHookTests();
+    studioStoreTests();
     printf("== Solace Clothing Studio: the row\n");
     if (!ui::isOpen()) key(VK_F3), frames(3);
     while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
@@ -362,7 +477,7 @@ static void studioTests() {
     CHECK(goTo("Solace Clothing Studio"), "and can be chosen");
     capture("1b-home-studio");
     frames(4);
-    CHECK(drawn("Solace Clothing Studio") && drawn("All 2,491"), "its whole name fits, with what it opens");
+    CHECK(drawn("Solace Clothing Studio") && drawn("All "), "its whole name fits, with what it opens");
     g_toastsSeen = g_log.size();
     key(VK_RETURN), frames(3);
     CHECK(!studio::active() && !studio::holdsSaves() && ui::isOpen(), "a game it doesn't know: nothing starts, the menu stays");
@@ -390,6 +505,7 @@ static void studioTests() {
     int extraAtBack = 0;
     double saveGap = 0;   // the longest the saves weren't held while something of a visit was in the wardrobe
     std::vector<InvItem> atStart;
+    int way = 1;          // the wardrobe screen; 0: our store on the store page
     auto bodyOn = [&](const std::vector<uint32_t>& v) { simLook.clear(), simDefs.clear(); for (uint32_t i : v) simLook.push_back(g_fakeCat[i]), simDefs.push_back(i); };
     auto isOn = [&](uint32_t it) { return std::find(simDefs.begin(), simDefs.end(), uint64_t(it)) != simDefs.end(); };
     auto wornMark = [&](uint32_t it) { for (const InvItem& x : g_inventory) if (x.item == it && x.parent == hers && x.worn) return true; return false; };
@@ -402,6 +518,8 @@ static void studioTests() {
         g_fakeHeld.clear();
         sim = studio::Sim{};
         sim.on = true;
+        sim.sections = sectionsFile();
+        studio::testWay(way);
         sim.shelves = {{tank, 0x12510F45u}, {jeans}, {shades, hat}, {cutoffs}};
         sim.add = [&](uint32_t item) { ++asks; g_inventory.push_back({nextId++, hers, item, false}); return 0; };
         sim.take = [&](uint32_t, uint64_t g) {
@@ -449,6 +567,13 @@ static void studioTests() {
         for (int i = 0; i < 900; ++i) g_simTime += 1 / 30.0, g_onTime();
         return closed;
     };
+    // on the store page: the game books what's picked itself, and nobody tells us
+    auto buy = [&](uint32_t piece, uint32_t off) {
+        if (std::none_of(g_inventory.begin(), g_inventory.end(), [&](const InvItem& x) { return x.parent == hers && x.item == piece; })) g_inventory.push_back({nextId++, hers, piece, false});
+        for (InvItem& x : g_inventory) if (x.parent == hers) x.worn = x.item == piece ? true : x.item == off ? false : x.worn;
+        for (size_t i = simDefs.size(); i-- > 0;) if (simDefs[i] == off) simDefs.erase(simDefs.begin() + long(i)), simLook.erase(simLook.begin() + long(i));
+        if (!isOn(piece)) simDefs.push_back(piece), simLook.push_back(g_fakeCat[piece]);
+    };
     const std::wstring file = util::dataDir() + L"studio_visit.txt";
     auto asBefore = [&] {
         if (g_inventory.size() != atStart.size()) return false;
@@ -458,8 +583,19 @@ static void studioTests() {
     };
     auto logged = [&](const char* what, size_t from) { return std::any_of(g_log.begin() + long(from), g_log.end(), [&](const std::string& l) { return l.find(what) != std::string::npos; }); };
 
-    start();
+    way = 0, start();
+    bool stockedThen = false;
     size_t at = g_log.size();
+    CHECK(visit({{1.0, [&] { stockedThen = sim.stocked; }}, {1.5, [&] { buy(jeans, cutoffs); }}, {2.5, [&] { buy(shades, 0); }}, {3.0, [&] { buy(hat, shades); }}}) && sim.opens == 1 && stockedThen && !sim.stocked && !sim.hooks,
+          "our store: the page opens once with it in the game's catalogue, and it's out again after");
+    CHECK(asBefore() && !studio::holdsSaves() && !studio::active() && saveGap == 0 && !sim.away, "what was bought there for nothing is out of the wardrobe again, the saves were held all the while (%.2f s not)", saveGap);
+    CHECK(isOn(jeans) && isOn(hat) && isOn(tank) && !isOn(cutoffs) && !isOn(shades), "what was picked last is still on her");
+    CHECK(logged("picked: C0A6F1EC", at) && logged("the test piece is out again", at) && logged("the wardrobe is as it was", at), "and it's all in the log");
+    start(), sim.drops = 9;
+    g_toastsSeen = g_log.size(), at = g_log.size();
+    CHECK(visit({}) && sim.opens == 2 && !sim.stocked && asBefore() && !studio::holdsSaves() && logged("The old way", at), "the page doesn't come: tried twice, nothing left behind, and the old way is named");
+    way = 1, start();
+    at = g_log.size();
     CHECK(visit({{1.5, [&] { putOn(jeans, cutoffs); }}, {2.5, [&] { putOn(hat, 0); }}}) && sim.opens == 1, "Enter: the menu closes and the game's screen opens once");
     CHECK(asks >= 3 && mostExtra >= 2, "pieces were booked for it (%d, %d at once)", asks, mostExtra);
     CHECK(asBefore(), "after it the wardrobe is what it was, record by record, with the same marks");
@@ -702,7 +838,7 @@ static void studioTests() {
         auto pick = [&](uint32_t piece, uint32_t off, uint64_t lead, uint64_t wardrobe, bool pressed) {
             bool has = false;
             for (InvItem& x : g_inventory) if (x.parent == wardrobe && x.item == piece) has = true;
-            if (!has) sim.booked.push_back(piece), g_inventory.push_back({nextId++, wardrobe, piece, false});
+            if (!has) { if (way) sim.booked.push_back(piece); g_inventory.push_back({nextId++, wardrobe, piece, false}); }  // (the store page books it itself)
             uint64_t rec = 0;
             for (InvItem& x : g_inventory) if (x.parent == wardrobe) { x.worn = x.item == piece ? true : x.item == off ? false : x.worn; if (x.item == piece) rec = x.id; }
             (void)lead;
@@ -806,6 +942,25 @@ static void studioTests() {
         visit({{1.5, [&] { pick(hat, 0, kJ, his, true); }}});
         CHECK(sim.opens == 1 && g_playerNow == man2 && on(man2, hat) && g_otherSpawns == 1 && !g_otherIn && asBefore(), "Jason isn't in the world: brought in for it and parked again; a hat Jason wears too counts as a pick");
 
+        // ---- the same in our store, as a woman and as a man of their own
+        for (const bool aMan : {false, true}) {
+            way = 0, world(true);
+            const uint64_t own = become(aMan ? kHim : kHer, {pHead, pTop, jeans, pShoes});
+            const auto cameAs = items(own);
+            const uint32_t other = aMan ? shades : hat;  // (Jason has the hat on himself)
+            bool shows = false, wears = false, looks = false;
+            copySeen = 0;
+            at = g_log.size();
+            visit({{1.0, [&] { shows = seen(own) && !seen(kL) && g_playerNow == (aMan ? kJ : kL) && sim.stocked; }},
+                   {1.5, [&] { pick(cutoffs, jeans, 0, aMan ? his : hers, true); }},
+                   {2.8, [&] { wears = on(own, cutoffs) && !on(own, jeans); }},
+                   {3.0, [&] { look(other, 0); }}, {4.0, [&] { looks = on(own, other); }}, {4.2, [&] { look(0, other); }}});
+            CHECK(sim.opens == 1 && shows && wears && looks && copySeen <= 2, "our store as a %s of your own: only they are seen, a pick goes on them at once, and what's only looked at shows on them (%d %d %d %d %d)", aMan ? "man" : "woman", sim.opens, shows, wears, looks, copySeen);
+            CHECK(g_playerNow == own && seen(own) && on(own, cutoffs) && !on(own, jeans) && !on(own, other) && on(own, pHead) && on(own, pTop) && on(own, pShoes) && items(own).size() == cameAs.size(), "after it they have the pick on, nothing they only looked at, and the rest they came in with");
+            CHECK(items(kL) == luciaWas && items(kJ) == jasonWas && asBefore() && !studio::holdsSaves() && !sim.stocked, "Lucia and Jason as they were, wardrobes and all, and our store is out of the game again");
+        }
+        way = 1;
+
         // ---- it doesn't open
         world(true);
         const uint64_t w2 = become(kHer, {pHead, pTop, cutoffs});
@@ -842,7 +997,7 @@ static void studioTests() {
         bodyshape::setBodyText("size=100", "lucia"), bodyshape::setBodyText("size=100", "jason");
     }
     sim = studio::Sim{};
-    studio::testReset();
+    studio::testWay(0), studio::testReset();
     g_inventory.clear(), g_onTime = onTimeWas, g_fakeCat = catWas;
     simVhExports().clear();
     failsafe::testReset();

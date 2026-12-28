@@ -1,0 +1,55 @@
+// Outfit & Body Manager 2.0.0 beta - Solace Clothing Studio: a store of our own for the game's store page, with every piece of clothing in
+// sections of our own (menu/assets/studio_sections.bin, made by tools/research/studio_sections.py).
+//
+// The game's catalogue in memory knows kinds of stores: each has a tree of sections and a list of what it stocks. The studio puts a kind
+// of its own beside them for as long as a visit lasts, with everything in it free, and takes it out again after. No file is changed.
+//
+// That a store page can be opened this way, and what its catalogue looks like, is known from Leonida Outfitters by SirReborn (asked, and
+// fine with it). The sections, their names and order, and the code are our own.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace studio {
+namespace store {
+// ---- the logic -----------------------------------------------------------------------------------------------------------------
+struct Section { uint32_t tree, parent, key; const char* name; };  // tree: 1 Jason's, 2 Lucia's; parent: a place in the list, ~0u: none
+struct Lent { uint32_t item, lead, twin; };                        // a piece of the other's list: who stands in for it with this lead
+struct Lists {
+    std::vector<Section> sections;
+    std::vector<std::pair<uint32_t, uint32_t>> stock;              // section, piece: in the order they show
+    std::vector<Lent> lent;
+    std::vector<char> blob;
+};
+bool read(const uint8_t* file, size_t size, Lists* out, std::string* why);
+struct Node { uint32_t key = 0; std::vector<int> kids; std::vector<uint32_t> items; };
+struct Tree { std::vector<Node> nodes; std::vector<int> top; size_t pieces = 0; };
+// The sections of LEAD (1 Jason, 2 Lucia) with the pieces HAS says yes to. One with nothing in it isn't there.
+Tree tree(const Lists& l, uint32_t lead, const std::function<bool(uint32_t)>& has);
+// As the game keeps it in memory: put at AT, all of it in one go. Where the parts are in it.
+struct Laid { std::vector<uint8_t> bytes; size_t roots = 0, stock = 0; uint16_t rootCount = 0, stockCount = 0; };
+constexpr size_t kMostStock = 0xFFFF;
+Laid lay(const Tree& t, uint64_t at);  // bytes empty: more pieces than a list there can say
+// A sorted table of records with one more: ROW (its first four bytes are its key) goes where its key belongs, in place of one with that key.
+std::vector<uint8_t> with(const std::vector<uint8_t>& table, size_t size, const std::vector<uint8_t>& row);
+// What the pieces cost and what you get for it: two tables, sorted by piece. Bundles (64 bytes a row): +0 and +8 the piece, +0x20 what's in it
+// (48 bytes each), +0x30 a word. Costs (40 bytes a row): +0 and +0x10 the piece, +0x18 its prices (48 bytes each).
+// Every one of PIECES gets a row where it's free; one MADE by us (or with no row yet) also gets a bundle with itself in it. AT: where MORE, what
+// the new rows point to, is put.
+struct Prices { std::vector<uint8_t> bundles, costs, more; int free = 0, made = 0, left = 0; };  // left: no room in the tables
+constexpr size_t kMostRows = 0xFFF0;
+Prices prices(const std::vector<uint8_t>& bundles, const std::vector<uint8_t>& costs, std::vector<uint32_t> pieces, const std::function<bool(uint32_t)>& made, uint64_t at,
+              size_t most = kMostRows);
+
+// ---- the game ------------------------------------------------------------------------------------------------------------------
+constexpr uint32_t kKindJason = 0x1B6B9E0Du, kKindLucia = 0x9A0F5C31u;  // our kinds of store: no names of the game's (checked in the tests)
+const Lists& lists();                                   // read from this mod's file, once; empty when that can't be
+const char* text(uint32_t key);                         // the name of a section of ours; nullptr: not ours
+bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why);  // the store is there now
+void out();                                             // and gone: the catalogue and the prices as they were
+}  // namespace store
+}  // namespace studio

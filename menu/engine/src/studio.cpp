@@ -19,6 +19,8 @@
 // out (nobody knows that it can go faster; the log says how many there were), 2.5 s from the move to the screen, most of which the
 // room takes anyway (one opened right after a move can close by itself). Each stage's time is in the log.
 #include "studio.h"
+#include "studio_page.h"
+#include "studio_store.h"
 #include "engine.h"
 
 #include <algorithm>
@@ -35,7 +37,7 @@ constexpr size_t kRoomForMore = 5100;  // pieces the wardrobes may hold before a
 const wchar_t* const kFile = L"studio_visit.txt";
 const wchar_t* const kLentFile = L"studio_lent.txt";  // while control is lent: your ped, its model, the run of the game
 
-int g_size = 0;                      // 0 every piece, 1 a short list of the shops' (opens fastest)
+int g_size = 0;                      // 0 our store with every piece, 1 the wardrobe screen with them, 2 that with a short list of the shops' (opens fastest)
 int g_count[2] = {0, 0};             // how many pieces the last visit had on show, of Lucia and of Jason
 std::string g_only;                  // why it was only the shops' clothes this time
 bool g_on = false;                   // a visit's job runs
@@ -67,6 +69,23 @@ struct Clock {
 void pause(int ms) {
     const double from = util::now();
     do { roomStep(game::me()); WAIT(0); } while (util::now() - from < ms / 1000.0);
+}
+
+// The way it opens: the game's store page with our store on it, or its wardrobe screen, as before 2.0.0 beta 12. Everything else of a visit is the
+// same: held saves, the room, whose clothes they are, and what goes again after it.
+enum Size { kStore = 0, kShelves = 1, kQuick = 2 };
+bool storeWay() { return g_size == kStore; }
+bool pageShown() { return storeWay() ? page::at() == page::At::Up : screenShown(); }
+bool pageOn() { return storeWay() ? page::at() == page::At::Up : screenOn(); }
+bool pageWaits() { return storeWay() ? page::at() == page::At::Coming : screenWaits(); }
+void pageBack() {
+    if (storeWay()) page::off(), store::out();
+    else scriptBack();
+}
+Open pageOpen(const Ped& me, bool male, std::string* why) {
+    if (!storeWay()) return screenOpen(me, male, why);
+    const Vector3 at = game::coords(me);
+    return page::open({at.x, at.y, at.z, game::heading(me), male}, why) ? Open::Started : Open::Unsupported;
 }
 
 std::vector<Rec> recs(const wardrobe::Contents& c) {
@@ -249,11 +268,14 @@ bool provesOut(int lead, const std::set<uint32_t>& may, std::string* why) {
 
 // A new piece that's worn and that nobody here booked: another mod put its own piece on in the game's screen (Wardrobe Studio's are on
 // the same shelves). It was tried on in here like the others, so it goes with them.
+// On the store page the game itself books what's picked, so there everything new is of the visit.
 bool adopt(const wardrobe::Contents& c) {
     const std::vector<Rec> now = recs(c);
     bool any = false;
     for (const Rec& r : g_ledger.plan(now).strangers)
-        if (r.worn) g_ledger.booked(r.item), any = true, util::log("studio: %08X was put on by another mod's shelf: it goes with the rest", r.item);
+        if (r.worn || storeWay())
+            g_ledger.booked(r.item), any = true,
+                storeWay() ? util::log("studio: picked: %08X (%s)", r.item, wardrobe::itemLabel(r.item).c_str()) : util::log("studio: %08X was put on by another mod's shelf: it goes with the rest", r.item);
     return any && g_ledger.seen(now) > 0;
 }
 
@@ -397,6 +419,7 @@ bool prepare(Visit& v, std::string* why) {
     v.look = wearlook::lookOn(v.me);
     util::log("studio: %s: %zu pieces in the wardrobe (%zu in both), %zu worn there, %zu on the body, held outfit %08X, look on %d", v.lead ? "Jason" : "Lucia", c.items.size(), both,
               v.listedBefore.size(), v.wore.size(), v.held, wearlook::lookOn(v.me) ? 1 : 0);
+    if (storeWay()) return page::can(why);
     if (!shelvesReady(why)) return false;
     return shelvesTakeOver(why);  // before anything is moved or booked
 }
@@ -482,19 +505,40 @@ void behindTick(double now) {
     util::log("studio: the game dressed %s again after the visit: put right", b.v.lead ? "Jason" : "Lucia");
     jobs::post(kName, [] { if (game::exists(g_behind.v.me) && !(game::me() == g_behind.v.me)) leadAsBefore(g_behind.v); });
 }
+// Every piece of clothing in the game, read and put where the game can find it. When that can't be: only the shops' own, and G_ONLY says why.
+void readPieces(bool male) {
+    std::string w;
+    piecesWarm();
+    for (const double from = util::now(); piecesHave(&w) == Have::Reading && util::now() - from < kReadWait;) g_say = "Reading every piece of clothing in your game", pause(100);
+    g_say = "Opening the studio";
+    if (piecesHave(&w) == Have::Reading) w = "they're still being read from your game: try again in a minute";
+    else if (piecesIn(male, &w)) w.clear();
+    if (!w.empty()) g_only = w, util::log("studio: only the shops' clothes: %s", w.c_str());
+    g_clock.lap("pieces");
+}
+// Our store, for the store page.
+bool stockStore(Visit& v, std::string* why) {
+    const bool male = v.lead == 1;
+    readPieces(male);
+    std::set<uint32_t> shops;
+    for (const auto& s : store::lists().stock) if (wardrobe::studioBookable(s.second)) shops.insert(s.second);
+    wardrobe::Contents c;
+    if (!readWardrobe(v.lead, &c, why)) return false;
+    for (const wardrobe::Owned& o : c.items) shops.erase(o.item);  // one that isn't there, to see that it can be taken out again
+    if (!shops.empty() && !provesOut(v.lead, shops, why)) return false;
+    if (v.own && !markAsOwn(v, why)) return false;
+    size_t n = 0;
+    if (!store::in(male, [](uint32_t id) { return piece(id) || wardrobe::studioBookable(id); }, &n, why)) return false;
+    g_count[male] = int(n);
+    return true;
+}
 bool stock(Visit& v, std::string* why) {
+    g_only.clear();
+    if (storeWay()) return stockStore(v, why);
     const bool male = v.lead == 1;
     std::vector<std::vector<uint32_t>> shelves;
-    g_only.clear();
-    if (g_size == 0) {
-        std::string w;
-        piecesWarm();
-        for (const double from = util::now(); piecesHave(&w) == Have::Reading && util::now() - from < kReadWait;) g_say = "Reading every piece of clothing in your game", pause(100);
-        g_say = "Opening the studio";
-        if (piecesHave(&w) == Have::Reading) w = "they're still being read from your game: try again in a minute";
-        else if (piecesIn(male, &w)) w.clear();
-        if (!w.empty()) g_only = w, util::log("studio: only the shops' clothes: %s", w.c_str());
-        g_clock.lap("pieces");
+    if (g_size == kShelves) {
+        readPieces(male);
         shelvesFill(male, wardrobe::studioItems(male), piecesOf(male));
     }
     if (!shelvesRead(male, &shelves)) return *why = "the game's list of clothes can't be read", false;
@@ -512,13 +556,13 @@ bool stock(Visit& v, std::string* why) {
             ++mine;
             if (!UNLOCK::UNLOCK_IS_VISIBLE(id, 0) || !UNLOCK::UNLOCK_IS_UNLOCKED(id, 0)) shut.push_back(id);
         } else if (wardrobe::studioBookable(id)) may.insert(id), shops.insert(id);
-        else if (g_size == 0 && piece(id)) may.insert(id);
+        else if (g_size == kShelves && piece(id)) may.insert(id);
         else ++others;
     }
     if (may.empty()) return *why = "there's nothing to add: every piece is yours already", false;
     if (!provesOut(v.lead, shops.empty() ? may : shops, why)) return false;
     if (v.own && !markAsOwn(v, why)) return false;
-    const std::vector<uint32_t> pieces = offer(shelves, owned, may, g_size == 0 ? 0 : kShortList);
+    const std::vector<uint32_t> pieces = offer(shelves, owned, may, g_size == kShelves ? 0 : kShortList);
     std::vector<uint32_t> first;  // a shop's piece opens a shelf where there is one
     {
         std::vector<uint32_t> sold;
@@ -531,7 +575,6 @@ bool stock(Visit& v, std::string* why) {
         const std::vector<uint32_t> rest = openers(own, shown, pieces);
         first.insert(first.end(), rest.begin(), rest.end());
     }
-    if (g_size == 0) g_count[male] = int(mine + pieces.size());
     util::log("studio: %zu shelves list %zu pieces, %zu yours; %zu more on offer (%zu no shop has); %zu of another mod's lists only; %zu shelves are empty and get one", shelves.size(), listed,
               mine, pieces.size(), size_t(std::count_if(pieces.begin(), pieces.end(), [&](uint32_t id) { return !shops.count(id); })), others, first.size());
     for (size_t at = 0; at < first.size(); at += 25) {
@@ -584,7 +627,7 @@ bool show(Visit& v, std::string* why) {
     struct End { Visit& v; Double& d; ~End() { if (v.own) d.end(v); } } end{v, twin};
     if (v.own) twin.begin();
     for (int attempt = 0; attempt < 2; ++attempt) {
-        const Open o = screenOpen(v.me, v.lead == 1, why);
+        const Open o = pageOpen(v.me, v.lead == 1, why);
         if (o == Open::Busy && attempt == 0) {  // a load or a scene still ending
             util::log("studio: not yet: %s", why->c_str());
             for (int i = 0; i < 100; ++i) WAIT(100);
@@ -598,7 +641,8 @@ bool show(Visit& v, std::string* why) {
         size_t worn = 0;
         for (;;) {
             const double now = util::now();
-            const bool shown = screenShown(), on = shown || screenOn();
+            if (storeWay()) page::frame();
+            const bool shown = pageShown(), on = shown || pageOn();
             if (!shownAt && shown) {
                 shownAt = now;
                 g_clock.lap("the game's screen");
@@ -611,12 +655,12 @@ bool show(Visit& v, std::string* why) {
                 if (v.own) game::lentShow(true);
                 g_darkTo = 0.f, g_say.clear();
             }
-            shelvesFrame(game::me(), !shownAt || now - shownAt < 1.0);
+            if (!storeWay()) shelvesFrame(game::me(), !shownAt || now - shownAt < 1.0);
             if (v.own && shownAt && shown) twin.step(v);
             if (v.own && lit && !shown) game::lentShow(false), g_darkTo = 1.f;  // closing: the game shows the lead again now
-            if (!on && !screenWaits() && (shownAt || now - from > 6.0)) break;
+            if (!on && !pageWaits() && (shownAt || now - from > 6.0 || storeWay())) break;
             if (!shownAt && now - from > 65.0) break;
-            if (g_leave) return util::log("studio: left from the menu"), true;
+            if (g_leave) return page::leave(), util::log("studio: left from the menu"), true;
             if (now - readAt > 1.0) {  // what was put on meanwhile: known by its record, so it can go again whatever happens
                 readAt = now;
                 bool fresh = false;
@@ -632,7 +676,10 @@ bool show(Visit& v, std::string* why) {
         if (shownAt && util::now() - shownAt > 2.0) return util::log("studio: the screen was closed after %.0f s, %zu pieces put on", util::now() - shownAt, worn), true;
         util::log("studio: the screen %s", shownAt ? "closed by itself" : "didn't come");
         curtain(true, "One more try");
-        scriptBack();
+        if (storeWay()) {
+            util::log("studio: the store page: %s", page::why().c_str());
+            if (attempt) return *why = page::why() + ". Choose The old way on its row to open it like before", false;
+        } else scriptBack();
         WAIT(2000);
     }
     return *why = "the game didn't open its wardrobe", false;
@@ -689,9 +736,9 @@ void visit() {
             if (adopt(c)) remember();
             after = selected(c, v.listedBefore);
         }
-        shelvesClose();
-        scriptBack();
-        shelvesBack();
+        if (!storeWay()) shelvesClose();
+        pageBack();
+        if (!storeWay()) shelvesBack();
         g_clock.lap("closing");
         roomHome(game::me());  // it loads while everything is put right
         bool picks = v.own;  // (the marks were made another's: back in any case)
@@ -744,7 +791,7 @@ void open() {
     std::string why = blocked();
     if (why.empty() && scriptReady(&why) && !wallet::removes()) why = "this copy of the game isn't one it knows";
     if (!why.empty()) return util::notify("%s: %s", kName, why.c_str());
-    util::log("studio: opened from the menu, %s", g_size == 0 ? "every piece" : "the short list");
+    util::log("studio: opened from the menu, %s", g_size == kStore ? "our store" : g_size == kShelves ? "the wardrobe screen" : "the short list");
     if (!jobs::post(kName, [] {
             g_on = true;
             g_leave = false;
@@ -795,17 +842,27 @@ int onShow(bool male) {
     static int s_lists[2] = {0, 0};
     std::string why;
     const bool also = piecesHave(&why) != Have::Failed;
-    if (!s_lists[male]) s_lists[male] = int(wardrobe::studioItems(male).size());
-    return s_lists[male] + (also ? int(piecesListed(male)) : 0);
+    if (!s_lists[male]) {
+        const std::set<uint32_t> shops = [] {
+            std::set<uint32_t> v;
+            for (const auto& s : store::lists().stock) if (wardrobe::studioBookable(s.second)) v.insert(s.second);
+            return v;
+        }();
+        size_t n = 0;
+        for (const auto& s : store::lists().stock) n += store::lists().sections[s.first].tree == (male ? 1u : 2u) && (also || shops.count(s.second));
+        s_lists[male] = int(n);
+    }
+    return s_lists[male];
 }
 std::string grouped(int n) { return n < 1000 ? util::fmt("%d", n) : util::fmt("%d,%03d", n / 1000, n % 1000); }
 void row(ui::Menu& m) {
     std::string why;
     const bool ok = scriptReady(&why);
     const std::string all = util::fmt("All %s", grouped(onShow(game::lead() >= 0 ? game::lead() == 1 : PED::IS_PED_MALE(game::me()) != 0)).c_str());
-    m.list(kName, &g_size, {all, util::fmt("Quick %zu", kShortList)},
-           ok ? "The game's own wardrobe screen in a photo studio, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no "
-                "shop sells. Quick: a few from each shelf, opens fastest. It's free, and nothing is kept until you save it here. Opens as whoever you are, and changes nobody else."
+    m.list(kName, &g_size, {all, "The old way", util::fmt("Quick %zu", kShortList)},
+           ok ? "A store of our own in the game's own store menu, from anywhere on foot. All: every piece of clothing, also what only people on the street wear and what no shop "
+                "sells, in sections. The old way: the wardrobe screen, as before. Quick: a few from each shelf. It's free, and nothing is kept until you save it here. Opens as whoever "
+                "you are, and changes nobody else."
               : "Not available now: " + why + ". Everything else in the menu works as before.")
         .onEnter([] { open(); })
         .noSave()
@@ -819,7 +876,7 @@ void tick(double now) {
         const int at = ui::selected();
         std::string why;
         if (at >= 0 && ui::currentMenu() >= 0 && size_t(at) < ui::get(ui::currentMenu()).items.size() && ui::get(ui::currentMenu()).items[size_t(at)].key == kName && scriptReady(&why) && blocked().empty()) roomWarm();
-        if (g_size == 0 && (game::lead() >= 0 || session::story()) && scriptReady(&why)) piecesWarm();  // from the first time the menu is open: ready when they're wanted
+        if (g_size != kQuick && (game::lead() >= 0 || session::story()) && scriptReady(&why)) piecesWarm();  // from the first time the menu is open: ready when they're wanted
     }
     if (holdsSaves()) failsafe::holdPauseSaves(g_tidy ? "Not saved: the studio's pieces are still being put away. Try again in a moment" : "Not saved: leave Solace Clothing Studio first");
     static double last = 0;
@@ -859,6 +916,7 @@ void tick(double now) {
     }
 }
 #ifdef OBM_TEST
+void testWay(int size) { g_size = size; }
 void testReset() {
     g_on = g_stuck = g_leave = g_tidy = false;
     g_provedLead = 0, g_leftover = 0, g_leadSince = -1, g_leaveAt = -1e9;

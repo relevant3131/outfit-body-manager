@@ -128,6 +128,8 @@ struct Sim {
     std::vector<kitread::Piece> pieces;                // those the game took
     bool piecesAsked = false;
     double piecesReadIn = 0;                           // s they're still being read after the move
+    std::string sections;                              // the file with the store's sections
+    bool stocked = false;                              // our store is in the game's catalogue
     std::vector<uint32_t> filled;                      // put on the shelves
     std::vector<Put> puts;
     bool filling = true;
@@ -137,6 +139,7 @@ struct Sim {
     std::function<int(uint32_t item, uint64_t g)> take;
 };
 extern Sim sim;
+void testWay(int size);                                // the row's choice: 0 our store, 1 the wardrobe screen, 2 its short list
 void testReset();                                      // as after a start of the game
 #endif
 }  // namespace studio
