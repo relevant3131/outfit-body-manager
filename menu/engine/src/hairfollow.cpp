@@ -88,7 +88,7 @@ void judge(const Ped& me) {
     if (!same && g_keeps.insert(g_style).second) write();
     util::log("hair colour: %s (%08X) keeps its own colour (%s) with %s (%08X) on: %s", style.c_str(), g_style, text(g_sets).c_str(), colour.c_str(), g_colour,
               same ? "near enough" : want ? util::fmt("%08X drawn on it, %s", want, learned ? "as the game draws that colour" : "the nearest to what the shops show").c_str() : "no set is known for that colour");
-    if (!want) util::notify("%s keeps its own color with that one. Pick another color for this hairstyle.", style.c_str());
+    if (!want && wardrobe::putOnLately(g_colour, 15.0)) util::notify("%s keeps its own color with that one. Pick another color for this hairstyle.", style.c_str());
 }
 }  // namespace
 
