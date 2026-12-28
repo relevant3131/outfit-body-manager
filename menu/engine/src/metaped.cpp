@@ -913,14 +913,17 @@ bool removeItem(const Ped& p, uint32_t item, std::string* why) {
 // The simulator can stand in for a ped's look (tests only: nothing sets simLook outside tests/sim/sim.cpp).
 bool simOn = false;
 std::vector<uint32_t> simLook;
+struct SimBody { std::vector<uint32_t> cats; std::vector<uint64_t> defs; };
+std::map<uint64_t, SimBody> simBodies;  // 2.0.0 beta 8: peds with a body of their own; the others are simLook
 int simRemoves = 0;
 bool supported(std::string* why) { if (simOn) return true; if (why) *why = "needs game build 1.0.2.1"; return false; }
 uint64_t simObject = 0;  // 1.3.9: the lead's ped, another one after another mod built them again
 uint64_t pedObject(const Ped&) { return simOn ? simObject : 0; }
-bool read(const Ped&, std::vector<uint32_t>* out, std::string* why) {
+bool read(const Ped& p, std::vector<uint32_t>* out, std::string* why) {
     out->clear();
     if (!simOn) { if (why) *why = "needs game build 1.0.2.1"; return false; }
-    *out = simLook;
+    const auto own = simBodies.find(p.a);
+    *out = own != simBodies.end() ? own->second.cats : simLook;
     return true;
 }
 std::vector<uint64_t> simDefs;  // per simLook entry; 0 = the category hash stands in for the definition
@@ -949,12 +952,21 @@ bool look(const Ped& p, std::vector<Component>* out, std::string* why) {
     out->clear();
     if (simOn && simLookOf && simLookOf(p, out)) return true;
     if (!read(p, &cats, why)) return false;
+    if (const auto own = simBodies.find(p.a); own != simBodies.end()) {
+        for (size_t i = 0; i < cats.size(); ++i) out->push_back({cats[i], own->second.defs[i]});
+        return true;
+    }
     for (size_t i = 0; i < cats.size(); ++i) out->push_back({cats[i], i < simDefs.size() && simDefs[i] ? simDefs[i] : cats[i]});
     return true;
 }
-bool remove(const Ped&, const std::vector<uint32_t>& cats, std::string* why) {
+bool remove(const Ped& p, const std::vector<uint32_t>& cats, std::string* why) {
     if (!simOn) { if (why) *why = "needs game build 1.0.2.1"; return false; }
     ++simRemoves;
+    if (const auto own = simBodies.find(p.a); own != simBodies.end()) {
+        SimBody& b = own->second;
+        for (size_t i = b.cats.size(); i-- > 0;) if (std::count(cats.begin(), cats.end(), b.cats[i])) b.cats.erase(b.cats.begin() + long(i)), b.defs.erase(b.defs.begin() + long(i));
+        return true;
+    }
     for (uint32_t c : cats)
         for (size_t i = simLook.size(); i-- > 0;)
             if (simLook[i] == c) {
@@ -1010,8 +1022,13 @@ std::set<uint32_t> simOtherBody;  // 1.3.9: items with no key for this body (sim
 std::set<uint32_t> simStrict;  // 1.3.9: items the game only knows by a key for this body, as in the game (0 for every body read so far)
 int itemFits(uint32_t item, int gender) { if (simOn && gender >= 0 && gender != simGender && simStrict.count(item)) return 0; if (simOn && gender >= 0 && gender != simGender && simOtherBody.count(item)) return 1; return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
 std::function<bool(uint32_t)> simRemoveLate;  // 1.3.9: a test takes a piece off itself, a frame or two later, as in the game
-bool removeItem(const Ped&, uint32_t item, std::string* why) {
+bool removeItem(const Ped& p, uint32_t item, std::string* why) {
     if (!supported(why)) return false;
+    if (const auto own = simBodies.find(p.a); own != simBodies.end()) {
+        SimBody& b = own->second;
+        for (size_t i = b.defs.size(); i-- > 0;) if (b.defs[i] == item) b.cats.erase(b.cats.begin() + long(i)), b.defs.erase(b.defs.begin() + long(i));
+        return true;
+    }
     if (simRemoveLate && simRemoveLate(item)) return true;
     for (size_t i = simDefs.size(); i-- > 0;)
         if (simDefs[i] == item) { simDefs.erase(simDefs.begin() + i); if (i < simLook.size()) simLook.erase(simLook.begin() + i); }

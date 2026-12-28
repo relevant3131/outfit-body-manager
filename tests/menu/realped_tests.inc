@@ -306,7 +306,8 @@
             auto shown = [&](int id) { for (const auto& x : g_icons) if (x.id == id) return !x.hidden; return false; };
             icons(3, false);
             CHECK(g_iconCalls == 0, "as Jason or Lucia no icon is touched");
-            icons(2, true);
+            icons(3, true);
+            CHECK(logged("one was hidden and came back") == 1, "one is tried first");
             CHECK(!shown(0x101) && !shown(0x301) && mapicons::hiddenNow() == 2, "as a ped: the missions are off the map");
             CHECK(shown(0x202) && shown(0x501), "shops and your waypoint stay");
             g_icons.push_back({0x601, kMission, false}), icons(2, true);
@@ -318,13 +319,37 @@
             CHECK(shown(0x101) && shown(0x301) && shown(0x601), "Jason or Lucia again: they're back at once");
             icons(2, false);
             CHECK(!shown(0x405) && mapicons::hiddenNow() == 0, "one the story hid itself stays hidden");
-            icons(2, true), mapicons::testReset(true);
+            icons(3, true), mapicons::testReset(true);
             icons(1, false);
             CHECK(shown(0x101) && shown(0x301) && shown(0x601) && mapicons::hiddenNow() == 0, "the mod loaded again in between: back all the same");
-            icons(2, true);
+            icons(3, true);
             g_icons = {{0x102, kMission, false}, {0x203, kStore, false}};
             icons(1, false);
             CHECK(shown(0x102) && mapicons::hiddenNow() == 0, "a game load makes them all anew: nothing left to bring back");
+            // an icon that won't come back when it's tried: none is hidden after it
+            g_icons = {{0x101, kMission, false}, {0x301, kTimed, false}}, mapicons::testReset(false), g_logged.clear(), g_iconStuck = true;
+            icons(12, true);
+            CHECK(logged("didn't come back when it was tried") == 1 && shown(0x301), "one that doesn't come back: no other is touched");
+            g_iconStuck = false, icons(2, true);
+            CHECK(shown(0x101), "and that one is asked back till it is");
+            // the whole way: the ped, a mission that takes Lucia back, its drop-off, and over
+            g_icons = {{0x101, kMission, false}, {0x202, kStore, false}}, mapicons::testReset(false);
+            auto real = [&](double secs) { for (const double until = g_simTime + secs; g_simTime < until;) run(0.2), mapicons::frame(g_simTime, true); };
+            auto allShown = [&] { for (const auto& x : g_icons) if (x.hidden) return false; return true; };
+            weatherfix::simMission = 0, real(4);
+            CHECK(allShown(), "as Lucia: every icon shows");
+            faces::testWhole(kMan), jobs::runPosted(), real(6);
+            CHECK(meIs(kMan) && !shown(0x101) && shown(0x202), "as him: the mission is off the map");
+            weatherfix::simMission = 1, mapicons::frame(g_simTime, true);
+            CHECK(meIs(kMan) && allShown(), "a mission starts: they're back in that very frame, before she is");
+            g_icons.push_back({0x701, util::joaat("blip_style_objective"), false}), g_icons.push_back({0x801, kMission, false}), real(8);
+            CHECK(herself() && allShown() && mapicons::hiddenNow() == 0, "on the mission as Lucia: the drop-off and all the others show");
+            weatherfix::simMission = -1, faces::bePedAgain(), jobs::runPosted(), real(4);
+            CHECK(meIs(kMan) && allShown(), "not known if a mission runs: none is hidden");
+            weatherfix::simMission = 0, real(4);
+            CHECK(!shown(0x101) && shown(0x701), "over, as him: missions go, an objective never does");
+            g_deadPed = g_playerNow, real(6), g_deadPed = 0, real(2);
+            CHECK(herself() && allShown(), "he dies: Lucia, and every icon shows");
             mapicons::simRead = nullptr, g_icons.clear(), mapicons::testReset(false);
         }
 

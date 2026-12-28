@@ -416,9 +416,9 @@ void tickAll(double now, float dt) {
     }
     part("pad", [] { pads::tick(); });                        // the pad readers; keeping the menu's buttons from the game
     part("menu", [&] { omui::tick(now, dt); });               // input, the menu, notifications
+    part("other", [&] { mapicons::frame(now, omui::keys().hideMissions); });  // 2.0.0 beta 9: before the line below, so they always come back
     if (!may) return;
     part("library", [&] { library::tick(now); });
-    part("other", [&] { mapicons::tick(now, omui::keys().hideMissions && session::story() && weatherfix::missionNow() != 1 && !CAM::IS_SCREEN_FADED_OUT()); });  // 2.0.0 beta 9
     if (!session::on())  // (on a ZexM server that would be the server, dressing them as it should)
         part("swaps", [&] { outside::tick(now, faces::swappedNow() || wearlook::lookOn(game::me()), jobs::busy()); });  // another mod at work on the lead
     part("swaps", [&] { faces::tick(now); });                 // a face or skin you picked put back when the game builds the character again

@@ -9,8 +9,24 @@ Not tried in the game yet; the checks outside it pass.
 - **No mission icons as a ped**: while you're somebody else, the story's missions are off the map and the minimap. They're back the moment
   you're Jason or Lucia. Only the icons: nothing of the story changes. Shops, safehouses, activities and your waypoint stay. Settings has a
   switch for it.
+- It can't cost you a mission's icon: they're all back the moment a mission starts, objectives and drop-offs are never touched, and it tries
+  one icon first to see that it comes back.
 - **Restoring Jason leaves Lucia's look on, and the other way round.** It came off both, so the other was built again at the next switch.
 - The last person you were is in the switch after a restart too, as you left them (it was so before; now it's tested).
+- Beta 8 is in.
+
+## 2.0.0 beta 8 (a very early test build, not a release)
+
+Solace Clothing Studio opens as whoever you are, also as a ped of your own (the third pick in the character switch). Not tried in the game
+yet; the checks outside it pass.
+
+- **As a ped of your own**, man or woman: you stand in the studio as them, and what you put on in the game's screen goes on them at once. What
+  you select stays on them; what you only look at doesn't.
+- The game has a wardrobe for Jason and Lucia only. So one of the two opens it for you, out of sight, and gets everything back: the clothes
+  they had on, their wardrobe and where they stood. Nothing you pick for your ped lands on them, and nothing of theirs on your ped.
+- **Switching to Jason or Lucia** after it shows them with your last edits, and nobody is made or built again for it.
+- If something cuts the studio short (a death, another save), you're Jason or Lucia as they were, and your ped is in the character switch.
+- Beta 7 is in.
 
 ## 2.0.0 beta 7 (a very early test build, not a release)
 

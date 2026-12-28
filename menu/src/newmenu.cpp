@@ -259,7 +259,7 @@ void clothesPage(ui::Menu& m) {
     m.items = rowsOf(linkTo(root, "Clothing"));
     addNamed(m, root, {"Wearing Now", "Take Off Everything", "Put Clothes Back"});
     addNamed(m, rowsOf(linkTo(root, "Hair & Body")), {"Earrings*", "Piercings*", "Grillz"});
-    if (!session::ownPed()) studio::row(m), m.items.back().sub = "In testing";  // (the game's wardrobe is Jason's and Lucia's)
+    if (!session::on()) studio::row(m), m.items.back().sub = "In testing";
     m.link("Someone Else's Outfit", faces::swapPage(), "Pick anyone in the game, or someone near you, and wear their outfit.", [] { faces::swapFor("outfit"); });
     m.items.back().icon = "hanger";
     m.link("Clothing Options", g_clothesMore, "What the lists show, staying undressed and story looks.");

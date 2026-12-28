@@ -10363,7 +10363,8 @@ StudioChange studioChange(const std::vector<metaped::Worn>& wore, const std::vec
 // 2.0.0 beta 5 (Nate, 27 Dec: "when i came back out of the menu eevrything was remove from my ped minus the hat i changed"): what the
 // game's wardrobe has marked as worn was taken for all they wear. On a ped whose clothes aren't in it (a swap, a saved outfit) that's
 // next to nothing. Now everything they came in with stays on, but for the places something was picked for. In one build.
-int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after) {
+// onlyShow (2.0.0 beta 8): only while the game's screen is open, on a ped of your own that stands in it: as it is now, no more.
+int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after, bool onlyShow) {
     if (!alive(me)) return -1;
     const StudioChange c = studioChange(wore, wears, before, after);
     const std::vector<metaped::Worn> now = everyPiece(me);
@@ -10375,7 +10376,7 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
         return int(std::count_if(v.begin(), v.end(), [&on](const metaped::Worn& x) { return !wearsPiece(on, x.item); }));
     };
     if (c.picks.empty() && off.empty() && !missing(c.stays, now)) return 0;
-    failsafe::beforeChange("Solace Clothing Studio");
+    if (!onlyShow) failsafe::beforeChange("Solace Clothing Studio");
     const std::string who = pedLabel(me);
     // By the key it was worn with, next to what's on: a shirt over a tank top, the way it was. Only a piece with no key of its own goes by name.
     auto put = [&](const metaped::Worn& x) {
@@ -10384,8 +10385,9 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
         if (!on && x.keyAt >= 0 && x.key.lo) {
             metaped::requestPiece(x.key, nullptr);
             for (int i = 0; i < 20 && alive(me) && metaped::pieceLoaded(x.key) == 0; ++i) WAIT(100);
-            for (int i = 0; i < 10 && alive(me) && !(on = metaped::wearPiece(me, x.key)); ++i) WAIT(100);
+            for (int i = 0; i < (onlyShow ? 2 : 10) && alive(me) && !(on = metaped::wearPiece(me, x.key)); ++i) WAIT(100);
         }
+        if (onlyShow) return on;
         if (!on && alive(me)) return wearOnPed(me, who, x.item, pieceName(x.item, x.cat), true, catalog(x.item) || x.keyAt < 0 ? 0 : uint32_t(x.key.lo >> 32));
         if (on && look)
             for (const metaped::Worn& y : everyPiece(me)) if (y.item == x.item) { wearlook::pieceOn(me, y); break; }
@@ -10397,6 +10399,11 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
     for (const metaped::Worn& x : off) gone += alive(me) && takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true);
     if (look) for (const metaped::Worn& x : c.goes) if (alive(me) && !wearsPiece(now, x.item)) wearlook::pieceOff(me, x.item);  // the game took it off already: off the look's record too
     for (const metaped::Worn& x : c.stays) if (!wearsPiece(everyPiece(me), x.item)) (put(x) ? back : left) += 1;
+    if (onlyShow) {
+        for (const metaped::Worn& x : c.picks) left += !put(x);
+        g_bakeHold = held;
+        return left;
+    }
     std::vector<uint32_t>& mine = addedOn(me);
     for (const metaped::Worn& x : c.picks) {  // last, so nothing goes over them
         const bool ok = put(x);

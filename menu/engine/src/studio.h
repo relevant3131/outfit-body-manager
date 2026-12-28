@@ -104,6 +104,7 @@ void shelvesFrame(const Ped& me, bool filling);       // every frame of a visit
 std::vector<uint32_t> shelvesBooked();                // what was booked since the last call
 struct Put { uint64_t g[2] = {}; bool on = false, pressed = false, none = false; };  // a record the game's screen put on or took off
 std::vector<Put> shelvesPuts();                       // all of them this visit, in order; pressed: right after the button for it
+uint32_t shelvesPutCount();                           // how many so far
 void shelvesPress();                                  // the button that picks is down (every frame it is)
 void shelvesClose();                                  // the game's own answers again
 

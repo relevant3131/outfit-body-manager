@@ -621,6 +621,137 @@ bool rebuildStoryCharacter(uint32_t hash) {
     return true;
 }
 
+static Ped bringStoryPed(uint32_t hash);
+static void wake(const Ped& p);
+// ---- 2.0.0 beta 8: your ped stays, control is lent to a lead (obm_engine.h says what for) ------------------------------------------
+// Nate, 27 Dec: "find a way i can open the studio as our 3rd option player", and "i just want to be able to switch to jason or lucia and
+// not have to respwn them. they show the last edits made when i was them". So nobody is made or built again here: control moves to the
+// lead that's kept out of sight (or to the other one, from wherever they are) and back, and both peds are the same ones after it.
+struct Lent {
+    bool on = false, story = false, brought = false, seen = true, showPed = false;  // story: the one kept hidden behind you
+    Ped ped, lead;
+    uint32_t hash = 0;
+    Vector3 pos{};
+    float h = 0;
+    Vehicle veh;
+    int seat = -2;
+};
+static Lent g_lent;
+static const char* lentName() { return g_lent.hash == kJason ? "Jason" : "Lucia"; }
+bool lent() { return g_lent.on; }
+Ped lentPed() { return g_lent.on ? g_lent.ped : Ped{}; }
+Ped shaped() { return g_lent.on ? g_lent.ped : me(); }
+Ped keeper() { return lead() >= 0 ? me() : basePed(); }
+#ifdef OBM_TEST
+void testLentReset() { g_lent = Lent{}, g_original = Ped{}, g_originalChar = 0, g_borrowedNpc = false, g_away = false, saveOriginal(); }
+#endif
+static void lentGlue() {  // your ped where the lead stands and turned the same way, or out of sight with them
+    if (exists(g_lent.ped) && exists(g_lent.lead)) {
+        const Vector3 at = coords(g_lent.lead);
+        if (dist(coords(g_lent.ped), at) > 0.01f) ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_lent.ped, at, FALSE, FALSE, FALSE, -1.0f);
+        const float h = heading(g_lent.lead);
+        if (std::fabs(heading(g_lent.ped) - h) > 0.001f) ENTITY::SET_ENTITY_HEADING(g_lent.ped, h);
+    }
+    if (exists(g_lent.ped) && (ENTITY::IS_ENTITY_VISIBLE(g_lent.ped) != 0) != g_lent.showPed) ENTITY::SET_ENTITY_VISIBLE(g_lent.ped, g_lent.showPed ? TRUE : FALSE);
+    if (exists(g_lent.lead) && ENTITY::IS_ENTITY_VISIBLE(g_lent.lead)) ENTITY::SET_ENTITY_VISIBLE(g_lent.lead, FALSE);
+}
+void lentShow(bool ped) {
+    if (!g_lent.on) return;
+    g_lent.showPed = ped;
+    lentGlue();
+}
+static void lentLeadBack() {  // the lead where and how they were
+    const Lent& l = g_lent;
+    if (!exists(l.lead)) return;
+    if (l.story) return hide(l.lead, true);
+    if (l.brought) {  // the game had them parked: parked again
+        PERSCHAR::_FORCE_DESPAWN_PERSCHAR(persRecord(l.hash));
+        return;
+    }
+    placeLike(l.lead, l.pos, l.h, l.veh, l.seat);
+    ENTITY::SET_ENTITY_VISIBLE(l.lead, l.seen ? TRUE : FALSE);
+}
+bool lend(int male, std::string* why) {
+    Changing busy;
+    loadOriginal();
+    const Ped cur = me();
+    if (g_lent.on || !exists(cur) || !transformed() || lead() >= 0) return *why = "you aren't somebody else right now", false;
+    Lent l;
+    l.ped = cur, l.hash = male ? kJason : kLucia;
+    l.story = g_original.valid() && exists(g_original) && g_originalChar == l.hash;
+    l.lead = l.story ? g_original : storyPedNow(l.hash);
+    if (!exists(l.lead)) l.brought = true, l.lead = bringStoryPed(l.hash);
+    g_lent = l;  // (the name, for the log)
+    g_lent.on = false;
+    if (!exists(l.lead) || l.lead == cur) return *why = util::fmt("the game wouldn't bring %s for it right now", lentName()), false;
+    if (ENTITY::IS_ENTITY_DEAD(l.lead)) return *why = util::fmt("%s is down right now", lentName()), false;
+    if (!l.story) {
+        l.pos = coords(l.lead), l.h = heading(l.lead), l.seen = ENTITY::IS_ENTITY_VISIBLE(l.lead) != 0;
+        l.veh = PED::GET_VEHICLE_PED_IS_USING(l.lead, FALSE), l.seat = seatOf(l.lead, l.veh);
+        TASK::CLEAR_PED_TASKS_IMMEDIATELY(l.lead, FALSE, FALSE);  // out of a car or what the game had them doing
+    }
+    const Vector3 at = coords(cur);
+    const float h = heading(cur);
+    ENTITY::FREEZE_ENTITY_POSITION(l.lead, FALSE);
+    ENTITY::SET_ENTITY_COLLISION(l.lead, TRUE, TRUE, FALSE);
+    ENTITY::SET_ENTITY_VISIBLE(l.lead, FALSE);
+    hide(cur, true);
+    teleport(l.lead, at);
+    ENTITY::SET_ENTITY_HEADING(l.lead, h);
+    WAIT(l.story ? 50 : 300);  // never the same frame as the switch
+    for (int i = 0; i < 20 && !l.story && !vh::invoke<BOOL>(0x317FC19343F91A7Bull, l.lead); ++i) WAIT(50);  // ready for a switch
+    g_lent = l;
+    if (!takeControl(l.lead, l.story ? TRUE : FALSE) && !takeControl(l.lead, l.story ? FALSE : TRUE)) {
+        util::log("lent: the game didn't give %s control", lentName());
+        lentLeadBack();
+        hide(cur, false);
+        return *why = "the game didn't hand control over", false;
+    }
+    g_lent.on = true;
+    ENTITY::SET_ENTITY_INVINCIBLE(l.lead, FALSE);
+    lentGlue();
+    util::log("lent: %s (%llX:%llX, %s) has control for a while; your ped %llX:%llX (model 0x%016llX) stays as it is", lentName(), (unsigned long long)l.lead.a, (unsigned long long)l.lead.b,
+              l.story ? "the one kept hidden" : l.brought ? "brought in" : "from where they were", (unsigned long long)cur.a, (unsigned long long)cur.b, (unsigned long long)modelOf(cur));
+    return true;
+}
+bool lentBack(std::string* why) {
+    if (!g_lent.on) return true;
+    Changing busy;
+    const Ped lead_ = me(), ped = g_lent.ped;
+    const bool same = lead_ == g_lent.lead;
+    if (exists(ped) && same && !ENTITY::IS_ENTITY_DEAD(lead_)) {
+        const Vector3 at = coords(lead_);
+        const float h = heading(lead_);
+        const asplayer::Snapshot you = asplayer::capture(lead_);
+        teleport(ped, at);
+        ENTITY::SET_ENTITY_HEADING(ped, h);
+        WAIT(50);
+        if (takeControl(ped, FALSE) || takeControl(ped, TRUE)) {  // (FALSE: it keeps what it has on)
+            lentLeadBack();
+            hide(ped, false);
+            teleport(ped, at);
+            ENTITY::SET_ENTITY_HEADING(ped, h);
+            show(ped);
+            asplayer::apply(ped, you, false, animals::controlling());
+            util::log("lent: control is your ped's again, %s is %s", lentName(), g_lent.story ? "kept hidden as before" : g_lent.brought ? "parked again" : "back where they were");
+            g_lent = Lent{};
+            return true;
+        }
+    }
+    // Your ped is gone, or whoever has control isn't the one it was lent to (a death, another save): nothing to go back to
+    util::log("lent: no way back to your ped (there %d, the same lead %d): you're %s", exists(ped) ? 1 : 0, same ? 1 : 0, lentName());
+    const bool story = g_lent.story;
+    const Ped lead = g_lent.lead;
+    g_lent = Lent{};
+    Ped gone = ped;
+    if (exists(gone) && gone != me()) deleteEntity(gone);
+    if (exists(lead)) wake(lead);
+    show(me());
+    if (story || me() == g_original) clearOriginal();
+    if (why) *why = "the game didn't hand control back to your ped";
+    return false;
+}
+
 uint32_t originalCharacter() {
     loadOriginal();
     return g_originalChar;
@@ -628,6 +759,7 @@ uint32_t originalCharacter() {
 
 Ped basePed() {
     loadOriginal();
+    if (g_lent.on) return me();
     if (g_original.valid() && exists(g_original) && me() != g_original) return g_original;
     return me();
 }
@@ -890,6 +1022,7 @@ bool setPlayerModel(uint64_t k) {
     return ok;
 }
 static bool setPlayerModelImpl(uint64_t k) {
+    if (g_lent.on) return util::log("model change: not while your ped is lent"), false;
     Changing busy;
     loadOriginal();
     Ped cur = me();
@@ -1109,6 +1242,10 @@ bool restoreOriginal(std::string* why) {
 // Worker fiber (waits). First the story ped this run kept hidden (instant, the way it always worked); whatever stands in
 // its way (it's gone, it's another ped now, control won't move), the game's own record of the character (recoverStory).
 static bool restoreOriginalImpl(std::string* why) {
+    if (g_lent.on) {
+        if (why) *why = "Solace Clothing Studio is open";
+        return false;
+    }
     Changing busy;
     loadOriginal();
     for (int i = 0; i < 100 && !exists(me()); ++i) WAIT(100);  // a restart's first frames
@@ -1165,12 +1302,14 @@ static bool restoreOriginalImpl(std::string* why) {
 
 bool transformed() {
     loadOriginal();
+    if (g_lent.on) return false;  // you're the lead it's lent to, for that long
     if (g_original.valid() && me() != g_original) return true;
     return awayCheck() == 1;
 }
 
 bool restorable() {
     loadOriginal();
+    if (g_lent.on) return false;
     if (transformed() || awayCheck() == 2) return true;
     // Nothing remembered (state.ini deleted, or from an older build), and you aren't Jason or Lucia in a body the engine
     // knows as theirs: still worth a try, but only on what's known, never on a guess. The ped is in a model the engine put
@@ -1198,6 +1337,15 @@ void transformTick(double now) {
     if (g_changing) return;
     Ped p = me();
     if (!p.valid()) return;
+    if (g_lent.on) {
+        lentGlue();
+        if (!g_lent.story && g_original.valid() && now >= nextFollow && exists(g_original)) {  // the one behind your ped is kept near all the same
+            nextFollow = now + 1.0;
+            const Vector3 c = coords(p);
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_original, vec(c.x, c.y, c.z - 25.f), TRUE, TRUE, FALSE, -1.0f);
+        }
+        return;
+    }
     if (g_placeAgain.p.valid()) {  // a rebuilt lead the game moved off your spot: back on it (a few seconds)
         if (now > g_placeAgain.until || p != g_placeAgain.p || exists(PED::GET_VEHICLE_PED_IS_USING(p, FALSE))) g_placeAgain = {};
         else if (dist(coords(p), g_placeAgain.pos) > 3.f) {

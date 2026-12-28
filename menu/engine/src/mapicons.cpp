@@ -8,6 +8,9 @@
 // Which ones are missions: the game keeps every icon in one table, each with the name of its style. blip_style_mission and the grey one
 // with a clock are the story's; shops, safehouses, activities, your waypoint and other mods' icons are of other styles and stay.
 // Where the table is and how an icon lies in it: viper (GPL-3.0-or-later), VI-MP (GPL-3.0-or-later) and ViceHook, facts only, no code.
+// It must never cost you a mission's icon (28 Dec, Nate: a drop-off that didn't show; that was beta 5, without this): only when it's
+// certain that no mission runs, everything back at once otherwise, and before the first ones go, one is hidden and brought back to see
+// that it does come back. If not, none is ever hidden.
 // Game build 1.0.2.1 only: the instruction that reads the table is checked first, and without it the icons are left alone.
 #include "obm_engine.h"
 
@@ -34,6 +37,9 @@ int g_state = 0;  // 0 not looked at, 1 the table is there, -1 not on this game
 std::set<int> g_hid;
 int g_back = 0;    // how often they were asked back since you're Jason or Lucia
 double g_next = 0;
+// The try with one icon: 0 not made, 1 asked to hide, 2 asked back, 3 it works, -1 it doesn't.
+int g_try = 0, g_tryId = 0;
+double g_tryTill = 0;
 
 std::wstring path() { return util::dataDir() + L"hidden_icons.txt"; }
 std::string session() {  // this run of the game
@@ -161,22 +167,59 @@ void show() {  // the ones that were left out are there again
     }
     keep();
 }
+bool tried(const std::vector<Icon>& v, double now) {
+    if (g_try == 3 || g_try < 0) return g_try == 3;
+    if (!g_try) {
+        for (const Icon& x : v)
+            if (story(x.style) && !x.hidden) {
+                g_try = 1, g_tryId = x.id, g_tryTill = now + 5.0;
+                g_hid.insert(x.id), keep();
+                vh::invoke<BOOL>(kAdd, x.id, kHidden);
+                break;
+            }
+        return false;
+    }
+    const Icon* it = nullptr;
+    for (const Icon& x : v) if (x.id == g_tryId) it = &x;
+    if (!it) { g_hid.erase(g_tryId), keep(), g_try = 0; return false; }  // gone: with another one
+    if (g_try == 1 && it->hidden) g_try = 2, g_tryTill = now + 5.0;
+    if (g_try == 2 && !it->hidden) {
+        g_hid.erase(g_tryId), keep(), g_try = 3;
+        util::log("map icons: one was hidden and came back: the story's can be left out");
+        return true;
+    }
+    if (g_try == 2 || now > g_tryTill) vh::invoke<BOOL>(kRemove, g_tryId, kHidden);
+    if (now > g_tryTill) {
+        util::log("map icons: one %s when it was tried: the mission icons stay on the map", g_try == 1 ? "wasn't hidden" : "didn't come back");
+        g_try = -1;
+    }
+    return false;
+}
 }  // namespace
 
 int hiddenNow() { return int(g_hid.size()); }
-// Script fiber, every frame. away: you're somebody else, in free roam, and the setting is on.
+// UI fiber, every frame, also where the rest of the menu is off. setting: Hide Mission Icons as a Ped.
+void frame(double now, bool setting) {
+    tick(now, setting && session::story() && weatherfix::missionNow() == 0 && !CAM::IS_SCREEN_FADED_OUT());  // (not known: no)
+}
+// away: you're somebody else, in free roam, and the setting is on.
 void tick(double now, bool away) {
     readKept();
     if (!away) {
+        if (g_try == 1 || g_try == 2) g_try = 0;  // cut short: tried afresh next time
         if (!g_hid.empty() && (g_back == 0 || now >= g_next)) show(), g_next = now + 0.5;
         else if (g_hid.empty()) g_next = 0;
         return;
     }
     g_back = 0;
     if (now < g_next) return;
-    g_next = now + 1.0;  // the story puts new ones up as it goes
+    if (g_try < 0) {  // the one it was tried with: asked back till it is
+        if (!g_hid.empty()) show(), g_next = now + 0.5;
+        return;
+    }
+    g_next = now + (g_try == 3 ? 1.0 : 0.2);  // the story puts new ones up as it goes
     std::vector<Icon> v;
-    if (!read(&v)) return;
+    if (!read(&v) || !tried(v, now)) return;
     int fresh = 0;
     for (const Icon& x : v) {
         if (!story(x.style) || x.hidden) continue;  // (one the story itself hides is the story's to show)
@@ -187,6 +230,6 @@ void tick(double now, bool away) {
     if (fresh) util::log("map icons: %d of the story's left out while you're a ped of your own (%zu in all)", fresh, g_hid.size()), keep();
 }
 #ifdef OBM_TEST
-void testReset(bool keepFile) { g_hid.clear(), g_read = false, g_back = 0, g_next = 0; if (!keepFile) util::writeFileSoon(path(), ""); }
+void testReset(bool keepFile) { g_hid.clear(), g_read = false, g_back = 0, g_next = 0, g_try = 0; if (!keepFile) util::writeFileSoon(path(), ""); }
 #endif
 }  // namespace mapicons

@@ -417,6 +417,7 @@ std::vector<uint32_t> shelvesBooked() {
     return v;
 }
 void shelvesPress() { g_pressedAt = clockNow(), g_pressSeen = true; }
+uint32_t shelvesPutCount() { return g_putCount.load(); }
 std::vector<Put> shelvesPuts() {
     std::vector<Put> v;
     const uint32_t n = g_putCount.load();
@@ -456,6 +457,7 @@ std::vector<uint32_t> shelvesBooked() { std::vector<uint32_t> v; v.swap(sim.book
 void shelvesClose() { sim.hooks = false; }
 void shelvesPress() {}
 std::vector<Put> shelvesPuts() { return sim.puts; }
+uint32_t shelvesPutCount() { return uint32_t(sim.puts.size()); }
 }  // namespace studio
 #else
 namespace studio {
@@ -470,5 +472,6 @@ std::vector<uint32_t> shelvesBooked() { return {}; }
 void shelvesClose() {}
 void shelvesPress() {}
 std::vector<Put> shelvesPuts() { return {}; }
+uint32_t shelvesPutCount() { return 0; }
 }  // namespace studio
 #endif

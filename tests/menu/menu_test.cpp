@@ -182,6 +182,10 @@ static std::map<uint64_t, uint64_t> g_peds;  // ped -> model
 static int g_pedsMade = 0, g_respawns = 0;
 static uint64_t g_street = 0;  // 1.3.9: someone in the street, next to you
 static std::function<void()> g_onRespawn;
+static uint64_t g_otherHash = 0, g_otherModel = 0;  // 2.0.0 beta 8: the other lead, ped 0x1235 (0: the game has none, as before)
+static bool g_otherIn = false;                      // in the world, not parked
+static std::set<uint64_t> g_unseen;                 // peds that aren't shown
+static int g_otherSpawns = 0;
 static uint64_t g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull;  // 1.3.9: ped 0x1234 is Lucia, or Jason
 static std::function<void()> g_onTime;  // 1.3.9: what goes on in the game while the clock runs, also in the middle of a job
 static std::map<uint64_t, Vector3> g_where;  // 1.3.9: where each ped is (0, 0, 0 until it's put somewhere)
@@ -219,6 +223,7 @@ namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint3
 namespace wearlook { void testReset(); }
 static std::vector<mapicons::Icon> g_icons;  // the map's
 static int g_iconCalls = 0;
+static bool g_iconStuck = false;  // one that won't come back
 static bool g_versions = false;  // 2.0.0 beta 4.1: the game remembers which version of a piece it was given
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { bool testWearingNow(std::vector<std::string>* rows, const std::string& select); extern std::function<std::vector<uint32_t>()> simWardrobe; extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
@@ -235,6 +240,7 @@ namespace metaped { extern std::set<uint32_t> simNoLoad; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
 namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
+namespace metaped { struct SimBody { std::vector<uint32_t> cats; std::vector<uint64_t> defs; }; extern std::map<uint64_t, SimBody> simBodies; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
 void nativeInit(uint64_t id) { memset(g_ret, 0, sizeof g_ret); g_nid = id; g_args.clear(); }
@@ -270,6 +276,22 @@ uint64_t* nativeCall() {
     if (g_deadPed && g_nid == 0x18AFB44582A4E077ull) return g_ret[0] = arg(0) == g_deadPed, g_ret;
     if (g_nid == 0xE2DA35F466854298ull) return g_ret[0] = g_inCar, g_ret;  // IS_PED_IN_ANY_VEHICLE
     if (g_nid == 0xB68DFF497791C813ull) return g_ret[0] = g_inAir, g_ret;  // IS_ENTITY_IN_AIR
+    if (g_crowd && g_nid == 0x37B27ED0E86B4B03ull) return (arg(2) & 0xFF) ? void(g_unseen.erase(arg(0))) : void(g_unseen.insert(arg(0))), g_ret;  // SET_ENTITY_VISIBLE
+    if (g_crowd && g_nid == 0x805BFB3500369134ull && g_otherHash) return g_ret[0] = !g_unseen.count(arg(0)), g_ret;                                  // IS_ENTITY_VISIBLE
+    if (g_crowd && g_otherHash) {
+        constexpr uint64_t kOther = 0x1235;
+        switch (g_nid) {
+            case 0x6DEF2C9A2589560Cull: if (arg(0) == kOther) return g_ret[0] = g_otherModel, g_ret; break;
+            case 0xD1F0E9882BD42914ull: if (arg(0) == kOther) return g_ret[0] = g_otherIn, g_ret; break;
+            case 0xD225B15A307E896Eull: if (arg(0) == kOther) return g_ret[0] = 1, g_ret; break;
+            case 0x9351E011CE38F58Eull: if (arg(0) == g_otherHash) return g_ret[0] = g_otherIn ? kOther : 0, g_ret; break;
+            case 0x8B7745B99260A055ull: if (arg(0) == kOther) return g_ret[0] = g_men.count(g_otherModel), g_ret; break;
+            case 0x093C2D7884DFB077ull: if (arg(0) == g_otherHash) return g_otherIn = false, g_ret; break;
+            case 0x88668B8DF3523C56ull: if (arg(0) == g_otherHash) return g_otherSpawns += !g_otherIn, g_otherIn = true, g_ret; break;
+            case 0x53E25C7ADC65CCAEull: memcpy(&g_where[arg(0)], &g_args[2], sizeof(Vector3)); return g_ret;  // SET_ENTITY_COORDS_NO_OFFSET
+            default: break;
+        }
+    }
     if (g_crowd) switch (g_nid) {
         case 0x6471F11FF69D8A77ull: g_ret[0] = g_playerNow; return g_ret;                                            // PLAYER_PED_ID
         case 0x6DEF2C9A2589560Cull: g_ret[0] = arg(0) == kPed ? g_leadModel : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0; return g_ret;
@@ -305,13 +327,20 @@ uint64_t* nativeCall() {
         case 0x12E2F421D207632Dull: g_fakeHeld[arg(0)] = arg(1); break;                      // _SET_PERSCHAR_OUTFIT
         case 0x40E921D099D2C9B5ull: case 0xC2873E904FA62842ull:  // a modifier on an icon of the map, or off it (2.0.0 beta 9)
             g_ret[0] = 0;
-            for (auto& x : g_icons) if (uint64_t(x.id) == (arg(0) & 0xFFFFFFFFull) && uint32_t(arg(1)) == 0xB946AEF0u) x.hidden = g_nid == 0x40E921D099D2C9B5ull, ++g_iconCalls, g_ret[0] = 1;
+            for (auto& x : g_icons) if (uint64_t(x.id) == (arg(0) & 0xFFFFFFFFull) && uint32_t(arg(1)) == 0xB946AEF0u && !(g_iconStuck && g_nid == 0xC2873E904FA62842ull)) x.hidden = g_nid == 0x40E921D099D2C9B5ull, ++g_iconCalls, g_ret[0] = 1;
             return g_ret;
         case 0x33E80177B03DA5B6ull: {                                                       // a piece on a ped (by key)
             const uint32_t item = uint32_t(arg(2));
             if (const auto v = metaped::simVariants.find(item); v != metaped::simVariants.end() && v->second != uint32_t(arg(2) >> 32)) break;  // no such variant
             if (metaped::simNoLoad.count(item)) break;  // not in memory
             g_fakeLastHi = uint32_t(arg(3));
+            if (const auto own = metaped::simBodies.find(arg(0)); own != metaped::simBodies.end()) {  // a ped with a body of its own
+                const auto c = g_fakeCat.find(item);
+                if (c == g_fakeCat.end()) break;
+                if (std::find(own->second.defs.begin(), own->second.defs.end(), uint64_t(item)) == own->second.defs.end()) own->second.cats.push_back(c->second), own->second.defs.push_back(item);
+                g_ret[0] = 1;
+                break;
+            }
             if (arg(0) != (g_wearer ? g_wearer : kPed)) { ++g_onOthers; break; }
             uint64_t& held = g_fakeHeld[kLuciaHash];
             if ((g_fakeLock && held && held != item) || g_fakeStuck || g_fakeNever.count(item)) { ++g_fakeRefused; break; }
