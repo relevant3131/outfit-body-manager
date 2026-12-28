@@ -3095,6 +3095,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         for (const std::string& f : files("both")) if (text(both + f).find("copy_of") != std::string::npos) remove((both + f).c_str());
         faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), settle(400);
     }
+#include "saves_tests.inc"
 #include "realped_tests.inc"
     for (const std::string& f : made) remove(f.c_str());
     for (const char* f : {"ld-anna.json", "ld-anna-old.json", "ld-bea.json", "ld-pants.json"}) remove((both + f).c_str());

@@ -605,6 +605,9 @@
         CHECK(!g_onOthers, "in all of it nothing went on anybody you weren't (%d)", g_onOthers);
         omui::useNewMenu(false), frames(2);
 
+#define OBM_SAVES_OWN
+#include "saves_tests.inc"
+#undef OBM_SAVES_OWN
         *faces::realOn() = false;
         weatherfix::simMission = -1;
         remove((both + mine).c_str());
