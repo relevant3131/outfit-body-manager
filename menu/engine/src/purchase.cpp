@@ -214,7 +214,10 @@ int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* r
 namespace {
 constexpr uint64_t kManager = 0x0A922BD8, kMutex = 0x0AAD44E0, kLock = 0x00004B40, kUnlock = 0x04D9DAB0;
 constexpr uint64_t kFindInventory = 0x00B44D50, kThread = 0x055DB994, kTakeOut = 0x0114A4C0, kIdOf = 0x010FF7B0;
-constexpr uint32_t kTakeReason = 0x518E5C1Cu;
+// Why it goes: "USED", as the game's own swap says, has the game tell the player about every one ("i also get spammed messages of clothes
+// removed from my inventory", 28 Dec). "DEFAULT" is the one a booking goes in with, and those come without a message. If the game doesn't
+// take a piece out for that, the old one.
+constexpr uint32_t kTakeReason = 0x518E5C1Cu, kTakeQuietly = kQuietReason;
 const Sig kTakeSigs[] = {
     {uint32_t(kFindInventory), {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8D, 0xB1, 0x00, 0x78}},
     {uint32_t(kThread), {0x45, 0x33, 0xC0, 0x33, 0xC9, 0x41, 0x8D, 0x50, 0x02, 0xE9, 0x52, 0x1B}},
@@ -227,7 +230,7 @@ const Sig kLockSigs[] = {
     {uint32_t(kLock), {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28}},
     {uint32_t(kUnlock), {0x48, 0x8B, 0x01, 0xFF, 0x49, 0x10, 0x75, 0x2A, 0x49, 0xB8, 0x00, 0x00}},
 };
-int guardedTakeOut(int invId, const uint64_t guid[2]) {
+int guardedTakeOut(int invId, const uint64_t guid[2], uint32_t reason) {
     __try {
         void* const mutex = reinterpret_cast<void*>(g_base + kMutex);
         reinterpret_cast<void (*)(void*)>(g_base + kLock)(mutex);
@@ -241,7 +244,7 @@ int guardedTakeOut(int invId, const uint64_t guid[2]) {
                 reinterpret_cast<void (*)()>(g_base + kThread)();
                 const uint32_t none = *reinterpret_cast<const uint32_t*>(g_base + kNoTransactionRva);
                 uint32_t change = none;
-                reinterpret_cast<void (*)(void*, uint32_t*, const void*, int64_t, uint32_t)>(g_base + kTakeOut)(inventory, &change, id, 1, kTakeReason);
+                reinterpret_cast<void (*)(void*, uint32_t*, const void*, int64_t, uint32_t)>(g_base + kTakeOut)(inventory, &change, id, 1, reason);
                 r = change == none ? 1 : 0;
             }
         } __finally {
@@ -269,11 +272,14 @@ bool removes() {
     s_ok = 1;
     return true;
 }
-int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2]) {
+int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2], bool loud) {
     if (!removes()) return -1;
     const int inv = wardrobe::inventoryOf(who);
     if (inv == 0 || inv == -1) return -2;
-    const int r = guardedTakeOut(inv, guid);
+    static bool s_loud = false;  // the quiet way didn't work here
+    if (loud && !s_loud) s_loud = true, util::log("purchase: %08X is still there: taken out the way the game says so from now on", item);
+    int r = guardedTakeOut(inv, guid, s_loud ? kTakeReason : kTakeQuietly);
+    if (r == 1 && !s_loud) s_loud = true, util::log("purchase: %08X taken out quietly: refused: with the game's message from now on", item), r = guardedTakeOut(inv, guid, kTakeReason);
     if (r == 4) g_faulted = true;
     if (r != 0) util::log("purchase: %08X taken out: %s", item, r == 1 ? "refused" : r == 4 ? "fault: off for this session" : "no inventory");
     return r;
@@ -282,10 +288,10 @@ int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2]) {
 // The simulator: no game inventory, but the one a test hands the studio.
 #ifdef OBM_TEST
 bool removes() { return studio::sim.on; }
-int removeItemAt(const Ped&, uint32_t item, const uint64_t guid[2]) { return studio::sim.on && studio::sim.take ? studio::sim.take(item, guid[0]) : -3; }
+int removeItemAt(const Ped&, uint32_t item, const uint64_t guid[2], bool loud) { return studio::sim.loud += loud, studio::sim.on && studio::sim.take ? studio::sim.take(item, guid[0]) : -3; }
 #else
 bool removes() { return false; }
-int removeItemAt(const Ped&, uint32_t, const uint64_t[2]) { return -3; }
+int removeItemAt(const Ped&, uint32_t, const uint64_t[2], bool) { return -3; }
 #endif
 int addItems(const Ped&, const uint32_t* items, int count, int* kept, int* refused, bool) {
     if (kept) *kept = 0;

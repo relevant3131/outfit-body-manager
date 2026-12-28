@@ -124,6 +124,11 @@ bool lentBack(std::string* why);
 bool lent();
 Ped lentPed();                                // your ped meanwhile (none when it isn't lent)
 void lentShow(bool ped);                      // who's seen of the two: your ped, or nobody
+// 2.0.0 beta 11: the game's wardrobe screen doesn't show whoever opened it: it hides them and dresses a copy it makes. Every copy given
+// here stays out of sight, and your ped stands where the last one near you does. None: where the lead stands.
+void lentCopy(const Ped& copy);
+std::string lentState();                      // who is where and seen or not, for the log
+std::vector<Ped> pedsLike(uint64_t model);    // every ped of a model the game has, near or far, seen or not. 0: of any
 Ped shaped();                                 // whose body the body sliders are for: your ped's also then, else the one you control
 #ifdef OBM_TEST
 void testLentReset();
@@ -263,7 +268,7 @@ Result topUpBank(int64_t target, int64_t* before = nullptr, int64_t* after = nul
 // Wardrobe; wallet.cpp addItems). 0 committed, 1 not ready, 2 no transaction, 3 nothing to commit, 4 fault.
 int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused, bool quiet = false);  // quiet: no "+ piece" on the screen
 // 2.0.0: one record out of the inventory by its id. 0 asked for (it's done on the game's own time), 1 refused, 4 a fault, below 0 not usable.
-int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2]);
+int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2], bool loud = false);  // loud: it didn't go quietly, so with the game's message
 bool removes();  // it can be asked for on this copy of the game
 // 0.13.0 (weapon customization): one item into a slot of one owned item, through the same transaction: of the slots the
 // game's own slot search offers for it, the one whose owner is `parent` (a gun's GUID) and, when given, of type `slot`.

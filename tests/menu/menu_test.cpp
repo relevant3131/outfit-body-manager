@@ -184,8 +184,18 @@ static uint64_t g_street = 0;  // 1.3.9: someone in the street, next to you
 static std::function<void()> g_onRespawn;
 static uint64_t g_otherHash = 0, g_otherModel = 0;  // 2.0.0 beta 8: the other lead, ped 0x1235 (0: the game has none, as before)
 static bool g_otherIn = false;                      // in the world, not parked
+static std::map<uint64_t, int> g_alpha;              // peds made see-through
 static std::set<uint64_t> g_unseen;                 // peds that aren't shown
 static int g_otherSpawns = 0;
+// 2.0.0 beta 11: ViceHook's worldGetAll
+static int fakeWorldPeds(int kind, Entity* out, int cap) {
+    if (kind != 0) return 0;
+    std::vector<uint64_t> all{0x1234};
+    if (g_otherIn) all.push_back(0x1235);
+    for (const auto& p : g_peds) all.push_back(p.first);
+    for (int i = 0; i < cap && i < int(all.size()); ++i) out[i] = Entity{}, out[i].a = all[size_t(i)];
+    return int(all.size());
+}
 static uint64_t g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull;  // 1.3.9: ped 0x1234 is Lucia, or Jason
 static std::function<void()> g_onTime;  // 1.3.9: what goes on in the game while the clock runs, also in the middle of a job
 static std::map<uint64_t, Vector3> g_where;  // 1.3.9: where each ped is (0, 0, 0 until it's put somewhere)
@@ -280,6 +290,7 @@ uint64_t* nativeCall() {
     if (g_nid == 0xB68DFF497791C813ull) return g_ret[0] = g_inAir, g_ret;  // IS_ENTITY_IN_AIR
     if (g_crowd && g_nid == 0x37B27ED0E86B4B03ull) return (arg(2) & 0xFF) ? void(g_unseen.erase(arg(0))) : void(g_unseen.insert(arg(0))), g_ret;  // SET_ENTITY_VISIBLE
     if (g_crowd && g_nid == 0x805BFB3500369134ull && g_otherHash) return g_ret[0] = !g_unseen.count(arg(0)), g_ret;                                  // IS_ENTITY_VISIBLE
+    if (g_crowd && g_nid == 0xE2618458F20896D4ull) return g_alpha[arg(0)] = int(arg(2)), g_ret;  // SET_ENTITY_ALPHA
     if (g_crowd && g_otherHash) {
         constexpr uint64_t kOther = 0x1235;
         switch (g_nid) {

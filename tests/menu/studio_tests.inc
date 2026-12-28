@@ -658,20 +658,48 @@ static void studioTests() {
             for (int i = 0; i < 30; ++i) g_simTime += 1 / 30.0, game::transformTick(g_simTime);
             return ok ? g_playerNow : 0;
         };
-        // what's marked is what the game puts on the lead, and takes off; the lead is dressed a moment later
+        // What the stand-in got wrong until beta 10: it dressed the lead. The game's screen hides whoever opened it, sets down a copy of them
+        // and dresses that; whoever opened it is dressed by the marks only after it's closed, and shown again by the game.
+        const uint64_t kCopy = 0x7777;
+        bool copyIn = false, reshow = false, farCopy = false;
+        int copySeen = 0, leadSeenFor = 0, copiesMade = 0;
+        std::vector<uint32_t> toDress;
+        auto screenIs = [&] {
+            const bool open = sim.openedAt >= 0 && g_simTime >= sim.openedAt && g_simTime < sim.openedAt + sim.openFor;
+            if (open && !copyIn) {
+                copyIn = true, ++copiesMade, toDress.clear();
+                g_peds[kCopy] = g_playerNow == kL ? g_leadModel : g_otherModel, simBodies[kCopy] = simBodies[g_playerNow], g_where[kCopy] = g_where[g_playerNow];
+                if (farCopy) g_where[kCopy].x += 5000.f;
+                g_unseen.erase(kCopy), g_unseen.insert(g_playerNow);
+            } else if (!open && copyIn) {
+                copyIn = false, g_peds.erase(kCopy), simBodies.erase(kCopy), g_unseen.erase(g_playerNow);
+                for (uint32_t it : toDress) if (!on(g_playerNow, it)) simBodies[g_playerNow].defs.push_back(it), simBodies[g_playerNow].cats.push_back(g_fakeCat[it]);
+            }
+            if (copyIn && reshow) g_unseen.erase(kCopy);
+        };
+        simVhExports()["worldGetAll"] = reinterpret_cast<FARPROC>(&fakeWorldPeds);
+        // a piece in focus: on the copy, in place of what it covers. None: as it was
+        auto look = [&](uint32_t piece, uint32_t off) {
+            auto& b = simBodies[kCopy];
+            for (size_t i = b.defs.size(); i-- > 0;) if (b.defs[i] == off) b.defs.erase(b.defs.begin() + long(i)), b.cats.erase(b.cats.begin() + long(i));
+            if (piece && !on(kCopy, piece)) b.defs.push_back(piece), b.cats.push_back(g_fakeCat[piece]);
+        };
+        // what's marked is what's picked; the copy wears it at once
         auto pick = [&](uint32_t piece, uint32_t off, uint64_t lead, uint64_t wardrobe, bool pressed) {
             bool has = false;
             for (InvItem& x : g_inventory) if (x.parent == wardrobe && x.item == piece) has = true;
             if (!has) sim.booked.push_back(piece), g_inventory.push_back({nextId++, wardrobe, piece, false});
             uint64_t rec = 0;
             for (InvItem& x : g_inventory) if (x.parent == wardrobe) { x.worn = x.item == piece ? true : x.item == off ? false : x.worn; if (x.item == piece) rec = x.id; }
-            auto& b = simBodies[lead];
-            for (size_t i = b.defs.size(); i-- > 0;) if (b.defs[i] == off) b.defs.erase(b.defs.begin() + long(i)), b.cats.erase(b.cats.begin() + long(i));
-            if (!on(lead, piece)) b.defs.push_back(piece), b.cats.push_back(g_fakeCat[piece]);
-            sim.puts.push_back({{rec, 0}, true, pressed, false});
+            (void)lead;
+            look(piece, off), toDress.push_back(piece);
+            if (!pressed) sim.puts.push_back({{rec, 0}, true, pressed, false});  // (28 Dec: for a pick nothing is reported there)
         };
         const auto tickWas = g_onTime;
-        g_onTime = [&, tickWas] { tickWas(); game::transformTick(g_simTime); };
+        g_onTime = [&, tickWas] {
+            tickWas(), screenIs(), game::transformTick(g_simTime);
+            if (game::lent()) copySeen += copyIn && !g_unseen.count(kCopy), leadSeenFor += !g_unseen.count(g_playerNow);
+        };
         auto seen = [&](uint64_t p) { return !g_unseen.count(p); };
 
         // ---- a woman, while Lucia is the one behind her
@@ -691,6 +719,7 @@ static void studioTests() {
                {2.8, [&] { live = on(ped, jeans) && !on(ped, cutoffs) && on(ped, pWatch) && on(ped, pHead); }},
                {3.0, [&] { pick(hat, 0, kL, hers, false); }},
                {4.2, [&] { looked = on(ped, hat); }}});
+        CHECK(copiesMade == 1 && copySeen <= 1 && leadSeenFor <= 1, "the copy the game's screen makes of Lucia is never seen, nor Lucia herself: a frame behind the curtain at most (%d, %d)", copySeen, leadSeenFor);
         CHECK(sim.opens == 1 && pedSeen && !leadSeen && spot, "the studio opens as her: she's the one you see, on that very spot, and Lucia never is");
         CHECK(marked, "the screen shows what she wears as worn, not what Lucia wears");
         CHECK(live, "a piece picked goes on her at once, in place of what it covers, and the rest of her stays");
@@ -700,6 +729,7 @@ static void studioTests() {
         CHECK(on(ped, jeans) && !on(ped, cutoffs) && on(ped, pHead) && on(ped, pTop) && on(ped, pShoes) && on(ped, pWatch) && items(ped).size() == 5, "with the pick on her and everything else she came in with");
         CHECK(items(kL) == luciaWas && items(kJ) == jasonWas, "Lucia and Jason have on exactly what they had, piece by piece");
         CHECK(asBefore() && !studio::holdsSaves(), "their wardrobes too, record by record, with the same marks; then the game may save");
+        CHECK(sim.loud == 0 && logged("pieces taken out in", at) && logged("there before are still there", at), "every piece of the visit goes out the quiet way, and the log says what was there before still is");
         CHECK(bodyshape::bodyText("lucia") == herShape && bodyshape::bodyText("jason") == hisShape, "their sliders too");
         CHECK(logged("Lucia is as before the visit: 5 pieces, 0 differ", at) && !util::fileExists(util::dataDir() + L"studio_lent.txt"), "and the log says so");
         std::string why;
@@ -712,14 +742,29 @@ static void studioTests() {
         world(true);
         const uint64_t w1 = become(kHer, {pHead, pTop, cutoffs});
         bool onHer = false, offAgain = false, over = false, pickBack = false;
-        sim.openFor = 9;
-        visit({{1.2, [&] { dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, lEdit, hat}); }}, {2.0, [&] { onHer = on(w1, hat); }},
-               {2.2, [&] { dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, lEdit}); }}, {3.0, [&] { offAgain = !on(w1, hat); }},
-               {3.2, [&] { pick(jeans, cutoffs, kL, hers, true); }},
-               {5.0, [&] { dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, lEdit}); }}, {6.4, [&] { over = !on(w1, jeans); }},
-               {6.6, [&] { dress(kL, {0xD0000001u, 0xD0000003u, tank, jeans, lEdit}); }}, {7.6, [&] { pickBack = on(w1, jeans); }}});
+        sim.openFor = 11;
+        visit({{2.6, [&] { look(hat, 0); }}, {3.4, [&] { onHer = on(w1, hat); }},
+               {3.6, [&] { look(0, hat); }}, {4.2, [&] { offAgain = !on(w1, hat); }},
+               {4.4, [&] { pick(jeans, cutoffs, kL, hers, true); }},
+               {6.0, [&] { look(shades, jeans); }}, {7.4, [&] { over = !on(w1, jeans) && on(w1, shades); }},
+               {7.6, [&] { look(jeans, shades); }}, {8.6, [&] { pickBack = on(w1, jeans) && !on(w1, shades); }}});
         CHECK(onHer && offAgain, "a piece only looked at, never marked by the game, shows on her and goes again");
-        CHECK(over && pickBack && on(w1, jeans) && !on(w1, hat) && items(kL) == luciaWas, "another looked at over a pick, then the pick again: the pick stays, Lucia as before");
+        CHECK(over && pickBack && on(w1, jeans) && !on(w1, hat) && items(kL) == luciaWas, "another looked at over a pick, then the pick again: the pick stays, Lucia as before (%d %d %d %d %d)", over, pickBack, on(w1, jeans), on(w1, hat), items(kL) == luciaWas);
+
+        // ---- the game shows the copy again every frame; and one it set down kilometres away
+        world(true);
+        const uint64_t again = become(kHer, {pHead, pTop, cutoffs});
+        reshow = true, at = g_log.size();
+        visit({{1.5, [&] { pick(jeans, cutoffs, kL, hers, true); }}});
+        reshow = false;
+        CHECK(on(again, jeans) && g_alpha[kCopy] == 0 && g_alpha.count(kCopy) && !g_alpha.count(kL) && items(kL) == luciaWas && logged("your ped takes its place", at), "a copy shown again each frame is made see-through as well, Lucia isn't");
+        world(true);
+        const uint64_t farOff = become(kHer, {pHead, pTop, cutoffs});
+        farCopy = true;
+        bool stays = false;
+        visit({{1.0, [&] { stays = g_where[farOff].x == g_where[kL].x && seen(farOff); }}, {1.5, [&] { pick(jeans, cutoffs, kL, hers, true); }}});
+        farCopy = false;
+        CHECK(stays && on(farOff, jeans) && items(kL) == luciaWas, "a copy set down kilometres away: your ped stays where the camera is, and wears what's picked");
 
         // ---- the game dresses her by her wardrobe a while after it, when nobody sees her
         world(true);
@@ -775,6 +820,7 @@ static void studioTests() {
         for (int i = 0; i < 900; ++i) { g_simTime += 1 / 30.0, g_onTime(); jobs::runPosted(); }
         CHECK(g_playerNow == kL && seen(kL) && !g_peds.count(w5) && items(kL) == luciaWas, "cut short by a reload: the next start shows Lucia again and clears up");
 
+        simVhExports().erase("worldGetAll"), g_alpha.clear();
         simBodies.clear(), g_otherHash = 0, g_unseen.clear(), g_peds.clear(), g_playerNow = kL, g_men = menWas, g_onTime = tickWas;
         g_inventory.clear();
         game::testLentReset();
