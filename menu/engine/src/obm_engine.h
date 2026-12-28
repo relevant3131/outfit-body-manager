@@ -867,11 +867,10 @@ void choosePair(int lead, uint32_t hair, uint32_t facial, const char* why);
 uint32_t drawn(int lead);
 void seenAs(int lead, uint32_t set, const char* why);
 // 2.0.0 beta 10, for hairfollow.cpp: a set drawn on p's head hair when no slider colour is (0: the game's own again), the sets the
-// game itself gave that hair, the set nearest a colour (0xRRGGBB), and how far two sets are apart to the eye (about 2: just seen)
+// game itself gave that hair, and how far two sets are apart to the eye (about 2: just seen)
 void follow(const Ped& p, uint32_t set);
 uint32_t following(const Ped& p);
 bool gameSets(const Ped& p, std::vector<uint32_t>* out);
-uint32_t nearestSet(uint32_t rgb);
 double setsApart(uint32_t a, uint32_t b);
 }  // namespace haircolour
 // 2.0.0 beta 10: somebody else's way of walking on the one you play (walkstyle.cpp), kept for Jason, Lucia and each ped of your own apart
@@ -883,7 +882,10 @@ bool on();                                          // it's on them this moment 
 void pick(uint64_t model, const std::string& name);  // 0: their own
 void tick(double now);
 }  // namespace walkstyle
-namespace hairfollow { void tick(double now); }  // 2.0.0 beta 10: a colour of the Wardrobe's list shows on every hairstyle
+namespace hairfollow {  // 2.0.0 beta 10: a colour of the Wardrobe's list shows on every hairstyle
+void tick(double now);
+void built(const Ped& p, const std::vector<metaped::Worn>& on);  // worker: p was just built as a whole with these on
+}  // namespace hairfollow
 // Clothing Scan (clothes_scan.cpp): what the game's people wear, into a file to send. Only in test builds: the build says so
 // (/DOBM_CLOTHES_SCAN, .github/workflows/ci.yml), so a release never has it.
 #ifndef OBM_CLOTHES_SCAN
@@ -1535,6 +1537,8 @@ bool takesAgain(const Ped& p, const std::string& name);  // 1.4.1, worker: the g
 void loadingSave(bool on);  // 1.3.9, worker: a save goes on: pieces asked for together, no build of the look until the caller's own at the end
 bool wearOwnKey(const Ped& me, const metaped::Worn& x, const std::string& what);  // 1.3.9, worker: one piece by the key it holds, in place of what covers the same part
 void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
+void builtWhole(const Ped& p, const std::string& name);  // 2.0.0 beta 11, worker: the one you play built as a whole, so hair and colours are drawn
+std::vector<uint32_t> hairWorn(const Ped& p);            // the hair, beard and colours p has on
 int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)
 // 1.3.9, worker: p back in what it wore (was), piece by piece, no build: what's gone goes back on, what came on by itself comes
 // off. cover: a garment or a part of the body was among them, so what clothes hide may be wrong until a build.

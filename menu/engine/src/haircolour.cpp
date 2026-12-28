@@ -374,12 +374,6 @@ bool gameSets(const Ped& p, std::vector<uint32_t>* out) {
     return false;
 #endif
 }
-uint32_t nearestSet(uint32_t rgb) {
-    load();
-    const float c[3] = {float((rgb >> 16) & 0xFF), float((rgb >> 8) & 0xFF), float(rgb & 0xFF)};
-    const int i = nearest(c);
-    return i < 0 ? 0 : g_sets[size_t(i)].name;
-}
 double setsApart(uint32_t a, uint32_t b) {
     load();
     const Colour *x = nullptr, *y = nullptr;

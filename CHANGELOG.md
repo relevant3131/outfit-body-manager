@@ -2,6 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 11 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Hair colors show at once**, on every hairstyle. As a ped of your own, colors from the shops' part of the list were worn but not drawn until
+  something else redrew the ped, like another hairstyle or Take Off Everything. The game only draws a hair color when it builds the ped as a
+  whole, so every hair color, hairstyle, beard and beard color you pick does that now, and so do a saved outfit's own hair and Undo. Beta 10
+  guessed the nearest color instead, which was often wrong. That's gone, and what it had written down isn't used.
+- Pick a few colors quickly and only the last one is built.
+- **Solace Clothing Studio as a ped of your own**: Lucia (or Jason) stood beside your ped, and the clothes went on her. The game's wardrobe
+  screen dresses a copy it makes of them. That copy is out of sight now, your ped stands in its place, and what you look at and pick goes on
+  your ped.
+- No more "removed from your inventory" messages for the clothes the studio borrows.
+- **Every piece is on the studio's shelves**, also when another mod lists it. About 11,700 of Lucia's were left out next to such a mod, so
+  sections like Bikini Tops looked short. The log counts each shelf.
+
 ## 2.0.0 beta 10 (a very early test build, not a release)
 
 Hair, tattoos and the first walking styles. Not tried in the game yet; the checks outside it pass.

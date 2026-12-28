@@ -3569,8 +3569,15 @@ void drawnAnew(const Ped& p0, uint32_t id, const std::string& name, bool cloth) 
     const std::string cn = listName(id);
     const bool hair = cn == "Hairstyles" || cn == "Facial Hair" || cn == "Hair Color" || cn == "Facial Hair & Brow Color";
     if (!hair && !cloth) return;
+    if (wearlook::lookOn(p) && !hair) return;
+    ::wardrobe::builtWhole(p, name);
+}
+}  // namespace
+// 2.0.0 beta 11, worker: the one you play built as a whole with what they wear, so hair and its colour are drawn as they are (hairfollow.cpp).
+void builtWhole(const Ped& p, const std::string& name) {
+    if (!alive(p)) return;
     if (wearlook::lookOn(p)) {
-        if (hair && !wearlook::applying()) wearlook::bake(p);
+        if (!wearlook::applying() && wearlook::bake(p) && alive(p)) hairfollow::built(p, everyPiece(p));
         return;
     }
     static bool dropsBody = false;  // the build took the swapped body off: left alone from then on, this session
@@ -3588,6 +3595,14 @@ void drawnAnew(const Ped& p0, uint32_t id, const std::string& name, bool cloth) 
     const int back = wearKeys(p, lost, nullptr);
     util::log("wardrobe: %s: the build took %zu face or body pieces of the swap off: %d put back, and picks aren't built again this session", name.c_str(), lost.size(), back);
 }
+// 2.0.0 beta 11: the hair, beard and colours p has on, to see whether an outfit changed them.
+std::vector<uint32_t> hairWorn(const Ped& p) {
+    std::vector<uint32_t> v;
+    for (const metaped::Worn& x : everyPiece(p)) if (x.item && (metaped::hair(x.cat) || haircolour::placeKind(x.cat) >= 0 || headHair(x.item, x.cat))) v.push_back(x.item);
+    std::sort(v.begin(), v.end());
+    return v;
+}
+namespace {
 bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack, const metaped::Worn* saved) {
     // 1.3.1: no second try with the other gender's key (Nate's log, 21:05: refused both ways on a body of gender 0; it
     // only made each refusal take twice as long)
@@ -4523,7 +4538,14 @@ void livePut(uint32_t id, std::string name) {
     if (g_liveMode != Live::Npc) failsafe::beforeChange("a Wardrobe change");  // 0.12.0
     if (g_liveMode != Live::Npc) keepOff("you put something on");
     else stateOf(p).keep = g_liveKeep = false;
-    jobs::post((i18n::tr("Dressing") + " " + who).c_str(), [p, who, id, name] { if (wearOnPed(p, who, id, name)) ownWatch(p, name, {id}); });
+    jobs::post((i18n::tr("Dressing") + " " + who).c_str(), [p, who, id, name] {
+        if (!wearOnPed(p, who, id, name)) return;
+        ownWatch(p, name, {id});
+        // 2.0.0 beta 11 (Nate, 28 Dec: "hair color is still being weird"; his log: Blonde Balayage, Green, Lilac Blue and two Ash Blondes
+        // worn and not drawn on a ped of his own): hair and its colour are built in here as from every other list. Another pick waiting:
+        // its own build does for both (or hairfollow.cpp's, once things are still)
+        if (!jobs::queued()) drawnAnew(p, id, name, false);
+    });
 }
 // 0.13.1, NPC Inspector > Clothing > Wear Their Clothes: what the selected ped has on, put on the character you control.
 // Nobody is replaced and the body, face and model stay yours: the pieces (clothes, accessories, hair and beards; never
@@ -9302,6 +9324,7 @@ int rebuildKeeping(const Ped& p, const char* what, bool redrawColours) {
     else if ((built = metaped::rebuild(p, &why)))
         for (int i = 0; i < 12 && alive(p); ++i) WAIT(100);
     if (!alive(p)) return -1;
+    if (built) hairfollow::built(p, before);
     metaped::worn(p, &after, nullptr);
     int back = 0, tried = 0;
     // 1.3.9: hair first, a headband after it, colours last; and a hair colour the build dropped goes back on too
