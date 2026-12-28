@@ -52,7 +52,7 @@ Face Shape: Nose, Lips & Mouth and Brows (1.3.3; research only, no code included
 Solace Clothing Studio (2.0.0 beta; MIT, code included) - the engine's own project (https://github.com/ACDevkit/Kerosene, MIT License, see
   LICENSE in this folder), newer than the copy in this folder
   - pull request #206 by Solilord: the story script's wardrobe controller and the script call that opens the game's wardrobe where you stand.
-  - pull request #446 by D-E-N-U: the shop catalogue's layout, pieces shown that aren't owned and booked when they're put on, the single
+  - pull request #446 by D-E-N-U: that the game's shop screens show a copy of whoever opened them, the shop catalogue's layout, pieces shown that aren't owned and booked when they're put on, the single
     native handlers taken over for it, the lists' load limits, the lock small pastimes put on the wardrobe, the room its camera needs,
     a booking without a message and taking a record out of the inventory again. And for the clothes no shop has: which pieces there are, with
     the shop piece each is most like, its colour and its name (menu/assets/studio_pieces.bin has them, with more pieces and names of our

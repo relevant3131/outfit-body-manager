@@ -635,8 +635,11 @@ struct Lent {
     float h = 0;
     Vehicle veh;
     int seat = -2;
+    std::vector<Ped> copies;        // the ones the game's screen made of the lead
+    int leadShown = 0, copyShown = 0;  // times they were seen again and put out of sight
 };
 static Lent g_lent;
+static double g_lentOver = 0;       // when the last one ended: the game may show the lead again a moment after it
 static const char* lentName() { return g_lent.hash == kJason ? "Jason" : "Lucia"; }
 bool lent() { return g_lent.on; }
 Ped lentPed() { return g_lent.on ? g_lent.ped : Ped{}; }
@@ -645,15 +648,56 @@ Ped keeper() { return lead() >= 0 ? me() : basePed(); }
 #ifdef OBM_TEST
 void testLentReset() { g_lent = Lent{}, g_original = Ped{}, g_originalChar = 0, g_borrowedNpc = false, g_away = false, saveOriginal(); }
 #endif
-static void lentGlue() {  // your ped where the lead stands and turned the same way, or out of sight with them
-    if (exists(g_lent.ped) && exists(g_lent.lead)) {
-        const Vector3 at = coords(g_lent.lead);
+static Ped lentSpot() {  // who your ped stands in for: the screen's copy, when it's here (seldom it's set down kilometres away), else the lead
+    for (size_t i = g_lent.copies.size(); i-- > 0;)
+        if (exists(g_lent.copies[i]) && (!exists(g_lent.lead) || dist(coords(g_lent.copies[i]), coords(g_lent.lead)) < 5.f)) return g_lent.copies[i];
+    return g_lent.lead;
+}
+static void lentUnseen() {  // the lead and every copy of them. Seen again and again: something shows them each frame, so see-through as well
+    for (const Ped& p : g_lent.copies)
+        if (exists(p) && !(p == g_lent.ped) && !(p == g_lent.lead) && ENTITY::IS_ENTITY_VISIBLE(p)) {
+            ENTITY::SET_ENTITY_VISIBLE(p, FALSE);
+            if (++g_lent.copyShown == 4) for (const Ped& q : g_lent.copies) if (exists(q)) ENTITY::SET_ENTITY_ALPHA(q, 0, FALSE);
+        }
+    if (exists(g_lent.lead) && ENTITY::IS_ENTITY_VISIBLE(g_lent.lead)) ENTITY::SET_ENTITY_VISIBLE(g_lent.lead, FALSE), ++g_lent.leadShown;
+}
+static void lentGlue() {  // your ped where the one it stands in for is and turned the same way, or out of sight with them
+    lentUnseen();
+    const Ped spot = lentSpot();
+    if (exists(g_lent.ped) && exists(spot)) {
+        const Vector3 at = coords(spot);
         if (dist(coords(g_lent.ped), at) > 0.01f) ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_lent.ped, at, FALSE, FALSE, FALSE, -1.0f);
-        const float h = heading(g_lent.lead);
+        const float h = heading(spot);
         if (std::fabs(heading(g_lent.ped) - h) > 0.001f) ENTITY::SET_ENTITY_HEADING(g_lent.ped, h);
     }
     if (exists(g_lent.ped) && (ENTITY::IS_ENTITY_VISIBLE(g_lent.ped) != 0) != g_lent.showPed) ENTITY::SET_ENTITY_VISIBLE(g_lent.ped, g_lent.showPed ? TRUE : FALSE);
-    if (exists(g_lent.lead) && ENTITY::IS_ENTITY_VISIBLE(g_lent.lead)) ENTITY::SET_ENTITY_VISIBLE(g_lent.lead, FALSE);
+}
+void lentCopy(const Ped& copy) {
+    if (!g_lent.on || !exists(copy) || copy == g_lent.lead || copy == g_lent.ped) return;
+    auto& v = g_lent.copies;
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const Ped& p) { return p == copy || !exists(p); }), v.end());
+    v.push_back(copy);
+    lentGlue();
+}
+std::string lentState() {
+    auto one = [](const char* who, const Ped& p) {
+        if (!exists(p)) return util::fmt("%s gone", who);
+        const Vector3 at = coords(p);
+        return util::fmt("%s %s at (%.2f, %.2f, %.2f) facing %.2f", who, ENTITY::IS_ENTITY_VISIBLE(p) ? "SEEN" : "out of sight", at.x, at.y, at.z, heading(p));
+    };
+    std::string s = one("your ped", g_lent.ped) + "; " + one(lentName(), g_lent.lead) + util::fmt(" (shown again %d times)", g_lent.leadShown);
+    for (const Ped& p : g_lent.copies) s += "; " + one("the screen's copy", p);
+    return s + util::fmt(" (shown again %d times)", g_lent.copyShown);
+}
+std::vector<Ped> pedsLike(uint64_t model) {
+    std::vector<Ped> out;
+    using All = int (*)(int, Entity*, int);
+    static Entity all[1024];
+    const auto get = reinterpret_cast<All>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "worldGetAll")));
+    const int n = get ? get(0, all, 1024) : -1;
+    for (int i = 0; i < std::min(n, 1024); ++i) if (exists(all[i]) && (!model || uint64_t(modelOf(all[i])) == model)) out.push_back(all[i]);
+    if (n < 0) for (const Ped& p : nearbyPeds(20.f, 64)) if (!model || uint64_t(modelOf(p)) == model) out.push_back(p);
+    return out;
 }
 void lentShow(bool ped) {
     if (!g_lent.on) return;
@@ -733,6 +777,7 @@ bool lentBack(std::string* why) {
             ENTITY::SET_ENTITY_HEADING(ped, h);
             show(ped);
             asplayer::apply(ped, you, false, animals::controlling());
+            g_lentOver = util::now();
             util::log("lent: control is your ped's again, %s is %s", lentName(), g_lent.story ? "kept hidden as before" : g_lent.brought ? "parked again" : "back where they were");
             g_lent = Lent{};
             return true;
@@ -1341,6 +1386,7 @@ void transformTick(double now) {
         lentGlue();
         if (!g_lent.story && g_original.valid() && now >= nextFollow && exists(g_original)) {  // the one behind your ped is kept near all the same
             nextFollow = now + 1.0;
+            if (ENTITY::IS_ENTITY_VISIBLE(g_original)) hide(g_original, true);
             const Vector3 c = coords(p);
             ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_original, vec(c.x, c.y, c.z - 25.f), TRUE, TRUE, FALSE, -1.0f);
         }
@@ -1400,6 +1446,7 @@ void transformTick(double now) {
     }
     if (now < g_showUntil && !player::state().invisible && !freecam::ghostOn() && !ENTITY::IS_ENTITY_VISIBLE(p))
         show(p);
+    if (g_original.valid() && now < g_lentOver + 10.0 && exists(g_original) && ENTITY::IS_ENTITY_VISIBLE(g_original)) hide(g_original, true), nextFollow = 0;
     if (g_original.valid() && now >= nextFollow && exists(g_original)) {
         nextFollow = now + 1.0;
         Vector3 c = coords(p);

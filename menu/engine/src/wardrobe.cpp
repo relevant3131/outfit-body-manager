@@ -10486,14 +10486,17 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
     int on = 0, gone = 0, left = 0, back = 0;
     const bool held = g_bakeHold;
     g_bakeHold = true;
-    for (const metaped::Worn& x : off) gone += alive(me) && takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true);
-    if (look) for (const metaped::Worn& x : c.goes) if (alive(me) && !wearsPiece(now, x.item)) wearlook::pieceOff(me, x.item);  // the game took it off already: off the look's record too
-    for (const metaped::Worn& x : c.stays) if (!wearsPiece(everyPiece(me), x.item)) (put(x) ? back : left) += 1;
-    if (onlyShow) {
+    if (onlyShow) {  // live, while somebody flicks through the screen: the new one first, then what it's instead of, nothing waited for or noted
         for (const metaped::Worn& x : c.picks) left += !put(x);
+        for (const metaped::Worn& x : off) if (alive(me)) metaped::removeItem(me, x.item);
+        const std::vector<metaped::Worn> is = everyPiece(me);
+        for (const metaped::Worn& x : c.stays) if (!wearsPiece(is, x.item)) left += !put(x);
         g_bakeHold = held;
         return left;
     }
+    for (const metaped::Worn& x : off) gone += alive(me) && takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true);
+    if (look) for (const metaped::Worn& x : c.goes) if (alive(me) && !wearsPiece(now, x.item)) wearlook::pieceOff(me, x.item);  // the game took it off already: off the look's record too
+    for (const metaped::Worn& x : c.stays) if (!wearsPiece(everyPiece(me), x.item)) (put(x) ? back : left) += 1;
     std::vector<uint32_t>& mine = addedOn(me);
     for (const metaped::Worn& x : c.picks) {  // last, so nothing goes over them
         const bool ok = put(x);

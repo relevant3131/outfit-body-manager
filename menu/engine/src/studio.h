@@ -113,7 +113,7 @@ void shelvesClose();                                  // the game's own answers 
 struct Sim {
     bool on = false, room = true, holdsFloor = true, away = false, hooks = false, takesOver = true;
     double loadsFor = 0, movedAt = 0;                  // how long the room takes
-    int warmed = 0;
+    int warmed = 0, loud = 0;                          // pieces taken out a way the game tells the player about
     std::vector<std::vector<uint32_t>> shelves;
     int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened
