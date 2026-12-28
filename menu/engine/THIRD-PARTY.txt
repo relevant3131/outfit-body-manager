@@ -63,6 +63,7 @@ Solace Clothing Studio (2.0.0 beta; MIT, code included) - the engine's own proje
   written down and taken back, and holding the saves are our own.
   Which kits the game's people wear and what a piece's name reads as (research only, for tools/research/studio_list.py) - gta6-runtime-hashes
     (https://github.com/shyncf-source/gta6-runtime-hashes). Nothing of the game's own files is in this mod.
+  Where the game's script keeps the copy its screens dress (research only, no code included) - Leonida Outfitters by SirReborn.
   Into an interior and held there until it has loaded (research only) - ViceHook by Ethan Aldrich (MIT, https://github.com/0x000NULL/vicehook).
 
 Snow on the Ground (1.3.3; research only, no code included) - Dynamic Weather & Seasons by lagman-kgierek

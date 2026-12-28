@@ -15,6 +15,8 @@ Not tried in the game yet; the checks outside it pass.
   screen dresses a copy it makes of them. That copy is out of sight now, your ped stands in its place, and what you look at and pick goes on
   your ped.
 - No more "removed from your inventory" messages for the clothes the studio borrows.
+- **Every piece is on the studio's shelves**, also when another mod lists it. About 11,700 of Lucia's were left out next to such a mod, so
+  sections like Bikini Tops looked short. The log counts each shelf.
 
 ## 2.0.0 beta 10 (a very early test build, not a release)
 
