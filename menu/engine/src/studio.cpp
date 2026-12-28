@@ -876,7 +876,7 @@ bool show(Visit& v, std::string* why) {
             }
             if (other && !closing) twin.find(v, shownAt > 0);
             // With a ped of your own the curtain waits for the screen's copy, so that nobody sees it
-            if (shownAt && !lit && (!other || twin.ready() || now - shownAt > 1.5)) {
+            if (shownAt && !lit && (!other || twin.ready() || now - shownAt > 1.5) && (!salonOn() || salon::seated() || now - shownAt > 5.0)) {
                 lit = true;
                 if (v.own) game::lentShow(true);
                 g_darkTo = 0.f, g_say.clear();

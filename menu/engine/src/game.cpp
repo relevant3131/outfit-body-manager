@@ -717,15 +717,17 @@ static void selfGlue() {
 }
 void selfShown(bool on) {
     if (on && g_lent.on) return;
+    const std::vector<Ped> had = g_self.copies;  // (found before the page was up)
     g_self = Self{};
     g_self.on = on;
-    if (on) g_self.ped = me(), selfGlue();
+    if (on) g_self.copies = had, g_self.ped = me(), selfGlue();
 }
 bool selfIsShown() { return g_self.on; }
 void lentCopy(const Ped& copy) {
-    if (g_self.on && exists(copy) && !(copy == g_self.ped)) {
+    if (!g_lent.on && exists(copy) && !(copy == me())) {
         if (std::find(g_self.copies.begin(), g_self.copies.end(), copy) == g_self.copies.end()) g_self.copies.push_back(copy);
-        return selfGlue();
+        if (g_self.on) selfGlue();
+        return;
     }
     if (!g_lent.on || !exists(copy) || copy == g_lent.lead || copy == g_lent.ped) return;
     auto& v = g_lent.copies;

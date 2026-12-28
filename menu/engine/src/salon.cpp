@@ -55,7 +55,8 @@ struct State {
     Shelves shelves;
     std::map<uint32_t, const Good*> by;
     Ped ped;
-    bool male = false, up = false;                                     // up: they're in the picture
+    bool male = false, up = false, ready = false;                      // up: they're in the picture; ready: they can be, once the page is there
+    double upAt = 0;
     Vector3 spot{};                                                    // where they stood, and facing
     float heading = 0;
     std::vector<metaped::Worn> first, base, have;                      // as they came (for the salon undressed); with what's picked; as they are now
@@ -454,23 +455,33 @@ bool stock(bool male, size_t* n, std::string* why) {
     util::log("salon: %s for %s: %zu of %zu on the shelves, %zu sections", title(g.kind), male ? "a man" : "a woman", *n, g.shelves.goods.size(), g.shelves.lists.sections.size());
     return true;
 }
-void seat(const Ped& p, float heading) {
-    g.ped = p, g.spot = game::coords(game::me()), g.heading = heading;
+static void sit() {
+    if (g.up || !g.ready || !game::exists(g.ped)) return;
     if (!lentOne()) game::selfShown(true);
     else game::lentShow(true);  // (behind the curtain: one that's out of sight may not be posed at all)
+    if (!fake()) ENTITY::FREEZE_ENTITY_POSITION(g.ped, TRUE), ENTITY::SET_ENTITY_COLLISION(g.ped, FALSE, FALSE, FALSE);  // (else the chair and they push each other away)
+    g.up = true, g.upAt = util::now();
+}
+void seat(const Ped& p, float heading) {
+    g.ped = p, g.spot = game::coords(game::me()), g.heading = heading;
     wardrobe::salonBare(p, g.kind == Kind::Ink, g.male);
     g.first = g.base = g.have = wardrobe::salonWorn(p);
+    // As Jason or Lucia the page has work of its own to do with them before it's there: they stand free for that, and sit down behind the curtain
+    // once it's up. A ped of your own it knows nothing of: that one sits at once.
+    if (!fake()) ENTITY::FREEZE_ENTITY_POSITION(p, TRUE), ENTITY::SET_ENTITY_COLLISION(p, FALSE, FALSE, FALSE);  // (the chair stands where they do for a moment)
     bool ok = false;
     for (int i = 0; i < 2 && !ok; ++i) ok = make(g.chair, g.kind == Kind::Ink ? kInkChairs[i] : kChairs[g.male ? 1 : 0][i], false);
     if (g.kind == Kind::Ink) make(g.table, kTable, true);
-    if (!fake()) {
-        ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
-        ENTITY::SET_ENTITY_COLLISION(p, FALSE, FALSE, FALSE);  // (else the chair and they push each other away)
-    }
     g.view = viewOfGroup(g.kind == Kind::Ink ? "Whole Torso" : "Hairstyles");
-    g.want = Pose::Sits, g.up = true;
-    for (const double from = util::now(); util::now() - from < 5.0 && ((g.chair.there() && !g.placed)); WAIT(0)) {}  // (frame() does it, still in the dark)
+    g.want = Pose::Sits, g.ready = true;
+    if (!lentOne()) {
+        if (!fake()) ENTITY::SET_ENTITY_COLLISION(p, TRUE, TRUE, FALSE), ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
+        return;
+    }
+    sit();
+    for (const double from = util::now(); util::now() - from < 5.0 && !seated(); WAIT(0)) {}  // (frame() does it, still in the dark)
 }
+bool seated() { return g.up && (!g.chair.there() || g.placed) && util::now() - g.upAt > 0.2; }
 void step(double now, uint32_t highlighted, std::vector<uint32_t>* pressed) {
     if (!g.up || !game::exists(g.ped)) return;
     std::vector<uint32_t> p;
@@ -514,13 +525,15 @@ void frame(double now, bool up) {
         ++blocked;
 #endif
     }
+    if (up) sit();
     if (!g.up || !game::exists(g.ped)) return;
     poseStep(now);
     if (up) camStep(dt);
 }
 bool taken() { return !g.picks.empty(); }
 void stand() {
-    if (!g.up) return;
+    g.ready = false;
+    if (!g.up) return gone(g.chair), gone(g.table);
     g.up = false;
     util::log("salon: over: %d looked at, %d didn't go on, %zu picked", g.looked, g.failed, g.picks.size());
     camOff();
@@ -563,7 +576,7 @@ int keep(const Ped& p, const std::vector<metaped::Worn>& came) {
 void clear() {
     if (g.kind == Kind::None) return;
     stand();
-    if (g.up == false) letDict(), gone(g.chair), gone(g.table);
+    letDict();
     game::lentPlace(false);
     if (game::selfIsShown()) game::selfShown(false);
     g = State{};

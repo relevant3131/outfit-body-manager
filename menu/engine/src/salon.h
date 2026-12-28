@@ -73,6 +73,7 @@ const Good* good(uint32_t key);
 const char* text(uint32_t key);                                      // a name of ours, also asked for by the game's own threads
 uint32_t titleKey();
 void seat(const Ped& p, float heading);                              // worker, in the dark: ready for the picture, then into the chair
+bool seated();                                                       // they're in the picture the way they'll stay
 void step(double now, uint32_t highlighted, std::vector<uint32_t>* pressed);  // worker, every frame the page is up
 void frame(double now, bool up);                                     // UI fiber, every frame: the pose, the camera, the button
 void stand();                                                        // worker, in the dark: the chair is gone, only what's picked is on
