@@ -1,4 +1,5 @@
 # Made by studio_more.py. piece, 1 Jason or 2 Lucia, the menu's list, its name, which one of it
+# 2.0.0 beta 19: without the ones that are only a shape (plain_shapes.py), which have a colored one here or in the menu instead
 2D5B1A0E	1	Hats & Caps	Beanie Hat	Style 1
 585C99C7	1	Hats & Caps	Beanie Hat	Style 2
 999354F9	1	Hats & Caps	Beanie Hat	Style 3
@@ -68,23 +69,11 @@ F72A60F8	1	Hats & Caps	Casual Cap	Style 56
 F7C7680A	1	Hats & Caps	Casual Cap	Style 57
 FBA66EFB	1	Hats & Caps	Casual Cap	Style 58
 FF1442DB	1	Hats & Caps	Casual Cap	Style 59
-CE3AA118	1	Headphones & Earbuds	Headphones & Earbuds From People	Style
-F55FA026	1	Masks	Tactical Mask	Style
 893AC8DE	1	Other	Name Tag	Style
-4A5DB370	1	Other	Police Duty Belt	Style
-7353127A	1	Other	Shower Towel	Style 1
-B2CCBFB6	1	Other	Shower Towel	Style 2
 41641EBF	1	Pants	Cargo Pants	Style 1
 C3312253	1	Pants	Cargo Pants	Style 2
 63774A00	1	Pants	Chinos Pants	Style
-12F16598	1	Pants	Track Pants	Style 1
-329E09D1	1	Pants	Track Pants	Style 2
-6D45BF69	1	Pants	Track Pants	Style 3
-900E45EF	1	Pants	Track Pants	Style 4
-BDE6ECFA	1	Pants	Track Pants	Style 5
-DBCD6D51	1	Pants	Track Pants	Style 6
-0A79B2F8	1	Shirts	Casual Shirt	Style
-71FA7607	1	Shirts	Cuban Shirt	Style
+F8F24DD5	1	Shirts	Cuban Shirt	Style
 8DB3F8CE	1	Shirts	Dress Shirt	Style
 35F0CD3B	1	Shorts	Board Shorts	Style 1
 6B13D1CC	1	Shorts	Board Shorts	Style 2
@@ -93,31 +82,12 @@ CBA6EF8C	1	Shorts	Board Shorts	Style 4
 173B0841	1	Shorts	Sports Shorts	Style 1
 27FDE618	1	Shorts	Sports Shorts	Style 2
 45C57384	1	Shorts	Sports Shorts	Style 3
-E8A31B38	1	Sweatshirts	Crewneck Sweatshirt	Style
-B9C3F425	1	T-Shirts & Tops	Crewneck T-Shirt	Style
 4B5E3413	1	T-Shirts & Tops	V-Neck T-Shirt	Style 1
 87CEDE3D	1	T-Shirts & Tops	V-Neck T-Shirt	Style 2
 F608DEF2	1	T-Shirts & Tops	V-Neck T-Shirt	Style 3
 227E9984	1	Vests & Gilets	No-Lapel Vest	Style
-0C628447	2	Bikini Bottoms & Leggings	G-String Underwear	Style 1
-179BF72F	2	Bikini Bottoms & Leggings	G-String Underwear	Style 2
-1B43C471	2	Bikini Bottoms & Leggings	G-String Underwear	Style 3
-2B5D7A40	2	Bikini Bottoms & Leggings	G-String Underwear	Style 4
-2CE2A4A5	2	Bikini Bottoms & Leggings	G-String Underwear	Style 5
-4056A21E	2	Bikini Bottoms & Leggings	G-String Underwear	Style 6
-4EE05EF3	2	Bikini Bottoms & Leggings	G-String Underwear	Style 7
-68F178B6	2	Bikini Bottoms & Leggings	G-String Underwear	Style 8
-8B178C2E	2	Bikini Bottoms & Leggings	G-String Underwear	Style 9
-B7EC5694	2	Bikini Bottoms & Leggings	G-String Underwear	Style 10
-BE1BB88C	2	Bikini Bottoms & Leggings	G-String Underwear	Style 11
-C0D9B208	2	Bikini Bottoms & Leggings	G-String Underwear	Style 12
-F899ED88	2	Bikini Bottoms & Leggings	G-String Underwear	Style 13
+4E047605	1	Vests & Gilets	No-Lapel Vest 3	Style 3
 48199E7A	2	Bras & Bikini Tops	Bustier Bodice	Style
-F8BA4F6F	2	Glasses	Butterfly Glasses	Style
-4953BD71	2	Glasses	Rectangle Glasses	Style
-6270FCCA	2	Glasses	Round Glasses	Style 1
-78B710FC	2	Glasses	Round Glasses	Style 2
-E1F78A10	2	Glasses	Round Glasses	Style 3
 03BA6479	2	Glasses	Wrap Shades	Style 1
 13937E94	2	Glasses	Wrap Shades	Style 2
 2114F954	2	Glasses	Wrap Shades	Style 3
@@ -183,24 +153,19 @@ FBE320A2	2	Hats & Caps	Casual Cap	Style 19
 FF6FD058	2	Hats & Caps	Casual Cap	Style 20
 2F103D6B	2	Hats & Caps	Cowboy Hat	Style 1
 B530ECD5	2	Hats & Caps	Cowboy Hat	Style 2
-D47FDD6F	2	Hats & Caps	Cowboy Hat	Style 3
 14ABEAD4	2	Hats & Caps	Visor Hat	Style 1
 55916549	2	Hats & Caps	Visor Hat	Style 2
 71D50436	2	Hats & Caps	Visor Hat	Style 3
 7F540C47	2	Hats & Caps	Visor Hat	Style 4
 C0278DC5	2	Hats & Caps	Visor Hat	Style 5
-2AF7EA55	2	Headphones & Earbuds	Headphones & Earbuds From People	Style
-AB4D9D47	2	Helmets	Tactical Helmet	Style
 074592F8	2	Necklaces & Chains	Chain Necklace	Style 1
 38EBF7CF	2	Necklaces & Chains	Chain Necklace	Style 2
-D244B8FF	2	Necklaces & Chains	Chain Necklace	Style 3
 F6D0A7FD	2	Necklaces & Chains	Chain Necklace	Style 4
 AB481A7F	2	Pants	Jeans	Style 1
 D4CEDD5F	2	Pants	Jeans	Style 2
 E01D6D4C	2	Pants	Jeans	Style 3
 E03DFB31	2	Pants	Jeans	Style 4
 E7DC8716	2	Pants	Jeans	Style 5
-13C28F77	2	Shorts	G-String Underwear	Style
 71E32A4C	2	Shorts	Jean Shorts	Style 1
 C4DF493B	2	Shorts	Jean Shorts	Style 2
 27A59A90	2	T-Shirts & Tops	Crewneck T-Shirt	Style 1
@@ -209,7 +174,6 @@ C4DF493B	2	Shorts	Jean Shorts	Style 2
 58544A44	2	T-Shirts & Tops	Crewneck T-Shirt	Style 4
 7157165E	2	T-Shirts & Tops	Crewneck T-Shirt	Style 5
 A8FCA461	2	T-Shirts & Tops	Crewneck T-Shirt	Style 6
-B3C77A1F	2	T-Shirts & Tops	Crewneck T-Shirt	Style 7
 B51F63BF	2	T-Shirts & Tops	Crewneck T-Shirt	Style 8
 B5A61A83	2	T-Shirts & Tops	Crewneck T-Shirt	Style 9
 BB6FD719	2	T-Shirts & Tops	Crewneck T-Shirt	Style 10

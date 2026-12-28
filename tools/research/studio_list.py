@@ -107,9 +107,12 @@ for p in theirs:
     for k in (p[3], p[4]):
         if k in their_names: texts[k] = their_names[k]
 have = {p[0] for p in theirs} | styles | shop_ids
+# 2.0.0 beta 19: what is only the shape other pieces are made on is black by itself (plain_shapes.py): no piece here, though its definition goes along
+shapes = {int(x, 16) for x in re.findall("0x([0-9A-F]{8})u", open(os.path.join(ROOT, "menu/engine/src/plain_shapes.inc"), encoding="utf8").read())}
+assert not shapes & ({p[0] for p in theirs} | shop_ids)
 for e in extras:
     item, pack, cat, name, variant, gender, kind = e
-    if item in have or kind in (3, 5) or (cat >= 0 and cats[cat][1] != 0): continue
+    if item in shapes or item in have or kind in (3, 5) or (cat >= 0 and cats[cat][1] != 0): continue
     have.add(item)
     for lead in ((gender,) if gender else (1, 2)):
         twin = 0
@@ -130,7 +133,7 @@ for e in extras:
 more = [l.split("\t") for l in open(os.path.join(ROOT, "tools/research/studio_more.tsv"), encoding="utf8").read().splitlines() if l and l[0] != "#"]
 for item, lead, kind, name, style in more:
     item, lead = int(item, 16), int(lead)
-    assert item not in have, "%08X is in a list already" % item
+    assert item not in have and item not in shapes, "%08X is in a list already, or only a shape" % item
     have.add(item)
     look, twin = "Necklaces & Chains" if kind == "Other" else kind, None  # (as above: these have no place of their own)
     for _ in range(4):

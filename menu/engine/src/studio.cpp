@@ -961,8 +961,8 @@ void visitThere(Trip& t) {
     if (full) {
         const bool there = roomReady(v.me, &v.where, &fallback);
         g_clock.lap("rest of the room");
-        if (!there) why = g_leave ? kLeft : "There's no room for the camera here. Try again somewhere open";
-        g_say = fallback ? "The studio didn't load: opening where you stand" : "Opening the studio";
+        if (!there) why = g_leave ? kLeft : "There's no room for the camera here. Try again where there's more space around you";
+        g_say = fallback ? "No room for the camera here: opening in a room of the game" : "Opening the studio";
         if (there && g_leave) why = kLeft;
         else if (there && !roomStand(v.me)) why = "the floor there didn't hold";
         else if (there) g_clock.lap("standing still"), came = show(v, &why);
@@ -1095,7 +1095,7 @@ void visit() {
     else if (!t.came) util::notify("%s: %s", kName, why.c_str());
     else if (!g_only.empty()) util::notify("%s: %s of %s clothes this time, only what the shops sell: %s. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName,
                                            grouped(g_count[v.lead == 1]).c_str(), grouped(int(listedFor(v.lead == 1))).c_str(), g_only.c_str());
-    else if (t.fallback) util::notify("%s: the studio room didn't load this time, so it opened where you stood. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName);
+    else if (t.fallback) util::notify("%s: there was no room for the camera where you stood, so it opened in a room of the game. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName);
     else util::toast("What you have on is only worn. To keep it, save it in My Outfits or My Characters");
     if (!why.empty()) util::log("studio: %s", why.c_str());
     util::log("studio: the visit is over");
@@ -1195,6 +1195,7 @@ void tickNow(double now) {
 #endif
     backTick();
     if (g_watch && (pickDown(false) || pickDown(true))) shelvesPress();
+    if (g_watch) roomLight();
     if (g_watch && storeWay()) {
         page::frame();  // here and not in the visit's own loop: that one stands still while a piece goes on, and the page would with it
         pressTick(now);

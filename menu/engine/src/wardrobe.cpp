@@ -19,6 +19,7 @@
 #include "studio_pieces.h"
 
 #include <algorithm>
+#include <iterator>
 #include <array>
 #include <map>
 #include <set>
@@ -51,6 +52,7 @@ struct KitMaybe { uint16_t name; uint8_t gender; uint64_t model; };
 struct KitWith { uint32_t item, pack, with, withPack; };
 enum : uint8_t { kFlagLocked = 1, kFlagAward = 2, kFlagUnsold = 4, kFlagStory = 8, kFlagNever = 16 };
 #include "wardrobe_catalog.inc"
+#include "plain_shapes.inc"
 }  // namespace
 }  // namespace wardrobe
 
@@ -281,6 +283,12 @@ std::vector<uint64_t> kitPins(uint32_t item) {
     const KitPin* it = std::lower_bound(kKitPins, end, item, [](const KitPin& a, uint32_t b) { return a.item < b; });
     for (; it != end && it->item == item; ++it) if (it->model) v.push_back(it->model);
     return v;
+}
+// 2.0.0 beta 19 (Nate, 28 Dec: "theres a bunch of clothing that has no textures ... all black with no texturing or detail"): a piece that is
+// only the shape its colored ones are made on, in the plain version that brings no color. In no list and no search, since the colored ones
+// are there; its row stays, so what's saved with one keeps its name and goes on as before.
+bool plainShape(const ExtraItem& x) {
+    return x.kind == kExtraNpcKit && (!x.pack || x.pack == 0x44E21C90u) && std::binary_search(std::begin(kPlainShapes), std::end(kPlainShapes), x.item);
 }
 std::string xlabel(const ExtraItem& x) {
     std::string n = kStr[x.name];
@@ -5199,7 +5207,7 @@ const std::vector<ThemeItem>& namedItems() {
         if (g >= 0 && !isBody(kItems[i].id)) v.push_back(ThemeItem{kItems[i].id, 0, uint8_t(kThemeCount + g), 0});
     }
     for (int i = 0; i < kExtraCount; ++i) {
-        if (kExtras[i].kind == kExtraPhone || kExtras[i].kind == kExtraPerson) continue;
+        if (kExtras[i].kind == kExtraPhone || kExtras[i].kind == kExtraPerson || plainShape(kExtras[i])) continue;
         const int g = group(util::lower(xlabel(kExtras[i])), kExtras[i].cat);
         if (g >= 0) v.push_back(ThemeItem{kExtras[i].item, kExtras[i].pack, uint8_t(kThemeCount + g), 1});
     }
@@ -5211,7 +5219,7 @@ const char* themeTitle(int t) { return t < kThemeCount ? kThemes[t] : kNamed[t -
 bool themeFits(const ThemeItem& t, bool male, bool both, int key) {
     if (t.extra) {
         const ExtraItem* x = extra(t.item, t.pack);
-        return x && x->kind != kExtraPhone && (both || x->gender == (male ? 1 : 2));
+        return x && x->kind != kExtraPhone && !plainShape(*x) && (both || x->gender == (male ? 1 : 2));
     }
     const CatItem* c = catalog(t.item);
     return c && !isBody(c->id) && (both || genderFits(*c, male, key));
@@ -5234,7 +5242,7 @@ const ExtraLists& extraLists(bool story, bool male, bool both, int key) {
     ExtraLists& l = cache[id];
     for (int i = 0; i < kExtraCount; ++i) {
         const ExtraItem& x = kExtras[i];
-        if (x.kind == kExtraPerson) continue;  // under Hair & Body (peopleRows)
+        if (x.kind == kExtraPerson || plainShape(x)) continue;  // (the first: under Hair & Body, peopleRows)
         if (x.kind == kExtraPhone && !story) continue;  // a phone case goes on Jason's or Lucia's phone
         if (!both && x.gender != (male ? 1 : 2)) continue;
         l.rows[x.kind == kExtraPhone ? -3 : x.kind == kExtraStory ? -2 : x.cat].push_back(i);
@@ -6730,7 +6738,7 @@ const std::map<std::string, int>& nameWords() {
         }
     };
     for (int i = 0; i < kItemCount; ++i) if (kCats[kItems[i].cat].group == 0) add(cname(i));
-    for (int i = 0; i < kExtraCount; ++i) if (kExtras[i].kind != kExtraPerson) add(xname(i, true));
+    for (int i = 0; i < kExtraCount; ++i) if (kExtras[i].kind != kExtraPerson && !plainShape(kExtras[i])) add(xname(i, true));
     for (int c = 0; c < kCatCount; ++c)
         if (kCats[c].group == 0) add(util::lower(std::string(kCats[c].name) + " " + kCats[c].male + " " + kCats[c].female));
     for (int t = 0; t < kThemeCount + kNamedCount; ++t) add(util::lower(themeTitle(t)));
@@ -8609,7 +8617,7 @@ std::vector<std::pair<uint32_t, std::string>> findItems(const std::string& text,
     for (int i = 0; i < kItemCount && out.size() < most; ++i)
         if (matchesLower(cname(i)) && seen.insert(kItems[i].id).second) out.emplace_back(kItems[i].id, label(kItems[i]));
     for (int i = 0; i < kExtraCount && out.size() < most; ++i) {
-        if (kExtras[i].kind == kExtraPhone || seen.count(kExtras[i].item)) continue;
+        if (kExtras[i].kind == kExtraPhone || plainShape(kExtras[i]) || seen.count(kExtras[i].item)) continue;
         if (matchesLower(xname(i, true)) && seen.insert(kExtras[i].item).second) out.emplace_back(kExtras[i].item, xname(i));
     }
     // then the pieces of an Extra Pieces group whose name has every word ("tactical", "novelty masks")
@@ -8618,7 +8626,7 @@ std::vector<std::pair<uint32_t, std::string>> findItems(const std::string& text,
         if (!matches(kThemes[t.theme]) || seen.count(t.item)) continue;
         const CatItem* c = t.extra ? nullptr : catalog(t.item);
         const ExtraItem* x = t.extra ? extra(t.item, t.pack) : nullptr;
-        if ((c || x) && seen.insert(t.item).second) out.emplace_back(t.item, c ? label(*c) : xlabel(*x));
+        if ((c || (x && !plainShape(*x))) && seen.insert(t.item).second) out.emplace_back(t.item, c ? label(*c) : xlabel(*x));
     }
     return out;
 }
@@ -8657,6 +8665,26 @@ bool testPedListed(uint32_t id, bool male, int key) { const CatItem* c = catalog
 int testWhoMale() { return whoMale(); }
 // The simulator (0.11.0): extra pieces by kind, one put on Jason's or Lucia's live look by key, and a phone case.
 bool testListed(uint32_t id) { return catalog(id) || extra(id); }
+// 2.0.0 beta 19: the plain shapes: the pieces, how many rows are left out, how many a page, a group or the search still lists, and how many
+// of the pieces left out by everything have no name any more. kept: rows of the same pieces that bring their colors (another version).
+ShapeCount testShapes() {
+    ShapeCount n;
+    n.items.assign(std::begin(kPlainShapes), std::end(kPlainShapes));
+    for (int i = 0; i < kExtraCount; ++i) {
+        const ExtraItem& x = kExtras[i];
+        n.rows += plainShape(x);
+        n.kept += !plainShape(x) && x.kind == kExtraNpcKit && std::binary_search(n.items.begin(), n.items.end(), x.item);
+        n.nameless += plainShape(x) && (itemName(x.item).empty() || !extra(x.item, x.pack));
+        if (!plainShape(x)) continue;
+        for (const auto& f : findItems(xname(i), 100000)) n.found += f.first == x.item && xname(i) == f.second;
+    }
+    for (int m = 0; m < 2; ++m) for (int b = 0; b < 2; ++b) {
+        const ExtraLists& l = extraLists(true, m == 1, b == 1, m == 1 ? 1 : 0);
+        for (const auto& [page, rows] : l.rows) for (int i : rows) n.listed += plainShape(kExtras[i]), ++n.all;
+        for (const auto& t : l.themes) for (int i : t) if (const ThemeItem& ti = themeItemAt(i); ti.extra) if (const ExtraItem* x = extra(ti.item, ti.pack)) n.listed += plainShape(*x);
+    }
+    return n;
+}
 int testExtraCount(int kind) { int n = 0; for (int i = 0; i < kExtraCount; ++i) n += kExtras[i].kind == kind; return n; }
 uint32_t testExtraPick(int kind, int gender, uint32_t* pack) {
     for (int i = 0; i < kExtraCount; ++i)

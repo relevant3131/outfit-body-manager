@@ -1013,6 +1013,8 @@ int equip(int inv, const uint64_t guid[2], bool on, uint32_t reason = 0);       
 struct StudioItem { uint32_t id = 0; uint16_t cat = 0, name = 0; std::string kind; bool found = false; };  // found: no shop sells it (a reward, a story piece, never for sale)
 bool studioItem(uint32_t id, StudioItem* out);        // false: no piece of the shops' lists
 std::vector<StudioItem> studioItems(bool male);       // every garment and accessory of theirs
+struct ShapeCount { std::vector<uint32_t> items; size_t rows = 0, kept = 0, listed = 0, found = 0, nameless = 0, all = 0; };
+ShapeCount testShapes();
 bool studioBookable(uint32_t id);                     // the wardrobe has a place for it
 int buildMenu();
 void tick(double now);

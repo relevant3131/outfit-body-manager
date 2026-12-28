@@ -36,7 +36,7 @@ static void studioPiecesTests() {
         mine += wardrobe::studioItem(p.item, &it);
         unwanted += !std::binary_search(l.wanted.begin(), l.wanted.end(), p.item);
     }
-    CHECK(of[1] > 14000 && of[2] > 13000 && !of[0] && seen.size() == l.pieces.size(), "%zu for Jason and %zu for Lucia, each once", of[1], of[2]);
+    CHECK(of[1] > 13000 && of[2] > 12000 && !of[0] && seen.size() == l.pieces.size(), "%zu for Jason and %zu for Lucia, each once", of[1], of[2]);
     CHECK(!notShop && !mine && !unwanted && twinless < 400, "each has a shop's piece to stand next to but for %zu, none is a shop's own, and every definition is asked for", twinless);
     CHECK(std::is_sorted(l.wanted.begin(), l.wanted.end()) && std::is_sorted(l.texts.begin(), l.texts.end(), [](const auto& a, const auto& b) { return a.key < b.key; }), "sorted, as they're looked up");
     size_t placed[3] = {};
@@ -48,6 +48,20 @@ static void studioPiecesTests() {
     std::string cut = file.substr(0, file.size() / 2);
     kitread::List none;
     CHECK(!kitread::readList(reinterpret_cast<const uint8_t*>(cut.data()), cut.size(), &none, &why) && !why.empty(), "half a list: said, nothing is read (%s)", why.c_str());
+
+    // 2.0.0 beta 19: what's black because it's only the shape of other pieces
+    {
+        const wardrobe::ShapeCount n = wardrobe::testShapes();
+        size_t in = 0, sold = 0;
+        for (const auto& p : l.pieces) in += std::binary_search(n.items.begin(), n.items.end(), p.item);
+        for (const uint32_t it : n.items) { wardrobe::StudioItem s; sold += wardrobe::studioItem(it, &s); }
+        CHECK(n.items.size() > 2000 && std::is_sorted(n.items.begin(), n.items.end()) && !in && !sold, "none of the %zu plain shapes is in the studio, and no shop sells one", n.items.size());
+        CHECK(n.rows > 1500 && !n.listed && !n.found, "nor in our menu's pages, groups or search: %zu rows less, %zu shown", n.rows, n.listed + n.found);
+        CHECK(n.kept > 3000 && !n.nameless, "the %zu rows of them that bring colors stay, and one that's in a save has its name", n.kept);
+        size_t colored = 0;
+        for (const uint32_t it : {0xF23EC349u, 0x2431551Bu, 0x4E047605u, 0xF8F24DD5u, 0x34989B8Cu}) for (const auto& p : l.pieces) colored += p.item == it;
+        CHECK(colored == 4, "a shape nothing colored was there of has its colored ones in now");
+    }
 
     // the found ones of the game's own lists
     size_t found[2] = {}, all[2] = {};
@@ -440,7 +454,7 @@ static void studioStoreTests() {
         if (wardrobe::testListed(p.item) || wardrobe::itemLabel(p.item).empty()) continue;  // (355 seen on people in the game: only the game says what they are)
         ++extraOnes, unnamed += !p.twin || !wardrobe::studioBookable(p.twin) || !inStore.count(p.item);
     }
-    CHECK(extraOnes == 217 && !unnamed && !wardrobe::testListed(0x2D5B1A0Eu) && wardrobe::itemLabel(0x2D5B1A0Eu).rfind("Beanie Hat (", 0) == 0, "%zu pieces no list of the menu has: each in the store, with a name and a shop's piece whose place it takes (%zu without; %s)", extraOnes, unnamed,
+    CHECK(extraOnes == 178 && !unnamed && !wardrobe::testListed(0x2D5B1A0Eu) && wardrobe::itemLabel(0x2D5B1A0Eu).rfind("Beanie Hat (", 0) == 0, "%zu pieces no list of the menu has: each in the store, with a name and a shop's piece whose place it takes (%zu without; %s)", extraOnes, unnamed,
           wardrobe::itemLabel(0x2D5B1A0Eu).c_str());
     // who stands in: a shop's piece the lead can have
     std::set<uint32_t> shop[2];
@@ -657,7 +671,84 @@ static void studioStoreTests() {
     { Doors d; const auto r = play({fiber, unknown, elsewhere}, {fiber, unknown}, d, 60); CHECK(r[0] < 0 && r[1] >= 10 && r[1] < 10.1, "calls from other stacks only, on both: never taken there, and given up after 10 s (%.2f)", r[1]); }
 }
 
+// 2.0.0 beta 19: where it opens. Walls and floors of our own, looked through with the same rays as the game's.
+static void studioRoomTests() {
+    printf("== Solace Clothing Studio: where you stand\n");
+    struct Box { float x0, y0, x1, y1, z0, z1; };
+    std::vector<Box> walls;
+    std::function<float(float, float)> ground;
+    studio::RoomWorld w;
+    w.hit = [&](Vector3 a, Vector3 b, Vector3* at) {
+        const float len = game::dist(a, b);
+        const int n = std::max(1, int(len / 0.02f));
+        for (int i = 0; i <= n; ++i) {
+            const float f = float(i) / float(n), x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, z = a.z + (b.z - a.z) * f;
+            bool in = z <= ground(x, y);
+            for (const Box& k : walls) in = in || (x >= k.x0 && x <= k.x1 && y >= k.y0 && y <= k.y1 && z >= k.z0 && z <= k.z1);
+            if (in) return *at = game::vec(x, y, z), true;
+        }
+        return false;
+    };
+    const auto flat = [](float, float) { return 0.f; };
+    const Vector3 me = game::vec(0, 0, 1.027f);
+    const auto turned = [](float a, float b) { return std::fabs(std::remainder(a - b, 6.2831853f)); };
+    const auto off = [&](const studio::Place& p) { return game::dist(p.pos, me); };
+    studio::Place p;
+    ground = flat;
+    CHECK(studio::roomTestNear(w, me, 1.3f, &p) && off(p) < 0.01f && turned(p.heading, 1.3f) < 0.001f, "out in the open: right where you stand, facing the way you do");
+    walls = {{-20, 2, 20, 3, -1, 4}};
+    CHECK(studio::roomTestNear(w, me, 0.f, &p) && off(p) < 0.01f && turned(p.heading, 0.f) > 1.f, "a wall 2 m before you: the same spot, turned away from it (%.2f)", p.heading);
+    walls = {{-1.2f, -9, -1, 9, -1, 4}, {1, -9, 1.2f, 9, -1, 4}};
+    CHECK(studio::roomTestNear(w, me, 1.57f, &p) && off(p) < 0.01f && std::fabs(std::cos(p.heading)) > 0.99f, "in a corridor: along it");
+    walls = {{-1.5f, -1.5f, -1.4f, 1.5f, -1, 4}, {1.4f, -1.5f, 1.5f, 1.5f, -1, 4}, {-1.5f, -1.5f, 1.5f, -1.4f, -1, 4}, {-1.5f, 1.4f, 1.5f, 1.5f, -1, 4}};
+    CHECK(!studio::roomTestNear(w, me, 0.f, &p), "in a closet: nowhere here, and never through its walls to the outside: a room of the game");
+    walls.clear();
+    w.road = [](Vector3 at) { return std::fabs(at.x) < 3.5f; };
+    CHECK(studio::roomTestNear(w, me, 0.f, &p) && std::fabs(p.pos.x) >= 3.5f && off(p) < 9.f, "on a road: beside it, %.1f m away", off(p));
+    w.road = [](Vector3) { return true; };
+    CHECK(!studio::roomTestNear(w, me, 0.f, &p), "nothing but road around: a room of the game");
+    w.road = nullptr;
+    ground = [](float, float y) { return y * 0.35f; };
+    CHECK(studio::roomTestNear(w, me, 0.f, &p) && turned(p.heading, 0.f) > 1.f, "facing up a slope: turned, so the camera isn't in the hill");
+    ground = [](float x, float y) { return std::fabs(x) < 0.7f && std::fabs(y) < 0.7f ? 0.f : -30.f; };
+    CHECK(!studio::roomTestNear(w, game::vec(0, 0, 3.f), 0.f, &p), "no floor under you: not here");
+    // a room of the game: only what's inside it
+    ground = flat;
+    walls = {{5, -8, 5.2f, 8, -1, 4}, {20, -8, 20.2f, 8, -1, 4}, {5, -8, 20, -7.8f, -1, 4}, {5, 7.8f, 20, 8, -1, 4}};
+    w.inside = [](Vector3 at) { return at.x > 5.2f && at.x < 20.f && std::fabs(at.y) < 7.8f; };
+    CHECK(studio::roomTestInside(w, game::vec(0, 0, 0), &p) && w.inside(p.pos), "a room of the game: inside it (%.1f, %.1f), not in the open yard before its door, where beta 18 was", p.pos.x, p.pos.y);
+    // the white photo studio, as in Nate's picture: a backdrop with a curved foot, a softbox and a lamp before it, a tripod
+    for (const float turn : {0.f, 0.9f, 2.6f}) {
+        const float c = std::cos(turn), q = std::sin(turn);
+        const auto world = [&](float x, float y) { return game::vec(30 + x * c - y * q, 40 + x * q + y * c, 0); };
+        const auto local = [&](Vector3 at) { const float x = at.x - 30, y = at.y - 40; return game::vec(x * c + y * q, -x * q + y * c, at.z); };
+        const Vector3 box = world(-1.9f, 0), lamp = world(1.9f, 0.3f);
+        studio::RoomWorld r;
+        r.inside = [&](Vector3 at) { const Vector3 l = local(at); return std::fabs(l.x) < 3 && l.y > -6 && l.y < 4; };  // the backdrop is at y 4, the door side at y -6
+        r.hit = [&](Vector3 a, Vector3 b, Vector3* at) {
+            const int n = std::max(1, int(game::dist(a, b) / 0.02f));
+            for (int i = 0; i <= n; ++i) {
+                const float f = float(i) / float(n);
+                const Vector3 p = game::vec(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f), l = local(p);
+                const float foot = l.y > 3.4f ? (l.y - 3.4f) * (l.y - 3.4f) : 0.f;
+                if (l.z <= foot || l.z > 3.5f || std::fabs(l.x) > 3 || l.y > 4 || l.y < -6) return *at = p, true;
+            }
+            return false;
+        };
+        r.object = [&](Vector3 near, float reach, uint64_t model, Vector3* at) { *at = model == 0xA717D14357068406ull ? box : lamp; return game::dist(*at, near) <= reach; };
+        const bool there = studio::roomTestWhite(r, game::vec(0, 0, 1), &p);
+        const Vector3 l = local(p.pos);
+        const float looks = -std::sin(p.heading - turn), ahead = std::cos(p.heading - turn);
+        CHECK(there && std::fabs(l.x) < 0.5f && l.y > 1.5f && l.y < 3.2f && ahead < -0.95f && std::fabs(looks) < 0.3f, "the white studio: in the middle of the backdrop (%.1f, %.1f), %.1f m before it, facing the camera", l.x, l.y, 4 - l.y);
+        r.object = nullptr;
+        CHECK(!studio::roomTestWhite(r, game::vec(0, 0, 1), &p), "without its lamps it isn't taken for that room");
+    }
+    w.inside = [](Vector3) { return false; };
+    CHECK(!studio::roomTestInside(w, game::vec(0, 0, 0), &p), "one that isn't there: it doesn't count, however much room the yard has");
+}
+
 static void studioTests() {
+    studioRoomTests();
     studioLedgerTests();
     studioPiecesTests();
     studioHookTests();

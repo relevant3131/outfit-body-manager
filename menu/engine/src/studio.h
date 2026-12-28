@@ -72,10 +72,17 @@ float spotScore(float front, float back, float left, float right);
 
 // ---- studio_room.cpp (worker fiber) -------------------------------------------------------------------------------------
 struct Place { Vector3 pos{}; float heading = 0; };
-void roomWarm();                                      // the room loads while you're still in the menu (any fiber)
-void roomStart(const Ped& me);                        // off you go: held there while it loads
+#ifdef OBM_TEST
+struct RoomWorld { std::function<bool(Vector3, Vector3, Vector3*)> hit; std::function<bool(Vector3)> road, inside; std::function<bool(Vector3, float, uint64_t, Vector3*)> object; };  // walls and floors of the tests
+bool roomTestNear(const RoomWorld& w, Vector3 pos, float heading, Place* at);
+bool roomTestWhite(const RoomWorld& w, Vector3 door, Place* at);
+bool roomTestInside(const RoomWorld& w, Vector3 door, Place* at);
+#endif
+void roomLight();                                     // every frame while the screen is on
+void roomWarm();                                      // a room loads while you're still in the menu, when there's none for the camera here (any fiber)
+void roomStart(const Ped& me);                        // where you stand; else off to a room, held there while it loads (waits for the looking)
 void roomStep(const Ped& me);                         // every frame while something else of the visit is done
-bool roomReady(const Ped& me, std::string* where, bool* fallback);  // waits for it; fallback: it's where you stand. False: nowhere
+bool roomReady(const Ped& me, std::string* where, bool* fallback);  // waits for it; fallback: a room of the game, as there's no place near you. False: nowhere
 bool roomStand(const Ped& me);                        // let go there; false: you fell
 void roomHome(const Ped& me);                         // on the way back: held there while it loads
 void roomLeave(const Ped& me);                        // waits for it: the exact spot, facing the same way, the car as it was
