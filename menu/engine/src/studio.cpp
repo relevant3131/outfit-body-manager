@@ -85,7 +85,7 @@ void pageBack() {
 Open pageOpen(const Ped& me, bool male, std::string* why) {
     if (!storeWay()) return screenOpen(me, male, why);
     const Vector3 at = game::coords(me);
-    return page::open({at.x, at.y, at.z, game::heading(me), male}, why) ? Open::Started : Open::Unsupported;
+    return page::open({at.x, at.y, at.z, game::heading(me), male, game::lent()}, why) ? Open::Started : Open::Unsupported;
 }
 
 std::vector<Rec> recs(const wardrobe::Contents& c) {
@@ -291,8 +291,124 @@ struct Visit {
     std::vector<metaped::Worn> ownWore;      // what that ped came in with
     std::vector<uint32_t> leadListed;        // and what the lead's wardrobe had marked, before it was made to show what the ped wears
     std::vector<metaped::Worn> keyed;        // what the screen showed on its copy, by the keys it wore them with
+    std::vector<uint32_t> mine, pressed;     // the store page: what was picked and stays, by what it went on as; every piece that was picked or put back
 };
 bool wears(const std::vector<metaped::Worn>& v, uint32_t item) { return std::any_of(v.begin(), v.end(), [item](const metaped::Worn& x) { return x.item == item; }); }
+// The button that picks, pressed on a piece of the store page: noted every frame, as dressing somebody takes a moment.
+std::vector<uint32_t> g_picks;
+bool isPiece(uint32_t key) { return key && !store::text(key) && (piece(key) || wardrobe::studioBookable(key)); }
+bool pickDown(bool mouse);
+void pressTick(double now) {
+    static bool was = true, mouseWas = true;
+    static double mouseAt = 0;
+    static uint32_t mouseOn = 0;
+    const uint32_t at = page::highlighted();
+    const bool down = pickDown(false), mouse = pickDown(true) && !down;
+    if (down && !was && isPiece(at)) g_picks.push_back(at);
+    if (mouse && !mouseWas) mouseAt = now, mouseOn = at;  // held, it's the zoom: only a click picks
+    if (!mouse && mouseWas && mouseOn == at && now - mouseAt < 0.3 && isPiece(at)) g_picks.push_back(at);
+    was = down, mouseWas = mouse;
+}
+// A ped of your own on the store page (Nate, 28 Dec, on beta 14: "none of the clothing loads", "it seems to work for story characters tho").
+// The page dresses the copy it made of the lead, and your ped was given the same pieces by the copy's keys, without their kits: his log has
+// 142 of them as on, and he saw none. So your ped is dressed from here and not after the copy: by what's highlighted on the page and what you
+// press, with the same code as a pick in the Wardrobe, which has their kits first and finds the version for this body.
+struct Mine {
+    std::map<uint32_t, std::vector<metaped::Worn>> as;  // what a piece went on as; empty: it didn't
+    std::vector<uint32_t> picks;             // in the order they were picked, by the piece on the page
+    std::set<uint32_t> bare, handled;        // what they came in with and took off; every piece the button was pressed on
+    uint32_t at = 0, shown = 0, not_ = 0;    // highlighted now; the one on for a look; the one just taken off: not shown again until you're elsewhere
+    double since = 0;
+    std::map<uint32_t, double> pressedAt;
+    std::set<uint32_t> leftSince;            // picked, and something else was highlighted after it
+    int looked = 0, failed = 0;
+    bool picked(uint32_t it) const { return std::find(picks.begin(), picks.end(), it) != picks.end(); }
+    static std::string label(uint32_t it) { return util::fmt("%08X (%s%s)", it, wardrobe::itemLabel(it).c_str(), wardrobe::studioBookable(it) ? "" : ", no shop has it"); }
+    std::vector<metaped::Worn> wore(const Visit& v) const {
+        std::vector<metaped::Worn> w;
+        for (const metaped::Worn& x : v.ownWore) if (!bare.count(x.item)) w.push_back(x);
+        return w;
+    }
+    bool room(uint32_t pick, uint32_t was) const {
+        const auto p = as.find(pick), w = as.find(was);
+        return p != as.end() && w != as.end() && std::any_of(w->second.begin(), w->second.end(), [&](const metaped::Worn& x) { return wardrobe::studioRoom(p->second, x); });
+    }
+    bool tryOn(uint32_t it) {
+        const auto known = as.find(it);
+        if (known != as.end() && !known->second.empty()) return true;
+        const double from = util::now();
+        const auto got = wardrobe::studioTry(game::lentPed(), it);
+        as[it] = got;
+        std::string how;
+        for (const metaped::Worn& x : got) how += util::fmt(" %08X:%s", x.item, metaped::name(x.cat).c_str());
+        util::log("studio: %s: asked for, %s your ped after %.1f s%s%s", label(it).c_str(), got.empty() ? "NOT on" : "on", util::now() - from, got.empty() ? "" : ", as", how.c_str());
+        got.empty() ? ++failed : ++looked;
+        return !got.empty();
+    }
+    // Your ped in what they came in with, what was picked and LOOK, the one that's only looked at
+    void dress(Visit& v, uint32_t look) {
+        if (look && !tryOn(look)) look = 0;
+        const Ped ped = game::lentPed();
+        std::vector<metaped::Worn> with;
+        std::vector<uint32_t> on;
+        auto add = [&](uint32_t it) { for (const metaped::Worn& x : as[it]) with.push_back(x), on.push_back(x.item); };
+        for (const uint32_t it : picks) if (it != look && !(look && room(look, it))) add(it);
+        if (look) add(look);
+        const std::vector<metaped::Worn> came = wore(v);
+        const int left = wardrobe::studioWear(ped, came, with, {}, on, true);
+        if (!left || !game::exists(ped)) return;
+        std::vector<metaped::Worn> is;  // one of their own without a key: as the Wardrobe would put it on
+        metaped::worn(ped, &is, nullptr);
+        const auto c = wardrobe::studioChange(came, with, {}, on);
+        std::string off;
+        for (const metaped::Worn& x : c.stays) if (!wears(is, x.item) && wardrobe::studioTry(ped, x.item, &x).empty()) off += util::fmt(" %08X", x.item);
+        for (const metaped::Worn& x : c.picks) if (!wears(is, x.item)) off += util::fmt(" %08X", x.item);
+        if (!off.empty()) util::log("studio: not on your ped now:%s", off.c_str());
+    }
+    bool press(Visit& v, uint32_t it, double now) {
+        handled.insert(it);
+        const bool again = pressedAt.count(it) && !leftSince.count(it) && now - pressedAt[it] < 3.0;  // the same press twice, or a question answered
+        const bool own = wears(v.ownWore, it) && !bare.count(it) && std::none_of(picks.begin(), picks.end(), [&](uint32_t p) { return std::any_of(v.ownWore.begin(), v.ownWore.end(), [&](const metaped::Worn& x) { return x.item == it && wardrobe::studioRoom(as[p], x); }); });
+        if (again) return false;
+        pressedAt[it] = now, leftSince.erase(it);
+        if (picked(it) || own) {
+            picks.erase(std::remove(picks.begin(), picks.end(), it), picks.end());
+            if (own) bare.insert(it);
+            not_ = it;
+            util::log("studio: put back: %s", label(it).c_str());
+            return true;
+        }
+        if (!tryOn(it)) return util::log("studio: picked, but it didn't go on: %s", label(it).c_str()), false;
+        picks.erase(std::remove_if(picks.begin(), picks.end(), [&](uint32_t p) { return room(it, p); }), picks.end());
+        bare.erase(it);
+        if (!wears(v.ownWore, it)) picks.push_back(it);
+        util::log("studio: picked: %s, %zu in all", label(it).c_str(), picks.size());
+        return true;
+    }
+    void step(Visit& v) {
+        const double now = util::now();
+        bool changed = false;
+        std::vector<uint32_t> p;
+        p.swap(g_picks);
+        for (const uint32_t it : p) changed = press(v, it, now) || changed;
+        const uint32_t is = page::highlighted();
+        if (is != at) {
+            at = is, since = now;
+            for (const uint32_t it : handled) if (it != is) leftSince.insert(it);
+            if (not_ && is != not_) not_ = 0;
+        }
+        const uint32_t look = isPiece(at) && at != not_ ? at : 0;
+        if (!changed && (look == shown || now - since < 0.2)) return;
+        shown = look;
+        dress(v, look);
+    }
+    void end(Visit& v) const {
+        for (const uint32_t it : picks) for (const metaped::Worn& x : as.at(it)) v.mine.push_back(x.item), v.keyed.push_back(x);
+        v.pressed.assign(handled.begin(), handled.end());
+        v.ownWore = wore(v);
+        util::log("studio: your ped: %d pieces shown on them, %d didn't go on, %zu picked and kept, %zu of their own taken off", looked, failed, picks.size(), bare.size());
+    }
+};
 bool byKey(const Ped& p, const metaped::Worn& x) {  // on, by the very key it's worn with
     if (x.keyAt < 0 || !x.key.lo || !wardrobe::askPiece(x.key)) return false;  // (one the game doesn't know yet isn't asked for: it would never come)
     for (int i = 0; i < 20 && game::exists(p) && metaped::pieceLoaded(x.key) == 0; ++i) WAIT(100);
@@ -340,17 +456,21 @@ struct Double {
                       (unsigned long long)p.b, game::dist(game::coords(p), me));
         }
     }
-    void step(Visit& v) {
+    void say(const Visit& v) {
         const double now = util::now();
-        if (now - at < 0.15) return;
-        at = now;
-        const Ped from = game::exists(copy) ? copy : v.me;
         if (now - toldAt > 10.0) {
             toldAt = now, util::log("studio: in the picture: %s", game::lentState().c_str());
             if (!ready()) for (const Ped& p : around())
                 if (const float d = game::dist(game::coords(p), game::coords(v.me)); d < 6.f && !(p == v.me) && !(p == game::lentPed()))
                     util::log("studio: no copy found, but %016llX:%llX (model 0x%016llX) is %.2f m off, seen %d", (unsigned long long)p.a, (unsigned long long)p.b, (unsigned long long)game::modelOf(p), d, ENTITY::IS_ENTITY_VISIBLE(p) ? 1 : 0);
         }
+    }
+    void step(Visit& v) {
+        const double now = util::now();
+        if (now - at < 0.15) return;
+        at = now;
+        const Ped from = game::exists(copy) ? copy : v.me;
+        say(v);
         const uint32_t n = shelvesPutCount();
         if (n != puts || now - readAt >= 1.0) {
             puts = n, readAt = now;
@@ -595,13 +715,21 @@ bool stock(Visit& v, std::string* why) {
     return shelvesOpen(v.me, pieces, shut, why);
 }
 // The button that puts a piece on in the game's screen: A or cross, Enter, Space or the mouse.
-bool pickDown() {
+bool pickDown(bool mouse) {
+#ifdef OBM_TEST
+    if (!mouse && sim.button) return true;
+#endif
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (mouse) return (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+#else
+    if (mouse) return false;
+#endif
     util::Pad pad{};
     uint32_t layer = 0;
     if (util::padState(&pad) && (pad.buttons & 0x1000)) return true;
     if (pads::layerButtons(&layer) && (layer & 0x1000)) return true;
 #if defined(_WIN32) && defined(_MSC_VER)
-    for (const int vk : {VK_RETURN, VK_SPACE, VK_LBUTTON}) if (GetAsyncKeyState(vk) & 0x8000) return true;
+    for (const int vk : {VK_RETURN, VK_SPACE}) if (GetAsyncKeyState(vk) & 0x8000) return true;
 #endif
     return false;
 }
@@ -624,7 +752,9 @@ std::vector<uint32_t> selected(const wardrobe::Contents& c, const std::vector<ui
 bool show(Visit& v, std::string* why) {
     struct Watch { Watch() { g_watch = true; } ~Watch() { g_watch = false; } } watching;
     Double twin;
-    struct End { Visit& v; Double& d; ~End() { if (v.own) d.end(v); } } end{v, twin};
+    Mine mine;
+    struct End { Visit& v; Double& d; Mine& m; ~End() { if (v.own) d.end(v); if (v.own && storeWay()) m.end(v); } } end{v, twin, mine};
+    g_picks.clear();
     if (v.own) twin.begin();
     for (int attempt = 0; attempt < 2; ++attempt) {
         const Open o = pageOpen(v.me, v.lead == 1, why);
@@ -641,7 +771,6 @@ bool show(Visit& v, std::string* why) {
         size_t worn = 0;
         for (;;) {
             const double now = util::now();
-            if (storeWay()) page::frame();
             const bool shown = pageShown(), on = shown || pageOn();
             if (!shownAt && shown) {
                 shownAt = now;
@@ -660,7 +789,8 @@ bool show(Visit& v, std::string* why) {
                 g_darkTo = 0.f, g_say.clear();
             }
             if (!storeWay()) shelvesFrame(game::me(), !shownAt || now - shownAt < 1.0);
-            if (v.own && shownAt && shown && !closing) twin.step(v);
+            if (v.own && shownAt && shown && !closing && storeWay()) twin.say(v), mine.step(v);
+            else if (v.own && shownAt && shown && !closing) twin.step(v);
             if (v.own && lit && !shown) game::lentShow(false), g_darkTo = 1.f;  // closing: the game shows the lead again now
             if (!on && !pageWaits() && (shownAt || now - from > 6.0 || storeWay())) break;
             if (!shownAt && now - from > 65.0) break;
@@ -734,11 +864,36 @@ void visit() {
         metaped::worn(game::me(), &v.wears, nullptr);
         for (const metaped::Worn& x : v.keyed) if (!wears(v.wears, x.item)) v.wears.push_back(x);
         std::vector<uint32_t> after;
+        bool byHand = false;
         std::string w;
         wardrobe::Contents c;
         if (readWardrobe(v.lead, &c, &w)) {
             if (adopt(c)) remember();
             after = selected(c, v.listedBefore);
+        }
+        if (v.own && storeWay()) {  // what your ped was given here comes first; the page's own marks only for what wasn't pressed here
+            std::vector<metaped::Worn> kept;
+            for (const metaped::Worn& x : v.keyed) if (std::find(v.mine.begin(), v.mine.end(), x.item) != v.mine.end()) kept.push_back(x);
+            std::vector<uint32_t> all = v.mine;
+            for (const uint32_t it : after) {
+                metaped::Worn x;
+                x.item = it;
+                const auto in = [it](const std::vector<uint32_t>& l) { return std::find(l.begin(), l.end(), it) != l.end(); };
+                if (in(all) || in(v.pressed) || in(v.listedBefore) || wardrobe::studioRoom(kept, x)) continue;
+                all.push_back(it), util::log("studio: the store page has %08X (%s) as picked too", it, wardrobe::itemLabel(it).c_str());
+            }
+            after = all;
+        } else if (storeWay() && !g_picks.empty()) {  // as Jason or Lucia the page puts a pick on itself and the wardrobe marks it: only if it marked nothing at all
+            std::vector<uint32_t> odd;
+            std::string what;
+            for (const uint32_t it : g_picks) {
+                what += util::fmt(" %08X (%s)", it, wardrobe::itemLabel(it).c_str());
+                if (const auto had = std::find(odd.begin(), odd.end(), it); had != odd.end()) odd.erase(had);
+                else odd.push_back(it);
+            }
+            const bool kept = std::any_of(after.begin(), after.end(), [&v](uint32_t it) { return std::find(v.listedBefore.begin(), v.listedBefore.end(), it) == v.listedBefore.end(); }) || after.size() != v.listedBefore.size();
+            util::log("studio: the button was pressed on %zu pieces:%s; the game %s", g_picks.size(), what.c_str(), kept ? "marked what's picked itself" : "marked none of it: put on from here");
+            if (!kept) for (const uint32_t it : odd) if (!wears(v.wore, it)) after.push_back(it), byHand = true;
         }
         util::log("studio: closing: what's on is written down (%zu pieces); taking our clothes out of the game's lists", v.wears.size());
         if (!storeWay()) shelvesClose();
@@ -747,7 +902,7 @@ void visit() {
         g_clock.lap("closing");
         util::log("studio: closing: the game's lists are its own again; on the way back");
         roomHome(game::me());  // it loads while everything is put right
-        bool picks = v.own;  // (the marks were made another's: back in any case)
+        bool picks = v.own || byHand;  // (the marks were made another's: back in any case)
         const uint32_t heldNow = wardrobe::heldOutfitOf(personOf(v.lead));
         marksRight(v.lead, &picks, &w);
         g_clock.lap("worn marks");
@@ -877,7 +1032,12 @@ void row(ui::Menu& m) {
         .testing();
 }
 void tick(double now) {
-    if (g_watch && pickDown()) shelvesPress();
+    if (g_watch && (pickDown(false) || pickDown(true))) shelvesPress();
+    if (g_watch && storeWay()) {
+        page::frame();  // here and not in the visit's own loop: that one stands still while a piece goes on, and the page would with it
+        pressTick(now);
+        if (page::closing()) game::lentCopiesGone();
+    }
     static double look = 0;
     if (!g_on && !g_stuck && !g_tidy && now >= look && ui::isOpen()) {  // its row is chosen: the room loads while you're still in the menu
         look = now + 0.25;

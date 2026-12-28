@@ -2,6 +2,23 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 15 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Clothes load on a ped of your own in Solace Clothing Studio**, a woman or a man. In beta 14 your ped was given each piece the way the
+  menu's copy of Jason or Lucia wears it, without waiting for its files, so it counted as on and never showed. Your ped now gets what's
+  highlighted, and what you pick, the way the Wardrobe puts a piece on. Pick a piece again to take it off.
+- **Jason and Lucia are never left invisible.** After your own ped had used the studio, whoever was borrowed for it stayed hidden, and the
+  game could show them to you like that at the next switch, next to the studio. They're put back seen, and where they had been. Jason or
+  Lucia hidden for no reason is shown again after a few seconds, unless Invisible is on.
+- **All** is the first row wherever a list is split by color, with everything of that list in it.
+- **217 more pieces** of the game's own clothes: other versions of hats, glasses, tops and more that we have already. That's 33,207 in the
+  studio. They have names wherever a piece is named; the menu's own lists are as they were.
+- **A pick of Jason's or Lucia's is kept** even if the store menu itself noted none of what you picked.
+- **The log says more**: each piece tried on your ped and whether it went on, what's picked, what the store menu is busy with, where a
+  borrowed Jason or Lucia was, and which listed pieces this copy of the game doesn't have.
+
 ## 2.0.0 beta 14 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

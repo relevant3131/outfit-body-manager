@@ -1502,6 +1502,10 @@ bool serviceWear(const std::string& who, const std::string& outfit, const std::s
 struct StudioChange { std::vector<metaped::Worn> picks, goes, stays; };
 StudioChange studioChange(const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after);
 int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after, bool onlyShow = false);  // worker: dresses them so; how many didn't go on
+// 2.0.0 beta 15, worker: a piece on for a look, the way a pick of the Wardrobe goes on (its kit, its version for this body, its parts), with
+// nothing noted and nothing said. What went on for it, with the keys the game has it on by; empty: it didn't.
+std::vector<metaped::Worn> studioTry(const Ped& me, uint32_t item, const metaped::Worn* was = nullptr);
+bool studioRoom(const std::vector<metaped::Worn>& pick, const metaped::Worn& was);  // does it take that one's place?
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();

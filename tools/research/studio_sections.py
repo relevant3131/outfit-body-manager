@@ -3,7 +3,8 @@
 
     python3 -I tools/research/studio_sections.py [--write] [--show]
 
-From our own lists only: wardrobe_catalog.inc (every piece, with the names the menu uses) and studio_pieces.bin (the ones no shop has).
+From our own lists: wardrobe_catalog.inc (every piece, with the names the menu uses), studio_pieces.bin (the ones no shop has) and
+studio_more.tsv (the ones the menu has no list for).
 A piece is called the same in the studio and in the menu: this makes no names of pieces, only of sections. Nothing here changes what a
 piece is: a save, a favorite and a search go by the piece's own number.
 
@@ -56,7 +57,11 @@ pieces = []
 for r in shop.values():
     if cats[r[1]][1] != 0 or r[0] in NOPLACE: continue
     for lead in ((r[4],) if r[4] else (1, 2)): pieces.append(Piece(r[0], lead, cats[r[1]][0], word(r[2]), word(r[3]), sold=True))
+more = {int(r[0], 16): r for r in (l.split("\t") for l in open(os.path.join(ROOT, "tools/research/studio_more.tsv"), encoding="utf8").read().splitlines() if l and l[0] != "#")}
 for item, twin, lead, _, _, colour, _ in people:
+    if item in more:  # no list of the menu has it: its own list and name
+        pieces.append(Piece(item, lead, more[item][2], more[item][3], more[item][4], colour, twin))
+        continue
     x, t = extra.get(item), shop.get(twin)
     kind = cats[x[2]][0] if x and x[2] >= 0 else cats[t[1]][0] if t else "Other"
     name, style = (word(x[3]), word(x[4])) if x else (word(t[2]), "") if t else ("Piece", "")

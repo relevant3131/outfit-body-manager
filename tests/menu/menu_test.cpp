@@ -235,7 +235,7 @@ static bool g_iconStuck = false;  // one that won't come back
 static bool g_versions = false;  // 2.0.0 beta 4.1: the game remembers which version of a piece it was given
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { bool testWearingNow(std::vector<std::string>* rows, const std::string& select); extern std::function<std::vector<uint32_t>()> simWardrobe; extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows();  std::vector<uint32_t> testShopHair(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
-                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testPickExtra(uint32_t item, uint32_t pack); void testForget(); int testExtraCount(int kind); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
+                     void testPeople(std::vector<std::vector<std::string>>* rows); std::vector<uint64_t> testPinsOf(uint32_t item); std::vector<uint64_t> testLikely(uint32_t item); void testPickExtra(uint32_t item, uint32_t pack); void testForget(); int testExtraCount(int kind); bool testListed(uint32_t id); void testWearExtraStory(uint32_t item, uint32_t pack); std::set<uint32_t> nobodys(); bool testPinsSorted(); int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on); void testBothGenders(bool on); void testForgetKits(); bool testIsCatalog(uint32_t item); }  // 1.3.9
 namespace metaped { extern std::map<uint32_t, int> simLods; extern int simBuildLods; extern std::map<uint32_t, uint32_t> simVariants; extern std::set<uint32_t> simUnregistered, simStrict; extern int simGender; extern uint64_t simMark, simObject; extern std::function<bool(uint32_t)> simRemoveLate; }
 namespace wardrobe {
 std::vector<std::array<uint32_t, 3>> testVersions();
@@ -314,6 +314,7 @@ uint64_t* nativeCall() {
         case 0x066C9A3A33F10EBFull: case 0x42E65B68B32C7387ull:                                                      // DELETE_PED, DELETE_ENTITY
             if (arg(0)) g_peds.erase(*reinterpret_cast<uint64_t*>(arg(0)));
             return g_ret;
+        case 0xB7CB1BED799F158Eull: return g_ret[0] = 1, g_ret;  // IS_GAMEPLAY_CAM_RENDERING
         case 0x6C660BB25792A0F9ull: memcpy(g_ret, &g_where[arg(0)], sizeof(Vector3)); return g_ret;                  // GET_ENTITY_COORDS
         case 0xF9F5FD94F97BC258ull: ++g_put; memcpy(&g_where[arg(0)], &g_args[2], sizeof(Vector3)); return g_ret;     // SET_ENTITY_COORDS
         case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash && g_luciaIn ? kPed : 0; return g_ret;            // _GET_PERSCHAR_PED_INDEX
@@ -3379,6 +3380,8 @@ int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
     if (g_root.back() != '/') g_root += '/';
+    studio::sim.list = studioListFile();  // (in the game it's in the plugin itself: there from the first moment)
+    wardrobe::itemLabel(1);
     // a mods folder with one outfit already saved
     const std::string lib = g_root + "mods/OutfitBodyManager/library/outfits/";
     if (system(("mkdir -p '" + lib + "' '" + g_root + "mods/OutfitBodyManager/library/bodies'").c_str())) return 2;

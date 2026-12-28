@@ -177,6 +177,19 @@ void nowIn(bool male, std::vector<kitread::Piece>&& v, std::vector<kitread::Piec
     g_byItem.swap(all);
 }
 }  // namespace
+std::string pieceLabel(uint32_t item) {
+    static const std::map<uint32_t, const kitread::Piece*> s_by = [] {
+        std::map<uint32_t, const kitread::Piece*> m;
+        for (const kitread::Piece& p : list().pieces) m.emplace(p.item, &p);
+        return m;
+    }();
+    const auto at = s_by.find(item);
+    if (at == s_by.end()) return "";
+    const char* const name = pieceText(at->second->name);
+    const char* const which = pieceText(at->second->colour);
+    if (!name || !*name) return "";
+    return which && *which ? util::fmt("%s (%s)", name, which) : std::string(name);
+}
 size_t piecesListed(bool male) {
     static size_t n[2] = {0, 0};
     if (!n[0] && !n[1]) for (const kitread::Piece& p : list().pieces) ++n[p.lead == 1];
@@ -512,10 +525,14 @@ bool piecesIn(bool male, std::string* why) {
     std::vector<kitread::Piece> have;
     std::vector<Added> add;
     size_t none = 0, body = 0;
+    std::string without;  // (2.0.0 beta 15: which ones, so the lists can be put right)
     for (kitread::Piece p : list().pieces) {
         if ((p.lead == 1) != male) continue;
         const uint64_t d = findGuarded(p.item);
-        if (firstOf(d) != p.item) { ++none; continue; }
+        if (firstOf(d) != p.item) {
+            if (++none <= 220) without += util::fmt(" %08X", p.item);
+            continue;
+        }
         if (!p.twin) {  // one no list says the place of: the game does
             const uint32_t cat = placeOf(d);
             if (metaped::bodyPart(cat) || metaped::hair(cat)) { ++body; continue; }
@@ -573,6 +590,7 @@ bool piecesIn(bool male, std::string* why) {
     gatehook::on(g_uiHook, true), gatehook::on(g_tagsHook, true);
     util::log("studio: %zu clothes no shop has are in for %s: %zu listed, %zu without a definition, %zu of the body, %zu without room; %d tiles; %zu of the other's list", g_in[male].size(),
               male ? "Jason" : "Lucia", piecesListed(male), none, body, could - g_in[male].size(), coloured, g_lentIn[male].size());
+    if (!without.empty()) util::log("studio: listed for %s, but not in this copy of the game:%s", male ? "Jason" : "Lucia", without.c_str());
     if (g_in[male].empty()) return *why = "the game has none of them", false;
     return true;
 }

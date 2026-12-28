@@ -118,6 +118,8 @@ struct Seen {
     bool operator==(const Seen& o) const { return kind == o.kind && list == o.list && tab == o.tab && at == o.at && depth == o.depth; }
 };
 
+std::atomic<uint32_t> g_at{0};                     // what's highlighted, for the worker
+
 struct Row { uintptr_t list = 0, array = 0; uint32_t count = 0, size = 0; uintptr_t at(uint32_t i) const { return rd<uintptr_t>(array + 0x28 + uint64_t(size) * i); } };
 
 class InGame final : public Game {
@@ -131,6 +133,8 @@ public:
     int depth = -1;
     std::string shape;                            // for the log, when it changes
     Seen seen;
+    double busyFrom = 0;                          // the page buys or puts on since
+    uint32_t busy = 0;
     int looks = 0, quiet = 0, slow = 0, partless = 0;           // lines of the log, frames with nothing highlighted, slow turns
     bool saidEmpty = false;
 
@@ -249,7 +253,7 @@ public:
         uint64_t args[11] = {page()};
         memcpy(args + 1, store, sizeof store), memcpy(args + 5, who, sizeof who);
         uint64_t r[4] = {};
-        depth = -1, seen = Seen{}, looks = quiet = slow = partless = 0, saidEmpty = false, shape.clear();
+        depth = -1, seen = Seen{}, looks = quiet = slow = partless = 0, saidEmpty = false, busy = 0, shape.clear();
         return args[0] && call(thread, s.shared, kOpen, args, 11, 1, r);
     }
     static std::string named(uint32_t key) {
@@ -259,7 +263,19 @@ public:
     void tell(uintptr_t sheet, uintptr_t model) {
         const uintptr_t scene = rd<uintptr_t>(sheet + 0xB0);
         const Seen now{rd<uint32_t>(model + 0x10), rd<uint32_t>(sheet + 0x50), rd<uint32_t>(sheet + 0x54), scene ? rd<uint32_t>(scene + 0x8C) : 0, depth};
+        g_at = now.at;
         quiet = now.at ? 0 : quiet + 1;
+        // Buying (2) or putting on (1): it takes no other press meanwhile. With a ped of your own its copy is out of sight and may never be
+        // done with it, so it's let go after a while.
+        const uint32_t state = rd<uint32_t>(sheet + 0x48), does = state & 3;
+        const double t = util::now();
+        if (does != busy) util::log("studio: the store page: %s", does == 0 ? util::fmt("done after %.1f s", t - busyFrom).c_str() : util::fmt("%s%s%s, highlighted %s", does & 2 ? "buys" : "", does == 3 ? " and " : "", does & 1 ? "puts on" : "", named(now.at).c_str()).c_str()), busy = does, busyFrom = t;
+        if (where.own && does && !rd<uint32_t>(sheet + 0x84) && t - busyFrom > (does & 2 ? 8.0 : 4.0)) {
+            const uint32_t freed = state & ~7u;
+            const bool ok = WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(sheet + 0x48), &freed, sizeof freed, nullptr) != 0;
+            util::log("studio: the store page never got done with that: %s", ok ? "let go of it" : "and can't be let go");
+            busyFrom = t;
+        }
         if (quiet == 90 && !saidEmpty) saidEmpty = true, util::log("studio: the store page has NOTHING highlighted for %d frames: it's likely empty (kind %08X, list %s)", quiet, now.kind, named(now.list).c_str());
         if (now == seen) return;
         const bool where = now.list != seen.list || now.tab != seen.tab || now.kind != seen.kind || now.depth != seen.depth;
@@ -276,6 +292,7 @@ public:
         const uintptr_t p = page();
         const uintptr_t in = rd<uintptr_t>(p + 0x18);
         const uint8_t stage = in ? rd<uint8_t>(in + 0x28) : 0;
+        if (!in || rd<uint8_t>(in + 0x28) != 3) g_at = 0;
         t->answer = int32_t(uint32_t(r[0])), t->stage = stage == 0xFF ? 0 : stage, t->drawn = rd<uintptr_t>(p + 0x68) != 0;
         const uintptr_t menu = rd<uintptr_t>(p + 0x78), model = rd<uintptr_t>(p + 0x70), sheet = menu ? rd<uintptr_t>(menu + 0x48) : 0, keys = sheet ? rd<uintptr_t>(sheet + 0xC8) : 0;
         if (t->answer == -2 && t->stage == 3 && keys && model && rd<uintptr_t>(sheet + 0xB8) == model) {
@@ -413,6 +430,7 @@ At at() {
     std::lock_guard<std::mutex> l(g_lock);
     return g_run.at();
 }
+uint32_t highlighted() { return g_on ? g_at.load() : 0; }
 bool closing() {
     std::lock_guard<std::mutex> l(g_lock);
     return g_run.closing();
@@ -435,7 +453,7 @@ void leave() {
     g_run.leave();
 }
 void off() {
-    g_on = false;
+    g_on = false, g_at = 0;
     if (g_noView.on) g_noView.out(story().shared);
     if (g_hook) gatehook::on(*g_hook, false);
     if (g_goal) vh::invoke<void>(0xEB6E2CA502645108ull, g_goal), g_goal = 0;
@@ -456,12 +474,14 @@ At at() {
     if (sim.openedAt < 0) return At::Failed;
     return util::now() < sim.openedAt ? At::Coming : util::now() < sim.openedAt + sim.openFor ? At::Up : At::Over;
 }
+uint32_t highlighted() { return at() == At::Up && !closing() ? sim.highlighted : 0; }
 bool closing() { return sim.openedAt >= 0 && util::now() >= sim.openedAt + sim.openFor - sim.restFor; }
 std::string why() { return "the game kept its store page shut"; }
 #else
 bool can(std::string* why) { return *why = "not in this build", false; }
 bool open(const Where&, std::string* why) { return can(why); }
 At at() { return At::Off; }
+uint32_t highlighted() { return 0; }
 bool closing() { return false; }
 std::string why() { return ""; }
 #endif

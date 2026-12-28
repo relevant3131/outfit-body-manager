@@ -32,7 +32,7 @@ static void studioPiecesTests() {
         seen.insert({p.lead, p.item});
         unnamed += !p.name && !p.colour, twinless += !p.twin;
         wardrobe::StudioItem it;
-        if (p.twin) notShop += !wardrobe::studioItem(p.twin, &it) || !wardrobe::studioBookable(p.twin);
+        if (p.twin && (!wardrobe::studioItem(p.twin, &it) || !wardrobe::studioBookable(p.twin))) ++notShop, printf("  no shop's piece: %08X for %08X\n", p.twin, p.item);
         mine += wardrobe::studioItem(p.item, &it);
         unwanted += !std::binary_search(l.wanted.begin(), l.wanted.end(), p.item);
     }
@@ -379,7 +379,32 @@ static void studioStoreTests() {
         std::multiset<uint32_t> got;
         std::set<uint32_t> keys;
         size_t longest = 0, deepest = 0;
-        for (const Node& n : t.nodes) got.insert(n.items.begin(), n.items.end()), keys.insert(n.key), longest = std::max(longest, n.items.size());
+        for (const Node& n : t.nodes) {
+            keys.insert(n.key);
+            if (n.all) continue;  // (what's in there is in the lists next to it)
+            got.insert(n.items.begin(), n.items.end()), longest = std::max(longest, n.items.size());
+        }
+        // 2.0.0 beta 15: All is the first above the colors, with just what these have, and nowhere else
+        size_t alls = 0, again = 0, badAll = 0, split = 0, biggest = 0;
+        for (const Node& n : t.nodes) {
+            std::vector<uint32_t> in;
+            bool colors = !n.kids.empty();
+            for (const int k : n.kids) {
+                const Node& c = t.nodes[size_t(k)];
+                if (c.all) continue;
+                const auto s = std::find_if(l.sections.begin(), l.sections.end(), [&](const Section& x) { return x.key == c.key; });
+                colors = colors && c.kids.empty() && s != l.sections.end() && colour(s->name);
+                in.insert(in.end(), c.items.begin(), c.items.end());
+            }
+            const size_t here = size_t(std::count_if(n.kids.begin(), n.kids.end(), [&](int k) { return t.nodes[size_t(k)].all; }));
+            colors = colors && n.kids.size() - here > 1;
+            split += colors, alls += here, badAll += here != (colors ? 1u : 0u);
+            if (!here) continue;
+            const Node& a = t.nodes[size_t(n.kids[0])];
+            again += a.items.size(), biggest = std::max(biggest, a.items.size());
+            badAll += !a.all || a.key != allKey(n.key) || !a.kids.empty() || std::multiset<uint32_t>(a.items.begin(), a.items.end()) != std::multiset<uint32_t>(in.begin(), in.end());
+        }
+        CHECK(alls > 30 && alls == split && !badAll && again == t.again, "%s: %zu lists are split by color, each with All as its first row and in it just what its colors have; no other list has one (%zu wrong, the longest %zu)", lead == 1 ? "Jason" : "Lucia", split, badAll, biggest);
         std::function<void(int, size_t)> down = [&](int i, size_t d) { deepest = std::max(deepest, d); for (const int k : t.nodes[size_t(i)].kids) down(k, d + 1); };
         for (const int i : t.top) down(i, 1);
         size_t missing = 0, twice = 0, mixed = 0;
@@ -389,6 +414,18 @@ static void studioStoreTests() {
         CHECK(keys.size() == t.nodes.size() && !keys.count(0) && !mixed && longest <= 240 && deepest <= 4 && t.top.size() <= 16, "%zu sections, each with a key of its own; no list over %zu, %zu deep, %zu to begin with", t.nodes.size(), longest,
               deepest, t.top.size());
     }
+    // 2.0.0 beta 15 (Nate, 28 Dec: "you're sure all of [it is] here"): the pieces that were in no list of ours. In the store as any other, with
+    // a name wherever a piece is named, and in none of the menu's own lists
+    size_t extraOnes = 0, unnamed = 0;
+    const Tree hers = tree(l, 2, [](uint32_t) { return true; });
+    std::set<uint32_t> inStore;
+    for (const Node& n : hers.nodes) inStore.insert(n.items.begin(), n.items.end());
+    for (const kitread::Piece& p : people.pieces) {
+        if (wardrobe::testListed(p.item) || wardrobe::itemLabel(p.item).empty()) continue;  // (355 seen on people in the game: only the game says what they are)
+        ++extraOnes, unnamed += !p.twin || !wardrobe::studioBookable(p.twin) || !inStore.count(p.item);
+    }
+    CHECK(extraOnes == 217 && !unnamed && !wardrobe::testListed(0x2D5B1A0Eu) && wardrobe::itemLabel(0x2D5B1A0Eu).rfind("Beanie Hat (", 0) == 0, "%zu pieces no list of the menu has: each in the store, with a name and a shop's piece whose place it takes (%zu without; %s)", extraOnes, unnamed,
+          wardrobe::itemLabel(0x2D5B1A0Eu).c_str());
     // who stands in: a shop's piece the lead can have
     std::set<uint32_t> shop[2];
     for (const bool male : {false, true}) for (const wardrobe::StudioItem& i : wardrobe::studioItems(male)) shop[male].insert(i.id);
@@ -412,7 +449,8 @@ static void studioStoreTests() {
         if (o + 56 > m.bytes.size() || u32(o) != n.key || u16(o + 0x20) != n.kids.size() || u16(o + 0x30) != n.items.size() || u32(o + 4) != (n.kids.empty() ? 0x89BA4F9Au : 0xB9FDE434u)) return void(++wrong);
         for (size_t i = 0; i < n.items.size(); ++i) {
             const size_t e = size_t(u64(o + 0x28) - at) + i * 24;
-            wrong += u32(e) != n.items[i] || u32(e + 4) != 0xD3B360C4u || u64(e + 8) || u64(e + 16), where[n.items[i]] = n.key, ++seen;
+            wrong += u32(e) != n.items[i] || u32(e + 4) != 0xD3B360C4u || u64(e + 8) || u64(e + 16), ++seen;
+            if (!n.all) where[n.items[i]] = n.key;  // the stock names a piece's own list
         }
         for (size_t i = 0; i < n.kids.size(); ++i) walk(u64(size_t(u64(o + 0x18) - at) + i * 8), n.kids[i]);
     };
@@ -421,14 +459,14 @@ static void studioStoreTests() {
     CHECK(m.rootCount == 1 && u32(first) == 0x8B4AFEEFu && u32(first + 4) == 0xB9FDE434u && u16(first + 0x20) == t.top.size() && !u16(first + 0x30), "the sections are in the one a store page begins at");
     for (size_t i = 0; i < t.top.size(); ++i) walk(u64(size_t(u64(first + 0x18) - at) + i * 8), t.top[i]);
     for (size_t i = 0; i < m.stockCount; ++i) wrong += (i && u32(m.stock + i * 8) <= u32(m.stock + i * 8 - 8)) || where[u32(m.stock + i * 8)] != u32(m.stock + i * 8 + 4);
-    CHECK(!wrong && seen == t.pieces && m.stockCount == t.pieces, "laid out as the game keeps a store: %zu pieces found by going through it, %zu wrong", seen, wrong);
+    CHECK(!wrong && t.again && seen == t.pieces + t.again && m.stockCount == t.pieces, "laid out as the game keeps a store: %zu pieces found by going through it, %zu wrong", seen, wrong);
     // gone through as the page does it: from the table of kinds to the section it begins at, and on to every piece
     const Reader mem = [&](uint64_t p, void* to, size_t n) { return p >= at && p - at + n <= m.bytes.size() && (memcpy(to, m.bytes.data() + (p - at), n), true); };
     auto kindRow = [&](uint32_t key, uint64_t roots, uint16_t n) { std::vector<uint8_t> v(40); memcpy(v.data(), &key, 4), memcpy(v.data() + 8, &roots, 8), memcpy(v.data() + 16, &n, 2); return v; };
     std::vector<uint8_t> all = kindRow(7, 0, 0);
     all = with(with(all, 40, kindRow(kKindLucia, at + m.roots, m.rootCount)), 40, kindRow(0xF0000000u, 0, 0));
     const Found page = look(all, kKindLucia, kFirstSection, mem);
-    CHECK(page.kind && page.first && page.roots == 1 && page.sections == int(t.top.size()) && page.pieces == int(t.pieces) && page.lists > 100 && !page.empty,
+    CHECK(page.kind && page.first && page.roots == 1 && page.sections == int(t.top.size()) && page.pieces == int(t.pieces + t.again) && page.lists > 100 && !page.empty,
           "a page asked for it finds all of it: %d sections to begin with, %d lists, %d pieces, %d empty", page.sections, page.lists, page.pieces, page.empty);
     const size_t inside = size_t(u64(first + 0x18) - at);   // as beta 13 had it
     const Found dead = look(with(all, 40, kindRow(kKindLucia, at + inside, uint16_t(t.top.size()))), kKindLucia, kFirstSection, mem);
@@ -942,6 +980,44 @@ static void studioTests() {
         for (int i = 0; i < 300; ++i) { g_simTime += 1 / 30.0, g_onTime(); jobs::runPosted(); }
         CHECK(items(kL) == luciaWas && g_playerNow == late && on(late, jeans), "the game dresses Lucia again later, out of sight: put right too, before you switch to her");
 
+        // ---- 2.0.0 beta 15 (Nate, 28 Dec: "lucia is invisible after switching to her from jason"): the game has the lead nobody plays unseen, far
+        // away or close by. Lent once or twice, and then played by the game's own switch: seen, and where he had been, not by the studio
+        for (const bool close : {false, true}) for (const int visits : {1, 2}) {
+            world(true);
+            const Vector3 home = close ? Vector3{120, 210, 30, 0} : Vector3{900, 50, 10, 0};
+            g_where[kJ] = home, g_unseen.insert(kJ);
+            const uint64_t he = become(kHim, {pHead, pTop, jeans, pShoes});
+            at = g_log.size();
+            bool kept = true;
+            for (int i = 0; i < visits; ++i) {
+                visit({{1.0, [&] { g_where[kJ] = {2000, 3000, 5, 0}; }}, {4.5, [&] { g_where[kJ] = {100, 200, 30, 0}; }}});  // the room, far from both, and the way back
+                kept = kept && g_playerNow == he && g_where[kJ].x == home.x && seen(kJ) == !close && seen(he);
+            }
+            std::string none2;
+            const bool back = game::restoreOriginal(&none2) && g_playerNow == kL && seen(kL);
+            g_playerNow = kJ, g_where[kJ] = {2004, 3003, 5, 0};  // the switch, and where the game has him by then
+            for (int i = 0; i < 3; ++i) g_simTime += 1 / 30.0, g_onTime();
+            const bool now = seen(kJ);
+            for (int i = 0; i < 450; ++i) g_simTime += 1 / 30.0, g_onTime();
+            CHECK(kept && back && now && seen(kJ) && g_where[kJ].x == home.x && items(kJ) == jasonWas && logged("back where they had been", at), "Jason, unseen %s and lent %d times: put back there, and when you switch to him he's seen at once and stands where he had been (%d%d%d, %.0f)",
+                  close ? "close by" : "far away", visits, kept, back, now, g_where[kJ].x);
+            g_where[kJ] = {2004, 3003, 5, 0};  // and that's that: later you go where you like, the studio's street as well
+            for (int i = 0; i < 450; ++i) g_simTime += 1 / 30.0, g_onTime();
+            CHECK(g_where[kJ].x == 2004.f, "later he can walk there and stays");
+        }
+        {   // somebody unseen for another reason: shown after some seconds of plain play, not when Invisible is on
+            world(true);
+            g_unseen.insert(kL);
+            for (int i = 0; i < 60; ++i) g_simTime += 1 / 30.0, g_onTime();
+            const bool notYet = !seen(kL);
+            for (int i = 0; i < 120; ++i) g_simTime += 1 / 30.0, g_onTime();
+            const bool then = seen(kL);
+            player::state().invisible = true, g_unseen.insert(kL);
+            for (int i = 0; i < 300; ++i) g_simTime += 1 / 30.0, g_onTime();
+            CHECK(notYet && then && !seen(kL), "Lucia unseen in plain play is shown after a few seconds; with Invisible on she's left alone (%d %d %d)", notYet, then, !seen(kL));
+            player::state().invisible = false, g_unseen.clear();
+        }
+
         // ---- a man, while Lucia is the one behind him: Jason opens it, from where he is
         world(true);
         const uint64_t man = become(kHim, {pHead, pTop, jeans, pShoes});
@@ -960,25 +1036,74 @@ static void studioTests() {
         visit({{1.5, [&] { pick(hat, 0, kJ, his, true); }}});
         CHECK(sim.opens == 1 && g_playerNow == man2 && on(man2, hat) && g_otherSpawns == 1 && !g_otherIn && asBefore(), "Jason isn't in the world: brought in for it and parked again; a hat Jason wears too counts as a pick");
 
-        // ---- the same in our store, as a woman and as a man of their own
+        // ---- the same in our store, as a woman and as a man of their own. The page dresses the copy only while that one is seen (28 Dec, his
+        // log of beta 14: dozens of pieces highlighted, none on anybody; as Lucia herself it worked). It's never seen here, so it wears nothing new.
+        const uint32_t npc = 0x0FFFFFF1u, npc2 = 0x0FFFFFF2u;  // no shop has these: jeans and a hat of somebody in the street
+        g_fakeCat[npc] = g_fakeCat[jeans], g_fakeCat[npc2] = g_fakeCat[hat];
         for (const bool aMan : {false, true}) {
-            way = 0, world(true);
-            const uint64_t own = become(aMan ? kHim : kHer, {pHead, pTop, jeans, pShoes});
-            const auto cameAs = items(own);
-            const uint32_t other = aMan ? shades : hat;  // (Jason has the hat on himself)
-            bool shows = false, wears = false, looks = false;
-            copySeen = 0, g_goingTouched = 0, sim.restFor = 0.5;  // the page is at rest a moment before it's over, and the copy on its way out
-            at = g_log.size();
-            visit({{1.0, [&] { shows = seen(own) && !seen(kL) && g_playerNow == (aMan ? kJ : kL) && sim.stocked; }},
-                   {1.5, [&] { pick(cutoffs, jeans, 0, aMan ? his : hers, true); }},
-                   {2.8, [&] { wears = on(own, cutoffs) && !on(own, jeans); }},
-                   {3.0, [&] { look(other, 0); }}, {4.0, [&] { looks = on(own, other); }}, {4.2, [&] { look(0, other); }}});
-            CHECK(sim.opens == 1 && shows && wears && looks && copySeen <= 2, "our store as a %s of your own: only they are seen, a pick goes on them at once, and what's only looked at shows on them (%d %d %d %d %d)", aMan ? "man" : "woman", sim.opens, shows, wears, looks, copySeen);
-            CHECK(g_playerNow == own && seen(own) && on(own, cutoffs) && !on(own, jeans) && !on(own, other) && on(own, pHead) && on(own, pTop) && on(own, pShoes) && items(own).size() == cameAs.size(), "after it they have the pick on, nothing they only looked at, and the rest they came in with");
-            CHECK(items(kL) == luciaWas && items(kJ) == jasonWas && asBefore() && !studio::holdsSaves() && !sim.stocked, "Lucia and Jason as they were, wardrobes and all, and our store is out of the game again");
-            CHECK(!g_goingTouched && logged("studio: closing: it's off the screen", at) && logged("studio: closing: giving control back", at), "nothing is asked of the screen's copy while the game takes it away (%d), and the log has every step of closing", g_goingTouched);
-            sim.restFor = 0;
+            const char* const who2 = aMan ? "man" : "woman";
+            const uint64_t opener = aMan ? kJ : kL;
+            uint32_t foundOne = 0;  // one of the game's own that no shop sells
+            for (const auto& i : wardrobe::studioItems(aMan)) if (i.found && !g_fakeCat.count(i.id)) { foundOne = i.id; break; }
+            CHECK(foundOne && wardrobe::studioBookable(foundOne), "a found piece for a %s (%08X)", who2, foundOne);
+            g_fakeCat[foundOne] = kShades;
+            for (int round = 0; round < 2; ++round) {
+                way = 0, world(true);
+                sim.pieces = {{npc, jeans, 1, 0, 0, 0, 0}, {npc, jeans, 2, 0, 0, 0, 0}, {npc2, hat, 1, 0, 0, 0, 0}, {npc2, hat, 2, 0, 0, 0, 0}};
+                const uint64_t own = become(aMan ? kHim : kHer, {pHead, pTop, jeans, pShoes});
+                const auto cameAs = items(own);
+                copySeen = 0, g_goingTouched = 0, sim.restFor = 0.5, sim.openFor = 40;  // the page is at rest a moment before it's over, and the copy on its way out
+                at = g_log.size();
+                auto wears = [&](std::vector<uint32_t> yes, std::vector<uint32_t> no) {
+                    bool ok = on(own, pHead) && on(own, pTop) && on(own, pShoes) && seen(own) && !seen(kL) && g_playerNow == opener;
+                    for (const uint32_t it : yes) ok = ok && on(own, it);
+                    for (const uint32_t it : no) ok = ok && !on(own, it);
+                    for (const uint32_t it : {npc, npc2, foundOne}) ok = ok && !on(opener, it);
+                    return ok;
+                };
+                std::vector<int> ok;
+                auto look = [&](uint32_t it) { sim.highlighted = it; };
+                auto see = [&](std::vector<uint32_t> yes, std::vector<uint32_t> no) { ok.push_back(wears(yes, no)); };
+                auto down = [&] { sim.button = true; };
+                auto up = [&] { sim.button = false; };
+                if (round == 0) {
+                    visit({{1.0, [&] { look(0x12345678u); }},           // a section
+                           {3.0, [&] { see({jeans}, {}), look(cutoffs); }},  // a shop's piece, only looked at
+                           {6.0, [&] { see({cutoffs}, {jeans}), look(npc); }},   // one no shop has
+                           {9.0, [&] { see({npc}, {jeans, cutoffs}), look(foundOne); }},  // a found one: the trousers they came in are back
+                           {12.0, [&] { see({foundOne, jeans}, {npc, cutoffs}), look(0); }},
+                           {15.0, [&] { see({jeans}, {foundOne, npc, cutoffs}), look(npc2); }},
+                           {18.0, [&] { see({npc2}, {}); }}});
+                    sim.highlighted = 0;
+                    const bool all = ok.size() == 6 && std::all_of(ok.begin(), ok.end(), [](int x) { return x; });
+                    CHECK(sim.opens == 1 && all && copySeen <= 2, "our store as a %s of your own: a shop's piece, one no shop has and a found one each show on them while highlighted, and only then (%d%d%d%d%d%d, %d)", who2,
+                          ok.size() > 0 && ok[0], ok.size() > 1 && ok[1], ok.size() > 2 && ok[2], ok.size() > 3 && ok[3], ok.size() > 4 && ok[4], ok.size() > 5 && ok[5], copySeen);
+                    CHECK(g_playerNow == own && seen(own) && items(own) == cameAs, "nothing was picked: they leave in what they came in with");
+                    CHECK(logged("asked for, on your ped", at) && logged("no shop has it", at), "every piece looked at is in the log, and whether it went on");
+                } else {
+                    visit({{1.0, [&] { look(cutoffs); }}, {2.0, down}, {2.1, up},                                  // picked
+                           {4.0, [&] { look(npc); }}, {5.0, down}, {5.1, up}, {5.6, down}, {5.7, up},              // the NPC's instead; pressed twice by mistake: still on
+                           {8.0, [&] { see({npc}, {jeans, cutoffs}), look(npc2); }}, {9.0, down}, {9.1, up},       // a hat with it
+                           {12.0, [&] { look(foundOne); }}, {13.0, down}, {13.1, up},
+                           {16.0, [&] { look(npc2); }}, {17.0, down}, {17.1, up},                                  // the hat again: off
+                           {20.0, [&] { see({npc, foundOne}, {npc2, jeans, cutoffs}), look(cutoffs); }},           // only looked at, over a pick
+                           {23.0, [&] { see({cutoffs, foundOne}, {npc, jeans}), look(0x12345678u); }}, {23.5, down}, {23.6, up},  // the button on a section
+                           {26.0, [&] { see({npc, foundOne}, {cutoffs, jeans, npc2}), look(cutoffs); }}});
+                    sim.highlighted = 0;
+                    const bool all = ok.size() == 4 && std::all_of(ok.begin(), ok.end(), [](int x) { return x; });
+                    CHECK(all, "as a %s: what's picked stays while others are looked at, the next one of its kind takes its place, and picked again it's off (%d%d%d%d)", who2, ok.size() > 0 && ok[0], ok.size() > 1 && ok[1],
+                          ok.size() > 2 && ok[2], ok.size() > 3 && ok[3]);
+                    CHECK(g_playerNow == own && seen(own) && on(own, npc) && on(own, foundOne) && !on(own, npc2) && !on(own, cutoffs) && !on(own, jeans) && on(own, pHead) && on(own, pTop) && on(own, pShoes) && items(own).size() == cameAs.size() + 1,
+                          "after it they have the two picks on and the rest they came in with");
+                }
+                CHECK(items(kL) == luciaWas && items(kJ) == jasonWas && asBefore() && !studio::holdsSaves() && !sim.stocked, "Lucia and Jason as they were, wardrobes and all, and our store is out of the game again");
+                CHECK(!g_goingTouched && logged("studio: closing: it's off the screen", at) && logged("studio: closing: giving control back", at), "nothing is asked of the screen's copy while the game takes it away (%d), and the log has every step of closing", g_goingTouched);
+                sim.restFor = 0, sim.openFor = 5, sim.pieces = {};
+            }
+            g_fakeCat.erase(foundOne);
         }
+        { std::string none; studio::piecesIn(false, &none); }
+        g_fakeCat.erase(npc), g_fakeCat.erase(npc2);
         way = 1;
 
         // ---- it doesn't open

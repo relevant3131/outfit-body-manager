@@ -631,7 +631,7 @@ struct Lent {
     bool on = false, story = false, brought = false, seen = true, showPed = false;  // story: the one kept hidden behind you
     Ped ped, lead;
     uint32_t hash = 0;
-    Vector3 pos{};
+    Vector3 pos{}, from{};  // where they were; where your ped was when they were lent
     float h = 0;
     Vehicle veh;
     int seat = -2;
@@ -639,6 +639,17 @@ struct Lent {
     int leadShown = 0, copyShown = 0;  // times they were seen again and put out of sight
 };
 static Lent g_lent;
+// 2.0.0 beta 15 (Nate, 28 Dec: "lucia is invisible after switching to her from jason"). A lead who was lent and put back had only been put
+// back as the game had them while nobody played them: unseen. And the game later had her stand by the studio's room, not where she had been.
+// So it's remembered, for each of them, where that was; and whoever is played is seen (leadSeen).
+struct WasLent {
+    bool on = false, room = false;   // room: they were taken somewhere else meanwhile
+    Vector3 pos{}, there{};
+    float h = 0;
+};
+static WasLent g_wasLent[2];         // Lucia, Jason
+static double g_moveFrom = 0;        // the lead you play is being put back where they had been, since then
+static int g_moving = -1;            // which one
 static double g_lentOver = 0;       // when the last one ended: the game may show the lead again a moment after it
 static const char* lentName() { return g_lent.hash == kJason ? "Jason" : "Lucia"; }
 bool lent() { return g_lent.on; }
@@ -646,7 +657,7 @@ Ped lentPed() { return g_lent.on ? g_lent.ped : Ped{}; }
 Ped shaped() { return g_lent.on ? g_lent.ped : me(); }
 Ped keeper() { return lead() >= 0 ? me() : basePed(); }
 #ifdef OBM_TEST
-void testLentReset() { g_lent = Lent{}, g_original = Ped{}, g_originalChar = 0, g_borrowedNpc = false, g_away = false, saveOriginal(); }
+void testLentReset() { g_lent = Lent{}, g_wasLent[0] = g_wasLent[1] = WasLent{}, g_moveFrom = 0, g_original = Ped{}, g_originalChar = 0, g_borrowedNpc = false, g_away = false, saveOriginal(); }
 #endif
 static Ped lentSpot() {  // who your ped stands in for: the screen's copy, when it's here (seldom it's set down kilometres away), else the lead
     for (size_t i = g_lent.copies.size(); i-- > 0;)
@@ -660,6 +671,8 @@ static void lentUnseen() {  // the lead and every copy of them. Seen again and a
             if (++g_lent.copyShown == 4) for (const Ped& q : g_lent.copies) if (exists(q)) ENTITY::SET_ENTITY_ALPHA(q, 0, FALSE);
         }
     if (exists(g_lent.lead) && ENTITY::IS_ENTITY_VISIBLE(g_lent.lead)) ENTITY::SET_ENTITY_VISIBLE(g_lent.lead, FALSE), ++g_lent.leadShown;
+    WasLent& w = g_wasLent[g_lent.hash == kJason];
+    if (w.on && !g_lent.brought && exists(g_lent.lead)) if (const Vector3 at = coords(g_lent.lead); dist(at, w.pos) > 60.f && dist(at, g_lent.from) > 60.f) w.there = at, w.room = true;
 }
 static void lentGlue() {  // your ped where the one it stands in for is and turned the same way, or out of sight with them
     lentUnseen();
@@ -704,7 +717,53 @@ static void lentLeadBack() {  // the lead where and how they were
         return;
     }
     placeLike(l.lead, l.pos, l.h, l.veh, l.seat);
-    ENTITY::SET_ENTITY_VISIBLE(l.lead, l.seen ? TRUE : FALSE);
+    // Seen again, though the game had them unseen: it shows nobody it finds unseen when you switch to them. Only right next to you they stay
+    // out of sight, as they were, until they're played (leadSeen).
+    const bool see = l.seen || !exists(l.ped) || dist(l.pos, coords(l.ped)) > 60.f;
+    ENTITY::RESET_ENTITY_ALPHA(l.lead);
+    ENTITY::SET_ENTITY_VISIBLE(l.lead, see ? TRUE : FALSE);
+    util::log("lent: %s at (%.2f, %.2f, %.2f) again, %s (they were %s)", lentName(), l.pos.x, l.pos.y, l.pos.z, see ? "seen" : "out of sight until you play them", l.seen ? "seen" : "unseen");
+}
+// Every few frames, as Jason or Lucia: nobody plays somebody who can't be seen. One who was lent at once, and back where they had been if the
+// game has them by the studio now; anybody else only after some seconds in plain play, as the game hides you for a moment itself.
+static void leadSeen(const Ped& p, double now) {
+    static double next = 0, since = 0;
+    if (g_moveFrom > 0) {  // on the way: held until there's ground
+        if (leadOf(p) != g_moving) return void(g_moveFrom = 0);
+        WasLent& w = g_wasLent[g_moving == 1];
+        if (now - g_moveFrom > 0.5 && (ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(p) || now - g_moveFrom > 12.0)) {
+            teleport(p, w.pos);
+            ENTITY::SET_ENTITY_HEADING(p, w.h);
+            ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
+            util::log("lent: %s is where they had been, after %.1f s", g_moving == 1 ? "Jason" : "Lucia", now - g_moveFrom);
+            g_moveFrom = 0, w = WasLent{};
+        }
+        return;
+    }
+    if (now < next) return;
+    next = now + 0.1;
+    const int l = leadOf(p);
+    if (l < 0 || CAM::IS_SCREEN_FADED_OUT() || player::state().invisible || freecam::ghostOn() || jobs::busy()) { since = 0; return; }
+    WasLent& w = g_wasLent[l == 1];
+    const bool going = STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() != 0;
+    if (ENTITY::IS_ENTITY_VISIBLE(p)) since = 0;
+    else if (since == 0) since = now;
+    if (since > 0 && (w.on || (now - since > 4.0 && !going && CAM::IS_GAMEPLAY_CAM_RENDERING()))) {
+        util::log("lent: %s, who you play, was unseen%s: seen again", l ? "Jason" : "Lucia", w.on ? " since the studio" : "");
+        ENTITY::RESET_ENTITY_ALPHA(p);
+        w.on ? hide(p, false) : show(p);
+        since = 0;
+    }
+    if (!w.on || going) return;
+    if (w.room && dist(coords(p), w.there) < 40.f && !exists(PED::GET_VEHICLE_PED_IS_USING(p, FALSE)) && w.pos.z > -20.f) {
+        util::log("lent: the game has %s by the studio, at (%.2f, %.2f, %.2f): back where they had been, (%.2f, %.2f, %.2f)", l ? "Jason" : "Lucia", coords(p).x, coords(p).y, coords(p).z, w.pos.x, w.pos.y, w.pos.z);
+        ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
+        teleport(p, w.pos);
+        ENTITY::SET_ENTITY_HEADING(p, w.h);
+        g_moveFrom = now, g_moving = l;
+        return;
+    }
+    w = WasLent{};
 }
 bool lend(int male, std::string* why) {
     Changing busy;
@@ -723,9 +782,14 @@ bool lend(int male, std::string* why) {
     if (!l.story) {
         l.pos = coords(l.lead), l.h = heading(l.lead), l.seen = ENTITY::IS_ENTITY_VISIBLE(l.lead) != 0;
         l.veh = PED::GET_VEHICLE_PED_IS_USING(l.lead, FALSE), l.seat = seatOf(l.lead, l.veh);
+        WasLent& w = g_wasLent[male != 0];
+        if (w.on && w.room && dist(l.pos, w.there) < 40.f) l.pos = w.pos, l.h = w.h, l.seat = -2;  // still by the studio from the last time
+        util::log("lent: %s was at (%.2f, %.2f, %.2f), %s%s", lentName(), l.pos.x, l.pos.y, l.pos.z, l.seen ? "seen" : "unseen", l.brought ? ", parked" : "");
+        w = WasLent{};
+        w.on = true, w.pos = l.pos, w.h = l.h;
         TASK::CLEAR_PED_TASKS_IMMEDIATELY(l.lead, FALSE, FALSE);  // out of a car or what the game had them doing
     }
-    const Vector3 at = coords(cur);
+    const Vector3 at = l.from = coords(cur);
     const float h = heading(cur);
     ENTITY::FREEZE_ENTITY_POSITION(l.lead, FALSE);
     ENTITY::SET_ENTITY_COLLISION(l.lead, TRUE, TRUE, FALSE);
@@ -1391,6 +1455,7 @@ void transformTick(double now) {
             ENTITY::SET_ENTITY_HEADING(p, g_placeAgain.h);
         }
     }
+    leadSeen(p, now);
     if (!g_away) {
         if (now >= nextLearn) {  // learn the leads' bodies while you're one of them, untouched by the engine
             nextLearn = now + 2.0;

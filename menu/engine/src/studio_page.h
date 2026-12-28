@@ -54,10 +54,11 @@ private:
 };
 
 // ---- in the game -----------------------------------------------------------------------------------------------------------------
-struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true; };  // z: the middle of the body
+struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true, own = false; };  // z: the middle of the body; own: for a ped of your own
 bool can(std::string* why);                          // this copy of the game, and the command can be answered for
 bool open(const Where& w, std::string* why);         // asked for: it comes over the next frames
 At at();
+uint32_t highlighted();                              // what's highlighted on it now: a piece or a section; 0: nothing, or it isn't up
 bool closing();                                      // off the screen already, a moment before it's Over
 std::string why();                                   // why it failed
 void frame();                                        // worker, every frame of a visit: what a page needs from outside

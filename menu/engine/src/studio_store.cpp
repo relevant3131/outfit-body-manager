@@ -77,7 +77,24 @@ Tree tree(const Lists& l, uint32_t lead, const std::function<bool(uint32_t)>& ha
         if (l.sections[i].parent == ~0u) t.top.push_back(at[i]);
         else t.nodes[size_t(at[l.sections[i].parent])].kids.push_back(at[i]);
     }
+    std::vector<bool> colours(t.nodes.size(), true);
+    for (size_t i = 0; i < l.sections.size(); ++i) if (at[i] >= 0) colours[size_t(at[i])] = colour(l.sections[i].name);
+    for (size_t i = 0, n = t.nodes.size(); i < n; ++i) {
+        const std::vector<int> kids = t.nodes[i].kids;
+        if (kids.size() < 2 || !std::all_of(kids.begin(), kids.end(), [&](int k) { return colours[size_t(k)] && t.nodes[size_t(k)].kids.empty(); })) continue;
+        Node all{allKey(t.nodes[i].key), {}, {}, true};
+        for (const int k : kids) all.items.insert(all.items.end(), t.nodes[size_t(k)].items.begin(), t.nodes[size_t(k)].items.end());
+        t.again += all.items.size();
+        t.nodes[i].kids.insert(t.nodes[i].kids.begin(), int(t.nodes.size()));
+        t.nodes.push_back(std::move(all));
+    }
     return t;
+}
+bool colour(const char* name) {
+    std::string s = name ? name : "";
+    while (!s.empty() && (s.back() == ' ' || (s.back() >= '0' && s.back() <= '9'))) s.pop_back();
+    for (const char* c : {"Black & Gray", "White & Cream", "Blue", "Green", "Red & Pink", "Orange & Yellow", "Brown & Tan", "Purple", "More Colors"}) if (s == c) return true;
+    return false;
 }
 
 Laid lay(const Tree& t, uint64_t at) {
@@ -89,7 +106,7 @@ Laid lay(const Tree& t, uint64_t at) {
     const size_t refs = size;
     size += kids * 8;
     const size_t entries = size;
-    size += t.pieces * kEntry;
+    size += (t.pieces + t.again) * kEntry;
     out.stock = size;
     size += t.pieces * 8;
     std::vector<uint8_t>& b = out.bytes;
@@ -106,7 +123,10 @@ Laid lay(const Tree& t, uint64_t at) {
         set<uint32_t>(b, me, n.key), set<uint32_t>(b, me + 4, n.kids.empty() ? kGrid : kMenu);
         list(me + 0x18, ref, n.kids.size()), list(me + 0x28, entry, n.items.size());
         for (const int k : n.kids) set<uint64_t>(b, ref, at + size_t(k) * kNode), ref += 8;
-        for (const uint32_t it : n.items) set<uint32_t>(b, entry, it), set<uint32_t>(b, entry + 4, kItem), entry += kEntry, stock.push_back({it, n.key});
+        for (const uint32_t it : n.items) {
+            set<uint32_t>(b, entry, it), set<uint32_t>(b, entry + 4, kItem), entry += kEntry;
+            if (!n.all) stock.push_back({it, n.key});  // the store has it once, in its color
+        }
     }
     set<uint32_t>(b, first, kFirstSection), set<uint32_t>(b, first + 4, kMenu), list(first + 0x18, ref, t.top.size());
     for (const int k : t.top) set<uint64_t>(b, ref, at + size_t(k) * kNode), ref += 8;
@@ -224,6 +244,13 @@ namespace {
 Lists g_lists;
 std::string g_listsWhy;
 std::vector<std::pair<uint32_t, const char*>> g_texts;  // sorted
+void texts() {
+    std::set<uint32_t> split;
+    for (const Section& s : g_lists.sections) {
+        g_texts.push_back({s.key, s.name});
+        if (s.parent != ~0u && colour(s.name) && split.insert(s.parent).second) g_texts.push_back({allKey(g_lists.sections[s.parent].key), "All"});
+    }
+}
 }  // namespace
 }  // namespace store
 }  // namespace studio
@@ -241,7 +268,7 @@ const Lists& lists() {
         const void* at = mem ? LockResource(mem) : nullptr;
         if (!at) g_listsWhy = "this build has no list of sections";
         else read(static_cast<const uint8_t*>(at), SizeofResource(me, r), &g_lists, &g_listsWhy);
-        for (const Section& s : g_lists.sections) g_texts.push_back({s.key, s.name});
+        texts();
         std::sort(g_texts.begin(), g_texts.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
         if (!g_listsWhy.empty()) util::log("studio: %s", g_listsWhy.c_str());
     });
@@ -319,7 +346,7 @@ bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std
     std::vector<uint8_t> kinds, stocks, bundles, costs;
     if (!g_kinds.open(&kinds) || !g_stocks.open(&stocks) || !g_bundles.open(&bundles) || !g_costs.open(&costs)) return *why = "the game's stores aren't as expected", false;
     std::vector<uint32_t> stock;
-    for (const Node& n : t.nodes) stock.insert(stock.end(), n.items.begin(), n.items.end());
+    for (const Node& n : t.nodes) if (!n.all) stock.insert(stock.end(), n.items.begin(), n.items.end());
     uint8_t* const more = room(16 + 48 + stock.size() * 48);
     if (!more) return *why = "there's no memory for it", false;
     const Prices p = prices(bundles, costs, stock, [](uint32_t it) { return piece(it) != nullptr; }, reinterpret_cast<uint64_t>(more));
@@ -341,7 +368,7 @@ bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std
         util::log("studio: %s, as a page finds it: %s, %d at the top (%08X), its first section %s (shows as %08X): %d sections in it, %d lists, %d pieces, %d empty", name, f.kind ? "there" : "NOT there", f.roots, f.root,
                   f.first ? "there" : "NOT there", f.shows, f.sections, f.lists, f.pieces, f.empty);
     util::log("studio: the game's own stores: %zu, ours is %s", stores.size() / 40, g_stores.ours ? "beside them" : "NOT beside them");
-    if (!is.first || !is.sections || size_t(is.pieces) != t.pieces) return out(), *why = "the store came out empty, so its menu would have nothing in it", false;
+    if (!is.first || !is.sections || size_t(is.pieces) != t.pieces + t.again) return out(), *why = "the store came out empty, so its menu would have nothing in it", false;
     piecesOpen(stock);
     return true;
 }
@@ -358,7 +385,7 @@ const Lists& lists() {
 #ifdef OBM_TEST
     if (g_lists.sections.empty() && !sim.sections.empty()) {
         read(reinterpret_cast<const uint8_t*>(sim.sections.data()), sim.sections.size(), &g_lists, &g_listsWhy);
-        for (const Section& s : g_lists.sections) g_texts.push_back({s.key, s.name});
+        texts();
     }
 #endif
     return g_lists;

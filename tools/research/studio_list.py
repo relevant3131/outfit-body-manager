@@ -89,6 +89,8 @@ cache = {}
 # in the game's wardrobe: with the necklaces, whose place costs the least when something is swapped for one.
 CAT = {c[0]: i for i, c in reversed(list(enumerate(cats)))}
 INSTEAD = {"Vests & Gilets": "Jackets & Coats", "Bodysuits & Swimsuits": "Coveralls & Unitards", "Dresses & Jumpsuits": "Coveralls & Unitards", "Skirts": "Shorts"}
+NEAR = dict(INSTEAD, **{"Helmets": "Hats & Caps", "Leggings": "Pants", "Bras & Bikini Tops": "T-Shirts & Tops", "Bikini Bottoms & Leggings": "Shorts", "Body Armor": "Jackets & Coats",
+                        "Coveralls & Unitards": "Pants", "Outfits & Uniforms": "Coveralls & Unitards"})
 ELSEWHERE = [(("wig", "headlamp", "cap", "hair"), "Hats & Caps"), (("anklet",), "Bracelets")]
 OTHER = next(i for i, c in enumerate(cats) if c == ("Other", 0))
 
@@ -124,6 +126,18 @@ for e in extras:
             twin = like(CAT[to], lead, re.sub(r" \d+$", "", strs[name])) or like(CAT["Necklaces & Chains"], lead, "")
         style = strs[variant]
         pieces.append((item, twin, lead, text(strs[name]), text(style[:1].upper() + style[1:]), 0, 0))
+# 2.0.0 beta 15: pieces of the game that were in no list of ours (studio_more.tsv says where that's known from). They have their own list and name.
+more = [l.split("\t") for l in open(os.path.join(ROOT, "tools/research/studio_more.tsv"), encoding="utf8").read().splitlines() if l and l[0] != "#"]
+for item, lead, kind, name, style in more:
+    item, lead = int(item, 16), int(lead)
+    assert item not in have, "%08X is in a list already" % item
+    have.add(item)
+    look, twin = "Necklaces & Chains" if kind == "Other" else kind, None  # (as above: these have no place of their own)
+    for _ in range(4):
+        twin = like(CAT[look], lead, name)
+        if twin: break
+        look = NEAR.get(look, "Necklaces & Chains")
+    pieces.append((item, twin, lead, text(name), text(style), 0, 0)); why["one more"] += 1
 both = Counter(p[0] for p in pieces)
 wanted = {p[0] for p in pieces} | (set(their_defs) - styles)
 for i in list(wanted):

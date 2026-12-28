@@ -26,8 +26,12 @@ struct Lists {
     std::vector<char> blob;
 };
 bool read(const uint8_t* file, size_t size, Lists* out, std::string* why);
-struct Node { uint32_t key = 0; std::vector<int> kids; std::vector<uint32_t> items; };
-struct Tree { std::vector<Node> nodes; std::vector<int> top; size_t pieces = 0; };
+struct Node { uint32_t key = 0; std::vector<int> kids; std::vector<uint32_t> items; bool all = false; };  // all: its pieces are in the lists next to it
+struct Tree { std::vector<Node> nodes; std::vector<int> top; size_t pieces = 0, again = 0; };  // again: how many are there a second time, in an All
+// Where a list is split by color, All comes first, with every piece of that list (Nate, 28 Dec: "can we get an all option", "where the
+// colors are not EVERY category"). Its name's key goes by the list's.
+bool colour(const char* name);                       // "Blue", "Blue 2", "More Colors"
+constexpr uint32_t allKey(uint32_t list) { return list ^ 0xA11C0105u; }
 // The sections of LEAD (1 Jason, 2 Lucia) with the pieces HAS says yes to. One with nothing in it isn't there.
 Tree tree(const Lists& l, uint32_t lead, const std::function<bool(uint32_t)>& has);
 // As the game keeps it in memory: put at AT, all of it in one go. Where the parts are in it.

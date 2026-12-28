@@ -16,6 +16,7 @@
 // (github.com/xuanwoa, pull request #15).
 #include <functional>
 #include "obm_engine.h"
+#include "studio_pieces.h"
 
 #include <algorithm>
 #include <array>
@@ -583,6 +584,8 @@ std::string itemName(uint32_t id) {
     const CatItem* c = catalog(id);
     if (!c)
         if (const ExtraItem* x = extra(id)) return xlabel(*x);
+    if (!c)
+        if (const std::string s = studio::pieceLabel(id); !s.empty()) return s;
     return c ? label(*c) : util::fmt("Item %08X", id);
 }
 // Worker fiber: dress the story character in a saved list, 1:1: what the outfit doesn't have off (in the wardrobe and on
@@ -8539,7 +8542,7 @@ int itemKind(uint32_t id) { return catalog(id) ? 1 : extra(id) ? 2 : 0; }
 std::string itemLabel(uint32_t id) {
     if (const CatItem* c = catalog(id)) return label(*c);
     if (const ExtraItem* x = extra(id)) return xlabel(*x);
-    return std::string();
+    return studio::pieceLabel(id);  // 2.0.0 beta 15: one only the studio has a name for
 }
 std::string itemGroup(uint32_t id) {
     const CatItem* c = catalog(id);
@@ -8634,6 +8637,7 @@ std::string testRowName(uint32_t id, bool both) { const CatItem* c = catalog(id)
 bool testPedListed(uint32_t id, bool male, int key) { const CatItem* c = catalog(id); return c && genderFits(*c, male, key); }
 int testWhoMale() { return whoMale(); }
 // The simulator (0.11.0): extra pieces by kind, one put on Jason's or Lucia's live look by key, and a phone case.
+bool testListed(uint32_t id) { return catalog(id) || extra(id); }
 int testExtraCount(int kind) { int n = 0; for (int i = 0; i < kExtraCount; ++i) n += kExtras[i].kind == kind; return n; }
 uint32_t testExtraPick(int kind, int gender, uint32_t* pack) {
     for (int i = 0; i < kExtraCount; ++i)
@@ -10519,7 +10523,7 @@ StudioChange studioChange(const std::vector<metaped::Worn>& wore, const std::vec
         if (k && kCats[k->cat].group != 0) continue;
         const auto on = worn(wears, it);
         if (on != wears.end() && !clothing(on->item, on->cat)) continue;
-        if (on == wears.end() && !k && !extra(it)) continue;  // nothing says what it is
+        if (on == wears.end() && !k && !extra(it) && studio::pieceLabel(it).empty()) continue;  // nothing says what it is
         metaped::Worn x;
         if (on != wears.end()) x = *on;  // with the key the game has it on by: that very piece, whatever our lists call it
         else x.item = it;
@@ -10554,7 +10558,7 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
     auto put = [&](const metaped::Worn& x) {
         if (!alive(me)) return false;
         bool on = wearsPiece(everyPiece(me), x.item);
-        if (!on && x.keyAt >= 0 && x.key.lo && (onlyShow || (kitsFirst(me, {x.key}, 1.5), alive(me))) && askPiece(x.key)) {  // its kit first: asked for too early it never comes
+        if (!on && x.keyAt >= 0 && x.key.lo && (kitsFirst(me, {x.key}, 1.5), alive(me)) && askPiece(x.key)) {  // its kit first: asked for too early it never comes
             for (int i = 0; i < 20 && alive(me) && metaped::pieceLoaded(x.key) == 0; ++i) WAIT(100);
             for (int i = 0; i < (onlyShow ? 2 : 10) && alive(me) && !(on = metaped::wearPiece(me, x.key)); ++i) WAIT(100);
         }
@@ -10592,5 +10596,31 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
               who.c_str(), wore.size(), c.goes.size(), on, back, gone, left);
     ui::refresh();
     return left;
+}
+std::vector<metaped::Worn> studioTry(const Ped& me, uint32_t item, const metaped::Worn* was) {
+    std::vector<metaped::Worn> out;
+    if (!alive(me) || !item) return out;
+    const std::vector<metaped::Worn> before = everyPiece(me);
+    if (wearsPiece(before, item)) {
+        for (const metaped::Worn& x : before) if (x.item == item) out.push_back(x);
+        return out;
+    }
+    const std::vector<uint32_t> mine = addedOn(me);
+    const auto putOn = g_putOnAt;
+    const bool held = g_bakeHold, busy = g_prevBusy;
+    g_bakeHold = g_prevBusy = true;  // (only looked at: as the menu's own preview does it)
+    const uint32_t pack = !was || catalog(item) || was->keyAt < 0 ? 0 : uint32_t(was->key.lo >> 32);
+    const bool on = wearOnPed(me, pedLabel(me), item, pieceName(item, was ? was->cat : 0), true, pack);
+    g_bakeHold = held, g_prevBusy = busy;
+    g_putOnAt = putOn;
+    if (!alive(me)) return out;
+    addedOn(me) = mine;
+    if (!on) return out;
+    const std::vector<metaped::Worn> now = everyPiece(me);
+    for (const metaped::Worn& x : now) if (x.item && clothing(x.item, x.cat) && (x.item == item || !wearsPiece(before, x.item))) out.push_back(x);
+    return out;
+}
+bool studioRoom(const std::vector<metaped::Worn>& pick, const metaped::Worn& was) {
+    return std::any_of(pick.begin(), pick.end(), [&was](const metaped::Worn& p) { return makesRoom(p, was); });
 }
 }  // namespace wardrobe

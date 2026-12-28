@@ -11,6 +11,7 @@ bool piecesIn(bool male, std::string* why);            // worker: into the game'
 void piecesOpen(const std::vector<uint32_t>& all);     // for sale for as long as our store is open, whatever the story has unlocked; none: over
 const kitread::Piece* piece(uint32_t item);            // one of those that are in
 std::vector<kitread::Piece> piecesOf(bool male);       // those that are in, in the order they go on a shelf
+std::string pieceLabel(uint32_t item);                 // "Bag Strap (Black 2)": what we call one of them; empty: not in our list
 size_t piecesListed(bool male);                        // how many our list has for this lead
 const char* pieceText(uint32_t key);                   // a name of ours; nullptr: the game's own text
 bool frontPut(uint32_t rva, void* ours, void** before, const char* what);  // a function of the game answered for by ViceHook, or by a gate
