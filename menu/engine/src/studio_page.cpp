@@ -83,10 +83,40 @@ constexpr Kind kList{0x187, 0x2BCF501C40424374ull}, kHolder{0x47, 0x072624EBA9FD
 constexpr uint32_t kGiven[13] = {0, 0xA0, 0xA8, 0xB0, 0xB8, 0, 0xD0, 0xC8, 0x150, 0, 0, 0, 0x98};
 constexpr uint32_t kKept[13] = {0, 0x98, 0xA0, 0xB0, 0xB8, 0, 0xC8, 0x160, 0xD0, 0xD8, 0, 0xC0, 0xA8};
 // The store page's own words: which menu, its title, what the camera looks at
-constexpr uint32_t kMenuNode = 0x8B4AFEEF, kTitle = 0x69294698, kView = 0x3CC94B50;
-constexpr uint32_t kStoreJason = 0x50A1CE01, kStoreLucia = 0x50A1CE02;  // a store by our own number: it stocks what its kind does
+constexpr uint32_t kMenuNode = store::kFirstSection, kTitle = 0x69294698, kView = 0x3CC94B50;
 constexpr uint32_t kViewFile = 0x63D7AA03;        // the file with the cameras of wardrobe and stores
 constexpr float kFloor = 1.0325f;                 // the middle of the body is that far over the floor
+
+// A section can have a camera of its own in the view file. For one without, the script goes on with a setting that isn't there. No section of
+// ours has one, so for a visit it goes on past that, and the camera stays as it is until a piece asks for its own. One byte of the script in
+// memory: how far it jumps then. (Where it is and how far to go: Leonida Outfitters by SirReborn.)
+struct NoView {
+    static constexpr uint32_t kAt = 0x792334, kCodeSize = 0x9D2547;
+    static constexpr uint8_t kGame[4] = {0x5D, 0x2A, 0x30, 0x94}, kOurs[4] = {0x5D, 0x2A, 0x17, 0x94};
+    bool on = false;
+    static uintptr_t place(uintptr_t shared) { return shared && rd<uint32_t>(shared + 0x10) == kShared && rd<uint32_t>(shared + 0xF8) == kCodeSize ? rd<uintptr_t>(shared + 0xE8) + kAt : 0; }
+    static bool is(uintptr_t at, const uint8_t* b) { uint8_t v[4] = {}; return at && readTo(at, v, 4) && !memcmp(v, b, 4); }
+    static bool put(uintptr_t at, uint8_t v) { return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(at + 2), &v, 1, nullptr) != 0; }
+    void in(uintptr_t shared) {
+        const uintptr_t at = place(shared);
+        if (is(at, kOurs)) return void(util::log("studio: a section without a camera: %s", on ? "seen to" : "another mod sees to it already"));
+        on = is(at, kGame) && put(at, kOurs[2]) && is(at, kOurs);
+        util::log("studio: a section without a camera: %s", on ? "seen to" : "NOT seen to, the script isn't as expected");
+    }
+    void out(uintptr_t shared) {
+        if (!on) return;
+        const uintptr_t at = place(shared);
+        on = false;
+        if (is(at, kOurs)) put(at, kGame[2]);
+    }
+} g_noView;
+
+// What the page shows, for the log: which kind of store, which list, what's highlighted in it, and how far down it is.
+struct Seen {
+    uint32_t kind = 0, list = 0, tab = 0, at = 0;
+    int depth = -1;
+    bool operator==(const Seen& o) const { return kind == o.kind && list == o.list && tab == o.tab && at == o.at && depth == o.depth; }
+};
 
 struct Row { uintptr_t list = 0, array = 0; uint32_t count = 0, size = 0; uintptr_t at(uint32_t i) const { return rd<uintptr_t>(array + 0x28 + uint64_t(size) * i); } };
 
@@ -100,6 +130,9 @@ public:
     int place[2] = {-1, -1};                      // where in it, for Lucia and Jason
     int depth = -1;
     std::string shape;                            // for the log, when it changes
+    Seen seen;
+    int looks = 0, quiet = 0, slow = 0, partless = 0;           // lines of the log, frames with nothing highlighted, slow turns
+    bool saidEmpty = false;
 
     bool programs(std::string* why) {
         const Story now = story();
@@ -208,7 +241,7 @@ public:
         return true;
     }
     bool open() override {
-        const uint32_t store[8] = {where.male ? kStoreJason : kStoreLucia, kMenuNode, kTitle, store::kKindJason, store::kKindLucia, 0, 0, kView};
+        const uint32_t store[8] = {where.male ? store::kStoreJason : store::kStoreLucia, kMenuNode, kTitle, store::kKindJason, store::kKindLucia, 0, 0, kView};
         const float stand[5] = {where.x, where.y, where.z - kFloor, 0, where.heading};
         uint32_t who[12] = {};
         memcpy(who, stand, sizeof stand);
@@ -216,12 +249,30 @@ public:
         uint64_t args[11] = {page()};
         memcpy(args + 1, store, sizeof store), memcpy(args + 5, who, sizeof who);
         uint64_t r[4] = {};
-        depth = -1;
+        depth = -1, seen = Seen{}, looks = quiet = slow = partless = 0, saidEmpty = false, shape.clear();
         return args[0] && call(thread, s.shared, kOpen, args, 11, 1, r);
+    }
+    static std::string named(uint32_t key) {
+        const char* const s = store::text(key);
+        return s ? util::fmt("%08X %s", key, s) : util::fmt("%08X", key);
+    }
+    void tell(uintptr_t sheet, uintptr_t model) {
+        const uintptr_t scene = rd<uintptr_t>(sheet + 0xB0);
+        const Seen now{rd<uint32_t>(model + 0x10), rd<uint32_t>(sheet + 0x50), rd<uint32_t>(sheet + 0x54), scene ? rd<uint32_t>(scene + 0x8C) : 0, depth};
+        quiet = now.at ? 0 : quiet + 1;
+        if (quiet == 90 && !saidEmpty) saidEmpty = true, util::log("studio: the store page has NOTHING highlighted for %d frames: it's likely empty (kind %08X, list %s)", quiet, now.kind, named(now.list).c_str());
+        if (now == seen) return;
+        const bool where = now.list != seen.list || now.tab != seen.tab || now.kind != seen.kind || now.depth != seen.depth;
+        seen = now;
+        if (++looks > (where ? 400 : 150)) return;
+        util::log("studio: the store page shows: list %s, %s, highlighted %s, %d down (store %08X)", named(now.list).c_str(), named(now.tab).c_str(), named(now.at).c_str(), now.depth, now.kind);
     }
     bool turn(Turn* t) override {
         uint64_t r[4] = {};
-        if (!one(kTurn, 1, r)) return false;
+        const double from = util::now();
+        if (!one(kTurn, 1, r)) return util::log("studio: the store page's turn broke off (it showed %s, highlighted %s)", named(seen.list).c_str(), named(seen.at).c_str()), false;
+        const double took = util::now() - from;
+        if (took > 0.1 && ++slow <= 40) util::log("studio: the store page took %.0f ms for one frame (it showed %s)", took * 1000.0, named(seen.list).c_str());
         const uintptr_t p = page();
         const uintptr_t in = rd<uintptr_t>(p + 0x18);
         const uint8_t stage = in ? rd<uint8_t>(in + 0x28) : 0;
@@ -236,6 +287,10 @@ public:
                 const uint64_t yes = 0x200000001ull, args[4] = {keys, model, yes, yes};
                 if (!call(thread, s.shared, kBackKey, args, 4, 0, r)) return false;
             }
+            tell(sheet, model);
+            partless = 0;
+        } else if (t->answer == -2 && t->stage == 3 && ++partless == 90) {
+            util::log("studio: the store page is up, but not all of it: menu %d, sheet %d, keys %d, model %d, the sheet's own %d", menu ? 1 : 0, sheet ? 1 : 0, keys ? 1 : 0, model ? 1 : 0, sheet && rd<uintptr_t>(sheet + 0xB8) == model ? 1 : 0);
         }
         const std::string is = util::fmt("answer %d, stage %d, %s, menu %d, scene %d", t->answer, t->stage, t->drawn ? "drawn" : "not drawn", menu ? 1 : 0, rd<uintptr_t>(p + 0x148) ? 1 : 0);
         if (is != shape) shape = is, util::log("studio: the store page: %s", is.c_str());
@@ -243,7 +298,9 @@ public:
     }
     void putAway() override {
         uint64_t r[4] = {};
-        one(kPutAway, 0, r);
+        util::log("studio: closing: the store page is at rest, giving back what it had loaded");
+        const bool ok = one(kPutAway, 0, r);
+        util::log("studio: closing: %s", ok ? "given back" : "that did NOT work");
     }
 };
 InGame g_game;
@@ -325,6 +382,7 @@ bool g_front = false;                             // ViceHook's own hook instead
 int g_goal = 0;                                   // no phone call in a store
 void unloaded() {
     g_on = false;
+    if (g_noView.on) g_noView.out(story().shared);
     for (gatehook::Hook& h : g_hooks) gatehook::takeOut(h);
 }
 }  // namespace
@@ -344,6 +402,7 @@ bool open(const Where& w, std::string* why) {
         g_game.where = w;
         g_run.ask();
     }
+    g_noView.in(story().shared);
     g_askedAt = g_stepAt = util::now(), g_saidAt = 0, g_calls = g_elsewhere = g_foreign = 0;
     if (!g_goal) g_goal = vh::invoke<int>(0xA2BD4F18E965537Bull, 0x8F48BEEDu);
     g_on = true;
@@ -353,6 +412,10 @@ bool open(const Where& w, std::string* why) {
 At at() {
     std::lock_guard<std::mutex> l(g_lock);
     return g_run.at();
+}
+bool closing() {
+    std::lock_guard<std::mutex> l(g_lock);
+    return g_run.closing();
 }
 std::string why() {
     std::lock_guard<std::mutex> l(g_lock);
@@ -373,6 +436,7 @@ void leave() {
 }
 void off() {
     g_on = false;
+    if (g_noView.on) g_noView.out(story().shared);
     if (g_hook) gatehook::on(*g_hook, false);
     if (g_goal) vh::invoke<void>(0xEB6E2CA502645108ull, g_goal), g_goal = 0;
 }
@@ -392,11 +456,13 @@ At at() {
     if (sim.openedAt < 0) return At::Failed;
     return util::now() < sim.openedAt ? At::Coming : util::now() < sim.openedAt + sim.openFor ? At::Up : At::Over;
 }
+bool closing() { return sim.openedAt >= 0 && util::now() >= sim.openedAt + sim.openFor - sim.restFor; }
 std::string why() { return "the game kept its store page shut"; }
 #else
 bool can(std::string* why) { return *why = "not in this build", false; }
 bool open(const Where&, std::string* why) { return can(why); }
 At at() { return At::Off; }
+bool closing() { return false; }
 std::string why() { return ""; }
 #endif
 void frame() {}

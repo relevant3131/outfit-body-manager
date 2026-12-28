@@ -2,6 +2,18 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 14 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Solace Clothing Studio lists its clothes.** In beta 13 the game's store menu came up with nothing in it, so nothing could be picked. The
+  menu begins at one main section, and our store had its 14 sections beside each other without that one. They're in it now, and our store
+  is in the game's list of stores too. The studio looks at its own store the way the menu does before it opens, and says so when it's empty.
+- **A section without a camera view of its own is fine.** The game's script counts on one, and none of ours has one.
+- **Leaving it is safer.** The game takes its copy of Jason or Lucia away as the menu closes, and the studio still looked at that copy for a
+  moment. It lets go of it first now, and the screen goes dark right then.
+- **The log says what the menu shows**: which section, what's highlighted, how long a slow frame took, and every step of closing.
+
 ## 2.0.0 beta 13 (a very early test build, not a release)
 
 Solace Clothing Studio, rebuilt. Not tried in the game yet; the checks outside it pass.

@@ -679,6 +679,7 @@ void lentCopy(const Ped& copy) {
     v.push_back(copy);
     lentGlue();
 }
+void lentCopiesGone() { g_lent.copies.clear(); }
 std::string lentState() {
     auto one = [](const char* who, const Ped& p) {
         if (!exists(p)) return util::fmt("%s gone", who);

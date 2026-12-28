@@ -41,6 +41,7 @@ public:
     At at() const { return m_at; }
     const std::string& why() const { return m_why; }
     unsigned turns() const { return m_turns; }
+    bool closing() const { return m_seen && m_rest > 0; }               // it was there and is at rest: gone from the screen, not put away yet
     static constexpr int kLoadFrames = 900, kRestFrames = 30, kTries = 60;
 private:
     enum class Step { None, Find, Load, Wait, Open, Turns } m_step = Step::None;
@@ -57,6 +58,7 @@ struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true; };  // 
 bool can(std::string* why);                          // this copy of the game, and the command can be answered for
 bool open(const Where& w, std::string* why);         // asked for: it comes over the next frames
 At at();
+bool closing();                                      // off the screen already, a moment before it's Over
 std::string why();                                   // why it failed
 void frame();                                        // worker, every frame of a visit: what a page needs from outside
 void leave();

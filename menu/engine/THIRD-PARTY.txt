@@ -68,7 +68,8 @@ Solace Clothing Studio (2.0.0 beta; MIT, code included) - the engine's own proje
 
 Solace Clothing Studio's store (2.0.0 beta 13; research only) - Leonida Outfitters by SirReborn (all rights reserved; asked, and fine with it)
   That the game's own store page can be opened anywhere from the story script, by which of its functions and in which order, what the
-  game's catalogue of stores looks like in memory, and that a store of one's own can lie beside the game's. No code, list, picture or
+  game's catalogue of stores looks like in memory, and that a store of one's own can lie beside the game's; which section a store page
+  begins at, and where the script counts on a section's camera view and how to have it go on without one. No code, list, picture or
   other file of theirs is included: studio_page.cpp, studio_store.cpp, the sections with their names and order
   (menu/assets/studio_sections.bin, made by tools/research/studio_sections.py from this menu's own lists) are our own.
 

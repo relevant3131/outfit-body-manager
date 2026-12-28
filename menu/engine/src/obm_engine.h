@@ -127,6 +127,7 @@ void lentShow(bool ped);                      // who's seen of the two: your ped
 // 2.0.0 beta 11: the game's wardrobe screen doesn't show whoever opened it: it hides them and dresses a copy it makes. Every copy given
 // here stays out of sight, and your ped stands where the last one near you does. None: where the lead stands.
 void lentCopy(const Ped& copy);
+void lentCopiesGone();                       // the screen closes and takes its copies away: nothing of ours touches them any more
 std::string lentState();                      // who is where and seen or not, for the log
 Ped shaped();                                 // whose body the body sliders are for: your ped's also then, else the one you control
 #ifdef OBM_TEST

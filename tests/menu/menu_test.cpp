@@ -185,6 +185,8 @@ static std::function<void()> g_onRespawn;
 static uint64_t g_otherHash = 0, g_otherModel = 0;  // 2.0.0 beta 8: the other lead, ped 0x1235 (0: the game has none, as before)
 static bool g_otherIn = false;                      // in the world, not parked
 static std::map<uint64_t, int> g_alpha;              // peds made see-through
+static uint64_t g_going = 0;                         // a ped the game is taking away right now: nobody should ask anything of it
+static int g_goingTouched = 0;
 static std::set<uint64_t> g_unseen;                 // peds that aren't shown
 static int g_otherSpawns = 0;
 // 2.0.0 beta 11: nothing may ask ViceHook for everything in the world: under VISE's bridge that ends the game
@@ -278,6 +280,7 @@ uint64_t* nativeCall() {
     if (!g_fakeGame) return g_ret;
     const uint64_t kLuciaHash = g_leadHash, kPed = 0x1234;
     auto arg = [](size_t i) { return i < g_args.size() ? g_args[i] : 0ull; };
+    if (g_going && arg(0) == g_going && g_nid != 0xD1F0E9882BD42914ull) ++g_goingTouched;
     if (g_nid == 0x20D007B80AB8D37Full) return g_ret[0] = g_fadedOut, g_ret;  // IS_SCREEN_FADED_OUT
     if (g_deadPed && g_nid == 0x18AFB44582A4E077ull) return g_ret[0] = arg(0) == g_deadPed, g_ret;
     if (g_nid == 0xE2DA35F466854298ull) return g_ret[0] = g_inCar, g_ret;  // IS_PED_IN_ANY_VEHICLE

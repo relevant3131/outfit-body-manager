@@ -392,6 +392,7 @@ struct Double {
         for (const uint32_t it : show) if (!has(v.listedBefore, it) && !wears(is, it)) off += util::fmt(" %08X (%s)", it, wardrobe::itemLabel(it).c_str());
         if (!off.empty()) util::log("studio: didn't show on your ped:%s", off.c_str());
     }
+    void over() { copy = Ped{}, game::lentCopiesGone(); }  // its last moment: the game takes the copy away now
     void end(const Visit& v) const {
         util::log("studio: %d cop%s of %s, %d pieces looked at or picked shown on your ped; at the end %s", copies, copies == 1 ? "y" : "ies", v.lead ? "Jason" : "Lucia", looked, game::lentState().c_str());
     }
@@ -636,7 +637,7 @@ bool show(Visit& v, std::string* why) {
         util::log("studio: the screen was asked for (try %d)", attempt + 1);
         const double from = util::now();
         double shownAt = 0, readAt = 0;
-        bool lit = false;
+        bool lit = false, closing = false;
         size_t worn = 0;
         for (;;) {
             const double now = util::now();
@@ -647,7 +648,11 @@ bool show(Visit& v, std::string* why) {
                 g_clock.lap("the game's screen");
                 util::log("studio: the screen is open after %.1f s; since you pressed Enter %s", now - from, g_clock.text().c_str());
             }
-            if (v.own) twin.find(v, shownAt > 0);
+            if (shownAt && !closing && ((storeWay() && page::closing()) || !shown)) {
+                closing = true, util::log("studio: closing: it's off the screen after %.1f s", now - shownAt);
+                if (v.own) twin.over(), game::lentShow(false), g_darkTo = 1.f;
+            }
+            if (v.own && !closing) twin.find(v, shownAt > 0);
             // With a ped of your own the curtain waits for the screen's copy, so that nobody sees it
             if (shownAt && !lit && (!v.own || twin.ready() || now - shownAt > 1.5)) {
                 lit = true;
@@ -655,7 +660,7 @@ bool show(Visit& v, std::string* why) {
                 g_darkTo = 0.f, g_say.clear();
             }
             if (!storeWay()) shelvesFrame(game::me(), !shownAt || now - shownAt < 1.0);
-            if (v.own && shownAt && shown) twin.step(v);
+            if (v.own && shownAt && shown && !closing) twin.step(v);
             if (v.own && lit && !shown) game::lentShow(false), g_darkTo = 1.f;  // closing: the game shows the lead again now
             if (!on && !pageWaits() && (shownAt || now - from > 6.0 || storeWay())) break;
             if (!shownAt && now - from > 65.0) break;
@@ -735,15 +740,18 @@ void visit() {
             if (adopt(c)) remember();
             after = selected(c, v.listedBefore);
         }
+        util::log("studio: closing: what's on is written down (%zu pieces); taking our clothes out of the game's lists", v.wears.size());
         if (!storeWay()) shelvesClose();
         pageBack();
         if (!storeWay()) shelvesBack();
         g_clock.lap("closing");
+        util::log("studio: closing: the game's lists are its own again; on the way back");
         roomHome(game::me());  // it loads while everything is put right
         bool picks = v.own;  // (the marks were made another's: back in any case)
         const uint32_t heldNow = wardrobe::heldOutfitOf(personOf(v.lead));
         marksRight(v.lead, &picks, &w);
         g_clock.lap("worn marks");
+        util::log("studio: closing: the wardrobe's marks are looked after");
         if (picks && heldNow != v.held) wardrobe::setHeldOutfitOf(personOf(v.lead), v.held), util::log("studio: the outfit the game holds put back: %08X, was %08X", v.held, heldNow);
         // As themselves and with nothing of the visit on, the game's own wardrobe has the last word, as at home
         if (v.own) {
@@ -757,6 +765,7 @@ void visit() {
         roomLeave(game::me());
         g_clock.lap("the way back");
         if (v.own && game::me() == v.me) leadAsBefore(v);
+        if (v.own) util::log("studio: closing: giving control back to your ped");
         if (v.own && game::lentBack(&w)) {
             g_behind = Behind{v, util::now() + 40.0, 0, 0};
             const int left = wardrobe::studioWear(game::me(), v.ownWore, v.wears, v.listedBefore, after);

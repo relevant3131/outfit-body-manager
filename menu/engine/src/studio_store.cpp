@@ -3,6 +3,8 @@
 // The catalogue (game build 1.0.2.1): +0x10 the kinds of stores (40 bytes each, sorted: key, +8 its sections, +0x10 how many), +0x20 what each
 // stocks (24 bytes, sorted: key, +8 pairs of piece and section, sorted by piece, +0x10 how many). A section: 56 bytes, +0 the key of its name,
 // +4 what it shows as, +0x18 / +0x20 the sections in it, +0x28 / +0x30 its pieces (24 bytes each: piece, 0xD3B360C4).
+// +0x30 the stores (40 bytes each, sorted: number, +4 its kind, then what it has beside or without the kind's stock). A store page begins at one
+// section by name, so there has to be one with that name, with all others in it.
 #include "studio_store.h"
 
 #include "obm_engine.h"
@@ -81,7 +83,8 @@ Tree tree(const Lists& l, uint32_t lead, const std::function<bool(uint32_t)>& ha
 Laid lay(const Tree& t, uint64_t at) {
     Laid out;
     if (t.pieces > kMostStock || t.top.size() > 0xFFFF) return out;
-    size_t kids = t.top.size(), size = t.nodes.size() * kNode;
+    const size_t first = t.nodes.size() * kNode;   // the section all others are in, after them
+    size_t kids = t.top.size() + 1, size = first + kNode;
     for (const Node& n : t.nodes) kids += n.kids.size();
     const size_t refs = size;
     size += kids * 8;
@@ -105,12 +108,51 @@ Laid lay(const Tree& t, uint64_t at) {
         for (const int k : n.kids) set<uint64_t>(b, ref, at + size_t(k) * kNode), ref += 8;
         for (const uint32_t it : n.items) set<uint32_t>(b, entry, it), set<uint32_t>(b, entry + 4, kItem), entry += kEntry, stock.push_back({it, n.key});
     }
-    out.roots = ref, out.rootCount = uint16_t(t.top.size());
+    set<uint32_t>(b, first, kFirstSection), set<uint32_t>(b, first + 4, kMenu), list(first + 0x18, ref, t.top.size());
     for (const int k : t.top) set<uint64_t>(b, ref, at + size_t(k) * kNode), ref += 8;
+    out.roots = ref, out.rootCount = 1;
+    set<uint64_t>(b, ref, at + first);
     std::sort(stock.begin(), stock.end());
     out.stockCount = uint16_t(stock.size());
     for (size_t i = 0; i < stock.size(); ++i) set<uint32_t>(b, out.stock + i * 8, stock[i].first), set<uint32_t>(b, out.stock + i * 8 + 4, stock[i].second);
     return out;
+}
+
+Found look(const std::vector<uint8_t>& kinds, uint32_t kind, uint32_t first, const Reader& mem) {
+    Found f;
+    struct List { uint64_t at = 0; uint16_t n = 0; };
+    size_t a = 0, z = kinds.size() / 40;
+    while (a < z) { const size_t m = (a + z) / 2; if (get<uint32_t>(kinds, m * 40) < kind) a = m + 1; else z = m; }
+    if (a * 40 >= kinds.size() || get<uint32_t>(kinds, a * 40) != kind) return f;
+    f.kind = true;
+    auto below = [&](const List& l) { std::vector<uint64_t> v(l.n); if (l.n && !mem(l.at, v.data(), l.n * 8u)) v.clear(); return v; };
+    auto part = [](const std::vector<uint8_t>& b, size_t at) { return List{get<uint64_t>(b, at), get<uint16_t>(b, at + 8)}; };
+    int left = 20000;                              // sections looked at, at most
+    std::function<uint64_t(uint64_t)> find = [&](uint64_t node) -> uint64_t {
+        std::vector<uint8_t> b(kNode);
+        if (--left < 0 || !mem(node, b.data(), kNode)) return 0;
+        if (get<uint32_t>(b, 0) == first) return node;
+        for (const uint64_t k : below(part(b, 0x18))) if (const uint64_t in = find(k)) return in;
+        return 0;
+    };
+    std::function<void(uint64_t)> count = [&](uint64_t node) {
+        std::vector<uint8_t> b(kNode);
+        if (--left < 0 || !mem(node, b.data(), kNode)) return;
+        const auto kids = below(part(b, 0x18));
+        const int own = part(b, 0x28).n;
+        f.pieces += own, f.lists += own > 0, f.empty += !own && kids.empty();
+        for (const uint64_t k : kids) count(k);
+    };
+    const auto roots = below({get<uint64_t>(kinds, a * 40 + 8), get<uint16_t>(kinds, a * 40 + 16)});
+    f.roots = int(roots.size());
+    if (!roots.empty()) mem(roots[0], &f.root, 4);
+    uint64_t at = 0;
+    for (const uint64_t r : roots) if (!at) at = find(r);
+    std::vector<uint8_t> b(kNode);
+    if (!at || !mem(at, b.data(), kNode)) return f;
+    f.first = true, f.shows = get<uint32_t>(b, 4), f.sections = part(b, 0x18).n;
+    left = 20000, count(at);
+    return f;
 }
 
 std::vector<uint8_t> with(const std::vector<uint8_t>& table, size_t size, const std::vector<uint8_t>& row) {
@@ -257,7 +299,7 @@ struct Swap {
         ours = 0;  // (its memory stays: something may still be reading it)
     }
 };
-Swap g_kinds{"kinds of stores", kCatalogue, 0x10, 40}, g_stocks{"stores' stock", kCatalogue, 0x20, 24}, g_bundles{"pieces for sale", kPrices, 0x18, 64}, g_costs{"prices", kPrices, 0x30, 40};
+Swap g_kinds{"kinds of stores", kCatalogue, 0x10, 40}, g_stocks{"stores' stock", kCatalogue, 0x20, 24}, g_stores{"stores", kCatalogue, 0x30, 40}, g_bundles{"pieces for sale", kPrices, 0x18, 64}, g_costs{"prices", kPrices, 0x30, 40};
 }  // namespace
 
 bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why) {
@@ -283,18 +325,28 @@ bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std
     const Prices p = prices(bundles, costs, stock, [](uint32_t it) { return piece(it) != nullptr; }, reinterpret_cast<uint64_t>(more));
     memcpy(more, p.more.data(), p.more.size());
     const uint32_t kind = male ? kKindJason : kKindLucia;
-    std::vector<uint8_t> k(40), s(24);
+    std::vector<uint8_t> k(40), s(24), o(40), stores;  // o: the store itself. It has its kind's stock and nothing of its own beside it
     set<uint32_t>(k, 0, kind), set<uint64_t>(k, 8, reinterpret_cast<uint64_t>(at) + l.roots), set<uint16_t>(k, 16, l.rootCount), set<uint16_t>(k, 18, l.rootCount);
     set<uint32_t>(s, 0, kind), set<uint64_t>(s, 8, reinterpret_cast<uint64_t>(at) + l.stock), set<uint16_t>(s, 16, l.stockCount), set<uint16_t>(s, 18, l.stockCount);
-    const bool ok = g_bundles.swap(p.bundles) && g_costs.swap(p.costs) && g_stocks.swap(with(stocks, 24, s)) && g_kinds.swap(with(kinds, 40, k));
+    set<uint32_t>(o, 0, male ? kStoreJason : kStoreLucia), set<uint32_t>(o, 4, kind);
+    const bool ok = g_bundles.swap(p.bundles) && g_costs.swap(p.costs) && g_stocks.swap(with(stocks, 24, s)) && g_kinds.swap(with(kinds, 40, k)) &&
+                    (!g_stores.open(&stores) || g_stores.swap(with(stores, 40, o)));
     util::log("studio: our store for %s: %zu pieces in %zu sections and lists; %d free, %d of them made here, %d without room; the game's %zu kinds of stores, %zu prices", male ? "Jason" : "Lucia", t.pieces,
               t.nodes.size(), p.free, p.made, p.left, kinds.size() / 40, costs.size() / 40);
     if (!ok) return out(), *why = "the game's stores can't be added to on this setup", false;
+    // Looked at as the page will: the game's own wardrobe first, to compare
+    auto now = [](const Swap& t) { std::vector<uint8_t> v; uint64_t a = 0; uint16_t n = 0; if (mem(t.at, &a, 8) && mem(t.at + 8, &n, 2)) v.resize(size_t(n) * t.entry), mem(a, v.data(), v.size()); return v; };
+    const Found own = look(now(g_kinds), male ? 0x584369CBu : 0xD1F7F979u, kFirstSection, mem), is = look(now(g_kinds), kind, kFirstSection, mem);
+    for (const auto& [name, f] : {std::pair<const char*, const Found&>{"the wardrobe at home", own}, {"our store", is}})
+        util::log("studio: %s, as a page finds it: %s, %d at the top (%08X), its first section %s (shows as %08X): %d sections in it, %d lists, %d pieces, %d empty", name, f.kind ? "there" : "NOT there", f.roots, f.root,
+                  f.first ? "there" : "NOT there", f.shows, f.sections, f.lists, f.pieces, f.empty);
+    util::log("studio: the game's own stores: %zu, ours is %s", stores.size() / 40, g_stores.ours ? "beside them" : "NOT beside them");
+    if (!is.first || !is.sections || size_t(is.pieces) != t.pieces) return out(), *why = "the store came out empty, so its menu would have nothing in it", false;
     piecesOpen(stock);
     return true;
 }
 void out() {
-    for (Swap* s : {&g_kinds, &g_stocks, &g_costs, &g_bundles}) s->back();
+    for (Swap* s : {&g_stores, &g_kinds, &g_stocks, &g_costs, &g_bundles}) s->back();
     piecesOpen({});
 }
 }  // namespace store

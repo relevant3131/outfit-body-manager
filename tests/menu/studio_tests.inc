@@ -357,6 +357,7 @@ static std::string sectionsFile() {
     const std::string at = __FILE__;
     return fileBytes((at.substr(0, at.rfind("tests/menu")) + "menu/assets/studio_sections.bin").c_str());
 }
+static bool keysHave(const studio::store::Lists& l, uint32_t key) { return std::any_of(l.sections.begin(), l.sections.end(), [key](const studio::store::Section& s) { return s.key == key; }); }
 static void studioStoreTests() {
     using namespace studio::store;
     printf("== Solace Clothing Studio: our store\n");
@@ -415,9 +416,25 @@ static void studioStoreTests() {
         }
         for (size_t i = 0; i < n.kids.size(); ++i) walk(u64(size_t(u64(o + 0x18) - at) + i * 8), n.kids[i]);
     };
-    for (size_t i = 0; i < t.top.size(); ++i) walk(u64(m.roots + i * 8), t.top[i]);
+    // One section at the top, with the name the page begins at; ours are in it. (Beta 13 had them at the top themselves: the page came up empty.)
+    const size_t first = size_t(u64(m.roots) - at);
+    CHECK(m.rootCount == 1 && u32(first) == 0x8B4AFEEFu && u32(first + 4) == 0xB9FDE434u && u16(first + 0x20) == t.top.size() && !u16(first + 0x30), "the sections are in the one a store page begins at");
+    for (size_t i = 0; i < t.top.size(); ++i) walk(u64(size_t(u64(first + 0x18) - at) + i * 8), t.top[i]);
     for (size_t i = 0; i < m.stockCount; ++i) wrong += (i && u32(m.stock + i * 8) <= u32(m.stock + i * 8 - 8)) || where[u32(m.stock + i * 8)] != u32(m.stock + i * 8 + 4);
-    CHECK(!wrong && seen == t.pieces && m.rootCount == t.top.size() && m.stockCount == t.pieces, "laid out as the game keeps a store: %zu pieces found by going through it, %zu wrong", seen, wrong);
+    CHECK(!wrong && seen == t.pieces && m.stockCount == t.pieces, "laid out as the game keeps a store: %zu pieces found by going through it, %zu wrong", seen, wrong);
+    // gone through as the page does it: from the table of kinds to the section it begins at, and on to every piece
+    const Reader mem = [&](uint64_t p, void* to, size_t n) { return p >= at && p - at + n <= m.bytes.size() && (memcpy(to, m.bytes.data() + (p - at), n), true); };
+    auto kindRow = [&](uint32_t key, uint64_t roots, uint16_t n) { std::vector<uint8_t> v(40); memcpy(v.data(), &key, 4), memcpy(v.data() + 8, &roots, 8), memcpy(v.data() + 16, &n, 2); return v; };
+    std::vector<uint8_t> all = kindRow(7, 0, 0);
+    all = with(with(all, 40, kindRow(kKindLucia, at + m.roots, m.rootCount)), 40, kindRow(0xF0000000u, 0, 0));
+    const Found page = look(all, kKindLucia, kFirstSection, mem);
+    CHECK(page.kind && page.first && page.roots == 1 && page.sections == int(t.top.size()) && page.pieces == int(t.pieces) && page.lists > 100 && !page.empty,
+          "a page asked for it finds all of it: %d sections to begin with, %d lists, %d pieces, %d empty", page.sections, page.lists, page.pieces, page.empty);
+    const size_t inside = size_t(u64(first + 0x18) - at);   // as beta 13 had it
+    const Found dead = look(with(all, 40, kindRow(kKindLucia, at + inside, uint16_t(t.top.size()))), kKindLucia, kFirstSection, mem);
+    CHECK(dead.kind && !dead.first && !dead.pieces && dead.roots == int(t.top.size()), "and an empty page is noticed: that section isn't there");
+    CHECK(!look(all, 8, kFirstSection, mem).kind && look(all, 7, kFirstSection, mem).kind && !look(all, 7, kFirstSection, mem).first, "a store that isn't there, and one with nothing in it");
+    CHECK(kStoreJason != kStoreLucia && !keysHave(l, kFirstSection), "no section of ours is called like the first one");
     // the tables
     auto row = [](size_t size, uint32_t key, uint8_t fill) { std::vector<uint8_t> v(size, fill); memcpy(v.data(), &key, 4); return v; };
     auto table = [&](size_t size, std::vector<uint32_t> keys, uint8_t fill) { std::vector<uint8_t> v; for (uint32_t k : keys) { auto x = row(size, k, fill); v.insert(v.end(), x.begin(), x.end()); } return v; };
@@ -826,6 +843,7 @@ static void studioTests() {
                 for (uint32_t it : toDress) if (!on(g_playerNow, it)) simBodies[g_playerNow].defs.push_back(it), simBodies[g_playerNow].cats.push_back(g_fakeCat[it]);
             }
             if (copyIn && reshow) g_unseen.erase(kCopy);
+            g_going = !way && copyIn && sim.restFor && g_simTime > sim.openedAt + sim.openFor - sim.restFor + 0.1 ? kCopy : 0;
         };
         simVhExports()["worldGetAll"] = reinterpret_cast<FARPROC>(&fakeWorldPeds);
         // a piece in focus: on the copy, in place of what it covers. None: as it was
@@ -949,7 +967,7 @@ static void studioTests() {
             const auto cameAs = items(own);
             const uint32_t other = aMan ? shades : hat;  // (Jason has the hat on himself)
             bool shows = false, wears = false, looks = false;
-            copySeen = 0;
+            copySeen = 0, g_goingTouched = 0, sim.restFor = 0.5;  // the page is at rest a moment before it's over, and the copy on its way out
             at = g_log.size();
             visit({{1.0, [&] { shows = seen(own) && !seen(kL) && g_playerNow == (aMan ? kJ : kL) && sim.stocked; }},
                    {1.5, [&] { pick(cutoffs, jeans, 0, aMan ? his : hers, true); }},
@@ -958,6 +976,8 @@ static void studioTests() {
             CHECK(sim.opens == 1 && shows && wears && looks && copySeen <= 2, "our store as a %s of your own: only they are seen, a pick goes on them at once, and what's only looked at shows on them (%d %d %d %d %d)", aMan ? "man" : "woman", sim.opens, shows, wears, looks, copySeen);
             CHECK(g_playerNow == own && seen(own) && on(own, cutoffs) && !on(own, jeans) && !on(own, other) && on(own, pHead) && on(own, pTop) && on(own, pShoes) && items(own).size() == cameAs.size(), "after it they have the pick on, nothing they only looked at, and the rest they came in with");
             CHECK(items(kL) == luciaWas && items(kJ) == jasonWas && asBefore() && !studio::holdsSaves() && !sim.stocked, "Lucia and Jason as they were, wardrobes and all, and our store is out of the game again");
+            CHECK(!g_goingTouched && logged("studio: closing: it's off the screen", at) && logged("studio: closing: giving control back", at), "nothing is asked of the screen's copy while the game takes it away (%d), and the log has every step of closing", g_goingTouched);
+            sim.restFor = 0;
         }
         way = 1;
 

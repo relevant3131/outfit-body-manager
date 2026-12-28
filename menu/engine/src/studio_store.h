@@ -31,9 +31,16 @@ struct Tree { std::vector<Node> nodes; std::vector<int> top; size_t pieces = 0; 
 // The sections of LEAD (1 Jason, 2 Lucia) with the pieces HAS says yes to. One with nothing in it isn't there.
 Tree tree(const Lists& l, uint32_t lead, const std::function<bool(uint32_t)>& has);
 // As the game keeps it in memory: put at AT, all of it in one go. Where the parts are in it.
+// All of it is in one section with the name a store page begins at: without that one the page has nothing to list.
+constexpr uint32_t kFirstSection = 0x8B4AFEEFu;  // "menu_wardrobe"
 struct Laid { std::vector<uint8_t> bytes; size_t roots = 0, stock = 0; uint16_t rootCount = 0, stockCount = 0; };
 constexpr size_t kMostStock = 0xFFFF;
 Laid lay(const Tree& t, uint64_t at);  // bytes empty: more pieces than a list there can say
+// What a store page finds when it asks for section FIRST of KIND: gone through in memory the way the game does, so ours is looked at with the
+// same eyes as the game's own. KINDS: the table of kinds (40 bytes each), READ: bytes of memory.
+struct Found { bool kind = false, first = false; int roots = 0, sections = 0, lists = 0, pieces = 0, empty = 0; uint32_t root = 0, shows = 0; };
+using Reader = std::function<bool(uint64_t at, void* to, size_t n)>;
+Found look(const std::vector<uint8_t>& kinds, uint32_t kind, uint32_t first, const Reader& mem);
 // A sorted table of records with one more: ROW (its first four bytes are its key) goes where its key belongs, in place of one with that key.
 std::vector<uint8_t> with(const std::vector<uint8_t>& table, size_t size, const std::vector<uint8_t>& row);
 // What the pieces cost and what you get for it: two tables, sorted by piece. Bundles (64 bytes a row): +0 and +8 the piece, +0x20 what's in it
@@ -47,6 +54,7 @@ Prices prices(const std::vector<uint8_t>& bundles, const std::vector<uint8_t>& c
 
 // ---- the game ------------------------------------------------------------------------------------------------------------------
 constexpr uint32_t kKindJason = 0x1B6B9E0Du, kKindLucia = 0x9A0F5C31u;  // our kinds of store: no names of the game's (checked in the tests)
+constexpr uint32_t kStoreJason = 0x50A1CE01u, kStoreLucia = 0x50A1CE02u;  // the stores themselves: one of ours for each
 const Lists& lists();                                   // read from this mod's file, once; empty when that can't be
 const char* text(uint32_t key);                         // the name of a section of ours; nullptr: not ours
 bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why);  // the store is there now

@@ -123,6 +123,7 @@ struct Sim {
     std::vector<std::vector<uint32_t>> shelves, before;
     int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened
+    double restFor = 0;                                // the store page: at rest that long before it's over
     std::vector<uint32_t> offered, shut, booked;
     std::string list;                                  // the file with the clothes no shop has
     std::vector<kitread::Piece> pieces;                // those the game took
