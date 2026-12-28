@@ -513,10 +513,12 @@ bool stock(Visit& v, std::string* why) {
     {
         std::vector<uint32_t> sold;
         std::set_intersection(pieces.begin(), pieces.end(), shops.begin(), shops.end(), std::back_inserter(sold));
-        first = openers(shelves, owned, sold);
+        std::vector<std::vector<uint32_t>> own;  // another mod's shelves needn't open: what they have is on the shops' own too
+        if (!shelvesRead(male, &own, true)) own = shelves;
+        first = openers(own, owned, sold);
         std::set<uint32_t> shown = owned;
         shown.insert(first.begin(), first.end());
-        const std::vector<uint32_t> rest = openers(shelves, shown, pieces);
+        const std::vector<uint32_t> rest = openers(own, shown, pieces);
         first.insert(first.end(), rest.begin(), rest.end());
     }
     if (g_size == 0) g_count[male] = int(mine + pieces.size());

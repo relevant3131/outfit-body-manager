@@ -100,9 +100,15 @@ static void studioPiecesTests() {
     uint32_t less = count - 1;
     CHECK(studio::grownTiles(big, &groups, &less, more, &added).empty(), "a table with another count than it says is left alone");
     // the shelves
-    const std::vector<std::vector<uint32_t>> shelves = {{1, 2}, {3}, {4, 5}};
-    const auto on = studio::shelfOf(shelves, {{100, 3, 1, 0, 0, 0, 0}, {101, 5, 1, 0, 0, 0, 0}, {102, 77, 1, 0, 0, 0, 0}, {103, 78, 1, 0, 0, 0, 0}}, [](uint32_t t2) { return t2 == 77 ? 0 : -1; }, 1);
-    CHECK((on == std::vector<int>{1, 2, 0, 1}), "a piece goes next to its twin, else with its kind, else on the last resort: never nowhere");
+    const std::vector<std::vector<uint32_t>> shelves = {{1, 2}, {3}, {4, 5}, {3, 200, 201, 202, 203, 101, 100}, {3, 5}};
+    const std::vector<bool> shops = studio::shopShelves(shelves, [](uint32_t id) { return id < 10; });
+    CHECK((shops == std::vector<bool>{true, true, true, false, true}), "another mod's shelf is told from the shops' own by what it begins with");
+    const auto on = studio::shelvesOf(shelves, shops, {{100, 3, 1, 0, 0, 0, 0}, {101, 4, 1, 0, 0, 0, 0}, {102, 77, 1, 0, 0, 0, 0}, {103, 78, 1, 0, 0, 0, 0}, {2, 5, 1, 0, 0, 0, 0}, {5, 3, 1, 0, 0, 0, 0}},
+                                      [](uint32_t t2) { return t2 == 77 ? 0 : -1; }, 1);
+    CHECK((on == std::vector<std::vector<int>>{{1, 4}, {2}, {0}, {1}, {2, 4}, {1}}),
+          "a piece goes on every shelf of the shops' that has its twin, also when another mod lists it; else with its kind, else on the last resort: never nowhere, never twice");
+    const auto many = studio::shelvesOf({{3}, {3}, {3}, {3}}, {true, true, true, true}, {{100, 3, 1, 0, 0, 0, 0}}, [](uint32_t) { return -1; }, 0);
+    CHECK((many == std::vector<std::vector<int>>{{0, 1, 2}}), "three shelves at most");
 
     // a kit file: two pieces, one with a pointer to a list of typed things that point at bytes
     kitread::Bytes b(0x400);
@@ -582,6 +588,7 @@ static void studioTests() {
         g_fakeCat[npc] = g_fakeCat[jeans], g_fakeCat[npc2] = g_fakeCat[hat];
         sim.pieces = {{npc, jeans, 2, 0, 0, 0, 0}, {npc2, hat, 2, 0, 0, 0, 0}, {his, hat, 1, 0, 0, 0, 0}};
         sim.piecesReadIn = 3.0;
+        sim.shelves.push_back({npc, npc2, 0x0FFFFFF9u});  // 28 Dec: another mod lists them on a shelf of its own
         const auto shelvesWere = sim.shelves;
         std::vector<std::vector<uint32_t>> during;
         at = g_log.size();
@@ -595,7 +602,8 @@ static void studioTests() {
         }
         CHECK(sim.piecesAsked && offered(npc) && offered(npc2) && !offered(his), "all: what no shop has is on offer, for her only what's hers");
         CHECK(!missing && foundOnes > 100, "and every piece of the game's own lists, the %zu found and never sold ones too (%zu missing)", foundOnes, missing);
-        CHECK(during.size() == 4 && std::find(during[1].begin(), during[1].end(), npc) != during[1].end(), "next to the shop piece it's most like");
+        CHECK(during.size() == 5 && std::count(during[1].begin(), during[1].end(), npc) == 1 && std::count(during[2].begin(), during[2].end(), npc2) == 1 && during[4] == shelvesWere[4],
+              "next to the shop piece it's most like, also when another mod has it on a shelf of its own, and that one is left alone");
         CHECK(isOn(npc) && !isOn(cutoffs) && isOn(tank) && asBefore() && sim.shelves == shelvesWere && !studio::holdsSaves(), "one put on stays on her, and the wardrobe and the shelves are as they were");
         CHECK(!logged("only the shops' clothes", at), "they were waited for while they were being read");
         for (int i = 0; i < 5; ++i) g_simTime += 1 / 30.0, g_onTime();

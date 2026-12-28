@@ -91,13 +91,18 @@ void scriptBack();                                    // the numbers changed in 
 
 // ---- studio_shelves.cpp --------------------------------------------------------------------------------------------------
 bool shelvesReady(std::string* why);                  // the game's shop catalogue can be read
-bool shelvesRead(bool male, std::vector<std::vector<uint32_t>>* out);  // each shelf's items
+bool shelvesRead(bool male, std::vector<std::vector<uint32_t>>* out, bool shopsOnly = false);  // each shelf's items; shopsOnly: without another mod's shelves
 bool shelvesTakeOver(std::string* why);               // the game's answers can be changed: tried before anything else is done
 // Pieces no shelf has, put on the one with their like: how many. MORE: of the game's own lists; NPCS: those no shop has. None is left off
 // for want of a shelf of its kind.
 int shelvesFill(bool male, const std::vector<wardrobe::StudioItem>& more, const std::vector<kitread::Piece>& npcs);
-// Which shelf each of NPCS goes on: its twin's, else one with the twin's kind (KINDOF: shelf by item, -1 none), else LAST. (plain logic)
-std::vector<int> shelfOf(const std::vector<std::vector<uint32_t>>& shelves, const std::vector<kitread::Piece>& npcs, const std::function<int(uint32_t)>& kindOf, int last);
+// Which of the shelves are the shops' own, as the game comes: they begin with what a shop sells (SOLD). Another mod may add shelves of its
+// own with thousands of pieces; the screen doesn't show those where a person looks (Nate, 28 Dec: 112 bikini tops, where there should be 500).
+std::vector<bool> shopShelves(const std::vector<std::vector<uint32_t>>& shelves, const std::function<bool(uint32_t)>& sold);
+// Which shelves each of NPCS goes on: every one of the shops' own that has its twin (three at most), else one with the twin's kind (KINDOF:
+// shelf by item, -1 none), else LAST. Not where it is already. On another mod's shelf doesn't count. (plain logic)
+std::vector<std::vector<int>> shelvesOf(const std::vector<std::vector<uint32_t>>& shelves, const std::vector<bool>& shops, const std::vector<kitread::Piece>& npcs,
+                                        const std::function<int(uint32_t)>& kindOf, int last);
 void shelvesBack();                                   // the shelves as the game had them
 bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& offered, const std::vector<uint32_t>& shut, std::string* why);  // the answers changed
 void shelvesFrame(const Ped& me, bool filling);       // every frame of a visit
@@ -114,7 +119,7 @@ struct Sim {
     bool on = false, room = true, holdsFloor = true, away = false, hooks = false, takesOver = true;
     double loadsFor = 0, movedAt = 0;                  // how long the room takes
     int warmed = 0, loud = 0;                          // pieces taken out a way the game tells the player about
-    std::vector<std::vector<uint32_t>> shelves;
+    std::vector<std::vector<uint32_t>> shelves, before;
     int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened
     std::vector<uint32_t> offered, shut, booked;
