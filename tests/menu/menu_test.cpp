@@ -3797,7 +3797,7 @@ int main() {
     capture("4c-default-bodies");
     key(VK_BACK);
     // 1.2.0: Face & Body holds everything about the person, in the order you'd use it
-    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == rowOf("Wardrobe") + 2 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
+    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == rowOf("Wardrobe") + 4 && rowOf("Solace Hair Salon") == rowOf("Wardrobe") + 2 && rowOf("Solace Tattoo Parlor") == rowOf("Wardrobe") + 3 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
     {
         std::string why;
         CHECK(facemesh::selfTest(&why), "the nose, lips and brows shapes%s%s", why.empty() ? "" : ": ", why.c_str());

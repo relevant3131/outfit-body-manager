@@ -2,6 +2,20 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 20 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Solace Hair Salon and Solace Tattoo Parlor are new, next to Solace Clothing Studio.** Each opens the game's own store menu right where you
+  stand, for Jason, Lucia or a ped of your own. The salon has every hairstyle, hair color, beard, brow, lash, makeup and nail piece of the
+  menu's own pages, the parlor every tattoo, piercing and grill, sorted by where on the body they go.
+- **You sit down for it.** A salon chair or a tattoo chair is put where you are and you sit in it; for your back and the back of your legs you
+  lie down on a table. The camera goes to the spot each piece is for; the right stick turns it and the triggers zoom. All of it is gone when you
+  leave. When there's no chair to be had, you stand.
+- **What you highlight shows on you, and only what you pick stays.** Pick a piece again to take it off. Hats, masks and glasses come off
+  meanwhile, and in the parlor your clothes do, with underwear on. You're dressed again after it. Nothing is bought, and it's kept once you save
+  it in this menu.
+
 ## 2.0.0 beta 19 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

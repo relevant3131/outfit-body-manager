@@ -23,6 +23,9 @@
 namespace studio {
 extern const char* const kName;  // "Solace Clothing Studio"
 void row(ui::Menu& m);           // the row on Home
+void salonRow(ui::Menu& m, bool ink);  // 2.0.0 beta 20: Solace Hair Salon, or Solace Tattoo Parlor
+extern const char* const kSalon;
+extern const char* const kParlor;
 void tick(double now);           // UI fiber, every frame
 bool active();                   // a visit is on (or its end isn't sure yet)
 bool leaving();                                       // left while it's still opening: nothing more is waited for

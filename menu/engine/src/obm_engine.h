@@ -131,6 +131,11 @@ void lentStand(Vector3 off, bool glass);     // your ped that far from the copy'
 Ped lentStandsFor();                          // the copy your ped is in the place of (none: it's the lead)
 void lentCopiesGone();                       // the screen closes and takes its copies away: nothing of ours touches them any more
 std::string lentState();                      // who is where and seen or not, for the log
+// 2.0.0 beta 20, the salon: whoever is in the picture stands or sits right there, wherever the copy is; and Jason or Lucia seen themselves in the
+// place of the copy the game's page made of them (lentCopy takes it then too). off: as before.
+void lentPlace(bool on, Vector3 at = {}, float heading = 0);
+void selfShown(bool on);
+bool selfIsShown();
 Ped shaped();                                 // whose body the body sliders are for: your ped's also then, else the one you control
 #ifdef OBM_TEST
 void testLentReset();
@@ -1018,6 +1023,11 @@ std::vector<StudioItem> studioItems(bool male);       // every garment and acces
 struct ShapeCount { std::vector<uint32_t> items; size_t rows = 0, kept = 0, listed = 0, found = 0, nameless = 0, all = 0; };
 ShapeCount testShapes();
 bool studioBookable(uint32_t id);                     // the wardrobe has a place for it
+// 2.0.0 beta 20, Solace Hair Salon and Solace Tattoo Parlor (salon.cpp): the pieces of our own Hair and Tattoos lists, and one of them on somebody,
+// the way those lists put it on. slot: where the game says it goes (0: not known).
+struct SalonPiece { uint32_t id = 0, pack = 0; std::string list, group, label; uint32_t slot = 0; };
+std::vector<SalonPiece> salonPieces(bool ink, bool male);
+std::string salonLabel(uint32_t id);
 int buildMenu();
 void tick(double now);
 void testWear(uint32_t id);  // lab: the menu's wear path
@@ -1525,6 +1535,14 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
 std::vector<metaped::Worn> studioTry(const Ped& me, uint32_t item, const metaped::Worn* was = nullptr, std::function<bool()> left = nullptr);
 int studioAhead(const Ped& me, const std::vector<uint32_t>& items);  // asked for, not put on: how many
 bool studioRoom(const std::vector<metaped::Worn>& pick, const metaped::Worn& was);  // does it take that one's place?
+// 2.0.0 beta 20, the salon (worker fiber). salonBare: what's in the way comes off (hats and masks; for tattoos all clothes, with underwear on), what
+// came off. salonAs: as they were, piece by piece; how many aren't. salonTry: a look at one over BASE. salonKeep: for good, as a pick on our lists.
+std::vector<metaped::Worn> salonBare(const Ped& p, bool ink, bool male);
+int salonAs(const Ped& p, const std::vector<metaped::Worn>& was);
+struct SalonOn { bool on = false; uint32_t slot = 0; };
+SalonOn salonTry(const Ped& p, const std::vector<metaped::Worn>& base, const SalonPiece& x, bool sameList, std::function<bool()> left);
+bool salonKeep(const Ped& p, const SalonPiece& x, bool last);  // last: drawn as a whole after it
+std::vector<metaped::Worn> salonWorn(const Ped& p);
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();

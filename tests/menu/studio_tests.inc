@@ -1,3 +1,4 @@
+#include "salon.h"
 // Outfit & Body Manager 2.0.0 beta: Solace Clothing Studio, without the game (part of menu_test.cpp). What can't be seen here: the
 // room, the game's screen, and whether the game lets go of a piece (the visit asks that itself before it puts anything on).
 #include "studio.h"
@@ -764,7 +765,78 @@ static void studioArmTests() {
     CHECK(!turnTo(q, bad, 1.f) && std::fabs(q[2] - 0.70710678f) < 1e-5f, "what isn't a turn (somebody being built anew) changes nothing");
 }
 
+// 2.0.0 beta 20: the hair salon and the tattoo parlor
+static void studioSalonTests() {
+    printf("== Solace Hair Salon and Tattoo Parlor: the chair, the views, the shelves\n");
+    using namespace studio::salon;
+    auto grid = [](const std::function<float(float, float)>& high) {
+        std::vector<Cell> g;
+        for (int i = 0; i < kSide * kSide; ++i) {
+            Cell c;
+            c.x = float(i % kSide - kHalf) * kStep, c.y = float(i / kSide - kHalf) * kStep, c.z = high(c.x, c.y), c.hit = c.z > 0;
+            g.push_back(c);
+        }
+        return g;
+    };
+    const float kPi = 3.14159265f;
+    auto chair = [](float x, float y) { return std::fabs(x) < 0.26f && y > -0.2f && y < 0.3f ? 0.52f : std::fabs(x) < 0.26f && y > -0.36f && y <= -0.2f ? 1.05f : std::fabs(x) < 0.36f && std::fabs(y) < 0.3f ? 0.72f : y > 0.4f && y < 0.6f && std::fabs(x) < 0.2f ? 0.2f : 0.f; };
+    const Seat s = seatOf(grid(chair));
+    CHECK(s.ok && std::fabs(s.z - 0.52f) < 0.001f && std::fabs(s.x) < 0.01f && s.y > 0 && std::fabs(s.facing) < 0.01f, "a chair with arms, a back and a footrest: its seat, facing away from the back (%.2f high, %.2f, %.2f)", s.z, s.y, s.facing);
+    const Seat side = seatOf(grid([&](float x, float y) { return chair(y, -x); }));
+    CHECK(side.ok && std::fabs(std::fabs(side.facing) - kPi / 2) < 0.02f && side.x < 0, "turned to the side: so is what it faces (%.2f)", side.facing);
+    CHECK(!seatOf(grid([](float, float) { return 0.f; })).ok && !seatOf(grid([](float x, float) { return std::fabs(x) < 0.05f ? 0.5f : 0.f; })).ok && !seatOf({}).ok, "nothing there, or only a rail: no seat");
+    const Stand at = standFor(s, 10, 20, 1.2f);
+    const float c = std::cos(at.heading), k = std::sin(at.heading);
+    CHECK(std::fabs(at.x + s.x * c - s.y * k - 10) < 1e-3f && std::fabs(at.y + s.x * k + s.y * c - 20) < 1e-3f && std::fabs(at.heading + s.facing - 1.2f) < 1e-4f, "the chair is put so that its seat is where you stand and faces your way");
+    const Seat bed = tableOf(grid([](float x, float y) { return std::fabs(y) < 0.35f && std::fabs(x) < 9 ? 0.8f : 0.f; }));
+    CHECK(bed.ok && std::fabs(bed.z - 0.8f) < 0.001f && std::fabs(bed.facing - kPi / 2) < 0.01f, "a table along x: that way it goes");
+    const Frame up = frameOf({0, 0, 1}, {0, 0, 1.5f}, {-0.1f, 0, 1}, {0.1f, 0, 1});  // facing +y, their left at -x
+    CHECK(up.ok && up.front.y > 0.99f && up.left.x < -0.99f && up.up.z > 0.99f, "a body standing: its front, left and up (%.1f %.1f)", up.front.y, up.left.x);
+    CHECK(!frameOf({}, {}, {}, {}).ok, "no bones: none");
+    CHECK(placeOf(util::joaat("tattooarmlwrltinn")) == "armlwrltinn" && placeOf(1).empty(), "a slot by its number");
+    const View back = viewOf("backfull"), arm = viewOf("armlwrrtout"), chest = viewOf("chestctr");
+    CHECK(std::fabs(back.side - 180) < 1 && arm.side < 0 && arm.from == 54187 && chest.side == 0, "the back from behind, the right forearm from the right, the chest from the front");
+    const Shot shot = shotOf(back, {5, 5, 1}, {5, 5, 1.5f}, up, 0, 1.5f), front = shotOf(chest, {5, 5, 1}, {5, 5, 1.5f}, up, 0, 1.f);
+    CHECK(shot.ok && shot.pos.y < 3.8f && front.ok && front.pos.y > 5.8f && !shotOf(back, {}, {}, up, 0, 1).ok, "and the camera is there");
+    const Frame down = frameOf({0, 0, 1}, {0, 0.5f, 1}, {-0.1f, 0, 1}, {0.1f, 0, 1});  // on the front, head along +y
+    const Shot over = shotOf(back, {5, 5, 1}, {5, 5.5f, 1}, down, 0, 1.5f);
+    CHECK(down.ok && down.front.z < -0.9f && over.ok && over.pos.z > 2.0f, "lying on the front the back is seen from above (%.2f)", over.pos.z);
+    CHECK(lying("backupr", "") && lying("leguprltbck", "") && !lying("armlwrltinn", "") && lying("", "Back") && !lying("", "Chest"), "for the back and the back of the legs you lie down");
+    CHECK(colourOf("Platinum Blonde") && colourOf("Dark Brown") != colourOf("Jet Black") && !colourOf("Shaved"), "a tile by a color's name");
+
+    std::map<uint32_t, uint32_t> keys;
+    std::set<uint32_t> clothes;
+    for (const bool male : {false, true}) for (const wardrobe::StudioItem& x : wardrobe::studioItems(male)) clothes.insert(x.id);
+    bool one = true, all = true, named = true, apart = true;
+    std::string counts;
+    for (const bool ink : {false, true}) for (const bool male : {false, true}) {
+        const auto pieces = wardrobe::salonPieces(ink, male);
+        const Shelves v = shelvesOf(pieces, male, ink);
+        std::set<uint32_t> ids, shown;
+        for (const auto& p : pieces) ids.insert(p.id), named = named && !p.label.empty() && !p.list.empty();
+        for (const Good& g : v.goods) {
+            shown.insert(g.id);
+            one = one && keys.emplace(g.key, g.id).first->second == g.id, apart = apart && !clothes.count(g.key) && g.key && g.abgr;
+        }
+        all = all && ids == shown && v.goods.size() == ids.size() && v.lists.stock.size() == ids.size();
+        for (size_t i = 0; i < v.lists.sections.size(); ++i) { const auto& x = v.lists.sections[i]; named = named && x.name && *x.name && (x.parent == ~0u || x.parent < i) && x.tree == (male ? 1u : 2u); }
+        std::set<uint32_t> sectionKeys;
+        for (const auto& x : v.lists.sections) one = one && sectionKeys.insert(x.key).second;
+        std::string tops;
+        for (const auto& x : v.lists.sections) if (x.parent == ~0u) tops += std::string(tops.empty() ? "" : ", ") + x.name;
+        counts += util::fmt("%s%s %s %zu in %zu", counts.empty() ? "" : "; ", male ? "Jason" : "Lucia", ink ? "tattoos" : "hair", ids.size(), v.lists.sections.size());
+        printf("      %s %s: %s\n", male ? "Jason" : "Lucia", ink ? "tattoos" : "hair", tops.c_str());
+        std::string why;
+        studio::store::Tree t = studio::store::tree(v.lists, male ? 1 : 2, [](uint32_t) { return true; });
+        all = all && t.pieces == ids.size() && !studio::store::lay(t, 0x10000).bytes.empty();
+    }
+    CHECK(all, "every piece of our Hair and Tattoos pages is on a shelf, once (%s)", counts.c_str());
+    CHECK(one && apart, "each has a stand-in of its own, that's no piece of clothing's number");
+    CHECK(named, "and every piece and section has a name");
+}
+
 static void studioTests() {
+    studioSalonTests();
     studioArmTests();
     studioRoomTests();
     studioLedgerTests();
@@ -854,13 +926,14 @@ static void studioTests() {
         for (size_t i = simDefs.size(); i-- > 0;) if (simDefs[i] == off) simDefs.erase(simDefs.begin() + i), simLook.erase(simLook.begin() + i);
         if (!isOn(piece)) simDefs.push_back(piece), simLook.push_back(g_fakeCat[piece]);
     };
+    const char* rowName = "Solace Clothing Studio";
     auto visit = [&](std::vector<std::pair<double, std::function<void()>>> what) {
         plan = std::move(what);
         for (int i = 0; i < 90; ++i) g_simTime += 1 / 30.0, g_onTime();
         if (!ui::isOpen()) key(VK_F3), frames(3);
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         ui::refresh(), frames(2);
-        goTo("Solace Clothing Studio");
+        goTo(rowName);
         for (int i = 0; i < 15; ++i) g_simTime += 1 / 30.0, g_onTime();
         key(VK_RETURN), frames(1);
         const bool closed = !ui::isOpen();
@@ -1516,6 +1589,7 @@ static void studioTests() {
                       logged("broke off", at) && !logged("didn't give you your own ped back", at), "as a ped of your own something breaks off %s: you're her again where you were, she, Lucia and Jason as they were, and the game may save",
                   when == 0 ? "before the store opens" : when == 1 ? "in the store" : "on the way out");
         }
+#include "salon_visits.inc"
         way = 1;
         world(true);
         const uint64_t w3 = become(kHer, {pHead, pTop, cutoffs});

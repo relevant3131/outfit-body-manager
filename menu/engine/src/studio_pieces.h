@@ -15,6 +15,11 @@ std::string pieceLabel(uint32_t item);                 // "Bag Strap (Black 2)":
 size_t piecesListed(bool male);                        // how many our list has for this lead
 const char* pieceText(uint32_t key);                   // a name of ours; nullptr: the game's own text
 bool frontPut(uint32_t rva, void* ours, void** before, const char* what);  // a function of the game answered for by ViceHook, or by a gate
+// 2.0.0 beta 20, the salon: pieces that stand for a hairstyle or a tattoo on the store page. TWIN is filled in here: a hat of the shops. Nothing
+// else of the game knows them, and none can be put on. pieceSlot: where the game says a piece goes (0: not known, or not in this copy).
+bool standInsIn(bool male, std::vector<kitread::Piece> v, std::string* why);
+bool standIn(uint32_t item);
+uint32_t pieceSlot(uint32_t item);
 bool definitionsIn();                                  // a piece's definition is there for whoever puts it on, a saved one too. False: not read (yet)
 
 // ---- the logic ---------------------------------------------------------------------------------------------------------------

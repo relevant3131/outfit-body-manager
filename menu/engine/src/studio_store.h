@@ -64,6 +64,8 @@ constexpr uint32_t kStoreJason = 0x50A1CE01u, kStoreLucia = 0x50A1CE02u;  // the
 const Lists& lists();                                   // read from this mod's file, once; empty when that can't be
 const char* text(uint32_t key);                         // the name of a section of ours; nullptr: not ours
 bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why);  // the store is there now
+// 2.0.0 beta 20: the same with lists of the caller's (the salon's); they have to stay while the store is open.
+bool inLists(const Lists& l, bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why);
 void out();                                             // and gone: the catalogue and the prices as they were
 }  // namespace store
 }  // namespace studio

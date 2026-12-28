@@ -153,7 +153,7 @@ template <class V, class D, class S, class A> void turnFirstAfterTheirs(bool* in
 }
 
 // ---- in the game -----------------------------------------------------------------------------------------------------------------
-struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true, own = false; };  // z: the middle of the body; own: for a ped of your own
+struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true, own = false; uint32_t title = 0; };  // z: the middle of the body; own: for a ped of your own
 bool can(std::string* why);                          // this copy of the game, and the command can be answered for
 bool open(const Where& w, std::string* why);         // asked for: it comes over the next frames
 At at();

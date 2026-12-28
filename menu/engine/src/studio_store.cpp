@@ -8,6 +8,7 @@
 #include "studio_store.h"
 
 #include "obm_engine.h"
+#include "salon.h"
 #include "studio.h"
 #include "studio_kits.h"
 
@@ -287,7 +288,7 @@ const Lists& lists() {
 }
 const char* text(uint32_t key) {
     const auto at = std::lower_bound(g_texts.begin(), g_texts.end(), key, [](const auto& a, uint32_t b) { return a.first < b; });
-    return at != g_texts.end() && at->first == key ? at->second : nullptr;
+    return at != g_texts.end() && at->first == key ? at->second : salon::text(key);
 }
 
 namespace {
@@ -341,13 +342,16 @@ Swap g_kinds{"kinds of stores", kCatalogue, 0x10, 40}, g_stocks{"stores' stock",
 }  // namespace
 
 bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why) {
+    if (lists().sections.empty()) return *why = g_listsWhy, false;
+    return inLists(lists(), male, has, pieces, why);
+}
+bool inLists(const Lists& l_, bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why) {
     static const bool unload = util::onPluginUnload(&out);
     if (!unload) return *why = "this ViceHook is too old for it", false;
     out();
-    if (lists().sections.empty()) return *why = g_listsWhy, false;
     for (void* p : g_roomsBefore) VirtualFree(p, 0, MEM_RELEASE);
     g_roomsBefore.swap(g_rooms), g_rooms.clear();
-    const Tree t = tree(lists(), male ? 1 : 2, has);
+    const Tree t = tree(l_, male ? 1 : 2, has);
     *pieces = t.pieces;
     const size_t size = lay(t, 0).bytes.size();
     uint8_t* const at = size ? room(size) : nullptr;
@@ -403,7 +407,7 @@ const Lists& lists() {
 }
 const char* text(uint32_t key) {
     for (const auto& t : g_texts) if (t.first == key) return t.second;
-    return nullptr;
+    return salon::text(key);
 }
 #ifdef OBM_TEST
 bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why) {
@@ -411,9 +415,11 @@ bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std
     *pieces = tree(lists(), male ? 1 : 2, has).pieces;
     return sim.stocked = true;
 }
+bool inLists(const Lists& l, bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string*) { return *pieces = tree(l, male ? 1 : 2, has).pieces, sim.stocked = true; }
 void out() { sim.stocked = false; }
 #else
 bool in(bool, const std::function<bool(uint32_t)>&, size_t*, std::string* why) { return *why = "not in this build", false; }
+bool inLists(const Lists&, bool, const std::function<bool(uint32_t)>&, size_t*, std::string* why) { return *why = "not in this build", false; }
 void out() {}
 #endif
 }  // namespace store

@@ -170,6 +170,7 @@ bool blockKey(int vk);
 bool inFront();                // the game's window is the one in front
 void tick();            // script thread, every frame: the reader's log lines, the GameInput filter
 void shutdown();        // DllMain detach
+void keepPick();                               // 2.0.0 beta 20: the button that picks (A, cross) isn't the game's for a moment; the menu still reads it
 }  // namespace pads
 
 // ============================================================================================

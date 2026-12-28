@@ -368,6 +368,7 @@ void buildMenus() {
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
         studio::row(m);  // 2.0.0 beta (Nate: "just make a feature on the existing menu and when clicked it opens that full wardrobe studio thing")
+        studio::salonRow(m, false), studio::salonRow(m, true);
         m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "
                "and back to your own.")
             .val([] { const std::string p = faces::personNow(); return p; });

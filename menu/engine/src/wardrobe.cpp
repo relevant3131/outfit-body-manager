@@ -10701,4 +10701,129 @@ int studioAhead(const Ped& me, const std::vector<uint32_t>& items) {
 bool studioRoom(const std::vector<metaped::Worn>& pick, const metaped::Worn& was) {
     return std::any_of(pick.begin(), pick.end(), [&was](const metaped::Worn& p) { return makesRoom(p, was); });
 }
+// 2.0.0 beta 20, the salon and the tattoo parlor (salon.cpp). Nate, 28 Dec: "can we get the har and tattoo parts now too". Nothing of the lists' own
+// pages is changed: these are the same pieces, put on by the same code.
+std::vector<SalonPiece> salonPieces(bool ink, bool male) {
+    static const char* const kHair[] = {"Hairstyles", "Hair Color", "Facial Hair", "Facial Hair & Brow Color", "Eyebrows", "Lashes", "Makeup", "Nails"};
+    static const char* const kInk[] = {"Tattoos", "Piercings & Earrings", "Grills"};
+    std::vector<SalonPiece> v;
+    const auto list = [&](const char* name) {
+        const std::string n = name;
+        const std::string shown = n == "Facial Hair" ? "Beards & Mustaches" : n == "Facial Hair & Brow Color" ? "Beard & Brow Color" : n == "Grills" ? "Grillz" : n;
+        for (int i = 0; i < kItemCount; ++i) {
+            const CatItem& c = kItems[i];
+            if (kCats[c.cat].group != 1 || n != kCats[c.cat].name || isBody(c.id) || (c.gender && !genderFits(c, male, -1))) continue;
+            v.push_back({c.id, 0, shown, "", label(c), 0});
+        }
+        for (int i = 0; i < kExtraCount; ++i) {
+            const ExtraItem& x = kExtras[i];
+            if (x.kind != kExtraPerson || x.cat < 0 || n != kCats[x.cat].name || (x.gender && x.gender != (male ? 1 : 2))) continue;
+            v.push_back({x.item, x.pack, shown, kStr[x.variant], xlabel(x), 0});
+        }
+    };
+    if (ink) for (const char* n : kInk) list(n);
+    else for (const char* n : kHair) list(n);
+    return v;
+}
+std::string salonLabel(uint32_t id) { return pieceName(id, 0); }
+std::vector<metaped::Worn> salonWorn(const Ped& p) { return alive(p) ? everyPiece(p) : std::vector<metaped::Worn>{}; }
+namespace {
+// As the menu's own preview does it: nothing is written down as theirs, and nothing is built again
+struct OnlyLook {
+    const bool held = g_bakeHold, busy = g_prevBusy;
+    const std::map<uint32_t, double> putOn{g_putOnAt.begin(), g_putOnAt.end()};
+    const std::vector<uint32_t> mine;
+    const Ped p;
+    explicit OnlyLook(const Ped& who) : mine(addedOn(who)), p(who) { g_bakeHold = g_prevBusy = true; }
+    ~OnlyLook() {
+        g_bakeHold = held, g_prevBusy = busy;
+        g_putOnAt.clear(), g_putOnAt.insert(putOn.begin(), putOn.end());
+        if (game::exists(p)) addedOn(p) = mine;
+    }
+};
+}  // namespace
+std::vector<metaped::Worn> salonBare(const Ped& p, bool ink, bool male) {
+    std::vector<metaped::Worn> off;
+    if (!alive(p)) return off;
+    const OnlyLook look(p);
+    const std::string who = pedLabel(p);
+    const std::vector<metaped::Worn> before = everyPiece(p);
+    static const std::set<std::string> kHead_ = {"Hats & Caps", "Helmets", "Masks", "Glasses", "Headphones"};
+    bool under = true;
+    if (ink) {  // underwear first: when it doesn't go on, the clothes stay on
+        const auto wearUnderwear = [&](std::initializer_list<uint32_t> any) {
+            for (const uint32_t it : any) if (alive(p) && (wearsPiece(everyPiece(p), it) || (wearOnPed(p, who, it, pieceName(it, 0), true) && wearsPiece(everyPiece(p), it)))) return true;
+            return false;
+        };
+        under = male ? wearUnderwear({0x8211522Fu, 0x71A6B15Au}) : wearUnderwear({0xC83CACB1u, 0xA9A944AFu}) && wearUnderwear({0xB6BA92D3u, 0x8770378Fu, 0x4651B553u});
+    }
+    for (const metaped::Worn& x : before) {
+        if (!x.item || !clothing(x.item, x.cat)) continue;
+        const std::string kind = kindWorn(x);
+        if (!kHead_.count(kind) && !(ink && under && kind != "Piercings & Earrings")) continue;
+        if (!alive(p)) break;
+        if (wearsPiece(everyPiece(p), x.item) && !metaped::removeItem(p, x.item, nullptr)) continue;
+        off.push_back(x);
+    }
+    for (int i = 0; i < 3; ++i) WAIT(0);
+    util::log("salon: %s: %zu pieces off for it%s", who.c_str(), off.size(), ink ? under ? ", underwear on" : ": the underwear didn't go on, so the clothes stay" : "");
+    return off;
+}
+int salonAs(const Ped& p, const std::vector<metaped::Worn>& was) {
+    if (!alive(p) || was.empty()) return 0;
+    const OnlyLook look(p);
+    int left = 0;
+    for (int round = 0; round < 2; ++round) {
+        std::vector<metaped::Worn> now = everyPiece(p);
+        left = 0;
+        for (metaped::Worn x : was) {  // theirs first: it takes the other's place by itself
+            if (!x.item || wearsPiece(now, x.item)) continue;
+            ++left;
+            if (x.keyAt < 0 && !builtKey(p, x.item, &x.key)) continue;
+            if (!askPiece(x.key)) continue;
+            for (const double t0 = util::now(); util::now() - t0 < 1.0 && alive(p) && metaped::pieceLoaded(x.key) == 0;) WAIT(0);
+            if (alive(p)) metaped::wearPiece(p, x.key);
+        }
+        now = everyPiece(p);
+        for (const metaped::Worn& x : now)
+            if (x.item && !wearsPiece(was, x.item) && !metaped::buildPart(x.cat) && alive(p)) ++left, metaped::removeItem(p, x.item, nullptr);
+        if (!left || !alive(p)) return 0;
+        WAIT(0);
+    }
+    const std::vector<metaped::Worn> now = everyPiece(p);
+    left = 0;
+    for (const metaped::Worn& x : was) left += x.item && !wearsPiece(now, x.item);
+    return left;
+}
+SalonOn salonTry(const Ped& p, const std::vector<metaped::Worn>& base, const SalonPiece& x, bool sameList, std::function<bool()> left) {
+    SalonOn r;
+    if (!alive(p)) return r;
+    if (!sameList) salonAs(p, base);
+    const std::vector<metaped::Worn> before = everyPiece(p);
+    {
+        const OnlyLook look(p);
+        const LiveView live(std::move(left));
+        r.on = wearsPiece(before, x.id) || wearOnPed(p, pedLabel(p), x.id, x.label, true, x.pack);
+    }
+    if (!alive(p)) return SalonOn{};
+    if (!r.on) return salonAs(p, base), r;
+    const std::vector<metaped::Worn> now = everyPiece(p);
+    for (const metaped::Worn& y : now) if (y.item == x.id) r.slot = y.cat;
+    for (const metaped::Worn& y : now) if (!r.slot && y.item && !wearsPiece(before, y.item)) r.slot = y.cat;
+    if (!sameList) return r;
+    const OnlyLook look(p);
+    for (const metaped::Worn& y : before)  // the one looked at before this one
+        if (y.item && y.item != x.id && !wearsPiece(base, y.item) && wearsPiece(now, y.item) && !metaped::buildPart(y.cat) && alive(p)) metaped::removeItem(p, y.item, nullptr);
+    if (x.list == "Tattoos" || x.list == "Piercings & Earrings") putBackFree(p, base);  // (one of theirs it had been over)
+    return r;
+}
+bool salonKeep(const Ped& p, const SalonPiece& x, bool last) {
+    if (!alive(p)) return false;
+    failsafe::beforeChange("the salon");
+    keepOff("you put something on");
+    const bool on = wearOnPed(p, pedLabel(p), x.id, x.label, true, x.pack);
+    if (on) ownWatch(p, x.label, {x.id});
+    if (last && alive(game::me())) drawnAnew(game::me(), x.id, x.label, false);
+    return on;
+}
 }  // namespace wardrobe

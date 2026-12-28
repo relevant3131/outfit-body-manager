@@ -283,7 +283,7 @@ public:
         return true;
     }
     bool open() override {
-        const uint32_t store[8] = {where.male ? store::kStoreJason : store::kStoreLucia, kMenuNode, kTitle, store::kKindJason, store::kKindLucia, 0, 0, kView};
+        const uint32_t store[8] = {where.male ? store::kStoreJason : store::kStoreLucia, kMenuNode, where.title ? where.title : kTitle, store::kKindJason, store::kKindLucia, 0, 0, kView};
         const float stand[5] = {where.x, where.y, where.z - kFloor, 0, where.heading};
         uint32_t who[12] = {};
         memcpy(who, stand, sizeof stand);
@@ -308,7 +308,7 @@ public:
         const uint32_t state = rd<uint32_t>(sheet + 0x48), does = state & 3;
         const double t = util::now();
         if (does != busy) util::log("studio: the store page: %s", does == 0 ? util::fmt("done after %.1f s", t - busyFrom).c_str() : util::fmt("%s%s%s, highlighted %s", does & 2 ? "buys" : "", does == 3 ? " and " : "", does & 1 ? "puts on" : "", named(now.at).c_str()).c_str()), busy = does, busyFrom = t;
-        if (where.own && does && !rd<uint32_t>(sheet + 0x84) && t - busyFrom > (does & 2 ? 8.0 : 4.0)) {
+        if ((where.own || where.title) && does && !rd<uint32_t>(sheet + 0x84) && t - busyFrom > (does & 2 ? 8.0 : 4.0)) {
             const uint32_t freed = state & ~7u;
             const bool ok = WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(sheet + 0x48), &freed, sizeof freed, nullptr) != 0;
             util::log("studio: the store page never got done with that: %s", ok ? "let go of it" : "and can't be let go");

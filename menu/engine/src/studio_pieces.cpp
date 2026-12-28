@@ -167,16 +167,29 @@ const kitread::List& list() {
 }
 std::vector<kitread::Piece> g_in[2];      // of Lucia, of Jason: in the tables
 std::vector<kitread::Piece> g_lentIn[2];  // and pieces of the other's list: only the store has those
+std::vector<kitread::Piece> g_stands[2];  // the salon's stand-ins
 std::vector<kitread::Piece> g_byItem;     // all of them, sorted
 void nowIn(bool male, std::vector<kitread::Piece>&& v, std::vector<kitread::Piece>&& lent) {
     g_in[male] = std::move(v), g_lentIn[male] = std::move(lent);
     std::vector<kitread::Piece> all;
-    for (const auto* from : {&g_in[0], &g_in[1], &g_lentIn[0], &g_lentIn[1]}) all.insert(all.end(), from->begin(), from->end());
+    for (const auto* from : {&g_in[0], &g_in[1], &g_lentIn[0], &g_lentIn[1], &g_stands[0], &g_stands[1]}) all.insert(all.end(), from->begin(), from->end());
     std::stable_sort(all.begin(), all.end(), [](const kitread::Piece& a, const kitread::Piece& b) { return a.item < b.item; });
     all.erase(std::unique(all.begin(), all.end(), [](const kitread::Piece& a, const kitread::Piece& b) { return a.item == b.item; }), all.end());  // in its own list first
     g_byItem.swap(all);
 }
+void standsNow(bool male, std::vector<kitread::Piece>&& v) {
+    g_stands[male] = std::move(v);
+    nowIn(male, std::vector<kitread::Piece>(g_in[male]), std::vector<kitread::Piece>(g_lentIn[male]));
+}
+uint32_t hatOf(bool male) {  // who stands in for them all: any hat of the shops
+    for (const wardrobe::StudioItem& x : wardrobe::studioItems(male)) if (x.kind == "Hats & Caps" && !x.found && wardrobe::studioBookable(x.id)) return x.id;
+    return 0;
+}
 }  // namespace
+bool standIn(uint32_t item) {
+    for (const auto& v : g_stands) if (std::any_of(v.begin(), v.end(), [item](const kitread::Piece& p) { return p.item == item; })) return true;
+    return false;
+}
 std::string pieceLabel(uint32_t item) {
     static const std::map<uint32_t, const kitread::Piece*> s_by = [] {
         std::map<uint32_t, const kitread::Piece*> m;
@@ -274,11 +287,23 @@ std::atomic<const Entry*> g_entries{nullptr};
 size_t g_entryCount = 0;
 std::atomic<uint32_t> g_answered{0};
 uint64_t (*g_find)(uint64_t, uint64_t) = nullptr;
+// The stand-ins: their twin's, for as long as the game runs (a page may still ask for one it has just closed over)
+struct Stands { uint32_t count; uint32_t rows[2]; };  // {item, twin}, sorted
+std::atomic<const Stands*> g_standing{nullptr};
+uint32_t twinOf(uint32_t item) {
+    const Stands* const s = g_standing.load(std::memory_order_acquire);
+    if (!s) return 0;
+    uint32_t a = 0, z = s->count;
+    while (a < z) { const uint32_t m = (a + z) / 2; if (s->rows[m * 2] < item) a = m + 1; else z = m; }
+    return a < s->count && s->rows[a * 2] == item ? s->rows[a * 2 + 1] : 0;
+}
 uint64_t findOurs(uint64_t body, uint64_t item) {
     const uint64_t own = g_find(body, item);
-    const Entry* e = g_entries.load(std::memory_order_acquire);
-    if (own || !e || uint8_t(body) != 0) return own;
+    if (own || uint8_t(body) != 0) return own;
     const uint32_t id = uint32_t(item);
+    if (const uint32_t twin = twinOf(id)) return g_find(body, twin);
+    const Entry* e = g_entries.load(std::memory_order_acquire);
+    if (!e) return own;
     const Entry* const end = e + g_entryCount;
     const Entry* const at = std::lower_bound(e, end, id, [](const Entry& a, uint32_t b) { return a.item < b; });
     if (at == end || at->item != id) return 0;
@@ -389,7 +414,7 @@ gatehook::Hook g_uiHook{kUiData, uiDataOurs, &g_uiData, "a piece's texts on the 
 gatehook::Hook g_tagsHook{kKitTags, kitTagsOurs, &g_kitTags, "a piece's tags"};
 void allOut() {  // before a reload: ViceHook takes its own hooks out
     g_stop = true;
-    g_entries = nullptr, g_idCount = 0, g_open = nullptr;
+    g_entries = nullptr, g_idCount = 0, g_open = nullptr, g_standing = nullptr;
     for (gatehook::Hook* h : {&g_uiHook, &g_tagsHook}) gatehook::takeOut(*h);
     for (Front* f : {&g_findFront, &g_listedFront, &g_flagsFront, &g_textFront}) if (f->gate.in) gatehook::takeOut(f->gate);
     if (g_reader.joinable()) g_reader.join();
@@ -597,6 +622,41 @@ bool piecesIn(bool male, std::string* why) {
     if (g_in[male].empty()) return *why = "the game has none of them", false;
     return true;
 }
+uint32_t pieceSlot(uint32_t item) { return placeOf(findGuarded(item)); }
+bool standInsIn(bool male, std::vector<kitread::Piece> v, std::string* why) {
+    static const bool unload = util::onPluginUnload(&allOut);
+    if (!unload) return *why = "this ViceHook is too old for it", false;
+    const uint32_t hat = hatOf(male);
+    if (!hat || firstOf(findGuarded(hat)) != hat) return *why = "the game's lists aren't as expected", false;
+    if (!putFront(g_findFront)) return *why = "something else in your game keeps it out", false;
+    std::vector<Added> add;
+    std::set<uint32_t> known;  // (a number that's a piece of the game's already is left alone)
+    for (const kitread::Piece& p : g_in[male]) known.insert(p.item);
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const kitread::Piece& p) { return known.count(p.item) || (!twinOf(p.item) && findGuarded(p.item)); }), v.end());
+    for (kitread::Piece& p : v) p.twin = hat, add.push_back({p.item, hat});
+    std::vector<uint32_t> in[3];
+    for (int i = 0; i < 3; ++i)
+        if (!extend(kTables[i], add, &in[i]) && kTables[i].needed) return util::log("salon: the game's %s aren't as expected", kTables[i].name), *why = "another mod changed the game's list of clothes", false;
+    const size_t asked = v.size();
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const kitread::Piece& p) { return !std::binary_search(in[0].begin(), in[0].end(), p.item) || !std::binary_search(in[2].begin(), in[2].end(), p.item); }), v.end());
+    if (v.empty()) return *why = "there's no room for it in the game's lists", false;
+    const int coloured = tiles(v);
+    std::map<uint32_t, uint32_t> all;
+    for (const auto* from : {&v, &g_stands[!male]}) for (const kitread::Piece& p : *from) all[p.item] = p.twin;
+    auto* const s = static_cast<Stands*>(forGood(sizeof(Stands) + all.size() * 8));
+    if (!s) return *why = "there's no memory for it", false;
+    for (const auto& [item, twin] : all) s->rows[s->count * 2] = item, s->rows[s->count * 2 + 1] = twin, ++s->count;
+    g_standing.store(s, std::memory_order_release);
+    std::string w;
+    for (gatehook::Hook* h : {&g_uiHook, &g_tagsHook}) {
+        if (!gatehook::put(*h, base(), &w)) return *why = w, false;
+        gatehook::on(*h, true);
+    }
+    namesIn();
+    util::log("salon: %zu of %zu stand-ins are in for %s, after the hat %08X; %d new tiles; %s", v.size(), asked, male ? "Jason" : "Lucia", hat, coloured, g_textEntries ? "with names" : "WITHOUT names");
+    standsNow(male, std::move(v));
+    return true;
+}
 void piecesOpen(const std::vector<uint32_t>& all) {
     if (all.empty()) return g_open.store(nullptr);
     namesIn();
@@ -620,11 +680,20 @@ bool piecesIn(bool male, std::string* why) {
     return true;
 }
 void piecesOpen(const std::vector<uint32_t>&) {}
+bool standInsIn(bool male, std::vector<kitread::Piece> v, std::string* why) {
+    const uint32_t hat = hatOf(male);
+    if (!hat) return *why = "no hat", false;
+    for (kitread::Piece& p : v) p.twin = hat;
+    return standsNow(male, std::move(v)), true;
+}
+uint32_t pieceSlot(uint32_t) { return 0; }
 #else
 void piecesWarm() {}
 Have piecesHave(std::string* why) { return *why = "not in this build", Have::Failed; }
 bool definitionsIn() { return false; }
 bool piecesIn(bool, std::string* why) { return *why = "not in this build", false; }
 void piecesOpen(const std::vector<uint32_t>&) {}
+bool standInsIn(bool, std::vector<kitread::Piece>, std::string* why) { return *why = "not in this build", false; }
+uint32_t pieceSlot(uint32_t) { return 0; }
 #endif
 }  // namespace studio

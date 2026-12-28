@@ -672,6 +672,10 @@ Ped lentStandsFor() {
     const Ped p = lentSpot();
     return p == g_lent.lead ? Ped{} : p;
 }
+// 2.0.0 beta 20, the salon: a place of its own for whoever is in the picture (the chair)
+struct LentPlace { bool on = false; Vector3 at{}; float h = 0; };
+static LentPlace g_lentPlace;
+void lentPlace(bool on, Vector3 at, float heading) { g_lentPlace = {on, at, heading}; }
 static void lentUnseen() {  // the lead and every copy of them. Seen again and again: something shows them each frame, so see-through as well
     if (g_lentGlass) {
         for (const Ped& p : g_lent.copies)
@@ -689,27 +693,58 @@ static void lentGlue() {  // your ped where the one it stands in for is and turn
     lentUnseen();
     const Ped spot = lentSpot();
     if (exists(g_lent.ped) && exists(spot)) {
-        const Vector3 is = coords(spot), at = vec(is.x + g_lentOff.x, is.y + g_lentOff.y, is.z + g_lentOff.z);
+        const Vector3 is = coords(spot), at = g_lentPlace.on ? g_lentPlace.at : vec(is.x + g_lentOff.x, is.y + g_lentOff.y, is.z + g_lentOff.z);
         if (dist(coords(g_lent.ped), at) > 0.01f) ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_lent.ped, at, FALSE, FALSE, FALSE, -1.0f);
-        const float h = heading(spot);
+        const float h = g_lentPlace.on ? g_lentPlace.h : heading(spot);
         if (std::fabs(heading(g_lent.ped) - h) > 0.001f) ENTITY::SET_ENTITY_HEADING(g_lent.ped, h);
     }
     if (exists(g_lent.ped) && (ENTITY::IS_ENTITY_VISIBLE(g_lent.ped) != 0) != g_lent.showPed) ENTITY::SET_ENTITY_VISIBLE(g_lent.ped, g_lent.showPed ? TRUE : FALSE);
 }
+// Jason or Lucia on the salon's page: the page hides whoever opened it and shows a copy. Here it's the other way round, for as long as it's on.
+struct Self { bool on = false; Ped ped; std::vector<Ped> copies; int shown = 0; };
+static Self g_self;
+static void selfGlue() {
+    for (const Ped& p : g_self.copies)
+        if (exists(p) && !(p == g_self.ped) && ENTITY::IS_ENTITY_VISIBLE(p)) {
+            ENTITY::SET_ENTITY_VISIBLE(p, FALSE);
+            if (++g_self.shown == 4) for (const Ped& q : g_self.copies) if (exists(q)) ENTITY::SET_ENTITY_ALPHA(q, 0, FALSE);
+        }
+    if (!exists(g_self.ped)) return;
+    if (!ENTITY::IS_ENTITY_VISIBLE(g_self.ped)) ENTITY::RESET_ENTITY_ALPHA(g_self.ped), ENTITY::SET_ENTITY_VISIBLE(g_self.ped, TRUE);
+    if (!g_lentPlace.on) return;
+    if (dist(coords(g_self.ped), g_lentPlace.at) > 0.01f) ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_self.ped, g_lentPlace.at, FALSE, FALSE, FALSE, -1.0f);
+    if (std::fabs(heading(g_self.ped) - g_lentPlace.h) > 0.001f) ENTITY::SET_ENTITY_HEADING(g_self.ped, g_lentPlace.h);
+}
+void selfShown(bool on) {
+    if (on && g_lent.on) return;
+    g_self = Self{};
+    g_self.on = on;
+    if (on) g_self.ped = me(), selfGlue();
+}
+bool selfIsShown() { return g_self.on; }
 void lentCopy(const Ped& copy) {
+    if (g_self.on && exists(copy) && !(copy == g_self.ped)) {
+        if (std::find(g_self.copies.begin(), g_self.copies.end(), copy) == g_self.copies.end()) g_self.copies.push_back(copy);
+        return selfGlue();
+    }
     if (!g_lent.on || !exists(copy) || copy == g_lent.lead || copy == g_lent.ped) return;
     auto& v = g_lent.copies;
     v.erase(std::remove_if(v.begin(), v.end(), [&](const Ped& p) { return p == copy || !exists(p); }), v.end());
     v.push_back(copy);
     lentGlue();
 }
-void lentCopiesGone() { g_lent.copies.clear(), g_lentOff = Vector3{}, g_lentGlass = false; }
+void lentCopiesGone() { g_self.copies.clear(), g_lent.copies.clear(), g_lentOff = Vector3{}, g_lentGlass = false; }
 std::string lentState() {
     auto one = [](const char* who, const Ped& p) {
         if (!exists(p)) return util::fmt("%s gone", who);
         const Vector3 at = coords(p);
         return util::fmt("%s %s at (%.2f, %.2f, %.2f) facing %.2f", who, ENTITY::IS_ENTITY_VISIBLE(p) ? "SEEN" : "out of sight", at.x, at.y, at.z, heading(p));
     };
+    if (g_self.on) {
+        std::string s = one("you", g_self.ped);
+        for (const Ped& p : g_self.copies) s += "; " + one("the screen's copy", p);
+        return s + util::fmt(" (shown again %d times)", g_self.shown);
+    }
     std::string s = one("your ped", g_lent.ped) + "; " + one(lentName(), g_lent.lead) + util::fmt(" (shown again %d times)", g_lent.leadShown);
     for (const Ped& p : g_lent.copies) s += "; " + one("the screen's copy", p);
     return s + util::fmt(" (shown again %d times)", g_lent.copyShown);
@@ -1448,6 +1483,7 @@ void transformTick(double now) {
     if (g_changing) return;
     Ped p = me();
     if (!p.valid()) return;
+    if (g_self.on) selfGlue();
     if (g_lent.on) {
         lentGlue();
         if (!g_lent.story && g_original.valid() && now >= nextFollow && exists(g_original)) {  // the one behind your ped is kept near all the same
