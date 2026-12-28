@@ -1537,6 +1537,10 @@ bool takesAgain(const Ped& p, const std::string& name);  // 1.4.1, worker: the g
 void loadingSave(bool on);  // 1.3.9, worker: a save goes on: pieces asked for together, no build of the look until the caller's own at the end
 bool wearOwnKey(const Ped& me, const metaped::Worn& x, const std::string& what);  // 1.3.9, worker: one piece by the key it holds, in place of what covers the same part
 void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
+// 2.0.0 beta 12: a piece asked for by its key before the kit that defines it is in never loads after that.
+bool mayAskPiece(const metaped::PieceKey& k);  // not such a one
+bool askPiece(const metaped::PieceKey& k);     // asked for, unless it's such a one
+std::vector<char> kitsFirst(const Ped& p, const std::vector<metaped::PieceKey>& keys, double limit);  // worker: those kits brought in; which may be asked for
 void builtWhole(const Ped& p, const std::string& name);  // 2.0.0 beta 11, worker: the one you play built as a whole, so hair and colours are drawn
 std::vector<uint32_t> hairWorn(const Ped& p);            // the hair, beard and colours p has on
 int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)

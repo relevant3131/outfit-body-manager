@@ -2471,7 +2471,11 @@ Pick g_pick;  // the newest pick, while its job is queued or running
 bool superseded() { return (g_jobPick && g_jobPick != g_pickGen) || previewLeft(); }
 // Keys of extra pieces the game didn't load within the wait this session (0.12.0): picked again, such a piece is only
 // checked and asked for once, not waited for (in game, the same costume picked again waited 6 s each time).
-std::set<std::pair<uint64_t, uint32_t>> g_neverLoaded;
+// 2.0.0 beta 12 (Nate, 28 Dec; his log, 23:44:36 to 23:52:57: a hairstyle that didn't come in once was given up on until a restart, and
+// said so at each of eight picks): held for kNotAgain seconds after it was waited for, then it's waited for again; said once.
+std::map<std::pair<uint64_t, uint32_t>, double> g_neverLoaded;
+constexpr double kNotAgain = 20.0, kNotAgainMany = 120.0;  // (many: an outfit or a character, which isn't to be held up by it)
+std::map<uint32_t, double> g_notLoadedSaid;
 inline std::pair<uint64_t, uint32_t> keyId(const metaped::PieceKey& k) { return {k.lo, k.hi}; }
 
 // Worker fiber: ask the game for every key, then wait (polling every 100 ms) until all are loaded or `limit` passes.
@@ -2775,6 +2779,64 @@ bool ensureKit(uint32_t item, int g, const Ped& p) {
     g_kitNote = "the NPC kit it comes from didn't load";
     return false;
 }
+// 2.0.0 beta 12 (Nate, 28 Dec: Andy's pigtails on a saved character wouldn't load; his log: asked for at 23:44:00 with the rest of her,
+// their kit registered at 23:44:05, and never in after that). A piece the game doesn't know yet, whose kit is known here: false, and
+// it's not to be asked for by its key, since that entry fails for good. Anything else is asked for as always.
+bool mayAsk(const metaped::PieceKey& k) {
+    const uint32_t item = uint32_t(k.lo);
+    return catalog(item) || knownNow(item) || g_theirKey.count(item) || kitPins(item).empty();  // (known for the other body: its kit is in)
+}
+}  // namespace
+bool mayAskPiece(const metaped::PieceKey& k) { return mayAsk(k); }
+bool askPiece(const metaped::PieceKey& k) { return mayAsk(k) && metaped::requestPiece(k, nullptr); }
+// Worker: for pieces about to be put on together: the kits they come from brought in first, all at once, for LIMIT seconds at most.
+// Which of them may be asked for by their key now.
+constexpr double kKitRetry = 60.0;
+static std::map<std::pair<uint32_t, int>, std::pair<double, std::string>> g_kitFailed;  // (item, gender) -> when, why
+std::vector<char> kitsFirst(const Ped& p, const std::vector<metaped::PieceKey>& keys, double limit) {
+    std::vector<char> ok(keys.size(), 1);
+    struct Out { size_t at; std::vector<uint64_t> models; size_t model = 0; double since = 0, next = 0; };
+    std::vector<Out> out;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        const uint32_t item = uint32_t(keys[i].lo);
+        if (mayAsk(keys[i])) { if (!catalog(item)) notePinned(item); continue; }
+        ok[i] = 0;
+        if (const auto f = g_kitFailed.find({item, int((keys[i].hi & 0xFFu) >> 4)}); f != g_kitFailed.end() && util::now() - f->second.first < kKitRetry) {  // a moment ago it didn't come
+            for (uint64_t m : kitPins(item)) { looks::pinKit(m, nullptr); break; }
+            continue;
+        }
+        Out o{i, kitPins(item)};
+        if (personPiece(item)) sameSexFirst(p, &o.models);
+        out.push_back(std::move(o));
+    }
+    const double t0 = util::now();
+    std::string in, not_;
+    while (!out.empty() && game::exists(p)) {
+        const double now = util::now();
+        for (size_t n = out.size(); n-- > 0;) {
+            Out& o = out[n];
+            const uint32_t item = uint32_t(keys[o.at].lo);
+            if (o.since > 0 && now - o.since > 1.0 && o.model + 1 < o.models.size()) ++o.model, o.since = 0, o.next = 0;
+            if (o.since <= 0) o.since = now;
+            if (now >= o.next) o.next = now + 1.0, looks::pinKit(o.models[o.model], nullptr);
+            if (!mayAsk(keys[o.at])) continue;
+            keepPin(o.models[o.model], item);
+            ok[o.at] = 1, in += util::fmt(" %08X", item);
+            out.erase(out.begin() + std::ptrdiff_t(n));
+        }
+        if (out.empty() || util::now() - t0 >= limit) break;
+        WAIT(50);
+    }
+    for (const Out& o : out) {  // one of the game's people that wears it has it with them (1.3.9), for a few seconds in all
+        const uint32_t item = uint32_t(keys[o.at].lo);
+        if (personPiece(item) && util::now() - t0 < limit + 2.0 && game::exists(p) && offAWearer(item, int((keys[o.at].hi & 0xFFu) >> 4), p, o.models)) { ok[o.at] = 1, in += util::fmt(" %08X", item); continue; }
+        not_ += util::fmt(" %08X", item), g_kitFailed[{item, int((keys[o.at].hi & 0xFFu) >> 4)}] = {util::now(), "the NPC kit it comes from didn't load"};
+    }
+    if (!in.empty() || !not_.empty())
+        util::log("wardrobe: kits brought in before their pieces are asked for, %.1f s:%s%s%s", util::now() - t0, in.empty() ? " none" : in.c_str(), not_.empty() ? "" : "; not in yet, so not asked for:", not_.c_str());
+    return ok;
+}
+namespace {
 std::vector<char> loadAll(const std::vector<metaped::PieceKey>& keys, double limit, const Ped& p, int* asks) {
     std::vector<char> ok(keys.size(), 0), refused(keys.size(), 0);
     // pieces outside the catalog: their kit registered first, and a key the game can't know isn't asked for at all
@@ -2810,8 +2872,6 @@ std::vector<char> loadAll(const std::vector<metaped::PieceKey>& keys, double lim
 // Before any key is asked for, its NPC kit is registered (ensureKit, as loadAll does); a key whose kit didn't come in is
 // never asked for (*kitless). A kit that didn't come in isn't waited for again for kKitRetry seconds. *kitSeconds: the
 // time that took (not counted in `limit`: a kit's first read is from disk).
-constexpr double kKitRetry = 60.0;
-std::map<std::pair<uint32_t, int>, std::pair<double, std::string>> g_kitFailed;  // (item, gender) -> when, why
 std::vector<char> loadBest(const std::vector<metaped::PieceKey>& keys, const std::vector<char>& mode, double limit, const Ped& p, int* asks, bool* timedOut,
                            std::vector<char>* kitless, double* kitSeconds) {
     std::vector<char> ok(keys.size(), 0), refused(keys.size(), 0);
@@ -3302,7 +3362,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     if (oldVersion) util::log("wardrobe: %s on %s: %08X is on in version %08X, wanted in %08X", name.c_str(), who.c_str(), id, oldVersion, versionOf(k));
     snapshot(p);
     g_kitNote.clear();
-    const double loadWait = personPiece(id) ? kLoadWaitPeople : kLoadWaitExtra;  // 1.3.9: said sooner when it can't
+    double loadWait = personPiece(id) ? kLoadWaitPeople : kLoadWaitExtra;  // 1.3.9: said sooner when it can't
     const double t0 = util::now();
     int asks = 0;
     // Loading: a catalog piece by its key, as before (they load in under a second). An extra piece by all its items at
@@ -3314,12 +3374,13 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     int remembered = 0;
     if (xi)
         for (size_t i = 0; i < tries.size(); ++i)
-            if (g_neverLoaded.count(keyId(tries[i]))) mode[i] = 1, ++remembered;
+            if (const auto n = g_neverLoaded.find(keyId(tries[i])); n != g_neverLoaded.end() && util::now() - n->second < (quiet ? kNotAgainMany : kNotAgain)) mode[i] = 1, ++remembered;
+    const std::vector<char> knownOut = [&mode] { std::vector<char> v; for (char m : mode) v.push_back(m == 1); return v; }();
     metaped::PieceKey key = tries[0];
     std::vector<uint32_t> off;
     std::vector<metaped::Worn> offWorn;
     std::vector<metaped::Component> before, after;
-    bool shows = false, anyLoaded = false, anyTaken = false, worn = false, timedOut = false;
+    bool shows = false, anyLoaded = false, anyTaken = false, worn = false, timedOut = false, lessAsked = false;
     size_t tried = 0;
     for (;;) {
         std::vector<char> loadedKey;
@@ -3384,6 +3445,18 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
             for (int i = 0; i < 3; ++i) WAIT(0);
             worn = false;
         }
+        // 2.0.0 beta 12: a key that was asked for before the game knew the piece never comes in, however long it's waited for. The game's
+        // own key for it (fewer of its levels of detail) is another one: asked for once, by a pick by hand (an outfit isn't held up by it).
+        if (timedOut && !anyLoaded && !lessAsked && xi && !quiet && !catalog(id) && metaped::itemFits(id, tries[0].gender) == 1) {
+            lessAsked = true;
+            metaped::PieceKey less = tries[0];
+            less.hi = (less.hi & ~0x00FF0000u) | 0x00030000u;
+            util::log("wardrobe: %s on %s: not in after %.1f s: asked for by the game's own key for it", name.c_str(), who.c_str(), loadingFor());
+            for (char& m : mode) if (m == 2) m = 1;
+            tries.push_back(less), mode.push_back(2), everIn.push_back(0), noKit.push_back(0);
+            loadWait = loadingFor() + 1.5, timedOut = false;
+            continue;
+        }
         if (worn || !xi || timedOut) break;
         bool waitMore = false;  // keys still worth waiting for
         for (size_t i = 0; i < tries.size(); ++i) waitMore = waitMore || mode[i] == 2;
@@ -3393,7 +3466,10 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     for (size_t i = 0; i < tries.size(); ++i) {
         if (!xi) break;
         if (everIn[i]) { g_neverLoaded.erase(keyId(tries[i])); continue; }
-        if (!noKit[i] && (mode[i] == 1 || timedOut || loadingFor() >= loadWait)) g_neverLoaded.insert(keyId(tries[i]));
+        if (!noKit[i] && (mode[i] == 1 || timedOut || loadingFor() >= loadWait)) {
+            const bool held = i < size_t(knownOut.size()) && knownOut[i];  // only looked at this time: its time stays
+            if (!held) g_neverLoaded[keyId(tries[i])] = util::now();
+        }
         outKeys += util::fmt("%s%016llX", outKeys.empty() ? "" : " ", (unsigned long long)tries[i].lo);
     }
     const double loadTime = util::now() - t0;
@@ -3404,7 +3480,10 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
                   tries.size() == 1 ? "" : "s", outKeys.empty() ? "" : ": ", outKeys.c_str(), g_kitNote.empty() ? "" : ": ", g_kitNote.c_str());
         if (!g_kitNote.empty())  // its NPC kit didn't come in (kit pins)
             return say(util::fmt(i18n::tr("%s: the game didn't load %s (%s)").c_str(), shown.c_str(), name.c_str(), i18n::tr(g_kitNote).c_str()));
-        if (before0) return say(util::fmt(i18n::tr("%s: the game didn't load %s earlier, so it isn't waited for again").c_str(), shown.c_str(), name.c_str()));
+        if (before0) {  // picked again within seconds: said a moment ago
+            if (const auto s = g_notLoadedSaid.find(id); s != g_notLoadedSaid.end() && util::now() - s->second < 60.0) return false;
+        }
+        if (!quiet) g_notLoadedSaid[id] = util::now();
         return say(util::fmt(i18n::tr("%s: the game didn't load %s").c_str(), shown.c_str(), name.c_str()));
     }
     if (!anyTaken) {
@@ -4030,7 +4109,7 @@ bool dressCostume(const Ped& p, const std::string& who, uint32_t id, const Extra
     std::vector<uint32_t> items{head};
     for (uint32_t a : kitAlts(head, kw->withPack)) items.push_back(a);
     for (auto k = g_neverLoaded.begin(); k != g_neverLoaded.end();)
-        k = std::find(items.begin(), items.end(), uint32_t(k->first)) != items.end() ? g_neverLoaded.erase(k) : std::next(k);
+        k = std::find(items.begin(), items.end(), uint32_t(k->first.first)) != items.end() ? g_neverLoaded.erase(k) : std::next(k);
     const ExtraItem* hx = extra(head, kw->withPack);
     const std::string label = hx ? xlabel(*hx) : std::string("head");
     bool ok = wearOnPed(p, who, head, label, true, kw->withPack);
@@ -4580,7 +4659,8 @@ bool wearByOwnKey(const Ped& p, const metaped::Worn& saved, const std::string& w
     if (metaped::PieceKey k; exactKeyOf(p, saved, &k)) x.key = k;
     const int g = metaped::bodyGender(p);
     if (g >= 0 && x.key.gender >= 0 && x.key.gender != g) return false;  // made for the other body
-    metaped::requestPiece(x.key, nullptr);
+    kitsFirst(p, {x.key}, 1.5);  // 2.0.0 beta 12
+    if (!askPiece(x.key)) return false;
     for (int i = 0; i < 20 && alive(p) && metaped::pieceLoaded(x.key) == 0; ++i) WAIT(100);
     std::vector<metaped::Worn> old;
     const bool leg = covers(x.item, x.cat) & 2, top = covers(x.item, x.cat) & 1;
@@ -5893,7 +5973,7 @@ Composed composeStory(const Ped& sp, const std::vector<uint32_t>& items, const s
     }
     auto askEarly = [&early] {
         for (const metaped::PieceKey& k : early)
-            if (metaped::pieceLoaded(k) != 1) metaped::requestPiece(k, nullptr);
+            if (metaped::pieceLoaded(k) != 1) askPiece(k);  // (2.0.0 beta 12: not before its kit is in)
     };
     askEarly();
     settle(sp, before, &after);
@@ -8041,7 +8121,7 @@ int testPeopleKept(const std::function<void()>& build, uint32_t id, bool on) {  
     return peoplesBack(were, id, on, "test");
 }
 void testBothGenders(bool on) { g_allGenders = on; }
-void testForgetKits() { g_theirKey.clear(), g_pinsNoUse = false, g_kitFailed.clear(), g_neverLoaded.clear(), g_pins.clear(); }
+void testForgetKits() { g_theirKey.clear(), g_pinsNoUse = false, g_kitFailed.clear(), g_neverLoaded.clear(), g_notLoadedSaid.clear(), g_pins.clear(); }
 bool testIsCatalog(uint32_t item) { return catalog(item) != nullptr; }
 bool testCatalogColour(uint32_t item) { const CatItem* c = catalog(item); return c && std::string(kCats[c->cat].name) == "Hair Color"; }
 std::string testStoryOutfit() { reload(); return storySaveList(); }
@@ -8654,7 +8734,7 @@ std::vector<metaped::Worn> testRead(const std::string& tokens) {
     return v;
 }
 bool testExactly(const Ped& p, const std::vector<metaped::Worn>& want, std::vector<metaped::Worn>* left) { return exactly(p, want, "Lucia", left); }
-void testForgetWorked() { g_kitWorked.clear(), g_neverLoaded.clear(), g_ownShowsNothing.clear(), g_standInSaid.clear(), g_versionSaid.clear(), g_whyNot.clear(), g_kitFailed.clear(); }
+void testForgetWorked() { g_kitWorked.clear(), g_neverLoaded.clear(), g_notLoadedSaid.clear(), g_ownShowsNothing.clear(), g_standInSaid.clear(), g_versionSaid.clear(), g_whyNot.clear(), g_kitFailed.clear(); }
 bool testWear(const Ped& p, uint32_t item) { return wearOnPed(p, "Lucia", item, itemName(item), false, 0); }
 void testPicked(const Ped& p, uint32_t item, bool cloth) {
     if (wearOnPed(p, "Lucia", item, itemName(item), true, 0)) drawnAnew(p, item, itemName(item), cloth);
@@ -8912,7 +8992,7 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
         if (x.keyAt < 0 || !k.lo) { if (!metaped::pieceKey(me2, x.item, &k, nullptr)) continue; }
         metaped::removeItem(me2, x.item, nullptr);
         for (int i = 0; i < 3; ++i) WAIT(0);
-        metaped::requestPiece(k, nullptr);
+        askPiece(k);
         bool on = false;
         for (int i = 0; i < 20 && !(on = metaped::wearPiece(me2, k)); ++i) WAIT(100);
         util::log("wardrobe: %s: hair colour %08X put on again after the hair: %s", what.c_str(), x.item, on ? "on" : "refused");
@@ -9032,7 +9112,7 @@ int redrawHairColour(const Ped& p) {
         if (held) setHeldOutfitOf(ch, 0);
         metaped::removeItem(p, x.item, nullptr);
         for (int i = 0; i < 3; ++i) WAIT(0);
-        metaped::requestPiece(k, nullptr);
+        askPiece(k);
         bool on = false;
         for (int i = 0; i < 20 && alive(p) && !(on = metaped::wearPiece(p, k)); ++i) WAIT(100);
         if (held && heldOutfitOf(ch) == 0) {
@@ -9676,6 +9756,7 @@ int wearColours(const Ped& p, const std::vector<metaped::Worn>& colours, const s
             util::log("wardrobe: %s: its hair colour %08X has no key: the one on now stays", what.c_str(), x.item);
             continue;
         }
+        kitsFirst(p, {k}, 2.0);  // 2.0.0 beta 12
         const int lead = game::leadOfPed(p);
         const uint32_t ch = lead == 1 ? 0x072B3FF4u : lead == 0 ? 0xD058819Fu : 0;
         const uint32_t held = ch ? heldOutfitOf(ch) : 0;  // as in redrawHairColour: it refuses a colour while it's held
@@ -9689,7 +9770,7 @@ int wearColours(const Ped& p, const std::vector<metaped::Worn>& colours, const s
             }
         for (int i = 0; i < 3; ++i) WAIT(0);
         auto put = [&p](const metaped::PieceKey& key) {
-            metaped::requestPiece(key, nullptr);
+            askPiece(key);
             bool ok = false;
             for (int i = 0; i < 20 && alive(p) && !(ok = metaped::wearPiece(p, key)); ++i) WAIT(100);
             return ok;
@@ -10209,8 +10290,9 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was) {
         // of a look has no key the game builds for this body by its item; the key it was worn with goes on as it was
         bool byKey = false;
         if (x.keyAt >= 0 && x.key.lo && alive(me)) {
-            metaped::requestPiece(x.key, nullptr);
-            for (int i = 0; i < 20 && alive(me) && !(byKey = metaped::wearPiece(me, x.key)); ++i) WAIT(100);
+            kitsFirst(me, {x.key}, 1.5);  // 2.0.0 beta 12
+            const bool asked = askPiece(x.key);
+            for (int i = 0; asked && i < 20 && alive(me) && !(byKey = metaped::wearPiece(me, x.key)); ++i) WAIT(100);
             if (byKey && wearlook::lookOn(me)) wearlook::pieceOn(me, x);
         }
         if (byKey) { ++on; util::log("undo: %08X (%s) back on %s by the key it was worn with", x.item, metaped::name(x.cat).c_str(), who.c_str()); }

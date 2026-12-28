@@ -2,6 +2,17 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 12 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Hair and other pieces on a saved character load** when that character is the first thing you put on. The game only knows many pieces of its
+  own people once the kit they come from is in. The menu asked for them before that, and the game then refuses them until a restart. The kits
+  come first now, for every piece on a character, an outfit or Undo, not only hair.
+- **A piece that didn't load isn't given up on until a restart.** Pick it again after 20 seconds and it's waited for again. When something else
+  already spoiled it, the menu asks for it in a second way.
+- "The game didn't load" is said once, not at every pick.
+
 ## 2.0.0 beta 11 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

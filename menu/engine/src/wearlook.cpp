@@ -783,7 +783,7 @@ bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d)
                 continue;
             }
             for (int i = 0; i < 40 && metaped::pieceLoaded(k) == 0; ++i) {
-                if (i % 10 == 0) metaped::requestPiece(k, nullptr);
+                if (i % 10 == 0) wardrobe::askPiece(k);
                 WAIT(50);
             }
             if (!metaped::wearPiece(p, k)) {
@@ -1175,7 +1175,7 @@ bool bakeInner(int w, const Ped& p, std::string* why) {
         std::vector<metaped::Worn> yours;  // 1.3.9: of those, what's kept with the look: tried the way it was put on
         for (const metaped::Worn& x : dropped) {
             bool on = false;
-            if (x.keyAt >= 0) metaped::requestPiece(x.key, nullptr);
+            if (x.keyAt >= 0) wardrobe::kitsFirst(p, {x.key}, 1.5), wardrobe::askPiece(x.key);  // 2.0.0 beta 12
             for (int i = 0; x.keyAt >= 0 && i < 20 && game::exists(p) && !(on = metaped::pieceLoaded(x.key) != 0 && metaped::wearPiece(p, x.key)); ++i) WAIT(100);
             if (!on) {
                 const auto mine = std::find_if(g_custom[w].add.begin(), g_custom[w].add.end(), [&x](const metaped::Worn& y) { return y.item == x.item; });
