@@ -115,6 +115,7 @@ uint32_t g_bookedRead = 0;
 // enough: coming back to the same one does it too.) A visit where no press was seen at all, a pad nobody can read, goes without.
 std::atomic<double> g_pressedAt{-1e9};
 std::atomic<bool> g_pressSeen{false};
+std::atomic<uint32_t> g_asksNoPress{0};       // asked to put on, but no button was pressed: not booked
 constexpr double kPressed = 1.0;             // s from the press to the game's own question
 double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 bool pressed() { return !g_pressSeen || clockNow() - g_pressedAt < kPressed; }
@@ -164,6 +165,7 @@ void guidFromItemStub(void* p) {
         return;
     }
     if (!parent || !to || !offered(id)) return;
+    if (wear && !pressed()) g_asksNoPress.fetch_add(1);
     if (wear && pressed() && g_bookedCount.load() < 500) {
         // Known as ours before it's asked for: a piece the ledger doesn't know of would stay
         g_bookedItems[g_bookedCount.load()].store(id);
@@ -389,6 +391,7 @@ bool shelvesOpen(const Ped& me, const std::vector<uint32_t>& pieces, const std::
     g_bookedCount = 0;
     g_bookedRead = 0;
     g_othersAnswer = 0;
+    g_asksNoPress = 0;
     g_putCount = 0, g_pressSeen = false, g_pressedAt = -1e9;
     for (gatehook::Hook& h : g_hooks)
         if (!gatehook::still(h)) return hooksOut(), *why = "another mod changed the game's code meanwhile", false;
@@ -429,6 +432,7 @@ void shelvesClose() {
     for (const Put& p : shelvesPuts()) by += p.on && p.pressed, look += p.on && !p.pressed, none += p.none;
     util::log("studio: the game's screen put something on %d times after a press and %d times without one (%d of all with no piece behind it); presses %s", by, look, none,
               g_pressSeen ? "seen" : "never seen");
+    util::log("studio: %u pieces on offer booked, %u times one was asked for as if put on with no button pressed", g_bookedCount.load(), g_asksNoPress.load());
     if (g_othersAnswer) util::log("studio: %u times another mod said a piece on offer was there already", g_othersAnswer.load());
     hooksOut();
 }

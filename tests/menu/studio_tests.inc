@@ -708,6 +708,19 @@ static void studioTests() {
         CHECK(items(kJ) == jasonWas && g_where[kJ].x == 900.f && seen(kJ), "and Jason is where he was, as he was");
         CHECK(game::switchLead(true, &why) && g_playerNow == kJ && items(kJ) == jasonWas && items(kL) == luciaWas && !g_otherSpawns && g_respawns == builtWas, "and a switch to Jason: the same Jason, nobody made or built again %s", why.c_str());
 
+        // ---- the screen shows a piece on the lead's body without marking it: seen on her while it's looked at, over a pick too, then gone
+        world(true);
+        const uint64_t w1 = become(kHer, {pHead, pTop, cutoffs});
+        bool onHer = false, offAgain = false, over = false, pickBack = false;
+        sim.openFor = 9;
+        visit({{1.2, [&] { dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, lEdit, hat}); }}, {2.0, [&] { onHer = on(w1, hat); }},
+               {2.2, [&] { dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, lEdit}); }}, {3.0, [&] { offAgain = !on(w1, hat); }},
+               {3.2, [&] { pick(jeans, cutoffs, kL, hers, true); }},
+               {5.0, [&] { dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, lEdit}); }}, {6.4, [&] { over = !on(w1, jeans); }},
+               {6.6, [&] { dress(kL, {0xD0000001u, 0xD0000003u, tank, jeans, lEdit}); }}, {7.6, [&] { pickBack = on(w1, jeans); }}});
+        CHECK(onHer && offAgain, "a piece only looked at, never marked by the game, shows on her and goes again");
+        CHECK(over && pickBack && on(w1, jeans) && !on(w1, hat) && items(kL) == luciaWas, "another looked at over a pick, then the pick again: the pick stays, Lucia as before");
+
         // ---- the game dresses her by her wardrobe a while after it, when nobody sees her
         world(true);
         const uint64_t late = become(kHer, {pHead, pTop, cutoffs});

@@ -276,34 +276,46 @@ bool byKey(const Ped& p, const metaped::Worn& x) {  // on, by the very key it's 
     for (int i = 0; i < 20 && game::exists(p) && metaped::pieceLoaded(x.key) == 0; ++i) WAIT(100);
     return game::exists(p) && metaped::wearPiece(p, x.key);
 }
-// Your ped in the place of the lead while the game's screen is open: what's marked there is put on it, as soon as it's marked.
+// Your ped in the place of the lead while the game's screen is open: what the lead shows is put on it, a piece only looked at too (the log
+// of 28 Dec: 106 s of looking around without one "put it on" from the screen, so it dresses the body without marking anything).
 struct Double {
-    double at = 0;
+    double at = 0, readAt = 0, markedAt = -1e9;
     uint32_t puts = 0;
-    int tries = 0;
-    std::vector<uint32_t> marks;
+    int tries = 0, looked = 0;
+    std::vector<uint32_t> marks, shown;
     void step(const Visit& v) {
         const double now = util::now();
+        if (now - at < 0.15) return;
+        at = now;
         const uint32_t n = shelvesPutCount();
-        if (now - at < 0.15 || (n == puts && !tries && now - at < 1.0)) return;
-        at = now, puts = n;
-        wardrobe::Contents c;
-        std::string why;
-        if (!wardrobe::load(v.me, &c, &why, v.lead)) return;
-        std::vector<uint32_t> is;
-        for (const wardrobe::Owned& o : c.items) if (o.worn) is.push_back(o.item);
-        std::sort(is.begin(), is.end());
-        if (is != marks) marks = is, tries = 8;  // the lead is dressed a moment after the mark: until then a piece has no key to go on by
-        if (!tries) return;
+        if (n != puts || now - readAt >= 1.0) {
+            puts = n, readAt = now;
+            wardrobe::Contents c;
+            std::string why;
+            if (!wardrobe::load(v.me, &c, &why, v.lead)) return;
+            std::vector<uint32_t> is;
+            for (const wardrobe::Owned& o : c.items) if (o.worn) is.push_back(o.item);
+            std::sort(is.begin(), is.end());
+            if (is != marks) marks = is, markedAt = now;
+        }
         std::vector<metaped::Worn> on;
-        metaped::worn(v.me, &on, nullptr);
+        if (!metaped::worn(v.me, &on, nullptr)) return;
+        std::vector<uint32_t> show;
+        for (const uint32_t it : marks)  // picked before and now covered by the one looked at: not both. The lead is dressed a moment after the mark.
+            if (wears(on, it) || now - markedAt < 1.5 || std::find(v.listedBefore.begin(), v.listedBefore.end(), it) != v.listedBefore.end()) show.push_back(it);
+        for (const metaped::Worn& x : on)
+            if (x.item && wardrobe::clothing(x.item, x.cat) && !wears(v.screenWore, x.item) && std::find(show.begin(), show.end(), x.item) == show.end()) show.push_back(x.item), looked += std::find(shown.begin(), shown.end(), x.item) == shown.end();
+        std::sort(show.begin(), show.end());
+        if (show != shown) shown = show, tries = 8;
+        if (!tries) return;
         const Ped ped = game::lentPed();
-        const int left = wardrobe::studioWear(ped, v.ownWore, on, v.listedBefore, marks, true);
+        const int left = wardrobe::studioWear(ped, v.ownWore, on, v.listedBefore, show, true);
         if (!left) { tries = 0; return; }
         if (--tries) return;
         for (const metaped::Worn& x : on)  // one that's on as its parts: those
             if (x.item && wardrobe::clothing(x.item, x.cat) && !wears(v.screenWore, x.item)) byKey(ped, x);
     }
+    ~Double() { if (at > 0) util::log("studio: your ped showed %d pieces the screen put on the body without marking them", looked); }
 };
 uint32_t personOf(int lead) { return lead == 1 ? 0x072B3FF4u : 0xD058819Fu; }
 
