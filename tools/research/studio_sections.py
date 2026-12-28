@@ -77,7 +77,7 @@ SECTIONS = [
         ("Crop Tops", K(TEES), "crop cropped halterneck corset bandeau tube shoulder strappy"),
         ("Polos", K(TEES), "polo"),
         ("Jerseys", K(TEES), "jersey"),
-        ("Long Sleeves", K(TEES), "long sleeve henley raglan base layer turtleneck"),
+        ("Long Sleeve Tops", K(TEES), "long sleeve henley raglan base layer turtleneck"),
         ("T-Shirts", K(TEES), ""),
         ("Hoodies", K("Hoodies"), ""),
         ("Sweatshirts", K("Sweatshirts"), "")]),
@@ -88,8 +88,8 @@ SECTIONS = [
         ("Blouses", K(SHIRTS), "blouse crop bra satin tie shrug"),
         ("Casual Shirts", K(SHIRTS), "")]),
     ("Jackets & Coats", [
-        ("Suits & Blazers", K("Jackets & Coats"), "blazer suit tuxedo breasted lapel tailcoat"),
-        ("Cardigans", K("Jackets & Coats"), "cardigan shrug knit"),
+        ("Suit Jackets", K("Jackets & Coats"), "blazer suit tuxedo breasted lapel tailcoat"),
+        ("Cardigans & Knits", K("Jackets & Coats"), "cardigan shrug knit"),
         ("Denim & Leather", K("Jackets & Coats"), "denim trucker leather biker racer moto"),
         ("Sports Jackets", K("Jackets & Coats"), "track bomber windbreaker baseball harrington coaching varsity eris"),
         ("Coats", K("Jackets & Coats"), "coat fur trench parka robe gown"),
@@ -97,34 +97,34 @@ SECTIONS = [
         ("Vests", K("Vests & Gilets"), "")]),
     ("Pants", [
         ("Jeans", K("Pants"), "jeans denim"),
-        ("Cargo & Work Pants", K("Pants"), "cargo cargos work duty tactical utility scrubs"),
+        ("Cargos & Workwear", K("Pants"), "cargo cargos work duty tactical utility scrubs"),
         ("Joggers & Track Pants", K("Pants"), "track joggers sweatpants popper"),
         ("Leggings", K("Pants", "Leggings"), "leggings tights base layer"),
-        ("Dress Pants & Chinos", K("Pants"), "dress chinos suit pressed trousers creased"),
+        ("Chinos & Suit Pants", K("Pants"), "dress chinos suit pressed trousers creased"),
         ("More Pants", K("Pants", "Leggings"), "")]),
-    ("Shorts & Skirts", [
+    ("Shorts", [
         ("Swim Shorts", K("Shorts"), "swim board trunks"),
-        ("Sports Shorts", K("Shorts"), "sports track jersey basketball gym joggers"),
+        ("Gym Shorts", K("Shorts"), "sports track jersey basketball gym joggers"),
         ("Denim Shorts", K("Shorts"), "denim jean cutoffs cutoff hotpants"),
-        ("Cargo Shorts & Chinos", K("Shorts"), "cargo cargos chino chinos work pressed"),
-        ("More Shorts", K("Shorts"), ""),
-        ("Skirts", K("Skirts"), "")]),
-    ("Dresses & One-Pieces", [
+        ("Cargo & Chino Shorts", K("Shorts"), "cargo cargos chino chinos work pressed"),
+        ("More Shorts", K("Shorts"), "")]),
+    ("Dresses, Skirts & One-Pieces", [
         ("Dresses", K("Dresses & Jumpsuits"), "dress nightgown"),
-        ("Jumpsuits & Rompers", K("Dresses & Jumpsuits"), ""),
+        ("Skirts", K("Skirts"), ""),
+        ("Rompers & Jumpsuits", K("Dresses & Jumpsuits"), ""),
         ("Bodysuits & Swimsuits", K("Bodysuits & Swimsuits"), ""),
         ("Coveralls & Overalls", K("Coveralls & Unitards"), ""),
         ("Uniforms & Costumes", K("Outfits & Uniforms"), "")]),
-    ("Swimwear & Underwear", [
+    ("Bikinis & Underwear", [
         ("Bikini Tops", K("Bras & Bikini Tops"), "bikini"),
         ("Bras & Lingerie", K("Bras & Bikini Tops"), ""),
         ("Bikini Bottoms", K("Bikini Bottoms & Leggings"), "bikini swimming swim"),
         ("Underwear", K("Bikini Bottoms & Leggings"), "")]),
     ("Shoes & Socks", [
         ("Boots", K("Shoes"), "boots boot ugglies"),
-        ("Sandals & Slides", K("Shoes"), "sandals flip slides slippers flippers clogs"),
+        ("Sandals & Slippers", K("Shoes"), "sandals flip slides slippers flippers clogs"),
         ("Heels", K("Shoes"), "heels heel stilettos courts pumps wedges platform"),
-        ("Dress Shoes", K("Shoes"), "loafers brogues oxford monk moccasin boat derby"),
+        ("Loafers & Dress Shoes", K("Shoes"), "loafers brogues oxford monk moccasin boat derby"),
         ("Canvas & Slip-Ons", K("Shoes"), "canvas slip"),
         ("Sneakers", K("Shoes"), ""),
         ("Socks", K("Socks"), "")]),
@@ -138,9 +138,10 @@ SECTIONS = [
         ("Helmets", K("Helmets"), "")]),
     ("Glasses", [
         ("Aviators", K("Glasses"), "aviators aviator navigators"),
-        ("Square Glasses", K("Glasses"), "square rectangle slab browline"),
+        ("Square Frames", K("Glasses"), "square rectangle slab browline"),
         ("Wrap & Sports Glasses", K("Glasses"), "wrap wraparound sports shield fishing shooting visor"),
-        ("Round & Cat Eye", K("Glasses"), "round cateye cat oval butterfly octagonal"),
+        ("Cat Eyes", K("Glasses"), "cateye cat butterfly"),
+        ("Round Frames", K("Glasses"), "round oval octagonal"),
         ("Goggles & Safety", K("Glasses"), "goggles safety tactical"),
         ("More Glasses", K("Glasses"), "")]),
     ("Masks & Headwear", [
@@ -160,12 +161,12 @@ SECTIONS = [
         ("Belts & Holsters", K("Other"), "belt holster buckle suspenders"),
         ("Gloves", K("Gloves"), ""),
         ("Vests & Armor", K("Body Armor"), ""),
-        ("Badges & Name Tags", K("Other"), "badge tag patch pin"),
+        ("Badges & Patches", K("Other"), "badge tag patch pin"),
         ("Aprons & Towels", K("Other"), "apron towel bib"),
         ("More Gear", K("Other"), "")]),
     ("Loose Pieces", [("Loose Pieces", K("Skin Details"), "")]),   # parts of people's outfits no list has a name for
 ]
-COLOURS = ["Black & Gray", "White & Cream", "Blue", "Green", "Red & Pink", "Orange & Yellow", "Brown & Tan", "Purple"]
+COLOURS = ["Black & Gray", "White & Cream", "Blue", "Green", "Pink & Red", "Orange & Yellow", "Brown & Beige", "Purple"]
 SAID = [(6, "brown tan khaki beige sand taupe camel earthy leopard snakeskin mocha coffee"), (4, "red pink burgundy maroon coral fuchsia rose salmon crimson"),
         (2, "blue navy indigo denim teal aqua aquamarine turquoise cyan midnight"), (3, "green olive lime mint forest camo khaki"),
         (5, "yellow orange gold mustard peach amber"), (7, "purple violet lilac lavender plum"), (1, "white cream ivory off"), (0, "black gray grey charcoal silver")]

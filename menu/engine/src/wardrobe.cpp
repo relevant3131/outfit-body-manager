@@ -1128,8 +1128,27 @@ bool listed(const Ped& p, uint32_t item, bool on) {
     return false;
 }
 // Worker fiber: wait for an asynchronous look change to land, then hold still for 0.4 s. At most ~3 s.
+// 2.0.0 beta 16: Solace Clothing Studio's live view on a ped of your own (studioTry). Nate, 28 Dec, on beta 15: "they dont load instantly like
+// they do on jason and lucia". Most of a piece's 0.7 s was this very wait for the look to hold still, 0.6 s of it, after the piece was on
+// already. There the first change is enough, and what's loading is looked at every frame instead of ten times a second.
+bool g_viewLive = false;
+std::function<bool()> g_viewLeft;  // the row is left again: what was still loading isn't wanted any more
+struct LiveView {
+    const bool was = g_viewLive;
+    explicit LiveView(std::function<bool()> left) { g_viewLive = true, g_viewLeft = std::move(left); }
+    ~LiveView() { g_viewLive = was, g_viewLeft = nullptr; }
+};
 bool settle(const Ped& p, const std::vector<metaped::Component>& from, std::vector<metaped::Component>* now) {
     bool changed = false;
+    if (g_viewLive) {
+        *now = from;
+        for (const double t0 = util::now(); !changed && util::now() - t0 < 1.0;) {
+            WAIT(0);
+            if (!game::exists(p) || !metaped::look(p, now, nullptr)) return changed;
+            changed = metaped::differs(from, *now);
+        }
+        return changed;
+    }
     int still = 0;
     std::vector<metaped::Component> last = from;
     *now = from;
@@ -2471,7 +2490,7 @@ metaped::PieceKey allLods(metaped::PieceKey k) {
 unsigned g_pickGen = 0, g_jobPick = 0;
 struct Pick { PedKey ped; uint32_t id = 0, pack = 0; unsigned gen = 0; bool active = false; };
 Pick g_pick;  // the newest pick, while its job is queued or running
-bool superseded() { return (g_jobPick && g_jobPick != g_pickGen) || previewLeft(); }
+bool superseded() { return (g_jobPick && g_jobPick != g_pickGen) || previewLeft() || (g_viewLive && g_viewLeft && g_viewLeft()); }
 // Keys of extra pieces the game didn't load within the wait this session (0.12.0): picked again, such a piece is only
 // checked and asked for once, not waited for (in game, the same costume picked again waited 6 s each time).
 // 2.0.0 beta 12 (Nate, 28 Dec; his log, 23:44:36 to 23:52:57: a hairstyle that didn't come in once was given up on until a restart, and
@@ -2864,7 +2883,7 @@ std::vector<char> loadAll(const std::vector<metaped::PieceKey>& keys, double lim
             if (asks) ++*asks;
             nextAsk = util::now() + 1.0;
         }
-        WAIT(100);
+        WAIT(g_viewLive ? 0 : 100);
     }
     return ok;
 }
@@ -2932,7 +2951,7 @@ std::vector<char> loadBest(const std::vector<metaped::PieceKey>& keys, const std
             if (asks) ++*asks;
             nextAsk = util::now() + 1.0;
         }
-        WAIT(100);
+        WAIT(g_viewLive ? 0 : 100);
     }
     return ok;
 }
@@ -10559,7 +10578,7 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
         if (!alive(me)) return false;
         bool on = wearsPiece(everyPiece(me), x.item);
         if (!on && x.keyAt >= 0 && x.key.lo && (kitsFirst(me, {x.key}, 1.5), alive(me)) && askPiece(x.key)) {  // its kit first: asked for too early it never comes
-            for (int i = 0; i < 20 && alive(me) && metaped::pieceLoaded(x.key) == 0; ++i) WAIT(100);
+            for (const double t0 = util::now(); util::now() - t0 < 2.0 && alive(me) && metaped::pieceLoaded(x.key) == 0;) WAIT(onlyShow ? 0 : 100);
             for (int i = 0; i < (onlyShow ? 2 : 10) && alive(me) && !(on = metaped::wearPiece(me, x.key)); ++i) WAIT(100);
         }
         if (onlyShow) return on;
@@ -10597,12 +10616,21 @@ int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std:
     ui::refresh();
     return left;
 }
-std::vector<metaped::Worn> studioTry(const Ped& me, uint32_t item, const metaped::Worn* was) {
+// left (beta 16): asked while the piece loads; true: it isn't wanted any more, and nothing is changed for it.
+std::vector<metaped::Worn> studioTry(const Ped& me, uint32_t item, const metaped::Worn* was, std::function<bool()> left) {
     std::vector<metaped::Worn> out;
+    const LiveView live(std::move(left));
+    // With no key in the game's record of it (his log: every piece that had been on once "not on your ped now" from then on): the one it went
+    // on by, when the game says that very piece is in. By that it goes on again at once.
+    auto keyed = [&me](metaped::Worn x) {
+        metaped::PieceKey k;
+        if (x.item && (x.keyAt < 0 || !x.key.lo) && builtKey(me, x.item, &k, 0) && metaped::pieceLoaded(k = allLods(k)) == 1) x.key = k, x.keyAt = 0;
+        return x;
+    };
     if (!alive(me) || !item) return out;
     const std::vector<metaped::Worn> before = everyPiece(me);
     if (wearsPiece(before, item)) {
-        for (const metaped::Worn& x : before) if (x.item == item) out.push_back(x);
+        for (const metaped::Worn& x : before) if (x.item == item) out.push_back(keyed(x));
         return out;
     }
     const std::vector<uint32_t> mine = addedOn(me);
@@ -10617,8 +10645,30 @@ std::vector<metaped::Worn> studioTry(const Ped& me, uint32_t item, const metaped
     addedOn(me) = mine;
     if (!on) return out;
     const std::vector<metaped::Worn> now = everyPiece(me);
-    for (const metaped::Worn& x : now) if (x.item && clothing(x.item, x.cat) && (x.item == item || !wearsPiece(before, x.item))) out.push_back(x);
+    for (const metaped::Worn& x : now) if (x.item && clothing(x.item, x.cat) && (x.item == item || !wearsPiece(before, x.item))) out.push_back(keyed(x));
     return out;
+}
+// beta 16: the rows next to the one you're on, asked for while nothing else is loading. Nothing is waited for and nothing goes on.
+int studioAhead(const Ped& me, const std::vector<uint32_t>& items) {
+    static std::map<std::pair<uint32_t, int>, double> asked;  // (item, body) -> when: asked for again after a while, the game lets go of what's not on
+    int n = 0;
+    if (!alive(me)) return n;
+    const int g = metaped::bodyGender(me);
+    for (const uint32_t it : items) {
+        double& at = asked[{it, g}];
+        if (at > 0 && util::now() - at < 20.0) continue;
+        metaped::PieceKey k;
+        if (!builtKey(me, it, &k, 0)) { at = util::now(); continue; }
+        k = allLods(k);
+        if (metaped::pieceLoaded(k) == 1) { at = util::now(); continue; }
+        if (!mayAsk(k)) {  // its kit first; the piece on a later look
+            at = util::now() - 19.7;
+            for (const uint64_t m : kitPins(it)) { looks::pinKit(m, nullptr); break; }
+            continue;
+        }
+        at = util::now(), n += metaped::requestPiece(k, nullptr);
+    }
+    return n;
 }
 bool studioRoom(const std::vector<metaped::Worn>& pick, const metaped::Worn& was) {
     return std::any_of(pick.begin(), pick.end(), [&was](const metaped::Worn& p) { return makesRoom(p, was); });

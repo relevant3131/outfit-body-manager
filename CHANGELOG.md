@@ -2,6 +2,24 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 16 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Solace Clothing Studio no longer gets stuck on "One more try".** The game's store menu only gets its turn on the game's own thread, and
+  the menu looked for the mark of one in too small a place: Windows puts it further down in some starts of the game, and then every turn was
+  turned down. The whole first page is looked through now, a mod's own is still never used, and when one of the game's commands brings no
+  turn in 2 seconds a second one is asked as well.
+- **It never keeps you in the dark.** With no turn at all it gives up after 10 seconds, once, puts everything back and says so.
+- **Back or Escape leaves while it's still opening**, and the dark screen says so.
+- **Clothes come on faster on a ped of your own.** Most of the 0.7 seconds a piece took was the menu waiting after it was on already. That
+  wait is gone, the pieces in the rows next to yours load ahead, and one you've scrolled past is dropped for the one you're on.
+- **A piece shows every time you come back to it.** On your own ped it only went on the first time: looked at again, or picked again after
+  you had put it back, it didn't. A pick that isn't on your ped is never counted as picked.
+- **Sections have clearer names of their own**, such as Suit Jackets, Cat Eyes, Round Frames and Gym Shorts. Skirts are with the dresses.
+  Every piece is still there.
+- **The log says more** when the store menu gets no turn: which threads asked, and why each was turned down.
+
 ## 2.0.0 beta 15 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

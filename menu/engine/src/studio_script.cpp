@@ -3,8 +3,7 @@
 // Credits: the way in is from the engine this menu is built on (MIT licence, see menu/engine/LICENSE): its pull requests #206
 // by Solilord and #446 by D-E-N-U found the story script's wardrobe controller, the call that starts a session, the numbers
 // that decide how long its lists may load, and the lock small pastimes put on it. Carried here with what this menu needs of it.
-// Where the script keeps the copy a screen dresses is known from Leonida Outfitters by SirReborn (asked, and fine with it); the code here is
-// our own.
+// Where the script keeps the copy a screen dresses was seen in Leonida Outfitters; the code here is our own.
 //
 // Game build 1.0.2.1 only: the types are looked up by their hashes, the routine's first bytes and the numbers in the script
 // are checked before anything is touched, the call is under SEH, and after one that didn't come back as it should there is none

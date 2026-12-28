@@ -4,8 +4,9 @@
 // The page is a piece of the game's story script: an object of its own, that has to be made, loaded, opened and then given its turn every
 // frame until it's closed. All of that is done here, on the game's own stack, in the middle of a command the story script calls every frame.
 //
-// That it can be opened this way, by which of the script's functions and in which order, is known from Leonida Outfitters by SirReborn (asked,
-// and fine with it). The code is our own.
+// The page's kind and what makes it: VISE's notes on the game's store menu (MIT licence, see THIRD-PARTY.txt). The functions it's loaded,
+// opened, given its turn and put away with are in the game's own list of that kind's functions, where the wardrobe's are in its own. That one
+// can be opened where you stand was seen in Leonida Outfitters. The code is our own.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -53,6 +54,29 @@ private:
     void end(Game& g, At at, const char* why);
 };
 
+// ---- whose call is it (plain logic too) -------------------------------------------------------------------------------------------------
+// Our page's turn is taken inside a command the story script calls. Only on the stack Windows gave that thread: the script's memory is tidied by
+// looking through the stack from its base down, and a mod's fiber has another one. A thread's own stack has the address it was started at near
+// its base, but not at one place: Windows begins up to half a page further down, anew for every thread. (Beta 15 looked through the first 512
+// bytes only. Nate, 28 Dec: "stuck on [...] one more try screen": in that start of the game it was further down in the story's thread.)
+constexpr size_t kStackWords = 512;                                 // a page
+struct Starts { uint64_t thread = 0, fiber = 0; };                  // where Windows starts a thread, and a fiber
+int ownStack(const uint64_t* words, size_t n, const Starts& s);     // how far under the base the thread's start is, in bytes; -1: not a thread's own
+// The commands our page has its turn in, and how long it's waited for. The second one is answered for too when the first brings nothing.
+class Doors {
+public:
+    static constexpr double kSecond = 2.0, kGiveUp = 10.0;           // seconds without a turn
+    enum class Now { Wait, Second, GiveUp };
+    void ask(double now) { m_from = now, m_turned = false; }         // (that the second one is needed is kept: it's the same for the next visit)
+    void turned() { m_turned = true; }
+    bool hasTurned() const { return m_turned; }
+    bool both() const { return m_both; }
+    Now look(double now);                                            // every frame until the first turn
+private:
+    double m_from = 0;
+    bool m_turned = false, m_both = false;
+};
+
 // ---- in the game -----------------------------------------------------------------------------------------------------------------
 struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true, own = false; };  // z: the middle of the body; own: for a ped of your own
 bool can(std::string* why);                          // this copy of the game, and the command can be answered for
@@ -61,6 +85,7 @@ At at();
 uint32_t highlighted();                              // what's highlighted on it now: a piece or a section; 0: nothing, or it isn't up
 bool closing();                                      // off the screen already, a moment before it's Over
 std::string why();                                   // why it failed
+bool turnless();                                     // it had no turn at all for so long that it can't come: given up
 void frame();                                        // worker, every frame of a visit: what a page needs from outside
 void leave();
 void off();                                          // the game's command is its own again

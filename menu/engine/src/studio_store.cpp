@@ -93,10 +93,21 @@ Tree tree(const Lists& l, uint32_t lead, const std::function<bool(uint32_t)>& ha
 bool colour(const char* name) {
     std::string s = name ? name : "";
     while (!s.empty() && (s.back() == ' ' || (s.back() >= '0' && s.back() <= '9'))) s.pop_back();
-    for (const char* c : {"Black & Gray", "White & Cream", "Blue", "Green", "Red & Pink", "Orange & Yellow", "Brown & Tan", "Purple", "More Colors"}) if (s == c) return true;
+    for (const char* c : {"Black & Gray", "White & Cream", "Blue", "Green", "Pink & Red", "Orange & Yellow", "Brown & Beige", "Purple", "More Colors"}) if (s == c) return true;
     return false;
 }
 
+std::vector<uint32_t> beside(const Lists& l, uint32_t lead, uint32_t piece, int n) {
+    std::vector<uint32_t> v;
+    const auto it = std::find_if(l.stock.begin(), l.stock.end(), [&](const auto& s) { return s.second == piece && l.sections[s.first].tree == lead; });
+    if (it == l.stock.end()) return v;
+    const long at = it - l.stock.begin(), size = long(l.stock.size());
+    auto add = [&](long i) {
+        if (i >= 0 && i < size && l.sections[l.stock[size_t(i)].first].tree == lead && l.sections[l.stock[size_t(i)].first].parent == l.sections[it->first].parent) v.push_back(l.stock[size_t(i)].second);
+    };
+    for (long d = 1; d <= n; ++d) { add(at + d); if (d == 1) add(at - 1); }
+    return v;
+}
 Laid lay(const Tree& t, uint64_t at) {
     Laid out;
     if (t.pieces > kMostStock || t.top.size() > 0xFFFF) return out;

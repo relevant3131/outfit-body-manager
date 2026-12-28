@@ -2332,6 +2332,7 @@ void block(uint32_t what) {
 }
 
 // Key Bindings' Keep From Game (0.11.0): one key, this frame, through the same per-key filter as the open menu's keys.
+bool inFront() { return gameInFront(); }
 bool blockKey(int vk) {
     if (vk <= 0 || vk >= 256 || !keyFilterOn()) return false;
     g_keyReq[vk >> 3] |= BYTE(1 << (vk & 7));
@@ -2380,6 +2381,7 @@ void block(uint32_t what) {  // the simulator: ViceHook's flags (no keyboard fil
 }
 bool g_simKeyFilter = false;  // a test turns the keyboard filter on (sim.cpp)
 std::vector<int> g_simBlocked;  // the keys blockKey kept this frame
+bool inFront() { return true; }
 bool blockKey(int vk) {
     if (!g_simKeyFilter || vk <= 0 || vk >= 256) return false;
     g_simBlocked.push_back(vk);

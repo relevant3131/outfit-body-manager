@@ -4,8 +4,8 @@
 // The game's catalogue in memory knows kinds of stores: each has a tree of sections and a list of what it stocks. The studio puts a kind
 // of its own beside them for as long as a visit lasts, with everything in it free, and takes it out again after. No file is changed.
 //
-// That a store page can be opened this way, and what its catalogue looks like, is known from Leonida Outfitters by SirReborn (asked, and
-// fine with it). The sections, their names and order, and the code are our own.
+// What the catalogue looks like: the engine's pull request #446 by D-E-N-U and VISE's notes on the store menu (both MIT licence, see
+// THIRD-PARTY.txt). The sections, their names and order, and the code are our own.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +34,8 @@ bool colour(const char* name);                       // "Blue", "Blue 2", "More 
 constexpr uint32_t allKey(uint32_t list) { return list ^ 0xA11C0105u; }
 // The sections of LEAD (1 Jason, 2 Lucia) with the pieces HAS says yes to. One with nothing in it isn't there.
 Tree tree(const Lists& l, uint32_t lead, const std::function<bool(uint32_t)>& has);
+// The pieces next to PIECE in its list, N after it and one before, nearest first. (An All has its lists' pieces in the same order.)
+std::vector<uint32_t> beside(const Lists& l, uint32_t lead, uint32_t piece, int n);
 // As the game keeps it in memory: put at AT, all of it in one go. Where the parts are in it.
 // All of it is in one section with the name a store page begins at: without that one the page has nothing to list.
 constexpr uint32_t kFirstSection = 0x8B4AFEEFu;  // "menu_wardrobe"

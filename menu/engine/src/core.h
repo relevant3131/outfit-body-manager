@@ -161,6 +161,7 @@ void block(uint32_t what);
 // call). Only where the layer has a keyboard filter (the one kBlockMenuKeys uses): false where it hasn't, and nothing
 // is kept.
 bool blockKey(int vk);
+bool inFront();                // the game's window is the one in front
 void tick();            // script thread, every frame: the reader's log lines, the GameInput filter
 void shutdown();        // DllMain detach
 }  // namespace pads

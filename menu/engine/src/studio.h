@@ -25,6 +25,7 @@ extern const char* const kName;  // "Solace Clothing Studio"
 void row(ui::Menu& m);           // the row on Home
 void tick(double now);           // UI fiber, every frame
 bool active();                   // a visit is on (or its end isn't sure yet)
+bool leaving();                                       // left while it's still opening: nothing more is waited for
 bool holdsSaves();               // the game's saves wait for it (failsafe.cpp)
 
 // ---- studio_ledger.cpp ------------------------------------------------------------------------------------------------
@@ -122,6 +123,7 @@ struct Sim {
     int warmed = 0, loud = 0;                          // pieces taken out a way the game tells the player about
     std::vector<std::vector<uint32_t>> shelves, before;
     int opens = 0, drops = 0;                          // times it was asked to open; of those, how many it lets fall
+    bool turnless = false, back = false;               // the store page never gets a turn; Back is down
     double openFor = 5, openedAt = -1;                 // how long the player stays; when it opened
     uint32_t highlighted = 0;                          // the store page: what's highlighted on it
     bool button = false;                               // the button that picks is down

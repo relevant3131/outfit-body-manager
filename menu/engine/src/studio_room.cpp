@@ -249,13 +249,13 @@ bool roomReady(const Ped& me, std::string* where, bool* fallback) {
     *fallback = false;
 #ifdef OBM_TEST
     if (sim.on) {
-        while (util::now() - sim.movedAt < sim.loadsFor) WAIT(0);
+        while (util::now() - sim.movedAt < sim.loadsFor && !leaving()) WAIT(0);
         *where = "the test";
         return sim.room;
     }
 #endif
     for (;;) {
-        while (g_phase == Phase::Loading) { roomStep(me); WAIT(0); if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return false; }
+        while (g_phase == Phase::Loading) { roomStep(me); WAIT(0); if (leaving() || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return false; }
         if (g_phase == Phase::Search) {
             const Room& r = kRooms[g_room];
             const float down = floorUnder(game::vec(r.x, r.y, r.z + 1.3f), me);
@@ -274,6 +274,7 @@ bool roomReady(const Ped& me, std::string* where, bool* fallback) {
         break;
     }
     if (g_phase == Phase::There) return *where = kRooms[g_room].name, true;
+    if (leaving()) return false;
     // Where you stand, when there's room for the camera
     *fallback = true;
     roomHome(me);

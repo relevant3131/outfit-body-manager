@@ -517,6 +517,52 @@ static void studioStoreTests() {
     { Fake g; g.there = false; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cF" && r.why() == "gone" && !g.loads, "it can't be made: why"); }
     { Fake g; g.breakAt = 8; studio::page::Run r; const std::string s = run(g, r, 50); CHECK(s == "cUO" && g.turns == 8, "the script breaks off in the middle: no turn more"); }
     { Fake g; g.loadFor = 50; studio::page::Run r; const std::string s = run(g, r, 100, 20); CHECK(s == "cF" && !g.opens && g.away == 1, "left before it's there: never opened"); }
+
+    {
+        using namespace studio::store;
+        Lists l;
+        l.sections = {{1, ~0u, 10, "Tops"}, {1, 0, 11, "Blue"}, {1, 0, 12, "Green"}, {1, ~0u, 13, "Shoes"}, {2, ~0u, 10, "Tops"}};
+        l.stock = {{1, 101}, {1, 102}, {2, 103}, {2, 104}, {3, 105}, {4, 104}, {4, 103}, {4, 101}};
+        CHECK((beside(l, 1, 102, 3) == std::vector<uint32_t>{103, 101, 104}) && (beside(l, 1, 104, 3) == std::vector<uint32_t>{103}) && (beside(l, 2, 103, 3) == std::vector<uint32_t>{101, 104}) && beside(l, 2, 105, 3).empty(),
+              "the rows next to a piece: in its list, on into the next color of it as in All, never another section's or the other lead's");
+    }
+    printf("== Solace Clothing Studio: whose stack the store page's turn is taken on\n");  // Nate, 28 Dec, beta 15: stuck on "One more try"
+    using namespace studio::page;
+    const Starts from{0x7FF900001000ull, 0x7FF900002000ull};
+    auto stack = [&](int startAt, bool fiber) {  // its top page: noise, and where it was begun STARTAT bytes under the base
+        std::vector<uint64_t> w(kStackWords);
+        for (size_t i = 0; i < w.size(); ++i) w[i] = i % 3 ? 0x7FF8D0000000ull + i * 0x137 : 0;
+        if (startAt > 0) w[kStackWords - size_t(startAt) / 8] = (fiber ? from.fiber : from.thread) + 0x28;
+        return w;
+    };
+    int off = 0;
+    for (int d = 0x20; d <= 0x900; d += 0x10) off += ownStack(stack(d, false).data(), kStackWords, from) != d;
+    CHECK(!off, "a thread's own stack is known wherever in its first page Windows began it (%d of them not)", off);
+    CHECK(ownStack(stack(0, false).data(), kStackWords, from) < 0 && ownStack(stack(0x30, true).data(), kStackWords, from) < 0, "a stack nothing is known of isn't, and a mod's fiber isn't");
+    { auto w = stack(0x30, true); w[20] = from.thread + 0x28; CHECK(ownStack(w.data(), kStackWords, from) < 0, "a fiber with a thread's start further down on it isn't one either"); }
+    CHECK(ownStack(stack(0x40, false).data(), kStackWords, Starts{}) < 0, "and nothing is when Windows' own places can't be found");
+    // Frames of calls from several threads, as in his log: who asks, on what kind of stack
+    struct Call { bool story; std::vector<uint64_t> words; };
+    auto play = [&](const std::vector<Call>& first, const std::vector<Call>& second, Doors& d, double seconds) {
+        double turned = -1, gave = -1, other = -1;
+        d.ask(100);
+        for (int f = 0; f < int(seconds * 35); ++f) {
+            const double now = 100 + f / 35.0;
+            const Doors::Now is = d.look(now);
+            if (is == Doors::Now::Second) other = now - 100;
+            if (is == Doors::Now::GiveUp) { gave = now - 100; break; }
+            for (const auto* calls : {&first, d.both() ? &second : nullptr})
+                for (const Call& c : calls ? *calls : std::vector<Call>{})
+                    if (c.story && ownStack(c.words.data(), kStackWords, from) >= 0 && !d.hasTurned()) d.turned(), turned = now - 100;
+        }
+        return std::array<double, 3>{turned, gave, other};
+    };
+    const Call elsewhere{false, stack(0x50, false)}, fiber{true, stack(0x30, true)}, unknown{true, stack(0, false)}, deep{true, stack(0x6F0, false)}, near{true, stack(0x90, false)};
+    { Doors d; const auto r = play({elsewhere, fiber, fiber, deep, elsewhere}, {}, d, 20); CHECK(r[0] == 0 && r[1] < 0 && r[2] < 0, "calls of other scripts and on mods' fibers, and the story's own from a thread begun 1,776 bytes down: its turn comes in the first frame"); }
+    { Doors d; const auto r = play({fiber, elsewhere, near}, {}, d, 20); CHECK(r[0] == 0 && r[2] < 0, "the visits that worked go as before: one command is answered for"); }
+    { Doors d; const auto r = play({fiber, fiber, elsewhere}, {elsewhere, deep}, d, 20); CHECK(r[0] >= 2 && r[0] < 2.1 && r[2] >= 2, "nothing in the first command: after 2 s the second one is answered for too, and it comes (%.2f s)", r[0]);
+      const auto again = play({fiber, fiber, elsewhere}, {elsewhere, deep}, d, 20); CHECK(again[0] == 0, "and at the next visit both are from the start"); }
+    { Doors d; const auto r = play({fiber, unknown, elsewhere}, {fiber, unknown}, d, 60); CHECK(r[0] < 0 && r[1] >= 10 && r[1] < 10.1, "calls from other stacks only, on both: never taken there, and given up after 10 s (%.2f)", r[1]); }
 }
 
 static void studioTests() {
@@ -649,6 +695,26 @@ static void studioTests() {
     start(), sim.drops = 9;
     g_toastsSeen = g_log.size(), at = g_log.size();
     CHECK(visit({}) && sim.opens == 2 && !sim.stocked && asBefore() && !studio::holdsSaves() && logged("The old way", at), "the page doesn't come: tried twice, nothing left behind, and the old way is named");
+    // Nate, 28 Dec, beta 15: "stuck on solace clothing studio one more try screen": it never had a turn
+    start(), sim.turnless = true, at = g_log.size();
+    double asked = g_simTime;
+    visit({});
+    CHECK(sim.opens == 1 && backAt - asked < 25 && !sim.stocked && asBefore() && !studio::holdsSaves() && !studio::active() && isOn(tank) && isOn(cutoffs) && logged("never got to its store menu", at) && !logged("One more try", at),
+          "it never gets a turn: given up once, not tried again, everything as before, and it says so (%.1f s from the menu, the room and the clothes in it)", backAt - asked);
+    start(), at = g_log.size();
+    CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && sim.opens == 1 && isOn(jeans) && asBefore(), "and it opens the next time");
+    double pressAt = 0;  // Back at that time after the room was moved to
+    const auto tickOnly = g_onTime;
+    g_onTime = [&, tickOnly] { sim.back = pressAt > 0 && sim.movedAt > 0 && g_simTime > sim.movedAt + pressAt && g_simTime < sim.movedAt + pressAt + 0.2; tickOnly(); };
+    start(), sim.turnless = true, pressAt = 5, at = g_log.size();
+    visit({});
+    CHECK(sim.opens == 1 && backAt - sim.movedAt < 8 && asBefore() && !studio::holdsSaves() && !studio::active() && isOn(cutoffs) && logged("you left before it opened", at), "Back in the dark leaves at once, everything as before (%.1f s after the move)", backAt - sim.movedAt);
+    start(), sim.loadsFor = 12, pressAt = 2, at = g_log.size();
+    visit({});
+    CHECK(sim.opens == 0 && backAt - sim.movedAt < 5 && asBefore() && !studio::holdsSaves() && logged("you left before it opened", at), "and while the room still loads (%.1f s)", backAt - sim.movedAt);
+    start(), pressAt = 3.5, at = g_log.size();
+    CHECK(visit({{1.0, [&] { pressAt = 0; }}, {2.0, [&] { buy(jeans, cutoffs); }}}) && isOn(jeans) && !logged("you left before", at), "in the store itself Back is the game's own");
+    g_onTime = tickOnly;
     way = 1, start();
     at = g_log.size();
     CHECK(visit({{1.5, [&] { putOn(jeans, cutoffs); }}, {2.5, [&] { putOn(hat, 0); }}}) && sim.opens == 1, "Enter: the menu closes and the game's screen opens once");
@@ -1100,6 +1166,41 @@ static void studioTests() {
                 CHECK(!g_goingTouched && logged("studio: closing: it's off the screen", at) && logged("studio: closing: giving control back", at), "nothing is asked of the screen's copy while the game takes it away (%d), and the log has every step of closing", g_goingTouched);
                 sim.restFor = 0, sim.openFor = 5, sim.pieces = {};
             }
+            {   // Nate, 28 Dec, beta 15: "they dont load instantly like they do on jason and lucia"; his log: 103 of 103 went on the first time, 0 of
+                // 36 when it had been on before. The game's record of such a piece has no key in it
+                way = 0, world(true);
+                sim.pieces = {{npc, jeans, 1, 0, 0, 0, 0}, {npc, jeans, 2, 0, 0, 0, 0}, {npc2, hat, 1, 0, 0, 0, 0}, {npc2, hat, 2, 0, 0, 0, 0}};
+                const auto keylessWas = metaped::simKeyless;
+                metaped::simKeyless.insert({cutoffs, npc, npc2, foundOne, jeans});
+                const uint64_t own = become(aMan ? kHim : kHer, {pHead, pTop, jeans, pShoes});
+                const auto cameAs = items(own);
+                sim.restFor = 0.5, sim.openFor = 60;
+                at = g_log.size();
+                std::string saw;
+                auto look = [&](uint32_t it) { return [&, it] { sim.highlighted = it; }; };
+                auto see = [&](std::vector<uint32_t> yes, std::vector<uint32_t> no) { return [&, yes, no] {
+                    bool ok = on(own, pHead) && on(own, pTop) && on(own, pShoes);
+                    for (const uint32_t it : yes) ok = ok && on(own, it);
+                    for (const uint32_t it : no) ok = ok && !on(own, it);
+                    saw += ok ? '1' : '0';
+                }; };
+                std::vector<std::pair<double, std::function<void()>>> todo{{1.0, look(cutoffs)}, {1.5, see({cutoffs}, {jeans})}, {2.0, look(npc)}, {2.5, see({npc}, {cutoffs})},
+                    {3.0, look(cutoffs)}, {3.4, see({cutoffs}, {npc, jeans})}, {4.0, look(npc)}, {4.4, see({npc}, {cutoffs})}, {5.0, look(0)}, {5.5, see({jeans}, {npc, cutoffs})}};
+                auto press = [&](double t) { todo.push_back({t, [&] { sim.button = true; }}), todo.push_back({t + 0.1, [&] { sim.button = false; }}); };
+                todo.push_back({6.0, look(npc)}), press(7), todo.push_back({7.5, see({npc}, {jeans})});          // picked
+                press(11), todo.push_back({11.5, see({jeans}, {npc})});                                         // put back
+                press(15), todo.push_back({15.5, see({npc}, {jeans})});                                         // and picked again
+                for (int i = 0; i < 20; ++i) todo.push_back({16.0 + i * 0.1, look(i % 2 ? npc2 : foundOne)});  // twenty rows in two seconds
+                todo.push_back({18.4, see({npc, npc2}, {jeans, foundOne})}), todo.push_back({19.0, look(cutoffs)}), todo.push_back({19.4, see({cutoffs}, {npc, npc2, jeans})});
+                todo.push_back({20.0, look(npc)}), todo.push_back({20.4, see({npc}, {cutoffs, npc2, jeans})});
+                visit(todo);
+                sim.highlighted = 0, metaped::simKeyless = keylessWas;
+                CHECK(saw == "11111" "111" "111", "as a %s, pieces the game keeps no key of: looked at, left and looked at again; picked, put back and picked again; and after twenty others: on them within half a second each time (%s)", who2, saw.c_str());
+                CHECK(g_playerNow == own && on(own, npc) && !on(own, jeans) && !on(own, npc2) && !on(own, foundOne) && !on(own, cutoffs) && items(own).size() == cameAs.size(), "and they leave in the one that was picked");
+                CHECK(!logged("not on your ped now", at) && !logged("so not picked", at), "with nothing said to be missing");
+                CHECK(items(kL) == luciaWas && items(kJ) == jasonWas && asBefore() && !studio::holdsSaves(), "Lucia and Jason as they were");
+                sim.restFor = 0, sim.openFor = 5, sim.pieces = {};
+            }
             g_fakeCat.erase(foundOne);
         }
         { std::string none; studio::piecesIn(false, &none); }
@@ -1113,6 +1214,21 @@ static void studioTests() {
         sim.drops = 9;
         visit({});
         CHECK(g_playerNow == w2 && items(w2) == wWas && items(kL) == luciaWas && asBefore() && seen(w2) && !studio::holdsSaves(), "the game doesn't open it: you're her, nothing changed on anybody");
+        way = 0;
+        for (const bool back : {false, true}) {  // beta 15: stuck in the dark. Given up, or left with Back
+            world(true);
+            const uint64_t w6 = become(kHer, {pHead, pTop, cutoffs});
+            const auto w6Was = items(w6);
+            const auto placeWas = g_where[w6];
+            sim.turnless = true;
+            const auto tickNow = g_onTime;
+            if (back) g_onTime = [&, tickNow] { sim.back = sim.movedAt > 0 && g_simTime > sim.movedAt + 4 && g_simTime < sim.movedAt + 4.2; tickNow(); };
+            visit({});
+            g_onTime = tickNow;
+            CHECK(sim.opens == 1 && g_playerNow == w6 && !game::lent() && items(w6) == w6Was && items(kL) == luciaWas && asBefore() && seen(w6) && g_where[w6].x == placeWas.x && !studio::holdsSaves() && !studio::active(),
+                  "a store page that never gets a turn, %s: you're her again where you were, she and Lucia as they were", back ? "left with Back" : "given up");
+        }
+        way = 1;
         world(true);
         const uint64_t w3 = become(kHer, {pHead, pTop, cutoffs});
         sim.takesOver = false;
