@@ -95,9 +95,6 @@ What the game's own people wear (Hair & Body > More Hairstyles and the like, Fac
   hairstyles, beards, brows, lashes, body hair and colours were found by hashing here (tools/research/people_pieces.py), and the groups and labels
   in the menu are our own. No file of theirs is included. https://github.com/NotHGM/gta6-hash-database
 
-The colors the shops show for hair colors (hair_swatches.inc, 2.0.0; data) - ragetools/vi-data (above)
-  The game's own color number for each hair color its shops sell, from the shops' data as its swatches.json lists it.
-
 How the game picks a walk (Walking Styles, 2.0.0; research only) - Modmee Character Editor by KLVS and Z-ROX (GPL-3.0),
   https://github.com/Modmee/modmee-character-editor
   Where the game keeps the name of a person's walk, that it changes over by itself, and the first bytes of the game's routines

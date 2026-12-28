@@ -2,6 +2,16 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 11 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Hair colors show at once**, on every hairstyle. As a ped of your own, colors from the shops' part of the list were worn but not drawn until
+  something else redrew the ped, like another hairstyle or Take Off Everything. The game only draws a hair color when it builds the ped as a
+  whole, so every hair color, hairstyle, beard and beard color you pick does that now, and so do a saved outfit's own hair and Undo. Beta 10
+  guessed the nearest color instead, which was often wrong. That's gone, and what it had written down isn't used.
+- Pick a few colors quickly and only the last one is built.
+
 ## 2.0.0 beta 10 (a very early test build, not a release)
 
 Hair, tattoos and the first walking styles. Not tried in the game yet; the checks outside it pass.

@@ -172,42 +172,139 @@
             load("SP Outfits", "Load Outfit"), run(6);
             for (const std::string& f : {std::string("rp-tat.json"), std::string("rp-bare.json"), std::string("rp-old.json"), fresh}) remove((outs + f).c_str());
         }
-        // beta 10 (Nate, 28 Dec: "hair stops switching again i noticed on andys pig tails"; his log: every color he picked over them was worn,
-        // none of it says it was drawn): hair of the game's own people keeps its own color, so the list's color is written on it
+        // beta 10 and 11 (Nate, 28 Dec: "hair color is still being weird for this same one ... it showed when i did a different style then put
+        // this style after i changed the color and when i did remove all it also changed then"; his log): a colour is worn at once, and the
+        // game only draws it when it builds the person as a whole. The game here does the same
         {
-            const uint32_t pink = 0x88F3B695u, green = 0xCAB3FBD3u, own = 0x3A2A20u, pinkGame = 0x8A2A50u, pinkNear = 0x7B3343u, greenNear = 0x325142u;
-            uint32_t shop = 0, shop2 = 0;
+            const uint32_t pink = 0x88F3B695u, green = 0xCAB3FBD3u, blonde = 0x20C79673u, own = 0x3A2A20u, pinkSet = 0x8A2A50u, greenSet = 0x325142u, blondeSet = 0xC0A070u;
             const std::vector<uint32_t> shops = wardrobe::testShopHair();
-            shop = shops[0], shop2 = shops[1];
-            CHECK(shop && shop2 && !wardrobe::isCatalog(cHair), "two of the shops' hairstyles, and his own");
-            for (uint32_t h : {shop, shop2}) g_fakeCat[h] = kHair;
-            for (uint32_t c : {pink, green}) g_fakeCat[c] = kHairColour;
-            haircolour::testSets({own, pinkGame, pinkNear, greenNear, 0x101010u, 0xC0A070u});
+            const uint32_t shop = shops[0], shop2 = shops[1], pigtails = 0xA226AE63u, stubborn = cHair;  // (his own hair here: one that keeps its colour, a build and all)
+            CHECK(shop && shop2 && !wardrobe::isCatalog(cHair) && !wardrobe::isCatalog(pigtails), "two of the shops' hairstyles, Andy's pigtails, and his own");
+            for (uint32_t h : {shop, shop2, pigtails}) g_fakeCat[h] = kHair;
+            for (uint32_t c : {pink, green, blonde}) g_fakeCat[c] = kHairColour;
+            haircolour::testSets({own, pinkSet, greenSet, blondeSet, 0x101010u});
+            uint32_t shown = own;
+            int builds = 0;
+            bool refuse = false;
+            const auto simWas = metaped::simRebuild;
+            metaped::simRebuild = [&](const Ped&) {
+                if (refuse) return false;
+                ++builds, shown = has(stubborn) ? own : has(pink) ? pinkSet : has(green) ? greenSet : has(blonde) ? blondeSet : own;
+                return true;
+            };
+            uint32_t styleWas = 0;
             haircolour::simGameSets = [&](std::vector<uint32_t>* out) {
-                const bool story = has(cHair);
-                *out = {story || !(has(pink) || has(green)) ? own : has(pink) ? pinkGame : greenNear};
-                return has(cHair) || has(shop) || has(shop2);
+                uint32_t style = 0;
+                for (uint32_t i : now()) if (g_fakeCat[i] == kHair) style = i;
+                if (style != styleWas && !builds) shown = own;  // another hairstyle comes in its own colour until it's built
+                return styleWas = style, *out = {shown}, true;
             };
             hairfollow::testReset(true);
             auto look = [&](double secs) { for (const double until = g_simTime + secs; g_simTime < until;) frame(), hairfollow::tick(g_simTime), jobs::runPosted(); };
-            auto put = [&](uint32_t it, const char* n) { wardrobe::wearHairColour(it, n), jobs::runPosted(), look(3); };
-            auto drawn = [&] { return haircolour::following(game::me()); };
+            auto put = [&](uint32_t it, const char* n) { builds = 0, wardrobe::wearHairColour(it, n), jobs::runPosted(), look(4); };
+            auto drawn = [&] { const uint32_t f = haircolour::following(game::me()); return f ? f : shown; };
+            auto written = [&] { return haircolour::following(game::me()) != 0; };
             uint32_t luciaHair = 0, luciaFacial = 0;
             haircolour::chosen(0, &luciaHair, &luciaFacial);
-            put(shop, "Shop Hair"), put(pink, "Bright Pink");
-            CHECK(has(shop) && has(pink) && !drawn(), "a shop's hairstyle takes the color by itself: nothing is written on it");
-            put(cHair, "His Own Hair");
-            CHECK(has(cHair) && !has(shop) && has(pink), "his own hair on again, the color still worn");
+            look(3);
+            put(pigtails, "Pigtails");
+            for (const auto& c : {std::make_pair(pink, pinkSet), std::make_pair(green, greenSet), std::make_pair(blonde, blondeSet), std::make_pair(green, greenSet)}) {
+                const std::vector<uint32_t> was = now();
+                put(c.first, "Color");
+                CHECK(has(c.first) && has(pigtails) && drawn() == c.second && !written() && builds == 1 && now().size() >= was.size(),
+                      "%08X on the pigtails: drawn by the game itself, by one build (%08X, %d builds)", c.first, drawn(), builds);
+            }
+            CHECK(!hairfollow::testKeeps(pigtails) && hairfollow::testSetOf(blonde) == blondeSet && hairfollow::testSetOf(green) == greenSet, "which set goes with a colour is learned from that");
+            for (uint32_t h : {shop, shop2, pigtails, shop}) {
+                put(h, "Hair");
+                CHECK(has(h) && has(green) && drawn() == greenSet && !written() && builds <= 1, "another hairstyle: in the colour that's on (%d builds)", builds);
+                put(pink, "Bright Pink");
+                CHECK(drawn() == pinkSet && builds == 1, "and the next colour on it");
+                put(green, "Green");
+            }
+            {   // three picked in a row: only the last is built, nothing lost
+                const size_t pieces = now().size();
+                builds = 0;
+                for (uint32_t c : {pink, blonde, pink}) wardrobe::wearHairColour(c, "Color");
+                jobs::runPosted(), look(4);
+                CHECK(has(pink) && !has(blonde) && !has(green) && drawn() == pinkSet && builds == 1 && now().size() == pieces, "three colors picked quickly: the last one, one build (%d), nothing lost", builds);
+            }
+            {   // put on some other way of ours, with no build after it: seen to once things are still
+                builds = 0;
+                jobs::post("Test", [&] { wardrobe::wearColours(game::me(), [&] { metaped::Worn x; x.item = blonde, x.cat = kHairColour, x.keyAt = 0; metaped::pieceKey(game::me(), blonde, &x.key, nullptr); return std::vector<metaped::Worn>{x}; }(), "test"); });
+                jobs::runPosted();
+                CHECK(has(blonde) && drawn() == pinkSet && builds == 0, "worn and not drawn yet");
+                look(5);
+                CHECK(drawn() == blondeSet && builds == 1 && !written(), "a moment later it is, by one build (%d)", builds);
+                look(10);
+                CHECK(builds == 1, "and no more builds than that (%d)", builds);
+            }
+            {   // another mod's doing: left to it
+                builds = 0;
+                for (size_t i = simDefs.size(); i-- > 0;) if (uint32_t(simDefs[i]) == blonde) simDefs[i] = pink;
+                look(5);
+                CHECK(has(pink) && builds == 0, "a colour another mod puts on isn't built by ours");
+            }
             put(green, "Green");
-            CHECK(has(green) && !has(pink) && drawn() == greenNear, "a color picked over it that the game doesn't draw: drawn on it (%08X)", drawn());
+            put(stubborn, "His Own Hair");
+            CHECK(has(stubborn) && !has(shop) && has(green), "hair that keeps its own color, whatever is built");
             put(pink, "Bright Pink");
-            CHECK(has(pink) && drawn() == pinkGame, "the next one: in the very set the game draws it in on other hair (%08X)", drawn());
+            CHECK(has(pink) && shown == own && drawn() == pinkSet && builds == 1 && hairfollow::testKeeps(stubborn), "the color is drawn on it, in the set the game has for it on other hair (%08X, %d builds)", drawn(), builds);
             put(shop2, "Shop Hair 2");
-            CHECK(has(shop2) && !has(cHair) && !drawn(), "a shop's hairstyle after it: goes on, and in its own color");
-            put(cHair, "His Own Hair");
-            CHECK(drawn() == pinkGame, "and back: his hair in the color he has on");
-            hairfollow::testReset(false), look(3);
-            CHECK(drawn() == pinkGame, "known from then on, also after a restart");
+            CHECK(has(shop2) && !written() && drawn() == pinkSet, "a shop's hairstyle after it: goes on, and nothing is written on it");
+            put(stubborn, "His Own Hair");
+            CHECK(drawn() == pinkSet && written(), "and back: his hair in the color he has on");
+            look(1), hairfollow::testReset(false), look(4);
+            CHECK(drawn() == pinkSet && written(), "known from then on, also after a restart");
+            {   // beta 10's wrong marks are gone
+                look(2);
+                const std::string f = file(g_root + "mods/OutfitBodyManager/hair_follow.ini");
+                if (FILE* o = fopen((g_root + "mods/OutfitBodyManager/hair_follow.ini").c_str(), "wb")) fputs((f + "\nkeeps_A226AE63 = 1\nset_CAB3FBD3 = 00101010\n").c_str(), o), fclose(o);
+                hairfollow::testReset(false), look(4);
+                CHECK(!f.empty() && !hairfollow::testKeeps(pigtails) && hairfollow::testSetOf(green) == greenSet, "what beta 10 had written down about the pigtails isn't believed any more");
+            }
+            {   // a beard or its colour picked for him: built in the same way. A hat isn't: nothing changes for the rest
+                std::vector<std::vector<std::string>> people;
+                wardrobe::testPeople(&people);
+                uint32_t beard = 0;
+                for (const auto& r : people) if (!beard && r[0] == "Facial Hair") beard = uint32_t(strtoul(r[3].c_str(), nullptr, 16));
+                g_fakeCat[beard] = 0x44D2709Fu;
+                const uint32_t col = drawn();
+                put(beard, "Beard");
+                CHECK(beard && has(beard) && builds == 1 && drawn() == col, "a beard: built, the hair's color stays (%08X on %d, %d builds, %08X, was %08X)", beard, int(has(beard)), builds, drawn(), col);
+                metaped::removeItem(game::me(), beard, nullptr);
+                builds = 0, wardrobe::testWear(game::me(), hat), look(3);
+                CHECK(builds == 0, "a hat builds nothing new (%d)", builds);
+            }
+            {   // the game won't build: nothing is guessed, nothing is said over and over
+                put(pigtails, "Pigtails"), put(green, "Green");
+                refuse = true;
+                hairfollow::testReset(true), look(3);
+                put(blonde, "Blonde"), look(5);
+                CHECK(has(blonde) && !written() && !hairfollow::testKeeps(pigtails), "a build the game refuses: no color made up, no mark on the hairstyle");
+                refuse = false;
+                put(green, "Green");
+                CHECK(drawn() == greenSet, "and the next pick is right again");
+            }
+            {   // saved with an outfit, put on later, undone
+                put(pink, "Bright Pink");
+                const auto had = files("outfits");
+                while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+                press("SP Outfits", "Save My Outfit"), jobs::runPosted(), run(3);
+                std::string fresh, name;
+                for (const std::string& f : files("outfits")) if (std::find(had.begin(), had.end(), f) == had.end()) fresh = f;
+                const std::string kept1 = file(g_root + "mods/OutfitBodyManager/library/outfits/" + fresh);
+                if (const size_t t0 = kept1.find("\"name\": \""); t0 != std::string::npos) name = kept1.substr(t0 + 9, kept1.find('"', t0 + 9) - t0 - 9);
+                CHECK(kept1.find("A226AE63") != std::string::npos && kept1.find("88F3B695") != std::string::npos, "an outfit saved with the pigtails and pink");
+                put(shop, "Shop Hair"), put(green, "Green");
+                builds = 0, load("SP Outfits", name), look(4);
+                CHECK(has(pink) && has(pigtails) && drawn() == pinkSet && !written() && builds == 1, "an outfit with its own hair and color: drawn as saved, one build (%d)", builds);
+                builds = 0, library::undoLast(), jobs::runPosted(), look(4);
+                CHECK(has(green) && has(shop) && drawn() == greenSet && builds == 1, "Undo: the hair and the color from before, drawn (%d)", builds);
+                builds = 0, load("SP Outfits", name), look(4), builds = 0, load("SP Outfits", name), look(4);
+                CHECK(drawn() == pinkSet && builds == 0, "the same one again: nothing to build (%d)", builds);
+                remove((g_root + "mods/OutfitBodyManager/library/outfits/" + fresh).c_str());
+            }
             {   // whatever hair is on, the next one takes its place: the shops' and the ones the game's people wear, Andy's pigtails among them
                 std::vector<std::vector<std::string>> people;
                 std::vector<uint32_t> theirs = {0xA226AE63u};
@@ -231,8 +328,25 @@
             faces::backToLead(), jobs::runPosted(), run(4), look(3);
             uint32_t h2 = 0, f2 = 0;
             haircolour::chosen(0, &h2, &f2);
-            CHECK(him && herself() && !drawn() && h2 == luciaHair && f2 == luciaFacial, "none of it is on Lucia");
-            haircolour::simGameSets = nullptr, haircolour::testSets({}), hairfollow::testReset(true);
+            CHECK(him && herself() && !written() && h2 == luciaHair && f2 == luciaFacial, "none of it is on Lucia");
+            {   // Lucia: a colour that's worn and not drawn on her is built once too, and one that's drawn is left alone
+                const std::vector<uint64_t> herDefs = simDefs;
+                const std::vector<uint32_t> herLook = simLook;
+                auto wear = [&](uint32_t c) {
+                    jobs::post("Test", [&, c] { metaped::Worn x; x.item = c, x.cat = kHairColour, x.keyAt = 0; metaped::pieceKey(game::me(), c, &x.key, nullptr); wardrobe::wearColours(game::me(), {x}, "test"); });
+                    jobs::runPosted(), look(5);
+                };
+                int hairs = 0;
+                for (uint32_t i : now()) hairs += g_fakeCat[i] == kHair;
+                if (!hairs) simDefs.push_back(shop), simLook.push_back(kHair);
+                shown = pinkSet, look(3), wear(pink);
+                builds = 0, wear(green);
+                CHECK(game::lead() == 0 && has(green) && drawn() == greenSet && builds == 1 && !written(), "Lucia: a color worn and not drawn is built once (%08X, %d)", drawn(), builds);
+                builds = 0, look(10);
+                CHECK(builds == 0, "and that's all (%d)", builds);
+                simDefs = herDefs, simLook = herLook, look(3);
+            }
+            haircolour::simGameSets = nullptr, haircolour::testSets({}), hairfollow::testReset(true), metaped::simRebuild = simWas;
             faces::bePedAgain(), jobs::runPosted(), run(4);
             { metaped::removeItem(game::me(), pink, nullptr); load("SP Outfits", "Load Outfit"), run(6); }
         }

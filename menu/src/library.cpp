@@ -540,7 +540,10 @@ void putOnOwn(int k, const Entry& e) {
     if (outfits(k) && (wardrobe::outfitHasHair(list) || wardrobe::outfitHasSelf(list))) undoHair(wardrobe::outfitHasSelf(list));  // 2.0.0 beta 10: Undo puts these back too, as on Jason and Lucia
     jobs::post("Your clothes", [k, name = e.name, data = list, who = whoName(e.who)] {
         int asked = 0;
+        const std::vector<uint32_t> hair = wardrobe::hairWorn(game::me());
         const int left = wardrobe::dressMe(data, name, &asked);
+        // 2.0.0 beta 11: the outfit's hair and its colour are only drawn when the game builds them
+        if (!session::on() && hair != wardrobe::hairWorn(game::me())) wardrobe::builtWhole(game::me(), name);
         util::log("%s: \"%s\": %d of %d pieces didn't go on", session::on() ? "zexm" : "real ped", name.c_str(), left, asked);
         if (left == -2) util::notify("\"%s\" has no clothes to put on.", name.c_str());
         else if (left >= asked) util::notify("\"%s\" didn't go on: it was saved on %s, and the game has too few of its pieces for this body.", name.c_str(), who.c_str());
@@ -1531,6 +1534,7 @@ void undoLast() {
     jobs::post("Undo", [was, all = st.hair, withHair = st.withHair, self = st.self, set = st.sets[0], facial = st.sets[1], w] {
         const Ped me = game::me();
         if (!game::exists(me)) return;
+        const std::vector<uint32_t> hairWas = wardrobe::hairWorn(me);
         const int left = wardrobe::clothesBack(me, was);
         if (withHair && whose() == w) {  // 1.3.9: the hair, tattoos, makeup... the outfit changed
             std::vector<metaped::Worn> hair, selves;
@@ -1538,6 +1542,7 @@ void undoLast() {
             if (self) faces::giveSelf(me, selves, "Undo");
             faces::giveHair(me, hair, "Undo");
             if (w < 2) haircolour::choosePair(w, set, facial, "Undo");
+            else if (!session::on() && hairWas != wardrobe::hairWorn(me)) wardrobe::builtWhole(me, "Undo");  // 2.0.0 beta 11: drawn as it was
         }
         if (left > 0) util::toast("Undone, except %d piece%s that didn't go back on.", left, left == 1 ? "" : "s");
         else util::toast("Undone: the clothes before.");
