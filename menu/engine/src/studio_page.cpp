@@ -143,6 +143,26 @@ struct NoView {
     }
 } g_noView;
 
+// The salon's page leaves its makeup section out unless a story flag is set: one comparison in the script. For a visit it asks for a section there
+// isn't, so makeup shows (the engine's pull request #446 by D-E-N-U).
+struct Makeup {
+    static constexpr uint32_t kAt = 0xA69DC, kSection = 0x114C7BD5, kNone = 1;
+    bool on = false;
+    static uint32_t operand(uint32_t v) {          // how a number stands in the script's code
+        uint32_t e = 0;
+        for (int i = 0; i < 4; ++i) e |= uint32_t(uint8_t(uint8_t(v >> (8 * i)) * 0x65) ^ uint8_t(0xB6A79485u >> (8 * i))) << (8 * i);
+        return e;
+    }
+    static uintptr_t place(uintptr_t shared) { return NoView::place(shared) ? NoView::place(shared) - NoView::kAt + kAt : 0; }
+    static bool change(uintptr_t at, uint32_t was, uint32_t to) {
+        const uint32_t from = operand(was), now = operand(to);
+        uint32_t is = 0;
+        return at && readTo(at, &is, 4) && is == from && WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(at), &now, 4, nullptr);
+    }
+    void in(uintptr_t shared) { on = change(place(shared), kSection, kNone); util::log("studio: the salon's makeup section: %s", on ? "shows" : "as the game has it (the script isn't as expected, or another mod sees to it)"); }
+    void out(uintptr_t shared) { if (std::exchange(on, false)) change(place(shared), kNone, kSection); }
+} g_makeup;
+
 Where g_where;                                    // of the next visit: written while nothing is on
 // What the page shows, for the log: which kind of store, which list, what's highlighted in it, and how far down it is.
 struct Seen {
@@ -706,6 +726,7 @@ int g_goal = 0;                                   // no phone call in a store
 void unloaded() {
     g_on = false;
     if (g_noView.on) g_noView.out(story().shared);
+    if (g_makeup.on) g_makeup.out(story().shared);
     for (gatehook::Hook& h : g_hooks) gatehook::takeOut(h);
 }
 }  // namespace
@@ -727,6 +748,7 @@ bool open(const Where& w, std::string* why) {
     { std::lock_guard<std::mutex> l(g_triedLock); g_tried.clear(); }
     g_gaveUp = false;
     g_noView.in(story().shared);
+    if (w.shop == Shop::Salon) g_makeup.in(story().shared);
     g_askedAt = g_stepAt = util::now(), g_saidAt = 0, g_calls = g_elsewhere = g_foreign = 0;
     if (!g_goal) g_goal = vh::invoke<int>(0xA2BD4F18E965537Bull, 0x8F48BEEDu);
     g_on = true;
@@ -775,6 +797,7 @@ void off() {
     if (g_on && g_midway) util::log("studio: our scripts came by %u times in the middle of the page's turn and waited", g_midway.exchange(0));
     g_on = false, g_at = 0;
     if (g_noView.on) g_noView.out(story().shared);
+    if (g_makeup.on) g_makeup.out(story().shared);
     if (g_hook) gatehook::on(*g_hook, false);
     if (g_second) gatehook::on(*g_second, false);
     if (g_goal) vh::invoke<void>(0xEB6E2CA502645108ull, g_goal), g_goal = 0;

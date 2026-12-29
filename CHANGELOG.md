@@ -2,6 +2,21 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 24 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Solace Clothing Studio opens right where you stand, without the dark screen and without the waits.** The game's store menu comes up as soon as
+  the game has it, and you're back at once when you leave. The test piece that took a second of every first visit is asked for once now, and
+  again only after the game was updated. It still goes dark when you have to be moved a few steps, or to a room of the game.
+- **Solace Hair Salon and Solace Tattoo Parlor open the game's own barber and tattoo menus now**, with the real chair, where you stand. All our
+  hairstyles, colors, makeup and tattoos are on their shelves: hair people in the game wear on tabs of its own, each tattoo with the others for that
+  place on the body. The camera, the tiles and trying on are the game's own.
+- **Only what you pick goes on you, and nothing is bought.** The button never gets to the game while a piece is highlighted. If the game sells
+  one all the same, it's taken out of your save again before the game may save.
+- **When the game's own menu doesn't come, the salon and the parlor of before open instead**, in the same visit.
+- **With a ped's look on, the picture in all three menus is given that look**, and what you pick goes on the look.
+
 ## 2.0.0 beta 22 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

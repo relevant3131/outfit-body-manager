@@ -99,6 +99,15 @@
                 bool second = false;
                 visit({{0.5, [&] { second = chairs.size() == 1 && chairs.begin()->second.model != kBarberChair; }}, {0.8, over(hair2)}, {2.4, press}, {2.6, let}});
                 CHECK(sim.opens == 2 && sim.shopKind == 0 && second && items(kL) == plus(was, {hair2.id}) && chairs.empty() && asBefore() && !studio::holdsSaves() && logged("the way before that", at), "the game's own page doesn't come: the salon of before opens at once, and works (%d %d %d)", sim.opens, sim.shopKind, second);
+                // Back while it's still opening: it's asked to go, and nothing is left of it
+                world(true), setUp();
+                dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, hat});
+                at = g_log.size();
+                const auto timed_ = g_onTime;
+                g_onTime = [&, timed_] { sim.back = sim.openedAt > 0 && g_simTime > sim.openedAt - 0.6; timed_(); };
+                visit({});
+                CHECK(sim.opens == 1 && items(kL) == was && chairs.empty() && asBefore() && !studio::holdsSaves() && !studio::active() && logged("you left before it opened", at) && !sim.stocked, "Back while it opens: gone again, the chair too, and no second way");
+                g_onTime = timed_, sim.back = false;
                 // It breaks off: back as they came
                 world(true), setUp();
                 dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, hat});

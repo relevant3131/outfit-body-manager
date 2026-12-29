@@ -1067,6 +1067,8 @@ void pageEnd(bool broke) {
     for (;;) {
         const double t = util::now() - from;
         const page::At at = page::at();
+        // (the game gives the salon's its turn itself: one that's asked to go is waited for, or it would still come up later)
+        if (ownPage() && (at == page::At::Coming || at == page::At::Up) && !page::turnless() && t < 18.0) { if (util::now() - g_tickAt > 3.0) page::frame(); WAIT(0); continue; }
         if (at == page::At::Coming ? page::turnless() || t > 1.0 : at != page::At::Up || !broke || t > 600.0) break;
         if (at == page::At::Up && !said) {
             said = true, g_darkTo = 0.f, g_say.clear();
@@ -1086,6 +1088,7 @@ struct Trip {
     bool returned = false;  // your own ped has control again
 };
 // The chair, then the page. On the game's own first, and where that one doesn't come, the way before it, in the same visit.
+constexpr double kOwnCloses = 18.0;  // s: the salon's and the parlor's page is asked three times, 5 s apart (page::Run)
 bool seatAndShow(Trip& t) {
     Visit& v = t.v;
     if (ownPage()) {
@@ -1096,7 +1099,9 @@ bool seatAndShow(Trip& t) {
         if (sits && show(v, &w)) return true;
         if (page::broke() || g_leave || w.rfind("the game never got", 0) == 0) return t.why = g_leave ? kLeft : w, false;  // (the second way would have to wait for the same)
         util::log("salon: the game's own page: %s: the way before that", w.c_str());
-        for (const double from = util::now(); (page::at() == page::At::Coming || page::at() == page::At::Up) && util::now() - from < 10.0;) WAIT(0);
+        const auto still = [] { return page::at() == page::At::Coming || page::at() == page::At::Up; };
+        for (const double from = util::now(); still() && util::now() - from < kOwnCloses;) WAIT(0);
+        if (still()) return t.why = "the game's own menu didn't close again. Leave it with Back if it's on your screen", false;
         secondWay();
         size_t n = 0;
         if (!salon::stock(v.lead == 1, &n, &t.why)) return false;

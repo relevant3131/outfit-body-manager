@@ -60,7 +60,9 @@ Solace Clothing Studio (2.0.0 beta; MIT, code included) - the engine's own proje
     reading of the game's archives in it is by Ethan Aldrich (vicerpf, MIT, https://github.com/0x000NULL/vicerpf).
   - pull request #122 by Maxello1: the inventory's manager and lock.
   Also from it, for the hair salon and the tattoo parlor (salon.cpp, salon_views.cpp): the names of the places a tattoo sits on and how each is
-  best seen, how a clip is played on a ped, and how a camera of a mod's is kept over a store's menu.
+  best seen, how a clip is played on a ped, and how a camera of a mod's is kept over a store's menu. And for the game's own salon page (2.0.0 beta 24,
+  studio_page.cpp, studio_shops.cpp): which of the script's functions start and close it and in what order, how its tiles and the looks made for
+  them are made anew, its makeup section, and that people's styles can stand on a barber's shelves.
   studio_script.cpp, studio_shelves.cpp, studio_room.cpp, studio_kits.cpp, studio_pieces.cpp and purchase.cpp carry what this menu needs of it. The studio itself, what is
   written down and taken back, and holding the saves are our own.
   Which kits the game's people wear and what a piece's name reads as (research only, for tools/research/studio_list.py and studio_more.py) - gta6-runtime-hashes
