@@ -23,6 +23,11 @@ Config = {
     -- anyone given  add_ace identifier.license:... solacevi.world allow  in server.cfg. 'everyone' or 'nobody' work too.
     World = 'host',
 
+    -- The Story Mode folder in My Looks: the outfits and characters saved in story mode on the PC that runs this server. They are
+    -- private, so only 'me' gets them: the first person who joins from this PC. 'pc': anyone who joins from this PC (with a
+    -- tunnel app like playit that can be your friends too). false: nobody.
+    StoryMode = 'me',
+
     -- How many looks each player can save on this server.
     MostLooks = 400,
 }

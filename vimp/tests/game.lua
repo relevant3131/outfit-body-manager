@@ -92,6 +92,7 @@ function msgpack.unpack_args(s) return load(s)() end
 
 -- ---- the world ----
 local clock = 1000
+local files, asked = {}, {}                         -- the resource's own folder on the server
 local vms, queue, kvp, bags, convars, players = {}, {}, {}, {}, {}, {}
 local LUCIA, JASON = 0x6B13B6B43F959856, tonumber('0xFBF1DAE41545B75D')
 local HEAD, BODY, HAIR, TOPS, DRESS = 0x378AD10C, 0x34596CE1, 0x864B03AE, 0xB7174333, 0xE067789F
@@ -167,6 +168,7 @@ local function newVm(name, id)
         host.player_endpoint = function(i) return players[i].endpoint end
         host.ace_check = function() return false end
         host.ace_player = function(i, o) return players[i].ace == o end
+        host.load_file = function(r, p) assert(r == NAME) asked[#asked + 1] = p return files[p] end
         host.kvp_get = function(k) return kvp[k] end
         host.kvp_set = function(k, v) kvp[k] = v end
         host.kvp_keys = function(prefix) local r = {} for k in pairs(kvp) do if k:sub(1, #prefix) == prefix then r[#r + 1] = k end end table.sort(r) return r end
@@ -377,6 +379,40 @@ check(#last(b, 'saves').looks == 0, "nobody gets anybody else's")
 call(a, 'drop', { id = 'big1' })
 run(100)
 check(not kvp['look:aaa111:big1'] and kvp['look:aaa111:abc123'], 'delete takes only that one')
+
+-- the host's story mode saves
+local function pieces(vm, v) local out, n, all = {}, 0, {} for _, m in ipairs(vm.nui) do if m.type == 'storyPiece' and m.v == v then all[#all + 1] = m end end table.sort(all, function(x, y) return x.i < y.i end) for _, m in ipairs(all) do do local k = m.set .. '-' .. m.kind out[k] = (out[k] or '') .. m.text n = n + 1 end end return out, n end
+check(last(a, 'saves').story == true and last(b, 'saves').story == false, 'only the one on the server\'s own PC has a Story Mode folder')
+r = call(a, 'story', { have = 0 })
+check(r.ok and r.of == 0, 'no saves there yet')
+local long = {}
+for i = 1, 9000 do long[i] = '{\n  "type": "outfit", "name": "N\u{e9}' .. i .. '", "outfit": "' .. ('=A1B2C3D4,'):rep(4) .. '"\n}\n' end
+long = table.concat(long)
+files['story/1-outfits.json'], files['story/1-both.json'], files['story/2-bodies.json'] = long, '{"type":"both"}', '{"type":"body"}'
+r = call(a, 'story', { have = r.v })
+run(6000)
+local got, n2 = pieces(a, r.v)
+check(r.ok and n2 == r.of and got['1-outfits'] == long and got['1-both'] == '{"type":"both"}' and got['2-bodies'] == '{"type":"body"}', ('they arrive whole, %.1f MB in %d pieces'):format(#long / 1e6, n2))
+do local good = true for _, m in ipairs(a.nui) do if m.type == 'storyPiece' and not utf8.len(m.text) then good = false end end check(good, 'and no letter is cut in two') end
+local v1 = r.v
+r = call(a, 'story', { have = v1 })
+run(3000)
+check(r.same == true and select(2, pieces(a, v1)) == n2, 'nothing new: nothing is sent again')
+files['story/1-both.json'] = '{"type":"both","name":"new"}'
+r = call(a, 'story', { have = v1 })
+run(6000)
+check(r.v ~= v1 and pieces(a, r.v)['1-both'] == '{"type":"both","name":"new"}', 'a save that changed comes with the next look')
+r = call(b, 'story', { have = 0 })
+run(3000)
+check(r.ok == false and not last(b, 'storyPiece'), 'a friend who asks gets nothing')
+B.endpoint = '127.0.0.1:6000'   -- through a tunnel app everybody looks like this PC
+call(b, 'ready')
+run(500)
+r = call(b, 'story', { have = 0 })
+run(3000)
+check(last(b, 'saves').story == false and r.ok == false and not last(b, 'storyPiece'), 'not even when they come in through a tunnel on this PC')
+B.endpoint = '10.0.0.9:5000'
+do local fine = true for _, p in ipairs(asked) do if not p:match('^story/%d%-%l+%.json$') then fine = false end end check(fine and #asked > 0, 'the server reads only its own story folder') end
 
 -- the others
 r = call(b, 'near')

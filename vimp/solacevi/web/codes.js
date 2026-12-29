@@ -210,7 +210,40 @@ async function decode(code) {
 // The same look: what it holds, whatever it's called or when it was made.
 const same = (a, b) => a.type === b.type && JSON.stringify(sorted({ ...payload(a), name: '' })) === JSON.stringify(sorted({ ...payload(b), name: '' }));
 
-const api = { encode, encodeAll, decode, cleanLook, cleanName, same, CodeError, sorted, MAX_NAME };
+// What a look holds, in one short word: equal words, equal looks.
+const mark = l => {
+  const s = JSON.stringify(sorted({ ...payload(l), type: l.type, name: '' }));
+  let a = 0x811C9DC5, b = 0x1234567;
+  for (let i = 0; i < s.length; ++i) a = Math.imul(a ^ s.charCodeAt(i), 0x01000193), b = Math.imul(b + s.charCodeAt(i), 0x5BD1E995) ^ b >>> 15;
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36) + s.length.toString(36);
+};
+// Many story mode saves, one after the other in one text. A file that was cut off or isn't one of ours is passed over.
+function readMany(text) {
+  const looks = [];
+  let bad = 0, at = 0;
+  while ((at = text.indexOf('{', at)) >= 0) {
+    let deep = 0, quoted = false, end = -1;
+    for (let i = at; i < text.length; ++i) {
+      const c = text.charCodeAt(i);
+      if (quoted) { if (c === 92) ++i; else if (c === 34) quoted = false; }
+      else if (c === 34) quoted = true;
+      else if (c === 123) ++deep;
+      else if (c === 125 && !--deep) { end = i + 1; break; }
+    }
+    let d = null;
+    try { d = end > 0 ? JSON.parse(text.slice(at, end)) : null; } catch (e) {}
+    if (d) { try { looks.push(cleanLook(d)); } catch (e) { ++bad; } at = end; continue; }
+    ++bad;
+    const next = /[\r\n}]\{/g;  // each save starts a line of its own
+    next.lastIndex = at + 1;
+    const m = next.exec(text);
+    if (!m) break;
+    at = m.index + 1;
+  }
+  return { looks, bad };
+}
+
+const api = { mark, readMany, encode, encodeAll, decode, cleanLook, cleanName, same, CodeError, sorted, MAX_NAME };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else root.Codes = api;
 })(typeof window !== 'undefined' ? window : globalThis);

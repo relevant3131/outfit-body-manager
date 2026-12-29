@@ -685,7 +685,12 @@ AddEventHandler('solacevi:saves', function(d)
     if type(d) ~= 'table' then return end
     host = d.world == true
     ready = true
-    send('saves', { looks = d.looks or {}, last = d.last or '', prefs = d.prefs or '', world = host, most = d.most })
+    send('saves', { looks = d.looks or {}, last = d.last or '', prefs = d.prefs or '', world = host, story = d.story == true, most = d.most })
+end)
+tell('storyPiece')
+call('story', function(d)  -- the host's story mode saves: the answer says how many pieces come
+    local r, why = TriggerServerCallbackAwait({ name = 'solacevi:story', timeout = 10000 }, math.tointeger(tonumber(d.have)) or 0)
+    return type(r) == 'table' and r or { ok = false, why = why or 'silent' }
 end)
 tell('kept')
 tell('worldNow')

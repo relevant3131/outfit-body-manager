@@ -184,8 +184,10 @@ function bePerson(p, again) {
 // ---- Saves -------------------------------------------------------------------------------------------------------------------
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const stored = l => { const { id, ...d } = l; return d; };
-const waiting = new Map();
+const waiting = new Map(), marks = new WeakMap(), groups = new WeakMap();
+const markOf = l => { let m = marks.get(l); if (!m) marks.set(l, m = C.mark(l)); return m; };
 async function put(l) {
+  marks.delete(l), whoseSaved.delete(l), groups.delete(l);
   waiting.set(l.id, l);
   await ask('put', { id: l.id, json: JSON.stringify(stored(l)) });
 }
@@ -230,6 +232,82 @@ async function saveOver(l) {
   toast(`${l.name} now has what you have on.`);
   draw();
 }
+// ---- The host's own story mode saves: looked at and cloned, never changed ----
+let story = { can: false, v: 0, looks: [], bad: 0, state: '' }, storyParts = null;
+async function loadStory() {
+  if (!story.can || story.state === 'busy') return;
+  story.state = 'busy';
+  const r = await ask('story', { have: story.v });
+  if (!r.ok) story.state = 'failed';
+  else if (r.same) story.state = '';
+  else if (!r.of) story = { ...story, v: r.v, looks: [], bad: 0, state: '' };
+  else {
+    if (!storyParts || storyParts.v !== r.v) storyParts = { v: r.v, got: [], of: r.of };
+    storyParts.of = r.of;
+    setTimeout(() => { if (story.state === 'busy' && storyParts && storyParts.v === r.v) story.state = 'failed', draw(); }, 60000);
+    storyDone();
+  }
+  draw();
+}
+function storyDone() {
+  const p = storyParts;
+  if (!p || !p.of || p.got.filter(Boolean).length < p.of) return;
+  storyParts = null;
+  const texts = new Map(), seen = new Set(), out = [];
+  for (const x of p.got) texts.set(x.set + x.kind, (texts.get(x.set + x.kind) || '') + x.text);
+  let bad = 0;
+  for (const t of texts.values()) {
+    const r = C.readMany(t);
+    bad += r.bad;
+    for (const l of r.looks) { const m = markOf(l), k = m + l.name; if (seen.has(k)) continue; seen.add(k); l.id = 'story-' + m + '-' + out.length; out.push(l); }
+  }
+  const low = l => l.name.toLowerCase();
+  out.sort((a, b) => !!b.pinned - !!a.pinned || (low(a) < low(b) ? -1 : low(a) > low(b) ? 1 : 0));
+  story = { ...story, v: p.v, looks: out, bad, state: '' };
+  draw();
+}
+const sameKind = (a, b) => (a.type === 'outfit') === (b.type === 'outfit');
+const cloneOf = l => { const m = markOf(l); return looks.find(x => x.type === l.type && markOf(x) === m); };
+const namedLike = l => looks.find(x => sameKind(x, l) && x.name.toLowerCase() === l.name.toLowerCase());
+const copyOfStory = l => { const { id, pinned, ...d } = clone(l); return { ...d, created: d.created || now() }; };
+function cloneStory(l) {
+  const has = cloneOf(l), like = namedLike(l);
+  if (has) return toast(`${l.name} is in My Looks already${has.name === l.name ? '' : `, as ${has.name}`}.`, true);
+  const keep = () => {
+    if (looks.length >= most) return toast(`You have ${most} looks here, and that's the most this server keeps. Delete one first.`, true);
+    const n = add(copyOfStory(l));
+    sound('saved');
+    toast(`${n.name} is in My Looks now.`);
+    draw();
+  };
+  if (!like) return keep();
+  dialog({ title: `You have a ${l.name} already`, text: 'The one in My Looks is different from this one. Keep both, or put this one in its place?', buttons: [['Keep Both', keep], ['Replace Mine', () => {
+    for (const k of ['type', 'who', 'outfit', 'shape', 'face_of', 'body_of']) delete like[k];
+    const { name, created, folder, ...d } = copyOfStory(l);
+    Object.assign(like, d);
+    put(like);
+    sound('saved');
+    toast(`${like.name} is now the one from story mode.`);
+    draw();
+  }], ['Cancel', () => {}]] });
+}
+async function cloneAll(list) {
+  let had = 0, like = 0, full = 0;
+  const fresh = [];
+  for (const l of list) {
+    if (cloneOf(l)) { ++had; continue; }
+    if (namedLike(l)) { ++like; continue; }
+    if (looks.length >= most) { ++full; continue; }
+    const n = { ...copyOfStory(l), id: newId() };
+    looks.push(n);
+    fresh.push(n);
+  }
+  if (fresh.length) sound('saved');
+  toast(`${fresh.length} cloned` + (had ? `, ${had} you already had` : '') + (full ? `, no room for ${full}` : '') + '.' + (like ? ` ${like} ha${like > 1 ? 've' : 's'} the same name as one of yours but differ${like > 1 ? '' : 's'}: clone ${like > 1 ? 'those' : 'it'} one by one.` : ''), !fresh.length && !had, like ? 9000 : 5000);
+  draw();
+  for (let i = 0; i < fresh.length; ++i) { await put(fresh[i]); if (i % 10 === 9) await wait(700); }
+}
+const groupOf = l => { let g = groups.get(l); if (!g) { const k = l.type === 'body' ? '' : L.readPerson(l).model; groups.set(l, g = !k ? 'Only a body' : k === L.JASON ? 'Jason' : k === L.LUCIA ? 'Lucia' : 'Peds'); } return g; };
 let prefTimer = 0;
 function savePrefs() {
   clearTimeout(prefTimer);
@@ -362,6 +440,7 @@ const pages = {
       rows: [
         { t: `Save My ${thing}`, i: 'save', do: () => saveNew(type), h: out ? 'Saves the clothes, hair, makeup and tattoos you have on.' : 'Saves all of you: who you are, your body and everything you have on.' },
         { t: 'Save With a Name...', i: 'save', do: () => dialog({ title: `Name this ${thing.toLowerCase()}`, input: '', buttons: [['Save', v => C.cleanName(v) ? saveNew(type, C.cleanName(v)) : toast('It needs a name.', true)], ['Cancel', () => {}]] }), h: 'The same, with a name you type.' },
+        ...(story.can ? [{ t: 'Story Mode', i: 'folder', go: 'story', enter: loadStory, v: story.looks.length || '', h: 'Your outfits and characters from story mode. Clone the ones you want in here.' }] : []),
         head(list.length ? (out ? 'Your outfits' : 'Your characters') : ''),
         ...list.map(l => ({ t: l.name, i: l.pinned ? 'pin' : out ? 'hanger' : l.type === 'body' ? 'body' : 'person', on: onNow[out ? 'outfit' : 'person'] === l.id, id: l.id, v: l.type === 'body' ? 'Body only' : whose(l), more: { name: 'look', arg: l.id }, do: () => wearLook(l),
           h: out ? `Select to wear ${l.name}. You stay who you are.` : l.type === 'body' ? `Select to be ${l.name}. Your clothes stay.` : `Select to be ${l.name}, clothes and all.` })),
@@ -371,6 +450,34 @@ const pages = {
         { t: 'Copy All My Looks', i: 'layers', dim: !looks.length, do: () => looks.length ? shareCode(looks, 'all') : toast('You have no saved looks yet.', true), h: 'Every look you have, in one code, to paste in story mode or on another server.' },
       ],
     };
+  },
+  story: () => {
+    const out = lookTab === 0, all = story.looks, list = all.filter(l => (l.type === 'outfit') === out), mineHas = l => have.has(l.type + markOf(l)), rows = [], used = new Set(), have = new Set(looks.map(x => x.type + markOf(x)));
+    const left = list.filter(l => !mineHas(l)).length;
+    const row = l => { const has = mineHas(l); used.add(l); return { t: l.name, i: l.pinned ? 'pin' : out ? 'hanger' : l.type === 'body' ? 'body' : 'person', id: l.id, v: has ? 'In My Looks' : l.type === 'body' ? '' : whose(l), more: { name: 'storyLook', arg: l.id }, do: () => cloneStory(l), h: has ? 'You have this one in My Looks.' : `Select to clone it into My Looks. Right puts it on from here.` }; };
+    const group = (name, v) => { v = v.filter(l => !used.has(l)); if (v.length) rows.push(head(name), ...v.map(row)); };
+    for (const f of [...new Set(list.map(l => l.folder).filter(Boolean))].sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1)) group(f, list.filter(l => l.folder === f));
+    if (out) group('Your outfits', list); else for (const g of ['Jason', 'Lucia', 'Peds', 'Only a body']) group(g, list.filter(l => groupOf(l) === g));
+    return {
+      title: 'Story Mode', path: 'Home / My Looks', tabs: [['Outfits', all.filter(l => l.type === 'outfit').length], ['Characters', all.filter(l => l.type !== 'outfit').length]], tab: lookTab, setTab: i => { lookTab = i; },
+      rows: [
+        ...(list.length > 1 ? [{ t: 'Clone All', i: 'layers', dim: !left, sure: `Select again to clone ${left}.`, do: () => cloneAll(list), h: `Puts a copy of every ${out ? 'outfit' : 'character'} here in My Looks. The ones you have are passed over.` }] : []),
+        ...rows,
+        ...(list.length ? [] : [{ note: story.state === 'busy' ? 'Getting your story mode saves...' : story.state === 'failed' ? "Your story mode saves couldn't be read. Go back and open this again." : all.length ? `There are no ${out ? 'outfits' : 'characters'} in your story mode saves.` : 'No story mode saves here yet. Close the game and VI:MP, then open VI:MP with the file "VI-MP with clothes on". It brings them here each time.' }]),
+        ...(list.length ? [head(''), { note: 'These are copies from story mode, only for you. Nothing you do here changes story mode.' + (story.bad ? ` ${story.bad} couldn't be read.` : '') }] : []),
+      ],
+    };
+  },
+  storyLook: id => {
+    const l = story.looks.find(x => x.id === id);
+    if (!l) return null;
+    const out = l.type === 'outfit', not = L.notShown(l), has = cloneOf(l);
+    return { title: l.name, path: 'Home / My Looks / Story Mode', rows: [
+      { t: 'Clone to My Looks', i: 'save', dim: !!has, do: () => cloneStory(l), h: has ? 'You have this one in My Looks.' : 'A copy you can wear, rename and change here.' },
+      { t: 'Put On', i: 'check', do: () => wearLook(l), h: out ? 'Everything in this outfit, without cloning it.' : 'All of this character, without cloning it.' },
+      ...(l.type === 'body' ? [] : [{ t: 'Only the Clothes', i: 'shirt', do: () => wearLook(l, true), h: 'Your hair, makeup, tattoos and body stay as they are.' }]),
+      ...(not.length ? [head(''), { note: `Not shown in VI:MP: ${not.join(', ')}. A clone keeps ${not.length > 1 ? 'them' : 'it'} for story mode.` }] : []),
+    ] };
   },
   look: id => {
     const l = lookById(id);
@@ -531,7 +638,8 @@ const LIMITS = [
   ['Somebody\'s face on your own body', 'A save from story mode that mixes two people goes on as one of them, with as much of the other as the game takes.'],
 ];
 let near = null, seen = null, playing = 0, frozen = false, weather = '', has = null;
-const whose = l => { if (l.type === 'outfit') return l.who === 'jason' ? 'Men' : 'Women'; const p = L.personBy.get(L.readPerson(l).model); return p ? p.key === L.LUCIA ? 'Lucia' : p.key === L.JASON ? 'Jason' : p.name : ''; };
+const whoseIs = l => { if (l.type === 'outfit') return l.who === 'jason' ? 'Men' : 'Women'; const p = L.personBy.get(L.readPerson(l).model); return p ? p.key === L.LUCIA ? 'Lucia' : p.key === L.JASON ? 'Jason' : p.name : ''; };
+const whoseSaved = new WeakMap(), whose = l => { let w = whoseSaved.get(l); if (w === undefined) whoseSaved.set(l, w = whoseIs(l)); return w; };
 const signed = v => (v > 0 ? '+' : '') + v + '%';
 const changed = g => TABLES.sliders.some(s => s[2] === g && body.sliders[s[0]]);
 const found = (v, none) => v.length ? v : [{ note: none || 'Nothing found. Try another word.' }];
@@ -974,7 +1082,7 @@ const on = {
     for (const x of Array.isArray(d.looks) ? d.looks : []) try { looks.push({ ...C.cleanLook(JSON.parse(x.json)), id: x.id }); } catch (e) { console.warn('a saved look could not be read: ' + x.id); }
     try { prefs = { ...prefs, ...JSON.parse(d.prefs || '{}') }; } catch (e) {}
     if (!Array.isArray(prefs.favs)) prefs.favs = [];
-    world = d.world === true, most = d.most || most;
+    world = d.world === true, most = d.most || most, story.can = d.story === true;
     fit();
     ask('prefs', { json: JSON.stringify(prefs), share: prefs.share });
     let was = null;
@@ -998,6 +1106,11 @@ const on = {
     draw();
   },
   worldNow: () => {},
+  storyPiece: d => {
+    if (!storyParts || storyParts.v !== d.v) storyParts = { v: d.v, got: [], of: 0 };
+    storyParts.got[d.i - 1] = d;
+    storyDone();
+  },
   pad: d => {
     if (!shown) return;
     if (!usingPad) usingPad = true, draw();

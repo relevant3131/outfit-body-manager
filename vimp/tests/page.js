@@ -17,7 +17,7 @@ function fakeGame() {
   const state = () => ({ model: g.model, worn: JSON.parse(JSON.stringify(g.worn)), male: false, alive: true, foot: true, name: 'Tester' });
   const say = (type, d) => window.postMessage({ type, ...d }, '*');
   const does = {
-    ready: () => { setTimeout(() => say('saves', { looks: Object.entries(g.looks).map(([id, json]) => ({ id, json })), last: '', prefs: '{"sounds":false}', world: true, most: 400 }), 30); return { resource: 'solacevi', key: 'F4', version: 'test', allow: { clothes: true, peds: true, body: true, emotes: true, copy: true }, state: state() }; },
+    ready: () => { setTimeout(() => say('saves', { looks: Object.entries(g.looks).map(([id, json]) => ({ id, json })), last: '', prefs: '{"sounds":false}', world: true, story: !!window.__host, most: 400 }), 30); return { resource: 'solacevi', key: 'F4', version: 'test', allow: { clothes: true, peds: true, body: true, emotes: true, copy: true }, state: state() }; },
     state, refs: () => ({ refs: 'v1:0000abcd:' + g.model.toLowerCase() + ':01' }),
     model: d => { g.model = d.key; g.worn = born[d.key] || [{ item: 0xCCCC0001, style: 0, cat: 0x378AD10C }, { item: 0xCCCC0002, style: 0, cat: 0x3817131D }, { item: 0xCCCC0003, style: 7, cat: 0x864B03AE }, { item: 0xCCCC0004, style: 7, cat: 0x1B3E549C }]; g.body = null; return { ok: true, missing: [], state: state() }; },
     dress: d => { const was = new Map(g.worn.map(w => [w.item, w])); g.worn = d.list.filter(p => !g.refuse.has(p.item)).map(p => ({ ...p, cat: (was.get(p.item) || window.__cats[p.item] || {}).cat || 0 })); return { ok: true, missing: d.list.filter(p => g.refuse.has(p.item)).map(p => p.item), state: state() }; },
@@ -30,6 +30,7 @@ function fakeGame() {
     hair: d => ({ ok: true, state: state(), missing: d.way !== 2 && !d.me ? [{ name: 'Hanna', off: [] }, { name: 'Sam', wait: true }] : [] }),
     emote: () => ({ ok: true }), close: () => { say('close'); return {}; },
   };
+  does.story = d => { const s = window.__story; if (!s) return { ok: true, v: 1, of: 0 }; if (d.have === s.v) return { ok: true, v: s.v, same: true }; s.sent = (s.sent || 0) + 1; s.pieces.forEach((p, i) => setTimeout(() => say('storyPiece', { v: s.v, i: i + 1, of: s.pieces.length, ...p }), 5 * (s.pieces.length - i))); return { ok: true, v: s.v, of: s.pieces.length }; };
   window.__cats = {};
   window.__say = say;
   window.__open = () => say('open', { state: state() });
@@ -246,6 +247,84 @@ function fakeGame() {
   if (process.env.CODES) for (const c of fs.readFileSync(process.env.CODES, 'utf8').split('\n').filter(Boolean)) await T(new Function(`return window.__test.importCode(${JSON.stringify(c)})`));
   await p.waitForTimeout(200);
   await shot('looks-many');
+  // ---- the Story Mode folder
+  await home('looks');
+  check(!(await labels()).includes('Story Mode'), "no Story Mode folder for somebody who doesn't run the server");
+  const kept0 = await T(() => window.__test.state().looks.length);
+  await T(() => {
+    const mine = window.__test.state().looks, o = mine.find(l => l.type === 'outfit'), c = mine.find(l => l.type === 'both'), strip = ({ id, ...d }) => d;
+    const file = (d, more) => JSON.stringify({ ...strip(d), saved_by: 'game', ...more }, null, 2);
+    const outs = [file(o, { name: 'zebra', created: 5 }), file(o, { name: 'Apple', outfit: o.outfit + ',12510F45', pinned: false }), file(o, { name: 'Mango', outfit: o.outfit + ',12510F46', pinned: true }), file(o, { name: 'In a folder', outfit: o.outfit + ',12510F47', folder: 'Beach' }), file(o, { name: o.name, outfit: o.outfit + ',12510F48' })];
+    for (let i = 0; i < 300; ++i) outs.push(file(o, { name: 'Story outfit ' + i, outfit: o.outfit + ',' + (0x20000000 + i).toString(16).toUpperCase() }));
+    const chars = [file(c, { name: 'My Ped' }), '{\n  "type": "both", "name": "cut off", "sha',
+      JSON.stringify({ type: 'both', format: 1, name: 'Old Jason', who: 'jason', outfit: '=12510F45', shape: { body: { belly_fat: 5 }, face: { nose: 3 }, fit: {}, bounce: {}, size: 100, who: 'jason', style: [], from_a_newer_one: { x: 1 } }, created: 1700000000, saved_by: 'app' }),
+      JSON.stringify({ type: 'both', format: 1, name: 'Old Lucia', who: 'lucia', outfit: '12510F45,wear:0', shape: { body: {}, face: {}, fit: {}, bounce: {}, size: 101 }, created: 1700000000, new_key: true })];
+    for (let i = 0; i < 200; ++i) chars.push(file(c, { name: 'Story ped ' + i, shape: { ...c.shape, size: 90 + i / 10 } }));
+    const bodies = [JSON.stringify({ type: 'body', format: 1, name: 'Tall one', who: '', shape: { body: { height: 0 }, face: {}, fit: {}, bounce: {}, size: 105 }, created: 1 })];
+    const parts = [], cut = (set, kind, t) => { for (let i = 0; i < t.length; i += 90000) parts.push({ set, kind, text: t.slice(i, i + 90000) }); };
+    cut(1, 'outfits', outs.join('\n') + '\n'), cut(1, 'both', chars.slice(0, 2).join('\n') + '\n' + chars.slice(2).join('')), cut(1, 'bodies', bodies[0]), cut(2, 'outfits', outs.slice(0, 3).join('\n'));
+    window.__story = { v: 7, pieces: parts };
+    window.__host = true;
+    window.__say('saves', { looks: Object.entries(window.__game.looks).map(([id, json]) => ({ id, json })), last: '', prefs: '{"sounds":false}', world: true, story: true, most: 400 });
+  });
+  await p.waitForTimeout(100);
+  await home('looks');
+  await go('Story Mode');
+  await p.waitForTimeout(500);
+  const tabsNow = () => T(() => { const v = window.__test.state(); return { tabs: v.page.tabs, at: v.page.tab }; });
+  if ((await tabsNow()).at) await key('q');
+  let sl = await labels();
+  check((await tabsNow()).tabs[0][1] === 305 && (await tabsNow()).tabs[1][1] === 204, 'the story saves are there, the same ones from two places once: ' + JSON.stringify((await tabsNow()).tabs));
+  check(sl[0] === 'Clone All' && sl[1] === 'Beach' && sl[2] === 'In a folder' && sl[3] === 'Your outfits' && sl[4] === 'Mango' && sl[5] === 'Apple' && sl.at(-2) === '' && sl.at(-3) === 'zebra', 'folders first, then the pinned one, then A to Z');
+  await shot('story-outfits');
+  await go('Apple');
+  await p.waitForTimeout(80);
+  check(await T(() => { const w = window.__test.state(); const l = w.looks.find(x => x.name === 'Apple'); return l && JSON.parse(window.__game.looks[l.id]).outfit.endsWith(',12510F45') && !l.id.startsWith('story'); }), 'Select clones it into My Looks');
+  await go('Apple');
+  await p.waitForTimeout(80);
+  check(await T(() => window.__test.state().looks.filter(x => /^Apple/.test(x.name)).length) === 1, 'again: it says you have it');
+  const sameName = await T(() => window.__test.state().looks.find(l => l.type === 'outfit' && l.name !== 'Apple').name);
+  await go(sameName);
+  await p.waitForTimeout(80);
+  await shot('story-same');
+  check(await T(() => document.querySelectorAll('#ask .btn').length === 3), 'one of yours has that name but is different: it asks');
+  await p.evaluate(() => document.querySelectorAll('#ask .btn')[1].click());
+  await p.waitForTimeout(80);
+  check(await p.evaluate(n => { const v = window.__test.state().looks.filter(l => l.type === 'outfit' && l.name === n); return v.length === 1 && v[0].outfit.endsWith(',12510F48') && JSON.parse(window.__game.looks[v[0].id]).outfit.endsWith(',12510F48'); }, sameName), 'Replace Mine puts the story one in its place');
+  await key('e');
+  sl = await labels();
+  check(['Jason', 'Lucia', 'Peds', 'Only a body'].every(x => sl.includes(x)) && sl.indexOf('Old Jason') === sl.indexOf('Jason') + 1 && sl.includes('Tall one'), 'characters sorted into Jason, Lucia, Peds and bodies');
+  check(sl.some(x => /1 couldn't be read/.test(x)), 'a save that was cut off is passed over, and it says so');
+  await shot('story-characters');
+  await go('Old Jason');
+  await p.waitForTimeout(80);
+  check(await T(() => { const l = window.__test.state().looks.find(x => x.name === 'Old Jason'); return l && l.shape.from_a_newer_one.x === 1 && l.shape.face.nose === 3; }), 'what VI:MP can\'t show stays in the clone');
+  await key('ArrowRight');
+  check(await title() === 'Old Jason' && (await labels()).includes('Put On'), 'Right opens it');
+  await go('Put On');
+  await p.waitForTimeout(200);
+  check(await T(() => window.__game.model === 'FBF1DAE41545B75D'), 'and it can be put on from there');
+  await key('Escape');
+  await go('Clone All', 'Clone All');
+  await p.waitForTimeout(300);
+  check(await T(() => window.__test.state().looks.filter(l => l.type !== 'outfit').length) >= 204, 'Clone All takes every character');
+  await key('q');
+  await go('Clone All', 'Clone All');
+  await p.waitForTimeout(300);
+  check(await T(() => window.__test.state().looks.length) === 400, 'and stops at the most this server keeps');
+  await shot('story-cloned');
+  for (let i = 0; i < 60 && await T(() => Object.keys(window.__game.looks).length) < 400; ++i) await p.waitForTimeout(500);
+  check(await T(() => Object.keys(window.__game.looks).length) === 400, 'all of them reach the server, a few at a time');
+  check(!(await T(() => window.__game.calls.some(c => c[0] === 'drop'))), 'nothing of yours is deleted for it');
+  await T(() => window.__say('close'));
+  await p.waitForTimeout(60);
+  await T(() => window.__open());
+  await home('looks');
+  await go('Story Mode');
+  await p.waitForTimeout(80);
+  check(await T(() => window.__story.sent) === 1, 'opened again with nothing new: not sent again');
+  { const t0 = Date.now(); for (let i = 0; i < 20; ++i) await p.keyboard.press('ArrowDown'); const ms = (Date.now() - t0) / 20; check(ms < 60, `moving through 200 of them is quick: ${ms.toFixed(0)} ms a step`); }
+  await T(() => { window.__story = null; });
   await home('emotes');
   await shot('emotes');
   await go('Dance');

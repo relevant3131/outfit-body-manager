@@ -43,6 +43,60 @@ local function mayWorld(src)
     return isHost(src) or IsPlayerAceAllowed(src, 'solacevi.world') or IsPlayerAceAllowed(src, 'command.worldweather')
 end
 
+-- ---- The host's own story mode saves ----
+-- The start file (or the desktop app) copies them into this resource's story folder. That folder isn't in the manifest, so no player's
+-- game ever gets it; they go to one person only, when they open the folder in the menu, and nothing here writes to them.
+local STORY, KINDS = Config.StoryMode, { 'outfits', 'both', 'bodies' }
+if STORY == nil or STORY == true then STORY = 'me' end
+local function mayStory(src)
+    if (STORY ~= 'me' and STORY ~= 'pc') or not isHost(src) then return false end
+    if STORY == 'pc' then return true end
+    local id, owner = who(src), GetResourceKvpString('story:owner')
+    if not id then return false end
+    if type(owner) ~= 'string' or owner == '' then owner = id SetResourceKvp('story:owner', id) end
+    return owner == id
+end
+local story, storyNo = {}, 0      -- as last read, and a number that changes with it
+local function readStory()
+    local now, same, n = {}, true, 0
+    for set = 1, 9 do
+        for _, kind in ipairs(KINDS) do
+            local key = set .. '-' .. kind
+            local text = LoadResourceFile(GetCurrentResourceName(), 'story/' .. key .. '.json')
+            if type(text) == 'string' and text ~= '' and #text <= 32000000 then now[key], n = text, n + 1 end
+            if now[key] ~= story[key] then same = false end
+        end
+    end
+    if not same or storyNo == 0 then story, storyNo = now, storyNo + 1 end
+    return n
+end
+local STORY_PIECE = 200000
+RegisterServerCallback('solacevi:story', function(src, have)
+    if not mayStory(src) or not may(src, 20) then return { ok = false } end
+    local n = readStory()
+    if have == storyNo then return { ok = true, v = storyNo, same = true } end
+    local out = {}
+    for set = 1, 9 do
+        for _, kind in ipairs(KINDS) do
+            local text, at = story[set .. '-' .. kind], 1
+            while text and at <= #text do  -- cut at the ends of lines, never inside a letter
+                local to = #text
+                if to - at >= STORY_PIECE then to = text:find('\n', at + STORY_PIECE, true) or to end
+                out[#out + 1] = { kind = kind, set = set, text = text:sub(at, to) }
+                at = to + 1
+            end
+        end
+    end
+    local v = storyNo
+    CreateThread(function()
+        for i, p in ipairs(out) do
+            TriggerLatentClientEvent('solacevi:storyPiece', src, 4000000, { v = v, i = i, of = #out, kind = p.kind, set = p.set, text = p.text })
+            if i % 8 == 0 then Wait(100) end
+        end
+    end)
+    return { ok = true, v = v, of = #out, files = n }
+end)
+
 RegisterNetEvent('solacevi:hello')
 AddEventHandler('solacevi:hello', function()
     local src = source
@@ -56,7 +110,7 @@ AddEventHandler('solacevi:hello', function()
         end
     end
     TriggerLatentClientEvent('solacevi:saves', src, 400000, {
-        looks = looks, last = id and GetResourceKvpString('last:' .. id) or '', prefs = id and GetResourceKvpString('prefs:' .. id) or '', world = mayWorld(src), most = MOST,
+        looks = looks, last = id and GetResourceKvpString('last:' .. id) or '', prefs = id and GetResourceKvpString('prefs:' .. id) or '', world = mayWorld(src), story = mayStory(src), most = MOST,
     })
 end)
 

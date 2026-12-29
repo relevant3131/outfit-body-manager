@@ -1,0 +1,18 @@
+name: The menu for VI:MP
+on:
+  push:
+    branches: [vimp-resource]
+jobs:
+  start-file:
+    name: The start file (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        env:
+          OBM_STORY_OUT: ${{ runner.temp }}\story
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File vimp/tests/start_file.ps1
+      - name: The menu reads what it wrote
+        shell: bash
+        run: |
+          node -e "const C=require('./vimp/solacevi/web/codes.js'),fs=require('fs'),r=C.readMany(fs.readFileSync(process.env.RUNNER_TEMP+'/story/1-outfits.json','utf8'));console.log(r.looks.length,r.bad,r.looks[0].name);process.exit(r.looks.length===1501&&!r.bad&&r.looks[0].name==='Beach é'?0:1)"
