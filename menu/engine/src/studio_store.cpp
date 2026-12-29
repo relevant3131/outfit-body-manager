@@ -445,8 +445,8 @@ bool shopIn(bool male, bool ink, const std::vector<shops::Want>& wants, const st
     if (!mem(g_kinds.at, &a, 8) || !mem(a, now.data(), now.size())) now.clear();
     const uint32_t root = p.tree.nodes[size_t(p.tree.top[0])].key();
     const Found own = look(kinds, kind, root, mem), found = look(now, kind, root, mem);
-    util::log("salon: the game's own list %08X has %d pieces in %d lists, %d sections at the top; with ours %d in %d, %d at the top: %zu were there, %zu put in, %zu without a place, %zu the game took no more of; %zu in stock, %d free", kind, own.pieces, own.lists,
-              own.sections, found.pieces, found.lists, found.sections, p.there, p.added - lost.size(), p.without, lost.size(), size_t(l.stockCount), pr.free);
+    util::log("salon: the game's own list %08X has %d pieces in %d lists, %d sections at the top; with ours %d in %d, %d at the top: %zu were there, %zu put in, %zu without a place, %zu the game took no more of; %zu in stock, %d free; the game says the place of %zu of its own; %zu of ours are beside their list only", kind, own.pieces, own.lists,
+              own.sections, found.pieces, found.lists, found.sections, p.there, p.added - lost.size(), p.without, lost.size(), size_t(l.stockCount), pr.free, p.known, p.placed);
     if (!found.first || found.pieces < own.pieces) return out(), *why = "the store came out empty, so its menu would have nothing in it", false;
     *pieces = size_t(found.pieces);
     *has = std::move(p.tree);

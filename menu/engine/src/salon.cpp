@@ -52,6 +52,7 @@ enum class Pose { Stands, Sits, Lies };
 
 struct State {
     Kind kind = Kind::None;
+    bool over = false;                                                 // standReal is done with it
     bool real = false, bare = false;                                   // on the game's own page; what's in the way of hair is off
     std::set<uint32_t> sections;                                       // that page's, by number
     std::vector<Good> others;                                          // what the game has on its shelves and we don't know by name
@@ -128,7 +129,14 @@ void gone(Thing& t) {
         if (fake()) world.gone(t.o);
         else
 #endif
-        if (game::exists(t.o)) { Entity e = t.o; const bool ok = game::deleteEntity(e); util::log("salon: %s is gone again: %d", t.name, ok ? 1 : 0); }
+        if (game::exists(t.o)) {  // (the game may take a frame or two over it. One it keeps all the same is out of sight and under the ground)
+            Entity e = t.o;
+            int n = 0;
+            for (; !game::deleteEntity(e) && n < 5; ++n) WAIT(0);
+            const bool ok = !game::exists(t.o);
+            if (!ok) t.at.z -= 60.f, put(t, false), ENTITY::SET_ENTITY_COLLISION(t.o, FALSE, FALSE, FALSE);
+            util::log("salon: %s is gone again: %s", t.name, ok ? n ? util::fmt("after %d frames", n).c_str() : "at once" : "no, the game keeps it: out of sight");
+        }
     }
     t = Thing{};
     noted();
@@ -412,6 +420,8 @@ bool shelf(uint32_t key) { return key && (g.real ? !g.sections.count(key) : good
 bool stockReal(bool male, size_t* n, std::string* why) {
     const bool ink = g.kind == Kind::Ink;
     if (!looksKnown(why)) return false;
+    looks(true);  // 2.0.0 beta 26: before anything is asked about them. (Hanna's log, 29 Dec: "0 put in, 2720 without a place": people's had no place yet)
+    struct Off { bool on = true; ~Off() { if (on) looks(false); } } off;
     g.male = male;
     std::vector<wardrobe::SalonPiece> pieces = wardrobe::salonPieces(ink, male);
     if (ink) for (wardrobe::SalonPiece& p : pieces) p.slot = pieceSlot(p.id);
@@ -426,11 +436,13 @@ bool stockReal(bool male, size_t* n, std::string* why) {
         const std::string tab = !own ? "" : x.group.empty() || x.group == x.section ? "More " + x.section : x.section == "Makeup" ? "More " + x.group : x.group;
         const auto at = tabs.emplace(x.section + "/" + tab, int(sections.size()));
         if (at.second) {
-            const uint32_t key = own ? util::joaat(("solace shop " + tab).c_str()) : 0;
-            sections.push_back({key, lists.emplace(x.section, int(lists.size())).first->second, own});
-            if (own) name(key, tab);
+            const bool drawn = ink && x.group != "Piercings & Earrings" && x.section != "Piercings & Earrings" && x.section != "Grillz";  // a tattoo, wherever it is
+            const std::string by = own ? tab : x.section;
+            const uint32_t key = own || drawn ? util::joaat(("solace shop " + by).c_str()) : 0;
+            sections.push_back({key, lists.emplace(x.section, int(lists.size())).first->second, own, drawn ? 0 : -1});
+            if (key) name(key, by);
         }
-        wants.push_back({x.id, at.first->second});
+        wants.push_back({x.id, at.first->second, !x.pack});
         name(x.name, x.label), name(x.colour, x.group);
     }
     std::map<uint32_t, const Good*> by;
@@ -442,7 +454,9 @@ bool stockReal(bool male, size_t* n, std::string* why) {
         return looksIn(male, std::move(v), is, w);
     };
     if (!store::shopIn(male, ink, wants, sections, pieceSlot, in, n, &has, why)) return false;
-    looks(true);
+    size_t placed[2] = {0, 0}, all[2] = {0, 0};  // the shops', people's: how many the game says the place of
+    for (const Good& x : g.shelves.goods) ++all[x.pack != 0], placed[x.pack != 0] += pieceSlot(x.id) != 0;
+    util::log("salon: the game says where they go of %zu of %zu of the shops' and %zu of %zu of people's", placed[0], all[0], placed[1], all[1]);
     g.by.clear(), g.sections.clear(), g.others.clear();
     std::map<uint32_t, const Good*> bySlot;
     std::vector<std::pair<uint32_t, uint32_t>> unknown;
@@ -462,14 +476,14 @@ bool stockReal(bool male, size_t* n, std::string* why) {
         g.others.push_back(x);
     }
     for (const Good& x : g.others) g.by.emplace(x.id, &x);
-    g.real = true;
+    g.real = true, off.on = false;
     util::log("salon: %s on the game's own page for %s: %zu of %zu of ours are on its shelves, %zu more of the game's own (%zu of a kind we don't know), %zu in all", title(g.kind), male ? "Jason" : "Lucia",
               size_t(std::count_if(g.shelves.goods.begin(), g.shelves.goods.end(), [](const Good& x) { return g.by.count(x.id) != 0; })), g.shelves.goods.size(), unknown.size(), unknown.size() - g.others.size(), *n);
     return true;
 }
 bool seatReal(const Ped& p, float heading, int pins[2], std::string* why) {
     const bool ink = g.kind == Kind::Ink;
-    g.ped = p, g.spot = game::coords(p), g.heading = heading;
+    g.ped = p, g.spot = game::coords(p), g.heading = heading, g.over = false;
     g.first = g.base = g.have = wardrobe::salonWorn(p);
     g.had = wardrobe::salonRecords(p, g.male ? 1 : 0);
     static constexpr Model kReal[3] = {{"prop_am_chair_barber_01a", 0xC219AE313022EC1Dull}, {"prop_am_chair_tattoo_02a", 0x5DF4C3E5E248593Eull}, {"the parlor's stool", 0x655DF4512E92C0A5ull}};
@@ -504,6 +518,7 @@ bool seatReal(const Ped& p, float heading, int pins[2], std::string* why) {
     return ok;
 }
 static void standReal() {
+    if (std::exchange(g.over, true)) return;
     if (game::exists(g.ped) && !fake()) {
         // Getting up is a scene of the game's own: it's played to its end. Then they're where they were
         int n = 0;
@@ -626,7 +641,11 @@ const char* text(uint32_t key) {
 bool stock(bool male, size_t* n, std::string* why) {
     g.male = male;
     std::vector<wardrobe::SalonPiece> pieces = wardrobe::salonPieces(g.kind == Kind::Ink, male);
-    if (g.kind == Kind::Ink) for (wardrobe::SalonPiece& p : pieces) p.slot = pieceSlot(p.id);
+    if (std::string w; g.kind == Kind::Ink && looksKnown(&w)) {
+        looks(true);
+        for (wardrobe::SalonPiece& p : pieces) p.slot = pieceSlot(p.id);
+        looks(false);
+    }
     g.shelves = shelvesOf(pieces, male, g.kind == Kind::Ink);
     name(titleKey(), title(g.kind));
     for (const store::Section& s : g.shelves.lists.sections) name(s.key, s.name);

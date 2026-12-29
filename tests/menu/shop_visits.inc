@@ -40,7 +40,25 @@
                     CHECK(same, "laid out for the game and read back it's the same, with all of it in stock (%zu of %zu sections, %u)", again.nodes.size(), p.tree.nodes.size(), unsigned(l.stockCount));
                 }
 
-                std::set<uint32_t> ofHair, ofInk;
+                {   // Hanna's log, 29 Dec: "211 were there, 0 put in, 2720 without a place": the game said of none of its own where they go
+                    sh::Tree mine, nails;
+                    const int root = node(mine, kRoot, 1, -1, {}), hairs = node(mine, kHairTab, 1, root, {});
+                    node(mine, kInTab, sh::kTab, hairs, {0x101, 0x102}), node(mine, kLips, 1, root, {0x201}), node(mine, kArms, 1, root, {0x501});
+                    node(nails, kBeardTab, 1, node(nails, 0xBB000001u, 1, -1, {}), {0x301, 0x302});
+                    const auto slotOf = [](uint32_t id) -> uint32_t { return (id & 0xF0) == 0x10 ? 0xAC000010u + (id >> 8) : 0; };  // people's only: x10 to x1F
+                    // hair, people's hair on a tab, makeup, nails, tattoos of the arms, of the back
+                    const std::vector<sh::Section> sections = {{0, 0, false}, {0xCC000001u, 0, true}, {0, 1, false}, {0, 2, false}, {0xCC000004u, 3, false, 0}, {0xCC000005u, 4, false, 0}};
+                    const std::vector<sh::Want> wants = {{0x101, 0, true}, {0x102, 0, true}, {0x103, 0, true}, {0x110, 1}, {0x120, 1}, {0x201, 2, true}, {0x202, 2, true}, {0x210, 2}, {0x301, 3, true}, {0x310, 3}, {0x501, 4, true}, {0x510, 4}, {0x610, 5}, {0x611, 5}, {0x620, 5}};
+                    const sh::Put p = sh::put(mine, {nails}, wants, sections, slotOf);
+                    CHECK(p.known == 0 && p.there == 5 && p.added == 8 && p.without == 2, "the game says nothing of its own: all find a place, but for two no kit is there for (%zu there, %zu put in, %zu without)", p.there, p.added, p.without);
+                    CHECK(itemsOf(p.tree, kInTab) == (std::vector<uint32_t>{0x101, 0x102, 0x103}) && itemsOf(p.tree, 0xCC000001u) == std::vector<uint32_t>{0x110} && itemsOf(p.tree, kLips) == (std::vector<uint32_t>{0x201, 0x202, 0x210}), "beside the others of their list, people's hair on its tab");
+                    CHECK(itemsOf(p.tree, kBeardTab) == (std::vector<uint32_t>{0x301, 0x310}) && itemsOf(p.tree, kArms) == (std::vector<uint32_t>{0x501, 0x510}) && itemsOf(p.tree, 0xCC000005u) == (std::vector<uint32_t>{0x610, 0x611}), "nails with their own section, a tattoo of a place with none on the shelf on a tab by its name");
+                    const auto known = [&](uint32_t id) -> uint32_t { return id < 0x200 && id != 0x103 ? 0xE81D03EAu : slotOf(id); };
+                    CHECK(sh::put(mine, {nails}, {{0x101, 0, true}, {0x102, 0, true}, {0x201, 2, true}, {0x103, 0, true}}, sections, [&](uint32_t id) { return id == 0x201 || id == 0x501 ? kLipsAt : known(id); }).without == 1, "where the game does say it, one it knows nothing of stays out");
+                }
+
+                std::set<uint32_t> ofHair, ofInk, people;
+                for (const bool ink : {false, true}) for (const auto& x : wardrobe::salonPieces(ink, false)) if (x.pack) people.insert(x.id);
                 uint32_t packed = 0;
                 for (const auto& x : wardrobe::salonPieces(false, false)) if (x.list == "Hairstyles") { ofHair.insert(x.id); if (!packed && x.pack && x.id != hair.id && x.id != hair2.id) packed = x.id; }
                 for (const auto& x : wardrobe::salonPieces(true, false)) if (x.list == "Tattoos") ofInk.insert(x.id);
@@ -54,7 +72,7 @@
                         else node(t, kInTab, sh::kTab, node(t, kHairTab, 1, root, {}), {hair.id, kStranger}), node(t, kLips, 1, root, {0x201});
                         return male ? sh::Tree{} : t;
                     };
-                    sim.slotOf = [&](uint32_t id) -> uint32_t { return id == kStranger || ofHair.count(id) ? kHairAt : id == 0x201 ? kLipsAt : ofInk.count(id) ? kArmAt : 0; };
+                    sim.slotOf = [&](uint32_t id) -> uint32_t { return people.count(id) && !sim.looks_ ? 0 : id == kStranger || ofHair.count(id) ? kHairAt : id == 0x201 ? kLipsAt : ofInk.count(id) ? kArmAt : 0; };
                     g_inventory.push_back({root + 40, root + 2, kStranger, true}), atStart = g_inventory;  // what the game's save has of her besides the wardrobe
                     sim.still = true, sim.again = 0, sim.shopKind = -1, sim.shopDrops = 0, sim.highlighted = 0;
                 };
@@ -99,6 +117,19 @@
                 bool second = false;
                 visit({{0.5, [&] { second = chairs.size() == 1 && chairs.begin()->second.model != kBarberChair; }}, {0.8, over(hair2)}, {2.4, press}, {2.6, let}});
                 CHECK(sim.opens == 2 && sim.shopKind == 0 && second && items(kL) == plus(was, {hair2.id}) && chairs.empty() && asBefore() && !studio::holdsSaves() && logged("the way before that", at), "the game's own page doesn't come: the salon of before opens at once, and works (%d %d %d)", sim.opens, sim.shopKind, second);
+                // It gets no turn at all, as on Hanna's PC: this menu's own page, with all of it
+                for (const bool ink : {false, true}) {
+                    rowName = ink ? "Solace Tattoo Parlor" : "Solace Hair Salon";
+                    world(true), setUp();
+                    dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, hat});
+                    sim.turnless = true, at = g_log.size();
+                    const double asked_ = g_simTime;
+                    visit({});
+                    const auto& rows_ = ui::get(ui::currentMenu()).items;
+                    const std::string row_ = ui::selected() >= 0 && size_t(ui::selected()) < rows_.size() ? rows_[size_t(ui::selected())].key : "";
+                    CHECK(sim.opens == 1 && ui::isOpen() && backAt - asked_ < 14 && items(kL) == was && chairs.empty() && asBefore() && !studio::holdsSaves() && !studio::active() && !sim.looks_ && logged("this menu's own page opens in its place", at), "%s gets no turn: given up after 3 s, and this menu is back on its page (row \"%s\", %.1f s)", rowName, row_.c_str(), backAt - asked_);
+                }
+                rowName = "Solace Hair Salon";
                 // Back while it's still opening: it's asked to go, and nothing is left of it
                 world(true), setUp();
                 dress(kL, {0xD0000001u, 0xD0000003u, tank, cutoffs, hat});

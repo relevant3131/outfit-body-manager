@@ -81,9 +81,15 @@ int ownStack(const uint64_t* words, size_t n, const Starts& s) {   // words: fro
     }
     return at;
 }
+On standsOn(const Stand& s) {
+    if (s.kept == s.top) return On::Kept;
+    if (s.own >= 0) return s.kept ? On::Lent : On::Own;
+    return s.game && s.room >= kRoom ? On::Job : On::Not;
+}
 Doors::Now Doors::look(double now) {
     if (m_turned) return Now::Wait;
-    if (now - m_from >= kGiveUp) return Now::GiveUp;
+    ++m_looks;
+    if (now - m_from >= kGiveUp && m_looks >= kLooks) return Now::GiveUp;
     if (m_both || now - m_from < kSecond) return Now::Wait;
     return m_both = true, Now::Second;
 }
@@ -626,47 +632,73 @@ int threadsOwnStack(uint64_t top) {
     if (!readTo(top - sizeof v, v, sizeof v)) return -1;
     return ownStack(v, kStackWords, starts());
 }
-struct Tried { DWORD thread = 0; uint64_t top = 0, kept = 0; int own = -1; };
+// Where a call came from. ADDRESS: the one it goes back to.
+bool inRunner(uint64_t address) {                  // the program the game was started with (larp and the like answers for some commands itself)
+    static const std::pair<uint64_t, uint64_t> s = [] {
+        const auto b = reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr));
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(b + uint64_t(reinterpret_cast<const IMAGE_DOS_HEADER*>(b)->e_lfanew));
+        return std::make_pair(b, b + nt->OptionalHeader.SizeOfImage);
+    }();
+    return address >= s.first && address < s.second;
+}
+bool inGame(uint64_t address) { const uint64_t b = reinterpret_cast<uint64_t>(getGameBase()); return b && address >= b && address < b + gameimage::kSize; }
+std::string codeOf(uint64_t address) {
+    if (inGame(address)) return util::fmt("game+0x%llX", (unsigned long long)(address - reinterpret_cast<uint64_t>(getGameBase())));
+    HMODULE m = nullptr;
+    char path[MAX_PATH] = {};
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(address), &m) || !m || !GetModuleFileNameA(m, path, MAX_PATH - 1)) return "code of no file";
+    const char* const slash = strrchr(path, '\\');
+    return util::fmt("%s+0x%llX", slash ? slash + 1 : path, (unsigned long long)(address - reinterpret_cast<uint64_t>(m)));
+}
+struct Tried { DWORD thread = 0; Stand on; uint64_t from = 0; bool fiber = false; unsigned times = 1; };
 std::mutex g_triedLock;
-std::vector<Tried> g_tried;                        // stacks a turn wasn't taken on, each once
-void tried(uint64_t top, uint64_t kept) {
+std::vector<Tried> g_tried;                        // stacks a turn wasn't taken on: which, whose, and from where
+void tried(const Stand& on, uint64_t from) {
     std::unique_lock<std::mutex> l(g_triedLock, std::try_to_lock);
-    if (!l.owns_lock() || g_tried.size() >= 6) return;
-    for (const Tried& t : g_tried) if (t.thread == GetCurrentThreadId() && t.top == top) return;
-    g_tried.push_back({GetCurrentThreadId(), top, kept, threadsOwnStack(top)});
+    if (!l.owns_lock()) return;
+    for (Tried& t : g_tried) if (t.on.top == on.top && t.on.game == on.game) return void(++t.times);
+    if (g_tried.size() < 12) g_tried.push_back({GetCurrentThreadId(), on, from, IsThreadAFiber() != FALSE});
 }
 struct StackBase {                                // the base the game keeps for this thread: right for as long as our step lasts
     uint64_t* at = nullptr;
-    uint64_t was[2] = {};
-    int own = 0;                                  // for the log: the base was the game's already, or how far under it the thread began
-    bool right(uintptr_t block) {
-        const uint64_t top = __readgsqword(0x08), low = __readgsqword(0x10);
-        const uint64_t kept = rd<uint64_t>(block + 0xF68);
-        if (kept == top) return true;
-        own = threadsOwnStack(top);
-        if (own < 0) return tried(top, kept), false;
-        if (!kept) return true;
+    uint64_t was[2] = {}, lent[2] = {};
+    Stand on;
+    On how = On::Not;                             // for the log
+    bool fiber = false;
+    bool right(uintptr_t block, uint64_t from) {
+        const uint64_t low = __readgsqword(0x10), end = __readgsqword(0x1478), here = reinterpret_cast<uint64_t>(_AddressOfReturnAddress());  // (1478h: where this stack was made to end)
+        on.top = __readgsqword(0x08), on.kept = rd<uint64_t>(block + 0xF68);
+        on.own = on.kept == on.top ? 0 : threadsOwnStack(on.top);
+        on.game = inGame(from) || inRunner(from), on.room = here > end && here < on.top && end ? here - end : 0;
+        how = standsOn(on), fiber = IsThreadAFiber() != FALSE;
+        if (how == On::Not) return tried(on, from), false;
+        if (how != On::Lent) return true;
         at = reinterpret_cast<uint64_t*>(block + 0xF68);
         was[0] = at[0], was[1] = at[1];
-        at[0] = top, at[1] = low;
+        at[0] = lent[0] = on.top, at[1] = lent[1] = low;
         return true;
     }
-    ~StackBase() { if (at) at[0] = was[0], at[1] = was[1]; }
+    ~StackBase() { if (at && at[0] == lent[0] && at[1] == lent[1]) at[0] = was[0], at[1] = was[1]; }
+    std::string text() const {
+        const std::string which = how == On::Kept ? "the base the game keeps" : how == On::Job ? util::fmt("a job of the game's own (it keeps %llX)", (unsigned long long)on.kept)
+                                                                                              : util::fmt("its own stack, begun %d bytes under the base%s", on.own, how == On::Lent ? "" : ", none kept");
+        return util::fmt("%s%s, %llu KB free", which.c_str(), fiber ? ", on a fiber" : "", (unsigned long long)(on.room / 1024));
+    }
 };
-bool stepHere(const char* what) {
+bool stepHere(const char* what, uint64_t from) {
     const auto slots = __readgsqword(0x58);
     for (unsigned i = 0; slots && i < 128; ++i) {
         const auto block = rd<uintptr_t>(slots + i * 8);
         const auto thread = block ? rd<uintptr_t>(block + 0x1478) : 0;
         if (!thread || rd<uint32_t>(rd<uintptr_t>(thread + 0x20) + 0x10) != kStoryRoot) continue;
         StackBase base;
-        if (!base.right(block)) { ++g_foreign; return false; }
+        if (!base.right(block, from)) { ++g_foreign; return false; }
         const double now = util::now();
         g_stepAt = now;
         InGame& g = game();
         g.thread = thread, g.where = g_where;
         return g_desk.step(g, now, [&] {
-            return util::fmt("%s, thread %lu, %s", what, GetCurrentThreadId(), base.own ? util::fmt("its own stack, begun %d bytes under the base%s", base.own, base.at ? "" : ", none kept").c_str() : "the base the game keeps");
+            return util::fmt("%s, thread %lu, %s", what, GetCurrentThreadId(), base.text().c_str());
         });
     }
     ++g_elsewhere;
@@ -679,23 +711,37 @@ void (*g_playerPed)(void*) = nullptr;
 void (*g_exists)(void*) = nullptr;
 struct Call { uint64_t* args; uint64_t* out; int32_t count, returns; };
 // While the page has its turn it gets the answer from right before it: the same, and no other mod's scripts start in the middle of the turn.
+// A job of the game's can go on on another thread in the middle of it, so it's known by its stack too, and what's set here is put back where it
+// was set.
 thread_local bool g_turning = false;
 thread_local uint64_t g_who[2] = {};
-bool turnHere(const char* what) {
-    struct In { In() { g_turning = true; } ~In() { g_turning = false; } } in;
-    return stepHere(what);
+std::atomic<uint64_t> g_turnOn{0};                // the stack the turn is on
+uint64_t g_turnWho[2] = {};                       // (one turn at a time: the desk's)
+bool turning() { return g_turning || (g_turnOn.load(std::memory_order_relaxed) && g_turnOn.load(std::memory_order_relaxed) == __readgsqword(0x08)); }
+struct InTurn {
+    bool* const on = &g_turning;
+    uint64_t none = 0;
+    const bool first = g_turnOn.compare_exchange_strong(none, __readgsqword(0x08));
+    InTurn() { *on = true; if (first) g_turnWho[0] = g_who[0], g_turnWho[1] = g_who[1]; }
+    ~InTurn() { *on = false; if (first) g_turnOn = 0; }
+};
+bool turnHere(const char* what, uint64_t from) {
+    InTurn in;
+    return in.first && stepHere(what, from);
 }
 void playerPedOurs(void* call) {
+    const auto from = reinterpret_cast<uint64_t>(_ReturnAddress());  // (everybody in front of this jumps here: it's who asked)
     auto* c = static_cast<Call*>(call);
     if (!g_on.load(std::memory_order_relaxed) || c->count < 0) return g_playerPed(call);  // (below 0: which command it is, not who)
     ++g_calls;
-    if (g_turning && c->out) return void(memcpy(c->out, g_who, sizeof g_who));
+    if (turning() && c->out) return void(memcpy(c->out, g_turnWho, sizeof g_turnWho));
     const auto game = [call] { g_playerPed(call); };
-    turnFirstAfterTheirs(&g_inside, [&] { game(); if (c->out) memcpy(g_who, c->out, sizeof g_who); }, dueNow, [] { return turnHere("who the player is"); }, game);
+    turnFirstAfterTheirs(&g_inside, [&] { game(); if (c->out) memcpy(g_who, c->out, sizeof g_who); }, dueNow, [from] { return turnHere("who the player is", from); }, game);
 }
 void existsOurs(void* call) {                     // its question is kept: our turn may write over it
+    const auto from = reinterpret_cast<uint64_t>(_ReturnAddress());
     auto* c = static_cast<Call*>(call);
-    if (g_inside || !dueNow()) return g_exists(call);
+    if (g_inside || turning() || !dueNow()) return g_exists(call);
     ++g_calls;
     const uint64_t a[2] = {c->args[0], c->args[1]};
     turnFirstAfterTheirs(&g_inside, [] {           // ViceHook's turn is in the other command
@@ -703,7 +749,7 @@ void existsOurs(void* call) {                     // its question is kept: our t
         Call who{nullptr, out, 0, 1};
         reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(getGameBase()) + 0x4504480)(&who);
         memcpy(g_who, out, sizeof g_who);
-    }, dueNow, [] { return turnHere("is somebody there"); }, [] {});
+    }, dueNow, [from] { return turnHere("is somebody there", from); }, [] {});
     c->args[0] = a[0], c->args[1] = a[1];
     g_exists(call);
 }
@@ -785,7 +831,9 @@ void frame() {
         std::string on;
         {
             std::lock_guard<std::mutex> l(g_triedLock);
-            for (const Tried& t : g_tried) on += util::fmt("; thread %lu: base %llX, the game keeps %llX, its start %s", t.thread, (unsigned long long)t.top, (unsigned long long)t.kept, t.own < 0 ? "isn't there" : util::fmt("%d under it", t.own).c_str());
+            for (const Tried& t : g_tried)
+                on += util::fmt("; %u from %s on thread %lu%s: base %llX, the game keeps %llX, a thread's start %s, %llu KB free", t.times, codeOf(t.from).c_str(), t.thread, t.fiber ? " (a fiber)" : "", (unsigned long long)t.on.top,
+                                (unsigned long long)t.on.kept, t.on.own < 0 ? "isn't there" : util::fmt("%d under it", t.on.own).c_str(), (unsigned long long)(t.on.room / 1024));
         }
         util::log("studio: the store page had no turn at all in %.0f s: given up (called %u times, %u not by the story, %u on another stack%s)", util::now() - g_askedAt, g_calls.load(), g_elsewhere.load(), g_foreign.load(), on.c_str());
     }
@@ -875,6 +923,49 @@ int selfTest(std::string* out) {
             const bool all = back == w.fine && same && b.code == w.code && b.room > 0x1000 && (w.fine ? r == 7 : b.mended && b.locks == 3) && (w.code != 0xC0000005 || (b.write == 1 && b.data == 24 && b.ways > 2));
             say(all, util::fmt("a script call: %s", w.what).c_str());
         }
+    }
+    // Whose stack a turn is taken on (Hanna's PC, 29 Dec): the thread's own, a job of the game's own, and never a mod's fiber
+    {
+        alignas(16) static uint8_t block[0x1000];
+        static const auto kept = [](int i) -> uint64_t& { return *reinterpret_cast<uint64_t*>(block + 0xF68 + i * 8); };
+        static const uint64_t program = reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr)) + 0x1000, mod = reinterpret_cast<uint64_t>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlUserThreadStart"));
+        static std::string saw;
+        static const auto see = [](uint64_t keeps, uint64_t from) {
+            kept(0) = keeps, kept(1) = keeps ? 0x77 : 0;
+            {
+                StackBase b;
+                const bool ok = b.right(reinterpret_cast<uintptr_t>(block), from);
+                saw += ok ? b.how == On::Kept ? "K" : b.how == On::Own ? "O" : b.how == On::Lent ? kept(0) == __readgsqword(0x08) && kept(1) == __readgsqword(0x10) ? "L" : "?" : b.fiber && b.on.room > kRoom ? "J" : "?" : "-";
+            }
+            saw += kept(0) == keeps && kept(1) == (keeps ? 0x77 : 0) ? "" : "!";
+        };
+        saw.clear();
+        std::thread([] { see(0, mod), see(0x1230000, mod), see(__readgsqword(0x08), mod), see(0, program); }).join();
+        how = saw;
+        say(saw == "OLKO", "a thread's own stack: the turn is taken there, whoever asks, and what was lent is given back");
+        saw.clear();
+        static void* back = nullptr;
+        static const auto onFiber = [](void (*f)(void*)) {
+            std::thread([f] {
+                back = ConvertThreadToFiber(nullptr);
+                if (void* const x = CreateFiber(1 << 20, f, nullptr)) SwitchToFiber(x), DeleteFiber(x);
+                ConvertFiberToThread();
+            }).join();
+        };
+        onFiber([](void*) { see(0, program), see(0x1230000, program), see(0, mod), see(0x1230000, mod), see(__readgsqword(0x08), mod), SwitchToFiber(back); });
+        how = saw;
+        say(saw == "JJ--K", "a fiber: only when it's the game itself that asks");
+        // and one that goes on on another thread in the middle of a turn: nothing is left behind on either
+        static void* job = nullptr;
+        static std::atomic<int> at{0};
+        static bool left[4] = {};
+        job = CreateFiber(1 << 20, [](void*) { { InTurn in; left[0] = turning(), at = 1, SwitchToFiber(back); left[1] = turning(); } left[2] = turning(), SwitchToFiber(back); }, nullptr);
+        std::thread one([] { back = ConvertThreadToFiber(nullptr), SwitchToFiber(job), at = 2; while (at < 3) Sleep(1); left[3] = turning(), ConvertFiberToThread(); });
+        while (at < 2) Sleep(1);
+        std::thread([] { back = ConvertThreadToFiber(nullptr), SwitchToFiber(job), ConvertFiberToThread(); }).join();
+        at = 3, one.join(), DeleteFiber(job);
+        how = util::fmt("%d %d %d %d", left[0], left[1], left[2], left[3]);
+        say(left[0] && left[1] && !left[2] && !left[3] && !g_turnOn, "a turn that goes on on another thread is known there, and over on both when it's over");
     }
     auto* const mem = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     std::atomic<bool> stop{false};

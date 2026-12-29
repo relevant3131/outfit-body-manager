@@ -72,6 +72,12 @@ salon::Kind g_kind = salon::Kind::None; // what this visit is to
 bool g_light = false;
 int g_pins[2] = {0, 0};                // the parlor's chair and stool, as the game knows them
 constexpr const char* kLeft = "you left before it opened";
+// 2.0.0 beta 26 (Hanna, 29 Dec: "the studios down load", "dont"): a menu of the game's that doesn't come isn't the end of it. The clothes open the old
+// way then, which asks nothing of that menu, and hair, tattoos and whatever is left open on this menu's own pages.
+constexpr const char* kNoTurn = "the game never got to its store menu this time";
+enum class Next { Nothing, OldWay, Pages };
+bool g_asked = false;                  // this visit got as far as asking for the game's screen
+int g_pages = 0;                       // to be opened by the menu's script: 1 clothes, 2 hair, 3 tattoos
 
 // The log's times: each stage by itself, and all of it at the end.
 struct Clock {
@@ -966,6 +972,7 @@ bool show(Visit& v, std::string* why) {
         void done() { if (on) on = false, DeleteFileW((util::dataDir() + kAskedFile).c_str()); }
         ~Asked() { if (on && page::broke()) util::writeFile(util::dataDir() + kAskedFile, "broke off\n"); else done(); }
     } asked;
+    g_asked = true;
     for (int attempt = 0; attempt < 2; ++attempt) {
         const Open o = pageOpen(v.me, v.lead == 1, why);
         if (o == Open::Busy && attempt == 0) {  // a load or a scene still ending
@@ -1014,7 +1021,7 @@ bool show(Visit& v, std::string* why) {
             // (the store page is there in 2 s, or never; the wardrobe screen has long lists to read)
             if (!v.own && shownAt && shown && !closing) like.step(v, now);
             if (!shownAt && now - from > (storeWay() ? most : 65.0)) break;
-            if (!shownAt && storeWay() && page::turnless()) return page::leave(), *why = "the game never got to its store menu this time. Try it once more, and if it's the same, start the game again", false;
+            if (!shownAt && storeWay() && page::turnless()) return page::leave(), *why = kNoTurn, false;
             if (g_leave) {
                 page::leave(), util::log("studio: left %s", shownAt ? "from the menu" : "before it opened");
                 if (!shownAt) *why = kLeft;
@@ -1043,7 +1050,7 @@ bool show(Visit& v, std::string* why) {
         curtain(true, "One more try"), g_opening = true;
         if (storeWay()) {
             util::log("studio: the store page: %s", whyNot.c_str());
-            if (attempt || slow) return *why = (whyNot.empty() ? std::string("the game's store menu didn't come") : whyNot) + (salonOn() ? "" : ". Choose The old way on its row to open it like before"), false;
+            if (attempt || slow) return *why = (whyNot.empty() ? std::string("the game's store menu didn't come") : whyNot), false;
         } else scriptBack();
         for (int i = 0; i < 20 && !g_leave; ++i) WAIT(100);
         if (g_leave) return *why = kLeft, false;
@@ -1100,7 +1107,7 @@ bool seatAndShow(Trip& t) {
         const bool sits = salon::seatReal(v.me, game::heading(v.me), g_pins, &w);
         g_clock.lap("the chair");
         if (sits && show(v, &w)) return true;
-        if (page::broke() || g_leave || w.rfind("the game never got", 0) == 0) return t.why = g_leave ? kLeft : w, false;  // (the second way would have to wait for the same)
+        if (page::broke() || g_leave || w == kNoTurn) return t.why = g_leave ? kLeft : w, false;  // (the second way would have to wait for the same)
         util::log("salon: the game's own page: %s: the way before that", w.c_str());
         const auto still = [] { return page::at() == page::At::Coming || page::at() == page::At::Up; };
         for (const double from = util::now(); still() && util::now() - from < kOwnCloses;) WAIT(0);
@@ -1257,13 +1264,13 @@ void visitLeast(Trip& t) {
 }
 // (Nate, 28 Dec, beta 16: both our scripts were stopped in the middle of a visit, and nobody ended it.) Whatever breaks off in it, a visit is
 // ended the same way: its page closed, everybody back where and how they were, the saves let go.
-void visit() {
+Next visit() {
     Trip t;
     Visit& v = t.v;
     std::string& why = t.why;
     std::string how;
     g_clock.start();
-    g_opening = true, g_failed = false, g_tickAt = util::now();
+    g_opening = true, g_failed = g_asked = false, g_tickAt = util::now();
     struct Shut { ~Shut() { g_opening = g_light = false, salon::done(); } } shut;
     salon::start(g_kind);
     g_real = salonOn() && !session::story();
@@ -1294,7 +1301,12 @@ void visit() {
     if (util::now() - g_tickAt > 3.0) for (int i = 0; i < 1200 && g_tidy; ++i) tidyTick(util::now()), WAIT(50);  // the menu's script does it otherwise
     DeleteFileW((util::dataDir() + kLentFile).c_str());
     curtain(false);
-    if (t.lost) util::notify("%s: the game didn't give you your own ped back, so you're %s. The character switch or Home has them, as they were before the studio", here(), game::lead() == 1 ? "Jason" : "Lucia");
+    // It was asked for and didn't come, and all is as before: what opens in its place
+    Next next = Next::Nothing;
+    if (!t.came && g_asked && !broke && !t.lost && !g_leave && !g_stuck && !(storeWay() && page::broke())) next = salonOn() || g_size != kStore ? Next::Pages : Next::OldWay;
+    if (next == Next::OldWay) util::notify("%s: the game's store menu didn't open this time, so it opens the old way now. One moment", kName);
+    else if (next == Next::Pages) util::notify("%s: the game's own menu didn't open this time. %s", here(), g_kind == salon::Kind::Hair ? "All of its hair and makeup is on this page too" : g_kind == salon::Kind::Ink ? "All of its tattoos are on this page too" : "All of its clothes are in this menu too");
+    else if (t.lost) util::notify("%s: the game didn't give you your own ped back, so you're %s. The character switch or Home has them, as they were before the studio", here(), game::lead() == 1 ? "Jason" : "Lucia");
     else if (!t.came) util::notify("%s: %s", here(), why.c_str());
     else if (!g_only.empty()) util::notify("%s: %s of %s clothes this time, only what the shops sell: %s. What you have on is only worn: to keep it, save it in My Outfits or My Characters", kName,
                                            grouped(g_count[v.lead == 1]).c_str(), grouped(int(listedFor(v.lead == 1))).c_str(), g_only.c_str());
@@ -1302,7 +1314,33 @@ void visit() {
     else if (salonOn() && !salon::taken()) util::toast("Nothing was picked, so you look as you did before");
     else util::toast("What you have on is only worn. To keep it, save it in My Outfits or My Characters");
     if (!why.empty()) util::log("studio: %s", why.c_str());
-    util::log("studio: the visit is over");
+    util::log("studio: the visit is over%s", next == Next::OldWay ? ": the old way opens in its place" : next == Next::Pages ? ": this menu's own page opens in its place" : "");
+    return next;
+}
+// What's asked for from the menu: a visit, and where the game's menu doesn't come, what stands in for it.
+void visits() {
+    Next next = visit();
+    if (next == Next::OldWay) {
+        g_on = false;                                   // (the last of it is put away meanwhile)
+        std::string why;
+        for (const double from = util::now(); util::now() - from < 20.0; WAIT(0)) if (why = g_stuck ? "it isn't as it was" : g_tidy ? "the last visit's pieces are still being put away" : blocked(); why.empty() || g_stuck) break;
+        g_on = true;
+        if (!why.empty()) util::log("studio: the old way isn't opened: %s", why.c_str()), next = Next::Pages;
+        else {
+            struct Way { const int was = std::exchange(g_size, int(kShelves)); ~Way() { g_size = was; } } way;
+            next = visit();
+        }
+    }
+    if (next == Next::Pages) g_pages = g_kind == salon::Kind::Hair ? 2 : g_kind == salon::Kind::Ink ? 3 : 1;
+}
+void pagesTick() {  // the menu is as it was left: on the page the studio's row is on, with our own lists on it
+    static const char* const kRows[3][3] = {{"Clothing", "Wardrobe", "Tops"}, {"Hairstyles", "Hair & Body", "Wardrobe"}, {"Tattoos", "Hair & Body", "Wardrobe"}};
+    const auto& rows = kRows[std::exchange(g_pages, 0) - 1];
+    ui::open();
+    if (ui::currentMenu() < 0) return;
+    const auto& items = ui::get(ui::currentMenu()).items;
+    for (const char* row : rows)
+        for (size_t i = 0; i < items.size(); ++i) if (items[i].key == row) return ui::select(int(i));
 }
 void open(salon::Kind kind = salon::Kind::None) {
     if (g_on) {  // the way out when the game's screen is gone and that wasn't noticed
@@ -1324,7 +1362,7 @@ void open(salon::Kind kind = salon::Kind::None) {
     if (!jobs::post(salon::title(kind), [kind] {
             g_on = true, g_kind = kind;
             g_leave = false;
-            visit();
+            visits();
             g_on = false;
         })) return;
     g_on = true;  // from this frame on
@@ -1499,6 +1537,7 @@ void tickNow(double now) {
     }
     if (!g_on) behindTick(now);
     if (g_tidy && !g_on) return tidyTick(now);
+    if (g_pages && !g_on && !jobs::busy()) pagesTick();
     if (g_on || jobs::busy()) return;
     const int lead = game::lead();
     if (lead < 0 || CAM::IS_SCREEN_FADED_OUT()) { g_leadSince = -1; return; }
@@ -1539,6 +1578,7 @@ void tick(double now) {
 void testWay(int size) { g_size = size; }
 void testReset() {
     g_on = g_stuck = g_bought = g_leave = g_tidy = g_opening = false;
+    g_pages = 0;
     g_provedLead = -1, g_leftover = 0, g_leadSince = -1, g_leaveAt = -1e9, g_doubt = -1;
     g_dark = g_darkTo = 0;
     g_ledger = Ledger{};

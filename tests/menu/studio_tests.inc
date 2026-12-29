@@ -674,9 +674,19 @@ static void studioStoreTests() {
     const Call elsewhere{false, stack(0x50, false)}, fiber{true, stack(0x30, true)}, unknown{true, stack(0, false)}, deep{true, stack(0x6F0, false)}, near{true, stack(0x90, false)};
     { Doors d; const auto r = play({elsewhere, fiber, fiber, deep, elsewhere}, {}, d, 20); CHECK(r[0] == 0 && r[1] < 0 && r[2] < 0, "calls of other scripts and on mods' fibers, and the story's own from a thread begun 1,776 bytes down: its turn comes in the first frame"); }
     { Doors d; const auto r = play({fiber, elsewhere, near}, {}, d, 20); CHECK(r[0] == 0 && r[2] < 0, "the visits that worked go as before: one command is answered for"); }
-    { Doors d; const auto r = play({fiber, fiber, elsewhere}, {elsewhere, deep}, d, 20); CHECK(r[0] >= 2 && r[0] < 2.1 && r[2] >= 2, "nothing in the first command: after 2 s the second one is answered for too, and it comes (%.2f s)", r[0]);
+    { Doors d; const auto r = play({fiber, fiber, elsewhere}, {elsewhere, deep}, d, 20); CHECK(r[0] >= 0.7 && r[0] < 0.8 && r[2] >= 0.7, "nothing in the first command: after 0.7 s the second one is answered for too, and it comes (%.2f s)", r[0]);
       const auto again = play({fiber, fiber, elsewhere}, {elsewhere, deep}, d, 20); CHECK(again[0] == 0, "and at the next visit both are from the start"); }
-    { Doors d; const auto r = play({fiber, unknown, elsewhere}, {fiber, unknown}, d, 60); CHECK(r[0] < 0 && r[1] >= 10 && r[1] < 10.1, "calls from other stacks only, on both: never taken there, and given up after 10 s (%.2f)", r[1]); }
+    { Doors d; const auto r = play({fiber, unknown, elsewhere}, {fiber, unknown}, d, 60); CHECK(r[0] < 0 && r[1] >= 3 && r[1] < 3.1, "calls from other stacks only, on both: never taken there, and given up after 3 s (%.2f)", r[1]); }
+    { Doors d; d.ask(100); bool early = false; int n = 0; for (; n < 100 && d.look(105 + n / 35.0) != Doors::Now::GiveUp; ++n) early = early || n > 60; CHECK(n >= Doors::kLooks - 1 && !early, "a game that stands still for 5 s isn't given up before it has had its frames (%d)", n); }
+    // Hanna, 29 Dec, beta 24: "the studios down load", "dont": on her PC the story's own calls came on stacks of the game's jobs
+    {
+        const uint64_t top = 0xD2ECB00000ull, other = 0xD2F9300000ull, much = 900 * 1024;
+        CHECK(standsOn({top, top, -1, false, 0}) == On::Kept && standsOn({top, top, -1, true, much}) == On::Kept, "the base the game keeps is this stack's (Nathan's PC, and hers under VISE): as before");
+        CHECK(standsOn({0, top, 0x70, true, much}) == On::Own && standsOn({other, top, 0x70, true, much}) == On::Lent, "a thread's own stack: as before, and the right base is lent where the game keeps another");
+        CHECK(standsOn({0, top, -1, true, much}) == On::Job && standsOn({other, top, -1, true, much}) == On::Job, "a job of the game's own, asked from the game's own code: the turn is taken there now, and nothing is lent");
+        CHECK(standsOn({0, top, -1, false, much}) == On::Not && standsOn({other, top, -1, false, much}) == On::Not, "a mod's fiber, asked from the mod's code: never");
+        CHECK(standsOn({0, top, -1, true, 20 * 1024}) == On::Not, "and not where there's hardly any room left on it");
+    }
 }
 
 // 2.0.0 beta 19: where it opens. Walls and floors of our own, looked through with the same rays as the game's.
@@ -976,15 +986,22 @@ static void studioTests() {
     CHECK(asBefore() && !studio::holdsSaves() && !studio::active() && saveGap == 0 && !sim.away, "what was bought there for nothing is out of the wardrobe again, the saves were held all the while (%.2f s not)", saveGap);
     CHECK(isOn(jeans) && isOn(hat) && isOn(tank) && !isOn(cutoffs) && !isOn(shades), "what was picked last is still on her");
     CHECK(logged("picked: C0A6F1EC", at) && logged("the test piece is out again", at) && logged("the wardrobe is as it was", at), "and it's all in the log");
-    start(), sim.drops = 9;
+    start(), sim.drops = 2;
     g_toastsSeen = g_log.size(), at = g_log.size();
-    CHECK(visit({}) && sim.opens == 2 && !sim.stocked && asBefore() && !studio::holdsSaves() && logged("The old way", at), "the page doesn't come: tried twice, nothing left behind, and the old way is named");
+    CHECK(visit({}) && sim.opens == 3 && !sim.stocked && !sim.hooks && asBefore() && !studio::holdsSaves() && logged("it opens the old way now", at) && !ui::isOpen(), "the page doesn't come: tried twice, nothing left behind, and the old way opens by itself (%d)", sim.opens);
     // Nate, 28 Dec, beta 15: "stuck on solace clothing studio one more try screen": it never had a turn
     start(), sim.turnless = true, at = g_log.size();
-    double asked = g_simTime;
+    // and Hanna, 29 Dec, beta 24: "the studios down load", "dont": something always opens
+    double asked = g_simTime, oldAt = 0;
+    visit({{0.0, [&] { if (!oldAt) oldAt = g_simTime; }}, {1.5, [&] { putOn(jeans, cutoffs); }}});
+    CHECK(sim.opens == 2 && oldAt > 0 && oldAt - asked < 17 && isOn(jeans) && isOn(tank) && !sim.stocked && !sim.hooks && asBefore() && !studio::holdsSaves() && !studio::active() && logged("never got to its store menu", at) && !logged("One more try", at) && !ui::isOpen(),
+          "it never gets a turn: given up once, and the old way opens by itself and dresses her (%d opened, up %.1f s after the menu)", sim.opens, oldAt - asked);
+    CHECK(backAt > 0 && logged("our store", at) && logged("the old way opens in its place", at), "it's all in the log");
+    start(), at = g_log.size();
+    CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && logged("opened from the menu, our store", at) && sim.opens == 1, "the row still opens the store the next time");
+    start(), sim.turnless = true, sim.drops = 99, at = g_log.size();
     visit({});
-    CHECK(sim.opens == 1 && backAt - asked < 25 && !sim.stocked && asBefore() && !studio::holdsSaves() && !studio::active() && isOn(tank) && isOn(cutoffs) && logged("never got to its store menu", at) && !logged("One more try", at),
-          "it never gets a turn: given up once, not tried again, everything as before, and it says so (%.1f s from the menu, the room and the clothes in it)", backAt - asked);
+    CHECK(sim.opens >= 2 && ui::isOpen() && asBefore() && !studio::holdsSaves() && !studio::active() && !sim.stocked && !sim.hooks && logged("this menu's own page opens in its place", at), "that doesn't come either: this menu is open again, and nothing of a visit is left (%d)", sim.opens);
     start(), at = g_log.size();
     CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && sim.opens == 1 && isOn(jeans) && asBefore(), "and it opens the next time");
     // Nathan, 28 Dec, beta 17: "whats causing nate to crash": the page broke off in the game's script. Never asked again, and the old way opens instead
@@ -1080,7 +1097,7 @@ static void studioTests() {
     double pressAt = 0;  // Back at that time after the room was moved to
     const auto tickOnly = g_onTime;
     g_onTime = [&, tickOnly] { sim.back = pressAt > 0 && sim.movedAt > 0 && g_simTime > sim.movedAt + pressAt && g_simTime < sim.movedAt + pressAt + 0.2; tickOnly(); };
-    start(), sim.turnless = true, pressAt = 5, at = g_log.size();
+    start(), sim.turnless = true, pressAt = 2, at = g_log.size();
     visit({});
     CHECK(sim.opens == 1 && backAt - sim.movedAt < 8 && asBefore() && !studio::holdsSaves() && !studio::active() && isOn(cutoffs) && logged("you left before it opened", at), "Back in the dark leaves at once, everything as before (%.1f s after the move)", backAt - sim.movedAt);
     start(), sim.loadsFor = 12, pressAt = 2, at = g_log.size();
@@ -1640,11 +1657,11 @@ static void studioTests() {
             const auto placeWas = g_where[w6];
             sim.turnless = true;
             const auto tickNow = g_onTime;
-            if (back) g_onTime = [&, tickNow] { sim.back = sim.movedAt > 0 && g_simTime > sim.movedAt + 4 && g_simTime < sim.movedAt + 4.2; tickNow(); };
+            if (back) g_onTime = [&, tickNow] { sim.back = sim.movedAt > 0 && g_simTime > sim.movedAt + 2 && g_simTime < sim.movedAt + 2.2; tickNow(); };
             visit({});
             g_onTime = tickNow;
-            CHECK(sim.opens == 1 && g_playerNow == w6 && !game::lent() && items(w6) == w6Was && items(kL) == luciaWas && asBefore() && seen(w6) && g_where[w6].x == placeWas.x && !studio::holdsSaves() && !studio::active(),
-                  "a store page that never gets a turn, %s: you're her again where you were, she and Lucia as they were", back ? "left with Back" : "given up");
+            CHECK(sim.opens == (back ? 1 : 2) && g_playerNow == w6 && !game::lent() && items(w6) == w6Was && items(kL) == luciaWas && asBefore() && seen(w6) && g_where[w6].x == placeWas.x && !studio::holdsSaves() && !studio::active(),
+                  "a store page that never gets a turn, %s: you're her again where you were, she and Lucia as they were", back ? "left with Back" : "given up, and the old way after it");
         }
         for (const int when : {0, 1, 2}) {  // beta 16: something breaks off in it: before the store opens, in it, on the way out
             world(true);

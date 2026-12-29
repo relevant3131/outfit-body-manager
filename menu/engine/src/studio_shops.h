@@ -38,15 +38,19 @@ struct Tree {
 };
 Tree read(const std::vector<uint8_t>& kinds, uint32_t kind, const store::Reader& mem);
 
-struct Want { uint32_t item = 0; int section = 0; };                  // in the order they show
-struct Section { uint32_t key = 0; int list = 0; bool own = false; };  // own: on a tab of its own; else on the shelf of its like. list: which go together
+struct Want { uint32_t item = 0; int section = 0; bool shop = false; };  // in the order they show. shop: the shops' own, the game knows it by itself
+// own: on a tab of its own; else on the shelf of its like. list: which go together. kind: which lists are of one kind (-1: none), so that one with
+// nothing of its own on the game's shelves gets a tab (key) beside another of its kind.
+struct Section { uint32_t key = 0; int list = 0; bool own = false; int kind = -1; };
 struct Made { uint32_t item = 0, twin = 0; };                         // twin: whom of the game's own it stands beside
 struct Put {
     Tree tree;
     std::vector<Made> made;
     size_t there = 0, added = 0, without = 0;                         // the game had it already; put in; no place for it
+    size_t known = 0, placed = 0;                                     // of the game's own goods: how many the game says the place of; ours: beside their list only
 };
-// SLOTOF: where a piece is worn (0: not known). OTHERS: trees to lend a section from.
+// SLOTOF: where a piece is worn (0: not known. 2.0.0 beta 26: the game doesn't say it of its own hair and tattoos before that page is open, so a piece
+// is also found by its number on another of the game's trees, and else goes beside what the game has of its list). OTHERS: trees to lend a section from.
 Put put(const Tree& game, const std::vector<Tree>& others, const std::vector<Want>& wants, const std::vector<Section>& sections, const std::function<uint32_t(uint32_t)>& slotOf);
 // For memory at AT, with the stock: STOCK as the game has it (piece, section; sorted), and whatever is on a shelf besides.
 store::Laid lay(const Tree& t, const std::vector<std::pair<uint32_t, uint32_t>>& stock, uint64_t at);

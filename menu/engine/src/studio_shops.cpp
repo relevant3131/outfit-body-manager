@@ -66,6 +66,8 @@ Put put(const Tree& game, const std::vector<Tree>& others, const std::vector<Wan
     Tree& t = p.tree;
     Index is;
     for (size_t i = 0; i < t.nodes.size(); ++i) is.add(t, int(i), slotOf);
+    const size_t goods = is.of.size();
+    for (const auto& [id, at_] : is.of) p.known += slotOf(id) != 0;
     std::vector<Index> of(others.size());
     for (size_t k = 0; k < others.size(); ++k) for (size_t i = 0; i < others[k].nodes.size(); ++i) of[k].add(others[k], int(i), slotOf);
     std::set<uint32_t> wanted, done;
@@ -98,6 +100,7 @@ Put put(const Tree& game, const std::vector<Tree>& others, const std::vector<Wan
     };
     struct Beside { int node = -1; std::array<uint8_t, 24> entry{}; uint32_t twin = 0; };
     std::map<uint32_t, Beside> bySlot;
+    std::map<int, Beside> byKind;
     std::map<int, Beside> byList;                                     // for one whose place the game has no goods for: beside the others of its list
     std::map<std::pair<int, int>, int> tabs;                          // section, where: the tab made for it
     std::vector<std::pair<Want, bool>> late;
@@ -111,10 +114,10 @@ Put put(const Tree& game, const std::vector<Tree>& others, const std::vector<Wan
             if (const auto o = of[k].slot.find(s); o != of[k].slot.end()) return from(others[k], o->second, borrow(k, o->second.node));
         return false;
     };
-    const auto place = [&](const Want& w, const Beside& b) {
+    const auto place = [&](const Want& w, const Beside& b, bool tab = false) {
         const Section& s = sections[size_t(w.section)];
         int to = shelf(t, b.node);
-        if (s.own && t.nodes[size_t(to)].parent >= 0) {
+        if ((s.own || tab) && s.key && t.nodes[size_t(to)].parent >= 0) {
             const int up = t.nodes[size_t(to)].parent;
             const auto had = tabs.find({w.section, up});
             if (had != tabs.end()) to = had->second;
@@ -134,18 +137,35 @@ Put put(const Tree& game, const std::vector<Tree>& others, const std::vector<Wan
     };
     for (const Want& w : wants) {
         if (!w.item || !done.insert(w.item).second) continue;
-        if (is.of.count(w.item)) { ++p.there; continue; }
+        const Section& s = sections[size_t(w.section)];
+        const auto there = [&] {                                      // the others of its list may go beside it
+            const auto had = is.of.find(w.item);
+            if (had == is.of.end()) return false;
+            const Beside b{had->second.node, t.nodes[size_t(had->second.node)].items[had->second.entry], w.item};
+            byList.emplace(s.list, b);
+            if (s.kind >= 0) byKind.emplace(s.kind, b);
+            return ++p.there, true;
+        };
+        if (there()) continue;
+        if (w.shop) for (size_t k = 0; k < others.size(); ++k) if (const auto o = of[k].of.find(w.item); o != of[k].of.end()) { borrow(k, o->second.node); break; }
+        if (there()) continue;
         Beside b;
         const bool found = beside(w, &b);
-        if (is.of.count(w.item)) { ++p.there; continue; }             // (it came with a section that was lent)
+        if (there()) continue;                                        // (it came with a section that was lent)
         if (!found) { late.push_back({w, false}); continue; }
-        byList.emplace(sections[size_t(w.section)].list, b);
+        byList.insert_or_assign(s.list, b);                           // (one known to be worn there is the better one to stand beside)
+        if (s.kind >= 0) byKind.emplace(s.kind, b);
         place(w, b);
     }
+    // One no kit is there for can't be put on: only of the shops' own the game may not have said it yet, as of those it has on the shelf itself
+    const bool silent = p.known * 2 < goods;
     for (const auto& [w, x] : late) {
-        const auto b = byList.find(sections[size_t(w.section)].list);
-        if (!slotOf(w.item) || b == byList.end()) { ++p.without; continue; }
-        place(w, b->second);
+        const Section& s = sections[size_t(w.section)];
+        const auto b = byList.find(s.list);
+        const auto k = byKind.find(s.kind);
+        const bool listed = b != byList.end(), kind = !listed && s.kind >= 0 && s.key && k != byKind.end();
+        if ((!slotOf(w.item) && !(w.shop && silent)) || !(listed || kind)) { ++p.without; continue; }
+        place(w, listed ? b->second : k->second, kind), ++p.placed;
     }
     // What was lent and stayed empty isn't there
     const std::function<bool(int)> keep = [&](int n) {

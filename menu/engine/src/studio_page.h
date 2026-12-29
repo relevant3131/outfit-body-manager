@@ -71,18 +71,33 @@ private:
 constexpr size_t kStackWords = 512;                                 // a page
 struct Starts { uint64_t thread = 0, fiber = 0; };                  // where Windows starts a thread, and a fiber
 int ownStack(const uint64_t* words, size_t n, const Starts& s);     // how far under the base the thread's start is, in bytes; -1: not a thread's own
+// 2.0.0 beta 26 (Hanna, 29 Dec: "the studios down load", "dont"): the game's scripts run as jobs, and in that start of the game each job had a fiber
+// of the game's own, that went from thread to thread. No thread's start is on those, so the story's own calls were all turned away. What tells
+// them from a mod's: the command was called from the game's own code (a mod calls it from its own), so it's the story's script itself that asks,
+// on the stack it always has. As it is there is as the game wants it: nothing is lent then.
+struct Stand {
+    uint64_t kept = 0, top = 0;                                     // the base the game keeps for this thread; this stack's
+    int own = -1;                                                   // ownStack
+    bool game = false;                                              // called from the game's own code
+    uint64_t room = 0;                                              // bytes left on this stack
+};
+enum class On { Kept, Own, Lent, Job, Not };                        // what the turn is taken on; Lent: with the right base for as long as it lasts
+constexpr uint64_t kRoom = 48 * 1024;
+On standsOn(const Stand& s);
 // The commands our page has its turn in, and how long it's waited for. The second one is answered for too when the first brings nothing.
 class Doors {
 public:
-    static constexpr double kSecond = 2.0, kGiveUp = 10.0;           // seconds without a turn
+    static constexpr double kSecond = 0.7, kGiveUp = 3.0;            // seconds without a turn (beta 26: 2 and 10 before. It's there in half a second or never)
+    static constexpr int kLooks = 40;                                // and so many frames: the game may stand still for a while
     enum class Now { Wait, Second, GiveUp };
-    void ask(double now) { m_from = now, m_turned = false; }         // (that the second one is needed is kept: it's the same for the next visit)
+    void ask(double now) { m_from = now, m_turned = false, m_looks = 0; }         // (that the second one is needed is kept: it's the same for the next visit)
     void turned() { m_turned = true; }
     bool hasTurned() const { return m_turned; }
     bool both() const { return m_both; }
     Now look(double now);                                            // every frame until the first turn
 private:
     double m_from = 0;
+    int m_looks = 0;
     bool m_turned = false, m_both = false;
 };
 
