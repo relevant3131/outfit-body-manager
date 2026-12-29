@@ -2,6 +2,26 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 23 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Jason and Lucia have two looks each: their own, and a ped's.** The first row on Home says which one is on and switches to the other: My
+  Lucia, or Lucia's Ped. Each saves by itself as you change it, so nothing you do to one shows on the other, and both are still there after a
+  restart and after switching between Jason and Lucia. With a controller: hold D-pad Right, then LB (Settings: Look Switch on D-pad Right).
+- **It replaces being a third person.** You're always Jason or Lucia to the game, so missions, the map, shops and saving work as they always do.
+  Take Everything from someone in Swap and that's the ped. Women go on Lucia, men on Jason, so the height can be a little off. The last person
+  you were in the betas before this one is there already as Jason's or Lucia's ped.
+- **My Characters is in three folders: Jason, Lucia and Peds.** The saves you have are sorted by themselves, and each ped says who it goes on.
+  One of Lucia's goes on as your own Lucia, a ped goes in the ped's place. Saved characters only change when you save or replace them.
+- **Undo works for each look by itself**, and switching looks takes no steps.
+- **Characters saved as a ped since beta 5 keep their shape** on Jason and Lucia: how that person is built is read off them where the save
+  doesn't say it.
+- **Undo after Face, Back to mine gives that person's face back.** With their body on, your own face stayed.
+- **Clothes of a saved look never go on the other one** when you switch between Jason and Lucia while they're going on.
+- Gone, since nothing needs them any more: Really Become Them, the third pick in the character switch, and Hide Mission Icons as a Ped.
+- **In the app: one code for every look you've saved**, to move them to and from the menu on a VI:MP server.
+
 ## 2.0.0 beta 22 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

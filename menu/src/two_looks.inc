@@ -175,7 +175,7 @@ void goLook(int w, int to, const Entry* as, bool step, std::function<void()> the
         putOnNow(BOTH, e);
         faces::saveEnds([e] { putOnNow(BOTH, e); });
     } else if (!to) faces::ownPerson();
-    jobs::post("Changing looks", [w, to, from, was, step] {
+    jobs::post("Changing looks", [w, to, from, was, step, bare = !l.any()] {
         Two& T = g_two[w];
         const bool there = game::lead() == w && game::exists(game::me());
         util::muteToasts(false);
@@ -191,7 +191,7 @@ void goLook(int w, int to, const Entry* as, bool step, std::function<void()> the
         if (ok) {
             if (step) undoTo(w, from, to, was);
             else if (to) util::toast("You're %s now. Your own %s is kept as it was.", pedCalled(w).c_str(), leadIs(w));
-            else util::toast("%s again, as you left them.", leadIs(w));
+            else util::toast(bare ? "%s's own face and body again. The clothes stay: this look is kept from now on." : "%s again, as you left them.", leadIs(w));
             if (step && to) util::toast("You're %s now. Your own %s is kept: switch back on Home.", pedCalled(w).c_str(), leadIs(w));
             else if (step) util::toast("That's your %s now. The ped is kept: switch on Home.", leadIs(w));
         }
