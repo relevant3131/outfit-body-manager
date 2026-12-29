@@ -514,7 +514,7 @@ public:
     void putAway() override { uint64_t r[4] = {}; if (ours && it()) util::log("studio: closing: what the salon's page had loaded is given back: %d", with(kSalonPutAway, 0, r) ? 1 : 0); ours = false; }
 };
 class InParlor final : public InShop {
-    int male = -1, idle = 0;
+    int spots[2] = {-1, -1}, idle = 0;            // one for each of them, and it's kept: the story's list only ever gets two
     bool given = false, held = false;
     static uintptr_t sceneOf(uintptr_t p) { const uintptr_t o = p ? rd<uintptr_t>(p + 0x128) : 0; return hashOf(o) == kParlorScene ? o : 0; }
     bool forget(uintptr_t p) override {
@@ -530,7 +530,8 @@ public:
         if (!tKind) return *why = "the game's parlor page isn't as expected", true;
         const uintptr_t wardrobe = wardrobeIn(why);
         if (!wardrobe) return *later = true;
-        if (const uintptr_t p = it(); p && male == int(where.male) && runs(p) == kAtRest && !rd<uint64_t>(p + 0x118) && !rd<uint64_t>(p + 0x128)) return *there = true;
+        spot = spots[where.male];
+        if (const uintptr_t p = it(); p && runs(p) == kAtRest && !rd<uint64_t>(p + 0x118) && !rd<uint64_t>(p + 0x128)) return *there = true;
         spot = -1;
         constexpr uint32_t kFrom[13] = {0, 0xA0, 0xA8, 0xB0, 0xB8, 0, 0xD0, 0, 0xC8, 0x150, 0, 0, 0x98}, kTo[13] = {0, 0xA0, 0xA8, 0xB0, 0xB8, 0xC0, 0x140, 0xD0, 0x148, 0xC8, 0, 0, 0x98};
         uint64_t args[13] = {holder};
@@ -550,7 +551,7 @@ public:
         const uint64_t add[2] = {r.list, p};
         uint64_t at[4] = {};
         if (!call(thread, base, kListAdd, add, 2, 1, at)) return false;
-        spot = int(uint32_t(at[0])), male = where.male, *there = it() != 0;
+        spot = spots[where.male] = int(uint32_t(at[0])), *there = it() != 0;
         util::log("studio: the game's parlor page made for %s: no. %d of the story's list (%u before) %s", where.male ? "Jason" : "Lucia", spot, r.count, *there ? "" : "ISN'T there");
         return true;
     }
