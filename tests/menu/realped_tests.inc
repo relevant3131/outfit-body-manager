@@ -49,8 +49,7 @@
         auto herself = [&] { return game::lead() == 0 && !session::story() && sorted(now()) == sorted(hers); };
         auto file = [](const std::string& p) { std::string t; if (FILE* f = fopen(p.c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, f)) > 0) t.append(b, k); fclose(f); } return t; };
         auto files = [&](const std::string& dir) { std::vector<std::string> v; if (DIR* d = opendir((g_root + "mods/OutfitBodyManager/library/" + dir).c_str())) { while (dirent* e = readdir(d)) if (std::string(e->d_name).find(".json") != std::string::npos) v.push_back(e->d_name); closedir(d); } return v; };
-        const std::string last = g_root + "mods/OutfitBodyManager/last_ped.json", state = g_root + "mods/OutfitBodyManager/";
-        remove(last.c_str());
+        const std::string state = g_root + "mods/OutfitBodyManager/";
         g_onRespawn(), faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), settle(300);
         bodyshape::setBodyText("size=100;hip_width=20", "lucia");
         const std::string shapeWas = bodyshape::bodyText("lucia");
@@ -77,8 +76,6 @@
         CHECK(!has(hat) && meIs(kMan), "Undo: the hat's off, you're still him");
         bodyshape::setBodyText("size=104;hip_width=10"), run(6);
         CHECK(bodyshape::bodyText() == "size=104;hip_width=10" && bodyshape::bodyText("lucia") == shapeWas, "sliders work on him and aren't Lucia's");
-        const std::string lastText = file(last);
-        CHECK(lastText.find("\"look_of\"") != std::string::npos && lastText.find("hip_width") != std::string::npos, "the last person you were is kept as you left him, sliders too");
         faces::backToLead(), jobs::runPosted(), run(4);
         CHECK(herself() && bodyshape::bodyText("lucia") == shapeWas, "Back to Lucia: her, exactly as she was");
         CHECK(library::undoSteps() == herSteps, "her own Undo steps are hers (%zu)", library::undoSteps());
@@ -105,8 +102,6 @@
         const size_t mpWas = files("mp/characters").size();
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         ui::refresh(), frames(3);
-        CHECK(rowOf("Back to Lucia") >= 0 && rowOf("Back to Lucia") <= 1, "Home starts with the way back");
-        capture("7a-ped-home-old");
         press("SP Characters", "Save My Character"), jobs::runPosted(), run(3);
         std::string mine;
         for (const std::string& f : files("both")) if (std::find(before.begin(), before.end(), f) == before.end()) mine = f;
@@ -412,13 +407,11 @@
             faces::bePedAgain(), jobs::runPosted(), run(4);
             CHECK(meIs(kWoman) && bodyshape::bodyText() == first, "to and fro with the switch: the same (%s)", bodyshape::bodyText().c_str());
 
-            // the game started again: the third slot has her as she was left, clothes, body and hair
+            // him left and had again: as she was left, clothes, body and hair
             wardrobe::wearHairColour(hat, "Cap"), jobs::runPosted(), run(8);
             const std::vector<uint32_t> herClothes = sorted(now());
             const std::string herName = faces::pedName();
             faces::backToLead(), jobs::runPosted(), run(4);
-            faces::testRestart(), run(2);
-            CHECK(faces::lastPedName() == herName, "after a restart the third slot still has her (%s)", faces::lastPedName().c_str());
             faces::bePedAgain(), jobs::runPosted(), run(4);
             CHECK(meIs(kWoman) && sorted(now()) == herClothes && has(hat) && bodyshape::bodyText() == first, "and she's as she was left: clothes, hair, body");
             library::undoLast(), jobs::runPosted(), run(4);
@@ -524,63 +517,6 @@
             dressLucia(hers), bodyshape::setBodyText(leadWas, "lucia"), run(4);
         }
 
-        // ---- the story's icons on the map ("you can remove the mission icons for the ped too")
-        {
-            const uint32_t kMission = util::joaat("blip_style_mission"), kStore = util::joaat("blip_style_store"), kTimed = 0x50A12A3A;
-            mapicons::testReset(false), g_iconCalls = 0;
-            g_icons = {{0x101, kMission, false}, {0x202, kStore, false}, {0x301, kTimed, false}, {0x405, kMission, true}, {0x501, util::joaat("blip_style_waypoint"), false}};
-            mapicons::simRead = [&](std::vector<mapicons::Icon>* out) { *out = g_icons; return true; };
-            auto icons = [&](double secs, bool away) { for (const double until = g_simTime + secs; g_simTime < until;) frame(), mapicons::tick(g_simTime, away); };
-            auto shown = [&](int id) { for (const auto& x : g_icons) if (x.id == id) return !x.hidden; return false; };
-            icons(3, false);
-            CHECK(g_iconCalls == 0, "as Jason or Lucia no icon is touched");
-            icons(3, true);
-            CHECK(logged("one was hidden and came back") == 1, "one is tried first");
-            CHECK(!shown(0x101) && !shown(0x301) && mapicons::hiddenNow() == 2, "as a ped: the missions are off the map");
-            CHECK(shown(0x202) && shown(0x501), "shops and your waypoint stay");
-            g_icons.push_back({0x601, kMission, false}), icons(2, true);
-            CHECK(!shown(0x601), "one the story puts up meanwhile goes too");
-            const int calls = g_iconCalls;
-            icons(5, true);
-            CHECK(g_iconCalls == calls, "and they're asked once each, not over and over");
-            frame(), mapicons::tick(g_simTime, false);
-            CHECK(shown(0x101) && shown(0x301) && shown(0x601), "Jason or Lucia again: they're back at once");
-            icons(2, false);
-            CHECK(!shown(0x405) && mapicons::hiddenNow() == 0, "one the story hid itself stays hidden");
-            icons(3, true), mapicons::testReset(true);
-            icons(1, false);
-            CHECK(shown(0x101) && shown(0x301) && shown(0x601) && mapicons::hiddenNow() == 0, "the mod loaded again in between: back all the same");
-            icons(3, true);
-            g_icons = {{0x102, kMission, false}, {0x203, kStore, false}};
-            icons(1, false);
-            CHECK(shown(0x102) && mapicons::hiddenNow() == 0, "a game load makes them all anew: nothing left to bring back");
-            // an icon that won't come back when it's tried: none is hidden after it
-            g_icons = {{0x101, kMission, false}, {0x301, kTimed, false}}, mapicons::testReset(false), g_logged.clear(), g_iconStuck = true;
-            icons(12, true);
-            CHECK(logged("didn't come back when it was tried") == 1 && shown(0x301), "one that doesn't come back: no other is touched");
-            g_iconStuck = false, icons(2, true);
-            CHECK(shown(0x101), "and that one is asked back till it is");
-            // the whole way: the ped, a mission that takes Lucia back, its drop-off, and over
-            g_icons = {{0x101, kMission, false}, {0x202, kStore, false}}, mapicons::testReset(false);
-            auto real = [&](double secs) { for (const double until = g_simTime + secs; g_simTime < until;) run(0.2), mapicons::frame(g_simTime, true); };
-            auto allShown = [&] { for (const auto& x : g_icons) if (x.hidden) return false; return true; };
-            weatherfix::simMission = 0, real(4);
-            CHECK(allShown(), "as Lucia: every icon shows");
-            faces::testWhole(kMan), jobs::runPosted(), real(6);
-            CHECK(meIs(kMan) && !shown(0x101) && shown(0x202), "as him: the mission is off the map");
-            weatherfix::simMission = 1, mapicons::frame(g_simTime, true);
-            CHECK(meIs(kMan) && allShown(), "a mission starts: they're back in that very frame, before she is");
-            g_icons.push_back({0x701, util::joaat("blip_style_objective"), false}), g_icons.push_back({0x801, kMission, false}), real(8);
-            CHECK(herself() && allShown() && mapicons::hiddenNow() == 0, "on the mission as Lucia: the drop-off and all the others show");
-            weatherfix::simMission = -1, faces::bePedAgain(), jobs::runPosted(), real(4);
-            CHECK(meIs(kMan) && allShown(), "not known if a mission runs: none is hidden");
-            weatherfix::simMission = 0, real(4);
-            CHECK(!shown(0x101) && shown(0x701), "over, as him: missions go, an objective never does");
-            g_deadPed = g_playerNow, real(6), g_deadPed = 0, real(2);
-            CHECK(herself() && allShown(), "he dies: Lucia, and every icon shows");
-            mapicons::simRead = nullptr, g_icons.clear(), mapicons::testReset(false);
-        }
-
         // ---- a mission
         faces::testWhole(kMan), jobs::runPosted(), run(4);
         CHECK(meIs(kMan), "him");
@@ -590,7 +526,7 @@
         CHECK(herself() && logged("You're on a mission") == 1, "not him again before it's over");
         g_logged.clear();
         faces::testWhole(kMan), jobs::runPosted(), run(2);
-        CHECK(herself() && logged("that one needs") == 1, "a man on a mission, as Lucia: says why not");
+        CHECK(herself() && logged("and men go on Jason") == 1, "a man on a mission, as Lucia: says why not");
         faces::testWhole(kWoman), jobs::runPosted(), run(4);
         CHECK(game::lead() == 0 && has(aHead), "a woman: only how Lucia looks changes, the story safe way");
         weatherfix::simMission = 0;
@@ -612,13 +548,11 @@
         CHECK(herself() && bodyshape::bodyText("lucia") == shapeWas, "a game load while you're him: Lucia, with nothing of his on her");
         CHECK(faces::lastPedName().size() && library::undoSteps() == herSteps, "he's still the last one, and no step of his is in her Undo");
 
-#include "switcher_tests.inc"
         // ---- the new menu
         omui::useNewMenu(true), frames(2);
         auto pickRow = [](const std::string& row) { const int r = rowOf(row); if (r >= 0) ui::select(r), key(VK_RETURN), frames(3); return r >= 0; };
         auto home = [&] { while (ui::currentMenu() >= 0 && page().image != "home_new") key(VK_BACK); frames(3); };
         home();
-        CHECK(rowOf("Back to Lucia") < 0, "as Lucia the new Home has no way back on it");
         pickRow("Swap");
         CHECK(rowOf("Show Everyone") < 0 && rowOf("Men in the Street") > 0 && rowOf("Women in the Street") > 0, "Swap lists men and women");
         capture("7b-ped-swap-new");
@@ -627,7 +561,6 @@
         capture("7c-ped-person-new");
         home();
         faces::testWhole(kMan2), jobs::runPosted(), run(4), ui::refresh(), frames(3);
-        CHECK(rowOf("Back to Lucia") < 0 && rowOf("My Looks") == 0, "as him the new Home has no way back on it either: it's on Characters");
         capture("7d-ped-home-new");
         for (const char* tile : {"My Looks", "Swap", "Clothes", "Hair & Makeup", "Body & Face", "Director", "Undo & Fix", "Settings"}) {
             home(), pickRow(tile), frames(4);
@@ -640,15 +573,12 @@
             }
         }
         ui::push(faces::swapMinePage()), frames(3);
-        CHECK(rowOf("Back to Lucia") >= 0 && rowOf("Really Become Them") > 0, "On You: who you are, the way back, and the story safe switch");
         capture("7g-ped-onyou-new");
         ui::push(library::bothPage()), frames(3);
-        CHECK(rowOf("Back to Lucia") == 0 && rowOf("Save My Character") == 1, "Characters starts with the way back (%d)", rowOf("Back to Lucia"));
         capture("7k-ped-characters-new");
-        pickRow("Back to Lucia"), jobs::runPosted(), run(4);
-        CHECK(herself(), "one press there: Lucia");
+        faces::backToLead(), jobs::runPosted(), run(4);
+        CHECK(herself(), "Lucia");
         ui::refresh(), frames(3);
-        CHECK(rowOf("Back to Lucia") < 0 && rowOf("Save My Character") >= 0, "as Lucia it isn't there");
         // beta 10 (Nate, 28 Dec: "i want walking styles ... move it to the characters tab and under bodies"): somebody else's walk on the one
         // you play, Jason, Lucia and each ped apart, and your own whenever the game needs it
         {
@@ -726,7 +656,6 @@
         weatherfix::simMission = -1;
         remove((both + mine).c_str());
         for (const std::string& f : files("mp/characters")) remove((g_root + "mods/OutfitBodyManager/library/mp/characters/" + f).c_str());
-        remove(last.c_str());
         g_onSwitch = nullptr, g_men.clear(), g_wearer = 0, metaped::simLookOf = lookWas, looks::simDress = dressWas;
         dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes}), settle(300);
     }

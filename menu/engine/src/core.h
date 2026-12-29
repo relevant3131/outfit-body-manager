@@ -56,6 +56,7 @@
 namespace util {
 std::string fmt(const char* f, ...);
 void notify(const char* f, ...);  // corner notification (skipped in clean recording mode) + one log line
+void muteToasts(bool on);           // 2.0.0 beta 23
 void toast(const char* f, ...);   // corner notification only: for when the same event already has its own log line
 bool isWarning(const char* english);  // 0.13.1: a warning or error notice, by its English wording (Couldn't, can't, ...)
 void log(const char* f, ...);     // ViceHook.log, prefixed "[OutfitBodyManager]"

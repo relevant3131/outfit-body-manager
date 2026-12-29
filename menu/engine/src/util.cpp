@@ -49,8 +49,10 @@ void notify(const char* f, ...) {
     }
 }
 
+bool g_noToasts = false;
+void muteToasts(bool on) { g_noToasts = on; }  // 2.0.0 beta 23: several jobs that are one thing to the player say it once
 void toast(const char* f, ...) {
-    if (ui::settings.cleanMode) return;
+    if (ui::settings.cleanMode || g_noToasts) return;
     char buf[512];
     const std::string translated = i18n::tr(f ? f : "");
     va_list ap;

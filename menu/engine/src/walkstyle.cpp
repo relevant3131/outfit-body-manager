@@ -176,9 +176,10 @@ void write() {
     for (const auto& x : g_picks) f.set(x.first, util::fmt("%016llX|%s", (unsigned long long)x.second.model, x.second.name.c_str()));
     f.saveSoon(path(), "# Outfit & Body Manager: whose walk Jason, Lucia and each ped of your own has");
 }
+bool (*g_pedOn)(int) = nullptr;
 std::string whose() {
     const int w = game::lead();
-    if (w == 0 || w == 1) return w ? "jason" : "lucia";
+    if (w == 0 || w == 1) return std::string(w ? "jason" : "lucia") + (g_pedOn && g_pedOn(w) ? "_ped" : "");
     return session::story() ? util::fmt("ped_%016llX", (unsigned long long)game::modelOf(game::me())) : "";
 }
 // Why your own walk is on for now (nullptr: nothing in the way).
@@ -214,6 +215,7 @@ void off(const Ped& me, const char* why) {
 }  // namespace
 
 bool works() { return ready(); }
+void setPedOn(bool (*ped)(int)) { g_pedOn = ped; }
 uint32_t setFor(uint64_t model) { uint32_t pace = 0; return setOf(model, &pace); }
 uint64_t picked(std::string* name) {
     read();

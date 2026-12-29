@@ -15,6 +15,7 @@
 #include "director.h"
 #include "faces.h"
 #include "library.h"
+#include "studio.h"
 #include "walks.h"
 #include "omui.h"
 #include "omversion.h"
@@ -253,12 +254,13 @@ const Entry* byFile(int k, const std::string& file) {
 bool zexmPed() { return session::on() && session::ownPed(); }  // the one a ZexM server gave you, not a ped of your own in story mode
 // What the character wears (or their body) now. false: said why.
 // BOTH: the outfit in data and the body shape in shapeOut, on the same character.
-bool capture(int k, std::string* who, std::string* data, std::string* shapeOut = nullptr) {
+bool capture(int k, std::string* who, std::string* data, std::string* shapeOut = nullptr, bool quiet = false) {  // quiet (beta 23): kept by itself, nothing said
     std::string why;
     if (!mp(k) && zexmPed())  // 1.4.1
         return util::notify("What you have on in ZexM is saved in MP Characters and MP Outfits. The SP lists are for story mode."), false;
     saveOptions(true);
     if (k != BODIES && !wardrobe::serviceCurrent(who, data, &why)) {
+        if (quiet) return false;
         util::notify("Couldn't read what you're wearing: %s", why.c_str());
         return false;
     }
@@ -273,7 +275,7 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
     // 1.3.9 (Nate: "the ONLY thing the saved outifts and character saves should know is what is visually being worn when saved")
     std::vector<std::string> missed;
     if (k != BODIES) *data = wardrobe::asWorn(*data, outfits(k) && wardrobe::outfitHasHair(*data), outfits(k) && wardrobe::outfitHasSelf(*data), &missed);
-    if (k != BODIES && wardrobe::outfitHasHair(*data)) {
+    if (!quiet && k != BODIES && wardrobe::outfitHasHair(*data)) {
         std::string pieces;
         for (const metaped::Worn& x : wardrobe::savedHair(*data)) pieces += util::fmt(" %08X", x.item);
         util::log("library: %s: saved with its hair: pieces%s, slider sets %08X %08X", thing(k), pieces.empty() ? " none" : pieces.c_str(), set, facial);
@@ -283,7 +285,7 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         for (const metaped::Worn& x : wardrobe::savedSelf(*data)) pieces += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
         util::log("library: outfit: with what else the Wardrobe has on them:%s", pieces.empty() ? " nothing" : pieces.c_str());
     }
-    if (k != BODIES) {  // 1.3.9 (Nate: "no pants on some (most) saved peds"): what the save has for the legs, for the next log
+    if (k != BODIES && !quiet) {  // 1.3.9 (Nate: "no pants on some (most) saved peds"): what the save has for the legs, for the next log
         int n = 0;
         std::string legs;
         for (const std::string& raw : util::split(*data, ',')) {
@@ -297,8 +299,8 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         }
         util::log("library: %s: %d pieces to save, legs covered by%s", thing(k), n, legs.empty() ? " NOTHING in the list" : legs.c_str());
     }
-    auto tellMissed = [&missed] {  // never left out without a word
-        if (missed.empty()) return;
+    auto tellMissed = [&missed, quiet] {  // never left out without a word
+        if (missed.empty() || quiet) return;
         std::string names;
         for (size_t i = 0; i < missed.size() && i < 3; ++i) names += (i ? ", " : "") + missed[i];
         if (missed.size() > 3) names += util::fmt(" and %zu more", missed.size() - 3);
@@ -336,12 +338,13 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         return true;
     }
     if (!bodyshape::serviceGet("", &shape, &why)) {
+        if (quiet) return false;
         util::notify("Couldn't read your body shape: %s", why.c_str());
         return false;
     }
     faces::toShape(&shape);  // 1.1.0: the face and body you swapped are part of the body
     for (const std::string& n : faces::notHeld()) missed.push_back(n);
-    {  // 1.3.9 (Nate: "character is everything visible on the character"): the whole save against every piece on them (a body: every
+    if (!quiet) {  // 1.3.9 (Nate: "character is everything visible on the character"): the whole save against every piece on them (a body: every
         // piece that isn't clothes, for the log; toShape has already named what it couldn't hold)
         const std::string all = *data + json::write(shape, false);
         std::vector<metaped::Worn> on;
@@ -448,20 +451,24 @@ bool fitsNow(const Entry& e) {
 // after a fade (sleep, a load, a respawn) when the character no longer wears it, never during a mission (a mission
 // dresses them its own way). Kept in keep_on.ini (keep_on_jason / keep_on_lucia = kind:file), so a restart keeps it too.
 // Putting on anything else from the menu ends it.
-std::string g_keepOn[2];  // "k:file", per lead (0 Lucia, 1 Jason)
+std::string g_keepOn[4];  // "k:file": Lucia, Jason; beta 23: and the same as their ped
 bool g_keepPutting = false;  // the kept one going back on (not a change by the player)
 bool g_keepRead = false;
-const char* keepKey(int lead) { return lead == 1 ? "keep_on_jason" : "keep_on_lucia"; }
+int slotOf(int w);  // two_looks.inc: 1 with their ped's look on
+bool flipping();
+int pedSave(int k, const Entry& e);
+int keepCell(int lead) { return lead + 2 * slotOf(lead); }
+const char* keepKey(int cell) { static const char* const k[4] = {"keep_on_lucia", "keep_on_jason", "keep_on_lucia_ped", "keep_on_jason_ped"}; return k[cell]; }
 void keepRead() {
     if (g_keepRead) return;
     g_keepRead = true;
     util::Ini set;
     if (!set.load(util::stateDir() + L"keep_on.ini")) return;
-    for (int l = 0; l < 2; ++l) g_keepOn[l] = set.get(keepKey(l));
+    for (int l = 0; l < 4; ++l) g_keepOn[l] = set.get(keepKey(l));
 }
 void keepWrite() {  // its own file: the menu's settings.ini is written later from a copy, which would undo this
     util::Ini set;
-    for (int l = 0; l < 2; ++l) set.set(keepKey(l), g_keepOn[l]);
+    for (int l = 0; l < 4; ++l) if (l < 2 || !g_keepOn[l].empty()) set.set(keepKey(l), g_keepOn[l]);
     set.save(util::stateDir() + L"keep_on.ini", "# Outfit & Body Manager: Keep It On (a saved outfit or character per lead, kind:file)\n");
 }
 std::string keepToken(int k, const std::string& file) { return util::fmt("%d:", k) + file; }
@@ -469,13 +476,14 @@ int leadOfWho(const std::string& who) { return who == "jason" ? 1 : who == "luci
 bool keptOn(int k, const Entry& e) {
     keepRead();
     const int l = leadOfWho(e.who);
-    return (l == 0 || l == 1) && g_keepOn[l] == keepToken(k, e.file);
+    return (l == 0 || l == 1) && (g_keepOn[l] == keepToken(k, e.file) || g_keepOn[l + 2] == keepToken(k, e.file));
 }
 void setKeepOn(int k, const Entry& e, bool on) {
     keepRead();
     const int l = leadOfWho(e.who);
     if (l != 0 && l != 1) return;
-    g_keepOn[l] = on ? keepToken(k, e.file) : "";
+    for (int c : {l, l + 2}) if (!on && g_keepOn[c] == keepToken(k, e.file)) g_keepOn[c].clear();
+    if (on) g_keepOn[outfits(k) ? keepCell(l) : l + 2 * pedSave(k, e)] = keepToken(k, e.file);
     keepWrite();
     util::log("library: keep it on: %s for %s", on ? e.name.c_str() : "nothing", l ? "Jason" : "Lucia");
 }
@@ -502,6 +510,7 @@ int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on, b
     return missing;
 }
 void undoLayers();  // 1.3.9, below: Body Layers from before a character, for Undo
+void noteLook(std::function<void()> back);  // beta 23, below: an Undo step from one look to the other
 void undoHair(bool self);  // 1.3.9, below: the hair (self: and tattoos, makeup...) from before an outfit with its own, for Undo
 namespace {
 void putOnNow(int k, const Entry& e);
@@ -624,11 +633,35 @@ void convertAll(int k) {
     else util::notify("%s", said.c_str());
     ui::refresh();
 }
+#include "two_looks.inc"
+bool flipping() { return g_flip.on; }
 void putOn(int k, const Entry& e) {
     if (session::on() && session::ownPed()) return putOnOwn(k, e);
     if (wantsPed(k, e) || (session::story() && outfits(k))) return putOnOwn(k, e);  // 2.0.0 beta 5
     if (mp(k)) return util::notify("MP saves go on in ZexM, on a server you host yourself.");
     if (session::story()) return faces::backToLead([k, e] { if (!session::story()) putOn(k, e); });  // Jason's or Lucia's own: on them
+    if (const int w = game::lead(); w >= 0 && !outfits(k)) {  // beta 23: a ped goes in the ped's place, Jason or Lucia in their own
+        const int to = pedSave(k, e);
+        if (people(k) && !e.who.empty() && e.who != leadKey(w))
+            return util::notify(to ? "\"%s\" goes on %s. Switch to %s, then pick it again." : "\"%s\" is %s's: play as %s to put it on.", e.name.c_str(), whoName(e.who).c_str(), whoName(e.who).c_str());
+        json::Value shape;
+        if (to && !g_flip.on && json::parse(k == BODIES ? e.data : e.shape, &shape) && faces::pedIncomplete(shape)) {  // saved without the numbers of its body: read off that person first
+            Entry full = e;
+            return faces::pedComplete(shape, w, e.name, [k, full, w](const json::Value& all) {
+                Entry x = full;
+                (k == BODIES ? x.data : x.shape) = json::write(all, false);
+                if (game::lead() == w) putOn(k, x);
+            });
+        }
+        twoRead();
+        if (to != slotOf(w)) {
+            if (changing() || g_flip.on) return util::toast("Still changing: try again in a moment.");
+            keepBefore(w);
+            if (people(k)) return goLook(w, to, &e, true);
+            if (!to) return goLook(w, 0, nullptr, true, [k, e] { putOn(k, e); });
+        } else if (people(k)) keepBefore(w);
+        if (to && people(k)) g_nextName = e.name;
+    }
     faces::saveStarts();
     putOnNow(k, e);
     faces::saveEnds([k, e] { putOnNow(k, e); });
@@ -638,9 +671,10 @@ void putOnNow(int k, const Entry& e) {
     {   // 1.3.8: anything else put on from the menu ends Keep It On for that lead (the kept one itself keeps it)
         keepRead();
         const int l = leadOfWho(e.who);
-        if ((l == 0 || l == 1) && !g_keepOn[l].empty() && g_keepOn[l] != keepToken(k, e.file) && !g_keepPutting) {
+        const int c = l == 0 || l == 1 ? keepCell(l) : 0;
+        if ((l == 0 || l == 1) && !g_keepOn[c].empty() && g_keepOn[c] != keepToken(k, e.file) && !g_keepPutting && !flipping()) {
             util::log("library: keep it on ended for %s: \"%s\" put on", l ? "Jason" : "Lucia", e.name.c_str());
-            g_keepOn[l].clear();
+            g_keepOn[c].clear();
             keepWrite();
         }
     }
@@ -985,15 +1019,15 @@ void entryRow(ui::Menu& m, int k, const Entry& e) {
         desc += util::fmt(" %s%s%s.", e.who.empty() ? "" : (whoName(e.who) + "'s").c_str(), e.who.empty() || !e.created ? "" : ", ",
                           e.created ? ("saved " + dateText(e.created)).c_str() : "");
     if (omui::newMenu()) {  // 2.0.0: one short line (its key hint already says Right opens the options)
-        desc = o ? "Select to wear " + e.name + ". Your character stays." : b ? "Select to put on " + e.name + ": face, body, hair and clothes." : "Select to put on " + e.name + ": face and body. Your clothes stay.";
+        desc = o ? "Select to wear " + e.name + ". Your character stays." : b && k == BOTH && pedSave(k, e) ? util::fmt("Select to be %s. Your own %s is kept.", e.name.c_str(), whoName(e.who).c_str()) : b ? "Select to put on " + e.name + ": face, body, hair and clothes." : "Select to put on " + e.name + ": face and body. Your clothes stay.";
         if (o && !asText(e.faceOf, e.bodyOf).empty()) desc += " Saved with " + asText(e.faceOf, e.bodyOf) + ".";
     }
     m.action(e.name, desc, [k, file] {
          if (const Entry* x = byFile(k, file)) putOn(k, *x);
      })
-        .val([who = e.who, pin = e.pinned, file = e.file, o] {
+        .val([who = e.who, pin = e.pinned, file = e.file, o, ped = k == BOTH && pedSave(k, e) == 1] {
             if (o && file == g_armedFile && util::now() < g_armedUntil) return std::string("Select again to put it on");
-            const std::string w = who.empty() ? std::string() : whoName(who);
+            const std::string w = who.empty() ? std::string() : ped ? "On " + whoName(who) : whoName(who);
             return pin && !omui::newMenu() ? (w.empty() ? std::string("Pinned") : "Pinned  " + w) : w;
         })
         .right([k, file] { openItem(k, file); }, "Options");
@@ -1005,12 +1039,27 @@ bool rescanPage(int k) {
     const bool own = rescan(k), bodies = k == BOTH && rescan(BODIES);
     return own || bodies;
 }
+// beta 23 (Nate: "in my characters it would say like a folder of jasons and folder of peds?"): the characters are in three folders the menu
+// has by itself, by whose look they are. One the player put in a folder of their own stays in that one; one of theirs that's
+// called the same as one of these is this one.
+const char* const kSorted[3] = {"Jason", "Lucia", "Peds"};
+int sortedAs(const Entry& e) {
+    if (!e.folder.empty()) {
+        for (int g = 0; g < 3; ++g) if (lowerStr(e.folder) == lowerStr(kSorted[g])) return g;
+        return -1;
+    }
+    return pedSave(BOTH, e) ? 2 : e.who == "jason" ? 0 : 1;
+}
+bool inFolder(int k, const Entry& e, const std::string& folder) {
+    if (k == BOTH) for (int g = 0; g < 3; ++g) if (folder == kSorted[g]) return sortedAs(e) == g;
+    return e.folder == folder;
+}
 void folderPage(ui::Menu& m, int k) {
     rescanPage(k);
     m.title = g_openFolder[k];
     int n = 0;
     for (const Entry& e : g_lib[k])
-        if (e.folder == g_openFolder[k]) entryRow(m, k, e), ++n;
+        if (inFolder(k, e, g_openFolder[k])) entryRow(m, k, e), ++n;
     if (!n) m.info("Empty", "Nothing is in this folder now.");
 }
 // Once, the first time My Characters opens with bodies saved: where they are now.
@@ -1037,10 +1086,6 @@ void listPage(ui::Menu& m, int k) {
     if (k == MP_BOTH && zexmPed()) {
         m.section("Become someone else", "on your own server");
         faces::ownRows(m);
-    }
-    if (k == BOTH && session::story() && omui::newMenu()) {  // 2.0.0 beta 10: from Home to here (the old menu has it on its Home)
-        m.section("You're " + faces::pedName());
-        m.action("Back to " + faces::leadBehind(), util::fmt("You're %s now. %s is untouched, with all your edits.", faces::pedName().c_str(), faces::leadBehind().c_str()), [] { faces::backToLead(); });
     }
     if (mp(k) && !zexmPed())
         m.info("They Go On in ZexM", o ? "Put these on in ZexM, on a server you host yourself. What you save here in story mode is there too."
@@ -1086,9 +1131,16 @@ void listPage(ui::Menu& m, int k) {
     }
     std::vector<std::string> folders;
     for (const Entry& e : g_lib[k])
-        if (!e.folder.empty() && std::find(folders.begin(), folders.end(), e.folder) == folders.end()) folders.push_back(e.folder);
+        if (!e.folder.empty() && (k != BOTH || sortedAs(e) < 0) && std::find(folders.begin(), folders.end(), e.folder) == folders.end()) folders.push_back(e.folder);
     std::sort(folders.begin(), folders.end(), [](const std::string& a, const std::string& b) { return lowerStr(a) < lowerStr(b); });
     m.section("Folders");
+    if (k == BOTH && !g_lib[k].empty())  // beta 23
+        for (int g = 0; g < 3; ++g) {
+            const int n = int(std::count_if(g_lib[k].begin(), g_lib[k].end(), [g](const Entry& e) { return sortedAs(e) == g; }));
+            m.link(kSorted[g], g_folderPage[k], g == 2 ? "Everyone else you saved. Each one says who they go on." : util::fmt("Every %s you saved.", kSorted[g]), [k, g] { g_openFolder[k] = kSorted[g]; })
+                .val([n] { return util::fmt("%d", n); });
+            m.items.back().icon = "person";
+        }
     for (const std::string& f : folders) {
         int n = 0;
         for (const Entry& e : g_lib[k]) n += e.folder == f ? 1 : 0;
@@ -1096,9 +1148,9 @@ void listPage(ui::Menu& m, int k) {
                [k, f] { g_openFolder[k] = f; })
             .val([n] { return util::fmt("%d", n); });
     }
-    m.section(o ? "Your outfits" : b ? "Your characters" : "Your bodies", "select one to put it on");
+    if (k != BOTH) m.section(o ? "Your outfits" : b ? "Your characters" : "Your bodies", "select one to put it on");
     for (const Entry& e : g_lib[k])
-        if (e.folder.empty()) entryRow(m, k, e);
+        if (e.folder.empty() && k != BOTH) entryRow(m, k, e);
     if (g_lib[k].empty())
         m.info(o ? "No saved outfits yet" : b ? "No saved characters yet" : "No saved bodies yet",
                "Save one with the rows above, or import a share code in the desktop app: it shows up here straight away.");
@@ -1324,6 +1376,77 @@ void buildPages() {
     ui::get(g_slotPage).rebuild = [](ui::Menu& m) { slotPage(m); };
 }
 
+// ---- beta 23: two looks each (two_looks.inc) ---------------------------------------------------------------------------------
+bool flippingNow() { return g_flip.on; }
+int lookSlot(int w) { return twoRead(), slotOf(w); }
+void lookBefore(int w) { keepBefore(w); }
+// Worker: lead W's face and body were just changed (not by a flip). true: that made it the other look, with an Undo step of its own.
+bool lookMoved(int w, bool someoneElse, bool any, bool person) {
+    if (w != 0 && w != 1) return false;
+    twoRead();
+    Two& T = g_two[w];
+    const int on = T.on, to = !on && someoneElse ? 1 : on && !any ? 0 : on;
+    const std::string called = std::exchange(g_nextName, std::string());
+    g_watch.changed = true, g_watch.base = 0;
+    if (to == on) {
+        if (on && person) T.look[1] = Look{called, "", "", 0}, twoWrite();  // somebody new in the ped's place
+        else if (on && !called.empty()) T.look[1].name = called;
+        return false;
+    }
+    const Look was = T.look[to];
+    T.look[to] = Look{to ? called : "", "", "", 0};
+    T.on = to;
+    twoWrite();
+    faces::undoSlot(w, to);
+    undoTo(w, on, to, was);
+    util::log("two looks: %s: %s now", leadIs(w), to ? "somebody else's face and body: that's the ped's look" : "their own face and body: that's their own look");
+    if (to) util::toast("Your own %s is kept as it was. Switch back at the top of Home.", leadIs(w));
+    return true;
+}
+void flipLook() {
+    if (!canFlip()) return;
+    const int w = game::lead(), to = 1 - lookSlot(w);
+    if (to && !g_two[w].look[1].any()) {
+        util::toast("%s has no ped yet. Pick someone, then take Everything.", leadIs(w));
+        faces::swapFor("all");
+        if (ui::isOpen()) ui::push(omui::newMenu() ? faces::swapPage() : faces::facePage());
+        return;
+    }
+    keepBefore(w);
+    json::Value shape;
+    if (to && json::parse(g_two[w].look[1].shape, &shape) && faces::pedIncomplete(shape))
+        return faces::pedComplete(shape, w, g_two[w].look[1].name, [w](const json::Value& all) {
+            g_two[w].look[1].shape = json::write(all, false);
+            if (game::lead() == w) goLook(w, 1, nullptr, false);
+        });
+    goLook(w, to, nullptr, false);
+}
+void ownLookThen(std::function<void()> then) {
+    const int w = game::lead();
+    if (lookSlot(w) == 0) { if (then) then(); return; }
+    if (!canFlip()) return;
+    keepBefore(w);
+    goLook(w, 0, nullptr, false, std::move(then));
+}
+std::string pedLookName(int w) { return twoRead(), pedCalled(w); }
+void lookRow(ui::Menu& m) {
+    const int w = game::lead();
+    if (session::on() || w < 0) return;
+    const bool ped = lookSlot(w) == 1;
+    const std::string them = pedLookName(w), mine = lookName(w, 0), its = lookName(w, 1);
+    m.action(ped ? its : mine, ped ? util::fmt("You're %s now. Press to be your own %s again, as you left them.", them.c_str(), leadIs(w))
+                             : them.empty() ? util::fmt("Press to pick someone %s can turn into. Your own %s stays as it is.", leadIs(w), leadIs(w))
+                                            : util::fmt("Press to be %s. Your own %s stays as it is.", them.c_str(), leadIs(w)),
+             [] { flipLook(); })
+        .val([ped, them, mine] { return ped ? "Switch to " + mine : them.empty() ? std::string("Add a ped") : "Switch to " + them; })
+        .saveAs("Switch Look");
+    m.items.back().icon = "swap";
+    if (ped) m.items.back().sub = them;
+}
+#ifdef OBM_TEST
+void testTwo(bool files) { g_two[0] = g_two[1] = Two{}, g_twoRead = false, g_flip = Flip{}, g_twoNext = nullptr, g_nextName.clear(), g_watch = Watch{}, util::muteToasts(false); if (files) DeleteFileW(twoPath().c_str()); }
+#endif
+
 // Every frame: while one of our pages is open, the folder is looked at once a second (the app may have imported or
 // renamed something), and the page follows.
 // ---- 1.2.0: Undo, one step at a time ----------------------------------------------------------------------------------
@@ -1345,7 +1468,8 @@ struct Step { int kind = CLOTHES; std::vector<metaped::Worn> clothes, hair; std:
 bool g_hairStep = false, g_selfStep = false;
 std::vector<metaped::Worn> g_hairWas;
 uint32_t g_setsWas[2] = {0, 0};
-std::vector<Step> g_stack[3];  // Lucia, Jason, a ped of your own
+std::vector<Step> g_stack[5];  // Lucia, Jason, a ped of your own; beta 23: Lucia's ped, Jason's ped (each look has steps of its own)
+int cell(int w) { return (w == 0 || w == 1) && slotOf(w) ? w + 3 : w; }
 int whose() { return game::lead() >= 0 ? game::lead() : session::story() ? 2 : -1; }
 const char* named(int w) { return w == 1 ? "Jason" : w == 0 ? "Lucia" : "your ped"; }
 std::vector<metaped::Worn> g_clothes;  // what's on now (the last steady read)
@@ -1401,8 +1525,8 @@ void push(int w, Step st) {
     if (g_layersWas.withLayers && util::now() < g_layersUntil)
         st.withLayers = true, st.layersOff = g_layersWas.layersOff, st.layersOn = g_layersWas.layersOn;
     g_layersWas = Step{};
-    g_stack[w].push_back(std::move(st));
-    if (g_stack[w].size() > 30) g_stack[w].erase(g_stack[w].begin());
+    g_stack[cell(w)].push_back(std::move(st));
+    if (g_stack[cell(w)].size() > 30) g_stack[cell(w)].erase(g_stack[cell(w)].begin());
 }
 void tick(double now) {
     if (now < g_next) return;
@@ -1411,8 +1535,9 @@ void tick(double now) {
     const Ped me = game::me();
     const int w = whose();
     if (game::lead() >= 0) g_stack[2].clear();  // you're one of them again: what you did as somebody else stays with that one
-    if (!(me == g_ped) || w != g_lead) {  // a load or the other lead: no step across it
-        g_ped = me, g_lead = w;
+    if (flipping()) { g_have = false, g_hairStep = false, g_layersWas = Step{}; return; }  // beta 23: the other look goes on
+    if (!(me == g_ped) || cell(w) != g_lead) {  // a load, the other lead or the other look: no step across it
+        g_ped = me, g_lead = cell(w);
         g_have = false, g_sig = 0, g_hairStep = false;
     }
     if (quiet()) { g_sigSince = now; return; }
@@ -1431,7 +1556,7 @@ void tick(double now) {
         Step st;
         st.kind = CLOTHES, st.clothes = g_clothes;
         push(w, st);
-        util::log("undo: Body Layers changed: step %zu for %s", g_stack[w].size(), named(w));
+        util::log("undo: Body Layers changed: step %zu for %s", g_stack[cell(w)].size(), named(w));
         return;
     }
     std::string shape = g_shape;
@@ -1442,13 +1567,13 @@ void tick(double now) {
             st.kind = CLOTHES, st.clothes = g_clothes;
             if (g_hairStep) st.withHair = true, st.self = g_selfStep, st.hair = g_hairWas, st.sets[0] = g_setsWas[0], st.sets[1] = g_setsWas[1];
             push(w, st);
-            util::log("undo: clothes changed: step %zu for %s", g_stack[w].size(), named(w));
+            util::log("undo: clothes changed: step %zu for %s", g_stack[cell(w)].size(), named(w));
         }
         if (ss != g_shapeSig && !g_shape.empty()) {
             Step st;
             st.kind = SHAPE, st.shape = g_shape;
             push(w, st);
-            util::log("undo: body shape changed: step %zu for %s", g_stack[w].size(), named(w));
+            util::log("undo: body shape changed: step %zu for %s", g_stack[cell(w)].size(), named(w));
         }
     }
     g_clothes = clothes, g_clothesSig = cs, g_shape = shape, g_shapeSig = ss, g_have = true, g_rebase = false, g_hairStep = false;
@@ -1483,7 +1608,7 @@ void noteSwap(int w, bool withClothes, const std::vector<metaped::Worn>& hair) {
     st.kind = SWAP, st.clothes = g_clothes, st.withClothes = withClothes && g_have, st.hair = hair;
     push(w, st);
     g_rebase = true;  // what the swap changed (a body's sliders, a clone's clothes) is part of this step
-    util::log("undo: a swap: step %zu for %s", g_stack[w].size(), named(w));
+    util::log("undo: a swap: step %zu for %s", g_stack[cell(w)].size(), named(w));
 }
 void notePed(std::function<void()> back) {
     using namespace undo_;
@@ -1494,21 +1619,32 @@ void notePed(std::function<void()> back) {
     g_rebase = true;
     util::log("undo: you became somebody else: step %zu", g_stack[2].size());
 }
+void noteLook(std::function<void()> back) {  // beta 23: a look of theirs moved to its own place (two_looks.inc)
+    using namespace undo_;
+    const int w = whose();
+    if (w != 0 && w != 1) return;
+    Step st;
+    st.kind = WHO;
+    g_also = std::move(back), g_layersWas = Step{}, g_hairStep = false;
+    push(w, st);
+    g_rebase = true;
+    util::log("undo: from one look to the other: step %zu for %s", g_stack[cell(w)].size(), named(w));
+}
 size_t undoSteps() {
     const int w = undo_::whose();
-    return w < 0 ? 0 : undo_::g_stack[w].size();
+    return w < 0 ? 0 : undo_::g_stack[undo_::cell(w)].size();
 }
 void undoLast() {
     using namespace undo_;
     const int w = whose();
     if (w < 0) return util::toast("Undo works as Jason or Lucia.");
-    if (g_stack[w].empty()) return util::toast("Nothing to undo yet.");
+    if (g_stack[cell(w)].empty()) return util::toast("Nothing to undo yet.");
     if (jobs::busy() || omui::workingShown()) return util::toast("Still changing: press Undo again in a moment.");
-    const Step st = g_stack[w].back();
-    g_stack[w].pop_back();
+    const Step st = g_stack[cell(w)].back();
+    g_stack[cell(w)].pop_back();
     g_rebase = true;  // where it ends is the current state, not a new step
     util::log("undo: back one step for %s (%s, %zu left)", named(w),
-              st.kind == WHO ? "who you are" : st.kind == SWAP ? "a swap" : st.kind == CLOTHES ? "clothes" : "body shape", g_stack[w].size());
+              st.kind == WHO ? "who you are" : st.kind == SWAP ? "a swap" : st.kind == CLOTHES ? "clothes" : "body shape", g_stack[cell(w)].size());
     if (st.kind == WHO) return st.also();
     struct Layers {  // after the rest of the step
         const Step& st;
@@ -1680,7 +1816,7 @@ void tick(double now) {
             if (l.ok && l.clothes == g_now.clothes && (g_from.empty() || e.file == g_on[BOTH])) g_from = e.name;
         }
 }
-void now(int k, const std::string& file) { g_pending.k = k, g_pending.lead = faces::realNow() && !session::story() && byFile(k, file) && wantsPed(k, *byFile(k, file)) ? 2 : undo_::whose(), g_pending.file = file, g_pending.at = util::now(); }
+void now(int k, const std::string& file) { if (file.empty()) return; g_pending.k = k, g_pending.lead = faces::realNow() && !session::story() && byFile(k, file) && wantsPed(k, *byFile(k, file)) ? 2 : undo_::whose(), g_pending.file = file, g_pending.at = util::now(); }
 bool is(int k, const std::string& file) { g_asked = util::now(); return !file.empty() && g_lead == undo_::whose() && g_on[k] == file; }
 }  // namespace on_
 }  // namespace
@@ -1707,20 +1843,20 @@ void keepTick(double now) {
     nextLook = now + 1.0;
     keepRead();
     const int l = game::lead();
-    if ((l != 0 && l != 1) || g_keepOn[l].empty()) { pending = false; return; }
+    if ((l != 0 && l != 1) || g_keepOn[keepCell(l)].empty()) { pending = false; return; }
     if (jobs::busy() || weatherfix::missionNow() == 1) return;  // later (a mission: once it is over)
     const Ped me = game::me();
     std::vector<metaped::Worn> on;
     if (!game::exists(me) || !metaped::worn(me, &on, nullptr) || on.empty()) return;
     pending = false;
-    const std::string tok = g_keepOn[l];
+    const std::string tok = g_keepOn[keepCell(l)];
     const size_t colon = tok.find(':');
     const int k = colon == std::string::npos ? -1 : atoi(tok.substr(0, colon).c_str());
     const Entry* e = (k == OUTFITS || people(k)) ? byFile(k, tok.substr(colon + 1)) : nullptr;
     if (e && wantsPed(k, *e)) return;  // 2.0.0 beta 5: nobody is turned into somebody else by itself
     if (!e) {
         util::log("library: keep it on: %s's kept outfit is gone from the library: ended", l ? "Jason" : "Lucia");
-        g_keepOn[l].clear();
+        g_keepOn[keepCell(l)].clear();
         return keepWrite();
     }
     const int missing = keepMissing(e->data, on);
@@ -1731,6 +1867,7 @@ void keepTick(double now) {
     g_keepPutting = false;
 }
 void tick(double now) {
+    twoTick(now);
     undo_::tick(now);
     if (!session::on()) keepTick(now);  // 1.4.1
     on_::tick(now);

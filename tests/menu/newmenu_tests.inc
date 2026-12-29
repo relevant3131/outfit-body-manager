@@ -131,15 +131,15 @@ static void newMenuTests() {
 
     // ---- getting around
     home(), key(VK_HOME);
-    CHECK(ui::selected() == 0 && page().items[0].label == "My Looks", "My Looks first");
-    key(VK_DOWN);
+    CHECK(ui::selected() == 0 && page().items[0].label == "My Lucia" && page().items[1].label == "My Looks", "the look switch first, then My Looks");
+    key(VK_DOWN), key(VK_DOWN);
     CHECK(page().items[size_t(ui::selected())].label == "Swap", "Down: Swap");
     key(VK_RIGHT), key(VK_RIGHT);
     CHECK(page().items[size_t(ui::selected())].label == "Hair & Makeup", "Right twice: Hair & Makeup");
     key(VK_DOWN);
     CHECK(page().items[size_t(ui::selected())].label == "Undo & Fix", "Down: the tile under it");
     key(VK_DOWN);
-    CHECK(page().items[size_t(ui::selected())].label == "My Looks", "Down again: round to the top");
+    CHECK(page().items[size_t(ui::selected())].label == "My Lucia", "Down again: round to the top");
     pick("My Looks");
     CHECK(image() == "my_outfits" && drawn("Outfits") && drawn("Characters"), "My Looks: Outfits first, both names in view");
     pad(0x0200);
@@ -274,7 +274,9 @@ static void newMenuTests() {
         CHECK(ticked("Lucia Outfit 1"), "the piece back on: it is again");
         key(VK_TAB), pick("Save My Character"), frames(400), jobs::runPosted(), frames(300);
         const std::string who = strip().substr(strip().find(" / ") + 3);
-        CHECK(who.find("Look") != std::string::npos && ticked(who), "a character just saved has it too (%s)", strip().c_str());
+        const bool inFolder = rowOf(who) < 0 && goTo("Lucia");
+        if (inFolder) key(VK_RETURN), frames(200);
+        CHECK(who.find("Look") != std::string::npos && inFolder && ticked(who), "a character just saved has it too (%s)", strip().c_str());
         const auto shape = bodyshape::bodyText();
         bodyshape::simSet(true, 2), frames(300);
         if (bodyshape::bodyText() != shape) CHECK(!ticked(who) && strip().find("/ Lucia") != std::string::npos && strip().find("Look") == std::string::npos, "another body: no tick (%s)", strip().c_str());

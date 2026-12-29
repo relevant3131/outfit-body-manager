@@ -219,7 +219,7 @@ void spPersonPage(ui::Menu& m) {
     };
     if (all)
         m.toggle("Everything", &g_take.all, session::on() ? "All of them on the character ZexM gave you." : real ? util::fmt("You really become them, and %s stays untouched. Undo puts you back.", leadBehind().c_str())
-                 : live ? "All of them, exactly as they stand there. Undo puts you back." : "Become them: all of it at once. Undo puts you back.", [] { tickedNow(&g_take.all); })
+                 : util::fmt("You turn into them, and your own %s is kept. Switch back on Home.", whoName(game::lead())), [] { tickedNow(&g_take.all); })
             .noSave().tile(12, 84, "all", "Face, body, skin tone, hair and clothes").testing();
     m.section(all ? "Or pick what you like" : "What you can take");
     if (some) {
@@ -258,15 +258,14 @@ void spMine(ui::Menu& m) {
         m.info(n.empty() ? "Your ZexM Character" : n, session::on() ? "On the character ZexM gave you." : util::fmt("A character of your own, not Jason or Lucia. What you change never touches %s. Missions, saving the game and %s's guns stay with %s.", leadBehind().c_str(), leadBehind().c_str(), leadBehind().c_str()));
         m.items.back().icon = "person";
         if (session::on() && ownWasHere()) m.action("Back to My ZexM Character", "The face, body, hair and clothes ZexM gave you.", [] { backToOwnPed(); });
-        realRows(m);
-        m.section("When you take everything");
-        realToggle(m);
         m.section("Put it back");
         undoRow(m);
         return;
     }
     if (w < 0) return void(m.info("Play as Jason or Lucia", "Go back to your story character first."));
     const Lead& L = g_lead[w];
+    m.section(library::lookSlot(w) ? util::fmt("%s's Ped is on", whoName(w)) : util::fmt("Your own %s is on", whoName(w)));
+    library::lookRow(m);
     m.section("From someone else");
     for (int k = 0; k < 2; ++k) {
         const Part& p = L.now.part[k];
@@ -293,9 +292,6 @@ void spMine(ui::Menu& m) {
     if (L.paused) m.info("Paused", "The game kept putting it back the way it was. Pick it again to try once more.");
     if (L.now.part[BODY].matched)
         m.info("Matched Body", util::fmt("%s's real body only comes with their whole look, so it's matched on yours: their shape and skin tone. Your own comes back with your own body.", L.now.part[BODY].name.c_str()));
-    m.section("When you take everything");
-    realRows(m);
-    realToggle(m);
     m.section("Put it back");
     if (!g_outfitBefore.empty()) {
         m.action("Put My Outfit Back", "What you wore before the last outfit you took from someone.", [] {
@@ -337,7 +333,7 @@ bool personNext(int dir) {
 void swapFor(const char* part) {
     const std::string p = part ? part : "";
     g_take = Take{};
-    g_take.outfit = p == "outfit", g_take.makeup = p == "makeup", g_take.bodyHair = p == "bodyhair";
+    g_take.all = p == "all", g_take.outfit = p == "outfit", g_take.makeup = p == "makeup", g_take.bodyHair = p == "bodyhair";
 }
 std::vector<std::pair<const char*, std::string>> swapStrip() {
     if (session::ownPed()) return {{"person", ownName().empty() ? std::string("Your ZexM character") : ownName()}};

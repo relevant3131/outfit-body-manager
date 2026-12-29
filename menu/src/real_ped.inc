@@ -11,36 +11,13 @@
 // weapon wheel's own guns, a face or a body by itself.
 struct Before { bool lead = true; json::Value shape; std::string who, list, name; };  // who you were, for Undo and the last ped
 struct Real { bool on = false; Ped ped; uint64_t model = 0; std::string name; } g_real;
+#ifdef OBM_TEST
+Before g_last;                      // the last one you were, for the tests
+#endif
 std::function<void()> g_afterBack;  // on the menu's own fiber, once you're Jason or Lucia again
 bool g_undoingPed = false;          // Undo's own way back is no new step
-bool g_lastRead = false;
-Before g_last;                      // the last one you were (last_ped.json); lead: nobody yet
-std::string g_lastText;
 
 const char* leadName() { return game::lead() >= 0 ? (game::lead() ? "Jason" : "Lucia") : game::originalCharacter() == 0xD058819Fu ? "Lucia" : "Jason"; }
-std::wstring lastPath() { return util::dataDir() + L"last_ped.json"; }
-void readLast() {
-    if (g_lastRead) return;
-    g_lastRead = true;
-    std::string t;
-    for (const std::string& line : util::readLines(lastPath())) t += line + "\n";
-    json::Value v;
-    if (t.empty() || t.size() > 512 * 1024 || !json::parse(t, &v) || !v.get("shape") || v.s("name").empty()) return;
-    if (!modelFromText(v.get("shape")->s("look_of"))) return;
-    g_last.lead = false, g_last.shape = *v.get("shape"), g_last.who = v.s("who"), g_last.list = v.s("outfit"), g_last.name = v.s("name");
-    g_lastText = t;
-}
-void keepAsLast(const Before& b) {
-    if (b.lead) return;
-    readLast();
-    g_last = b;
-    json::Value v = json::Value::object();
-    v.set("name", json::Value::string(b.name)), v.set("who", json::Value::string(b.who)), v.set("shape", b.shape), v.set("outfit", json::Value::string(b.list));
-    const std::string t = json::write(v, true) + "\n";
-    if (t == g_lastText) return;
-    g_lastText = t;
-    util::writeFileSoon(lastPath(), t);
-}
 // The menu's own fiber: who you are now, all of them, as a save has it.
 Before whoBefore() {
     Before b;
@@ -51,7 +28,9 @@ Before whoBefore() {
     if (!ownToShape(&b.shape) || !wardrobe::serviceCurrent(&b.who, &b.list, &why)) return Before{};
     g_notHeld = held;
     b.lead = false, b.name = pedName();
-    keepAsLast(b);
+#ifdef OBM_TEST
+    g_last = b;
+#endif
     return b;
 }
 // On the menu's own fiber: whether you can become that person now.
@@ -70,9 +49,7 @@ bool realFits(uint64_t model, bool say) {
 bool safeFits(uint64_t model) {
     const int w = game::lead(), its = sexOf(model);
     if (w >= 0 && its >= 0 && its != sexOfLead(w))
-        return util::notify(g_realOn ? "You're on a mission, and that one needs %s. You can be %s after it." : "Your swaps are set to story safe, so %s can't be %s. Switch on Really Become Them for that.", whoName(w),
-                            its ? "a woman" : "a man"), false;
-    if (g_realOn && weatherfix::missionNow() == 1) util::toast("On a mission you stay %s and only look like them.", w == 1 ? "Jason" : "Lucia");
+        return util::notify("That's %s, and %s go on %s. Switch to %s first, then pick them again.", its ? "a woman" : "a man", its ? "women" : "men", whoName(1 - w), whoName(1 - w)), false;
     return true;
 }
 void goBackTo(const Before& b);
@@ -132,7 +109,7 @@ void slidersFrom(const json::Value& shape, const OwnWant& w, int its) {
 void saidBecame(const std::string& name, int left) {
     if (session::on()) return util::toast("You're %s now, exactly as they are. Your height stays as ZexM has it.", name.c_str());
     if (left > 0) util::notify("You're %s now, except %d of the clothing pieces that wouldn't go on.", name.c_str(), left);
-    else util::toast("You're %s now. %s stays untouched.%s", name.c_str(), leadName(), omui::switchHint(true).c_str());
+    else util::toast("You're %s now. %s stays untouched.", name.c_str(), leadName());
     static bool told = false;
     if (told) return;
     told = true;
@@ -219,46 +196,18 @@ void backToLead(std::function<void()> then) {
         g_real = Real{};
         util::log("real ped: %s again, after \"%s\"", name.c_str(), was.c_str());
         if (then) g_afterBack = then;
-        else util::toast("You're %s again. Nothing on %s has changed.%s", name.c_str(), name.c_str(), omui::switchHint(false).c_str());
+        else util::toast("You're %s again. Nothing on %s has changed.", name.c_str(), name.c_str());
     });
 }
-std::string lastPedName() {
-    if (session::story()) return pedName();
-    readLast();
-    return g_last.lead ? "" : g_last.name;
-}
 #ifdef OBM_TEST
-void testRestart() { g_lastRead = false, g_last = Before{}, g_lastText.clear(), g_real = Real{}; }  // the game started again: only the files are left
-#endif
-uint64_t lastPedModel() {
-    if (session::story()) return game::modelOf(game::me());
-    readLast();
-    return g_last.lead ? 0 : modelFromText(g_last.shape.s("look_of"));
-}
+std::string lastPedName() { return session::story() ? pedName() : g_last.lead ? "" : g_last.name; }
 void bePedAgain() {
     if (session::on() || session::story()) return;
-    readLast();
-    if (g_last.lead) return util::notify("There's nobody yet: become someone first, with Everything in Swap or a saved character.");
     if (weatherfix::missionNow() == 1) return util::notify("You're on a mission, and that needs Jason or Lucia. You can be %s after it.", g_last.name.c_str());
     const Before b = g_last;
     ownFromShape(b.shape, b.who, b.name, [list = b.list, name = b.name] { return std::max(0, wardrobe::dressMe(list, name, nullptr)); });
 }
-void realRows(ui::Menu& m) {
-    if (session::on()) return;
-    if (session::story()) {
-        m.action(util::fmt("Back to %s", leadName()), util::fmt("You're %s now. %s is untouched, with all your edits.", pedName().c_str(), leadName()), [] { backToLead(); });
-        m.items.back().icon = "undo";
-    } else if (const std::string n = lastPedName(); !n.empty()) {
-        m.action(util::fmt("Be %s Again", n.c_str()), "The last person you were, as you left them.", [] { bePedAgain(); });
-        m.items.back().icon = "person";
-    }
-}
-void realToggle(ui::Menu& m) {
-    if (session::on()) return;
-    m.toggle("Really Become Them", &g_realOn, "On: taking Everything makes you that person, man or woman, and Jason and Lucia stay as they are. Missions still need Jason or Lucia. "
-             "Off, story safe: Jason or Lucia only looks like them, so it works on missions.", [] { save(); ui::refresh(); }).noSave();
-    m.items.back().icon = "person";
-}
+#endif
 void realTick(double now) {
     if (g_afterBack && !jobs::busy() && !g_working) {
         const auto then = std::move(g_afterBack);
@@ -268,7 +217,6 @@ void realTick(double now) {
     pendingTick(now);
     if (session::on()) return;
     static double missionAt = -1, nextKeep = 0, nextBack = 0;
-    static std::vector<uint32_t> seen;
     static bool told = false;
     if (!session::story()) {
         if (g_real.on && !jobs::busy() && !g_working) {  // a death, a load, the game's own switch
@@ -279,7 +227,7 @@ void realTick(double now) {
         return;
     }
     if (jobs::busy() || g_working) return;
-    if (!g_real.on || g_real.ped != game::me()) g_real = Real{true, game::me(), game::modelOf(game::me()), ""}, g_real.name = pedName(), seen.clear();
+    if (!g_real.on || g_real.ped != game::me()) g_real = Real{true, game::me(), game::modelOf(game::me()), ""}, g_real.name = pedName();
     if (now < nextKeep) return;
     nextKeep = now + 0.5;
     if (weatherfix::missionNow() == 1) {  // the story knows Jason and Lucia only
@@ -291,17 +239,5 @@ void realTick(double now) {
         return backToLead([was, lead] { util::notify("A mission needs %s, so you're %s again. You can be %s again after it.", lead.c_str(), lead.c_str(), was.c_str()); });
     }
     missionAt = -1, told = false;
-    if (ENTITY::IS_ENTITY_DEAD(game::me()) || CAM::IS_SCREEN_FADED_OUT()) return;
-    static double keepAt = 0;
-    if (now < keepAt) return;
-    keepAt = now + 4.0;
-    std::vector<Worn> on;
-    if (!metaped::worn(game::me(), &on, nullptr)) return;
-    std::vector<uint32_t> is;
-    for (const Worn& x : on) is.push_back(x.item);
-    for (char c : bodyshape::bodyText()) is.push_back(uint32_t(c));
-    if (is == seen) return;  // kept as they are (last_ped.json), so a death or a load doesn't lose what you changed
-    seen = is;
-    whoBefore();
 }
 namespace {
