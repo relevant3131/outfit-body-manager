@@ -2540,6 +2540,18 @@ uint32_t headBefore(const Ped& p) {
             if (isHeadCat(x.cat)) return x.item;
     return 0;
 }
+bool onPicture(const Ped& copy) {
+    load();
+    const Ped me = game::me();
+    const int w = who(me);
+    if (w < 0 || !g_st[w].on || copy == me || !game::exists(copy)) return false;
+    std::string why;
+    if (lookCall(w, copy, g_st[w], &why) != looks::Result::Done) return util::log("wear look: the look didn't go on the picture of %s: %s", whoName(w), why.c_str()), false;
+    for (int i = 0; i < 40 && game::exists(copy) && !vh::invoke<BOOL>(0x273014C35F437051ull, copy); ++i) WAIT(50);  // IS_PED_READY_TO_RENDER
+    if (!game::exists(copy)) return false;
+    wardrobe::dressOverLook(copy, g_custom[w].add, g_custom[w].off);
+    return true;
+}
 bool putOnAgain() {
     load();
     const Ped me = game::me();

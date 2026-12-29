@@ -286,6 +286,9 @@ uint8_t* g_blob = nullptr;
 struct Entry { uint32_t item; const void* definition; };
 std::atomic<const Entry*> g_entries{nullptr};
 size_t g_entryCount = 0;
+const Entry* g_lookEntries = nullptr;     // hair, makeup and tattoos of people: answered for only while the salon's or the parlor's own page is open
+size_t g_lookCount = 0;
+std::atomic<const Entry*> g_looks{nullptr};
 std::atomic<uint32_t> g_answered{0};
 uint64_t (*g_find)(uint64_t, uint64_t) = nullptr;
 // The stand-ins: their twin's, for as long as the game runs (a page may still ask for one it has just closed over)
@@ -304,13 +307,16 @@ uint64_t findOurs(uint64_t body, uint64_t item) {
     if (own || uint8_t(body) != 0) return own;
     const uint32_t id = uint32_t(item);
     if (const uint32_t twin = twinOf(id)) return g_find(body, twin);
-    const Entry* e = g_entries.load(std::memory_order_acquire);
-    if (!e) return own;
-    const Entry* const end = e + g_entryCount;
-    const Entry* const at = std::lower_bound(e, end, id, [](const Entry& a, uint32_t b) { return a.item < b; });
-    if (at == end || at->item != id) return 0;
-    g_answered.fetch_add(1, std::memory_order_relaxed);
-    return reinterpret_cast<uint64_t>(at->definition);
+    const auto from = [id](const Entry* e, size_t n) -> uint64_t {
+        if (!e) return 0;
+        const Entry* const end = e + n;
+        const Entry* const at = std::lower_bound(e, end, id, [](const Entry& a, uint32_t b) { return a.item < b; });
+        if (at == end || at->item != id) return 0;
+        g_answered.fetch_add(1, std::memory_order_relaxed);
+        return reinterpret_cast<uint64_t>(at->definition);
+    };
+    if (const uint64_t d = from(g_entries.load(std::memory_order_acquire), g_entryCount)) return d;
+    return from(g_looks.load(std::memory_order_acquire), g_lookCount);
 }
 // The unlock list. It's saved with the game, so nothing is put in it: only answered for.
 std::atomic<const uint32_t*> g_ids{nullptr};  // every piece that's in, sorted
@@ -405,10 +411,12 @@ void kitTagsOurs(void* p) {
     auto* c = static_cast<Call*>(p);
     const uint64_t asked = c->args[1];
     vm::asked("a piece's tags", uint32_t(asked));
-    g_kitTags(p);
-    if (c->out[0]) return;
     const kitread::Piece* const x = piece(uint32_t(asked));
-    if (!x) return;
+    // (where the salon's and the parlor's page look at a piece from is one of its tags, and people's have none: always the twin's there)
+    if (!x || !(x->lead & kLike)) {
+        g_kitTags(p);
+        if (c->out[0] || !x) return;
+    }
     c->args[1] = x->twin;
     g_kitTags(p);
     c->args[1] = asked;
@@ -421,11 +429,12 @@ gatehook::Hook g_uiHook{kUiData, uiDataOurs, &g_uiData, "a piece's texts on the 
 gatehook::Hook g_tagsHook{kKitTags, kitTagsOurs, &g_kitTags, "a piece's tags"};
 void allOut() {  // before a reload: ViceHook takes its own hooks out
     g_stop = true;
-    g_entries = nullptr, g_idCount = 0, g_open = nullptr, g_standing = nullptr;
+    g_entries = nullptr, g_looks = nullptr, g_idCount = 0, g_open = nullptr, g_standing = nullptr;
     for (gatehook::Hook* h : {&g_uiHook, &g_tagsHook}) gatehook::takeOut(*h);
     for (Front* f : {&g_findFront, &g_listedFront, &g_flagsFront, &g_textFront}) if (f->gate.in) gatehook::takeOut(f->gate);
     if (g_reader.joinable()) g_reader.join();
 }
+std::vector<uint32_t> g_wanted;           // set before the reader starts: the clothes on our list, and the salon's and the parlor's of people
 void reader() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     const DWORD t0 = GetTickCount();
@@ -436,9 +445,9 @@ void reader() {
         const std::wstring game = kitread::gameFolder();
         if (game.empty()) { why = "the game's packs.rpf wasn't found (settings.ini game_folder= can name its folder)"; continue; }
         const DWORD t1 = GetTickCount();
-        ok = kitread::readAll(game, uintptr_t(base()), list().wanted, g_stop, &g_read, &why);
+        ok = kitread::readAll(game, uintptr_t(base()), g_wanted, g_stop, &g_read, &why);
         if (ok) util::log("studio: the clothes no shop has: %zu of %zu definitions read from %d of the game's files in %u ms (looked for the folder %u ms), %zu KB", g_read.items.size(),
-                          list().wanted.size(), g_read.files, GetTickCount() - t1, t1 - t0, g_read.blob.size() / 1024);
+                          g_wanted.size(), g_read.files, GetTickCount() - t1, t1 - t0, g_read.blob.size() / 1024);
     }
     if (!ok) g_why = why, util::log("studio: the clothes no shop has couldn't be read: %s", why.c_str());
     g_state = ok ? 2 : -1;
@@ -498,6 +507,9 @@ void piecesWarm() {
     static const bool unload = util::onPluginUnload(&allOut);
     if (!unload || !g_state.compare_exchange_strong(none, 1)) return;
     if (list().pieces.empty()) { g_why = g_listWhy, g_state = -1; return; }
+    g_wanted = wardrobe::salonPacked();
+    g_wanted.insert(g_wanted.end(), list().wanted.begin(), list().wanted.end());
+    std::sort(g_wanted.begin(), g_wanted.end()), g_wanted.erase(std::unique(g_wanted.begin(), g_wanted.end()), g_wanted.end());
     g_reader = std::thread(reader);
 }
 Have piecesHave(std::string* why) {
@@ -521,8 +533,11 @@ bool definitionsIn() {
     for (int i = 0; i < 7; ++i) types[i] = base() + kTypes[i];
     auto* e = static_cast<Entry*>(forGood((g_read.items.size() + 1) * sizeof(Entry)));
     if (!g_blob || !e || !settle(g_read, g_blob, types)) return util::log("studio: the definitions that were read don't fit together: they stay out"), false;
-    for (size_t i = 0; i < g_read.items.size(); ++i) e[i] = {g_read.items[i], g_blob + g_read.at[i]};
-    g_entryCount = g_read.items.size();
+    size_t n = 0, last = g_read.items.size();
+    for (size_t i = 0; i < g_read.items.size(); ++i) if (std::binary_search(list().wanted.begin(), list().wanted.end(), g_read.items[i])) e[n++] = {g_read.items[i], g_blob + g_read.at[i]};
+    g_entryCount = n;
+    for (size_t i = 0; i < g_read.items.size(); ++i) if (!std::binary_search(list().wanted.begin(), list().wanted.end(), g_read.items[i])) e[n++] = {g_read.items[i], g_blob + g_read.at[i]};
+    g_lookEntries = e + g_entryCount, g_lookCount = last - g_entryCount;
     g_read = {};
     if (!putFront(g_findFront)) return false;
     g_entries.store(e, std::memory_order_release);
@@ -630,6 +645,36 @@ bool piecesIn(bool male, std::string* why) {
     return true;
 }
 uint32_t pieceSlot(uint32_t item) { return placeOf(findGuarded(item)); }
+bool looksKnown(std::string* why) {
+    for (const double from = util::now(); piecesHave(why) == Have::Reading && util::now() - from < 25.0 && !leaving();) WAIT(100);
+    if (piecesHave(why) == Have::Reading) return *why = "they're still being read from your game", false;
+    if (piecesHave(why) != Have::Read) return false;
+    if (!definitionsIn()) return *why = "something else in your game keeps the rest out", false;
+    return true;
+}
+void looks(bool on) { g_looks.store(on ? g_lookEntries : nullptr, std::memory_order_release); }
+bool looksIn(bool male, std::vector<kitread::Piece> v, std::vector<uint32_t>* in, std::string* why) {
+    static const bool unload = util::onPluginUnload(&allOut);
+    if (!unload) return *why = "this ViceHook is too old for it", false;
+    std::vector<Added> add;
+    for (const kitread::Piece& p : v) add.push_back({p.item, p.twin});
+    std::vector<uint32_t> is[3];
+    for (int i = 0; i < 3; ++i)
+        if (!extend(kTables[i], add, &is[i]) && kTables[i].needed) return util::log("salon: the game's %s aren't as expected", kTables[i].name), *why = "another mod changed the game's list of clothes", false;
+    std::set_intersection(is[0].begin(), is[0].end(), is[2].begin(), is[2].end(), std::back_inserter(*in));
+    const size_t asked = v.size();
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const kitread::Piece& p) { return !std::binary_search(in->begin(), in->end(), p.item) || !(p.lead & kLike); }), v.end());
+    const int coloured = tiles(v);
+    std::string w;
+    for (gatehook::Hook* h : {&g_uiHook, &g_tagsHook}) {
+        if (!gatehook::put(*h, base(), &w)) return *why = w, false;
+        gatehook::on(*h, true);
+    }
+    namesIn();
+    util::log("salon: %zu of %zu no shop's page here has are in the game's lists for %s, %zu of them people's; %d new tiles; %s", in->size(), asked, male ? "Jason" : "Lucia", v.size(), coloured, g_textEntries ? "with names" : "WITHOUT names");
+    standsNow(male, std::move(v));
+    return true;
+}
 bool standInsIn(bool male, std::vector<kitread::Piece> v, std::string* why) {
     static const bool unload = util::onPluginUnload(&allOut);
     if (!unload) return *why = "this ViceHook is too old for it", false;
@@ -693,7 +738,15 @@ bool standInsIn(bool male, std::vector<kitread::Piece> v, std::string* why) {
     for (kitread::Piece& p : v) p.twin = hat;
     return standsNow(male, std::move(v)), true;
 }
-uint32_t pieceSlot(uint32_t) { return 0; }
+uint32_t pieceSlot(uint32_t item) { return sim.slotOf ? sim.slotOf(item) : 0; }
+bool looksKnown(std::string* why) { return sim.shop ? true : (*why = "not in this test", false); }
+void looks(bool on) { sim.looks_ = on; }
+bool looksIn(bool male, std::vector<kitread::Piece> v, std::vector<uint32_t>* in, std::string*) {
+    for (const kitread::Piece& p : v) in->push_back(p.item);
+    std::sort(in->begin(), in->end());
+    v.erase(std::remove_if(v.begin(), v.end(), [](const kitread::Piece& p) { return !(p.lead & kLike); }), v.end());
+    return standsNow(male, std::move(v)), true;
+}
 #else
 void piecesWarm() {}
 Have piecesHave(std::string* why) { return *why = "not in this build", Have::Failed; }
@@ -701,6 +754,9 @@ bool definitionsIn() { return false; }
 bool piecesIn(bool, std::string* why) { return *why = "not in this build", false; }
 void piecesOpen(const std::vector<uint32_t>&) {}
 bool standInsIn(bool, std::vector<kitread::Piece>, std::string* why) { return *why = "not in this build", false; }
+bool looksKnown(std::string* why) { return *why = "not in this build", false; }
+void looks(bool) {}
+bool looksIn(bool, std::vector<kitread::Piece>, std::vector<uint32_t>*, std::string* why) { return *why = "not in this build", false; }
 uint32_t pieceSlot(uint32_t) { return 0; }
 #endif
 }  // namespace studio

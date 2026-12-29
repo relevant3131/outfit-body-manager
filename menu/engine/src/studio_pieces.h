@@ -17,6 +17,12 @@ const char* pieceText(uint32_t key);                   // a name of ours; nullpt
 bool frontPut(uint32_t rva, void* ours, void** before, const char* what);  // a function of the game answered for by ViceHook, or by a gate
 // 2.0.0 beta 20, the salon: pieces that stand for a hairstyle or a tattoo on the store page. TWIN is filled in here: a hat of the shops. Nothing
 // else of the game knows them, and none can be put on. pieceSlot: where the game says a piece goes (0: not known, or not in this copy).
+// 2.0.0 beta 24, on the game's own salon and parlor pages: the real ones, those no shop has beside a TWIN of the game's own. looks(true): their
+// definitions are there for whoever asks, for as long as that page is open.
+constexpr uint32_t kLike = 0x100u;                     // of a piece's lead: one of people's, its tags are its twin's
+bool looksKnown(std::string* why);                     // read from the game's files, and the look-up can be answered for
+void looks(bool on);
+bool looksIn(bool male, std::vector<kitread::Piece> v, std::vector<uint32_t>* in, std::string* why);
 bool standInsIn(bool male, std::vector<kitread::Piece> v, std::string* why);
 bool standIn(uint32_t item);
 uint32_t pieceSlot(uint32_t item);

@@ -578,6 +578,7 @@ bool keptKey(const Ped& p, uint32_t item, metaped::PieceKey* k);  // 1.4.1: the 
 bool tookOff(const Ped& p, uint32_t item);  // 1.3.9: a piece you took off the look that's on
 bool brings(const Ped& p, uint32_t item);  // 1.3.9: the look on p comes with this piece (as far as it's been read)
 bool putOnAgain();  // 1.3.9, worker: the look of the lead you play on again, whole (another mod had built them afresh)
+bool onPicture(const Ped& copy);  // 2.0.0 beta 24, worker: the look that's on, on a copy the game made of the lead for a page of its own (nothing of the lead changes)
 void selfBefore(const Ped& p, const std::vector<metaped::Worn>& self);  // 1.3.9: what lead p wore as themselves, before any swap of ours: what Restore Original Character gives back
 void selfKept(const Ped& p);  // that's known already, and what's on now is someone they're swapped with
 uint32_t headBefore(const Ped& p);  // the head in that (0 none)
@@ -1027,6 +1028,7 @@ bool studioBookable(uint32_t id);                     // the wardrobe has a plac
 // the way those lists put it on. slot: where the game says it goes (0: not known).
 struct SalonPiece { uint32_t id = 0, pack = 0; std::string list, group, label; uint32_t slot = 0; };
 std::vector<SalonPiece> salonPieces(bool ink, bool male);
+std::vector<uint32_t> salonPacked();              // 2.0.0 beta 24: those of them only people have, for both, sorted
 std::string salonLabel(uint32_t id);
 int buildMenu();
 void tick(double now);
@@ -1543,6 +1545,7 @@ struct SalonOn { bool on = false; uint32_t slot = 0; };
 SalonOn salonTry(const Ped& p, const std::vector<metaped::Worn>& base, const SalonPiece& x, bool sameList, std::function<bool()> left);
 bool salonKeep(const Ped& p, const SalonPiece& x, bool last);  // last: drawn as a whole after it
 std::vector<metaped::Worn> salonWorn(const Ped& p);
+std::vector<Owned> salonRecords(const Ped& p, int lead);  // 2.0.0 beta 24: what the game's save has of them besides their wardrobe (hair, brows, makeup, tattoos)
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();

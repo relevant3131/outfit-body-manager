@@ -8,6 +8,8 @@
 // opened, given its turn and put away with are in the game's own list of that kind's functions, where the wardrobe's are in its own. That one
 // can be opened where you stand was seen in Leonida Outfitters. The code is our own.
 #pragma once
+#include "obm_engine.h"
+
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -36,6 +38,7 @@ public:
     virtual bool open() = 0;
     virtual bool turn(Turn* t) = 0;
     virtual void putAway() = 0;                                         // what load() took is given back
+    virtual bool shut(int) { return true; }                             // asked to go while it's up: how, by how often it was asked. The store page is closed by the player
 };
 class Run {
 public:
@@ -48,13 +51,13 @@ public:
     unsigned turns() const { return m_turns; }
     bool left() const { return m_leave; }
     bool closing() const { return m_seen && m_rest > 0; }               // it was there and is at rest: gone from the screen, not put away yet
-    static constexpr int kLoadFrames = 900, kRestFrames = 30, kTries = 60;
+    static constexpr int kLoadFrames = 900, kRestFrames = 30, kTries = 60, kShutFrames = 300, kShutTries = 3;
 private:
     enum class Step { None, Find, Load, Wait, Open, Turns } m_step = Step::None;
     At m_at = At::Off;
     std::string m_why;
     bool m_leave = false, m_held = false, m_seen = false, m_broke = false;
-    int m_frames = 0, m_rest = 0, m_tries = 0;
+    int m_frames = 0, m_rest = 0, m_tries = 0, m_shut = 0, m_shutFor = 0;
     unsigned m_turns = 0;
     void end(Game& g, At at, const char* why);
     void brokeOff();
@@ -156,7 +159,9 @@ template <class V, class D, class S, class A> void turnFirstAfterTheirs(bool* in
 }
 
 // ---- in the game -----------------------------------------------------------------------------------------------------------------
-struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true, own = false; uint32_t title = 0; };  // z: the middle of the body; own: for a ped of your own
+// 2.0.0 beta 24: which page. The store page with our clothes; the game's own salon page; the parlor's.
+enum class Shop { Store, Salon, Parlor };
+struct Where { float x = 0, y = 0, z = 0, heading = 0; bool male = true, own = false; uint32_t title = 0; Shop shop = Shop::Store; int pins[2] = {0, 0}; };  // z: the middle of the body; own: for a ped of your own; pins: the parlor's chair and stool
 bool can(std::string* why);                          // this copy of the game, and the command can be answered for
 bool open(const Where& w, std::string* why);         // asked for: it comes over the next frames
 At at();
@@ -167,6 +172,9 @@ bool broke();                                        // it broke off in the game
 bool midTurn();                                      // the page is having its turn right now, and we're inside it: nothing of ours is done meanwhile
 bool turnless();                                     // it had no turn at all for so long that it can't come: given up
 void frame();                                        // worker, every frame of a visit: what a page needs from outside
+Ped copy();                                          // the salon's and the parlor's own picture of them, once it's there
+bool sat();                                          // the salon's and the parlor's: whoever it's for is in the chair
+void anew();                                         // and what they have on changed: the page's copy is made of that from now on
 void leave();
 int selfTest(std::string* out);                      // tests/hookchain, on Windows
 void off();                                          // the game's command is its own again

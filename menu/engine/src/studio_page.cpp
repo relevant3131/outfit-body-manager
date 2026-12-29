@@ -3,6 +3,7 @@
 
 #include "studio.h"
 #include "studio_hooks.h"
+#include "studio_shops.h"
 #include "studio_store.h"
 #include "studio_vm.h"
 
@@ -57,6 +58,10 @@ void Run::step(Game& g) {
     case Step::Turns: {
         Turn t;
         ++m_turns;
+        if (m_leave && m_shut < kShutTries && --m_shutFor <= 0) {
+            m_shutFor = kShutFrames;
+            if (!g.shut(m_shut++)) return brokeOff();
+        }
         if (!g.turn(&t)) return brokeOff();
         if (!m_seen && (t.stage >= 2 || t.drawn)) m_seen = true, m_at = At::Up;
         // At rest for a while: closed by the player, or it never came
@@ -138,6 +143,7 @@ struct NoView {
     }
 } g_noView;
 
+Where g_where;                                    // of the next visit: written while nothing is on
 // What the page shows, for the log: which kind of store, which list, what's highlighted in it, and how far down it is.
 struct Seen {
     uint32_t kind = 0, list = 0, tab = 0, at = 0;
@@ -149,7 +155,7 @@ std::atomic<uint32_t> g_at{0};                     // what's highlighted, for th
 
 struct Row { uintptr_t list = 0, array = 0; uint32_t count = 0, size = 0; uintptr_t at(uint32_t i) const { return rd<uintptr_t>(array + 0x28 + uint64_t(size) * i); } };
 
-class InGame final : public Game {
+class InGame : public Game {
 public:
     Where where;
     uintptr_t thread = 0;
@@ -219,9 +225,8 @@ public:
         }
         return 0;
     }
-    bool find(bool* there, bool* later, std::string* why) override {
-        if (!programs(why)) return true;
-        // The list the wardrobe is in, and the hairdresser with it
+    // The list the story gives a turn: the one with one wardrobe in it, and the hairdresser. The wardrobe's object, 0: not now
+    uintptr_t wardrobeIn(std::string* why) {
         std::vector<uintptr_t> holders;
         unsigned failures = 0;
         walkHeaps([&](uintptr_t t, uintptr_t o) { if (t == tHolder && holders.size() < 4096) holders.push_back(o); }, &failures);
@@ -240,7 +245,13 @@ public:
             }
             if (wardrobes == 1 && barbers && h != holder) ++fits, holder = h, wardrobe = w;
         }
-        if (fits != 1) return holder = 0, *later = true, *why = "the game's wardrobe isn't ready", true;
+        if (fits != 1) return holder = 0, *why = "the game's wardrobe isn't ready", 0;
+        return wardrobe;
+    }
+    bool find(bool* there, bool* later, std::string* why) override {
+        if (!programs(why)) return true;
+        const uintptr_t wardrobe = wardrobeIn(why);
+        if (!wardrobe) return *later = true;
         if (uintptr_t p = page()) {               // made at an earlier visit, still with what it was made with
             bool same = true;
             for (int i = 1; i < 13; ++i) if (kGiven[i] && rd<uint64_t>(p + kKept[i]) != rd<uint64_t>(wardrobe + kGiven[i])) same = false;
@@ -364,9 +375,218 @@ public:
         util::log("studio: closing: %s", ok ? "given back" : "that did NOT work");
     }
 };
-InGame g_game;
+
+// ---- 2.0.0 beta 24: the game's own salon page and parlor page ----------------------------------------------------------------------------------
+// The salon's is one the story keeps: it's loaded and started like for a customer, with a place, a chair that stands there, and nobody behind it. The
+// story gives it its turn itself. The parlor's is made the way the store page is, from what the wardrobe has, and gets its turn from here.
+// Which functions do what, and in what order: the engine's pull request #446 by D-E-N-U for the salon's (MIT licence, see menu/engine/LICENSE); that a
+// real chair can stand there and that the parlor has a page of its own was seen in Leonida Outfitters. The code is our own.
+constexpr Kind kParlorPage{0x5680, 0xC19206478235119Cull};
+constexpr uint64_t kGoodsPage = 0xBAA9445A745EAA01ull, kSalonScene = 0xEA6BA1171ED1D9DDull, kParlorScene = 0x88EACB4B30C9799Full, kCopy = 0x79607531A2CA289Cull, kAhead = 0xFCEB10D8DA21AB24ull;
+constexpr uint32_t kSalonLoad = 0x697C01, kSalonLoaded = 0x21E702, kSalonOpen = 0x8C1CD9, kSalonPutAway = 0x21E6DB, kSalonBack = 0x21E8D0, kShut = 0x1F07EC, kForget = 0x74E14F, kGoodsAgain = 0x78567D;
+constexpr uint32_t kParlorMake = 0x7AE724, kParlorLoad = 0x4657AE, kParlorLoaded = 0x465912, kParlorOpen = 0x4656E4, kParlorPutAway = 0x4658EB, kParlorBack = 0x465A42, kParlorEnd = 0x97AF5F, kAheadGone = 0x5E2A81;
+constexpr uint32_t kNobody = 16;                   // who's behind the chair
+std::atomic<bool> g_anew{false}, g_sat{false};
+std::atomic<uint64_t> g_copy[2];                   // who the page shows
+class InShop : public InGame {
+protected:
+    int spot = -1;                                // where in the story's list
+    uint32_t aim = 0;                             // the kind of it, for page()
+    uintptr_t tKind = 0;
+    static uint64_t hashOf(uintptr_t o) { const uintptr_t t = o ? uintptr_t(rd<uint64_t>(o) & kTypeMask) : 0; return t > 0x10000 && !(t & 7) ? rd<uint64_t>(t + 0x10) : 0; }
+    uintptr_t it() const {
+        Row r;
+        if (spot < 0 || !rowOf(holder, &r) || uint32_t(spot) >= r.count) return 0;
+        const uintptr_t p = r.at(uint32_t(spot));
+        return isOfType(p, tKind) ? p : 0;
+    }
+    bool with(uint32_t function, uint32_t returns, uint64_t* out) {
+        const uint64_t args[1] = {it()};
+        return args[0] && call(thread, s.shared, function, args, 1, returns, out);
+    }
+    static int32_t runs(uintptr_t p) { return rd<int32_t>(p + 0x40); }
+    static uint8_t stageOf(uintptr_t p) { const uintptr_t in = rd<uintptr_t>(p + 0x18); return in ? rd<uint8_t>(in + 0x28) : 0; }
+    static uintptr_t goods(uintptr_t p) {         // the page of tiles
+        const uintptr_t menu = rd<uintptr_t>(p + 0x78), o = menu ? rd<uintptr_t>(menu + 0x48) : 0;
+        return hashOf(o) == kGoodsPage ? o : 0;
+    }
+    static void shows(uintptr_t body) {
+        const bool is = hashOf(body) == kCopy;
+        for (int i = 0; i < 2; ++i) g_copy[i] = is ? rd<uint64_t>(body + 0x50 + uint64_t(i) * 8) : 0;
+    }
+    int told = 0, busyFor = 0;
+    void say(const std::string& is) { if (is != shape && ++told <= 300) util::log("studio: %s page: %s", where.shop == Shop::Salon ? "the salon's" : "the parlor's", is.c_str()); shape = is; }
+    // What they have on is another now: the looks the page made ahead for its tiles go, and the tiles are made of that. Not while it's at something.
+    virtual bool forget(uintptr_t p) = 0;
+    bool renew(uintptr_t p, bool stands) {
+        const uintptr_t g = goods(p);
+        if (!g_anew || !stands) return true;
+        if (g && (rd<uint32_t>(g + 0xAC) & 7) && ++busyFor < 120) return true;
+        g_anew = false, busyFor = 0;
+        if (!forget(p)) return false;
+        const uintptr_t now = goods(it()), list = now ? rd<uintptr_t>(now + 0x48) : 0;
+        if (!list) return util::log("studio: the tiles aren't known: they stay as they are"), true;
+        const uint64_t args[2] = {list, 0};
+        return call(thread, s.shared, kGoodsAgain, args, 2, 0, nullptr);
+    }
+public:
+    void begin() { shape.clear(), told = busyFor = 0, g_anew = g_sat = false, g_at = 0, shows(0); }
+};
+class InSalon final : public InShop {
+    bool ours = false, wasUp = false;             // what's loaded is for us
+    bool forget(uintptr_t p) override {
+        const uintptr_t scene = rd<uintptr_t>(p + 0x108);
+        if (hashOf(scene) != kSalonScene) return true;
+        const uint64_t args[2] = {scene, 0};
+        return call(thread, s.shared, kForget, args, 2, 0, nullptr);
+    }
+public:
+    bool find(bool* there, bool* later, std::string* why) override {
+        if (!programs(why)) return true;
+        tKind = tBarber;
+        if (!it()) {
+            spot = -1;
+            if (!wardrobeIn(why)) return *later = true;
+            Row r;
+            if (!rowOf(holder, &r)) return *why = "the story's list can't be read", true;
+            int n = 0;
+            for (uint32_t i = 0; i < r.count; ++i) if (isOfType(r.at(i), tBarber)) { if (!n++ || runs(it()) != kAtRest) spot = int(i); }
+            util::log("studio: %d salon page%s in the story's list, no. %d is taken", n, n == 1 ? "" : "s", spot);
+        }
+        return *there = it() != 0, true;
+    }
+    bool resting(bool* yes) override { const uintptr_t p = it(); return *yes = p && runs(p) == kAtRest, true; }
+    bool load() override {
+        const uintptr_t p = it();
+        ours = p && !rd<uint64_t>(p + 0x168), wasUp = false;
+        const uint64_t args[4] = {p, 0, 0, 0};
+        uint64_t r[4] = {};
+        return p && call(thread, s.shared, kSalonLoad, args, 4, 1, r);
+    }
+    bool loaded(bool* yes) override { uint64_t r[4] = {}; if (!with(kSalonLoaded, 1, r)) return false; return *yes = (r[0] & 0xFF) != 0, true; }
+    bool open() override {
+        begin();
+        uint32_t v[26] = {};                      // after the page itself: the store and its title, then the place
+        v[0] = shops::kStore[0][where.male], v[1] = kTitle;
+        const float at[3] = {where.x, where.y, where.z - kFloor};
+        memcpy(v + 4, &where.heading, 4), memcpy(v + 8, at, 12);
+        v[16] = where.male ? 0x072B3FF4u : 0xD058819Fu, v[18] = kNobody;
+        uint64_t args[14] = {it()}, r[4] = {};
+        static_assert(sizeof v == 13 * 8, "what the salon's page is started with");
+        memcpy(args + 1, v, sizeof v);
+        return args[0] && call(thread, s.shared, kSalonOpen, args, 14, 1, r);
+    }
+    bool turn(Turn* t) override {
+        const uintptr_t p = it(), scene = p ? rd<uintptr_t>(p + 0x108) : 0;
+        if (!p) return t->answer = kAtRest, true;  // (its place in the list was given to another: it's over)
+        const bool menu = rd<uintptr_t>(p + 0x78) != 0, on = runs(p) == -2;
+        const uint32_t bits = scene ? rd<uint32_t>(scene + 0x80) : 0;
+        const bool stands = on && menu && stageOf(p) == 3 && !(bits & 32);
+        if (bits & 9) g_sat = true;
+        wasUp = wasUp || (on && menu);
+        t->answer = runs(p), t->stage = on && menu ? 3 : on ? 1 : 0;
+        g_at = stands && hashOf(scene) == kSalonScene ? rd<uint32_t>(scene + 0xAC) : 0;
+        shows(stands && hashOf(scene) == kSalonScene ? rd<uintptr_t>(scene + 0xF8) : 0);
+        say(util::fmt("%s, stage %d, menu %d, scene %d (%X), copy %d", on ? "on" : runs(p) == kAtRest ? "at rest" : "?", stageOf(p), menu ? 1 : 0, scene ? 1 : 0, bits, scene && hashOf(rd<uintptr_t>(scene + 0xF8)) == kCopy ? 1 : 0));
+        return renew(p, stands);
+    }
+    bool shut(int n) override { util::log("studio: the salon's page is asked to close (%d)", n + 1); uint64_t r[4] = {}; return !it() || with(n ? kSalonBack : kShut, 0, r); }
+    void putAway() override { uint64_t r[4] = {}; if (ours && it()) util::log("studio: closing: what the salon's page had loaded is given back: %d", with(kSalonPutAway, 0, r) ? 1 : 0); ours = false; }
+};
+class InParlor final : public InShop {
+    int male = -1, idle = 0;
+    bool given = false, held = false;
+    static uintptr_t sceneOf(uintptr_t p) { const uintptr_t o = p ? rd<uintptr_t>(p + 0x128) : 0; return hashOf(o) == kParlorScene ? o : 0; }
+    bool forget(uintptr_t p) override {
+        const uintptr_t scene = sceneOf(p), copy = scene ? rd<uintptr_t>(scene + 0xD8) : 0, ahead = hashOf(copy) == kCopy ? rd<uintptr_t>(copy + 0x48) : 0;
+        if (hashOf(ahead) != kAhead) return true;
+        const uint64_t args[3] = {ahead, 0, 0xFFFFFFFFull};
+        return call(thread, s.shared, kAheadGone, args, 3, 0, nullptr);
+    }
+public:
+    bool find(bool* there, bool* later, std::string* why) override {
+        if (!programs(why)) return true;
+        tKind = typeRecord(s.shared, kParlorPage.index, kParlorPage.hash);
+        if (!tKind) return *why = "the game's parlor page isn't as expected", true;
+        const uintptr_t wardrobe = wardrobeIn(why);
+        if (!wardrobe) return *later = true;
+        if (const uintptr_t p = it(); p && male == int(where.male) && runs(p) == kAtRest && !rd<uint64_t>(p + 0x118) && !rd<uint64_t>(p + 0x128)) return *there = true;
+        spot = -1;
+        constexpr uint32_t kFrom[13] = {0, 0xA0, 0xA8, 0xB0, 0xB8, 0, 0xD0, 0, 0xC8, 0x150, 0, 0, 0x98}, kTo[13] = {0, 0xA0, 0xA8, 0xB0, 0xB8, 0xC0, 0x140, 0xD0, 0x148, 0xC8, 0, 0, 0x98};
+        uint64_t args[13] = {holder};
+        for (int i = 1; i < 13; ++i) args[i] = kFrom[i] ? rd<uint64_t>(wardrobe + kFrom[i]) : 0;
+        for (const int i : {1, 3, 4, 6, 8, 9, 12}) if (!args[i]) return *why = "the game's wardrobe isn't as expected", true;
+        Row r;
+        if (!rowOf(holder, &r) || !(r.count & 0xFF)) return *later = true, *why = "the story's list can't take it now", true;
+        const uint64_t before = cleanups();
+        uint64_t made[4] = {};
+        if (!call(thread, s.shared, kParlorMake, args, 13, 1, made)) return false;
+        const uintptr_t p = uintptr_t(made[0]);
+        if (cleanups() != before) return *later = true;
+        if (!isOfType(p, tKind)) return *why = "the game's parlor page wasn't made", true;
+        for (int i = 1; i < 13; ++i) if (kTo[i] && rd<uint64_t>(p + kTo[i]) != args[i]) return *why = "the game's parlor page isn't made as expected", true;
+        if (runs(p) != kAtRest || rd<uint64_t>(p + 0x118) || rd<uint64_t>(p + 0x128)) return *why = "the game's parlor page isn't made as expected", true;
+        if (!rowOf(holder, &r)) return *why = "the story's list can't be read", true;
+        const uint64_t add[2] = {r.list, p};
+        uint64_t at[4] = {};
+        if (!call(thread, base, kListAdd, add, 2, 1, at)) return false;
+        spot = int(uint32_t(at[0])), male = where.male, *there = it() != 0;
+        util::log("studio: the game's parlor page made for %s: no. %d of the story's list (%u before) %s", where.male ? "Jason" : "Lucia", spot, r.count, *there ? "" : "ISN'T there");
+        return true;
+    }
+    bool resting(bool* yes) override { const uintptr_t p = it(); return *yes = p && runs(p) == kAtRest, true; }
+    bool load() override { uint64_t r[4] = {}; held = true; return with(kParlorLoad, 1, r); }
+    bool loaded(bool* yes) override { uint64_t r[4] = {}; if (!with(kParlorLoaded, 1, r)) return false; return *yes = (r[0] & 0xFF) != 0, true; }
+    bool open() override {
+        begin(), given = false, idle = 0;
+        constexpr uint32_t kPlace = 0x524FDB02u;
+        uint32_t v[18] = {kPlace, shops::kStore[1][1], shops::kStore[1][0], kPlace};
+        const float at[3] = {where.x, where.y, where.z - kFloor};
+        memcpy(v + 4, at, 12), memcpy(v + 8, &where.heading, 4);
+        v[13] = kNobody, v[14] = where.male ? 0x072B3FF4u : 0xD058819Fu;
+        uint64_t args[10] = {it()}, r[4] = {};
+        static_assert(sizeof v == 9 * 8, "what the parlor's page is started with");
+        memcpy(args + 1, v, sizeof v);
+        return args[0] && call(thread, s.shared, kParlorOpen, args, 10, 1, r);
+    }
+    bool turn(Turn* t) override {
+        uint64_t r[4] = {};
+        if (!it()) return t->answer = kAtRest, true;
+        if (!with(kTurn, 1, r)) return false;
+        const uintptr_t p = it(), scene = sceneOf(p);
+        if (!p) return t->answer = kAtRest, true;
+        const bool menu = rd<uintptr_t>(p + 0x78) != 0, on = runs(p) == -2;
+        uint32_t bits = scene ? rd<uint32_t>(scene + 0x60) : 0;
+        if (scene && !given) {                    // the chair and the stool are the scene's before it begins
+            given = true;
+            const uint32_t has[2] = {rd<uint32_t>(scene + 0x140), rd<uint32_t>(scene + 0x144)}, now[2] = {uint32_t(where.pins[0]), uint32_t(where.pins[1])};
+            const bool ok = !has[0] && !has[1] && !(bits & 8) && now[0] && WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(scene + 0x140), now, sizeof now, nullptr);
+            util::log("studio: the parlor's scene %s", ok ? "has our chair and stool" : has[0] || has[1] ? "has a chair of its own" : bits & 8 ? "had begun already: without our chair" : "has NO chair");
+        }
+        if (bits & 9) g_sat = true;
+        const bool stands = on && menu && stageOf(p) == 3 && !(bits & 32);
+        idle = !on && runs(p) == kAtRest ? idle + 1 : 0;
+        t->answer = scene && idle && idle < 270 ? -2 : runs(p), t->stage = on && menu ? 3 : t->answer == kAtRest ? 0 : 1;
+        g_at = stands && scene ? rd<uint32_t>(scene + 0x8C) : 0;
+        shows(stands && scene ? rd<uintptr_t>(scene + 0xD8) : 0);
+        say(util::fmt("%s, stage %d, menu %d, scene %d (%X)", on ? "on" : runs(p) == kAtRest ? "at rest" : "?", stageOf(p), menu ? 1 : 0, scene ? 1 : 0, bits));
+        return renew(p, stands);
+    }
+    bool shut(int n) override {
+        util::log("studio: the parlor's page is asked to close (%d)", n + 1);
+        uint64_t r[4] = {};
+        const uintptr_t scene = sceneOf(it());
+        if (n < 2 || !scene) return !it() || with(n ? kParlorBack : kShut, 0, r);
+        const uint64_t args[1] = {scene};
+        return call(thread, s.shared, kParlorEnd, args, 1, 0, r);
+    }
+    void putAway() override { uint64_t r[4] = {}; if (held && it()) util::log("studio: closing: what the parlor's page had loaded is given back: %d", with(kParlorPutAway, 0, r) ? 1 : 0); held = false; }
+};
+InGame g_store;
+InSalon g_salon;
+InParlor g_parlor;
+InGame& game() { return g_where.shop == Shop::Salon ? static_cast<InGame&>(g_salon) : g_where.shop == Shop::Parlor ? static_cast<InGame&>(g_parlor) : g_store; }
 Desk<std::mutex> g_desk;                          // the run: stepped on the game's stack, asked and read by our scripts
-Where g_where;                                    // of the next visit: written while nothing is on
 std::atomic<bool> g_on{false};
 std::atomic<uint32_t> g_calls{0}, g_elsewhere{0}, g_foreign{0};
 std::atomic<double> g_stepAt{0};
@@ -422,8 +642,9 @@ bool stepHere(const char* what) {
         if (!base.right(block)) { ++g_foreign; return false; }
         const double now = util::now();
         g_stepAt = now;
-        g_game.thread = thread, g_game.where = g_where;
-        return g_desk.step(g_game, now, [&] {
+        InGame& g = game();
+        g.thread = thread, g.where = g_where;
+        return g_desk.step(g, now, [&] {
             return util::fmt("%s, thread %lu, %s", what, GetCurrentThreadId(), base.own ? util::fmt("its own stack, begun %d bytes under the base%s", base.own, base.at ? "" : ", none kept").c_str() : "the base the game keeps");
         });
     }
@@ -515,6 +736,9 @@ bool open(const Where& w, std::string* why) {
 }
 At at() { return g_desk.at(); }
 uint32_t highlighted() { return g_on ? g_at.load() : 0; }
+bool sat() { return g_on && g_sat; }
+Ped copy() { Ped p; if (g_on) p.a = g_copy[0], p.b = g_copy[1]; return p; }
+void anew() { g_anew = true; }
 bool closing() { return g_desk.closing(); }
 std::string why() { return g_desk.why(); }
 bool broke() { return g_broke = g_broke || g_desk.broke(); }
@@ -666,8 +890,10 @@ namespace page {
 #ifdef OBM_TEST
 namespace { Doors g_simDoors; }
 bool can(std::string* why) { return !sim.broke ? scriptReady(why) : (*why = "the game's store menu broke off earlier. Start the game again before you open it another time", false); }
-bool open(const Where&, std::string*) {
+bool open(const Where& w, std::string*) {
     ++sim.opens;
+    sim.shopKind = int(w.shop);
+    if (w.shop != Shop::Store && sim.shopDrops) return --sim.shopDrops, sim.openedAt = -1, true;
     g_simDoors.ask(util::now());
     if (sim.turnless) return sim.openedAt = 1e18, true;
     g_simDoors.turned();
@@ -681,6 +907,9 @@ At at() {
     return util::now() < sim.openedAt ? At::Coming : util::now() < sim.openedAt + sim.openFor ? At::Up : At::Over;
 }
 uint32_t highlighted() { return at() == At::Up && !closing() ? sim.highlighted : 0; }
+bool sat() { return at() == At::Up; }
+Ped copy() { return sim.copyOf && at() == At::Up ? sim.copyOf() : Ped{}; }
+void anew() { ++sim.again; }
 bool closing() { return sim.openedAt >= 0 && util::now() >= sim.openedAt + sim.openFor - sim.restFor; }
 std::string why() { return sim.broke ? "the game's store menu broke off" : "the game kept its store page shut"; }
 bool midTurn() { return false; }
@@ -690,6 +919,9 @@ bool can(std::string* why) { return *why = "not in this build", false; }
 bool open(const Where&, std::string* why) { return can(why); }
 At at() { return At::Off; }
 uint32_t highlighted() { return 0; }
+bool sat() { return false; }
+Ped copy() { return {}; }
+void anew() {}
 bool closing() { return false; }
 std::string why() { return ""; }
 bool broke() { return false; }

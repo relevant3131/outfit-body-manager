@@ -50,6 +50,7 @@ std::string g_only;                  // why it was only the shops' clothes this 
 bool g_on = false;                   // a visit's job runs
 bool g_watch = false;                // the game's screen is open: the button that picks is looked for every frame
 bool g_stuck = false;                // it couldn't be made as it was: the saves stay held
+bool g_bought = false;               // and it's something outside the wardrobe: only another save makes that good
 bool g_tidy = false;                 // you're back, and what was booked is still being taken out
 int g_provedLead = -1;               // bit 0 Lucia, bit 1 Jason: taking out worked here before; -1: not looked yet
 float g_dark = 0, g_darkTo = 0;      // the curtain
@@ -57,6 +58,7 @@ std::string g_say;                   // on it
 Ledger g_ledger;
 int g_leftover = 0;                  // the file of a visit that was cut short: 0 not looked at, 1 looked at
 double g_leadSince = -1;
+bool g_real = false;                   // this visit to the salon or the parlor is to be on the game's own page
 double g_leaveAt = -1e9;               // asked to leave from the menu, once; twice: at once
 bool g_leave = false;
 bool g_opening = false;                // the dark before the game's screen: Back or Escape leaves (Nate, 28 Dec: two minutes of "One more try")
@@ -67,6 +69,7 @@ salon::Kind g_kind = salon::Kind::None; // what this visit is to
 // 2.0.0 beta 24: as Jason or Lucia, on the very spot you stand on, there's nothing to hide: no curtain, going in or coming out. It falls the moment
 // somebody has to be moved, or somebody else is in the picture.
 bool g_light = false;
+int g_pins[2] = {0, 0};                // the parlor's chair and stool, as the game knows them
 constexpr const char* kLeft = "you left before it opened";
 
 // The log's times: each stage by itself, and all of it at the end.
@@ -101,6 +104,7 @@ bool doubt() {
 }
 bool salonOn() { return salon::kind() != salon::Kind::None; }           // 2.0.0 beta 20: this visit is to the salon or the parlor
 bool storeWay() { return g_size == kStore || salonOn(); }
+bool ownPage() { return salonOn() && salon::real(); }                   // 2.0.0 beta 24: on the game's own salon or parlor page
 const char* here() { return salon::title(salon::kind()); }                // what to call it
 bool pageShown() { return storeWay() ? page::at() == page::At::Up : screenShown(); }
 bool pageOn() { return storeWay() ? page::at() == page::At::Up : screenOn(); }
@@ -112,7 +116,9 @@ void pageBack() {
 Open pageOpen(const Ped& me, bool male, std::string* why) {
     if (!storeWay()) return screenOpen(me, male, why);
     const Vector3 at = game::coords(me);
-    return page::open({at.x, at.y, at.z, game::heading(me), male, game::lent(), salon::titleKey()}, why) ? Open::Started : Open::Unsupported;
+    page::Where w{at.x, at.y, at.z, game::heading(me), male, game::lent(), salon::titleKey()};
+    if (ownPage()) w.shop = salon::kind() == salon::Kind::Ink ? page::Shop::Parlor : page::Shop::Salon, w.pins[0] = g_pins[0], w.pins[1] = g_pins[1];
+    return page::open(w, why) ? Open::Started : Open::Unsupported;
 }
 
 std::vector<Rec> recs(const wardrobe::Contents& c) {
@@ -346,7 +352,7 @@ struct Visit {
 bool wears(const std::vector<metaped::Worn>& v, uint32_t item) { return std::any_of(v.begin(), v.end(), [item](const metaped::Worn& x) { return x.item == item; }); }
 // The button that picks, pressed on a piece of the store page: noted every frame, as dressing somebody takes a moment.
 std::vector<uint32_t> g_picks;
-bool isPiece(uint32_t key) { return key && !store::text(key) && (piece(key) || wardrobe::studioBookable(key)); }
+bool isPiece(uint32_t key) { return ownPage() ? salon::shelf(key) : key && !store::text(key) && (piece(key) || wardrobe::studioBookable(key)); }
 bool pickDown(bool mouse);
 void pressTick(double now) {
     static bool was = true, mouseWas = true;
@@ -602,6 +608,42 @@ struct Double {
         util::log("studio: %d cop%s of %s, %d pieces looked at or picked shown on your ped; at the end %s", copies, copies == 1 ? "y" : "ies", v.lead ? "Jason" : "Lucia", looked, game::lentState().c_str());
     }
 };
+// 2.0.0 beta 24: Jason or Lucia with a ped's look on. The game's page makes its picture of them itself; body and all, it has to be the look that's on
+// and not the lead under it. Seen to as it comes, and again after every new one.
+struct Likeness {
+    Ped copy;
+    double next = 0;
+    int fixes = 0, told = 0;
+    void step(const Visit& v, double now) {
+        if (now < next) return;
+        next = now + 0.5;
+        Ped is = page::copy();
+        if (!game::exists(is) && v.look && !(game::exists(copy) && now < scanAt)) {  // (the store page's: among the copies the script keeps)
+            scanAt = now + 3.0;
+            for (const Ped& p : screenCopies(true)) if (game::exists(p) && !(p == v.me) && game::dist(game::coords(p), game::coords(v.me)) < 1.5f) { is = p; break; }
+        } else if (!game::exists(is)) is = copy;
+        if (!game::exists(is) || is == v.me) return;
+        const bool fresh = !(is == copy);
+        copy = is;
+        if (!v.look && !fresh) return;
+        std::vector<metaped::Worn> mine, on;
+        if (!metaped::worn(v.me, &mine, nullptr) || !metaped::worn(is, &on, nullptr) || on.empty()) return;
+        std::string less;
+        std::vector<metaped::Worn> want;
+        for (const metaped::Worn& x : mine) if (x.item && metaped::buildPart(x.cat) && !wears(on, x.item)) want.push_back(x), less += util::fmt(" %08X:%s", x.item, metaped::name(x.cat).c_str());
+        if ((fresh || !want.empty()) && told < 12) ++told, util::log("studio: the page's picture of %s%s: %zu pieces, %zu on them; of their body %zu aren't on it%s", v.lead ? "Jason" : "Lucia", v.look ? " with a ped's look on" : "", on.size(), mine.size(), want.size(), less.c_str());
+        if (!v.look || want.empty() || fixes >= 12) return;
+        ++fixes;
+        const bool whole = wearlook::onPicture(is);  // (a head and a body only come with a whole look)
+        on.clear();
+        if (!game::exists(is) || !metaped::worn(is, &on, nullptr)) return;
+        int n = 0, less_ = 0;
+        for (const metaped::Worn& x : mine) if (x.item && !wears(on, x.item)) ++less_, n += byKey(is, x);
+        util::log("studio: the look was put on the page's picture%s; %d of the %d pieces it still lacked", whole ? "" : ", piece by piece", n, less_);
+    }
+private:
+    double scanAt = 0;
+};
 uint32_t personOf(int lead) { return lead == 1 ? 0x072B3FF4u : 0xD058819Fu; }
 
 bool prepare(Visit& v, std::string* why) {
@@ -622,6 +664,9 @@ bool prepare(Visit& v, std::string* why) {
     v.held = wardrobe::heldOutfitOf(personOf(v.lead));
     metaped::worn(v.me, &v.wore, nullptr);
     v.look = wearlook::lookOn(v.me);
+#ifdef OBM_TEST
+    v.look = v.look || sim.look;
+#endif
     util::log("studio: %s: %zu pieces in the wardrobe (%zu in both), %zu worn there, %zu on the body, held outfit %08X, look on %d", v.lead ? "Jason" : "Lucia", c.items.size(), both,
               v.listedBefore.size(), v.wore.size(), v.held, wearlook::lookOn(v.me) ? 1 : 0);
     if (storeWay()) return page::can(why);
@@ -741,6 +786,15 @@ bool stockStore(Visit& v, std::string* why) {
     g_count[male] = int(n);
     return true;
 }
+// 2.0.0 beta 24: the salon and the parlor open on the game's own page. What went wrong there is no reason to have none: from here on this visit is the
+// one of beta 20, in the dark until it's there.
+void secondWay() {
+    g_real = false;
+    salon::notReal(), store::out(), page::off();
+    g_pins[0] = g_pins[1] = 0;
+    g_light = false;
+    curtain(true, util::fmt("Opening %s", here()));
+}
 // The salon's: nothing is ever booked by us there, but a click of the mouse can still make the page buy a stand-in. So here too: only when one
 // piece can be put in and taken out again.
 bool stockSalon(Visit& v, std::string* why) {
@@ -751,6 +805,14 @@ bool stockSalon(Visit& v, std::string* why) {
     for (const wardrobe::Owned& o : c.items) shops.erase(o.item);
     if (!shops.empty() && !provesOut(v.lead, shops, why)) return false;
     size_t n = 0;
+    if (g_real && !v.own) {
+        std::string w;
+        g_say = util::fmt("Opening %s", here());
+        if (salon::stockReal(v.lead == 1, &n, &w)) return true;
+        util::log("salon: not on the game's own page this time: %s: the way before that", w.c_str());
+        secondWay();
+    }
+    if (g_leave) return *why = kLeft, false;
     return salon::stock(v.lead == 1, &n, why);
 }
 bool stock(Visit& v, std::string* why) {
@@ -889,9 +951,11 @@ bool show(Visit& v, std::string* why) {
     struct Watch { Watch() { g_watch = true; } ~Watch() { g_watch = false; } } watching;
     Double twin;
     Mine mine;
-    struct End { Visit& v; Double& d; Mine& m; ~End() { if (v.own || salonOn()) d.end(v); if (v.own && storeWay() && !salonOn()) m.end(v); } } end{v, twin, mine};
+    struct End { Visit& v; Double& d; Mine& m; ~End() { if (v.own || (salonOn() && !salon::real())) d.end(v); if (v.own && storeWay() && !salonOn()) m.end(v); } } end{v, twin, mine};
     g_picks.clear();
-    const bool other = v.own || salonOn();  // who's in the picture isn't the screen's copy
+    const bool other = v.own || (salonOn() && !salon::real());  // who's in the picture isn't the screen's copy
+    const double most = ownPage() ? 35.0 : 20.0;  // (inside a building the salon's waits up to 10 s for a chair of that building's)
+    Likeness like;
     if (other) twin.begin();
     struct Asked {
         bool on = storeWay();
@@ -939,13 +1003,14 @@ bool show(Visit& v, std::string* why) {
                 g_darkTo = 0.f, g_say.clear();
             }
             if (!storeWay()) shelvesFrame(game::me(), !shownAt || now - shownAt < 1.0);
-            if (salonOn()) { if (shownAt && shown && !closing) twin.say(v), salon::step(now, page::highlighted(), &g_picks); }
+            if (salonOn()) { if (shownAt && shown && !closing) { if (other) twin.say(v); salon::step(now, page::highlighted(), &g_picks); } }
             else if (v.own && shownAt && shown && !closing && storeWay()) twin.say(v), mine.step(v);
             else if (v.own && shownAt && shown && !closing) twin.step(v);
             if (other && lit && !shown) game::lentShow(false), g_darkTo = 1.f;  // closing: the game shows the lead again now
             if (!on && !pageWaits() && (shownAt || now - from > 6.0 || storeWay())) break;
             // (the store page is there in 2 s, or never; the wardrobe screen has long lists to read)
-            if (!shownAt && now - from > (storeWay() ? 20.0 : 65.0)) break;
+            if (!v.own && shownAt && shown && !closing) like.step(v, now);
+            if (!shownAt && now - from > (storeWay() ? most : 65.0)) break;
             if (!shownAt && storeWay() && page::turnless()) return page::leave(), *why = "the game never got to its store menu this time. Try it once more, and if it's the same, start the game again", false;
             if (g_leave) {
                 page::leave(), util::log("studio: left %s", shownAt ? "from the menu" : "before it opened");
@@ -966,6 +1031,7 @@ bool show(Visit& v, std::string* why) {
         }
         if (shownAt && util::now() - shownAt > 2.0) return util::log("studio: the screen was closed after %.0f s, %zu pieces put on", util::now() - shownAt, worn), true;
         util::log("studio: the screen %s", shownAt ? "closed by itself" : "didn't come");
+        if (ownPage()) return *why = page::why().empty() ? std::string("the game's own page didn't come") : page::why(), page::broke() ? broken(v), false : (page::leave(), false);  // (there's a second way: visitThere)
         const bool slow = util::now() - from > 15.0;  // it isn't waited for twice as long
         const std::string whyNot = page::why();
         if (storeWay() && page::broke()) return broken(v), *why = whyNot, false;
@@ -1019,6 +1085,26 @@ struct Trip {
     bool held = false, came = false, fallback = false, lost = false;  // held: from here on there's something to put back
     bool returned = false;  // your own ped has control again
 };
+// The chair, then the page. On the game's own first, and where that one doesn't come, the way before it, in the same visit.
+bool seatAndShow(Trip& t) {
+    Visit& v = t.v;
+    if (ownPage()) {
+        g_pins[0] = g_pins[1] = 0;
+        std::string w;
+        const bool sits = salon::seatReal(v.me, game::heading(v.me), g_pins, &w);
+        g_clock.lap("the chair");
+        if (sits && show(v, &w)) return true;
+        if (page::broke() || g_leave || w.rfind("the game never got", 0) == 0) return t.why = g_leave ? kLeft : w, false;  // (the second way would have to wait for the same)
+        util::log("salon: the game's own page: %s: the way before that", w.c_str());
+        for (const double from = util::now(); (page::at() == page::At::Coming || page::at() == page::At::Up) && util::now() - from < 10.0;) WAIT(0);
+        secondWay();
+        size_t n = 0;
+        if (!salon::stock(v.lead == 1, &n, &t.why)) return false;
+        g_opening = true;
+    }
+    if (salonOn()) salon::seat(v.own ? game::lentPed() : v.me, game::heading(v.me)), g_clock.lap("the chair");
+    return show(v, &t.why);
+}
 void visitThere(Trip& t) {
     Visit& v = t.v;
     std::string& why = t.why;
@@ -1048,7 +1134,7 @@ void visitThere(Trip& t) {
         g_say = fallback ? std::string("No room for the camera here: opening in a room of the game") : salonOn() ? util::fmt("Opening %s", here()) : std::string("Opening the studio");
         if (there && g_leave) why = kLeft;
         else if (there && !roomStand(v.me)) why = "the floor there didn't hold";
-        else if (there) g_clock.lap("standing still"), came = [&] { if (salonOn()) salon::seat(v.own ? game::lentPed() : v.me, game::heading(v.me)), g_clock.lap("the chair"); return show(v, &why); }();
+        else if (there) g_clock.lap("standing still"), came = seatAndShow(t);
     }
 }
 void visitBack(Trip& t) {
@@ -1062,6 +1148,12 @@ void visitBack(Trip& t) {
     game::lentShow(false);
     if (!g_light) WAIT(300);  // the game's own end of its screen
     if (salonOn()) salon::stand();  // off the chair, and it's gone
+    std::string bought;
+    if (ownPage() && !salon::nothingBought(game::me(), v.lead, &bought)) {
+        g_stuck = g_bought = true;
+        util::log("salon: NOT as it was: %s. The game's saves stay held", bought.c_str());
+        util::notify("%s: something of it stayed in the game's own save. The game won't save by itself now: load your last save, and don't save by hand", here());
+    }
     metaped::worn(game::me(), &v.wears, nullptr);
     for (const metaped::Worn& x : v.keyed) if (!wears(v.wears, x.item)) v.wears.push_back(x);
     std::vector<uint32_t> after;
@@ -1166,7 +1258,8 @@ void visit() {
     g_opening = true, g_failed = false, g_tickAt = util::now();
     struct Shut { ~Shut() { g_opening = g_light = false, salon::done(); } } shut;
     salon::start(g_kind);
-    g_light = storeWay() && !salonOn();
+    g_real = salonOn() && !session::story();
+    g_light = storeWay() && (!salonOn() || g_real);
     curtain(true, salonOn() ? util::fmt("Opening %s", here()) : std::string("Opening the studio"));
     if (!g_light) g_clock.lap("curtain");
     const bool broke = !util::guarded([&t] { visitThere(t); }, &how);
@@ -1409,8 +1502,8 @@ void tickNow(double now) {
         wardrobe::Contents c;
         std::string why;
         const int whose = g_ledger.lead();  // (played or not: both wardrobes are in one inventory)
-        if (wardrobe::load(game::me(), &c, &why, whose) && c.male == whose && g_ledger.clean(recs(c), true, &why)) {
-            g_stuck = false;
+        if (wardrobe::load(game::me(), &c, &why, whose) && c.male == whose && (g_bought ? g_ledger.plan(recs(c)).otherSave || salon::allRight(game::me()) : g_ledger.clean(recs(c), true, &why))) {
+            g_stuck = g_bought = false;
             forget();
             util::log("studio: the wardrobe is all right now: the game may save again");
         }
@@ -1437,7 +1530,7 @@ void tick(double now) {
 #ifdef OBM_TEST
 void testWay(int size) { g_size = size; }
 void testReset() {
-    g_on = g_stuck = g_leave = g_tidy = g_opening = false;
+    g_on = g_stuck = g_bought = g_leave = g_tidy = g_opening = false;
     g_provedLead = -1, g_leftover = 0, g_leadSince = -1, g_leaveAt = -1e9, g_doubt = -1;
     g_dark = g_darkTo = 0;
     g_ledger = Ledger{};

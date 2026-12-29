@@ -11,6 +11,7 @@
 #include "salon.h"
 #include "studio.h"
 #include "studio_kits.h"
+#include "studio_shops.h"
 
 #include <algorithm>
 #include <cstring>
@@ -387,6 +388,71 @@ bool inLists(const Lists& l_, bool male, const std::function<bool(uint32_t)>& ha
     piecesOpen(stock);
     return true;
 }
+bool shopIn(bool male, bool ink, const std::vector<shops::Want>& wants, const std::vector<shops::Section>& sections, const std::function<uint32_t(uint32_t)>& slotOf,
+            const std::function<bool(const std::vector<shops::Made>&, std::vector<uint32_t>* in, std::string* why)>& in, size_t* pieces, shops::Tree* has, std::string* why) {
+    static const bool unload = util::onPluginUnload(&out);
+    if (!unload) return *why = "this ViceHook is too old for it", false;
+    out();
+    for (void* p : g_roomsBefore) VirtualFree(p, 0, MEM_RELEASE);
+    g_roomsBefore.swap(g_rooms), g_rooms.clear();
+    const uint32_t kind = ink ? shops::kParlor[male] : shops::kBarber[male];
+    std::vector<uint8_t> kinds, stocks, bundles, costs, stores;
+    if (!g_kinds.open(&kinds) || !g_stocks.open(&stocks)) return *why = "the game's stores aren't as expected", false;
+    const shops::Tree game = shops::read(kinds, kind, mem);
+    if (!game.ok()) return *why = "the game's own list for it isn't as expected", false;
+    std::vector<shops::Tree> others;
+    for (const uint32_t k : ink ? std::vector<uint32_t>{shops::kParlor[!male]} : std::vector<uint32_t>{shops::kBarber[!male], shops::kNails}) others.push_back(shops::read(kinds, k, mem));
+    shops::Put p = shops::put(game, others, wants, sections, slotOf);
+    std::vector<uint32_t> is;
+    if (!in(p.made, &is, why)) return false;
+    std::set<uint32_t> lost;
+    for (const shops::Made& m : p.made) if (!std::binary_search(is.begin(), is.end(), m.item)) lost.insert(m.item);
+    std::vector<uint32_t> all;
+    for (shops::Node& n : p.tree.nodes) {
+        if (!lost.empty()) n.items.erase(std::remove_if(n.items.begin(), n.items.end(), [&](const auto& e) { uint32_t id; memcpy(&id, e.data(), 4); return lost.count(id) != 0; }), n.items.end());
+        for (const auto& e : n.items) { uint32_t id; memcpy(&id, e.data(), 4); all.push_back(id); }
+    }
+    std::vector<std::pair<uint32_t, uint32_t>> stock;
+    std::vector<uint8_t> k(40), s(24), o(40);
+    set<uint32_t>(s, 0, kind);
+    for (size_t i = 0; i < stocks.size(); i += 24) {
+        if (get<uint32_t>(stocks, i) != kind) continue;
+        std::copy(stocks.begin() + long(i), stocks.begin() + long(i) + 24, s.begin());
+        stock.resize(get<uint16_t>(stocks, i + 16));
+        static_assert(sizeof(stock[0]) == 8, "a piece and its section");
+        if (!stock.empty() && !mem(get<uint64_t>(stocks, i + 8), stock.data(), stock.size() * 8)) return *why = "the game's own stock for it can't be read", false;
+    }
+    for (size_t i = 0; i < kinds.size(); i += 40) if (get<uint32_t>(kinds, i) == kind) std::copy(kinds.begin() + long(i), kinds.begin() + long(i) + 40, k.begin());
+    const size_t size = shops::lay(p.tree, stock, 0).bytes.size();
+    uint8_t* const at = size ? room(size) : nullptr;
+    if (!at) return *why = "there are too many pieces for one store", false;
+    const Laid l = shops::lay(p.tree, stock, reinterpret_cast<uint64_t>(at));
+    memcpy(at, l.bytes.data(), size);
+    set<uint64_t>(k, 8, reinterpret_cast<uint64_t>(at) + l.roots), set<uint16_t>(k, 16, l.rootCount), set<uint16_t>(k, 18, l.rootCount);
+    set<uint64_t>(s, 8, reinterpret_cast<uint64_t>(at) + l.stock), set<uint16_t>(s, 16, l.stockCount), set<uint16_t>(s, 18, l.stockCount);
+    set<uint32_t>(o, 0, shops::kStore[ink][male]), set<uint32_t>(o, 4, kind);
+    if (!g_bundles.open(&bundles) || !g_costs.open(&costs)) return *why = "the game's prices aren't as expected", false;
+    for (const auto& x : stock) all.push_back(x.first);
+    std::sort(all.begin(), all.end()), all.erase(std::unique(all.begin(), all.end()), all.end());
+    uint8_t* const more = room(16 + 48 + all.size() * 48);
+    if (!more) return *why = "there's no memory for it", false;
+    const Prices pr = prices(bundles, costs, all, [](uint32_t it) { return piece(it) != nullptr; }, reinterpret_cast<uint64_t>(more));
+    memcpy(more, pr.more.data(), pr.more.size());
+    const bool ok = g_stores.open(&stores) && g_bundles.swap(pr.bundles) && g_costs.swap(pr.costs) && g_stocks.swap(with(stocks, 24, s)) && g_kinds.swap(with(kinds, 40, k)) && g_stores.swap(with(stores, 40, o));
+    if (!ok) return out(), *why = "the game's stores can't be added to on this setup", false;
+    std::vector<uint8_t> now(size_t(kinds.size() / 40) * 40);
+    uint64_t a = 0;
+    if (!mem(g_kinds.at, &a, 8) || !mem(a, now.data(), now.size())) now.clear();
+    const uint32_t root = p.tree.nodes[size_t(p.tree.top[0])].key();
+    const Found own = look(kinds, kind, root, mem), found = look(now, kind, root, mem);
+    util::log("salon: the game's own list %08X has %d pieces in %d lists, %d sections at the top; with ours %d in %d, %d at the top: %zu were there, %zu put in, %zu without a place, %zu the game took no more of; %zu in stock, %d free", kind, own.pieces, own.lists,
+              own.sections, found.pieces, found.lists, found.sections, p.there, p.added - lost.size(), p.without, lost.size(), size_t(l.stockCount), pr.free);
+    if (!found.first || found.pieces < own.pieces) return out(), *why = "the store came out empty, so its menu would have nothing in it", false;
+    *pieces = size_t(found.pieces);
+    *has = std::move(p.tree);
+    piecesOpen(all);
+    return true;
+}
 void out() {
     for (Swap* s : {&g_stores, &g_kinds, &g_stocks, &g_costs, &g_bundles}) s->back();
     piecesOpen({});
@@ -415,11 +481,22 @@ bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std
     *pieces = tree(lists(), male ? 1 : 2, has).pieces;
     return sim.stocked = true;
 }
+bool shopIn(bool male, bool ink, const std::vector<shops::Want>& wants, const std::vector<shops::Section>& sections, const std::function<uint32_t(uint32_t)>& slotOf,
+            const std::function<bool(const std::vector<shops::Made>&, std::vector<uint32_t>* in, std::string* why)>& in, size_t* pieces, shops::Tree* has, std::string* why) {
+    if (!sim.shop) return *why = "not in this test", false;
+    shops::Put p = shops::put(sim.shop(ink, male), {}, wants, sections, slotOf);
+    std::vector<uint32_t> is;
+    if (!in(p.made, &is, why)) return false;
+    *has = std::move(p.tree);
+    return *pieces = p.there + p.added, sim.stocked = true;
+}
 bool inLists(const Lists& l, bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string*) { return *pieces = tree(l, male ? 1 : 2, has).pieces, sim.stocked = true; }
 void out() { sim.stocked = false; }
 #else
 bool in(bool, const std::function<bool(uint32_t)>&, size_t*, std::string* why) { return *why = "not in this build", false; }
 bool inLists(const Lists&, bool, const std::function<bool(uint32_t)>&, size_t*, std::string* why) { return *why = "not in this build", false; }
+bool shopIn(bool, bool, const std::vector<shops::Want>&, const std::vector<shops::Section>&, const std::function<uint32_t(uint32_t)>&,
+            const std::function<bool(const std::vector<shops::Made>&, std::vector<uint32_t>*, std::string*)>&, size_t*, shops::Tree*, std::string* why) { return *why = "not in this build", false; }
 void out() {}
 #endif
 }  // namespace store

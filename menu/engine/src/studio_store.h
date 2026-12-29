@@ -15,6 +15,7 @@
 #include <vector>
 
 namespace studio {
+namespace shops { struct Want; struct Section; struct Made; struct Tree; }
 namespace store {
 // ---- the logic -----------------------------------------------------------------------------------------------------------------
 struct Section { uint32_t tree, parent, key; const char* name; };  // tree: 1 Jason's, 2 Lucia's; parent: a place in the list, ~0u: none
@@ -66,6 +67,10 @@ const char* text(uint32_t key);                         // the name of a section
 bool in(bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why);  // the store is there now
 // 2.0.0 beta 20: the same with lists of the caller's (the salon's); they have to stay while the store is open.
 bool inLists(const Lists& l, bool male, const std::function<bool(uint32_t)>& has, size_t* pieces, std::string* why);
+// 2.0.0 beta 24: one of the game's own kinds of store (studio_shops.h) with ours on its shelves too, and a store of ours of that kind. IN: puts the pieces
+// no shop has into the game's tables beside their likes, and says which are in.
+bool shopIn(bool male, bool ink, const std::vector<shops::Want>& wants, const std::vector<shops::Section>& sections, const std::function<uint32_t(uint32_t)>& slotOf,
+            const std::function<bool(const std::vector<shops::Made>&, std::vector<uint32_t>* in, std::string* why)>& in, size_t* pieces, shops::Tree* has, std::string* why);
 void out();                                             // and gone: the catalogue and the prices as they were
 }  // namespace store
 }  // namespace studio

@@ -153,6 +153,7 @@
                           "%s: %s", what == 0 ? "no chair can be made" : what == 1 ? "a chair with no seat to be found" : "something breaks off in the middle", what == 2 ? "the chair goes, they're dressed, back and can go on" : "they stand, and all the rest works");
                 }
             }
+#include "shop_visits.inc"
             rowName = "Solace Clothing Studio";
             sl::world = sl::World{};
         }

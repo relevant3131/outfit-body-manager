@@ -52,6 +52,12 @@ enum class Pose { Stands, Sits, Lies };
 
 struct State {
     Kind kind = Kind::None;
+    bool real = false, bare = false;                                   // on the game's own page; what's in the way of hair is off
+    std::set<uint32_t> sections;                                       // that page's, by number
+    std::vector<Good> others;                                          // what the game has on its shelves and we don't know by name
+    std::vector<wardrobe::Owned> had;                                  // of them in the game's save, besides the wardrobe
+    Thing stool;
+    int pins[2] = {0, 0};
     Shelves shelves;
     std::map<uint32_t, const Good*> by;
     Ped ped;
@@ -129,7 +135,7 @@ void gone(Thing& t) {
 }
 void noted() {
     std::string s;
-    for (const Thing* t : {&g.chair, &g.table})
+    for (const Thing* t : {&g.chair, &g.table, &g.stool})
         if (!(t->o == Object{})) s += util::fmt("%016llX %016llX %s\n", (unsigned long long)t->o.a, (unsigned long long)t->o.b, util::gameSessionId().c_str());
     if (s.empty()) DeleteFileW((util::dataDir() + kLeftFile).c_str());
     else util::writeFile(util::dataDir() + kLeftFile, s);
@@ -400,6 +406,185 @@ void name(uint32_t key, const std::string& s) {
 }
 }  // namespace
 
+// ---- 2.0.0 beta 24: on the game's own page ------------------------------------------------------------------------------------------------------
+bool real() { return g.real; }
+bool shelf(uint32_t key) { return key && (g.real ? !g.sections.count(key) : good(key) != nullptr); }
+bool stockReal(bool male, size_t* n, std::string* why) {
+    const bool ink = g.kind == Kind::Ink;
+    if (!looksKnown(why)) return false;
+    g.male = male;
+    std::vector<wardrobe::SalonPiece> pieces = wardrobe::salonPieces(ink, male);
+    if (ink) for (wardrobe::SalonPiece& p : pieces) p.slot = pieceSlot(p.id);
+    g.shelves = shelvesOf(pieces, male, ink);
+    // What people wear goes on tabs of its own, by our names, beside the game's; a tattoo on the shelf of its place on the body
+    std::vector<shops::Want> wants;
+    std::vector<shops::Section> sections;
+    std::map<std::string, int> tabs, lists;
+    for (Good& x : g.shelves.goods) {
+        x.key = x.id;
+        const bool own = !ink && x.pack;
+        const std::string tab = !own ? "" : x.group.empty() || x.group == x.section ? "More " + x.section : x.section == "Makeup" ? "More " + x.group : x.group;
+        const auto at = tabs.emplace(x.section + "/" + tab, int(sections.size()));
+        if (at.second) {
+            const uint32_t key = own ? util::joaat(("solace shop " + tab).c_str()) : 0;
+            sections.push_back({key, lists.emplace(x.section, int(lists.size())).first->second, own});
+            if (own) name(key, tab);
+        }
+        wants.push_back({x.id, at.first->second});
+        name(x.name, x.label), name(x.colour, x.group);
+    }
+    std::map<uint32_t, const Good*> by;
+    for (const Good& x : g.shelves.goods) by.emplace(x.id, &x);
+    shops::Tree has;
+    const auto in = [&](const std::vector<shops::Made>& made, std::vector<uint32_t>* is, std::string* w) {
+        std::vector<kitread::Piece> v;
+        for (const shops::Made& m : made) if (const auto x = by.find(m.item); x != by.end()) v.push_back({m.item, 0, (male ? 1u : 2u) | (x->second->pack ? kLike : 0), x->second->name, x->second->colour, x->second->abgr, m.twin});
+        return looksIn(male, std::move(v), is, w);
+    };
+    if (!store::shopIn(male, ink, wants, sections, pieceSlot, in, n, &has, why)) return false;
+    looks(true);
+    g.by.clear(), g.sections.clear(), g.others.clear();
+    std::map<uint32_t, const Good*> bySlot;
+    std::vector<std::pair<uint32_t, uint32_t>> unknown;
+    for (const shops::Node& s : has.nodes) {
+        g.sections.insert(s.key());
+        for (const auto& e : s.items) {
+            uint32_t id;
+            memcpy(&id, e.data(), 4);
+            const uint32_t slot = pieceSlot(id);
+            if (const auto x = by.find(id); x != by.end()) { g.by.emplace(id, x->second); if (slot) bySlot.emplace(slot, x->second); }
+            else unknown.push_back({id, slot});
+        }
+    }
+    for (const auto& [id, slot] : unknown) if (const auto like = bySlot.find(slot); like != bySlot.end()) {
+        Good x = *like->second;
+        x.key = x.id = id, x.pack = 0, x.label = wardrobe::itemLabel(id);
+        g.others.push_back(x);
+    }
+    for (const Good& x : g.others) g.by.emplace(x.id, &x);
+    g.real = true;
+    util::log("salon: %s on the game's own page for %s: %zu of %zu of ours are on its shelves, %zu more of the game's own (%zu of a kind we don't know), %zu in all", title(g.kind), male ? "Jason" : "Lucia",
+              size_t(std::count_if(g.shelves.goods.begin(), g.shelves.goods.end(), [](const Good& x) { return g.by.count(x.id) != 0; })), g.shelves.goods.size(), unknown.size(), unknown.size() - g.others.size(), *n);
+    return true;
+}
+bool seatReal(const Ped& p, float heading, int pins[2], std::string* why) {
+    const bool ink = g.kind == Kind::Ink;
+    g.ped = p, g.spot = game::coords(p), g.heading = heading;
+    g.first = g.base = g.have = wardrobe::salonWorn(p);
+    g.had = wardrobe::salonRecords(p, g.male ? 1 : 0);
+    static constexpr Model kReal[3] = {{"prop_am_chair_barber_01a", 0xC219AE313022EC1Dull}, {"prop_am_chair_tattoo_02a", 0x5DF4C3E5E248593Eull}, {"the parlor's stool", 0x655DF4512E92C0A5ull}};
+    const auto stands = [&](Thing& t, const Model& m, float aside) {
+        t = Thing{};
+        t.name = m.name, t.heading = heading;
+        t.at = game::vec(g.spot.x + aside * std::cos(heading), g.spot.y + aside * std::sin(heading), g.spot.z - 1.0325f);
+#ifdef OBM_TEST
+        if (fake()) {
+            if (!world.make(m.key, t.at, &t.o)) return t = Thing{}, false;
+            put(t, true), noted();
+            return true;
+        }
+#endif
+        if (!game::createObject(m.key, t.at, &t.o)) return t = Thing{}, false;
+        ENTITY::SET_ENTITY_COLLISION(t.o, FALSE, FALSE, FALSE);
+        put(t, true), noted();
+        return true;
+    };
+    if (!stands(g.chair, kReal[ink ? 1 : 0], 0.f)) return *why = "the chair couldn't be made", false;
+    if (!ink) return util::log("salon: the chair stands where you do, facing %.2f", heading), true;
+    if (!stands(g.stool, kReal[2], 0.8f)) return *why = "the stool couldn't be made", false;
+    if (fake()) return pins[0] = 1, pins[1] = 2, true;
+    // The parlor's scene moves the chair and the stool itself, and knows them by the number the game gives a thing it's to keep
+    g.pins[0] = ENTITY::_PIN_MAP_ENTITY(g.chair.o), g.pins[1] = ENTITY::_PIN_MAP_ENTITY(g.stool.o);
+    const auto held = [](int pin) { return pin && ENTITY::IS_MAP_ENTITY_PINNED(pin); };
+    for (int i = 0; i < 120 && !(held(g.pins[0]) && held(g.pins[1])); ++i) WAIT(0);
+    pins[0] = g.pins[0], pins[1] = g.pins[1];
+    const bool ok = held(pins[0]) && held(pins[1]);
+    util::log("salon: the parlor's chair and stool stand where you do, facing %.2f; the game %s them (%d, %d)", heading, ok ? "holds" : "does NOT hold", pins[0], pins[1]);
+    if (!ok) *why = "the game didn't take the chair";
+    return ok;
+}
+static void standReal() {
+    if (game::exists(g.ped) && !fake()) {
+        // Getting up is a scene of the game's own: it's played to its end. Then they're where they were
+        int n = 0;
+        while (n < 480 && game::exists(g.ped) && !ENTITY::IS_ENTITY_DEAD(g.ped) && vh::invoke<BOOL>(0x44F20B4EC549384Full, g.ped, 31, Ped{})) WAIT(0), ++n;
+        const float off = game::dist(game::coords(g.ped), g.spot);
+        util::log("salon: over on the game's own page: %zu picked; out of the chair after %d frames, %.2f m from where they stood", g.picks.size(), n, off);
+        if (off > 0.3f && !ENTITY::IS_ENTITY_DEAD(g.ped)) {
+            if (n >= 480) TASK::CLEAR_PED_TASKS_IMMEDIATELY(g.ped, FALSE, FALSE);
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g.ped, g.spot, FALSE, FALSE, FALSE, -1.0f);
+            ENTITY::SET_ENTITY_HEADING(g.ped, g.heading);
+        }
+    }
+    for (int& pin : g.pins) { if (pin && !fake()) ENTITY::_UNPIN_MAP_ENTITY(pin); pin = 0; }
+    gone(g.chair), gone(g.stool);
+    looks(false);
+}
+void notReal() {
+    if (!g.real) return;
+    standReal();
+    const Kind k = g.kind;
+    g = State{};
+    g.kind = k;
+}
+// Pressed on the page: on the player, then on the page's picture of them
+static void pressReal(uint32_t key) {
+    if (!good(key)) return util::log("salon: pressed on %08X, which we don't know: nothing done", key), util::toast("That one can't be put on from here");
+    if (!g.bare && g.kind == Kind::Hair) {  // a hat has hair of its own under it: off until you're out again (the page shows nobody in one either)
+        wardrobe::salonBare(g.ped, false, g.male);
+        g.first = g.base = g.have = wardrobe::salonWorn(g.ped);
+    }
+    g.bare = true;
+    press(key);
+    g.have = wardrobe::salonWorn(g.ped);
+    page::anew();
+}
+// One the game put on them by itself, however that came: a pick like any other
+static void adoptReal() {
+    const std::vector<metaped::Worn> is = wardrobe::salonWorn(g.ped);
+    if (is.empty()) return;
+    bool any = false;
+    for (const metaped::Worn& x : is) {
+        const Good* y = x.item && !wears(g.have, x.item) ? good(x.item) : nullptr;
+        if (!y || std::find(g.picks.begin(), g.picks.end(), y->key) != g.picks.end()) continue;
+        util::log("salon: the game put %08X (%s) on by itself: it counts as picked", y->id, y->label.c_str());
+        g.picks.push_back(y->key), any = true;
+    }
+    if (any) g.base = is;
+    g.have = is;
+}
+static std::vector<wardrobe::Owned> s_open;  // what it should be, when it couldn't be made so
+static int s_openLead = 0;
+bool nothingBought(const Ped& p, int lead, std::string* why) {
+    if (!g.real) return true;
+    if (g.had.empty()) return util::log("salon: what the game's save has of them couldn't be read before the visit: not compared"), true;
+    const auto has = [](const std::vector<wardrobe::Owned>& v, const wardrobe::Owned& o) { return std::find_if(v.begin(), v.end(), [&o](const wardrobe::Owned& x) { return x.guid[0] == o.guid[0] && x.guid[1] == o.guid[1]; }); };
+    for (int round = 0; round < 3; ++round) {
+        const std::vector<wardrobe::Owned> is = wardrobe::salonRecords(p, lead);
+        if (is.empty()) return *why = "what the game has of them can't be read", false;
+        int left = 0, lost = 0;
+        for (const wardrobe::Owned& o : is) if (has(g.had, o) == g.had.end()) {
+            ++left;
+            util::log("salon: %08X (%s) is new in the game's save: taken out again: %d", o.item, wardrobe::itemLabel(o.item).c_str(), wallet::removeItemAt(p, o.item, o.guid, round > 0));
+        }
+        for (const wardrobe::Owned& o : g.had) {
+            const auto now = has(is, o);
+            if (now == is.end()) ++lost, util::log("salon: %08X (%s) isn't in the game's save any more", o.item, wardrobe::itemLabel(o.item).c_str());
+            else if (now->worn != o.worn) ++left, wardrobe::equip(wardrobe::inventoryOf(p), o.guid, o.worn);
+        }
+        if (!left && lost) return s_open = g.had, s_openLead = lead, *why = "something they had is gone from the game's save", false;
+        if (!left) return util::log("salon: the game's save has of them what it had: %zu records", g.had.size()), true;
+        WAIT(400);
+    }
+    s_open = g.had, s_openLead = lead;
+    return *why = "something of the visit stays in the game's save", false;
+}
+bool allRight(const Ped& p) {
+    const std::vector<wardrobe::Owned> is = wardrobe::salonRecords(p, s_openLead);
+    const auto same = [](const wardrobe::Owned& a, const wardrobe::Owned& b) { return a.item == b.item && a.slot == b.slot && a.worn == b.worn; };
+    return !is.empty() && is.size() == s_open.size() && std::is_permutation(is.begin(), is.end(), s_open.begin(), same);
+}
+
 Kind kind() { return g.kind; }
 const char* title(Kind k) { return k == Kind::Hair ? "Solace Hair Salon" : k == Kind::Ink ? "Solace Tattoo Parlor" : kName; }
 uint32_t titleKey() { return g.kind == Kind::None ? 0 : util::joaat(title(g.kind)); }
@@ -481,11 +666,16 @@ void seat(const Ped& p, float heading) {
     sit();
     for (const double from = util::now(); util::now() - from < 5.0 && !seated(); WAIT(0)) {}  // (frame() does it, still in the dark)
 }
-bool seated() { return g.up && (!g.chair.there() || g.placed) && util::now() - g.upAt > 0.2; }
+bool seated() { return g.real || (g.up && (!g.chair.there() || g.placed) && util::now() - g.upAt > 0.2); }
 void step(double now, uint32_t highlighted, std::vector<uint32_t>* pressed) {
-    if (!g.up || !game::exists(g.ped)) return;
+    if (!(g.up || g.real) || !game::exists(g.ped)) return;
     std::vector<uint32_t> p;
     p.swap(*pressed);
+    if (g.real) {
+        for (const uint32_t k : p) pressReal(k);
+        if (now - g.lookAt >= 1.0) g.lookAt = now, adoptReal();
+        return;
+    }
     for (const uint32_t k : p) press(k);
     if (highlighted != g.at) {
         g.at = highlighted, g.since = now;
@@ -518,13 +708,16 @@ void frame(double now, bool up) {
     last = now;
     if (g.kind == Kind::None) return;
     // The button picks nothing of the game's while a stand-in is highlighted. On a section it's the page's own: that's how you go into one.
-    if (up && good(page::highlighted())) {
+    if (up && shelf(page::highlighted())) {
         for (const int k : {VK_RETURN, VK_SPACE}) pads::blockKey(k);
         pads::keepPick();
+        // (its own pages also take a click of the mouse: the commands themselves, for this frame)
+        if (g.real && !fake()) for (const uint32_t c : {0xC7B5340Au, 0x43DBF61Fu, 0x5734A944u}) for (const int pad : {0, 2}) PAD::DISABLE_CONTROL_ACTION(pad, c, TRUE);
 #ifdef OBM_TEST
         ++blocked;
 #endif
     }
+    if (g.real) return;
     if (up) sit();
     if (!g.up || !game::exists(g.ped)) return;
     poseStep(now);
@@ -533,6 +726,7 @@ void frame(double now, bool up) {
 bool taken() { return !g.picks.empty(); }
 void stand() {
     g.ready = false;
+    if (g.real) return standReal();
     if (!g.up) return gone(g.chair), gone(g.table);
     g.up = false;
     util::log("salon: over: %d looked at, %d didn't go on, %zu picked", g.looked, g.failed, g.picks.size());

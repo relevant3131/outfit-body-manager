@@ -12,6 +12,7 @@
 #pragma once
 #include "obm_engine.h"
 #include "studio_pieces.h"
+#include "studio_shops.h"
 
 #include <cmath>
 #include <cstdint>
@@ -150,6 +151,14 @@ struct Sim {
     double piecesReadIn = 0;                           // s they're still being read after the move
     std::string sections;                              // the file with the store's sections
     bool stocked = false;                              // our store is in the game's catalogue
+    std::function<shops::Tree(bool ink, bool male)> shop;  // what the game's own salon or parlor has; none: that page isn't there
+    std::function<uint32_t(uint32_t)> slotOf;          // where the game says a piece goes
+    bool looks_ = false;                               // people's definitions are answered for
+    bool look = false;                                 // whoever has control has a ped's look on
+    std::function<Ped()> copyOf;                       // the picture of the player on that page
+    int shopDrops = 0;                                 // times that page doesn't come
+    int shopKind = 0;                                  // the page last asked for: 0 the store, 1 the salon's, 2 the parlor's
+    int again = 0;                                     // times that page was told to look at them anew
     std::vector<uint32_t> filled;                      // put on the shelves
     std::vector<Put> puts;
     bool filling = true;

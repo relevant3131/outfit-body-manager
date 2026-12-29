@@ -8,10 +8,17 @@
 //                           each has a stand-in there: a piece made from a hat of the shops (studio_pieces.h), with the real one's name and tile.
 //   who's in the picture    yourself (the page's copy is out of sight), and what's highlighted goes on you with the code of our own pages. The
 //                           button that picks is kept from the game: nothing is bought there.
+//   (2.0.0 beta 24: this is the second way. The first is the game's own salon and parlor pages, below: these three are for a ped of your own, and
+//   for when that page doesn't come)
 //   the chair               a salon chair, a tattoo chair, or the treatment table for your back. All of it goes when you leave.
 //
 // Credits: where each tattoo sits on the body and how it's best seen, how a clip is played on a ped and how a camera is kept over a store's menu
 // are from the engine this menu is built on (MIT licence, see menu/engine/LICENSE), its pull request #446 by D-E-N-U. The rest is our own.
+//
+// 2.0.0 beta 24 (Nate, 29 Dec: "the way the wardrobe, hair and tattoo studios load need to be the same as the other mod"): as Jason or Lucia it's the
+// game's own salon page or parlor page, with the real chair, where you stand and with no dark before it. All of ours are on its shelves
+// (studio_shops.h). Looking is the page's own business. What you press goes on you from here, as before, and then on the page's picture of you; the
+// button never gets to the game, so nothing is bought.
 #pragma once
 #include "obm_engine.h"
 #include "studio_store.h"
@@ -68,6 +75,13 @@ void done();
 bool left();                                                         // the menu was reloaded in the middle of one: something may still stand there
 void leftover();                                                     // worker: it goes
 const char* title(Kind k);
+bool real();                                                         // it's on the game's own page
+bool stockReal(bool male, size_t* n, std::string* why);              // worker: all of ours on that page's shelves
+bool seatReal(const Ped& p, float heading, int pins[2], std::string* why);  // worker: the chair it's to be done in, and the parlor's stool
+void notReal();                                                      // worker: it didn't come: ready for the second way
+bool shelf(uint32_t key);                                            // a piece, not a section: the button isn't the game's there
+bool nothingBought(const Ped& p, int lead, std::string* why);        // worker, back: the game's save has of them what it had
+bool allRight(const Ped& p);                                         // looked at later: it is so by now (their last save was loaded)
 bool stock(bool male, size_t* n, std::string* why);                  // worker: the stand-ins and our store of them are in the game's lists
 const Good* good(uint32_t key);
 const char* text(uint32_t key);                                      // a name of ours, also asked for by the game's own threads

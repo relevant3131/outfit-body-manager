@@ -173,6 +173,32 @@ bool load(const Ped& p, Contents* out, std::string* why, int want) {
     return true;
 }
 
+std::vector<Owned> salonRecords(const Ped& p, int lead) {
+    std::vector<Owned> v;
+    Contents c;
+    std::string why;
+    if (!load(p, &c, &why, lead)) return v;
+    Rec w;
+    if (!get(c.inv, c.wardrobe, &w) || !w.hasParent()) return v;
+    std::function<void(const uint64_t*, int)> walk = [&](const uint64_t* of, int deep) {
+        Rec r;
+        if (!get(c.inv, of, &r)) return;
+        for (uint32_t i = 0; i < r.kids() && i < 512 && v.size() < 4096; ++i) {
+            Rec k;
+            if (!child(c.inv, of, int(i), &k) || k.item() == kWardrobeItem) continue;
+            Owned o;
+            o.item = k.item(), o.slot = k.slot(), o.worn = k.worn();
+            memcpy(o.guid, k.b, 16);
+            v.push_back(o);
+            if (deep < 3 && k.kids()) walk(o.guid, deep + 1);
+        }
+    };
+    alignas(16) uint64_t who[4] = {};
+    memcpy(who, w.b + 0x14, 16);
+    walk(who, 0);
+    return v;
+}
+
 int equip(int inv, const uint64_t guid[2], bool on, uint32_t reason) {
     alignas(16) uint64_t g[4] = {guid[0], guid[1], 0, 0};
     return vh::invoke<int>(kEquip, inv, g, on ? TRUE : FALSE, reason);
@@ -10723,6 +10749,12 @@ std::vector<SalonPiece> salonPieces(bool ink, bool male) {
     };
     if (ink) for (const char* n : kInk) list(n);
     else for (const char* n : kHair) list(n);
+    return v;
+}
+std::vector<uint32_t> salonPacked() {
+    std::vector<uint32_t> v;
+    for (int i = 0; i < kExtraCount; ++i) if (kExtras[i].kind == kExtraPerson && kExtras[i].cat >= 0) v.push_back(kExtras[i].item);
+    std::sort(v.begin(), v.end()), v.erase(std::unique(v.begin(), v.end()), v.end());
     return v;
 }
 std::string salonLabel(uint32_t id) { return pieceName(id, 0); }
