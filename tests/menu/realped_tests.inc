@@ -459,6 +459,30 @@
                 fwrite(t2.data(), 1, t2.size(), f), fclose(f);
                 home2(), frames(60), load("SP Characters", "Set On Her"), run(6);
                 CHECK(bodyshape::bodyText() == "size=100;chest_fat=30;butt_fat=-20", "sliders set by hand in beta 5 stay (%s)", bodyshape::bodyText().c_str());
+                // beta 23: the two of them as the ped's look of Lucia, whose own body isn't hers: beta 5 and 6 didn't write down how that person is
+                // shaped, so it's read off them, once
+                faces::backToLead(), jobs::runPosted(), run(4), *faces::realOn() = false;
+                json::Value part = shape.get("body_part") ? *shape.get("body_part") : json::Value::object(), bare = json::Value::object();
+                for (const char* key : {"model", "id", "name", "look", "pieces"}) if (const json::Value* v = part.get(key)) bare.set(key, *v);
+                const auto old5 = [&](const char* name, const json::Value& bodySliders) {
+                    sliders.set("body", bodySliders), ped.set("sliders", sliders), shape.set("ped", ped), shape.set("body_part", bare), whole.set("shape", shape), whole.set("name", json::Value::string(name));
+                    const std::string t3 = json::write(whole, true), path = both + (std::string(name) == "Old Set" ? "old5-set.json" : "old5.json");
+                    if (FILE* o = fopen(path.c_str(), "wb")) fwrite(t3.data(), 1, t3.size(), o), fclose(o);
+                    faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), bodyshape::setBodyText(leadWas, "lucia"), run(2);
+                    home2(), frames(60), load("SP Characters", name);
+                    for (int i = 0; i < 6; ++i) run(2);
+                    CHECK(file(path) == t3, "(the file is only read)");
+                    remove(path.c_str());
+                    return bodyshape::bodyText("lucia");
+                };
+                const std::string twice = old5("Old Twice", *lead.get("shape")->get("body"));
+                CHECK(game::lead() == 0 && has(aHead) && library::lookSlot(0) == 1 && same(shows(twice, true), saved, 0.16f), "a beta 5 save with her body on it twice, on Lucia: her shape, once (%s; shows%s, saved%s)", twice.c_str(), text(shows(twice, true)).c_str(), text(saved).c_str());
+                const std::string set5 = old5("Old Set", own);
+                std::vector<float> want = full;
+                want[0] += 0.30f, want[3] -= 0.20f;
+                CHECK(same(shows(set5, true), want, 0.16f), "and one with sliders set by hand: hers, and those on top (%s; shows%s, want%s)", set5.c_str(), text(shows(set5, true)).c_str(), text(want).c_str());
+                faces::forgetSwaps(0), wearlook::testReset(), library::testTwo(true), dressLucia(hers), settle(300), bodyshape::setBodyText(leadWas, "lucia"), run(2);
+                *faces::realOn() = true;
             }
             {   // all of a person saved by their pieces (Hanna 2: the game refused two of them on Lucia, 17:33:22): a ped of theirs too
                 const auto part = [&](std::vector<uint32_t> items, bool face) {
@@ -653,6 +677,8 @@
 #include "saves_tests.inc"
 #undef OBM_SAVES_OWN
         *faces::realOn() = false;
+        weatherfix::simMission = 0;
+#include "twolooks_tests.inc"
         weatherfix::simMission = -1;
         remove((both + mine).c_str());
         for (const std::string& f : files("mp/characters")) remove((g_root + "mods/OutfitBodyManager/library/mp/characters/" + f).c_str());

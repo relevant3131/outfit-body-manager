@@ -254,7 +254,8 @@ void twoTick(double now) {
     if (now < W.next || now - W.calm < 1.5) return;
     W.next = now + 0.75;
     Two& T = g_two[w];
-    if (T.half && now - W.arrived > 6.0 && now - W.mission > 6.0) {  // it was going on when the game stopped, or you switched to the other one
+    if (T.half && (now - W.arrived <= 6.0 || now - W.mission <= 6.0)) return;
+    if (T.half) {  // it was going on when the game stopped, or you switched to the other one
         if (++W.tries > 2) { T.half = false, twoWrite(); return util::log("two looks: %s: tried twice, left as it is", leadIs(w)); }
         util::log("two looks: %s: %s was cut off while going on: once more", leadIs(w), T.on ? "the ped" : "their own look");
         return goLook(w, T.on, nullptr, false);

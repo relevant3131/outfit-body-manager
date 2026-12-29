@@ -84,6 +84,7 @@ std::string pedName();                // who you are, neither Jason nor Lucia ("
 std::string leadBehind();             // "Jason" or "Lucia": who you go back to
 void backToLead(std::function<void()> then = nullptr);  // then: on the menu's own fiber, once you're them again
 // 2.0.0 beta 23: Jason's and Lucia's two looks (library.cpp, two_looks.inc)
+int fullPage();                       // the old menu's Full Swap: all of somebody
 bool someoneElse(int w);              // lead w has neither their own face nor their own body
 bool lookHolds(int w);                // the swap they have is really on, whole
 double pressedAt();                   // when a menu row was pressed last

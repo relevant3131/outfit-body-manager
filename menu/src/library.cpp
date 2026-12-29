@@ -692,7 +692,8 @@ void putOnNow(int k, const Entry& e) {
             if (!shape.s("body_of").empty()) util::log("library: \"%s\": the shape saved with its swapped body stays (its sliders are from before the swap)", e.name.c_str());
             return;
         }
-        jobs::post("Your body shape", [shape, name = e.name] {
+        jobs::post("Your body shape", [shape, name = e.name, w = game::lead()] {
+            if (game::lead() != w) return;  // beta 23: switched meanwhile: not on the other one
             std::string why2;
             json::Value now, set = shape;
             if (faces::sizeFromSwap(shape) && faces::bodySwappedNow() && bodyshape::serviceGet("", &now, &why2) && now.get("size")) {
@@ -768,8 +769,8 @@ void putOnNow(int k, const Entry& e) {
     faces::keepAfterOutfit();  // the face and body you swapped stay on over it (the wardrobe says "Changing into ..." itself)
     if (people(k)) shapeAgain();
     colourAgain();
-    jobs::post("Your clothes", [held, name = e.name] {  // 1.3.9: a person's own tight clothes, which the wardrobe can't hold
-        if (wardrobe::wearUnder(game::me(), held, name) > 0) wardrobe::rebuildKeeping(game::me(), name.c_str());
+    jobs::post("Your clothes", [held, name = e.name, w = game::lead()] {  // 1.3.9: a person's own tight clothes, which the wardrobe can't hold
+        if (game::lead() == w && wardrobe::wearUnder(game::me(), held, name) > 0) wardrobe::rebuildKeeping(game::me(), name.c_str());
     });
     if (people(k)) faces::loadDone(), undoLayers(), faces::layersFrom(shape, e.name);
     on_::now(k, e.file);
@@ -1409,7 +1410,7 @@ void flipLook() {
     if (to && !g_two[w].look[1].any()) {
         util::toast("%s has no ped yet. Pick someone, then take Everything.", leadIs(w));
         faces::swapFor("all");
-        if (ui::isOpen()) ui::push(omui::newMenu() ? faces::swapPage() : faces::facePage());
+        if (ui::isOpen()) ui::push(omui::newMenu() ? faces::swapPage() : faces::fullPage());
         return;
     }
     keepBefore(w);

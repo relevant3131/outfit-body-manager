@@ -2492,8 +2492,8 @@ void layersFrom(const json::Value& shape, const std::string& name) {
         if (Worn x; v.type == json::Value::String && styleFrom(v.str, &x, true) && off.size() < 64) off.push_back(x);
     for (const json::Value& v : shape.list("layers_on"))
         if (Worn x; v.type == json::Value::String && styleFrom(v.str, &x, true) && on.size() < 64) on.push_back(x);
-    jobs::post("Body layers", [off, on, name, load = g_loadNow] {
-        if (load == g_loadNow) wardrobe::layersAs(game::me(), off, on, name);
+    jobs::post("Body layers", [off, on, name, w = game::lead(), load = g_loadNow] {
+        if (load == g_loadNow && game::lead() == w) wardrobe::layersAs(game::me(), off, on, name);
     });
 }
 void loadDone() {
@@ -3160,12 +3160,14 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
     ++g_clothesNow;
-    if (!jobs::post("Putting on an outfit", [pieces, list, name, withHair, hairSaved, self, selfSaved, pick = g_clothesNow] {
+    if (!jobs::post("Putting on an outfit", [pieces, list, name, withHair, hairSaved, self, selfSaved, w0, pick = g_clothesNow] {
             const int w = game::lead();
             const Ped me = game::me();
             const double t0 = util::now();
             if (pick != g_clothesNow) {  // 1.3.9: only the save picked last
                 util::log("swap: %s left out: another save was picked after it", name.c_str());
+            } else if (w != w0) {  // beta 23: the game's character switch came in between: it was for the other one
+                util::log("swap: %s left out: you switched characters before it went on", name.c_str());
             } else if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
                 const uint64_t object = metaped::pedObject(me);
@@ -3988,7 +3990,7 @@ void forgetSwaps(int w) {
 }
 int g_fullPage = -1;
 
-void cloneRow(ui::Menu& m) {
+int fullPage() {
     // 1.3.9: Full Swap, beside Face Swap and Body Swap: anyone from the list or the person near you, all of them
     if (g_fullPage < 0) {
         facePage();  // the people pages
@@ -4002,7 +4004,10 @@ void cloneRow(ui::Menu& m) {
                 .val([] { return nearText(realNow()); });
         };
     }
-    m.link("Full Swap", g_fullPage, "Become someone else entirely: face, body, skin, hair and clothes, from the list or the person "
+    return g_fullPage;
+}
+void cloneRow(ui::Menu& m) {
+    m.link("Full Swap", fullPage(), "Become someone else entirely: face, body, skin, hair and clothes, from the list or the person "
            "near you. Customize from there.")
         .testing();  // 1.3.4: it takes the face too
 }
