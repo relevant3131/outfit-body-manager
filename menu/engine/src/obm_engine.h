@@ -560,6 +560,7 @@ void afterSave();                                            // and it's written
 int stayOff(const Ped& p, const char* when, bool* cover);    // 1.3.9: pieces taken off p's look that the game put on again come off (cover: one that hides the body)
 bool customized();                                            // the lead you are wears a look you changed
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
+bool shown(const Ped& p);                                     // and it's really on them now (beta 25)
 // Outfit & Body Manager (1.1.0): every piece a hidden ped of `model` wears in look `look` (-1: as the game builds it), with
 // their keys; the ped is made 25 m under you, invisible, and deleted again. Worker fiber.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also = {});  // also: the hidden ped, once built
@@ -1246,6 +1247,7 @@ namespace outside {
 struct Instead { uint32_t item, cat; metaped::Worn with; };  // with.item 0: left off
 bool sharedKind(uint32_t cat);                    // lashes, brows and the colours: the kinds many people share
 void read(bool now = false);                      // what other mods' own records of worn looks say (read, never written)
+bool watched(int w);                              // beta 25: read anew: one of them may still turn lead w back (no record of it: it may)
 bool minds(int w, uint32_t item, uint32_t cat);   // a piece one of them turns lead w back for
 void ownPieces(int w, const std::vector<metaped::Worn>& own);  // the lead's own face pieces, with their keys
 std::vector<Instead> instead(int w, const Ped& me, const std::vector<metaped::Worn>& pieces);  // worker: what goes on instead of those among them
@@ -1359,6 +1361,15 @@ void rescan();               // UI fiber: look for new plugins now
 void release();              // DllMain detach: give the game back
 std::string status();        // Diagnostics
 }  // namespace instance
+// 2.0.0 beta 25 (stall.cpp): when the game stands still, where it stands, in the log.
+namespace stall {
+void frame();                    // UI fiber, every frame
+void at(const char* what);       // any fiber: what is being done now (a literal; "" nothing)
+void shutdown();                 // DllMain too
+#ifdef OBM_TEST
+const char* testAt();
+#endif
+}  // namespace stall
 // Entity creation: the engine's own path (finds the game's TLS slot itself), then ViceHook's spawn* as fallback.
 // Spawn by Hash (hashspawn.cpp, 0.12.0, Spawner > Spawn by Hash): anything the game has by its hash or name: vehicles,
 // peds (spawn or become), objects, clothing (wear), vehicle parts (fit), weapons (give), vehicle presets (apply).
@@ -1722,6 +1733,7 @@ struct BodyStand {
 };
 void testBody(const std::function<void(BodyStand&)>& script, bool ped = false);
 #endif
+std::string poseThreads();  // 2.0.0 beta 25, any thread: what the game's pose threads are in of ours right now (stall.cpp)
 std::string bodyText(const std::string& who = "");
 void setBodyText(const std::string& text, const std::string& who = "");
 void newPed(bool same = false);  // 2.0.0 beta 5: you became somebody else: their sliders start at their own body (same: the ped you were already)

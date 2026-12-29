@@ -48,6 +48,10 @@ struct Watch {
 Watch g_w[2];
 std::set<uint32_t> g_learned[2];   // outside.ini
 std::set<uint32_t> g_theirs[2];    // what the other mods' own records say
+// 2.0.0 beta 25 (Hanna's log, 29 Dec 00:28:34 to 00:29:35: a ped whose body was among them): a record says exactly what it watches for,
+// so nothing is guessed next to it. There the hair colour, brows and lashes of the ped were "learned" for the body's sake, and Lucia's own too.
+bool g_record[2] = {false, false}; // there is such a record for this lead
+bool g_armed[2] = {false, false};  // and it's looking now (not paused by itself, nothing worn there)
 std::set<uint32_t> g_kept[2];      // the lead's own pieces of those kinds: never taken for another mod's reason
 double g_readAt = -1e9, g_gameAt = -1e9;
 int g_leadWas = -1;
@@ -100,6 +104,7 @@ void read(bool now) {
     WIN32_FIND_DATAW fd{};
     HANDLE h = FindFirstFileW((mods + L"*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return;
+    bool record[2] = {false, false}, armed[2] = {false, false};
     do {
         const std::wstring n = fd.cFileName;
         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || n == L"." || n == L".." || n == own) continue;
@@ -107,26 +112,34 @@ void read(bool now) {
         if (!ini.load(mods + n + L"\\wear_look.ini")) continue;
         for (int w = 0; w < 2; ++w) {
             const std::string k = w ? "jason" : "lucia";
+            record[w] = record[w] || (ini.geti(k + "_guard", 0) && !itemsIn(ini.get(k + "_donor")).empty());
             if (!ini.geti(k + "_guard", 0) || ini.geti(k + "_paused", 0) || ini.geti(k + "_on", 0)) continue;
             const std::vector<uint32_t> look = itemsIn(ini.get(k + "_donor"));
             std::set<uint32_t> fine;
             for (const char* f : {"_base", "_before", "_chosen", "_settled"})
                 for (uint32_t i : itemsIn(ini.get(k + f))) fine.insert(i);
             for (uint32_t i : look) if (!fine.count(i)) found[w].insert(i);
+            armed[w] = armed[w] || !look.empty();
         }
     } while (FindNextFileW(h, &fd));
     FindClose(h);
-    for (int w = 0; w < 2; ++w)
+    for (int w = 0; w < 2; ++w) {
+        if (record[w] && armed[w] != g_armed[w])
+            util::log("outside: the other mod's record of a look worn there: %s", armed[w] ? util::fmt("%s is watched for it", w ? "Jason" : "Lucia").c_str()
+                                                                                           : util::fmt("%s isn't watched for it now", w ? "Jason" : "Lucia").c_str());
+        g_record[w] = record[w], g_armed[w] = armed[w];
         if (found[w] != g_theirs[w]) {
             g_theirs[w] = found[w];
             util::log("outside: another mod takes %zu pieces of a look worn there off %s", found[w].size(), w ? "Jason" : "Lucia");
         }
+    }
 }
+bool watched(int w) { return onLead(w) && (read(true), g_record[w] ? g_armed[w] : true); }
 
 bool minds(int w, uint32_t item, uint32_t cat) {
     if (!onLead(w) || !item) return false;
     load();
-    return sharedKind(cat) && !g_kept[w].count(item) && (g_theirs[w].count(item) || g_learned[w].count(item));
+    return sharedKind(cat) && !g_kept[w].count(item) && (g_theirs[w].count(item) || (!g_record[w] && g_learned[w].count(item)));
 }
 
 // The lead's own pieces of these kinds, with their keys: they stand in where the lists have nothing near that's loaded.
@@ -288,7 +301,7 @@ void tick(double now, bool swapOn, bool working) {
             if (now - o.since[s.first] < kSoon && !g_kept[w].count(s.first)) fresh.push_back(s.first);
         }
         std::string learnt;
-        if (!known && o.startAt < -1e8)
+        if (!known && !g_record[w] && o.startAt < -1e8)
             for (uint32_t i : fresh)
                 if (g_learned[w].insert(i).second) learnt += util::fmt(" %08X(%s)", i, metaped::name(o.seen[i].first).c_str());
         if (!learnt.empty()) {
@@ -303,7 +316,7 @@ void tick(double now, bool swapOn, bool working) {
         util::log("outside: %s was built again by another mod (%d in a minute)%s%s", w ? "Jason" : "Lucia", o.count,
                   learnt.empty() ? "" : ": from now on a near piece goes on instead of", learnt.c_str());
         o.struckAt = now;
-        if (o.startAt < -1e8) o.startAt = now;
+        o.startAt = now;  // beta 25: from its last build, not its first: ours went on in the middle of the second one
         o.movedAt = now;
         if (!o.settled && (now - o.triedAt < kTried || (o.tries >= kMostTries && now - o.triedFrom < 600.0))) {
             o.settled = o.tell = true;
@@ -341,7 +354,7 @@ void picked(int w) {
 }
 #ifdef OBM_TEST
 void testReset() {
-    for (int w = 0; w < 2; ++w) g_w[w] = Watch{}, g_learned[w].clear(), g_theirs[w].clear(), g_kept[w].clear(), g_own[w].clear(), g_late[w].clear();
+    for (int w = 0; w < 2; ++w) g_w[w] = Watch{}, g_learned[w].clear(), g_theirs[w].clear(), g_kept[w].clear(), g_record[w] = g_armed[w] = false, g_own[w].clear(), g_late[w].clear();
     g_readAt = g_gameAt = -1e9, g_leadWas = -1, g_loaded = true;
 }
 size_t testLearned(int w) { return g_learned[w].size(); }

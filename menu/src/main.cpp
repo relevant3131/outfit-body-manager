@@ -511,10 +511,12 @@ void uiMain() {
             pads::shutdown();
             bodyshape::shutdown(false);
             weather::shutdown();
+            stall::shutdown();
             for (;;) WAIT(1000);
         }
         const float dt = float(std::min(0.1, std::max(0.0, now - last)));
         last = now;
+        stall::frame();  // 2.0.0 beta 25
         tickAll(now, dt);
         wine::frame(now, omui::drewThisFrame());  // under Gamescope: the overlay's last picture cleared
         cost::frame(now, ui::isOpen());           // 1.3.9: what all this takes, in the log now and then
@@ -560,6 +562,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         keyboardHandlerRegister(onKey);
         break;
     case DLL_PROCESS_DETACH:
+        stall::shutdown();
         pads::shutdown();                           // the game gets every pad button back (no natives)
         bodyshape::shutdown(reserved != nullptr);   // the pose callbacks off, once no game thread is inside them
         keyboardHandlerUnregister(onKey);

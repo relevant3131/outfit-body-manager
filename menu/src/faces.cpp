@@ -402,6 +402,7 @@ metaped::PieceKey everyLod(metaped::PieceKey k) {
 }
 bool goesOnBefore(const Worn& a, const Worn& b) { return wardrobe::putRank(a.cat) < wardrobe::putRank(b.cat); }  // hair, the rest, headbands, colours
 int wearBatch(const Ped& me, std::vector<Worn> want) {
+    stall::at("putting pieces on by their keys");
     std::stable_sort(want.begin(), want.end(), goesOnBefore);
     std::vector<Worn> on;
     metaped::worn(me, &on, nullptr);
@@ -864,6 +865,11 @@ bool compose(int w, const State& s) {
     // missing part, so it goes on again (Undo after Face, Back to mine left your own face on)
     if (lookWanted && lookWanted == lookNow && lookIndex == lookIndexNow)
         for (int k = 0; k < 2; ++k) lookAgain = lookAgain || (s.part[k].byLook && !L.now.part[k].byLook);
+    // beta 25: another mod took it off a moment ago and is done: that's not on any more, whatever is written here
+    if (!lookAgain && lookWanted && lookWanted == lookNow && lookIndex == lookIndexNow && util::now() - outside::struck(w) < 60.0 && !wearlook::shown(me)) {
+        util::log("swap: %s's look isn't on %s since another mod built them: it goes on again", s.part[FACE].on() ? face.name.c_str() : body.name.c_str(), whoName(w));
+        lookAgain = true;
+    }
     std::string why;
     // 1.3.8 (Nate: "i tried getting her face and my hair disappeared"; his log: "4C940760 (hair) didn't go on", then "is
     // gone and has no key to put it back"): before a look goes on (it builds the head and hair anew), every piece of
@@ -1166,6 +1172,7 @@ int applyStyle(int w, std::vector<Worn> style, bool whole = false) {
         else util::log("swap: %08X (%s) of the body type is made for the other body: left out", x.item, metaped::name(x.cat).c_str());
     if (want.empty() && !whole) return 0;
     step("Putting on the hair, make-up and the rest");
+    stall::at("putting on the hair, make-up and the rest");
     if (whole) wardrobe::layersWanted(me, want);
     std::vector<Worn> wasOn;
     metaped::worn(me, &wasOn, nullptr);
@@ -1277,6 +1284,8 @@ struct Redo {
     std::function<void()> fn;
 };
 Redo g_redo[2];
+// beta 25: another mod built them again after what's going on now was picked, and all of it goes on (or their own look) once it's done.
+bool goesOnAfter(int w) { return (w == 0 || w == 1) && g_redo[w].fn && outside::struck(w) >= g_redo[w].from; }
 int g_redoDepth = 0;  // a save's own jobs run: the save says how
 bool g_redoing = false;  // it goes on again after another mod: nobody picked it just now
 std::vector<Worn> g_lastClothes[2];  // the clothes of the outfit put on last, while that's what was picked last
@@ -2430,6 +2439,7 @@ void fromShape(const json::Value& shape, const std::string* clothes) {
         if (load != g_loadNow) return util::log("faces: left out: another save was picked after it");
         g_loading = loading;
         struct Done { ~Done() { if (!g_loading.clothes) g_loading = Loading{}; } } done;  // with clothes: until those are on
+        const double began = util::now();
         State s = g_lead[w].now;
         const bool asked[2] = {asked0, asked1}, ready[2] = {r0, r1};
         const uint64_t models[2] = {m0, m1};
@@ -2474,6 +2484,8 @@ void fromShape(const json::Value& shape, const std::string* clothes) {
         g_noTakeBack = true;  // 1.3.8: a load is judged when it's finished (its fresh build puts on what a first pass missed)
         const bool ok = changed ? change(w, s) : compose(w, s);
         g_noTakeBack = false;
+        if (outside::struck(w) >= began && goesOnAfter(w))  // beta 25: ours and theirs went on piece by piece over each other: all of it goes on once it's done
+            return util::log("faces: another mod built %s again in the middle of it: the rest waits until it's done", whoName(w));
         util::log("faces: face and body %s", ok ? "on" : "didn't go on (see the notice)");
         if (ok) util::toast("The saved face and body are on%s.", L.now.part[BODY].matched ? " (the body matched on yours)" : "");
         if (!style.empty() || whole) applyStyle(w, style, whole);
@@ -2728,6 +2740,7 @@ void tick(double now) {
         // 1.3.9: built again after that, too: no third time (Nate: "why is he spawning constantly"). The clothes picked last go on,
         // as they are and with no build; the rest stays as the other mod left them
         if (!g_working && !jobs::busy() && outside::settledNow(l)) {
+            if (library::pedTurnedBack(l)) return;  // beta 25: their own look goes on, all of it (a ped's sliders stayed on Lucia's own body)
             g_lead[l].paused = true;
             if (!g_lastClothes[l].empty())
                 jobs::post("Your clothes", [l, clothes = g_lastClothes[l]] {
@@ -2943,7 +2956,7 @@ bool lookHolds(int w) {  // the swap they have is on, whole: what's seen is what
     const Lead& L = g_lead[w];
     const Ped me = game::me();
     if (g_working || L.paused || L.dropOnLoad || L.reDress) return false;
-    if (L.now.part[FACE].byLook || L.now.part[BODY].byLook) return wearlook::lookOn(me);
+    if (L.now.part[FACE].byLook || L.now.part[BODY].byLook) return wearlook::shown(me);
     if (!L.now.part[FACE].on() && !L.now.part[BODY].on()) return true;
     std::vector<Worn> on;
     if (!metaped::worn(me, &on, nullptr) || on.empty()) return false;
@@ -2970,9 +2983,21 @@ void ownPerson() {
 }
 // A save made as a ped of your own (beta 5 to 22) that doesn't say how that person's body is shaped: it's read off them, and the
 // sliders it was saved with, which counted from the ped's own body, are turned into Jason's or Lucia's.
+// beta 25: read off the very look they were saved in. Beta 23 and 24 read the first look of that person's model, who can be built quite
+// differently (hanna 4 is look 12: her body went on Lucia thinner than she is). What those filled in is done anew from the save itself,
+// which is in it untouched; as soon as anything about a look is changed it's kept from what's seen, without this, so no change is lost.
+std::set<uint64_t> g_lookTried;  // this session: it couldn't be read, so the first look's was taken
+int savedLook(const json::Value& shape) {
+    const json::Value* ped = shape.get("ped");
+    return ped && ped->type == json::Value::Object ? std::max(0, std::min(255, int(ped->n("look", 0)))) : 0;
+}
 bool pedIncomplete(const json::Value& shape) {
     const json::Value *ped = shape.get("ped"), *part = shape.get("body_part");
-    if (!ped || ped->type != json::Value::Object || shape.flag("ped_read") || shape.s("body_of").empty()) return false;
+    if (!ped || ped->type != json::Value::Object || shape.s("body_of").empty()) return false;
+    if (shape.flag("ped_read")) {
+        const int look = savedLook(shape), read = int(shape.n("ped_look", 0));
+        return look > 0 && read != look && !g_lookTried.count(modelFromText(ped->s("look_of")));
+    }
     return !part || part->type != json::Value::Object || part->s("shape").empty();
 }
 void pedComplete(const json::Value& shape, int lead, const std::string& name, std::function<void(const json::Value&)> then) {
@@ -2985,7 +3010,14 @@ void pedComplete(const json::Value& shape, int lead, const std::string& name, st
             const json::Value ped = *shape.get("ped");
             Donor d;
             const uint64_t model = modelFromText(ped.s("look_of"));
-            if (model && donor(model, &d, true) && d.bodyRead && !d.body.controls.empty()) {
+            const int look = savedLook(shape);
+            if (model && look > 0) {
+                std::vector<Worn> v;
+                wearlook::piecesOfModel(model, look, &v, [&](const Ped& h) { d.bodyRead = bodyshape::readPedBody(h, &d.body) || d.bodyRead; });
+                if (!d.bodyRead || d.body.controls.empty()) d = Donor{}, g_lookTried.insert(model), util::log("two looks: \"%s\": the body of look %d couldn't be read: the first look's instead for now", name.c_str(), look);
+                else all.set("ped_look", json::Value::number(look));
+            }
+            if (model && (d.bodyRead || donor(model, &d, true)) && d.bodyRead && !d.body.controls.empty()) {
                 if (const json::Value* sliders = ped.get("sliders")) {
                     json::Value body = sliders->get("body") ? *sliders->get("body") : json::Value::object();
                     if (sliders->s("over") != "ped") body = bodyshape::slidersToPed(body, d.body, d.body, lead, true);  // beta 5 could save them twice
@@ -2995,7 +3027,8 @@ void pedComplete(const json::Value& shape, int lead, const std::string& name, st
                 } else all.set("body", bodyshape::slidersToLead(json::Value::object(), d.body, lead));
                 storyBody(&all, d.body, lead);
                 if (const json::Value* sizes = ped.get("sizes")) all.set("sizes", *sizes);
-                util::log("two looks: \"%s\" was saved as a ped of its own: its body and sliders are %s's now", name.c_str(), whoName(lead));
+                util::log("two looks: \"%s\" was saved as a ped of its own: its body (look %d) and sliders are %s's now%s", name.c_str(), int(all.n("ped_look", 0)), whoName(lead),
+                          shape.flag("ped_read") ? ", again: they had been read off another look of theirs" : "");
             } else util::log("two looks: \"%s\": that person's body couldn't be read: the sliders stay as saved", name.c_str());
             omui::working("");
             g_working = false;
@@ -3172,6 +3205,11 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 util::log("swap: %s left out: another save was picked after it", name.c_str());
             } else if (w != w0) {  // beta 23: the game's character switch came in between: it was for the other one
                 util::log("swap: %s left out: you switched characters before it went on", name.c_str());
+            } else if (outside::waiting(w) && goesOnAfter(w)) {  // beta 25: not over what it's putting on them
+                g_lastClothes[w].clear();
+                for (const Worn& x : pieces) if (wardrobe::clothing(x.item, x.cat)) g_lastClothes[w].push_back(x);
+                g_loading = Loading{};
+                util::log("swap: %s waits: another mod is building %s again", name.c_str(), whoName(w));
             } else if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
                 const uint64_t object = metaped::pedObject(me);

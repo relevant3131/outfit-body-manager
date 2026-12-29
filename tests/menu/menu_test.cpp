@@ -2935,13 +2935,14 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
             pick(), safe(180);
             auto count = [&](const char* what) { int c = 0; for (size_t i = logs; i < g_log.size(); ++i) c += g_log[i].find(what) != std::string::npos; return c; };
             const int stopped = other.builds;
-            CHECK(stopped >= 2 && stopped <= 3 && count("the menu stopped trying") == 1, "one that turns him back whatever goes on: put on again once, then left, and said once (%d builds in 3 minutes, said %d times)", stopped, count("the menu stopped trying"));
+            CHECK(stopped >= 2 && stopped <= 3 && count("Another mod keeps changing Jason back") == 1, "one that turns him back whatever goes on: put on again once, then left, and said once (%d builds in 3 minutes, said %d times)", stopped, count("Another mod keeps changing Jason back"));
+            CHECK(library::lookSlot(1) == 0 && !faces::swappedNow() && has(jHead) && !has(hugo[0]), "beta 25: and he's Jason then, in his own look, not something in between");
             CHECK(count("has no version of") == 0, "and never that his clothes have no version for his body");
             safe(300);
             CHECK(other.builds == stopped, "five minutes on: still left alone");
             other.donor.erase(newTee), other.builds = 0;
-            pick(), safe(60);
-            CHECK(other.builds == 0 && has(newTee) && has(newPants) && has(newShades), "picked again once that's over: it goes on");
+            library::flipLook(), safe(60);
+            CHECK(library::lookSlot(1) == 1 && other.builds == 0 && has(hugo[0]) && !has(jHead), "switched to the ped again once that's over: he's on, and stays");
             late = false, soon.clear();
             metaped::simRemoveLate = nullptr, looks::simDress = dressNow, g_onTime = timeWas;
 

@@ -64,6 +64,7 @@ void workerMain() {
             g_current = job.label, ++g_ran;
             job.fn();
             g_current.clear();
+            stall::at("");
         }
         WAIT(0);
     }
