@@ -362,6 +362,13 @@ async function shareCode(list, title) {
 
 // ---- A box with words to type ---------------------------------------------------------------------------------------------
 let box = null;
+function boxMove(by) {           // Left and Right between the buttons, where there is nothing to type
+  if (box.area !== undefined || box.input !== undefined) return false;
+  box.at = ((box.at || 0) + by + box.buttons.length) % box.buttons.length;
+  $('ask').querySelectorAll('.btn').forEach((b, i) => b.classList.toggle('sel', i === box.at));
+  sound('move');
+  return true;
+}
 function dialog(d) {
   box = d;
   const a = $('ask');
@@ -1017,7 +1024,8 @@ addEventListener('keydown', e => {
   if (usingPad) usingPad = false, draw();
   if (box) {
     if (e.key === 'Escape') e.repeat || answer(box.buttons.length - 1), e.preventDefault();
-    else if (e.key === 'Enter' && (!e.shiftKey)) e.repeat || answer(0), e.preventDefault();
+    else if (e.key === 'Enter' && (!e.shiftKey)) e.repeat || answer(box.at || 0), e.preventDefault();
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') boxMove(e.key === 'ArrowLeft' ? -1 : 1) && e.preventDefault();
     return;
   }
   if (isOpenKey(e)) return e.preventDefault(), void ask('close');
@@ -1114,7 +1122,7 @@ const on = {
   pad: d => {
     if (!shown) return;
     if (!usingPad) usingPad = true, draw();
-    if (box) { if (d.key === 'a') answer(0); else if (d.key === 'b') answer(box.buttons.length - 1); return; }
+    if (box) { if (d.key === 'left' || d.key === 'right') boxMove(d.key === 'left' ? -1 : 1); else if (d.key === 'a') answer(box.at || 0); else if (d.key === 'b') answer(box.buttons.length - 1); return; }
     ({ up: () => move(-1), down: () => move(1), left: () => side(-1, d.held), right: () => side(1, d.held), a: enter, b: goBack, x: undoLast, y: () => {}, lb: () => page.tabs ? setTab(page.tab - 1) : jumpBy(-12), rb: () => page.tabs ? setTab(page.tab + 1) : jumpBy(12) }[d.key] || (() => {}))();
   },
 };

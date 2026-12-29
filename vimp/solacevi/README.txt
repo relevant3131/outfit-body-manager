@@ -20,7 +20,7 @@ CLOTHES WON'T CHANGE?
 The menu says VI:MP has switched clothes off on your PC. VI:MP checks parts of the game first, and larp-more-better changes
 one of them (the game's lock) to run faster. That speed setting has to be off while you play VI:MP. It can cost you fps.
 Everyone who plays on larp-more-better needs one of these on their own PC:
-- Only for VI:MP (story mode stays as it is): close the game and VI:MP, then open VI:MP with the file
+- Only for VI:MP (story mode stays as it is, and your story mode saves come along): close the game and VI:MP, then open VI:MP with the file
   "VI-MP with clothes on.cmd" from this zip, every time. If it can't find VI:MP, put it in the folder where vimp.exe is.
 - For good, in story mode too: close the game and VI:MP, press the Windows key and R, paste
   cmd /c setx LARP_TTAS_SPINFIX 0  and press Enter. Then open VI:MP.
@@ -49,10 +49,14 @@ FRIENDS CAN'T JOIN?
 Keep VI:MP open on your PC: the server stops when you close it. Let vimp-server through when Windows asks, and open
 port 7788 (UDP and TCP) on your router.
 
-BRING YOUR SAVES
-- One save: Share in the Outfit & Body Manager app gives you a code. Here: My Looks, Paste a Code.
-- Back to story mode: a look's options here, Copy Code. In the app: Import a code.
-- All saves at once: My Looks, Copy All My Looks. The app needs its next update for that one.
+YOUR STORY MODE SAVES
+My Looks, Story Mode has the outfits and characters you saved in story mode. Select one to clone it into My Looks. Right puts it
+on without cloning it. Nothing there changes story mode.
+- They get there when you open VI:MP with the file  "VI-MP with clothes on.cmd"  from this zip. Do that every time and new
+  saves come along. Close the game and VI:MP first. It takes a moment longer when you have a lot of them.
+- Only you see them: the first person who joins from the PC that runs the server. Join with  Play on it.
+- Anyone else, or back to story mode: codes. A look's options here, Copy Code. In the app: Import a code. The other way, Share in the
+  app gives you a code, and My Looks, Paste a Code takes it. Copy All My Looks makes one code of them all, for the app's next update.
 
 GOING BACK
 Click  solacevi  out of the list on Host server and press Save & start. Looks saved on the server stay there.

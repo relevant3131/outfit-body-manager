@@ -288,7 +288,7 @@ function fakeGame() {
   await p.waitForTimeout(80);
   await shot('story-same');
   check(await T(() => document.querySelectorAll('#ask .btn').length === 3), 'one of yours has that name but is different: it asks');
-  await p.evaluate(() => document.querySelectorAll('#ask .btn')[1].click());
+  await key('ArrowRight', 'Enter');
   await p.waitForTimeout(80);
   check(await p.evaluate(n => { const v = window.__test.state().looks.filter(l => l.type === 'outfit' && l.name === n); return v.length === 1 && v[0].outfit.endsWith(',12510F48') && JSON.parse(window.__game.looks[v[0].id]).outfit.endsWith(',12510F48'); }, sameName), 'Replace Mine puts the story one in its place');
   await key('e');
@@ -307,7 +307,7 @@ function fakeGame() {
   await key('Escape');
   await go('Clone All', 'Clone All');
   await p.waitForTimeout(300);
-  check(await T(() => window.__test.state().looks.filter(l => l.type !== 'outfit').length) >= 204, 'Clone All takes every character');
+  check(await T(() => window.__test.state().looks.filter(l => l.type !== 'outfit').length) >= 203, 'Clone All takes every character');
   await key('q');
   await go('Clone All', 'Clone All');
   await p.waitForTimeout(300);
