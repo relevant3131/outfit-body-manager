@@ -16,6 +16,16 @@ PUT IT IN
 UPDATING FROM AN OLDER TEST
 Put the new  solacevi  folder over the old one and press  Save & restart.  Saved looks stay.
 
+CLOTHES WON'T CHANGE?
+The menu says VI:MP has switched clothes off on your PC. VI:MP checks parts of the game first, and larp-more-better changes
+one of them (the game's lock) to run faster. Turn that one speed setting off:
+1. Close the game and VI:MP.
+2. Press the Windows key and R, paste  cmd /c setx LARP_TTAS_SPINFIX 0  and press Enter.
+3. Open VI:MP and join again.
+Everyone who plays on larp-more-better has to do this on their own PC. It counts for story mode too and may cost a few fps.
+To undo it, do the same with  cmd /c reg delete HKCU\Environment /v LARP_TTAS_SPINFIX /f
+Still off? Look for "outfit: off" in  %APPDATA%\ViMP\client\vimp.log  and send us that file.
+
 DO FRIENDS SEE ALL OF YOU?
 Stand next to each other. In the menu: Undo & Fix, What Others See. It names what their screens miss.
 

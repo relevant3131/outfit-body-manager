@@ -21,7 +21,7 @@ function fakeGame() {
     state, refs: () => ({ refs: 'v1:0000abcd:' + g.model.toLowerCase() + ':01' }),
     model: d => { g.model = d.key; g.worn = born[d.key] || [{ item: 0xCCCC0001, style: 0, cat: 0x378AD10C }, { item: 0xCCCC0002, style: 0, cat: 0x3817131D }, { item: 0xCCCC0003, style: 7, cat: 0x864B03AE }, { item: 0xCCCC0004, style: 7, cat: 0x1B3E549C }]; g.body = null; return { ok: true, missing: [], state: state() }; },
     dress: d => { const was = new Map(g.worn.map(w => [w.item, w])); g.worn = d.list.filter(p => !g.refuse.has(p.item)).map(p => ({ ...p, cat: (was.get(p.item) || window.__cats[p.item] || {}).cat || 0 })); return { ok: true, missing: d.list.filter(p => g.refuse.has(p.item)).map(p => p.item), state: state() }; },
-    piece: d => { if (d.item && g.refuse.has(d.item)) return { ok: false, why: 'unknown item', state: state() }; g.worn = g.worn.filter(w => !(d.off || []).includes(w.item) && w.item !== d.item); if (d.item) g.worn.push({ item: d.item, style: d.style, cat: 0 }); return { ok: true, left: 0, state: state() }; },
+    piece: d => { if (g.off) return { ok: false, why: 'not available', state: state() }; if (d.item && g.refuse.has(d.item)) return { ok: false, why: 'unknown item', state: state() }; g.worn = g.worn.filter(w => !(d.off || []).includes(w.item) && w.item !== d.item); if (d.item) g.worn.push({ item: d.item, style: d.style, cat: 0 }); return { ok: true, left: 0, state: state() }; },
     body: d => { g.body = d; return { ok: true }; }, controls: () => ({ names: window.TABLES.sliders.map(s => s[0]).filter(k => k !== 'cleavage') }),
     put: d => { g.looks[d.id] = d.json; setTimeout(() => say('kept', { id: d.id, ok: true }), 5); return {}; }, drop: d => { delete g.looks[d.id]; return {}; },
     near: () => ({ list: [{ kind: 'player', id: 2, name: 'Hanna', model: LUCIA, m: 3 }, { kind: 'npc', id: 9, model: window.PEOPLE.rows[40][0], m: 8 }, { kind: 'npc', id: 10, model: '00000000DEADBEEF', m: 9 }] }),
@@ -131,6 +131,21 @@ function fakeGame() {
   await go('Put My Look Back');
   await p.waitForTimeout(150);
   check(await T(() => window.__game.worn.filter(window.__test.L.isColour).length === 0), 'Put My Look Back takes the test color off');
+  await home('fix');
+  await go('Hair Color Test');
+  await T(() => { window.__game.off = true; });
+  await go('Put a Test Color On');
+  await p.waitForTimeout(80);
+  await go('Put a Test Color On');
+  await p.waitForTimeout(80);
+  check(await T(() => { const t = [...document.querySelectorAll('.toast')].map(x => x.textContent).filter(x => /switched clothes off/.test(x)); return t.length === 1; }), 'clothes off in VI:MP: said once, not in a pile');
+  await T(() => { window.__game.off = false; });
+  await home('fix');
+  await go("Clothes Won't Change");
+  await shot('noclothes');
+  await go('Copy the Line');
+  await p.waitForTimeout(80);
+  check(await T(() => navigator.clipboard.readText()) === 'cmd /c setx LARP_TTAS_SPINFIX 0', 'the line to paste is copied');
   await home('fix');
   await go("What Doesn't Work Here");
   await shot('limits');

@@ -212,6 +212,8 @@ local function newVm(name, id)
         end
         host.set_outfit_piece = function(h, variant, remove)
             assert(math.type(h) == 'integer' and math.type(variant) == 'integer' and type(remove) == 'boolean')
+            vm.asks = (vm.asks or 0) + 1
+            if P.offTill and clock < P.offTill then return false, 'not available' end
             if P.busyTill and clock < P.busyTill then return false, 'busy' end
             local target = P.ped
             say(remove and 'off' or 'on', h)
@@ -409,6 +411,22 @@ players[2] = nil
 r = call(a, 'seen')
 check(r.ok and #r.list == 0, 'nobody else here: said so')
 players[2] = B
+
+-- VI:MP's clothes system not ready yet, or off for good
+A.offTill = clock + 700
+r = call(a, 'piece', { item = 0xB0000001, style = 0, off = {} })
+check(r.ok and wears(A, 0xB0000001), 'asked a moment too early: tried again, and the piece goes on')
+A.offTill = clock + 1e9
+local t0 = clock
+r = call(a, 'piece', { off = { 0xB0000001 } })
+r = call(a, 'piece', { item = 0xB0000002, style = 0, off = {} })
+check(not r.ok and r.why == 'not available' and clock - t0 < 5000, 'off for good: said so, soon')
+a.asks, t0 = 0, clock
+r = call(a, 'piece', { item = 0xB0000002, style = 0, off = {} })
+check(not r.ok and a.asks == 1 and clock - t0 < 300, 'and at once the next time')
+A.offTill = nil
+r = call(a, 'piece', { off = { 0xB0000001 } })
+check(r.ok and not wears(A, 0xB0000001), 'back on: it works again')
 
 -- hair colour for the others: two ways to try
 local DYE, INK = 0xD1E00001, 0xD1E00002

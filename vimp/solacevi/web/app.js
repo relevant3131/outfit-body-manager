@@ -44,7 +44,9 @@ function sound(n) {
 }
 let busyToast = null;
 function toast(text, bad, ms) {
+  for (const old of $('toasts').children) if (old.dataset.text === text) old.remove();  // the same words again: once, not a pile
   const t = document.createElement('div');
+  t.dataset.text = text;
   t.className = 'pane toast' + (bad ? ' bad' : '');
   t.innerHTML = icon(bad ? 'warn' : 'check') + `<span>${esc(text)}</span>`;
   $('toasts').append(t);
@@ -63,7 +65,7 @@ function busy(text) {
 const WHY = {
   foot: 'Get out of the car first. It only works on foot.', dead: 'Wait until you are back on your feet.', off: 'This server has that turned off.', missing: 'Your VI:MP is too old for this. Update it in the launcher.',
   refused: "The game wouldn't do that. Try again in a moment.", slow: 'That took too long. Try again in a moment.', busy: 'The game is still busy with the last change. Try again in a moment.',
-  'unknown item': `There is no version of that for this body.`, 'load failed': "The game couldn't load that one.", 'not available': 'Changing clothes is turned off on this server, or your VI:MP is too old.', silent: 'The game did not answer. Try again.', empty: 'There is nothing in that to put on.',
+  'unknown item': `There is no version of that for this body.`, 'load failed': "The game couldn't load that one.", 'not available': "VI:MP has switched clothes off on your PC. See Clothes Won't Change under Undo & Fix.", silent: 'The game did not answer. Try again.', empty: 'There is nothing in that to put on.',
 };
 const why = r => WHY[r.why] || `That didn't work (${r.why || 'no reason given'}).`;
 
@@ -471,7 +473,7 @@ const pages = {
       { t: 'Put My Look Back On', i: 'person', dim: !last, do: () => last ? back(last, 'Putting your look back on') : toast('Nothing was changed yet.', true), h: 'If the game changed you, this puts your last look on again.' },
       { t: 'Back to Lucia', i: 'turn', do: () => bePerson(L.people[0], true), h: 'Lucia as she is in the game.' },
       { t: 'Back to Jason', i: 'turn', do: () => bePerson(L.people[1], true), h: 'Jason as he is in the game.' },
-      head('Good to know'), link('What Others See', 'group', 'seen', { h: 'Asks the others on this server whether all of your look shows on their screens.' }), link('Hair Color Test', 'tone', 'hairTest', { h: 'Two ways to make your hair color show for friends. Try them and see which one works.' }), link("What Doesn't Work Here", 'info', 'limits'),
+      head('Good to know'), link("Clothes Won't Change", 'shirt', 'noClothes', { h: 'What to do when VI:MP has switched clothes off on your PC.' }), link('What Others See', 'group', 'seen', { h: 'Asks the others on this server whether all of your look shows on their screens.' }), link('Hair Color Test', 'tone', 'hairTest', { h: 'Two ways to make your hair color show for friends. Try them and see which one works.' }), link("What Doesn't Work Here", 'info', 'limits'),
     ],
   }),
   seen: () => {
@@ -485,6 +487,14 @@ const pages = {
       ...(seen.dark && seen.dark.length ? [head("Can't be checked"), { note: names(seen.dark) + '.' }] : []),
       head('Hair color'), { note: "This can't tell whether your hair color shows. Ask them what color your hair is, then try the Hair Color Test under Undo & Fix." }] };
   },
+  noClothes: () => ({ title: "Clothes Won't Change", path: 'Home / Undo & Fix', rows: [
+    head('Why'), { note: 'VI:MP checks parts of the game before it lets clothes change. larp-more-better changes one of those parts to run faster, so VI:MP switches clothes off on that PC.' },
+    head('What to do'), { note: '1. Copy the line below. 2. Close the game and VI:MP. 3. Press the Windows key and R, paste it and press Enter. 4. Open VI:MP and join again.' },
+    { t: 'Copy the Line', i: 'copy', do: () => copyText(CLOTHES_ON).then(ok => toast(ok ? 'Copied.' : 'It could not be copied. The line is in README.txt too.', !ok)), h: CLOTHES_ON },
+    { note: 'It turns off one speed setting of larp-more-better, in story mode too. How to undo it is in README.txt.' },
+    head('Playing with friends'), { note: 'Everyone who plays on larp-more-better has to do this on their own PC, or they can\'t change clothes and won\'t see yours.' },
+    head('Something else?'), { note: 'The file vimp.log in %APPDATA%\\ViMP\\client says why, in the line with "outfit: off".' },
+  ] }),
   hairTest: () => ({ title: 'Hair Color Test', path: 'Home / Undo & Fix', rows: allow.clothes ? [
     ...(hairSaid ? [head('What happened'), { note: hairSaid }] : []),
     head('With a friend next to you'),
@@ -511,6 +521,7 @@ const pages = {
     ] };
   },
 };
+const CLOTHES_ON = 'cmd /c setx LARP_TTAS_SPINFIX 0';
 const LIMITS = [
   ['What others see', 'Your clothes, hair, body and height show on everyone\'s screen. Tattoos, makeup and skin details should too, a few seconds later. To be sure, use What Others See under Undo & Fix.'],
   ['Hair color, for others', 'They may see your hair in its own color, because their game has to draw it again. Two ways to do that are in the Hair Color Test under Undo & Fix.'],

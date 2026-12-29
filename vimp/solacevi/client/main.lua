@@ -147,15 +147,20 @@ local function waitFor(ms, id, fn)
     end
     return false
 end
--- fn answers ok, why. "busy" is VI:MP still at the change before: asked again for a while.
+-- fn answers ok, why. "busy" is VI:MP still at the change before: asked again for a while. "not available" can be a body that isn't ready
+-- yet: asked again for a moment. After that it's VI:MP's clothes system itself that's off, which lasts until the game is started again.
+local clothesOff = false
 local function asked(ms, id, fn, ...)
     local till, args, why = GetGameTimer() + ms, table.pack(...), nil
+    local offAt = GetGameTimer() + math.min(ms, 1500)
     repeat
         if id ~= job then return false, 'newer' end
         local ok
         ok, why = try(fn, table.unpack(args, 1, args.n))
-        if ok then return true end
-        if why ~= 'busy' and why ~= 'capture failed' and why ~= 'no clothing component' then return false, why end
+        if ok then clothesOff = false return true end
+        if why == 'not available' then
+            if clothesOff or GetGameTimer() >= offAt then clothesOff = true return false, why end
+        elseif why ~= 'busy' and why ~= 'capture failed' and why ~= 'no clothing component' then return false, why end
         Wait(150)
     until GetGameTimer() > till
     return false, why
