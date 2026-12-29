@@ -90,6 +90,8 @@ bool roomStand(const Ped& me);                        // let go there; false: yo
 void roomHome(const Ped& me);                         // on the way back: held there while it loads
 void roomLeave(const Ped& me);                        // waits for it: the exact spot, facing the same way, the car as it was
 bool roomAway();                                      // you're away from where you were
+bool roomWillStay(const Ped& me);                      // 2.0.0 beta 24: it can open right here, without a step
+bool roomStill();                                     // 2.0.0 beta 24: it opens on the very spot you stand on
 
 // ---- studio_script.cpp ---------------------------------------------------------------------------------------------------
 enum class Open { Started, Busy, NotReady, Unsupported, Failed };
@@ -130,6 +132,7 @@ void shelvesClose();                                  // the game's own answers 
 struct Sim {
     bool on = false, room = true, holdsFloor = true, away = false, hooks = false, takesOver = true;
     double loadsFor = 0, movedAt = 0;                  // how long the room takes
+    bool still = false;                                // it opens on the very spot
     int warmed = 0, loud = 0;                          // pieces taken out a way the game tells the player about
     std::vector<std::vector<uint32_t>> shelves, before;
     bool breaks = false, broke = false;                // the store page breaks off the next time it's asked for; it did

@@ -41,6 +41,7 @@ constexpr int kTakeWait = 200;       // ms between two pieces taken out
 constexpr size_t kRoomForMore = 5100;  // pieces the wardrobes may hold before a visit: past about 5,600 they vanish without a word
 const wchar_t* const kFile = L"studio_visit.txt";
 const wchar_t* const kAskedFile = L"studio_opening.txt";  // while the game's store menu comes up: still there after a start of the game, it never came
+const wchar_t* const kProvedFile = L"studio_taken_out.txt";  // 2.0.0 beta 24: what's tried on could be taken out again, with this copy of the game
 const wchar_t* const kLentFile = L"studio_lent.txt";  // while control is lent: your ped, its model, the run of the game
 
 int g_size = 0;                      // 0 our store with every piece, 1 the wardrobe screen with them, 2 that with a short list of the shops' (opens fastest)
@@ -50,7 +51,7 @@ bool g_on = false;                   // a visit's job runs
 bool g_watch = false;                // the game's screen is open: the button that picks is looked for every frame
 bool g_stuck = false;                // it couldn't be made as it was: the saves stay held
 bool g_tidy = false;                 // you're back, and what was booked is still being taken out
-int g_provedLead = 0;                // bit 0 Lucia, bit 1 Jason: taking out worked this session
+int g_provedLead = -1;               // bit 0 Lucia, bit 1 Jason: taking out worked here before; -1: not looked yet
 float g_dark = 0, g_darkTo = 0;      // the curtain
 std::string g_say;                   // on it
 Ledger g_ledger;
@@ -63,6 +64,9 @@ double g_tickAt = 0;                   // the menu's script came by last
 bool g_failed = false;                 // something of the visit broke off in the menu's script
 int g_doubt = -1;                      // the store menu ended the game, or broke off in it, the last time it was asked for: 1; not looked yet: -1
 salon::Kind g_kind = salon::Kind::None; // what this visit is to
+// 2.0.0 beta 24: as Jason or Lucia, on the very spot you stand on, there's nothing to hide: no curtain, going in or coming out. It falls the moment
+// somebody has to be moved, or somebody else is in the picture.
+bool g_light = false;
 constexpr const char* kLeft = "you left before it opened";
 
 // The log's times: each stage by itself, and all of it at the end.
@@ -133,6 +137,7 @@ std::string session() {
 void remember() { util::writeFile(util::dataDir() + kFile, g_ledger.text(session())); }
 void forget() { DeleteFileW((util::dataDir() + kFile).c_str()); }
 void curtain(bool on, const std::string& say = "") {
+    if (on && g_light) return void(g_say = say);
     g_darkTo = on ? 1.f : 0.f;
     g_say = say;
     for (const double from = util::now(); std::fabs(g_dark - g_darkTo) > 0.01f && util::now() - from < 2.0;) WAIT(0);
@@ -206,6 +211,26 @@ bool marksRight(int lead, bool* picks, std::string* why) {
     *why = "the worn marks don't stay";
     return false;
 }
+// 2.0.0 beta 24 (Nate, 29 Dec: "need to be the same as the other mod"): the test piece took a second of every first visit. What it shows stays true
+// for a copy of the game, so it's asked once for each of the two and written down. A visit whose pieces came out again shows the same. One that
+// didn't, and the next one is tested again.
+int proved() {
+    if (g_provedLead < 0) {
+        g_provedLead = 0;
+        const auto lines = util::readLines(util::dataDir() + kProvedFile);
+        unsigned long long game = 0;
+        int leads = 0;
+        if (!lines.empty() && sscanf(lines[0].c_str(), "%llu %d", &game, &leads) == 2 && game == (unsigned long long)getGameVersion()) g_provedLead = leads & 3;
+    }
+    return g_provedLead;
+}
+void provedNow(int lead, bool yes) {
+    const int is = yes ? proved() | (1 << lead) : 0;
+    if (is == proved()) return;
+    g_provedLead = is;
+    if (is) util::writeFile(util::dataDir() + kProvedFile, util::fmt("%llu %d\n", (unsigned long long)getGameVersion(), is));
+    else DeleteFileW((util::dataDir() + kProvedFile).c_str());
+}
 // The other half, while you play on: nothing in here waits (UI fiber).
 struct Tidy {
     int lead = -1, round = 0, looks = 0;
@@ -223,9 +248,11 @@ void tidyEnd(bool ok, const std::string& why) {
     g_tidy = false;
     if (ok) {
         util::log("studio: %zu pieces taken out in %.1f s, all %zu there before are still there: the wardrobe is as it was: the game may save again", g_tidying.taken, util::now() - g_tidying.from, g_tidying.before);
+        if (g_tidying.taken) provedNow(g_tidying.lead, true);
         return forget();
     }
     g_stuck = true;
+    provedNow(g_tidying.lead, false);
     util::log("studio: NOT as it was: %s. The game's saves stay held", why.c_str());
     util::notify("%s: something tried on couldn't be taken out of your wardrobe. The game won't save by itself now: load your last save, and don't save by hand", kName);
 }
@@ -264,7 +291,7 @@ void tidyTick(double now) {
 // Before anything is put on: one piece booked and taken out again. If the game doesn't let go of it, nothing more is booked.
 // One it has no place for says nothing about the rest: a few are tried.
 bool provesOut(int lead, const std::set<uint32_t>& may, std::string* why) {
-    if (g_provedLead & (1 << lead)) return true;
+    if (proved() & (1 << lead)) return true;
     const std::vector<uint32_t> all(may.begin(), may.end());
     int fresh = 0;
     for (size_t i = 0; i < 5 && !fresh; ++i) {
@@ -285,7 +312,7 @@ bool provesOut(int lead, const std::set<uint32_t>& may, std::string* why) {
     if (!putRight(lead, nullptr, why)) return false;
     why->clear();  // (what a look in between said)
     util::log("studio: the test piece is out again: what's tried on can be taken back");
-    g_provedLead |= 1 << lead;
+    provedNow(lead, true);
     return true;
 }
 
@@ -848,6 +875,7 @@ std::vector<uint32_t> selected(const wardrobe::Contents& c, const std::vector<ui
 // The store menu broke off in the game's script. The script is put right again where the call was made (studio_vm.h); what the game had made for
 // the menu by then goes from here: the picture is the player's own again, and the copy of the lead that would be left standing is gone.
 void broken(Visit& v) {
+    g_light = false;
     curtain(true, "Putting everything back");
     if (game::lent() || salonOn()) game::lentCopiesGone();
     CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
@@ -942,6 +970,7 @@ bool show(Visit& v, std::string* why) {
         const std::string whyNot = page::why();
         if (storeWay() && page::broke()) return broken(v), *why = whyNot, false;
         if (storeWay()) page::leave();
+        g_light = false;
         curtain(true, "One more try"), g_opening = true;
         if (storeWay()) {
             util::log("studio: the store page: %s", whyNot.c_str());
@@ -999,6 +1028,7 @@ void visitThere(Trip& t) {
         v.own = true;
         metaped::worn(ped, &v.ownWore, nullptr);
         util::writeFile(util::dataDir() + kLentFile, pedText(ped));
+        if (g_light) g_light = false, curtain(true, "Opening the studio");
         if (!game::lend(PED::IS_PED_MALE(ped) ? 1 : 0, &why)) v.own = false, why = "it needs Jason or Lucia for a moment, and " + why;
         g_clock.lap("control lent");
     }
@@ -1006,6 +1036,7 @@ void visitThere(Trip& t) {
     t.held = true;
     remember();
     g_clock.lap("saves held, checks");
+    if (g_light && !roomWillStay(v.me)) g_light = false, curtain(true, "Opening the studio");
     roomStart(v.me);
     bool full = stock(v, &why);  // the room loads meanwhile
     g_clock.lap("shelves");
@@ -1029,7 +1060,7 @@ void visitBack(Trip& t) {
     g_clock.start();
     curtain(true, "Putting everything back");
     game::lentShow(false);
-    WAIT(300);  // the game's own end of its screen
+    if (!g_light) WAIT(300);  // the game's own end of its screen
     if (salonOn()) salon::stand();  // off the chair, and it's gone
     metaped::worn(game::me(), &v.wears, nullptr);
     for (const metaped::Worn& x : v.keyed) if (!wears(v.wears, x.item)) v.wears.push_back(x);
@@ -1133,13 +1164,15 @@ void visit() {
     std::string how;
     g_clock.start();
     g_opening = true, g_failed = false, g_tickAt = util::now();
-    struct Shut { ~Shut() { g_opening = false, salon::done(); } } shut;
+    struct Shut { ~Shut() { g_opening = g_light = false, salon::done(); } } shut;
     salon::start(g_kind);
+    g_light = storeWay() && !salonOn();
     curtain(true, salonOn() ? util::fmt("Opening %s", here()) : std::string("Opening the studio"));
-    g_clock.lap("curtain");
+    if (!g_light) g_clock.lap("curtain");
     const bool broke = !util::guarded([&t] { visitThere(t); }, &how);
     if (broke) {
         util::log("studio: the visit broke off: %s", how.c_str());
+        g_light = false;
         t.came = false, g_watch = false, g_opening = false, g_failed = false;
         why = "something went wrong in it, so it was closed and everything put back";
     }
@@ -1360,6 +1393,8 @@ void tickNow(double now) {
             drawText(g_say.c_str(), 0.5f, 0.51f, 0.022f, 0xBEBEBEFFu, 1);
             if (g_opening && !g_leave) drawText("Press Back or Escape to leave", 0.5f, 0.56f, 0.018f, 0x8C8C8CFFu, 1);
         }
+    } else if (g_light && g_opening && now - g_clock.from > 0.4) {  // nothing is hidden: a line at the bottom until it's there
+        drawText(g_leave ? "Leaving" : util::fmt("Opening %s. Back or Escape leaves", here()).c_str(), 0.5f, 0.92f, 0.020f, 0xE6E6E6FFu, 1);
     }
     if (!g_on) behindTick(now);
     if (g_tidy && !g_on) return tidyTick(now);
@@ -1403,7 +1438,7 @@ void tick(double now) {
 void testWay(int size) { g_size = size; }
 void testReset() {
     g_on = g_stuck = g_leave = g_tidy = g_opening = false;
-    g_provedLead = 0, g_leftover = 0, g_leadSince = -1, g_leaveAt = -1e9, g_doubt = -1;
+    g_provedLead = -1, g_leftover = 0, g_leadSince = -1, g_leaveAt = -1e9, g_doubt = -1;
     g_dark = g_darkTo = 0;
     g_ledger = Ledger{};
 }

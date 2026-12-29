@@ -33,6 +33,7 @@ double g_from = 0, g_since = -1, g_nextLook = 0, g_nextSay = 0, g_movedAt = -1e9
 bool g_asked = false;                 // asked for once more
 bool g_warm[kRoomCount] = {};         // asked for, and never let go again while the game runs
 bool g_away = false, g_held = false, g_here = false;  // here: where you stood, or a few steps from it
+bool g_still = false;                 // 2.0.0 beta 24: on the very spot: nobody is moved, so nothing is hidden and nothing waited for
 Place g_home;                         // where you were
 Vector3 g_spot{};                     // where you are held
 float g_spotHeading = 0;
@@ -276,17 +277,33 @@ bool roomAway() {
 #endif
     return g_away;
 }
+bool roomStill() {
+#ifdef OBM_TEST
+    if (sim.on) return sim.still && sim.away;
+#endif
+    return g_away && g_still;
+}
+// Before anything is done: will it be right here?
+bool roomWillStay(const Ped& me) {
+#ifdef OBM_TEST
+    if (sim.on) return sim.still;
+#endif
+    const Vector3 at = game::coords(me);
+    const float h = game::heading(me);
+    return steady(me) && !onRoad(at) && stands(at, me) && facing(at, &h, me).score > 0;
+}
 void roomStart(const Ped& me) {
 #ifdef OBM_TEST
     if (sim.on) return void((sim.away = true, sim.movedAt = util::now()));
 #endif
     g_home.pos = game::coords(me), g_home.heading = game::heading(me);
     util::log("studio: you're at (%.2f, %.2f, %.2f) facing %.2f", g_home.pos.x, g_home.pos.y, g_home.pos.z, g_home.heading);
-    g_away = true, g_room = 0, g_here = false;
+    g_away = true, g_room = 0, g_here = g_still = false;
     hold(me, true);
     if (steady(me)) {
         if (const Spot s = nearYou(me, g_home.pos, g_home.heading); s.score > 0) {
             g_here = true;
+            g_still = game::dist(s.at, g_home.pos) <= 0.05f;
             if (game::dist(s.at, g_home.pos) > 0.05f || std::fabs(s.heading - g_home.heading) > 0.01f) moveTo(me, s.at, s.heading);
             else g_spot = g_home.pos, g_spotHeading = g_home.heading;
             g_movedAt = -1e9;  // a few steps: nothing has to load after it
@@ -382,6 +399,7 @@ bool roomStand(const Ped& me) {
     if (sim.on) return sim.holdsFloor;
 #endif
     ENTITY::FREEZE_ENTITY_POSITION(me, FALSE);
+    if (g_still) return true;  // (they stood there before)
     for (const double from = util::now(); util::now() - from < 0.4 || util::now() - g_movedAt < kSettle; WAIT(0))
         if (!game::exists(me) || std::fabs(game::coords(me).z - g_spot.z) > 0.8f) {
             util::log("studio: you didn't stay standing there");
@@ -394,7 +412,7 @@ void roomHome(const Ped& me) {
 #ifdef OBM_TEST
     if (sim.on) return;
 #endif
-    if (!g_away || !game::exists(me)) return;
+    if (!g_away || !game::exists(me) || g_still) return;
     ENTITY::FREEZE_ENTITY_POSITION(me, TRUE);
     moveTo(me, g_home.pos, g_home.heading);
     carHome(false);
@@ -406,7 +424,12 @@ void roomLeave(const Ped& me) {
     if (sim.on) return void(sim.away = false);
 #endif
     if (!g_away) return;
-    if (game::exists(me)) {
+    if (g_still) {  // where they are now is where they want to be: only what held them goes
+        if (game::exists(me)) {
+            g_held = true, hold(me, false);
+            if (const Vector3 at = game::coords(me); game::dist(at, g_home.pos) > 8.f) put(me, g_home.pos, g_home.heading), util::log("studio: the game had put you %.1f m off: back", game::dist(at, g_home.pos));
+        }
+    } else if (game::exists(me)) {
         if (g_phase != Phase::Home) roomHome(me);
         bool ok = false;
         for (const double from = util::now(); util::now() - from < 20.0 && !ok;) {
@@ -426,7 +449,7 @@ void roomLeave(const Ped& me) {
     }
     g_phase = Phase::None;
     g_held = false;
-    g_away = g_here = false;
+    g_away = g_here = g_still = false;
 }
 // Out in the dark there's nothing to see by: two soft lights before you while the screen is open, as a photographer has them. Every frame.
 void roomLight() {

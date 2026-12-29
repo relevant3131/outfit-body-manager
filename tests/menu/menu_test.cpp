@@ -93,8 +93,10 @@ static void checkXY(float x, float y, float w = 0, float h = 0) {
         ++g_bad;
     g_lowest = std::max(g_lowest, y + h);
 }
+float g_fullRect = 0;  // how dark the whole screen was made last (studio_tests.inc)
 void drawRect(float x, float y, float w, float h, uint32_t c) {
     checkXY(x, y, w, h);
+    if (w >= 1.f && h >= 1.f) g_fullRect = float(c & 0xFF) / 255.f;
     if (g_capture) fprintf(g_capture, "{\"k\":\"rect\",\"x\":%g,\"y\":%g,\"w\":%g,\"h\":%g,\"c\":%u}\n", x, y, w, h, c);
 }
 void drawTextFont(const char* s, float x, float y, float size, uint32_t c, int align, int font) {

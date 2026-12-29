@@ -910,6 +910,7 @@ static void studioTests() {
             return 0;
         };
         studio::testReset();
+        DeleteFileW((util::dataDir() + L"studio_taken_out.txt").c_str());  // a copy of the game nothing was tried in yet
     };
     std::vector<std::pair<double, std::function<void()>>> plan;  // seconds after the screen opened: what the player does there
     bool menuStopped = false;  // the menu's script is gone
@@ -1045,6 +1046,36 @@ static void studioTests() {
         CHECK(over && logged("the menu itself has stopped", at) && logged("the visit is over", at), "the menu's script is gone: the visit ends itself, and the wardrobe is put right without it");
         start(), at = g_log.size();
         CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && sim.opens == 1 && isOn(jeans) && fine() && !logged("broke off", at), "and the next visit goes as ever");
+    }
+    // 2.0.0 beta 24 (Nate, 29 Dec: "need to be the same as the other mod"): right where you stand nothing is hidden and nothing waited for, and the test
+    // piece is asked for once for a copy of the game
+    {
+        const std::wstring proof = util::dataDir() + L"studio_taken_out.txt";
+        const auto steady = g_onTime;
+        float darkest = 0;
+        double pressed = 0, openAfter = -1, backAfter = -1;
+        g_onTime = [&, steady] {
+            steady();
+            darkest = std::max(darkest, g_fullRect);
+            if (pressed == 0 && studio::active()) pressed = g_simTime;
+            if (openAfter < 0 && studio::screenShown()) openAfter = g_simTime - pressed;
+            if (sim.openedAt > 0 && g_simTime > sim.openedAt + sim.openFor && backAfter < 0 && !studio::active()) backAfter = g_simTime - sim.openedAt - sim.openFor;
+        };
+        const auto go = [&](bool here) { start(), g_fullRect = 0, sim.still = here, darkest = 0, openAfter = backAfter = -1, at = g_log.size(), pressed = 0; };
+        go(true);
+        CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && isOn(jeans) && asBefore() && saveGap == 0 && darkest == 0 && logged("the test piece is out again", at) && util::fileExists(proof),
+              "where you stand: it never goes dark, the pick is on, and the test piece is written down (%.2f)", darkest);
+        const double first = openAfter;
+        studio::testReset(), sim.still = true, sim.openedAt = -1, sim.opens = 0, asks = 0, darkest = 0, openAfter = backAfter = -1, at = g_log.size(), pressed = 0;  // the game was started again
+        CHECK(visit({{1.5, [&] { buy(hat, 0); }}}) && isOn(hat) && isOn(jeans) && asBefore() && saveGap == 0 && darkest == 0 && asks == 0 && !logged("a test piece", at), "after a new start of the game: no test piece any more (%d booked)", asks);
+        CHECK(openAfter > 0 && openAfter < first && openAfter < 1.3, "so the store is up as soon as the game has it: %.2f s, %.2f with the test piece (1.0 of it is the game's)", openAfter, first);
+        CHECK(backAfter >= 0 && backAfter < 1.2 && !sim.away, "and you're yourself again at once after it (%.2f s)", backAfter);
+        start(), util::writeFile(proof, util::fmt("%llu 3\n", (unsigned long long)getGameVersion())), sim.still = true, refuseTake = 1, at = g_log.size();
+        visit({{1.5, [&] { buy(jeans, cutoffs); }}});
+        CHECK(asks == 0 && logged("NOT as it was", at) && studio::holdsSaves() && !util::fileExists(proof), "one time it can't be taken out: the saves stay held, and the next visit begins with a test piece again");
+        go(false);
+        CHECK(visit({{1.5, [&] { buy(jeans, cutoffs); }}}) && isOn(jeans) && darkest > 0.9f, "a few steps aside or off to a room: dark meanwhile, as before");
+        g_onTime = steady;
     }
     double pressAt = 0;  // Back at that time after the room was moved to
     const auto tickOnly = g_onTime;
