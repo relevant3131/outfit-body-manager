@@ -1,0 +1,503 @@
+-- SolaceVI for VI:MP, on each player's PC: does what the menu's page asks for with the player's own ped, and shows everyone's
+-- body sliders. Copyright (c) 2026 the Outfit & Body Manager authors. MIT License.
+
+local ALLOW = Config.Allow or {}
+local PLAIN = 0x44E21C90
+local open, ready, page = false, false, false
+local job = 0                    -- the newest change asked for: an older one stops as soon as it sees it isn't it any more
+local host = false
+
+local function me() return PlayerPedId() end
+local function alive()
+    local p = me()
+    return p and p ~= 0 and DoesEntityExist(p) and not IsEntityDead(p)
+end
+local function send(kind, data)
+    data = data or {}
+    data.type = kind
+    SendNUIMessage(data)
+end
+local function try(fn, ...)      -- a function an older VI:MP doesn't have, or one that fails, is "no"
+    if type(fn) ~= 'function' then return nil, 'missing' end
+    local r = table.pack(pcall(fn, ...))
+    if not r[1] then return nil, tostring(r[2]) end
+    return table.unpack(r, 2, r.n)
+end
+local function key64(n) return n and string.format('%016X', n) or '' end
+local function modelOf(ped) return key64(try(GetEntityModel, ped)) end
+local function u32(v)
+    v = math.tointeger(tonumber(v))
+    return v and v >= 0 and v <= 0xFFFFFFFF and v or nil
+end
+local function onFoot()
+    local ok = try(IsPedInAnyVehicle, me(), false, false, false)
+    return not ok
+end
+
+-- ---- What the player wears ----------------------------------------------------------------------------------------------------
+local function worn()
+    local rows = try(GetPlayerOutfitNow)
+    if type(rows) ~= 'table' or #rows == 0 then rows = try(GetPlayerOutfit) end
+    local out, seen = {}, {}
+    for _, r in ipairs(type(rows) == 'table' and rows or {}) do
+        local item = u32(r.hash)
+        if item and item ~= 0 and not seen[item] then
+            seen[item] = true
+            local style = u32(r.variant) or 0
+            out[#out + 1] = { item = item, style = style == PLAIN and 0 or style, cat = u32(r.category) or 0 }
+        end
+    end
+    -- the quick read can leave the places out: they come from the one VI:MP keeps
+    local places = {}
+    for _, r in ipairs(try(GetPlayerOutfit) or {}) do places[r.hash] = r.category end
+    for _, r in ipairs(out) do if r.cat == 0 then r.cat = u32(places[r.item]) or 0 end end
+    return out
+end
+local function has(rows, item)
+    for _, r in ipairs(rows) do if r.item == item then return r end end
+end
+local function state()
+    local ped = me()
+    return { model = modelOf(ped), worn = worn(), male = try(IsPedMale, ped) == true, alive = alive() and true or false, foot = onFoot(), name = GetPlayerName(PlayerId()) or 'You' }
+end
+
+-- ---- The body: sliders and height, on everyone this PC shows ---------------------------------------------------------------
+local BODY = 'solacevi_body'     -- in each player's own state: { m = model, s = { name = offset }, z = size }
+local mine = nil
+local applied = {}               -- [server id] = { ped, text }
+
+local function cleanBody(v)
+    if type(v) ~= 'table' then return nil end
+    local s, n = {}, 0
+    for k, x in pairs(type(v.s) == 'table' and v.s or {}) do
+        x = tonumber(x)
+        if type(k) == 'string' and k:match('^[a-z_]+$') and #k <= 32 and x and x == x and n < 64 then
+            s[k], n = math.max(-1.5, math.min(1.5, x)), n + 1
+        end
+    end
+    local z = tonumber(v.z) or 1.0
+    if z ~= z then z = 1.0 end
+    return { m = type(v.m) == 'string' and v.m or '', s = s, z = math.max(0.85, math.min(1.25, z)) }
+end
+local function bodyText(b)
+    if not b then return '' end
+    local t = {}
+    for k, x in pairs(b.s) do t[#t + 1] = k .. '=' .. string.format('%.3f', x) end
+    table.sort(t)
+    return b.m .. '|' .. string.format('%.4f', b.z) .. '|' .. table.concat(t, ';')
+end
+-- true: it's on (or there is nothing to do); false: not yet, ask again.
+local function putBody(ped, b)
+    if not SetPedBodyShape then return true, 'missing' end
+    if not b then try(ResetPedBody, ped) return true end
+    if modelOf(ped) ~= b.m then return false, 'other body' end   -- a new ped is on its way, or the values are for the last one
+    local ok, why = try(SetPedBodyShape, ped, b.s)
+    if ok == false and why ~= 'none of the controls is on this ped' then return false, why end
+    local ok2, why2 = try(SetPedBodyScale, ped, b.z)
+    if ok2 == false then return false, why2 end
+    return true
+end
+local function shareBody()
+    if not LocalPlayer then return end
+    LocalPlayer.state:set(BODY, mine and { m = mine.m, s = mine.s, z = mine.z } or false, true)
+end
+local shareAt = 0
+local function setBody(b)
+    mine = cleanBody(b)
+    if mine and next(mine.s) == nil and math.abs(mine.z - 1.0) < 0.0005 then mine = nil end
+    applied[GetPlayerServerId(PlayerId())] = nil
+    shareAt = GetGameTimer() + 350  -- a slider being moved: the others get where it stops
+end
+
+CreateThread(function()
+    while true do
+        Wait(250)
+        if shareAt > 0 and GetGameTimer() >= shareAt then shareAt = 0 shareBody() end
+        local here = {}
+        for _, idx in ipairs(GetActivePlayers()) do
+            local sid, ped = GetPlayerServerId(idx), GetPlayerPed(idx)
+            if sid and sid ~= 0 and ped and ped ~= 0 then
+                here[sid] = true
+                local b = mine
+                if idx ~= PlayerId() then b = cleanBody(Player(sid).state[BODY]) end
+                local text, was = bodyText(b), applied[sid]
+                if not was and text == '' then
+                    applied[sid] = { ped = ped, text = '' }
+                elseif not was or was.ped ~= ped or was.text ~= text then
+                    local now = GetGameTimer()
+                    if not was or not was.tryAt or now >= was.tryAt then
+                        if putBody(ped, b) then applied[sid] = { ped = ped, text = text }
+                        else applied[sid] = { ped = was and was.ped or 0, text = was and was.text or '-', tryAt = now + 500 } end
+                    end
+                end
+            end
+        end
+        for sid in pairs(applied) do if not here[sid] then applied[sid] = nil end end
+    end
+end)
+
+-- ---- Changes, one at a time -------------------------------------------------------------------------------------------------------
+local function waitFor(ms, id, fn)
+    local till = GetGameTimer() + ms
+    while GetGameTimer() < till do
+        if id ~= job then return nil end
+        local r = fn()
+        if r then return r end
+        Wait(100)
+    end
+    return false
+end
+-- fn answers ok, why. "busy" is VI:MP still at the change before: asked again for a while.
+local function asked(ms, id, fn, ...)
+    local till, args, why = GetGameTimer() + ms, table.pack(...), nil
+    repeat
+        if id ~= job then return false, 'newer' end
+        local ok
+        ok, why = try(fn, table.unpack(args, 1, args.n))
+        if ok then return true end
+        if why ~= 'busy' and why ~= 'capture failed' and why ~= 'no clothing component' then return false, why end
+        Wait(150)
+    until GetGameTimer() > till
+    return false, why
+end
+
+local function toModel(key, id, again)
+    if type(key) ~= 'string' or not key:match('^%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x$') then return false, 'bad' end
+    if modelOf(me()) == key and not again then return true, 'same' end
+    if not onFoot() then return false, 'foot' end
+    if not alive() then return false, 'dead' end
+    local was = me()
+    local ok, why = try(SetPlayerModel, PlayerId(), '0x' .. key)
+    if not ok then return false, why or 'refused' end
+    Wait(0)
+    local done = waitFor(20000, id, function()
+        local s = GetPlayerModelChangeState()
+        return (s == 2 and (me() ~= was or modelOf(me()) == key) and 'done') or (s == -1 and 'failed')
+    end)
+    if done ~= 'done' then return false, done == 'failed' and 'refused' or done == nil and 'newer' or 'slow' end
+    waitFor(6000, id, function() return modelOf(me()) == key and #worn() > 0 end)
+    Wait(300)
+    return modelOf(me()) == key, 'refused'
+end
+-- Puts exactly this list on. The answer: which of it isn't on after a while (beards and makeup go on a moment after the rest).
+local function dress(list, id)
+    local items, styles = {}, {}
+    for _, p in ipairs(list) do
+        local item, style = u32(p.item), u32(p.style) or 0
+        if item and item ~= 0 and #items < 64 then
+            items[#items + 1] = item
+            styles[#styles + 1] = style
+        end
+    end
+    if #items == 0 then return false, 'empty' end
+    local ok, why = asked(18000, id, SetPlayerOutfit, items, styles)
+    if not ok then return false, why end
+    local missing, steady, last = items, 0, -1
+    waitFor(9000, id, function()
+        Wait(200)
+        local now = worn()
+        missing = {}
+        for _, item in ipairs(items) do if not has(now, item) then missing[#missing + 1] = item end end
+        if #missing == 0 then return true end
+        if #missing == last then steady = steady + 1 else steady, last = 0, #missing end
+        return steady >= 13  -- nothing more came for four seconds
+    end)
+    return true, nil, missing
+end
+local function rebuild(id)
+    if not RebuildPlayerOutfit then return end
+    local ok = asked(3000, id, RebuildPlayerOutfit)
+    if ok then Wait(250) end
+end
+-- One piece on, the ones it takes the place of off.
+local function piece(d, id)
+    local item, style = u32(d.item), u32(d.style) or 0
+    local before = worn()
+    if item then
+        local was = has(before, item)
+        if was and was.style ~= style then  -- another style of the same piece: that one off first
+            asked(2000, id, SetPlayerOutfitPiece, item, was.style, true)
+            waitFor(1200, id, function() return not has(worn(), item) end)
+            was = nil
+        end
+        if not was then
+            local ok, why = asked(8000, id, SetPlayerOutfitPiece, item, style, false)
+            if not ok then return false, why end
+            local on = waitFor(8500, id, function() return has(worn(), item) end)
+            if on == nil then return false, 'newer' end
+            if not on then return false, 'refused' end
+        end
+    end
+    local left = 0
+    for _, x in ipairs(type(d.off) == 'table' and d.off or {}) do
+        local o = u32(x)
+        if o and o ~= item then
+            local r = has(worn(), o)
+            if r then
+                local ok = asked(2500, id, SetPlayerOutfitPiece, o, r.style, true)
+                if not ok or waitFor(1200, id, function() return not has(worn(), o) end) == false then left = left + 1 end
+            end
+        end
+    end
+    if d.rebuild then rebuild(id) end
+    return true, nil, left
+end
+
+local quiet = 0      -- until then a new ped is ours, not the game's
+local lastPed, lastModel = 0, ''
+local function settle()
+    lastPed, lastModel, quiet = me(), modelOf(me()), GetGameTimer() + 1500
+end
+local function change(name, fn, allowed)
+    RegisterNUICallback(name, function(data, cb)
+        if allowed == false then return cb({ ok = false, why = 'off' }) end
+        job = job + 1
+        local id = job
+        CreateThread(function()
+            quiet = GetGameTimer() + 40000
+            local ok, done, why, extra = pcall(fn, type(data) == 'table' and data or {}, id)
+            if not ok then print('^1SolaceVI: ' .. name .. ': ' .. tostring(done) .. '^7') done, why = false, 'error' end
+            if id == job then settle() end
+            cb({ ok = done and true or false, why = why or (id ~= job and 'newer') or nil, missing = type(extra) == 'table' and extra or {}, left = type(extra) == 'number' and extra or 0, state = state() })
+        end)
+    end)
+end
+change('model', function(d, id) return toModel(d.key, id, d.again == true) end, ALLOW.Peds)
+change('dress', function(d, id)
+    if type(d.refs) == 'string' and d.refs ~= '' and SetPlayerOutfitRefs then  -- the look of its model this person was saved in
+        for _ = 1, 2 do
+            if not try(SetPlayerOutfitRefs, d.refs) then break end
+            local s = waitFor(15500, id, function() local x = try(GetPlayerOutfitRefsState) return x == 2 and 2 or x == -1 and -1 end)
+            if s ~= -1 then break end
+        end
+        if id ~= job then return false, 'newer' end
+    end
+    local ok, why, missing = dress(type(d.list) == 'table' and d.list or {}, id)
+    if ok and d.rebuild then rebuild(id) end
+    return ok, why, missing
+end, ALLOW.Clothes)
+change('piece', piece, ALLOW.Clothes)
+
+local function call(name, fn)
+    RegisterNUICallback(name, function(data, cb)
+        CreateThread(function()
+            local ok, r = pcall(fn, type(data) == 'table' and data or {})
+            if not ok then print('^1SolaceVI: ' .. name .. ': ' .. tostring(r) .. '^7') r = { ok = false, why = 'error' } end
+            cb(r or { ok = true })
+        end)
+    end)
+end
+call('state', state)
+call('refs', function()
+    local r = try(GetPlayerOutfitRefs)
+    return { refs = type(r) == 'string' and r or '' }
+end)
+call('body', function(d)
+    if ALLOW.Body == false then return { ok = false, why = 'off' } end
+    if not SetPedBodyShape then return { ok = false, why = 'missing' } end
+    setBody({ m = modelOf(me()), s = d.shape, z = d.size })
+    return { ok = true }
+end)
+call('controls', function()  -- which sliders this ped has
+    local rows, names = try(GetPedBodyControls, me()), {}
+    for _, r in ipairs(type(rows) == 'table' and rows or {}) do if r.name then names[r.name] = true end end
+    local out = {}
+    for k in pairs(names) do out[#out + 1] = k end
+    return { names = out }
+end)
+call('turn', function(d)
+    local by = tonumber(d.by)
+    if by and alive() and onFoot() then SetEntityHeading(me(), GetEntityHeading(me()) + by) end
+end)
+
+-- ---- Emotes ----------------------------------------------------------------------------------------------------------------------------
+local emote = 0
+local function stopEmote()
+    emote = emote + 1
+    if alive() then ClearPedTasks(me(), true, false) end
+end
+call('emote', function(d)
+    if ALLOW.Emotes == false then return { ok = false, why = 'off' } end
+    if not alive() or not onFoot() then return { ok = false, why = 'foot' } end
+    local hash = u32(d.hash)
+    if not hash then return { ok = false, why = 'bad' } end
+    emote = emote + 1
+    local id, ped = emote, me()
+    local function playing() return try(IsPedUsingAnyScenario, ped, false) == true end
+    local function start(how)
+        ClearPedTasks(ped, true, false)
+        if how == 1 then TaskStartScenarioInPlaceHash(ped, hash, -1, true, 0, -1.0, false)
+        elseif how == 2 then TaskStartScenarioAtPosition(ped, hash, GetEntityCoords(ped, true), GetEntityHeading(ped), -1, d.seated and true or false, true, 0, -1.0, false)
+        else TaskStartScenarioInPlaceHash(ped, hash, -1, false, 0, -1.0, false) end
+    end
+    for _, how in ipairs(d.seated and { 2, 1, 3 } or { 1, 2, 3 }) do
+        start(how)
+        for _ = 1, 12 do
+            Wait(150)
+            if id ~= emote then return { ok = true, newer = true } end
+            if playing() then return { ok = true } end
+        end
+    end
+    ClearPedTasks(ped, true, false)
+    return { ok = false, why = 'refused' }
+end)
+call('stopEmote', function() stopEmote() end)
+
+-- ---- People near you ------------------------------------------------------------------------------------------------------------------
+local function dist(a, b)
+    local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+call('near', function()
+    local at, out = GetEntityCoords(me(), true), {}
+    if ALLOW.CopyPlayers ~= false then
+        for _, idx in ipairs(GetActivePlayers()) do
+            local ped = GetPlayerPed(idx)
+            if idx ~= PlayerId() and ped and ped ~= 0 then
+                out[#out + 1] = { kind = 'player', id = GetPlayerServerId(idx), name = GetPlayerName(idx) or 'Player', model = modelOf(ped), m = math.floor(dist(at, GetEntityCoords(ped, true)) + 0.5) }
+            end
+        end
+    end
+    for net, ped in pairs(try(GetSharedNpcs) or {}) do
+        if ped and ped ~= 0 and not IsEntityDead(ped) then
+            local m = dist(at, GetEntityCoords(ped, true))
+            if m <= 30 then out[#out + 1] = { kind = 'npc', id = net, model = modelOf(ped), m = math.floor(m + 0.5) } end
+        end
+    end
+    table.sort(out, function(a, b) return a.m < b.m end)
+    return { list = out }
+end)
+call('look', function(d)  -- what that one wears
+    if d.kind == 'npc' then
+        local rows, why = try(GetSharedNpcOutfit, math.tointeger(tonumber(d.id)) or 0)
+        if type(rows) ~= 'table' or #rows == 0 then return { ok = false, why = why == 'not owner' and 'owner' or 'read' } end
+        local out = {}
+        for _, r in ipairs(rows) do out[#out + 1] = { item = r.hash, style = r.variant == PLAIN and 0 or r.variant, cat = r.category or 0 } end
+        return { ok = true, worn = out }
+    end
+    local r, why = TriggerServerCallbackAwait({ name = 'solacevi:look', timeout = 6000 }, math.tointeger(tonumber(d.id)) or 0)
+    if type(r) ~= 'table' then return { ok = false, why = r == false and 'no' or why or 'read' } end
+    return { ok = true, worn = r.worn, model = r.model, body = r.body }
+end)
+local share = true
+RegisterClientCallback('solacevi:mine', function()
+    if not share then return false end
+    return { worn = worn(), model = modelOf(me()), body = mine and { s = mine.s, z = mine.z } or nil }
+end)
+
+-- ---- Saves: kept on the server, so they're there from any PC ---------------------------------------------------------------------------
+call('put', function(d)
+    if type(d.id) ~= 'string' or type(d.json) ~= 'string' then return { ok = false } end
+    if #d.json < 6000 then TriggerServerEvent('solacevi:put', d.id, d.json) else TriggerLatentServerEvent('solacevi:put', 60000, d.id, d.json) end
+end)
+call('drop', function(d) TriggerServerEvent('solacevi:drop', tostring(d.id or '')) end)
+call('last', function(d) if type(d.json) == 'string' then TriggerLatentServerEvent('solacevi:last', 60000, d.json) end end)
+call('prefs', function(d)
+    if type(d.json) ~= 'string' then return end
+    share = d.share ~= false
+    TriggerServerEvent('solacevi:prefs', d.json)
+end)
+call('world', function(d) TriggerServerEvent('solacevi:world', tostring(d.what or ''), tostring(d.value or '')) end)
+local function tell(name) RegisterNetEvent('solacevi:' .. name) AddEventHandler('solacevi:' .. name, function(data) send(name, type(data) == 'table' and data or {}) end) end
+RegisterNetEvent('solacevi:saves')
+AddEventHandler('solacevi:saves', function(d)
+    if type(d) ~= 'table' then return end
+    host = d.world == true
+    ready = true
+    send('saves', { looks = d.looks or {}, last = d.last or '', prefs = d.prefs or '', world = host, most = d.most })
+end)
+tell('kept')
+tell('worldNow')
+
+-- ---- Opening, closing, the controller ---------------------------------------------------------------------------------------------------
+local function blockGame(on)
+    try(SetGameKeyboardBlocked, on)
+    try(SetGameMouseBlocked, on)
+end
+local function setOpen(on)
+    if on == open then return end
+    if on and (not page or not alive()) then return end
+    open = on
+    SetNuiFocus(on, on)
+    blockGame(on)
+    send(on and 'open' or 'close', on and { state = state() } or {})
+end
+call('close', function() setOpen(false) end)
+RegisterCommand(Config.Command or 'solace', function() setOpen(not open) end, false)  -- from the console; from the chat it comes through the server
+RegisterNetEvent('solacevi:open')
+AddEventHandler('solacevi:open', function() setOpen(true) end)
+RegisterCommand('+solacevi', function() setOpen(not open) end, false)
+RegisterCommand('-solacevi', function() end, false)
+RegisterKeyMapping('+solacevi', 'Open SolaceVI', 'keyboard', Config.Key or 'F4')
+
+local PAD = { { 0x1, 'up' }, { 0x2, 'down' }, { 0x4, 'left' }, { 0x8, 'right' }, { 0x1000, 'a' }, { 0x2000, 'b' }, { 0x4000, 'x' }, { 0x8000, 'y' }, { 0x100, 'lb' }, { 0x200, 'rb' } }
+local CLOSED_TO_GAME = { 'INPUT_ATTACK', 'INPUT_AIM', 'INPUT_RELOAD', 'INPUT_JUMP', 'INPUT_ENTER', 'INPUT_COVER', 'INPUT_DUCK', 'INPUT_SPRINT', 'INPUT_MELEE_ATTACK', 'INPUT_WEAPON_WHEEL', 'INPUT_PHONE' }
+if Config.Controller ~= false and GetGamepadButtons then
+    CreateThread(function()
+        local was, since, again = 0, {}, {}
+        while true do
+            Wait(open and 0 or 30)
+            local now = try(GetGamepadButtons) or 0
+            if not open then
+                if now & 0x82 == 0x82 and was & 0x82 ~= 0x82 then setOpen(true) was = now since = {} goto next end
+            else
+                for _, c in ipairs(CLOSED_TO_GAME) do try(DisableControlAction, 0, c, true) end
+                local t = GetGameTimer()
+                for _, b in ipairs(PAD) do
+                    if now & b[1] ~= 0 then
+                        if was & b[1] == 0 then
+                            since[b[1]], again[b[1]] = t, t + 380
+                            if now & 0x80 == 0 then send('pad', { key = b[2] }) end
+                        elseif b[1] <= 0x8 and since[b[1]] and t >= again[b[1]] then
+                            again[b[1]] = t + (t - since[b[1]] > 1400 and 45 or 90)  -- held: on, and faster after a while
+                            send('pad', { key = b[2], held = true })
+                        end
+                    else since[b[1]] = nil end
+                end
+                if now & 0x82 == 0x82 and was & 0x82 ~= 0x82 then setOpen(false) end
+                local _, _, rx = try(GetGamepadAxes)
+                if rx and math.abs(rx) > 0.25 and alive() and onFoot() then SetEntityHeading(me(), GetEntityHeading(me()) + rx * 0.045) end
+            end
+            was = now
+            ::next::
+        end
+    end)
+end
+
+-- The page is there: it gets who this is, and the server is asked for the saves.
+call('ready', function()
+    page = true
+    TriggerServerEvent('solacevi:hello')
+    return { resource = GetCurrentResourceName(), allow = { clothes = ALLOW.Clothes ~= false, peds = ALLOW.Peds ~= false, body = ALLOW.Body ~= false and SetPedBodyShape ~= nil, emotes = ALLOW.Emotes ~= false, copy = ALLOW.CopyPlayers ~= false },
+        key = Config.Key or 'F4', version = try(GetResourceMetadata, GetCurrentResourceName(), 'version', 0) or '', state = state() }
+end)
+
+-- A new body that isn't one of ours (you came back after dying, or another script gave you one): your look goes back on it.
+CreateThread(function()
+    settle()
+    while true do
+        Wait(500)
+        local ped = me()
+        if ped and ped ~= 0 and GetGameTimer() > quiet then
+            local model = modelOf(ped)
+            if lastPed == 0 then settle()
+            elseif (ped ~= lastPed or model ~= lastModel) and alive() then
+                Wait(1500)
+                if alive() and GetGameTimer() > quiet then
+                    settle()
+                    if ready then send('newBody', { state = state() }) end
+                end
+            end
+        end
+        if open and not alive() then setOpen(false) end
+    end
+end)
+
+AddEventHandler('onClientResourceStop', function(name)
+    if name ~= GetCurrentResourceName() then return end
+    if open then SetNuiFocus(false, false) blockGame(false) end
+    for _, idx in ipairs(GetActivePlayers()) do
+        local ped = GetPlayerPed(idx)
+        if ped and ped ~= 0 then try(ResetPedBody, ped) end
+    end
+end)

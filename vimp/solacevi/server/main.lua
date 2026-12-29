@@ -1,0 +1,129 @@
+-- SolaceVI for VI:MP, on the server: keeps each player's saved looks (by who they are, so they're there next time), passes on
+-- what somebody wears when they allow it, and changes the weather and the time for those who may. MIT License.
+
+local MOST = math.max(1, math.min(2000, math.tointeger(tonumber(Config.MostLooks)) or 400))
+local MOST_BYTES = 120000
+
+local function who(src)
+    local id = GetPlayerIdentifierByType(src, 'license')
+    if type(id) ~= 'string' or id == '' then return nil end
+    return (id:gsub('^license:', ''):gsub('[^%w_%-]', ''))
+end
+local function lookKey(id, look) return 'look:' .. id .. ':' .. look end
+local function keysOf(prefix)
+    local out, h = {}, StartFindKvp(prefix)
+    if not h or h == -1 then return out end
+    while true do
+        local k = FindKvp(h)
+        if not k or k == '' then break end
+        out[#out + 1] = k
+    end
+    EndFindKvp(h)
+    return out
+end
+
+-- Nobody floods the disk: so many writes a minute each.
+local spent = {}
+local function may(src, cost)
+    local now, s = GetGameTimer(), spent[src]
+    if not s or now - s.at > 60000 then s = { at = now, n = 0 } spent[src] = s end
+    s.n = s.n + cost
+    return s.n <= 900
+end
+AddEventHandler('playerDropped', function() spent[source] = nil end)
+
+local function isHost(src)
+    local ip = tostring(GetPlayerEndpoint(src) or '')
+    return ip:match('^127%.') ~= nil or ip:match('^%[?::1%]?') ~= nil
+end
+local function mayWorld(src)
+    local w = Config.World or 'host'
+    if w == 'everyone' then return true end
+    if w == 'nobody' then return false end
+    return isHost(src) or IsPlayerAceAllowed(src, 'solacevi.world') or IsPlayerAceAllowed(src, 'command.worldweather')
+end
+
+RegisterNetEvent('solacevi:hello')
+AddEventHandler('solacevi:hello', function()
+    local src = source
+    if not may(src, 40) then return end
+    local id = who(src)
+    local looks = {}
+    if id then
+        for _, k in ipairs(keysOf('look:' .. id .. ':')) do
+            local v = GetResourceKvpString(k)
+            if v then looks[#looks + 1] = { id = k:sub(#('look:' .. id .. ':') + 1), json = v } end
+        end
+    end
+    TriggerLatentClientEvent('solacevi:saves', src, 400000, {
+        looks = looks, last = id and GetResourceKvpString('last:' .. id) or '', prefs = id and GetResourceKvpString('prefs:' .. id) or '', world = mayWorld(src), most = MOST,
+    })
+end)
+
+local function goodJson(s, most)
+    if type(s) ~= 'string' or #s > most then return false end
+    local ok, v = pcall(json.decode, s)
+    return ok and type(v) == 'table'
+end
+RegisterNetEvent('solacevi:put')
+AddEventHandler('solacevi:put', function(look, text)
+    local src = source
+    local id = who(src)
+    local function kept(ok, why) TriggerClientEvent('solacevi:kept', src, { id = look, ok = ok, why = why }) end
+    if type(look) ~= 'string' or not look:match('^[%w]+$') or #look > 40 then return end
+    if not id then return kept(false, 'who') end
+    if not may(src, 1) then return kept(false, 'fast') end
+    if not goodJson(text, MOST_BYTES) then return kept(false, 'big') end
+    local key = lookKey(id, look)
+    if not GetResourceKvpString(key) and #keysOf('look:' .. id .. ':') >= MOST then return kept(false, 'full') end
+    SetResourceKvp(key, text)
+    kept(true)
+end)
+RegisterNetEvent('solacevi:drop')
+AddEventHandler('solacevi:drop', function(look)
+    local id = who(source)
+    if id and type(look) == 'string' and look:match('^[%w]+$') and #look <= 40 and may(source, 1) then DeleteResourceKvp(lookKey(id, look)) end
+end)
+for name, most in pairs({ last = MOST_BYTES, prefs = 4000 }) do
+    RegisterNetEvent('solacevi:' .. name)
+    AddEventHandler('solacevi:' .. name, function(text)
+        local id = who(source)
+        if id and may(source, 1) and goodJson(text, most) then SetResourceKvp(name .. ':' .. id, text) end
+    end)
+end
+
+-- What another player wears: their own game says, and only if they allow it.
+RegisterServerCallback('solacevi:look', function(src, target)
+    target = math.tointeger(tonumber(target))
+    if (Config.Allow or {}).CopyPlayers == false or not target or target == src or not GetPlayerName(target) or not may(src, 5) then return false end
+    local r = TriggerClientCallbackAwait({ name = 'solacevi:mine', timeout = 4000 }, target)
+    if type(r) ~= 'table' or type(r.worn) ~= 'table' then return r == false and false or nil, 'read' end
+    local out = {}
+    for i, p in ipairs(r.worn) do
+        if i > 64 then break end
+        local item, style, cat = math.tointeger(p.item), math.tointeger(p.style), math.tointeger(p.cat)
+        if item and style and cat then out[#out + 1] = { item = item, style = style, cat = cat } end
+    end
+    return { worn = out, model = type(r.model) == 'string' and r.model:match('^%x+$') and r.model or '', body = type(r.body) == 'table' and r.body or nil }
+end)
+
+local WEATHER = '^[a-z][a-z0-9_]*$'
+RegisterNetEvent('solacevi:world')
+AddEventHandler('solacevi:world', function(what, value)
+    local src = source
+    if not mayWorld(src) or not may(src, 2) or type(value) ~= 'string' or #value > 40 then return end
+    if what == 'weather' and value:match(WEATHER) then
+        SetConvar('vimp_weather_blend', '8')
+        SetConvar('vimp_weather', value)
+    elseif what == 'time' then
+        local h, m = value:match('^(%d%d?):(%d%d)$')
+        if not h or tonumber(h) > 23 or tonumber(m) > 59 then return end
+        SetConvar('vimp_time', string.format('%02d:%02d', tonumber(h), tonumber(m)))
+    elseif what == 'freeze' then
+        SetConvar('vimp_time_scale', value == 'on' and '0' or '2000')
+    else return end
+    TriggerClientEvent('solacevi:worldNow', src, { what = what, value = value })
+end)
+
+-- /solace in the chat.
+RegisterCommand(Config.Command or 'solace', function(src) if src and src ~= 0 then TriggerClientEvent('solacevi:open', src) end end, false)
