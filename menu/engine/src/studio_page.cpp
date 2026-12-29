@@ -723,6 +723,7 @@ void secondDoor() {
         util::log("studio: no turn for the store page in \"%s\": \"%s\" is answered for as well%s", g_hook ? g_hook->what : g_hooks[0].what, h.what, g_second == &h ? "" : util::fmt(": that can't be: %s", why.c_str()).c_str());
     }
 }
+bool g_longer = false;                            // the lists' limits are ours
 int g_goal = 0;                                   // no phone call in a store
 void unloaded() {
     g_on = false;
@@ -750,6 +751,7 @@ bool open(const Where& w, std::string* why) {
     g_gaveUp = false;
     g_noView.in(story().shared);
     if (w.shop == Shop::Salon) g_makeup.in(story().shared);
+    if (w.shop != Shop::Store) listsLoad(true), g_longer = true;  // (hundreds on one tab: the game's own have a few dozen)
     g_askedAt = g_stepAt = util::now(), g_saidAt = 0, g_calls = g_elsewhere = g_foreign = 0;
     if (!g_goal) g_goal = vh::invoke<int>(0xA2BD4F18E965537Bull, 0x8F48BEEDu);
     g_on = true;
@@ -799,6 +801,7 @@ void off() {
     g_on = false, g_at = 0;
     if (g_noView.on) g_noView.out(story().shared);
     if (g_makeup.on) g_makeup.out(story().shared);
+    if (std::exchange(g_longer, false)) listsLoad(false);
     if (g_hook) gatehook::on(*g_hook, false);
     if (g_second) gatehook::on(*g_second, false);
     if (g_goal) vh::invoke<void>(0xEB6E2CA502645108ull, g_goal), g_goal = 0;

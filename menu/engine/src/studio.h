@@ -103,6 +103,7 @@ bool screenShown();                                   // and it's on the screen
 bool screenWaits();                                   // asked for, neither taken nor dropped yet
 std::vector<Ped> screenCopies(bool look);             // the copies of people the game's script keeps for its screens; look: looked up again
 void scriptBack();                                    // the numbers changed in the game's script are its own again
+void listsLoad(bool on);                              // 2.0.0 beta 24, the salon's and the parlor's page: its lists may load for longer, and more of them a frame
 
 // ---- studio_shelves.cpp --------------------------------------------------------------------------------------------------
 bool shelvesReady(std::string* why);                  // the game's shop catalogue can be read

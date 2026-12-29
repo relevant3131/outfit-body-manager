@@ -229,6 +229,7 @@ bool screenWaits() {
     if (!asked) lockBack();  // taken or dropped: the condition has its own key again
     return asked || util::now() - g_askedAt < 1.0;
 }
+void listsLoad(bool on) { on ? void(numbersOn(story().shared)) : numbersBack(); }
 void scriptBack() {
     lockBack();
     numbersBack();
@@ -269,6 +270,7 @@ Open screenOpen(const Ped&, bool, std::string*) {
 bool screenShown() { return sim.openedAt >= 0 && util::now() >= sim.openedAt && util::now() < sim.openedAt + sim.openFor; }
 bool screenOn() { return screenShown(); }
 bool screenWaits() { return sim.openedAt >= 0 && util::now() < sim.openedAt; }
+void listsLoad(bool) {}
 void scriptBack() { sim.openedAt = -1; }
 std::vector<Ped> screenCopies(bool look) {
     static std::vector<Ped> last;
@@ -285,6 +287,7 @@ Open screenOpen(const Ped&, bool, std::string*) { return Open::Unsupported; }
 bool screenOn() { return false; }
 bool screenShown() { return false; }
 bool screenWaits() { return false; }
+void listsLoad(bool) {}
 void scriptBack() {}
 std::vector<Ped> screenCopies(bool) { return {}; }
 }  // namespace studio
