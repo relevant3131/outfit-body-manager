@@ -2,6 +2,11 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## Next beta: for the app
+
+- **Your saves show in the menu on your own VI:MP server.** That menu has a Story Mode folder. While the app is open it copies the saved outfits,
+  characters and bodies there, for the person who runs the server only. The saves themselves are only read.
+
 ## 2.0.0 beta 22 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
