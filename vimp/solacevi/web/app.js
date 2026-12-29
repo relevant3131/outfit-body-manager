@@ -489,9 +489,9 @@ const pages = {
   },
   noClothes: () => ({ title: "Clothes Won't Change", path: 'Home / Undo & Fix', rows: [
     head('Why'), { note: 'VI:MP checks parts of the game before it lets clothes change. larp-more-better changes one of those parts to run faster, so VI:MP switches clothes off on that PC.' },
-    head('What to do'), { note: '1. Copy the line below. 2. Close the game and VI:MP. 3. Press the Windows key and R, paste it and press Enter. 4. Open VI:MP and join again.' },
+    head('What to do'), ...['1. Copy the line below.', '2. Close the game and VI:MP.', '3. Press the Windows key and R, paste it, press Enter.', '4. Open VI:MP and join again.'].map(note => ({ note })),
     { t: 'Copy the Line', i: 'copy', do: () => copyText(CLOTHES_ON).then(ok => toast(ok ? 'Copied.' : 'It could not be copied. The line is in README.txt too.', !ok)), h: CLOTHES_ON },
-    { note: 'It turns off one speed setting of larp-more-better, in story mode too. How to undo it is in README.txt.' },
+    head('What it does'), { note: 'It turns off one speed setting of larp-more-better, in story mode too. How to undo it is in README.txt.' },
     head('Playing with friends'), { note: 'Everyone who plays on larp-more-better has to do this on their own PC, or they can\'t change clothes and won\'t see yours.' },
     head('Something else?'), { note: 'The file vimp.log in %APPDATA%\\ViMP\\client says why, in the line with "outfit: off".' },
   ] }),
