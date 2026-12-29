@@ -109,7 +109,7 @@ RegisterServerCallback('solacevi:look', function(src, target)
 end)
 
 -- What the others see of a player: each of their games looks at its own copy (8 of them at most).
-RegisterServerCallback('solacevi:seen', function(src, items, model)
+local function askOthers(what, src, items, model, colour)
     if type(items) ~= 'table' or #items == 0 or #items > 64 or type(model) ~= 'string' or not model:match('^%x+$') or #model > 16 or not may(src, 20) then return nil, 'read' end
     for _, v in ipairs(items) do if math.type(v) ~= 'integer' or v <= 0 or v > 0xFFFFFFFF then return nil, 'read' end end
     local out, waiting = {}, 0
@@ -118,19 +118,25 @@ RegisterServerCallback('solacevi:seen', function(src, items, model)
         if id and id ~= src and #out < 8 then
             local row = { name = GetPlayerName(id) or 'Player' }
             out[#out + 1], waiting = row, waiting + 1
-            TriggerClientCallback({ name = 'solacevi:sees', timeout = 5000 }, id, function(r)
+            TriggerClientCallback({ name = what, timeout = 5000 }, id, function(r)
                 waiting = waiting - 1
                 if type(r) ~= 'table' then return end
-                row.far, row.other = r.far == true or nil, r.other == true or nil
+                row.far, row.other, row.wait, row.missing = r.far == true or nil, r.other == true or nil, r.wait == true or nil, r.missing == true or nil
                 if type(r.off) == 'table' then
                     row.off = {}
                     for i, v in ipairs(r.off) do if i <= 64 and math.type(v) == 'integer' then row.off[i] = v end end
                 end
-            end, src, items, model)
+            end, src, items, model, colour)
         end
     end
     for _ = 1, 110 do if waiting <= 0 then break end Wait(50) end
     return out
+end
+RegisterServerCallback('solacevi:seen', function(src, items, model) return askOthers('solacevi:sees', src, items, model) end)
+-- And each has the game draw it again (the client's Way 1). Only ever a player's own copies.
+RegisterServerCallback('solacevi:redraw', function(src, items, model, colour)
+    if (Config.Allow or {}).Clothes == false or math.type(colour) ~= 'integer' or colour <= 0 or colour > 0xFFFFFFFF then return nil, 'read' end
+    return askOthers('solacevi:redraws', src, items, model, colour)
 end)
 
 local WEATHER = '^[a-z][a-z0-9_]*$'

@@ -130,7 +130,9 @@ local function newVm(name, id)
         TaskStartScenarioAtPosition = function(e, h, v, hd, ms, seated) assert(type(v) == 'table' and v.x, 'a place') if h ~= 0xBAD then peds[e].scenario = h peds[e].seated = seated end end,
         IsPedUsingAnyScenario = function(e) return peds[e].scenario ~= nil end, DisableControlAction = function(_, c) say('disable', c) end,
         IsMetaPedUsingComponent = function(e, item) assert(math.type(item) == 'integer') return has(peds[e], item) ~= nil and not (vm.blind or {})[item] end,
+        N_0x115d54f1c14fda93 = function(e) assert(peds[e]) say('redraw', e) for i = #peds[e].worn, 1, -1 do if peds[e].worn[i].hash == vm.drops then table.remove(peds[e].worn, i) end end return true end,
     }
+    if vm.old then natives.N_0x115d54f1c14fda93 = nil end
     local host = {}
     setmetatable(host, { __index = function() return nil end })
     host.resource_name = function() return NAME end
@@ -407,6 +409,42 @@ players[2] = nil
 r = call(a, 'seen')
 check(r.ok and #r.list == 0, 'nobody else here: said so')
 players[2] = B
+
+-- hair colour for the others: two ways to try
+local DYE, INK = 0xD1E00001, 0xD1E00002
+table.insert(peds[A.ped].worn, { hash = INK, variant = 0x44E21C90 })
+r = call(a, 'hair', { way = 1, colour = DYE, small = {} })
+check(not r.ok and r.why == 'colour', 'no hair colour on: nothing is tried')
+table.insert(peds[A.ped].worn, { hash = DYE, variant = 0x44E21C90 })
+local function count(vm, what) local n = 0 for _, c in ipairs(vm.calls) do if c[1] == what then n = n + 1 end end return n end
+r = call(a, 'hair', { way = 1, colour = DYE, small = { DYE, INK } })
+check(r.ok and #r.missing == 1 and r.missing[1].name == 'Hanna' and #r.missing[1].off == 0 and did(b, 'redraw')[2] == A.ped and count(b, 'redraw') == 1 and not did(a, 'redraw'), 'way 1: the other game draws your copy again, once, and nobody else')
+r = call(a, 'hair', { way = 1, colour = DYE, small = { DYE, INK } })
+check(r.ok and count(b, 'redraw') == 1 + (r.missing[1].wait and 0 or 1), 'asked again too soon: it waits')
+run(3500)
+b.blind = { [DYE] = true }
+r = call(a, 'hair', { way = 1, colour = DYE, small = { DYE, INK } })
+check(r.ok and r.missing[1].wait, 'a copy without its colour yet is left alone')
+b.blind = nil
+b.drops = 0xD1E00003
+table.insert(peds[A.ped].worn, 1, { hash = 0xD1E00003, variant = 0x44E21C90 })
+run(3500)
+local n0 = #peds[A.ped].worn
+r = call(a, 'hair', { way = 1, colour = DYE, small = { DYE, INK } })
+check(r.ok and r.missing[1].off[1] == 0xD1E00003 and r.missing[1].again == true and wears(A, DYE) and wears(A, INK), 'a piece that falls off is named, and your look is sent again')
+b.drops = nil
+local function order() local t = {} for _, x in ipairs(peds[A.ped].worn) do t[#t + 1] = x.hash end return table.concat(t, ' ') end
+local function hashes() local t = {} for _, x in ipairs(peds[A.ped].worn) do t[#t + 1] = x.hash end table.sort(t) return table.concat(t, ' ') end
+for _, small in ipairs({ { DYE, INK }, { DYE, INK }, { DYE } }) do
+    local o, h = order(), hashes()
+    r = call(a, 'hair', { way = 2, colour = DYE, small = small })
+    check(r.ok and hashes() == h and (order() ~= o or #small == 1), 'way 2: the same pieces in another order, so they are sent again')
+end
+r = call(a, 'hair', { way = 1, me = true, colour = DYE })
+check(r.ok and #r.missing == 0 and did(a, 'redraw')[2] == A.ped, 'way 1 on yourself')
+do local h = hashes() r = call(a, 'hair', { way = 2, me = true, colour = DYE }) check(r.ok and #r.missing == 0 and hashes() == h, 'way 2 on yourself: everything stays on') end
+for i = #peds[A.ped].worn, 1, -1 do if ({ [DYE] = 1, [INK] = 1 })[peds[A.ped].worn[i].hash] then table.remove(peds[A.ped].worn, i) end end
+check(call(b, 'hair', { way = 1, colour = -5 }).why == 'colour', 'nonsense is refused')
 
 -- emotes
 r = call(a, 'emote', { hash = 0x663E823F })

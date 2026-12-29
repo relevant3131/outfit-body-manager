@@ -135,7 +135,7 @@ async function wear(row) {
   undo.push(before);
   onNow.outfit = '';
   keepLast();
-  if (['Hair Color', 'Facial Hair & Brow Color'].includes(L.cats[row.cat].key) && !prefs.told) prefs.told = true, savePrefs(), toast("Others may still see your hair in its own colour. VI:MP doesn't redraw it for them yet.", false, 7000);
+  if (['Hair Color', 'Facial Hair & Brow Color'].includes(L.cats[row.cat].key) && !prefs.told) prefs.told = true, savePrefs(), toast("Friends may still see your hair in its own color. Try the Hair Color Test under Undo & Fix.", false, 7000);
   draw();
 }
 async function takeOff(pieces, what) {
@@ -471,7 +471,7 @@ const pages = {
       { t: 'Put My Look Back On', i: 'person', dim: !last, do: () => last ? back(last, 'Putting your look back on') : toast('Nothing was changed yet.', true), h: 'If the game changed you, this puts your last look on again.' },
       { t: 'Back to Lucia', i: 'turn', do: () => bePerson(L.people[0], true), h: 'Lucia as she is in the game.' },
       { t: 'Back to Jason', i: 'turn', do: () => bePerson(L.people[1], true), h: 'Jason as he is in the game.' },
-      head('Good to know'), link('What Others See', 'group', 'seen', { h: 'Asks the others on this server whether all of your look shows on their screens.' }), link("What Doesn't Work Here", 'info', 'limits'),
+      head('Good to know'), link('What Others See', 'group', 'seen', { h: 'Asks the others on this server whether all of your look shows on their screens.' }), link('Hair Color Test', 'tone', 'hairTest', { h: 'Two ways to make your hair color show for friends. Try them and see which one works.' }), link("What Doesn't Work Here", 'info', 'limits'),
     ],
   }),
   seen: () => {
@@ -483,8 +483,21 @@ const pages = {
       o.far ? "They're too far away. Stand next to each other and check again." : o.other ? 'They still see you as somebody else. Wait a few seconds and check again.' : !o.off ? "Their game didn't answer." : !o.off.length ? `They see everything you have on: ${seen.asked} of ${seen.asked}.` : `They don't see: ${names(o.off)}.` }]) : [{ note: 'Nobody else is on this server right now.' }]),
       ...(extra.length ? [head('Not passed on'), { note: `VI:MP doesn't pass these on: ${names(extra)}.` }] : []),
       ...(seen.dark && seen.dark.length ? [head("Can't be checked"), { note: names(seen.dark) + '.' }] : []),
-      head('Hair colour'), { note: "This can't tell whether your hair colour shows. Ask them what colour your hair is." }] };
+      head('Hair color'), { note: "This can't tell whether your hair color shows. Ask them what color your hair is, then try the Hair Color Test under Undo & Fix." }] };
   },
+  hairTest: () => ({ title: 'Hair Color Test', path: 'Home / Undo & Fix', rows: allow.clothes ? [
+    ...(hairSaid ? [head('What happened'), { note: hairSaid }] : []),
+    head('With a friend next to you'),
+    { note: 'Pick a bright Hair Color first and wait 10 seconds. Ask your friend what color your hair is after each one.' },
+    { t: 'Way 1: Redraw My Hair', i: 'turn', do: () => hairWay(1), h: "Asks your friend's game to draw you again." },
+    { t: 'Way 2: Send My Look Again', i: 'group', do: () => hairWay(2), h: 'Your hair may blink on your own screen. Nothing comes off.' },
+    head('On your own'),
+    { note: "Put the test color on. If your hair doesn't change, see which way changes it." },
+    { t: 'Put a Test Color On', i: 'tone', do: testColour, h: "A bright color, put on the way your friends' games do it." },
+    { t: 'Way 1 on Me', i: 'turn', do: () => hairWay(1, true), h: 'The same as Way 1, on your own screen.' },
+    { t: 'Way 2 on Me', i: 'person', do: () => hairWay(2, true), h: 'The same as Way 2, on your own screen.' },
+    { t: 'Put My Look Back', i: 'undo', dim: !hairBefore, do: hairBack, h: 'Back to how you were before the test color.' },
+  ] : [{ note: WHY.off }] }),
   limits: () => ({ title: "What Doesn't Work Here", path: 'Home / Undo & Fix', rows: LIMITS.flatMap(([t, s]) => [head(t), { note: s }]) }),
   settings: () => {
     const sw = (t, i, k, h, after) => ({ t, i, sw: !!prefs[k], do: () => { prefs[k] = !prefs[k]; savePrefs(); if (after) after(); draw(); }, h });
@@ -500,8 +513,8 @@ const pages = {
 };
 const LIMITS = [
   ['What others see', 'Your clothes, hair, body and height show on everyone\'s screen. Tattoos, makeup and skin details should too, a few seconds later. To be sure, use What Others See under Undo & Fix.'],
-  ['Hair colour, for others', 'They may see your hair in its own colour. VI:MP has to redraw it on their side, and it doesn\'t do that yet.'],
-  ['Kept in your saves, not shown', 'Face sliders, clothes fit, bounce, longer or shorter parts, and hair colours mixed on the sliders. They work by changing the game itself, and a server menu may not do that. They come back when you take the save to story mode. The Anatomy sliders are left out here on purpose, and kept in your saves too.'],
+  ['Hair color, for others', 'They may see your hair in its own color, because their game has to draw it again. Two ways to do that are in the Hair Color Test under Undo & Fix.'],
+  ['Kept in your saves, not shown', 'Face sliders, clothes fit, bounce, longer or shorter parts, and hair colors mixed on the sliders. They work by changing the game itself, and a server menu may not do that. They come back when you take the save to story mode. The Anatomy sliders are left out here on purpose, and kept in your saves too.'],
   ['Not in this menu', 'The Clothing Studio, walking styles, the Director, and the wardrobe in the safe house. Those need the story mode mod.'],
   ['Somebody\'s face on your own body', 'A save from story mode that mixes two people goes on as one of them, with as much of the other as the game takes.'],
 ];
@@ -550,6 +563,51 @@ async function findSeen() {
   draw();
 }
 const list = v => Array.isArray(v) ? v : [];
+// ---- The Hair Color Test: two ways, on the others' screens or on your own
+let hairSaid = '', hairBefore = null;
+const ON_HEAD = ['Hats & Caps', 'Helmets', 'Masks', 'Glasses', 'Headphones & Earbuds'];
+const wornIn = keys => game.worn.filter(p => { const r = L.find(p.item, p.style, sexNow()); return r && keys.includes(L.cats[r.cat].key); });
+const namesOf = v => v.map(x => { const r = L.find(x, 0, sexNow()); return r ? r.name : 'a piece with no name'; }).join(', ');
+async function hairWay(way, me) {
+  const colour = game.worn.find(L.isColour);
+  if (!colour) return toast(me ? 'Put the test color on first.' : 'Put a Hair Color on first. It is under Hair & Makeup.', true);
+  const head = way === 1 ? wornIn(ON_HEAD) : [];  // Way 1 may take these off
+  if (head.length) return toast(`Take this off first: ${namesOf(head.map(p => p.item))}.`, true, 6000);
+  const my = ++turn, before = snap(), small = [colour, ...game.worn.filter(p => L.kind(p) === 'self'), ...wornIn(['Rings', 'Bracelets', 'Watches', 'Necklaces & Chains'])].map(p => p.item);
+  busy(way === 1 ? 'Drawing your hair again' : 'Sending your look again');
+  const r = await ask('hair', { way, me: !!me, colour: colour.item, small });
+  if (my !== turn) return;
+  busy();
+  take(r);
+  const lost = list(r.missing);
+  if (!r.ok) hairSaid = r.why === 'refused' ? "One piece didn't go back on. Use Undo Last Change." : why(r);
+  else if (me) hairSaid = lost.length ? `These came off: ${namesOf(lost)}. They are being put back. Did your hair change color?` : `Way ${way} is done. Did your hair change color?`;
+  else if (way === 2) hairSaid = 'Sent. Give it 10 seconds, then ask your friend what color your hair is.';
+  else hairSaid = lost.length ? lost.map(o => `${o.name}: ` + (o.far ? 'too far away. Stand next to each other.' : o.other ? 'still sees you as somebody else. Wait a few seconds.' : o.wait ? "doesn't have your hair color yet. Wait 10 seconds and try again." : o.missing ? 'their VI:MP is too old for this.' : !o.off ? "their game didn't answer." : o.off.length ? `lost ${namesOf(o.off)} on their screen, so ${o.again === false ? 'change any piece of clothing to bring it back' : 'your look was sent again'}. What color is your hair now?` : 'done. Ask them what color your hair is.')).join(' ') : 'Nobody else is on this server right now.';
+  undo.push(before);
+  draw();
+  if (me && lost.length) await back(before, 'Putting it back');
+}
+async function testColour() {
+  const now = game.worn.find(L.isColour), rows = families(L.catNo('Hair Color'), 0).flatMap(f => f.rows || []);
+  const pick = rows.find(r => /green|blue|pink|purple|red/i.test(r.name) && !(now && now.item === r.item)) || rows[0];
+  if (!pick) return toast("There is no Hair Color for this body.", true);
+  const my = ++turn, before = snap();
+  busy(`Putting on ${pick.name}`);
+  const r = await ask('piece', { item: pick.item, style: pick.style, off: game.worn.filter(L.isColour).map(p => p.item), rebuild: false });
+  if (my !== turn) return;
+  busy();
+  take(r);
+  if (!r.ok) return toast(why(r), true), draw();
+  hairBefore = hairBefore || before;
+  undo.push(before);
+  hairSaid = `${pick.name} is on. If your hair already changed, that's good to know too: tell us. If not, try Way 1 on Me, then Way 2 on Me.`;
+  draw();
+}
+async function hairBack() {
+  if (!hairBefore) return toast('No test color was put on.', true);
+  if (await back(hairBefore, 'Putting your look back')) hairBefore = null, hairSaid = '', draw();
+}
 async function findNear() {
   near = null;
   draw();

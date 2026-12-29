@@ -19,6 +19,10 @@ Put the new  solacevi  folder over the old one and press  Save & restart.  Saved
 DO FRIENDS SEE ALL OF YOU?
 Stand next to each other. In the menu: Undo & Fix, What Others See. It names what their screens miss.
 
+DO FRIENDS SEE YOUR HAIR COLOR?
+Undo & Fix, Hair Color Test. It has two ways to make it show. Try each one and tell us which works, 1, 2 or none.
+On your own: press Put a Test Color On, then Way 1 on Me, then Way 2 on Me, and see which one changes your hair.
+
 FRIENDS CAN'T JOIN?
 Keep VI:MP open on your PC: the server stops when you close it. Let vimp-server through when Windows asks, and open
 port 7788 (UDP and TCP) on your router.

@@ -409,18 +409,115 @@ call('seen', function()
     if type(r) ~= 'table' then return { ok = false, why = why or 'read' } end
     return { ok = true, asked = #items, dark = dark, unsent = unsent, list = r }
 end)
-RegisterClientCallback('solacevi:sees', function(who, items, model)
+local function copyOf(who, model)  -- that player's copy in this game, or why there is none to look at
     local idx = GetPlayerFromServerId(math.tointeger(tonumber(who)) or 0)
     local ped = idx and idx ~= -1 and GetPlayerPed(idx) or 0
-    if not ped or ped == 0 or ped == me() or not DoesEntityExist(ped) then return { far = true } end
-    if type(model) == 'string' and modelOf(ped) ~= model then return { other = true } end
+    if not ped or ped == 0 or ped == me() or not DoesEntityExist(ped) then return nil, { far = true } end
+    if type(model) == 'string' and modelOf(ped) ~= model then return nil, { other = true } end
+    return ped
+end
+local function lacks(ped, items)
     local off = {}
     for i, item in ipairs(type(items) == 'table' and items or {}) do
         if i > 64 then break end
         if u32(item) and not using(ped, item) then off[#off + 1] = item end
     end
-    return { off = off }
+    return off
+end
+RegisterClientCallback('solacevi:sees', function(who, items, model)
+    local ped, no = copyOf(who, model)
+    return no or { off = lacks(ped, items) }
 end)
+
+-- ---- Hair colour on the others' screens: two ways to try -----------------------------------------------------------------------------
+-- A copy gets its hair colour as a loose piece after its clothes, and the game picks the colour it draws hair in only when it builds a
+-- person as a whole. Neither way has been tried in the game.
+-- Way 1: a function of the game that takes six kinds of pieces off a person and then has them built again. Which six isn't known (it sits
+-- among the "remove" ones, so likely what's worn on the head), so what the copy has on is looked at before and after.
+-- Way 2: what you wear is sent once more after the copy has its colour. VI:MP then dresses the copy again, starting from the copy's own body,
+-- and the colour may count as part of that.
+local function redraw(ped, items)
+    local fn = N_0x115d54f1c14fda93
+    if type(fn) ~= 'function' then return { missing = true } end
+    local had = {}
+    for _, item in ipairs(type(items) == 'table' and items or {}) do if #had < 64 and u32(item) and using(ped, item) then had[#had + 1] = item end end
+    try(fn, ped)
+    Wait(1500)
+    if not DoesEntityExist(ped) then return { far = true } end
+    return { off = lacks(ped, had) }
+end
+local redrawnAt = {}
+RegisterClientCallback('solacevi:redraws', function(who, items, model, colour)
+    local ped, no = copyOf(who, model)
+    if no then return no end
+    if not u32(colour) or not using(ped, colour) then return { wait = true } end  -- VI:MP is still dressing it
+    local now = GetGameTimer()
+    if redrawnAt[who] and now - redrawnAt[who] < 3000 then return { wait = true } end
+    redrawnAt[who] = now
+    return redraw(ped, items)
+end)
+local function sentOrder()
+    local out = {}
+    for _, r in ipairs(try(GetPlayerOutfit) or {}) do out[#out + 1] = tostring(r.hash) end
+    return table.concat(out, ' '), #out > 0 and out[#out] or ''
+end
+-- One small piece off and on again puts it last in the list, and a list in another order is sent as a new one.
+local function sendAgain(id, small)
+    local before, final = sentOrder()
+    local pick, hold = nil, 0
+    for _, x in ipairs(type(small) == 'table' and small or {}) do
+        local r = u32(x) and has(worn(), u32(x))
+        if r and tostring(r.item) ~= final then pick = r break end
+        pick = pick or r
+    end
+    if not pick then return false, 'small' end
+    for _ = 1, 2 do
+        if tostring(pick.item) == final then hold = 2500 end  -- the order wouldn't change: off long enough to be sent without it
+        local ok, why = asked(3000, id, SetPlayerOutfitPiece, pick.item, pick.style, true)
+        if not ok then return false, why end
+        waitFor(1500, id, function() return not has(worn(), pick.item) end)
+        if hold > 0 then waitFor(hold, id, function() return false end) end
+        local on
+        for _ = 1, 2 do  -- it goes back on whatever else was asked for meanwhile
+            local own = job
+            if asked(8000, own, SetPlayerOutfitPiece, pick.item, pick.style, false) then on = waitFor(8500, own, function() return has(worn(), pick.item) end) end
+            if on then break end
+        end
+        if not on then return false, 'refused' end
+        if hold > 0 or waitFor(2500, id, function() return sentOrder() ~= before end) then break end
+        final = tostring(pick.item)
+    end
+    rebuild(id)
+    return true
+end
+local function everything()
+    local out = {}
+    for _, p in ipairs(worn()) do if #out < 64 then out[#out + 1] = p.item end end
+    return out
+end
+change('hair', function(d, id)
+    local colour = u32(d.colour)
+    if not colour or not has(worn(), colour) then return false, 'colour' end
+    if d.me then
+        if d.way == 1 then
+            local r = redraw(me(), everything())
+            if r.missing then return false, 'missing' end
+            local rows = {}
+            for _, item in ipairs(r.off or {}) do rows[#rows + 1] = item end
+            return true, nil, rows
+        end
+        return dress(worn(), id)  -- your own ped is dressed the same way as your copies
+    end
+    if d.way == 1 then
+        local r, why = TriggerServerCallbackAwait({ name = 'solacevi:redraw', timeout = 9000 }, everything(), modelOf(me()), colour)
+        if type(r) ~= 'table' then return false, why or 'read' end
+        for _, x in ipairs(r) do
+            if type(x.off) == 'table' and #x.off > 0 then x.again = sendAgain(id, d.small) and true or false break end  -- a piece fell off: dressed again
+        end
+        return true, nil, r
+    end
+    return sendAgain(id, d.small)
+end, ALLOW.Clothes)
 
 -- ---- Saves: kept on the server, so they're there from any PC ---------------------------------------------------------------------------
 call('put', function(d)
