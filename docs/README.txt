@@ -46,14 +46,15 @@ go to play it on yourself; the X in the middle does nothing. To put an animation
 Lock Controls, at the bottom of the menu: click the right stick, or press C. Only walking and looking around reach the
 game until you press it again or close the menu. All of these can be changed in Settings.
 
-Being somebody else: Swap, pick a person, Everything. You're really them then, man or woman, and Jason and Lucia keep their
-own look and edits. Back to Jason (or Lucia) is the first thing on Home. The last person you were is also in the character
-switch: hold d-pad Right, then LB; RB brings you back. Go back to Jason or Lucia before you save the game; a mission does it
-for you. If you'd rather only look like them, switch off Really Become Them in Swap > On You.
+Two looks each: Jason and Lucia both have their own look and a ped's, and each saves by itself. Being somebody else: Swap,
+pick a person, Everything. That's Jason's Ped (or Lucia's Ped) then; men go on Jason, women on Lucia. The first row on Home
+switches between My Jason and Jason's Ped, each as you left it. The same with a controller: hold d-pad Right, then LB. You're
+still Jason or Lucia to the game, so missions, shops and saving work as always.
 On your own ZexM server: ZexM decides if you're a man or a woman there. tools/zexm/obm_ped on the project's page is a small
 script that changes it with one command.
 
-  My Characters ...... your whole look: face, body, hair and clothes, saved together and put on at once (an
+  My Characters ...... in three folders, Jason, Lucia and Peds: a ped goes on without touching your own Jason or Lucia.
+                       Your whole look: face, body, hair and clothes, saved together and put on at once (an
                        automatic name, or Save As... with a name you type), and with Right: rename, duplicate,
                        pin to top, replace with what you have on, delete. For another outfit on someone you've
                        saved: Put On and Change Clothes, then save. Default Lucia and Default Jason (can't be deleted)

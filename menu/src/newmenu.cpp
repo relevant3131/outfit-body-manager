@@ -60,8 +60,7 @@ const std::map<std::string, Page>& pages() {
                                                      {"Saving Options"}}},
                          {"-yours", {{"@more"}}}},
                         {"Save My Outfit to the Game's Wardrobe", "Clothes Only", "Save Hair", "Convert All to MP"}}},
-        {"my_both", {{{"-back", {{"Back to*", nullptr, nullptr, "undo"}}},  // beta 10 (Nate: off Home, "into characters"): only there while you're a ped of your own
-                      {"-save", {{"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
+        {"my_both", {{{"-save", {{"Save My Character", nullptr, "Saves all of you: face, body, hair and clothes."},
                                                  {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
                       {"-yours", {{"@more"}}},
                       {"-bodies", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}, {"Walking Styles"}}}}, {"Convert All to MP"}}},
@@ -157,8 +156,7 @@ const std::map<std::string, Page>& pages() {
                                         {"Undo Keyboard Key", "Undo (Keyboard)", "Ctrl and this key. Select this, then press the key you want."},
                                         {"Emote Wheel Pad Button", "Emote Wheel (Controller)", "Hold it, point with the right stick, let go. Add emotes in Director > Animation.", "star"},
                                         {"Emote Wheel Key", "Emote Wheel (Keyboard)", "Hold it, point with the mouse, let go. Select this, then press the key you want.", "star"},
-                                        {"Third Pick in the Character Switch", "Third Switch Slot", "Hold D-pad Right to switch, and the last person you became is there too, on LB. RB brings you back.", "group"},
-                                        {"Hide Mission Icons as a Ped", "Hide Missions as a Ped", "While you're somebody else, the story's missions aren't on the map. They're back when you're Jason or Lucia.", "person"},
+                                        {"Look Switch on D-pad Right", "Look Switch on D-pad", "Hold D-pad Right, then press LB: your own Jason or Lucia, or their ped. Home has the same switch.", "swap"},
                                         {"Lock Controls Pad Button", "Lock Controls (Controller)", "Press it on its own, in this menu: the game only gets walking and looking.", "lock"},
                                         {"Lock Controls Key", "Lock Controls (Keyboard)", "The same on the keyboard. Select this, then press the key you want.", "lock"},
                                         {"In the Menu", "All the Buttons", "Up and Down move, A selects, B goes back and X is undo. LB and RB flip between two pages. The mouse works too."}}},
@@ -241,6 +239,8 @@ void homePage(ui::Menu& m) {
                                            : "In ZexM the menu only works on a server you host yourself, on this PC. Story mode works as always."));
     m.grid = m.hero = true;
     const bool mp = session::on();  // ZexM keeps lists of its own
+    library::lookRow(m);  // beta 23: first of all, which look is on, and one press for the other
+    if (!m.items.empty()) m.tile(12, 72, "swap", m.items.back().sub.empty() ? "Your own look" : m.items.back().sub);
     for (const Tile& t : kHome) {
         if (*t.group) m.section(t.group);
         m.link(t.name, mp && t.to == LOOKS ? library::mpOutfitsPage() : g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);

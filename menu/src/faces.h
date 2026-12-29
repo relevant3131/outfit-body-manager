@@ -83,10 +83,14 @@ bool wholePerson(const json::Value& shape);  // a save that is somebody else's b
 std::string pedName();                // who you are, neither Jason nor Lucia ("" you're one of them)
 std::string leadBehind();             // "Jason" or "Lucia": who you go back to
 void backToLead(std::function<void()> then = nullptr);  // then: on the menu's own fiber, once you're them again
-std::string lastPedName();            // the last one you were, or are ("" nobody yet)
-uint64_t lastPedModel();
-void bePedAgain();
-void realRows(ui::Menu& m);           // Back to Jason / Be X Again
-void realToggle(ui::Menu& m);         // Really Become Them
+// 2.0.0 beta 23: Jason's and Lucia's two looks (library.cpp, two_looks.inc)
+int fullPage();                       // the old menu's Full Swap: all of somebody
+bool someoneElse(int w);              // lead w has neither their own face nor their own body
+bool lookHolds(int w);                // the swap they have is really on, whole
+double pressedAt();                   // when a menu row was pressed last
+void undoSlot(int w, int slot);       // Undo's swaps are those of this look (0 their own, 1 the ped's)
+void ownPerson();                     // their own face and body back, no own look being kept
+bool pedIncomplete(const json::Value& shape);  // saved as a ped of your own, without that person's body
+void pedComplete(const json::Value& shape, int lead, const std::string& name, std::function<void(const json::Value&)> then);
 void realTick(double now);
 }  // namespace faces

@@ -128,6 +128,7 @@ uint32_t shelvesPutCount();                           // how many so far
 void shelvesPress();                                  // the button that picks is down (every frame it is)
 void shelvesClose();                                  // the game's own answers again
 
+extern bool (*swapped)();                              // 2.0.0 beta 24, from the menu: somebody else's face or body is on whoever you play
 #ifdef OBM_TEST
 // The menu's test: a stand-in for the game's side of a visit (its screen, its shelves, the inventory's bookings).
 struct Sim {

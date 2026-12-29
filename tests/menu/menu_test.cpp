@@ -215,7 +215,8 @@ static bool invRecord(uint64_t id, uint8_t* out) {
 static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
-namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); void testRestart(); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
+namespace library { void testTwo(bool files); }
+namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); std::string lastPedName(); void bePedAgain(); void testBack(int k); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
 static bool g_inCar = false, g_inAir = false;  // 1.3.9: driving; falling
 static bool g_fadedOut = false;  // the screen is black: a load, a sleep
 static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
@@ -231,9 +232,6 @@ namespace haircolour { extern std::function<bool(std::vector<uint32_t>*)> simGam
 namespace bodyshape { void testOwnSize(int who, float own); std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
-static std::vector<mapicons::Icon> g_icons;  // the map's
-static int g_iconCalls = 0;
-static bool g_iconStuck = false;  // one that won't come back
 static bool g_versions = false;  // 2.0.0 beta 4.1: the game remembers which version of a piece it was given
 namespace looks { extern uint64_t simLastDonor; extern int simRefusals; extern bool simOn; extern std::map<uint64_t, int> simLooks; extern std::map<uint64_t, std::vector<int>> simIn; extern std::function<void(const Ped&, int)> simDress; }
 namespace wardrobe { bool testWearingNow(std::vector<std::string>* rows, const std::string& select); extern std::function<std::vector<uint32_t>()> simWardrobe; extern bool simKeeps, simKitsSlow; extern std::string simCurrent; std::vector<std::pair<uint32_t, std::string>> testRows();  std::vector<uint32_t> testShopHair(); bool testCatalogColour(uint32_t item); int testFit(const Ped& p, uint32_t item); void testFitForget(); void testPicked(const Ped& p, uint32_t item, bool cloth); bool testWear(const Ped& p, uint32_t item); std::vector<std::string> testUnlisted(const Ped& p, int* bodyParts); bool testTakeOff(const Ped& p, uint32_t item, uint32_t cat); 
@@ -338,10 +336,6 @@ uint64_t* nativeCall() {
         case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash ? kPed : 0; break;      // _GET_PERSCHAR_PED_INDEX
         case 0x8213FCAC2369AA2Bull: g_ret[0] = g_fakeHeld[arg(0)]; break;                   // _GET_PERSCHAR_OUTFIT
         case 0x12E2F421D207632Dull: g_fakeHeld[arg(0)] = arg(1); break;                      // _SET_PERSCHAR_OUTFIT
-        case 0x40E921D099D2C9B5ull: case 0xC2873E904FA62842ull:  // a modifier on an icon of the map, or off it (2.0.0 beta 9)
-            g_ret[0] = 0;
-            for (auto& x : g_icons) if (uint64_t(x.id) == (arg(0) & 0xFFFFFFFFull) && uint32_t(arg(1)) == 0xB946AEF0u && !(g_iconStuck && g_nid == 0xC2873E904FA62842ull)) x.hidden = g_nid == 0x40E921D099D2C9B5ull, ++g_iconCalls, g_ret[0] = 1;
-            return g_ret;
         case 0x33E80177B03DA5B6ull: {                                                       // a piece on a ped (by key)
             const uint32_t item = uint32_t(arg(2));
             if (const auto v = metaped::simVariants.find(item); v != metaped::simVariants.end() && v->second != uint32_t(arg(2) >> 32)) break;  // no such variant
@@ -450,7 +444,14 @@ static int rowOf(const std::string& label) {
 }
 // Select a row of the page shown with Down presses from the top, as a player would.
 static bool goTo(const std::string& label) {
-    const int r = rowOf(label);
+    int r = rowOf(label);
+    if (r < 0 && rowOf("Peds") >= 0 && rowOf("Lucia") >= 0 && label != "Jason" && label != "Lucia" && label != "Peds")  // 2.0.0 beta 23: the characters are in folders
+        for (const char* folder : {"Jason", "Lucia", "Peds"}) {
+            if (!goTo(folder)) return false;
+            key(VK_RETURN), frames(3);
+            if ((r = rowOf(label)) >= 0) break;
+            key(VK_BACK), frames(3);
+        }
     if (r < 0) return false;
     key(VK_HOME);
     for (int i = 0; i < r; ++i) key(VK_DOWN);
@@ -3439,8 +3440,7 @@ int main() {
     omui::loadSettings();
     CHECK(omui::newMenu(), "the new menu is the one that comes on");
     omui::look().newMenu = false;  // the tests from here on are the old menu's; the new one's are newMenuTests
-    CHECK(*faces::realOn(), "taking all of somebody makes you really them, as it comes");
-    *faces::realOn() = false;  // the tests from here on are Jason and Lucia looking like somebody; a ped of your own is realPedTests
+    CHECK(!*faces::realOn(), "you're always Jason or Lucia (beta 23)");
     i18n::load();
     models::load();
     library::init();
@@ -3732,8 +3732,10 @@ int main() {
     CHECK(goTo("SP Characters"), "SP Characters is on the home page");
     key(VK_RETURN);
     frames(2);
-    CHECK(page().title == "SP Characters" && rowOf("Save My Character") == 0 && rowOf("Beach Look") >= 0,
-          "SP Characters lists Beach Look under the save rows");
+    CHECK(page().title == "SP Characters" && rowOf("Save My Character") == 0 && rowOf("Jason") > 0 && rowOf("Lucia") == rowOf("Jason") + 1 && rowOf("Peds") == rowOf("Lucia") + 1 && rowOf("Beach Look") < 0,
+          "SP Characters: the save rows, then a folder each for Jason, Lucia and Peds");
+    goTo("Lucia"), key(VK_RETURN), frames(2);
+    CHECK(page().title == "Lucia" && rowOf("Beach Look") >= 0, "Beach Look is in Lucia's");
     frames(3);
     capture("2b-my-characters");
     goTo("Beach Look");
@@ -3741,7 +3743,7 @@ int main() {
     frames(2);
     CHECK(page().title == "Beach Look" && rowOf("Put On") == 0 && rowOf("Replace With My Character Now") >= 0,
           "its page: Put On, Rename, Replace, Delete");
-    key(VK_BACK);
+    key(VK_BACK), key(VK_BACK), frames(2);
     goTo("Save My Character");
     key(VK_RETURN);
     frames(2);
@@ -3765,7 +3767,7 @@ int main() {
     frames(2);
     CHECK(rowOf("Beach Look") >= 0 && rowOf("Beach Look") < rowOf("Beach Look (2)"), "the pinned one is listed first");
     capture("4b-pinned");
-    key(VK_BACK);
+    key(VK_BACK), key(VK_BACK);
     goTo("Wardrobe");
     key(VK_RETURN);
     frames(2);
@@ -4957,7 +4959,10 @@ int main() {
         auto rows = [](const std::string& label) { int n = 0; for (const ui::Item& it : page().items) n += it.label == label; return n; };
         for (int time = 0; time < 2; ++time) {  // twice: nothing is listed or made twice
             openList("SP Characters");
-            CHECK(rows("Beach Look") == 1 && !rows("Beach Look (body)") && !rows("Curvy") && !rows("Shapes") && !rows("Gym") && !rows("Was Hidden") && rows("Bodies") == 1 && library::countBoth() == 1,
+            goTo("Lucia"), key(VK_RETURN), frames(3);
+            const int bl = rows("Beach Look");
+            key(VK_BACK), frames(3);
+            CHECK(bl == 1 && !rows("Beach Look (body)") && !rows("Curvy") && !rows("Shapes") && !rows("Gym") && !rows("Was Hidden") && rows("Bodies") == 1 && library::countBoth() == 1,
                   "SP Characters lists whole characters only, and one row to Bodies (%d)", time + 1);
             bool clean = true;
             for (const ui::Item& it : page().items) clean = clean && !(it.value && it.value().find("Body only") != std::string::npos);

@@ -615,18 +615,6 @@ namespace weather   { void addItems(int menu); void apply(int i); bool applyName
                       void testCover(bool want, double now); void bootWatch(); }
 // Fix Game Weather (weatherfix.cpp, 0.13.0, EXP): the game's own weather on 1.0.2.1, unstuck (season from the story,
 // weather left behind let go, timed weather ending properly). World > Time & Weather > Fix Game Weather.
-// The story's mission icons left out of the map while you're a ped of your own (mapicons.cpp, 2.0.0 beta 9).
-namespace mapicons {
-struct Icon { int id = 0; uint32_t style = 0; bool hidden = false; };
-void frame(double now, bool setting);
-void tick(double now, bool away);
-int hiddenNow();
-#ifdef OBM_TEST
-extern std::function<bool(std::vector<Icon>*)> simRead;
-void testReset(bool keepFile);
-#endif
-}  // namespace mapicons
-
 namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();
                        void testUseImage(void* base); void holdSeason(int rank);
                        int missionNow(); }  // 0.13.1: 1 a mission or activity runs, 0 none, -1 can't tell (not 1.0.2.1)
@@ -889,6 +877,7 @@ uint32_t setFor(uint64_t model);                    // the name of that model's 
 uint64_t picked(std::string* name);                 // whose walk the one you play has (0: their own)
 bool on();                                          // it's on them this moment (not with a weapon out and the like)
 void pick(uint64_t model, const std::string& name);  // 0: their own
+void setPedOn(bool (*ped)(int lead));                // beta 23: does that lead have their ped's look on? It walks its own way
 void tick(double now);
 }  // namespace walkstyle
 namespace hairfollow {  // 2.0.0 beta 10: a colour of the Wardrobe's list shows on every hairstyle

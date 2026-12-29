@@ -146,10 +146,8 @@ SettingsPages buildSettings() {
             .noWrap();
         m.action("Emote Wheel Key", "Hold it, point with the mouse and let go. Select, then press the key. Esc: none.", [] { omui::captureKey(onWheelKeyPicked); })
             .val([] { return omui::keyName(omui::keys().wheelKey); });
-        m.toggle("Third Pick in the Character Switch", &omui::keys().switchSlot, "Hold D-pad Right, as you do to switch between Jason and Lucia: the last person you became is there too, "
-                 "with LB. RB brings you back.", [] { omui::saveSettings(); }).noSave();
-        m.toggle("Hide Mission Icons as a Ped", &omui::keys().hideMissions, "While you're somebody else, the story's missions aren't on the map. They're back when you're Jason or Lucia.",
-                 [] { omui::saveSettings(); }).noSave();
+        m.toggle("Look Switch on D-pad Right", &omui::keys().switchSlot, "Hold D-pad Right, as you do to switch between Jason and Lucia, and press LB: your own Jason or Lucia, or their ped. "
+                 "The same as the switch on Home.", [] { omui::saveSettings(); }).noSave();
         if (omui::newMenu()) {  // 2.0.0 beta 4 (Nate): the bar at the bottom of the new menu
             std::vector<std::string> lockNames;
             for (const auto& c : omui::lockButtons()) lockNames.emplace_back(c.name);
@@ -349,7 +347,7 @@ void buildMenus() {
         if (session::on())
             m.info("ZexM: Your Own Server", "Pick a look again each time you join. Never press Save in ZexM's character screen (/perso) with one on: ZexM may not be able to "
                    "load it. Use Back to My ZexM Character first.");
-        if (session::story()) faces::realRows(m);  // 2.0.0 beta 5: the one way back, first
+        library::lookRow(m);  // 2.0.0 beta 23: which of the two looks is on, and the switch
         // 1.3.6 (HannaMalviaFX: "body + outfit should be advertized as your ped, not the outfit. then outfits being the main
         // thing you change once the ped is done"): the whole character first, then what changes on it. Same files.
         m.link("SP Characters", library::bothPage(), "Everyone you've saved: face, body, hair and clothes together. Save the character "
@@ -398,6 +396,7 @@ void buildMenus() {
             if (own) own(m);
         };
     }
+    walkstyle::setPedOn([](int w) { return library::lookSlot(w) == 1; });
     failsafe::setHold([] { return faces::bodySwappedNow(); });
     wardrobe::setShownName([] { return faces::personNow(); });  // 1.3.9
     wardrobe::setLiveWhen([] { return faces::swappedNow(); });  // 1.2.0: Wardrobe picks over a swap, with no build
@@ -418,7 +417,6 @@ void tickAll(double now, float dt) {
     }
     part("pad", [] { pads::tick(); });                        // the pad readers; keeping the menu's buttons from the game
     part("menu", [&] { omui::tick(now, dt); });               // input, the menu, notifications
-    part("other", [&] { mapicons::frame(now, omui::keys().hideMissions); });  // 2.0.0 beta 9: before the line below, so they always come back
     if (!may) return;
     part("library", [&] { library::tick(now); });
     if (!session::on())  // (on a ZexM server that would be the server, dressing them as it should)
@@ -468,6 +466,7 @@ void uiMain() {
     models::load();
     library::init();
     faces::init();
+    studio::swapped = &faces::swappedNow;  // (the picture its menus make of you has to show it too)
     buildMenus();
     instance::heartbeat(util::now());
     WAIT(3000);  // every plugin is loaded by now

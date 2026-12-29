@@ -164,7 +164,8 @@ struct Lead {
     State now;
     std::vector<Worn> mine;            // with a look of ours on: everything the character wore before it
     std::vector<Worn> own[2];          // their own face parts and body layers, before the first change
-    std::vector<State> undo;
+    std::vector<State> undo, undoOther;  // undoOther (beta 23): the other look's steps (their own, or their ped's)
+    int undoAt = 0;                      // whose `undo` is: 0 their own look's, 1 the ped's
     bool paused = false;               // the game kept undoing it: not put back again until the next change
     std::map<uint32_t, Worn> hairKeys; // the keys of their hair, its colour and strands, by item (put back after a change)
     std::vector<Worn> hairWant;        // their hair as it was before the last change (held for a while after it)
@@ -204,7 +205,9 @@ bool g_keepOnLoad = true;
 // 2.0.0 beta 5 (Nate: "a clean or reliable way we could make it so we aren't neither jason or lucia"): all of somebody (Full Swap, a clone,
 // a saved character with somebody's body) makes you a ped of theirs, whoever you were; off, or on a mission, it only changes how
 // Jason or Lucia looks, as up to beta 4. (real_ped.inc)
-bool g_realOn = true;
+// beta 23 (Nate: "i think as just the 2 protagonist is fine"): off for good, with no switch: you're always Jason or Lucia, each with a look
+// of their own and a ped's (library.cpp, two_looks.inc). What it was made of still serves a ZexM server's ped.
+bool g_realOn = false;
 // Face Swap > Apply Their Skin Tone: a swapped face brings its skin tone (else yours stays). 1.2.0: off by default: the
 // face's skin tone didn't match the body (Nate)
 bool g_faceSkin = false;
@@ -325,7 +328,6 @@ void save() {
         if (!hair.empty()) ini.set(p + "hair", piecesText(hair));
     }
     if (!g_keepOnLoad) ini.set("keep_on_load", "0");
-    if (!g_realOn) ini.set("real_ped", "0");
     ini.set("face_skin2", g_faceSkin ? "1" : "0");
     if (!g_bodySkin) ini.set("body_skin", "0");
     ini.set("ready_with", util::fmt("%d%d%d%d%d", g_rmHair, g_rmJewellery, g_rmHats, g_rmShoes, g_rmBags));
@@ -341,7 +343,6 @@ void load() {
     util::Ini ini;
     if (!ini.load(path())) return;
     g_keepOnLoad = ini.get("keep_on_load") != "0";
-    g_realOn = ini.get("real_ped") != "0";
     g_faceSkin = ini.get("face_skin2") == "1";  // 1.2.0: a new key, so the new default (off) holds for everyone
     g_bodySkin = ini.get("body_skin") != "0";
     if (const std::string r = ini.get("ready_with"); r.size() == 5)
@@ -859,6 +860,10 @@ bool compose(int w, const State& s) {
         if (lookAgain) util::log("swap: clothes of %s's look with no key aren't on any more: the look goes on again for them", s.part[FACE].on() ? face.name.c_str() : body.name.c_str());
         g_loading.again = true;
     }
+    // beta 23: their body was on with your own face over it (or the other way round), and now it's all of them: only the look brings the
+    // missing part, so it goes on again (Undo after Face, Back to mine left your own face on)
+    if (lookWanted && lookWanted == lookNow && lookIndex == lookIndexNow)
+        for (int k = 0; k < 2; ++k) lookAgain = lookAgain || (s.part[k].byLook && !L.now.part[k].byLook);
     std::string why;
     // 1.3.8 (Nate: "i tried getting her face and my hair disappeared"; his log: "4C940760 (hair) didn't go on", then "is
     // gone and has no key to put it back"): before a look goes on (it builds the head and hair anew), every piece of
@@ -1281,6 +1286,7 @@ void redoIs(int w, std::function<void()> fn) {
 void run(const char* label, const std::string& title, std::function<void(int w)> fn, bool waitTurn = false) {
     const int w = leadNow(waitTurn);
     if (w < 0) return util::log("faces: \"%s\" not started (the notice says why)", label);
+    if (!g_prefetching) library::lookBefore(w);  // beta 23
     if (!g_redoDepth) g_redo[w] = Redo{util::now(), -1e9, nullptr}, g_lastClothes[w].clear();
     if (!g_redoing) outside::picked(w);
     g_working = true;
@@ -1349,6 +1355,13 @@ bool change(int w, State s, bool withClothes = false) {
         g_whole = whole, g_loading = loading, g_buildOwed = false;
         return ok;
     };
+    // beta 23: a flip makes no steps, and a swap that makes them somebody else (or themselves again) is the other look from here on
+    const auto isOther = [&] {
+        if (library::flippingNow()) return true;
+        const State& n = L.now;
+        const bool person = n.part[FACE].model != was.part[FACE].model || n.part[BODY].model != was.part[BODY].model;
+        return library::lookMoved(w, n.part[FACE].on() && n.part[BODY].on(), n.part[FACE].on() || n.part[BODY].on(), person);
+    };
     resolveMix(w, s);
     if (!compose(w, s)) return false;  // 1.2.0: a part that only partly went on stays as it is: an Undo step like any change
     // 1.3.8 (Nate's logs with only our mod: a face swap with 9 of Lucia's own pieces refused, then a body swap stacked on
@@ -1370,9 +1383,11 @@ bool change(int w, State s, bool withClothes = false) {
             b.matched = true, b.byLook = false, b.pieces = b.skin;
             util::log("swap: %s's body tried again as their shape and skin tone on %s's own body", b.name.c_str(), whoName(w));
             if (compose(w, m) && g_composeFailed == 0) {
-                L.undo.push_back(was);
-                if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
-                library::noteSwap(w, withClothes, withClothes ? hairWas : L.hairWant);
+                if (!isOther()) {
+                    L.undo.push_back(was);
+                    if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
+                    library::noteSwap(w, withClothes, withClothes ? hairWas : L.hairWant);
+                }
                 util::notify("%s's body only comes with their head in the game, so you have their shape and skin tone on your own body.", b.name.c_str());
                 return true;
             }
@@ -1389,6 +1404,7 @@ bool change(int w, State s, bool withClothes = false) {
         return false;
     }
     if (g_composeFailed > 0) util::log("swap: %d small pieces refused, the face and body asked for are on: kept", g_composeFailed), g_composeFailed = 0;
+    if (isOther()) return true;
     L.undo.push_back(was);
     if (L.undo.size() > 30) L.undo.erase(L.undo.begin());
     library::noteSwap(w, withClothes, withClothes ? hairWas : L.hairWant);  // the hair held through the change: the hair from before it  // 1.2.0: one Undo step (a clone's clothes in it too)
@@ -1808,6 +1824,7 @@ void ownPartExactly(int w, int k) {
 }
 void backToOwn(int k) {
     const int w0 = game::lead();
+    if (w0 >= 0 && library::lookSlot(w0) == 1 && !g_lead[w0].now.part[1 - k].on()) return library::flipLook();  // beta 23: nothing of the ped is left then: Jason or Lucia as they were left
     run(k == FACE ? "Back to your own face" : "Back to your own body", util::fmt("Giving %s their own %s back", whoName(w0), thing(k)), [k](int w) {
         State s = g_lead[w].now;
         if (!s.part[k].on()) return util::toast("%s already has their own %s.", whoName(w), thing(k));
@@ -2479,8 +2496,8 @@ void layersFrom(const json::Value& shape, const std::string& name) {
         if (Worn x; v.type == json::Value::String && styleFrom(v.str, &x, true) && off.size() < 64) off.push_back(x);
     for (const json::Value& v : shape.list("layers_on"))
         if (Worn x; v.type == json::Value::String && styleFrom(v.str, &x, true) && on.size() < 64) on.push_back(x);
-    jobs::post("Body layers", [off, on, name, load = g_loadNow] {
-        if (load == g_loadNow) wardrobe::layersAs(game::me(), off, on, name);
+    jobs::post("Body layers", [off, on, name, w = game::lead(), load = g_loadNow] {
+        if (load == g_loadNow && game::lead() == w) wardrobe::layersAs(game::me(), off, on, name);
     });
 }
 void loadDone() {
@@ -2918,6 +2935,74 @@ void tick(double now) {
     post("Putting the swap back", util::fmt("Putting %s's face and body back on", whoName(w)), [w] { compose(w, g_lead[w].now); });
 }
 
+namespace { extern std::function<void()> g_afterBack; }  // real_ped.inc
+// ---- beta 23, for the two looks (two_looks.inc) -------------------------------------------------------------------------------
+bool someoneElse(int w) { return (w == 0 || w == 1) && g_lead[w].now.part[FACE].on() && g_lead[w].now.part[BODY].on(); }
+double pressedAt() { return g_menuPressAt; }
+bool lookHolds(int w) {  // the swap they have is on, whole: what's seen is what it should be
+    const Lead& L = g_lead[w];
+    const Ped me = game::me();
+    if (g_working || L.paused || L.dropOnLoad || L.reDress) return false;
+    if (L.now.part[FACE].byLook || L.now.part[BODY].byLook) return wearlook::lookOn(me);
+    if (!L.now.part[FACE].on() && !L.now.part[BODY].on()) return true;
+    std::vector<Worn> on;
+    if (!metaped::worn(me, &on, nullptr) || on.empty()) return false;
+    for (const Part& p : L.now.part)  // the head and the body: hair, make-up and the like may be others since
+        for (const Worn& x : p.pieces)
+            if ((isHead(x.cat) || metaped::buildPart(x.cat)) && !hasItem(on, x.item) && (L.placed.empty() || std::find(L.placed.begin(), L.placed.end(), x.item) != L.placed.end())) return false;
+    return true;
+}
+void undoSlot(int w, int slot) {
+    if (w != 0 && w != 1) return;
+    Lead& L = g_lead[w];
+    if (L.undoAt == slot) return;
+    std::swap(L.undo, L.undoOther);
+    L.undoAt = slot;
+}
+// Their own face and body, when no own look has been kept yet (a ped was on when this version came).
+void ownPerson() {
+    const int w0 = game::lead();
+    if (w0 < 0) return;
+    run("Back to themselves", util::fmt("Giving %s their own face and body back", whoName(w0)), [](int w) {
+        if (!g_lead[w].now.part[FACE].on() && !g_lead[w].now.part[BODY].on()) return;
+        if (change(w, State{})) for (int k = 0; k < 2; ++k) ownPartExactly(w, k);
+    });
+}
+// A save made as a ped of your own (beta 5 to 22) that doesn't say how that person's body is shaped: it's read off them, and the
+// sliders it was saved with, which counted from the ped's own body, are turned into Jason's or Lucia's.
+bool pedIncomplete(const json::Value& shape) {
+    const json::Value *ped = shape.get("ped"), *part = shape.get("body_part");
+    if (!ped || ped->type != json::Value::Object || shape.flag("ped_read") || shape.s("body_of").empty()) return false;
+    return !part || part->type != json::Value::Object || part->s("shape").empty();
+}
+void pedComplete(const json::Value& shape, int lead, const std::string& name, std::function<void(const json::Value&)> then) {
+    if (g_working) return util::toast("Still changing: try again in a moment.");
+    g_working = true;
+    omui::working("Getting " + name + " ready", "Reading their body");
+    if (!jobs::post("Reading a person's body", [shape, lead, name, then] {
+            json::Value all = shape;
+            all.set("ped_read", json::Value::boolean(true));
+            const json::Value ped = *shape.get("ped");
+            Donor d;
+            const uint64_t model = modelFromText(ped.s("look_of"));
+            if (model && donor(model, &d, true) && d.bodyRead && !d.body.controls.empty()) {
+                if (const json::Value* sliders = ped.get("sliders")) {
+                    json::Value body = sliders->get("body") ? *sliders->get("body") : json::Value::object();
+                    if (sliders->s("over") != "ped") body = bodyshape::slidersToPed(body, d.body, d.body, lead, true);  // beta 5 could save them twice
+                    all.set("body", bodyshape::slidersToLead(body, d.body, lead));
+                    for (const char* key : {"face", "fit", "bounce", "stand"}) if (const json::Value* v = sliders->get(key)) all.set(key, *v);
+                    all.set("size", json::Value::number(bodyshape::sizeAcross(float(sliders->n("size", 100)), lead, d.body.size, false)));
+                } else all.set("body", bodyshape::slidersToLead(json::Value::object(), d.body, lead));
+                storyBody(&all, d.body, lead);
+                if (const json::Value* sizes = ped.get("sizes")) all.set("sizes", *sizes);
+                util::log("two looks: \"%s\" was saved as a ped of its own: its body and sliders are %s's now", name.c_str(), whoName(lead));
+            } else util::log("two looks: \"%s\": that person's body couldn't be read: the sliders stay as saved", name.c_str());
+            omui::working("");
+            g_working = false;
+            g_afterBack = [then, all] { then(all); };
+        }))
+        g_working = false, omui::working("");
+}
 bool* keepOnLoad() { return &g_keepOnLoad; }
 void saveStarts() {
     ++g_redoDepth;
@@ -3079,12 +3164,14 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
     g_working = true;
     omui::working(util::fmt("Putting on %s", name.c_str()), "Over the face and body you have now");
     ++g_clothesNow;
-    if (!jobs::post("Putting on an outfit", [pieces, list, name, withHair, hairSaved, self, selfSaved, pick = g_clothesNow] {
+    if (!jobs::post("Putting on an outfit", [pieces, list, name, withHair, hairSaved, self, selfSaved, w0, pick = g_clothesNow] {
             const int w = game::lead();
             const Ped me = game::me();
             const double t0 = util::now();
             if (pick != g_clothesNow) {  // 1.3.9: only the save picked last
                 util::log("swap: %s left out: another save was picked after it", name.c_str());
+            } else if (w != w0) {  // beta 23: the game's character switch came in between: it was for the other one
+                util::log("swap: %s left out: you switched characters before it went on", name.c_str());
             } else if (w >= 0 && game::exists(me)) {
                 g_title = util::fmt("Putting on %s", name.c_str());
                 const uint64_t object = metaped::pedObject(me);
@@ -3244,6 +3331,7 @@ void keepAfterOutfit() {
 // Default Jason / Default Lucia (My Characters): their own face and body, every Body Shape slider at its start.
 void backToDefault() {
     const int w0 = game::lead();
+    if (w0 >= 0 && library::lookSlot(w0) == 1) return library::ownLookThen([] { backToDefault(); });  // beta 23: it's theirs that starts over, not the ped
     run("Your default body", util::fmt("Giving %s their default body", whoName(w0)), [](int w) {
         // 1.1.3: Jason or Lucia as the game makes them, whatever was on before: a look from Wear Their Look off, the swaps
         // off, and their own face, body, skin and hair from a fresh ped of their own model put on by key. Before, Default
@@ -3906,7 +3994,7 @@ void forgetSwaps(int w) {
 }
 int g_fullPage = -1;
 
-void cloneRow(ui::Menu& m) {
+int fullPage() {
     // 1.3.9: Full Swap, beside Face Swap and Body Swap: anyone from the list or the person near you, all of them
     if (g_fullPage < 0) {
         facePage();  // the people pages
@@ -3918,11 +4006,12 @@ void cloneRow(ui::Menu& m) {
             p.action("Someone Near You", "The person in front of you (or the one you aim at), all of them, exactly as they are. Undo "
                      "puts all of it back.", [] { cloneNearest(); })
                 .val([] { return nearText(realNow()); });
-            realRows(p);
-            realToggle(p);
         };
     }
-    m.link("Full Swap", g_fullPage, "Become someone else entirely: face, body, skin, hair and clothes, from the list or the person "
+    return g_fullPage;
+}
+void cloneRow(ui::Menu& m) {
+    m.link("Full Swap", fullPage(), "Become someone else entirely: face, body, skin, hair and clothes, from the list or the person "
            "near you. Customize from there.")
         .testing();  // 1.3.4: it takes the face too
 }
@@ -4361,6 +4450,7 @@ void ownRows(ui::Menu& m) {
 #ifdef OBM_TEST
 void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone
 void testPart(int k, uint64_t model) { choose(k ? BODY : FACE, model); }
+void testBack(int k) { backToOwn(k); }
 void testTake(uint64_t model, const std::string& what, const Ped* live) {  // the new menu's person page: these squares ticked, then Put On
     g_who = Who{};
     g_who.model = model, g_who.name = "Them";

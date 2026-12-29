@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POSES, RELEASES_API, REPO, SCENES, THEMES, CodeError,
                     FONTS, HEADER_STYLES, ICON_STYLES, READY_THEMES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, GameDir, Item,
-                    Library, decode, encode, migrate_old_library, person_name, theme_look, update_offer)
+                    Library, decode, decode_all, encode, encode_all, is_all_code, migrate_old_library, person_name, theme_look, update_offer)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
@@ -1477,8 +1477,11 @@ class App(tk.Tk):
         self.code_field.bind_entry("<Return>", lambda e: self.import_code())
         Button(line, "Paste", self.paste, "secondary").pack(side="left", padx=(8, 0))
         Button(line, "Import", self.import_code, "primary").pack(side="left", padx=(6, 0))
-        tk.Label(ii, text="It shows up in the game's menu right away, even while you play.", bg=CARD, fg=FAINT, font=(FONT, 9),
-                 anchor="w").pack(fill="x", pady=(14, 0))
+        foot = tk.Frame(ii, bg=CARD)
+        foot.pack(fill="x", pady=(10, 0))
+        tk.Label(foot, text="It shows up in the game's menu right away, even while you play.", bg=CARD, fg=FAINT, font=(FONT, 9),
+                 anchor="w").pack(side="left")
+        Button(foot, "Copy all my looks", self.copy_all, "secondary", size="sm").pack(side="right")
         discord_card(row, self).grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
     def show_view(self, name):
@@ -1884,6 +1887,8 @@ class App(tk.Tk):
         if not self.need_lib():
             return
         try:
+            if is_all_code(raw):
+                return self.import_all(raw)
             item = decode(raw)
         except CodeError as e:
             return self.say(f"That code doesn't work: {e}", "err")
@@ -1902,6 +1907,43 @@ class App(tk.Tk):
         self.refresh(select_file=item.file)
         self.say(f"Imported \u201c{item.name}\u201d. It's in your game's menu straight away.", "ok")
         return item
+
+    def import_all(self, raw):
+        """A code with every look in it (from the menu on a VI:MP server, or this app on another PC): the ones you don't have yet."""
+        items, bad = decode_all(raw)
+        added = had = 0
+        for item in items:
+            if self.lib.find_same(item):
+                had += 1
+                continue
+            try:
+                self.lib.add(item)
+                added += 1
+            except (CodeError, OSError):
+                bad += 1
+        self.code_field.set("")
+        self.refresh()
+        text = f"{added} look{'' if added == 1 else 's'} added"
+        if had:
+            text += f", {had} you already had"
+        if bad:
+            text += f", {bad} couldn't be read"
+        self.say(text + ". They're in your game's menu straight away.", "ok" if added or had else "warn")
+
+    def copy_all(self):
+        """Every outfit, body and character in one code, to paste in the menu on a VI:MP server or in this app on another PC."""
+        if not self.need_lib():
+            return
+        items = [i for k in (OUTFITS, BODIES, BOTH) for i in self.lib.items(k)]
+        if not items:
+            return self.say("You have no saved looks yet.", "warn")
+        try:
+            code = encode_all(items)
+        except CodeError as e:
+            return self.say(f"Can't make a code: {e}", "err")
+        self.clipboard_clear()
+        self.clipboard_append(code)
+        self.say(f"All {len(items)} looks copied as one code. Paste it in My Looks on your VI:MP server.", "ok")
 
     def more_action(self):
         if self.kind == BOTH:

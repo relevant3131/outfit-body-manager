@@ -31,6 +31,7 @@
 
 namespace studio {
 const char* const kName = "Solace Clothing Studio";
+bool (*swapped)() = nullptr;
 const char* const kSalon = "Solace Hair Salon";
 const char* const kParlor = "Solace Tattoo Parlor";
 namespace {
@@ -340,6 +341,7 @@ struct Visit {
     int lead = -1;
     uint32_t held = 0;                       // the outfit the game holds for them
     bool look = false;                       // a ped's look is on them
+    bool someone = false;                    // that, or a face or a body that isn't theirs
     std::vector<metaped::Worn> wore, wears;  // on the body before and after
     std::vector<uint32_t> listedBefore;
     std::string where;
@@ -618,21 +620,21 @@ struct Likeness {
         if (now < next) return;
         next = now + 0.5;
         Ped is = page::copy();
-        if (!game::exists(is) && v.look && !(game::exists(copy) && now < scanAt)) {  // (the store page's: among the copies the script keeps)
+        if (!game::exists(is) && v.someone && !(game::exists(copy) && now < scanAt)) {  // (the store page's: among the copies the script keeps)
             scanAt = now + 3.0;
             for (const Ped& p : screenCopies(true)) if (game::exists(p) && !(p == v.me) && game::dist(game::coords(p), game::coords(v.me)) < 1.5f) { is = p; break; }
         } else if (!game::exists(is)) is = copy;
         if (!game::exists(is) || is == v.me) return;
         const bool fresh = !(is == copy);
         copy = is;
-        if (!v.look && !fresh) return;
+        if (!v.someone && !fresh) return;
         std::vector<metaped::Worn> mine, on;
         if (!metaped::worn(v.me, &mine, nullptr) || !metaped::worn(is, &on, nullptr) || on.empty()) return;
         std::string less;
         std::vector<metaped::Worn> want;
         for (const metaped::Worn& x : mine) if (x.item && metaped::buildPart(x.cat) && !wears(on, x.item)) want.push_back(x), less += util::fmt(" %08X:%s", x.item, metaped::name(x.cat).c_str());
-        if ((fresh || !want.empty()) && told < 12) ++told, util::log("studio: the page's picture of %s%s: %zu pieces, %zu on them; of their body %zu aren't on it%s", v.lead ? "Jason" : "Lucia", v.look ? " with a ped's look on" : "", on.size(), mine.size(), want.size(), less.c_str());
-        if (!v.look || want.empty() || fixes >= 12) return;
+        if ((fresh || !want.empty()) && told < 12) ++told, util::log("studio: the page's picture of %s%s: %zu pieces, %zu on them; of their body %zu aren't on it%s", v.lead ? "Jason" : "Lucia", v.someone ? " with a ped's look on" : "", on.size(), mine.size(), want.size(), less.c_str());
+        if (!v.someone || want.empty() || fixes >= 12) return;
         ++fixes;
         const bool whole = wearlook::onPicture(is);  // (a head and a body only come with a whole look)
         on.clear();
@@ -667,6 +669,7 @@ bool prepare(Visit& v, std::string* why) {
 #ifdef OBM_TEST
     v.look = v.look || sim.look;
 #endif
+    v.someone = v.look || (swapped && swapped());
     util::log("studio: %s: %zu pieces in the wardrobe (%zu in both), %zu worn there, %zu on the body, held outfit %08X, look on %d", v.lead ? "Jason" : "Lucia", c.items.size(), both,
               v.listedBefore.size(), v.wore.size(), v.held, wearlook::lookOn(v.me) ? 1 : 0);
     if (storeWay()) return page::can(why);

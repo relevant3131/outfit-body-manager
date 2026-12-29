@@ -8862,6 +8862,13 @@ std::string simCurrent;  // the simulator: what Lucia "wears", for a save made t
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 #ifdef OBM_TEST
     if (!simCurrent.empty()) return *who = game::lead() == 1 ? "jason" : "lucia", *outfit = simCurrent, true;
+    if (!session::ownPed() && !reload()) {  // no wardrobe data in the stand-in: what's on them
+        std::vector<metaped::Worn> on = everyPiece(game::me());
+        if (!on.empty()) keyFromGame(game::me(), &on);
+        *who = game::lead() == 1 ? "jason" : "lucia", *outfit = on.empty() ? "" : exactTokens(on);
+        if (!outfit->empty() && (*outfit)[0] == ',') outfit->erase(0, 1);
+        return !outfit->empty();
+    }
 #endif
     if (session::ownPed()) {  // 1.4.1: what the ped you control has on, as Jason's or Lucia's by their body
         const Ped me = game::me();

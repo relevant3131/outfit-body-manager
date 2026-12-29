@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 namespace metaped { struct Worn; }
+namespace ui { struct Menu; }
 namespace library {
 void init();          // once, at the start: the folders and the first read
 void buildPages();    // the three pages and their item pages (once)
@@ -26,6 +27,15 @@ void undoLast();
 void noteSwap(int w, bool withClothes, const std::vector<metaped::Worn>& hair);  // a face or body swap was made on lead w: one Undo step (faces.cpp)
 void notePed(std::function<void()> back);  // 2.0.0 beta 5: you became a ped of your own: Undo is going back to who you were (the menu's own fiber)
 size_t undoSteps();
+// ---- 2.0.0 beta 23: Jason and Lucia each have two looks, their own and a ped's, and both keep what you change (two_looks.inc)
+int lookSlot(int w);                   // the one lead w has on: 0 their own, 1 the ped's
+void flipLook();                       // the other one goes on
+void ownLookThen(std::function<void()> then);  // their own on (the ped is kept), then this
+void lookRow(ui::Menu& m);             // Home: which one is on, and the switch
+std::string pedLookName(int w);        // who their ped is ("" nobody yet)
+bool flippingNow();                    // one of them is going on: no steps, nothing noted
+void lookBefore(int w);                // before a swap: the look that's on is kept
+bool lookMoved(int w, bool someoneElse, bool any, bool person);  // worker, after a swap: did it become the other look?
 void undoHair(bool self);  // the hair on now (self: tattoos, makeup and the like too) goes into the next clothes step
 void undoAlso(std::function<void()> worker);  // 2.0.0: the next step's Undo does this too, after the rest (worker fiber); nullptr: forget it
 // 1.3.8 (Keep It On): how many clothing pieces of a saved outfit's 1:1 list aren't in `on` (hair and body aren't counted).
