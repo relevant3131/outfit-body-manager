@@ -2,6 +2,20 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 26 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **The clothing studio, the hair salon and the tattoo parlor should open again where they never got past the wait.** In some starts of the game
+  its story runs in a different place in memory than in others, and this menu turned that away. It takes its turn there as well now. Where they
+  opened before, nothing about that changed.
+- **Something always opens, after about 3 seconds instead of 10.** If the game's store menu doesn't come, the clothes open the old way by
+  themselves, and for hair and tattoos this menu opens again on its own page for them. You don't have to start the game again for it.
+- **The styles only people in the game wear are on the salon's and the parlor's shelves.** They were all left out: the game was asked where they
+  go before it knew them.
+- **The chair is really gone after a visit**, also when the game takes a moment over it.
+- **If a menu still doesn't come, ViceHook.log says why** in enough detail to fix it.
+
 ## 2.0.0 beta 25 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
