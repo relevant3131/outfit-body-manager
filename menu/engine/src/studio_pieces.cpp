@@ -21,6 +21,7 @@
 #include "studio_hooks.h"
 
 #include <algorithm>
+#include <iterator>
 #include <atomic>
 #include <cstring>
 #include <map>
