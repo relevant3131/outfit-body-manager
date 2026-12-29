@@ -21,7 +21,7 @@ async function ask(name, data) {
 let allow = { clothes: true, peds: true, body: true, emotes: true, copy: true }, openKey = 'F4', version = '', world = false, most = 400;
 let game = { model: L.LUCIA, worn: [], male: false, foot: true, alive: true, name: 'You' };
 let looks = [], prefs = { sounds: true, join: true, share: true, size: 100, favs: [], told: false };
-let body = { sliders: {}, size: 100 }, refs = '', onNow = { outfit: '', person: '' }, undo = [], lastClothes = null, last = null;
+let body = { sliders: {}, size: 100, base: null }, build = null, refs = '', onNow = { outfit: '', person: '' }, undo = [], lastClothes = null, last = null;
 let gotSaves = false, shown = false, usingPad = false, hour = '12:00';
 const sexNow = () => { const p = L.personBy.get(game.model); return p ? p.sex : game.male ? 1 : 2; };
 const nameNow = () => { const p = L.personBy.get(game.model); return p ? p.key === L.LUCIA ? 'Lucia' : p.key === L.JASON ? 'Jason' : p.name : 'Someone'; };
@@ -70,7 +70,24 @@ const WHY = {
 const why = r => WHY[r.why] || `That didn't work (${r.why || 'no reason given'}).`;
 
 // ---- Changing how you look ------------------------------------------------------------------------------------------------
-const snap = () => ({ model: game.model, worn: clone(game.worn), sliders: { ...body.sliders }, size: body.size, refs, on: { ...onNow } });
+// body.base: the build this person has to have, from a save. build: the one the game made them with, for Undo and for saving.
+const baseNow = () => body.base || (build && build.model === game.model ? { size: build.size, c: build.c } : null);
+let building = 0;
+async function readBuild() {
+  if (!allow.body) return;
+  const my = ++building;
+  build = null;
+  const r = await ask('build');
+  if (my !== building || !r.ok || !r.c || r.model !== game.model) return;
+  build = r;
+  if (last && last.model === r.model && !last.base) keepLast();
+  const who = r.model === L.LUCIA ? 'lucia' : r.model === L.JASON ? 'jason' : '';
+  if (!who) return;  // Jason's and Lucia's own numbers: older saves count from them
+  const c = {};
+  for (const k in r.c) if (Math.abs(r.c[k]) >= .01) c[k] = Math.round(r.c[k] * 100) / 100;
+  if (JSON.stringify(c).length < 1200 && JSON.stringify((prefs.leads || {})[who]) !== JSON.stringify({ c })) prefs.leads = { ...prefs.leads, [who]: { c } }, savePrefs();
+}
+const snap = () => ({ model: game.model, worn: clone(game.worn), sliders: { ...body.sliders }, size: body.size, base: baseNow(), refs, on: { ...onNow } });
 function remember() {
   undo.push(snap());
   if (undo.length > 25) undo.shift();
@@ -83,11 +100,11 @@ function keepLast() {  // what you look like, for when you come back
 }
 async function sendBody() {
   if (!allow.body) return;
-  const r = await ask('body', { shape: L.controls(body.sliders), size: body.size / 100 });
+  const r = await ask('body', { shape: L.controls(body.sliders), size: body.size / 100, base: body.base || undefined });
   if (r.ok === false) toast(why(r), true);
 }
 let turn = 0;
-// what: {model, again, list(fresh worn), sliders, size, refs, on, name}. true: all of it was asked for and done.
+// what: {model, again, list(fresh worn), sliders, size, base, refs, on, name}. true: all of it was asked for and done.
 async function become(what, quiet) {
   const my = ++turn, failed = r => { busy(); if (my === turn && r.why !== 'newer') toast(why(r), true); draw(); return false; };
   if (what.name && !quiet) busy(what.name);
@@ -97,9 +114,9 @@ async function become(what, quiet) {
     if (my !== turn) return false;
     take(r);
     if (!r.ok) return failed(r);
-    body = { sliders: {}, size: 100 }, refs = '';
+    body = { sliders: {}, size: 100, base: null }, build = null, refs = '';
   }
-  let missing = [];
+  let missing = [], faceless = false;
   if (what.list) {
     const plan = what.list(clone(game.worn));
     if (plan.left.length) toast(`Too much for one person: ${plan.left.length} of the pieces stay off.`, true);
@@ -108,12 +125,15 @@ async function become(what, quiet) {
       if (my !== turn) return false;
       take(r);
       if (!r.ok) return failed(r);
-      missing = (r.missing || []).filter(i => plan.list.some(p => p.item === i && L.kind(p) !== 'body'));
+      missing = (r.missing || []).filter(i => plan.list.some(p => p.item === i && !['body', 'face'].includes(L.kind(p))));
+      faceless = (r.missing || []).some(i => plan.list.some(p => p.item === i && L.spot(p) === 'head'));
     }
   }
-  if (what.sliders) body = { sliders: { ...what.sliders }, size: what.size || 100 };
+  if (what.sliders) body = { sliders: { ...what.sliders }, size: what.size || 100, base: what.base || null };
   if (what.sliders || swap) await sendBody();
   if (my !== turn) return false;
+  if (what.after) what.after({ faceless });
+  if (swap || !build) readBuild();
   refs = what.refs || refs;
   onNow = what.on || { outfit: '', person: '' };
   busy();
@@ -154,7 +174,7 @@ async function takeOff(pieces, what) {
   keepLast();
   draw();
 }
-const back = (s, name) => become({ model: s.model, list: () => ({ list: s.worn, left: [] }), sliders: s.sliders, size: s.size, refs: s.refs, on: s.on, name });
+const back = (s, name) => become({ model: s.model, list: () => ({ list: s.worn, left: [] }), sliders: s.sliders, size: s.size, base: s.base, refs: s.refs, on: s.on, name });
 async function undoLast() {
   const s = undo.pop();
   if (!s) return toast('There is nothing to undo.', true);
@@ -168,11 +188,12 @@ function wearLook(l, clothesOnly) {
     if (l.type === 'body') return toast('That one is only a body. It has no clothes in it.', true);
     return become({ list: w => L.planOutfit(l.outfit, w, { clothesOnly }), name: `Changing into ${l.name}`, on }).then(ok => { if (ok) sound('saved'), toast(`${l.name} is on.`); });
   }
-  const p = L.readPerson(l), not = L.notShown(l);
-  return become({ model: p.model, list: w => L.planPerson(l, w), sliders: p.sliders, size: p.size, refs: p.refs, on: { outfit: '', person: l.id }, name: `Turning into ${l.name}` }).then(ok => {
+  const p = L.readPerson(l, prefs.leads), not = L.notShown(l);
+  let noFace = p.noFace;
+  return become({ model: p.model, list: w => L.planPerson(l, w, prefs.leads), after: r => { noFace = noFace || r.faceless; }, sliders: p.sliders, size: p.size, base: p.base, refs: p.refs, on: { outfit: '', person: l.id }, name: `Turning into ${l.name}` }).then(ok => {
     if (!ok) return;
     sound('saved');
-    if (p.by) toast(`${l.name} is on. This save only says who they are, so the game picked one of their looks.`, false, 7000);
+    if (noFace || p.noBody) toast(`${l.name} is on, but this save doesn't have their exact ${noFace && p.noBody ? 'face and body' : noFace ? 'face' : 'body'} in it, so the game picked ${noFace && p.noBody ? 'them' : 'one'}.` + (p.noBody ? ' Saving them again in story mode puts their body in it.' : ''), false, 10000);
     else toast(`${l.name} is on.` + (not.length ? ` Not shown here, but kept in the save: ${not.join(', ')}.` : ''), false, not.length ? 7000 : 3200);
   });
 }
@@ -209,7 +230,7 @@ async function capture(type, name) {
   if (!game.worn.length) { toast("Your look can't be read just now. Try again in a moment.", true); return null; }
   if (type === 'outfit') return L.saveOutfit(name, game.worn, sexNow(), now());
   const r = await ask('refs');
-  return L.savePerson(name, { model: game.model, worn: game.worn, sex: sexNow(), sliders: body.sliders, size: body.size, refs: r.refs || '' }, now());
+  return L.savePerson(name, { model: game.model, worn: game.worn, sex: sexNow(), sliders: body.sliders, size: body.size, base: baseNow(), refs: r.refs || '' }, now());
 }
 async function saveNew(type, name) {
   if (looks.length >= most) return toast(`You have ${most} looks here, and that's the most this server keeps. Delete one first.`, true);
@@ -559,7 +580,7 @@ const pages = {
       head('One part at a time'), ...TABLES.groups.map((g, i) => link(g, 'body', { name: 'part', arg: i }, { v: changed(i) ? 'Changed' : '' })),
       head('Start over'),
       { t: 'Random Body', i: 'dice', do: () => { remember(); body.sliders = {}; for (const s of TABLES.sliders) if (Math.random() < .55) body.sliders[s[0]] = Math.round((Math.random() * 70 - 25) / 5) * 5; bodyMoved(true); }, h: 'A little of everything. Undo brings yours back.' },
-      { t: 'Reset Body', i: 'undo', do: () => { remember(); body = { sliders: {}, size: 100 }; bodyMoved(true); toast('Your body is back to normal.'); }, h: 'Every slider back to the middle.' },
+      { t: 'Reset Body', i: 'undo', do: () => { remember(); body = { sliders: {}, size: 100, base: body.base }; bodyMoved(true); toast('Your body is back to normal.'); }, h: 'Every slider back to the middle.' },
     ] : [{ note: WHY.off }],
   }),
   part: g => ({ title: TABLES.groups[g], path: 'Home / Body', rows: [...TABLES.sliders.filter(s => s[2] === g).map(s => ({ t: s[1], i: 'gear', id: s[0], dim: has && !has.has(s[0]), slide: [-100, 150, 5, body.sliders[s[0]] || 0, v => { if (v) body.sliders[s[0]] = v; else delete body.sliders[s[0]]; }], show: signed(body.sliders[s[0]] || 0), h: has && !has.has(s[0]) ? "This person's body doesn't have this one." : 'Left and Right change it. Everyone on the server sees it.' })),
@@ -765,7 +786,7 @@ async function copyNear(n, all) {
   if (all && !allow.peds) return toast(WHY.off, true);
   if (all && !p) return toast("They're somebody this menu doesn't know. Try only their clothes.", true);
   remember();
-  const ok = all ? await become({ model, list: () => ({ list: r.worn.slice(0, L.MOST), left: [] }), sliders: percent(r.body), size: r.body ? Math.round(r.body.z * 100) : 100, name: `Turning into ${nearName(n)}` })
+  const ok = all ? await become({ model, list: () => ({ list: r.worn.slice(0, L.MOST), left: [] }), sliders: percent(r.body), size: r.body ? Math.round(r.body.z * 100) : 100, base: r.body && r.body.b ? L.bodyFrom(L.bodyText({ size: r.body.a, c: r.body.b })) : null, name: `Turning into ${nearName(n)}` })
     : await become({ list: w => ({ list: [...w.filter(x => L.kind(x) !== 'clothes'), ...r.worn.filter(x => L.kind(x) === 'clothes')].slice(0, L.MOST), left: [] }), name: 'Putting on their clothes', on: { ...onNow, outfit: '' } });
   if (ok) sound('saved'), toast(all ? `You look like ${nearName(n)} now.` : `You're wearing what ${nearName(n)} has on.`);
 }
@@ -1077,7 +1098,7 @@ async function returnLook(s) {  // a new body, and it wasn't us
   backs = backs.filter(x => t - x < 60000);
   if (backs.length >= 3) return;  // something else keeps changing you: it wins
   backs.push(t);
-  await become({ model: s.model, list: () => ({ list: s.worn, left: [] }), sliders: s.sliders, size: s.size, refs: s.refs, on: s.on }, true);
+  await become({ model: s.model, list: () => ({ list: s.worn, left: [] }), sliders: s.sliders, size: s.size, base: s.base, refs: s.refs, on: s.on }, true);
 }
 const goodLast = s => s && typeof s.model === 'string' && L.personBy.has(s.model) && Array.isArray(s.worn) && s.worn.length > 0;
 const on = {
@@ -1095,13 +1116,15 @@ const on = {
     ask('prefs', { json: JSON.stringify(prefs), share: prefs.share });
     let was = null;
     try { was = JSON.parse(d.last || 'null'); } catch (e) {}
-    if (first && goodLast(was)) { last = was; if (prefs.join) setTimeout(async () => { take({ state: await ask('state') }); if (!undo.length && game.alive) returnLook(was); }, 2500); }
+    const back = first && goodLast(was) && prefs.join;
+    if (first && goodLast(was)) last = was;
+    if (first) setTimeout(async () => { take({ state: await ask('state') }); if (!undo.length) await readBuild(); if (back && !undo.length && game.alive) returnLook(was); }, 2500);
     draw();
   },
   newBody: d => {
     take(d);
     if (prefs.join && goodLast(last) && (game.model === last.model || game.model === L.LUCIA || game.model === L.JASON)) returnLook(last);  // anyone else: another script chose who you are
-    else body = { sliders: {}, size: 100 }, sendBody();
+    else body = { sliders: {}, size: 100, base: null }, sendBody(), readBuild();
     draw();
   },
   kept: d => {

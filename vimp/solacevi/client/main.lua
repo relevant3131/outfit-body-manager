@@ -68,13 +68,56 @@ local function state()
 end
 
 -- ---- The body: sliders and height, on everyone this PC shows ---------------------------------------------------------------
-local BODY = 'solacevi_body'     -- in each player's own state: { m = model, s = { name = offset }, z = size }
+local BODY = 'solacevi_body'     -- in each player's own state: { m = model, s = { name = offset }, z = size, b = { control = number }, a = size }
+                                 -- b, a: the build itself, for a person whose own numbers are known. Every new ped of a model gets another one at random.
 local HAIR = 'solacevi_hair'     -- { c = hair colors, k = hairstyles, m = model, r = how often sent again, dark = the game doesn't answer for the colors }
 local mine, mineText = nil, ''
 local applied = {}               -- [server id] = { ped, text }
 local theirs = {}                -- [server id] = what that player shares, read once and again when it changes
 local hairStep                   -- below
 
+-- The game's own height for a body of size 1, in meters (Lucia, 0.942: 1.62 m. Jason, 1.027: 1.87 m).
+local TALL_MAN, TALL_WOMAN = 1.8208, 1.7197
+local sizes = {}                 -- [ped] = { model, own }: the size the game made it, read before anything of ours is on it
+local function ownSize(ped, model)
+    local was = sizes[ped]
+    if was and was.model == model and was.fixed then return was.own end
+    local h = tonumber((try(GetPedHeight, ped)))
+    local own = h and h / (try(IsPedMale, ped) == true and TALL_MAN or TALL_WOMAN) or 0
+    if not (own > 0.85 and own < 1.2) then own = nil end
+    sizes[ped] = { model = model, own = own }
+    return own
+end
+local function ownBuild(ped)     -- { [control] = number } without anything of ours, and which names have a "less" side
+    local rows, out, pair, n = try(GetPedBodyControls, ped), {}, {}, 0
+    for _, r in ipairs(type(rows) == 'table' and rows or {}) do
+        local id, v = tonumber(tostring(r.id), 16), tonumber(r.value)
+        if id and v and v == v then
+            out[id] = { v = v, name = r.name, less = r.less == true }
+            n = n + 1
+            if r.name and r.less then pair[r.name] = true end
+        end
+    end
+    return n > 0 and out or nil, pair
+end
+-- What to add to each control of this ped so that it has the build b.b, with b's sliders on top.
+local function offsets(ped, b)
+    local own, pair = ownBuild(ped)
+    if not own then return nil end
+    local out, t = {}, {}
+    for id, c in pairs(own) do
+        local v, s = (b.b[id] or c.v) - c.v, c.name and b.s[c.name] or 0
+        if c.less then if s < 0 then v = v - s end
+        elseif s > 0 or (s < 0 and not pair[c.name]) then v = v + s end
+        if math.abs(v) >= 0.004 then
+            local k = string.format('%08x', id)
+            out[k] = math.max(-2.0, math.min(2.0, v))
+            t[#t + 1] = k .. string.format('%.3f', v)
+        end
+    end
+    table.sort(t)
+    return out, table.concat(t, ';')
+end
 local function cleanBody(v)
     if type(v) ~= 'table' then return nil end
     local s, n = {}, 0
@@ -86,36 +129,59 @@ local function cleanBody(v)
     end
     local z = tonumber(v.z) or 1.0
     if z ~= z then z = 1.0 end
-    return { m = type(v.m) == 'string' and v.m or '', s = s, z = math.max(0.85, math.min(1.25, z)) }
+    local b, count = {}, 0
+    for k, x in pairs(type(v.b) == 'table' and v.b or {}) do
+        local id = type(k) == 'string' and k:match('^%x+$') and #k <= 8 and tonumber(k, 16)
+        x = tonumber(x)
+        if id and x and x == x and math.abs(x) <= 4 and count < 96 then b[id], count = x, count + 1 end
+    end
+    local a = tonumber(v.a)
+    if count == 0 or not (a and a > 0.85 and a < 1.2) then a = nil end
+    return { m = type(v.m) == 'string' and v.m or '', s = s, z = math.max(0.85, math.min(1.25, z)), b = count > 0 and b or nil, a = a }
+end
+local function plainBody(b)      -- as it is sent
+    if not b then return false end
+    local out = { m = b.m, s = b.s, z = b.z, a = b.a }
+    if b.b then out.b = {} for id, x in pairs(b.b) do out.b[string.format('%08x', id)] = math.floor(x * 1000 + 0.5) / 1000 end end
+    return out
 end
 local function bodyText(b)
     if not b then return '' end
     local t = {}
     for k, x in pairs(b.s) do t[#t + 1] = k .. '=' .. string.format('%.3f', x) end
+    for id, x in pairs(b.b or {}) do t[#t + 1] = string.format('%08x=%.3f', id, x) end
     table.sort(t)
-    return b.m .. '|' .. string.format('%.4f', b.z) .. '|' .. table.concat(t, ';')
+    return b.m .. '|' .. string.format('%.4f', b.z) .. '|' .. string.format('%.3f', b.a or 0) .. '|' .. table.concat(t, ';')
 end
 -- true: it's on (or there is nothing to do); false: not yet, ask again.
 local function putBody(ped, b)
     if not SetPedBodyShape then return true, 'missing' end
     if not b then try(ResetPedBody, ped) return true end
     if modelOf(ped) ~= b.m then return false, 'other body' end   -- a new ped is on its way, or the values are for the last one
-    local ok, why = try(SetPedBodyShape, ped, b.s)
+    local set, held = b.s, nil
+    if b.b then
+        set, held = offsets(ped, b)
+        if not set then return false, 'not ready' end
+    end
+    local ok, why = try(SetPedBodyShape, ped, set)
     if ok == false and why ~= 'none of the controls is on this ped' then return false, why end
-    local ok2, why2 = try(SetPedBodyScale, ped, b.z)
+    local z, own = b.z, ownSize(ped, b.m)
+    if b.a and own then z = math.max(0.85, math.min(1.25, b.a * b.z / own)) end
+    local ok2, why2 = try(SetPedBodyScale, ped, z)
     if ok2 == false then return false, why2 end
-    return true
+    if sizes[ped] then sizes[ped].fixed = true end  -- ours is on it: what the game says from now on isn't its own any more
+    return true, nil, held
 end
 local function shareBody()
     if not LocalPlayer then return end
-    LocalPlayer.state:set(BODY, mine and { m = mine.m, s = mine.s, z = mine.z } or false, true)
+    LocalPlayer.state:set(BODY, plainBody(mine), true)
 end
 local shareAt = 0
 local function setBody(b)
     mine = cleanBody(b)
-    if mine and next(mine.s) == nil and math.abs(mine.z - 1.0) < 0.0005 then mine = nil end
+    if mine and next(mine.s) == nil and math.abs(mine.z - 1.0) < 0.0005 and not mine.b then mine = nil end
     mineText = bodyText(mine)
-    applied[GetPlayerServerId(PlayerId())] = nil
+    applied[GetPlayerServerId(PlayerId())] = { ped = 0, text = '-' }  -- also when it goes back to nothing
     shareAt = GetGameTimer() + 350  -- a slider being moved: the others get where it stops
 end
 
@@ -164,14 +230,23 @@ CreateThread(function()
                     applied[sid] = { ped = ped, text = '' }
                 elseif not was or was.ped ~= ped or was.text ~= text then
                     local now = GetGameTimer()
-                    if not was or not was.tryAt or now >= was.tryAt then
-                        if putBody(ped, b) then applied[sid] = { ped = ped, text = text }
-                        else applied[sid] = { ped = was and was.ped or 0, text = was and was.text or '-', tryAt = now + 500 } end
+                    if b and b.b and ped ~= me() and (not was or was.seen ~= ped) then  -- somebody else's copy is dressed first, and the game settles its build
+                        applied[sid] = { ped = was and was.ped or 0, text = was and was.text or '-', seen = ped, tryAt = now + 2500 }
+                    elseif not was or not was.tryAt or now >= was.tryAt then
+                        local ok, _, held = putBody(ped, b)
+                        if ok then applied[sid] = { ped = ped, text = text, seen = ped, held = held, looks = 0, lookAt = now + 1500 }
+                        else applied[sid] = { ped = was and was.ped or 0, text = was and was.text or '-', seen = was and was.seen, tryAt = now + 500 } end
                     end
+                elseif was.held and GetGameTimer() >= was.lookAt then  -- the game can give the ped its own numbers later, or anew: what's added follows them
+                    was.looks = was.looks + 1
+                    was.lookAt = GetGameTimer() + (was.looks < 4 and 2500 or 30000)
+                    local set, held = offsets(ped, b)
+                    if set and held ~= was.held and try(SetPedBodyShape, ped, set) ~= false then was.held = held end
                 end
             end
         end
-        for sid in pairs(applied) do if not here[sid] then applied[sid], theirs[sid] = nil, nil end end
+        for sid, x in pairs(applied) do if not here[sid] then sizes[x.ped], applied[sid], theirs[sid] = nil, nil, nil end end
+        for ped in pairs(sizes) do if not DoesEntityExist(ped) then sizes[ped] = nil end end
     end
 end)
 
@@ -343,8 +418,28 @@ end)
 call('body', function(d)
     if ALLOW.Body == false then return { ok = false, why = 'off' } end
     if not SetPedBodyShape then return { ok = false, why = 'missing' } end
-    setBody({ m = modelOf(me()), s = d.shape, z = d.size })
+    local b = type(d.base) == 'table' and d.base or {}
+    setBody({ m = modelOf(me()), s = d.shape, z = d.size, b = b.c, a = b.size })
     return { ok = true }
+end)
+call('build', function()          -- the numbers of your own body, without anything of ours: read once they stay the same
+    local ped, last, same = me(), nil, 0
+    for _ = 1, 12 do
+        Wait(350)
+        if me() ~= ped or not alive() then return { ok = false } end
+        local own, c, t = ownBuild(ped), {}, {}
+        for id, x in pairs(own or {}) do
+            local k = string.format('%08X', id)
+            c[k] = math.floor(x.v * 1000 + 0.5) / 1000
+            t[#t + 1] = k .. c[k]
+        end
+        table.sort(t)
+        t = table.concat(t, ' ')
+        same = t ~= '' and t == last and same + 1 or 0
+        last = t
+        if same >= 2 then return { ok = true, model = modelOf(ped), size = ownSize(ped, modelOf(ped)) or 0, c = c } end
+    end
+    return { ok = false }
 end)
 call('controls', function()  -- which sliders this ped has
     local rows, names = try(GetPedBodyControls, me()), {}
@@ -430,7 +525,7 @@ end)
 local share = true
 RegisterClientCallback('solacevi:mine', function()
     if not share then return false end
-    return { worn = wearing(), model = modelOf(me()), body = mine and { s = mine.s, z = mine.z } or nil }
+    return { worn = wearing(), model = modelOf(me()), body = plainBody(mine) or nil }
 end)
 
 -- ---- What the others see ----------------------------------------------------------------------------------------------------------------

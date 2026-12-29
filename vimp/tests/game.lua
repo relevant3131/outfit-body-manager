@@ -97,11 +97,16 @@ local vms, queue, kvp, bags, convars, players = {}, {}, {}, {}, {}, {}
 local LUCIA, JASON = 0x6B13B6B43F959856, tonumber('0xFBF1DAE41545B75D')
 local HEAD, BODY, HAIR, TOPS, DRESS = 0x378AD10C, 0x34596CE1, 0x864B03AE, 0xB7174333, 0xE067789F
 local peds, nextPed = {}, 100
+-- Every new ped gets a build and a size of its own, whoever's model it is, as the game does it: hip width, more and less, and the back's muscle.
+local IDS, spawned = { '6c83d62b', '0978bf99', '596b89f1', '083e8443' }, 0
+local NAMES = { ['6c83d62b'] = { 'hip_width' }, ['0978bf99'] = { 'hip_fat' }, ['596b89f1'] = { 'hip_fat', true }, ['083e8443'] = { 'back_muscle' } }
 local CAT = {}                                      -- where an item sits, 0 for those with no place of their own
 local NOT_HERE, SLOW = {}, {}
 local function ped(model, worn, at)
-    nextPed = nextPed + 1
-    peds[nextPed] = { model = model, worn = worn or {}, x = at or 0, h = 0.0, dead = false, shape = nil, scale = nil, readyAt = clock + 600 }
+    nextPed, spawned = nextPed + 1, spawned + 1
+    local own = {}
+    for i, id in ipairs(IDS) do own[id] = ((spawned * (i + 2)) % 5) / 10 end
+    peds[nextPed] = { own = own, size = 0.92 + (spawned % 4) * 0.04, model = model, worn = worn or {}, x = at or 0, h = 0.0, dead = false, shape = nil, scale = nil, readyAt = clock + 600 }
     return nextPed
 end
 local function born(model) return { { hash = model == LUCIA and 0xA0000001 or 0xA0000002, variant = 0x44E21C90 }, { hash = 0xF31883A7, variant = 0x44E21C90 }, { hash = 0xA0000010, variant = 7 } } end
@@ -125,6 +130,7 @@ local function newVm(name, id)
     local function has(p, h) for i, r in ipairs(p.worn) do if r.hash == h then return i end end end
     local natives = {
         PlayerPedId = function() return P.ped end, GetPlayerIndex = function() return 0 end, DoesEntityExist = function(e) return peds[e] ~= nil end, IsEntityDead = function(e) return peds[e].dead end,
+        GetPedHeight = function(e) return (peds[e].model ~= LUCIA and 1.8208 or 1.7197) * peds[e].size end,
         IsPedMale = function(e) return peds[e].model ~= LUCIA end, IsPedInAnyVehicle = function() return P.car == true end, GetEntityCoords = function(e) return env.vector3(peds[e].x, 0.0, 0.0) end,
         GetEntityHeading = function(e) return peds[e].h end, SetEntityHeading = function(e, h) peds[e].h = h end, ClearPedTasks = function(e) peds[e].scenario = nil end,
         TaskStartScenarioInPlaceHash = function(e, h) if h ~= 0xBAD and not SLOW[h] then peds[e].scenario = h end end,
@@ -232,7 +238,11 @@ local function newVm(name, id)
         host.set_ped_body_shape = function(e, s) local p = peds[e] if clock < p.readyAt then return false, 'not ready' end p.shape = s return true end
         host.set_ped_body_scale = function(e, z) peds[e].scale = z return true end
         host.reset_ped_body = function(e) peds[e].shape = nil peds[e].scale = nil return true end
-        host.get_ped_body_controls = function() return { { id = '1', value = 0, name = 'hip_width' }, { id = '2', value = 0, name = 'hip_width', less = true }, { id = '3', value = .1 } } end
+        host.get_ped_body_controls = function(e)
+            local out = {}
+            for _, id in ipairs(IDS) do out[#out + 1] = { id = id, value = peds[e].own[id], name = NAMES[id][1], less = NAMES[id][2] or false } end
+            return out
+        end
         host.shared_npcs = function() return {} end
     end
     env.__host = host
@@ -349,6 +359,52 @@ r = call(a, 'model', { key = '0000; drop' })
 check(not r.ok, 'nonsense is no person')
 r = call(a, 'dress', { list = { { item = 0xA0000002, style = 0 } }, refs = 'v1:snapshot' })
 check(r.ok and did(a, 'refs'), 'a saved look of their model goes on first')
+
+-- a save's own build: whatever the game made this time, that's what the ped has in the end, on every screen
+local function has(p, id) local d = peds[p] return d.own[id] + ((d.shape or {})[id] or 0) end
+local function near(x, y) return math.abs(x - y) < 0.002 end
+local want = { ['6C83D62B'] = 0.1, ['0978BF99'] = 0.35, ['596B89F1'] = 0, ['083E8443'] = 0.5 }
+do
+    local good, tall, sizes, seen = true, true, {}, {}
+    for i = 1, 4 do
+        call(a, 'model', { key = i % 2 == 0 and 'FBF1DAE41545B75D' or '0000000012345678' })
+        local bd = call(a, 'build')
+        if not (bd.ok and near(bd.c['083E8443'], peds[A.ped].own['083e8443']) and math.abs(bd.size - peds[A.ped].size) < 0.001) then good = false end
+        seen[('%.1f'):format(bd.c['083E8443'])] = true
+        call(a, 'body', { shape = {}, size = 1.0, base = { size = 0.971, c = want } })
+        run(900)
+        for id, x in pairs(want) do if not near(has(A.ped, id:lower()), x) then good = false end end
+        if math.abs(peds[A.ped].size * peds[A.ped].scale - 0.971) > 0.001 then tall = false end
+        sizes[peds[A.ped].size] = true
+    end
+    local n, m = 0, 0
+    for _ in pairs(seen) do n = n + 1 end
+    for _ in pairs(sizes) do m = m + 1 end
+    check(good and n > 1, 'a saved build comes out the same on four peds the game made differently')
+    check(tall and m > 1, 'and so does the height')
+    -- the copy Hanna's game shows of Nate has yet another build
+    local copy = ped(peds[A.ped].model, {}, 0)
+    local real = b.env.GetPlayerPed
+    b.env.GetPlayerPed = function(i) if i == 1001 then return copy end return real(i) end
+    run(6500)
+    local same = true
+    for id, x in pairs(want) do if not near(has(copy, id:lower()), x) then same = false end end
+    check(same and math.abs(peds[copy].size * peds[copy].scale - 0.971) < 0.001, "and on somebody else's screen, where the game made it differently again")
+    check(#bags['player:1'].solacevi_body < 4096, 'what is sent for it stays small')
+    peds[copy].own['0978bf99'] = 0.05
+    run(33000)
+    check(near(has(copy, '0978bf99'), 0.35), 'the game changes its mind about the build later: followed')
+    call(a, 'body', { shape = { hip_fat = 0.2, back_muscle = -0.1, hip_width = 0.05 }, size = 1.02, base = { size = 0.971, c = want } })
+    run(1500)
+    check(near(has(A.ped, '0978bf99'), 0.55) and near(has(A.ped, '083e8443'), 0.4) and near(has(A.ped, '6c83d62b'), 0.15) and near(has(A.ped, '596b89f1'), 0) and math.abs(peds[A.ped].size * peds[A.ped].scale - 0.971 * 1.02) < 0.001, 'sliders go on top of it')
+    call(a, 'body', { shape = { hip_fat = -0.2 }, size = 1.0, base = { size = 0.971, c = want } })
+    run(1500)
+    check(near(has(A.ped, '596b89f1'), 0.2) and near(has(A.ped, '0978bf99'), 0.35), 'less of something is its own control')
+    b.env.GetPlayerPed = real
+    call(a, 'body', { shape = {}, size = 1.0 })
+    run(1500)
+    check(peds[A.ped].shape == nil, 'and without one, it goes back to what the game made')
+end
 
 -- you die, and the game gives you another body
 A.ped = ped(LUCIA, born(LUCIA), 0)

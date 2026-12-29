@@ -54,6 +54,8 @@ My Looks, Story Mode has the outfits and characters you saved in story mode. Sel
 on without cloning it. Nothing there changes story mode.
 - They get there when you open VI:MP with the file  "VI-MP with clothes on.cmd"  from this zip. Do that every time and new
   saves come along. Close the game and VI:MP first. It takes a moment longer when you have a lot of them.
+- A character comes with the body and height it was saved with, sliders too. When a save doesn't have someone's exact face or body
+  in it, the menu says so and the game picks one.
 - Only you see them: the first person who joins from the PC that runs the server. Join with  Play on it.
 - Anyone else, or back to story mode: codes. A look's options here, Copy Code. In the app: Import a code. The other way, Share in the
   app gives you a code, and My Looks, Paste a Code takes it. Copy All My Looks makes one code of them all, for the app's next update.

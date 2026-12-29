@@ -22,6 +22,7 @@ function fakeGame() {
     model: d => { g.model = d.key; g.worn = born[d.key] || [{ item: 0xCCCC0001, style: 0, cat: 0x378AD10C }, { item: 0xCCCC0002, style: 0, cat: 0x3817131D }, { item: 0xCCCC0003, style: 7, cat: 0x864B03AE }, { item: 0xCCCC0004, style: 7, cat: 0x1B3E549C }]; g.body = null; return { ok: true, missing: [], state: state() }; },
     dress: d => { const was = new Map(g.worn.map(w => [w.item, w])); g.worn = d.list.filter(p => !g.refuse.has(p.item)).map(p => ({ ...p, cat: (was.get(p.item) || window.__cats[p.item] || {}).cat || 0 })); return { ok: true, missing: d.list.filter(p => g.refuse.has(p.item)).map(p => p.item), state: state() }; },
     piece: d => { if (g.off) return { ok: false, why: 'not available', state: state() }; if (d.item && g.refuse.has(d.item)) return { ok: false, why: 'unknown item', state: state() }; g.worn = g.worn.filter(w => !(d.off || []).includes(w.item) && w.item !== d.item); if (d.item) g.worn.push({ item: d.item, style: d.style, cat: 0 }); return { ok: true, left: 0, state: state() }; },
+    build: () => { g.nth = (g.nth || 0) + 1; return { ok: true, model: g.model, size: .95, c: { '0978BF99': g.nth / 10, '083E8443': .5 } }; },
     body: d => { g.body = d; return { ok: true }; }, controls: () => ({ names: window.TABLES.sliders.map(s => s[0]).filter(k => k !== 'cleavage') }),
     put: d => { g.looks[d.id] = d.json; setTimeout(() => say('kept', { id: d.id, ok: true }), 5); return {}; }, drop: d => { delete g.looks[d.id]; return {}; },
     near: () => ({ list: [{ kind: 'player', id: 2, name: 'Hanna', model: LUCIA, m: 3 }, { kind: 'npc', id: 9, model: window.PEOPLE.rows[40][0], m: 8 }, { kind: 'npc', id: 10, model: '00000000DEADBEEF', m: 9 }] }),
@@ -343,6 +344,23 @@ function fakeGame() {
   await go('Hanna', 'Become Them');
   await p.waitForTimeout(150);
   check(await T(() => window.__game.body && window.__game.body.shape.hip_width === .3 && window.__game.body.size === 1.03), "another player's look goes on with their body");
+  // a story save of somebody with a build of their own: that one, whatever the game made; and a word when the save doesn't have it
+  const WOMAN = '71458D0B04B43BE6', head = '131E5330:378AD10C:44E21C90131E5330:FF0F0401:0';
+  const anna = shape => ({ id: 'anna', type: 'both', format: 1, name: 'Anna', who: 'lucia', outfit: '=12510F45:7B420F92:44E21C9012510F45:FF0F0401:0', created: 1, shape: { who: 'lucia', body: {}, face: {}, fit: {}, bounce: {}, size: 100, face_of: '0x' + WOMAN.toLowerCase(), body_of: '0x' + WOMAN.toLowerCase(), body_part: { model: '0x' + WOMAN.toLowerCase(), id: '', name: 'Anna', pieces: '', bylook: true, shape }, ped: { mp: true, who: 'lucia', look_of: '0x' + WOMAN.toLowerCase(), parts: [head], style: [], whole: true, sliders: { body: { hip_fat: 10 }, size: 104, over: 'ped' } } } });
+  await p.evaluate(l => window.__test.wearLook(l), anna('size=0.971;0978BF99=0;083E8443=0;6C83D62B=0.2'));
+  await p.waitForTimeout(150);
+  const b1 = await T(() => ({ b: window.__game.body, m: window.__game.model, w: window.__game.worn.map(x => x.item), t: document.body.innerText }));
+  check(b1.m === WOMAN && b1.b.base && b1.b.base.size === .971 && b1.b.base.c['083E8443'] === 0 && b1.b.shape.hip_fat === .1 && b1.b.size === 1.04 && b1.w.includes(0x131E5330) && b1.w.includes(0x12510F45) && !b1.w.includes(0xCCCC0001), 'a story save comes with its own build, height and face: ' + JSON.stringify(b1.b).slice(0, 120));
+  check(/Anna is on\./.test(b1.t) && !/doesn't have/.test(b1.t), 'and nothing is said when all of it is there');
+  const mineNow = await T(() => window.__test.capture('both', 'Copy').then(l => l.shape.ped.body_was));
+  check(/^size=0\.971;083E8443=0;0978BF99=0;/.test(mineNow), 'saved here again, the build is in it: ' + mineNow);
+  await T(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); });
+  await p.evaluate(l => window.__test.wearLook(l), anna(''));
+  await p.waitForTimeout(150);
+  check(await T(() => !window.__game.body.base && /doesn't have their exact body in it/.test(document.body.innerText)), 'a save without it says so');
+  await shot('no-body');
+  await p.keyboard.press('Backspace'); await home('fix'); await go('Undo Last Change'); await p.waitForTimeout(150);
+  check(await T(() => window.__game.body.base && window.__game.body.base.c['083E8443'] === 0), 'and Undo gives the build from before back');
   await T(() => { window.__game.refuse.add(window.__test.state().game.worn[0].item); });
   await home('looks');
   await key('ArrowDown', 'ArrowDown');

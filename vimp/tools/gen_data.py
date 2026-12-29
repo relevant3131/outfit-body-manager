@@ -191,8 +191,8 @@ for const, n in re.findall(r"\{(k\w+), \"(\w+)\"\}", block(t, "const Named kBody
 t = text(ENG / "bodyshape.cpp")
 gnames = [unesc(x) for x in re.findall(STR, block(t, "kGroupName[G_COUNT]"))]
 gkeys = re.findall(r"G_\w+", re.search(r"enum Group \{(.*?)\}", t).group(1))[:-1]
-sliders = [[k, unesc(l), gkeys.index(g), int(kind)] for k, l, g, kind in
-           re.findall(r"\{\"(\w+)\", %s, (G_\w+), 0x\w+, \w+, (\d)\}" % STR, block(t, "const Control kControls[]")) if g != "G_ANATOMY"]
+sliders = [[k, unesc(l), gkeys.index(g), int(kind), int(more, 16), int(less.rstrip("u"), 16)] for k, l, g, more, less, kind in  # more, less: the game's two controls
+           re.findall(r"\{\"(\w+)\", %s, (G_\w+), (0x\w+?)u, (\w+), (\d)\}" % STR, block(t, "const Control kControls[]")) if g != "G_ANATOMY"]
 assert len(sliders) == 36, len(sliders)
 weather = [[a, unesc(b)] for a, b, k in re.findall(r"\{\"(\w+)\", %s, (\d)\}" % STR, text(ENG / "weather_types.inc")) if k == "0"]
 icons = dict(re.findall(r'\{"(\w+)", "([^"]+)"\}', text(SRC / "menu/src/solace_icons.inc")))
