@@ -4,7 +4,7 @@ fx_version 'cerulean'
 game 'common'
 
 name 'SolaceVI'
-author 'malviafx & Nate'
+author 'SolaceVI'
 description 'Outfit & Body Manager: clothes, full peds, saved looks, body sliders and emotes for everyone on the server'
 version '0.1.0'
 

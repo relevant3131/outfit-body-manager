@@ -1,0 +1,42 @@
+SolaceVI for VI:MP: credits and licences
+========================================
+
+SolaceVI, the Outfit & Body Manager menu, for VI:MP servers. Designed by malviafx.
+Copyright (c) 2026 the Outfit & Body Manager authors. MIT License: LICENSE.txt.
+
+Everything in this folder is our own code, written against VI:MP's documentation. No code of VI:MP or of any other
+VI:MP resource is in it.
+
+It also uses:
+
+Names of the game's body controls (the Body slider names)
+  From SixNG by holdmysocks (GPL-3.0), the library behind OpenVI by TheoBIET, and from the research of KLVS and Z-ROX
+  (GPL-3.0-or-later). The names only, no code.
+  Credit: KLVS and Z-ROX.
+
+Names of clothes, colours, people and emotes
+  The lists of the story mode Outfit & Body Manager. Part of them comes from its engine's own project, MIT License:
+  Copyright (c) 2026 ACDevkit and the Kerosene contributors (https://github.com/ACDevkit/Kerosene, https://kerosene.gg)
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+  permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+  the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+  WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+  OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+  OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Familjen Grotesk (the lettering)
+  Copyright 2021 The Familjen Grotesk Project Authors (https://github.com/Familjen-Sthlm/Familjen-Grotesk),
+  SIL Open Font License 1.1: web/fonts/FamiljenGrotesk-OFL.txt.
+
+VI:MP (https://github.com/VI-MP/VI-MP) is its own project, GPL-3.0. This resource runs on it and is not made or
+supported by its makers.
+
+A free, fan-made tool. Not made, endorsed or supported by Rockstar Games or Take-Two Interactive. All trademarks
+belong to their owners.

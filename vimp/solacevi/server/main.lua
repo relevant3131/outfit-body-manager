@@ -97,7 +97,8 @@ RegisterServerCallback('solacevi:look', function(src, target)
     target = math.tointeger(tonumber(target))
     if (Config.Allow or {}).CopyPlayers == false or not target or target == src or not GetPlayerName(target) or not may(src, 5) then return false end
     local r = TriggerClientCallbackAwait({ name = 'solacevi:mine', timeout = 4000 }, target)
-    if type(r) ~= 'table' or type(r.worn) ~= 'table' then return r == false and false or nil, 'read' end
+    if r == false then return false end  -- they said no
+    if type(r) ~= 'table' or type(r.worn) ~= 'table' then return nil, 'read' end
     local out = {}
     for i, p in ipairs(r.worn) do
         if i > 64 then break end

@@ -483,13 +483,13 @@ const pages = {
       sw('Sounds', 'sound', 'sounds', 'The little sounds of the menu.'),
       { t: 'Menu Size', i: 'panel', slide: [80, 120, 5, prefs.size, v => { prefs.size = v; fit(); }], show: prefs.size + '%', sent: savePrefs },
       head('Open and close'), { note: `Press ${openKey}, or type /solace in the chat. On a controller, press the right stick and D-pad down together. Whoever runs the server can pick another key.` },
-      head('About'), { note: `SolaceVI, the Outfit & Body Manager, for VI:MP${version ? ', version ' + version : ''}. Designed by malviafx. Free and open source, MIT licence. Not made by or connected to Rockstar Games.` },
+      head('About'), { note: `SolaceVI, the Outfit & Body Manager, for VI:MP${version ? ', version ' + version : ''}. Designed by malviafx. Free and open source, MIT licence. Not made by or connected to Rockstar Games. Body slider names: KLVS and Z-ROX, SixNG by holdmysocks. All credits are in CREDITS.txt.` },
     ] };
   },
 };
 const LIMITS = [
   ['Only you see these for now', 'Tattoos, hair colour and skin details. VI:MP does not send them to other players yet. Your clothes, hair, body and height are seen by everyone who has this menu running, which is everyone on this server.'],
-  ['Kept in your saves, not shown', 'Face sliders, clothes fit, bounce, longer or shorter parts, and hair colours mixed on the sliders. They work by changing the game itself, and a server menu may not do that. They come back when you take the save to story mode.'],
+  ['Kept in your saves, not shown', 'Face sliders, clothes fit, bounce, longer or shorter parts, and hair colours mixed on the sliders. They work by changing the game itself, and a server menu may not do that. They come back when you take the save to story mode. The Anatomy sliders are left out here on purpose, and kept in your saves too.'],
   ['Not in this menu', 'The Clothing Studio, walking styles, the Director, and the wardrobe in the safe house. Those need the story mode mod.'],
   ['Somebody\'s face on your own body', 'A save from story mode that mixes two people goes on as one of them, with as much of the other as the game takes.'],
 ];

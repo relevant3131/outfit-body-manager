@@ -1,0 +1,32 @@
+SolaceVI for VI:MP (test version)
+=================================
+
+The Outfit & Body Manager menu for your own VI:MP server. Only you put it in. Everyone who joins gets it by itself.
+It has not been tried in the game yet.
+
+PUT IT IN
+1. Press the Windows key and R, paste  %APPDATA%\ViMP\server\resources  and press Enter.
+   (No such folder? Open VI:MP, go to Host server, press Save & start once, then stop it.)
+2. Open this zip and drag the  solacevi  folder in there.
+3. In VI:MP go to Host server. Under Resources, click  solacevi  so it moves to the list that starts.
+4. Set "Who can join" to  Network and internet.  Press  Save & start.
+5. Press  Play on it.  In the game, press  F4.  Or type  /solace  in the chat. On a controller, press the right stick and D-pad
+   down together.
+
+FRIENDS CAN'T JOIN?
+Keep VI:MP open on your PC: the server stops when you close it. Let vimp-server through when Windows asks, and open
+port 7788 (UDP and TCP) on your router.
+
+BRING YOUR SAVES
+- One save: Share in the Outfit & Body Manager app gives you a code. Here: My Looks, Paste a Code.
+- Back to story mode: a look's options here, Copy Code. In the app: Import a code.
+- All saves at once: My Looks, Copy All My Looks. The app needs its next update for that one.
+
+GOING BACK
+Click  solacevi  out of the list on Host server and press Save & start. Looks saved on the server stay there.
+
+SETTINGS
+Open  config.lua  in Notepad: another key, parts of the menu to switch off, who may change the weather.
+
+SOMETHING WRONG?
+Send a picture of the menu and the file  %APPDATA%\ViMP\server\server.log
