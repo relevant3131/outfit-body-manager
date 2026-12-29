@@ -894,6 +894,7 @@ static void loadTests() {
             if (!look && whole.find(b) == std::string::npos) left += std::string(" ") + b;
         }
         CHECK(left.empty() && whole.find("\"bylook\"") != std::string::npos, "a character holds every piece that's on her (missing:%s)", left.c_str());
+        CHECK(whole.find("\"look_pieces\"") != std::string::npos, "and which face and body of that person it was, for the menu on a VI:MP server");
         CHECK(!g_log.empty() && std::any_of(g_log.begin(), g_log.end(), [](const std::string& s) { return s.find("all in the save") != std::string::npos && s.find(" but:") == std::string::npos; }), "and the save checked itself against her");
     }
     settle(300);

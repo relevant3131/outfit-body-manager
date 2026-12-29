@@ -2,6 +2,11 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## Next beta
+
+- **Characters saved with somebody's look now hold which face and body that was.** Until now such a save only had the number of the look, so on a
+  VI:MP server the game picked one of that person's faces at random. Save a character again to have it in there. Nothing in this menu changes.
+
 ## 2.0.0 beta 24 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
