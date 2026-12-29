@@ -128,6 +128,19 @@
                 run(60);
             }
 
+            // ---- the game loads a save while she's the ped, and leaves pieces of it out
+            {
+                flip(), run(10);
+                const std::string was = twoText();
+                g_fadedOut = true, run(1), dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes}), run(1), g_fadedOut = false, run(70);
+                CHECK(twoText() == was, "a load as the ped: what the game had on her is kept neither as the ped nor as Lucia");
+                flip();
+                CHECK(lucia(own1, "size=100;hip_width=35"), "one press: Lucia as she was (%s; %s)", missing(own1).c_str(), body().c_str());
+                flip();
+                CHECK(sorted(now()) == sorted(ped1) && body() == pedShape, "another: the ped, all of it (%s)", missing(ped1).c_str());
+                flip();
+            }
+
             // ---- a mission that starts while she's the ped: the story has Lucia, nothing to give back
             {
                 flip();
@@ -227,6 +240,37 @@
                 CHECK(sorted(now()) == sorted(was) && body() == shapeWas2 && library::lookSlot(0) == 0, "Undo: Lucia (%s; %s)", missing(was).c_str(), body().c_str());
             }
 
+            // ---- back to your own, part by part, and the ways that start over
+            {
+                const std::vector<uint32_t> own = now();
+                const std::string ownShape = body();
+                flip();
+                const std::vector<uint32_t> ped = now();
+                faces::testBack(0), jobs::runPosted(), run(6);
+                CHECK(library::lookSlot(0) == 1 && has(lHead) && has(aUp), "Face, Back to mine, as the ped: her face on that body, still the ped");
+                library::undoLast(), jobs::runPosted(), run(6);
+                CHECK(sorted(now()) == sorted(ped), "Undo right away: that person's face again (%s)", missing(ped).c_str());
+                faces::testBack(0), jobs::runPosted(), run(6);
+                faces::testBack(1), jobs::runPosted(), run(6);
+                CHECK(library::lookSlot(0) == 0 && sorted(now()) == sorted(own) && body() == ownShape, "the body too: nothing of the ped is left, so it's Lucia as she was (%s; %s)", missing(own).c_str(), body().c_str());
+                flip();
+                CHECK(library::lookSlot(0) == 1 && has(lHead) && has(aUp), "and that ped is still there");
+                library::undoLast(), jobs::runPosted(), run(6);
+                CHECK(has(aHead) && sorted(now()) == sorted(ped), "its own Undo gives it that person's face again (%s)", missing(ped).c_str());
+                faces::backToDefault();
+                for (int i = 0; i < 4; ++i) jobs::runPosted(), run(4);
+                CHECK(library::lookSlot(0) == 0 && has(lHead) && has(lUp) && !has(aUp), "Reset to Original Lucia as the ped: it's Lucia that starts over");
+                flip();
+                CHECK(library::lookSlot(0) == 1 && sorted(now()) == sorted(ped), "not the ped (%s)", missing(ped).c_str());
+                flip();
+                dressLucia(own), run(6), flip();
+                // restored some other way (the game's own Lucia, Restore Character)
+                faces::forgetSwaps(0), wearlook::testReset(), dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts}), run(60);
+                CHECK(library::lookSlot(0) == 0 && !has(aHead), "restored as the ped: it's Lucia");
+                library::undoLast(), jobs::runPosted(), run(6);
+                for (int i = 0; i < 3 && sorted(now()) != sorted(own); ++i) library::undoLast(), jobs::runPosted(), run(6);
+                CHECK(sorted(now()) == sorted(own), "Undo: Lucia as she was kept (%s)", missing(own).c_str());
+            }
 #include "switcher_tests.inc"
             // ---- the new menu
             {

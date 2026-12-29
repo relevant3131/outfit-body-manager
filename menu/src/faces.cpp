@@ -860,6 +860,10 @@ bool compose(int w, const State& s) {
         if (lookAgain) util::log("swap: clothes of %s's look with no key aren't on any more: the look goes on again for them", s.part[FACE].on() ? face.name.c_str() : body.name.c_str());
         g_loading.again = true;
     }
+    // beta 23: their body was on with your own face over it (or the other way round), and now it's all of them: only the look brings the
+    // missing part, so it goes on again (Undo after Face, Back to mine left your own face on)
+    if (lookWanted && lookWanted == lookNow && lookIndex == lookIndexNow)
+        for (int k = 0; k < 2; ++k) lookAgain = lookAgain || (s.part[k].byLook && !L.now.part[k].byLook);
     std::string why;
     // 1.3.8 (Nate: "i tried getting her face and my hair disappeared"; his log: "4C940760 (hair) didn't go on", then "is
     // gone and has no key to put it back"): before a look goes on (it builds the head and hair anew), every piece of
@@ -4446,6 +4450,7 @@ void ownRows(ui::Menu& m) {
 #ifdef OBM_TEST
 void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone
 void testPart(int k, uint64_t model) { choose(k ? BODY : FACE, model); }
+void testBack(int k) { backToOwn(k); }
 void testTake(uint64_t model, const std::string& what, const Ped* live) {  // the new menu's person page: these squares ticked, then Put On
     g_who = Who{};
     g_who.model = model, g_who.name = "Them";

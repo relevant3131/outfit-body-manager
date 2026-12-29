@@ -240,7 +240,7 @@ void homePage(ui::Menu& m) {
     m.grid = m.hero = true;
     const bool mp = session::on();  // ZexM keeps lists of its own
     library::lookRow(m);  // beta 23: first of all, which look is on, and one press for the other
-    if (!m.items.empty()) m.tile(12, 72, "swap", m.items.back().desc);
+    if (!m.items.empty()) m.tile(12, 72, "swap", m.items.back().sub.empty() ? "Your own look" : m.items.back().sub);
     for (const Tile& t : kHome) {
         if (*t.group) m.section(t.group);
         m.link(t.name, mp && t.to == LOOKS ? library::mpOutfitsPage() : g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);

@@ -1380,7 +1380,10 @@ void buildPages() {
 // ---- beta 23: two looks each (two_looks.inc) ---------------------------------------------------------------------------------
 bool flippingNow() { return g_flip.on; }
 int lookSlot(int w) { return twoRead(), slotOf(w); }
-void lookBefore(int w) { keepBefore(w); }
+void lookBefore(int w) {
+    keepBefore(w);
+    if (!g_flip.on) g_watch.changed = true, g_watch.base = 0;  // whatever comes of it is a change of yours, kept once it stays
+}
 // Worker: lead W's face and body were just changed (not by a flip). true: that made it the other look, with an Undo step of its own.
 bool lookMoved(int w, bool someoneElse, bool any, bool person) {
     if (w != 0 && w != 1) return false;
@@ -1442,7 +1445,7 @@ void lookRow(ui::Menu& m) {
         .val([ped, them, mine] { return ped ? "Switch to " + mine : them.empty() ? std::string("Add a ped") : "Switch to " + them; })
         .saveAs("Switch Look");
     m.items.back().icon = "swap";
-    if (ped) m.items.back().sub = them;
+    m.items.back().sub = ped ? them : them.empty() ? "" : "Your own look";
 }
 #ifdef OBM_TEST
 void testTwo(bool files) { g_two[0] = g_two[1] = Two{}, g_twoRead = false, g_flip = Flip{}, g_twoNext = nullptr, g_nextName.clear(), g_watch = Watch{}, util::muteToasts(false); if (files) DeleteFileW(twoPath().c_str()); }

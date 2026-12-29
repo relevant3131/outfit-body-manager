@@ -147,7 +147,8 @@ bool keepLook(int w, const char* why) {
 void keepBefore(int w) {
     if (w != 0 && w != 1) return;
     twoRead();
-    if (g_flip.on || (g_two[w].on && g_two[w].look[1].any() && !g_watch.changed && !settled(util::now()))) return;
+    if (g_flip.on) return;
+    if (g_two[w].on && g_two[w].look[1].any() && !g_watch.changed && (!g_watch.base || lookSig() == g_watch.base)) return;
     keepLook(w, "before a change");
 }
 std::string lookName(int w, int s) { return s == 0 ? std::string("My ") + leadIs(w) : std::string(leadIs(w)) + "'s Ped"; }
@@ -273,6 +274,7 @@ void twoTick(double now) {
     if (T.on && !any) {  // Restore Character, the game's own look, the setting that loads them as themselves
         util::log("two looks: %s is back in their own face and body another way: that's their own look now (the ped is kept)", leadIs(w));
         T.on = 0, W.base = 0, twoWrite();
+        if (T.look[0].any()) undoTo(w, 0, 0, T.look[0]);  // what they have on now becomes their own look: Undo brings back the one that was kept
         faces::undoSlot(w, 0);  // nothing of ours runs now (above)
         return;
     }
@@ -283,10 +285,10 @@ void twoTick(double now) {
         return;
     }
     if (sig == T.look[T.on].sig) { W.base = sig, W.changed = false; return; }
+    // The ped's look: a load can leave pieces of it out. That's no change of yours, so the whole one stays kept until you change something:
+    // what's on once it has settled is what a change is measured from.
+    if (T.on && T.look[1].any() && T.look[1].sig && !W.changed && (!settled(now) || !W.base || W.base == sig)) { W.base = sig; return; }
     if (!settled(now)) return;
-    // The ped's look: a load can leave pieces of it out. That's no change of yours, so the whole one stays kept until you change something.
-    if (T.on && T.look[1].any() && T.look[1].sig && !W.base && faces::pressedAt() <= W.arrived) { W.base = sig; return; }
-    if (T.on && W.base == sig) return;
     W.changed = true;
     keepLook(w, "it changed");
 }
