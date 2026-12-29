@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POSES, RELEASES_API, REPO, SCENES, THEMES, CodeError,
                     FONTS, HEADER_STYLES, ICON_STYLES, READY_THEMES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, GameDir, Item,
-                    Library, decode, decode_all, encode, encode_all, is_all_code, migrate_old_library, person_name, theme_look, update_offer)
+                    Library, decode, decode_all, encode, encode_all, is_all_code, migrate_old_library, person_name, story_to_vimp, theme_look, update_offer)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
@@ -1642,8 +1642,25 @@ class App(tk.Tk):
         """The game saves into the same folder: anything new, changed or gone shows up within a second."""
         if self.lib and self.lib.stamp() != self._stamp:
             self.refresh()
+        self.tell_vimp()
         self.update_pill()
         self.after(1000, self.poll)
+
+    def tell_vimp(self):
+        """Our menu on a VI:MP server on this PC shows these saves too, to clone from: it gets copies when they change."""
+        now = self._stamp if self.lib else None
+        if now is None or now == getattr(self, "_vimp_stamp", None):
+            return
+        self._vimp_stamp = now
+        try:
+            mods = [self.game.mods]
+            for folder in GameDir.recorded():
+                m = GameDir(folder).mods
+                if m and m not in mods:
+                    mods.append(m)
+            story_to_vimp(mods)
+        except OSError:
+            pass  # that folder can't be written just now: the next change tries again
 
     def set_kind(self, k):
         self.kind = k

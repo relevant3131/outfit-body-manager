@@ -16,6 +16,8 @@ Not tried in the game yet; the checks outside it pass.
   one all the same, it's taken out of your save again before the game may save.
 - **When the game's own menu doesn't come, the salon and the parlor of before open instead**, in the same visit.
 - **With a ped's look on, the picture in all three menus is given that look**, and what you pick goes on the look.
+- **In the app: your saves show in the menu on your own VI:MP server.** That menu has a Story Mode folder. While the app is open it copies the saved outfits,
+  characters and bodies there, for the person who runs the server only. The saves themselves are only read.
 
 ## 2.0.0 beta 23 (a very early test build, not a release)
 

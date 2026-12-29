@@ -1070,6 +1070,50 @@ class GameDir:
         return out
 
 
+def story_to_vimp(mods_dirs, appdata=None) -> int:
+    """The saved outfits, characters and bodies for the menu on a VI:MP server on this PC: its Story Mode folder shows them
+    to the person who runs the server, to clone from. Only read here, copied into that menu's own folder. The start file
+    "VI-MP with clothes on.cmd" writes the same files: <a number>-outfits.json, -both.json and -bodies.json, all the saves
+    of a kind one after the other. -> how many saves are there now, 0 when that menu isn't on this PC."""
+    base = appdata or os.environ.get("APPDATA")
+    if not base:
+        return 0
+    menu = Path(base) / "ViMP" / "server" / "resources" / "solacevi"
+    if not (menu / "fxmanifest.lua").is_file():
+        return 0
+    want, n, sets = {}, 0, 0
+    for mods in mods_dirs:
+        # while VI:MP runs (and after a crash of it) the other mods wait in mods.vimp-saved, beside mods
+        for m in (Path(mods), Path(str(mods) + ".vimp-saved")):
+            root = m / DATA_DIR / "library"
+            if sets >= 9 or not root.is_dir():
+                continue
+            sets += 1
+            for k in (OUTFITS, BOTH, BODIES):
+                texts = []
+                for p in sorted((root / k).glob("*.json")):
+                    try:
+                        texts.append(p.read_text("utf-8-sig").strip())
+                    except (OSError, ValueError):
+                        continue  # being written: it's there next time
+                texts = [t for t in texts if t]
+                n += len(texts)
+                if texts:
+                    want[f"{sets}-{k}.json"] = "\n".join(texts) + "\n"
+    if not n:
+        return 0
+    story = menu / "story"
+    story.mkdir(exist_ok=True)
+    for i in range(1, 10):
+        for k in (OUTFITS, BOTH, BODIES):
+            p, text = story / f"{i}-{k}.json", want.get(f"{i}-{k}.json")
+            if text is None:
+                p.unlink(missing_ok=True)
+            elif not p.is_file() or p.read_text("utf-8") != text:
+                write_atomic(p, text)
+    return n
+
+
 def migrate_old_library(old_folder, lib: Library):
     """Outfits from the old app (%APPDATA%\\FlockOutfitSharing\\outfits\\*.json, format v2/v3) into the library.
     Returns how many were added; each old file is renamed .migrated so it's done once."""
@@ -1347,6 +1391,26 @@ if __name__ == "__main__":
         assert g.install_menu(newer) == "" and g.menu_is_current(newer) is True
         assert not (game / "mods" / "OutfitBodyManager-old-1.bak").exists()
         assert g.menu_is_current(Path(tmp) / "nothing.asi") is None
+        # the menu on a VI:MP server gets copies of the saves, and nothing in the library changes
+        ad, vm = Path(tmp) / "appdata", Path(tmp) / "vimp-larp" / "mods"
+        vlib = Library(vm / DATA_DIR / "library")
+        vlib.add(Item(OUTFITS, "Beach \u2600", "lucia", "=1,12510F45"))
+        vlib.add(Item(OUTFITS, "Gym", "jason", "12510F45"))
+        vlib.add(Item(BODIES, "Tall", "", shape={"body": {}, "face": {}, "fit": {}, "bounce": {}, "size": 104.0}))
+        was = vlib.stamp()
+        assert story_to_vimp([vm], ad) == 0 and not ad.exists()  # that menu isn't there: nothing is made
+        res = ad / "ViMP" / "server" / "resources" / "solacevi"
+        res.mkdir(parents=True)
+        (res / "fxmanifest.lua").write_text("x")
+        assert story_to_vimp([vm], ad) == 3 and vlib.stamp() == was
+        got = (res / "story" / "1-outfits.json").read_text("utf-8")
+        assert got.count('"type": "outfit"') == 2 and "Beach" in got and (res / "story" / "1-bodies.json").is_file()
+        vm.rename(str(vm) + ".vimp-saved")  # VI:MP is running
+        (res / "story" / "3-both.json").write_text("old")
+        assert story_to_vimp([vm], ad) == 3 and (res / "story" / "1-outfits.json").read_text("utf-8") == got
+        assert not (res / "story" / "3-both.json").exists() and not vm.exists()
+        assert story_to_vimp([Path(tmp) / "nowhere"], ad) == 0 and (res / "story" / "1-outfits.json").is_file()  # nothing found: what's there stays
+
         # the old app's library moves in once
         oldlib = Path(tmp) / "oldapp"
         oldlib.mkdir()
