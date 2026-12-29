@@ -27,7 +27,7 @@ function fakeGame() {
     near: () => ({ list: [{ kind: 'player', id: 2, name: 'Hanna', model: LUCIA, m: 3 }, { kind: 'npc', id: 9, model: window.PEOPLE.rows[40][0], m: 8 }, { kind: 'npc', id: 10, model: '00000000DEADBEEF', m: 9 }] }),
     look: d => d.kind === 'player' ? { ok: true, model: LUCIA, worn: [head, top, { item: 0xEE8FED89, style: 0, cat: 0 }], body: { s: { hip_width: .3 }, z: 1.03 } } : { ok: false, why: 'owner' },
     seen: () => ({ ok: true, asked: 24, dark: [], unsent: [], list: [{ name: 'Hanna', off: [] }, { name: 'Jamie', off: [0xEE8FED89, 0x12510F45] }, { name: 'Sam', far: true }] }),
-    hair: d => ({ ok: true, state: state(), missing: d.way === 1 && !d.me ? [{ name: 'Hanna', off: [] }, { name: 'Sam', wait: true }] : [] }),
+    hair: d => ({ ok: true, state: state(), missing: d.way !== 2 && !d.me ? [{ name: 'Hanna', off: [] }, { name: 'Sam', wait: true }] : [] }),
     emote: () => ({ ok: true }), close: () => { say('close'); return {}; },
   };
   window.__cats = {};
@@ -112,25 +112,28 @@ function fakeGame() {
   check(await T(() => { const w = window.__game.worn, L = window.__test.L; return w.some(x => (L.find(x.item, x.style) || {}).cat === L.catNo('T-Shirts & Tops')); }), 'undo puts the top back');
   await shot('fix');
   await go('Hair Color Test');
-  await go('Way 1: Redraw My Hair');
+  await go('Send My Hair Color Again');
   await p.waitForTimeout(80);
   check(!(await T(() => window.__game.calls.some(c => c[0] === 'hair'))), 'Hair Color Test: no hair color on, nothing is sent');
   await go('Put a Test Color On');
   await p.waitForTimeout(120);
   check(await T(() => { const c = window.__game.calls.filter(c => c[0] === 'piece').pop()[1], L = window.__test.L; return c.rebuild === false && L.find(c.item, c.style).cat === L.catNo('Hair Color') && window.__game.worn.filter(L.isColour).length === 1; }), 'the test color goes on without a rebuild');
-  await go('Way 1: Redraw My Hair');
+  check(await T(() => { const c = window.__game.calls.filter(c => c[0] === 'colours').pop()[1], L = window.__test.L, w = window.__game.worn; return c.colours.length === 1 && c.colours[0] === w.find(L.isColour).item && c.small.length > 0 && (c.small.length === 1 || c.small[0] !== c.colours[0]) && c.small.every(x => w.some(p => p.item === x)); }), 'the script is told which piece is the color, and which small ones may be off for a moment');
+  await go('Send My Hair Color Again');
   await p.waitForTimeout(120);
-  { const l = await labels(); check(l.some(x => /Hanna: done\. Ask them/.test(x) && /Sam: doesn't have your hair color yet/.test(x)), 'Way 1 says how it went for each friend'); }
+  { const l = await labels(); check(l.some(x => /Done\. Give it 10 seconds/.test(x) && /Sam was left out: try again/.test(x)), 'both ways for friends: says who was left out'); }
+  check(await T(() => { const c = window.__game.calls.filter(c => c[0] === 'hair').pop()[1]; return c.way === 3 && !c.me; }), 'one press for both ways');
   await shot('hairtest');
-  await go('Way 2: Send My Look Again');
+  await go('Both Ways on Me');
   await p.waitForTimeout(120);
-  check(await T(() => { const c = window.__game.calls.filter(c => c[0] === 'hair').pop()[1]; return c.way === 2 && !c.me && c.small[0] === c.colour; }), 'Way 2 sends the look again');
+  check(await T(() => { const c = window.__game.calls.filter(c => c[0] === 'hair').pop()[1]; return c.way === 3 && c.me; }) && (await labels()).some(x => /Both are done/.test(x)), 'and on your own');
   await go('Way 2 on Me');
   await p.waitForTimeout(120);
   check((await labels()).some(x => /Way 2 is done/.test(x)), 'and both work on your own');
   await go('Put My Look Back');
   await p.waitForTimeout(150);
   check(await T(() => window.__game.worn.filter(window.__test.L.isColour).length === 0), 'Put My Look Back takes the test color off');
+  check(await T(() => window.__game.calls.filter(c => c[0] === 'colours').pop()[1].colours.length === 0), 'and the script is told there is no color any more');
   await home('fix');
   await go('Hair Color Test');
   await T(() => { window.__game.off = true; });

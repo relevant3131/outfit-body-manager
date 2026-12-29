@@ -463,6 +463,97 @@ check(r.ok and #r.missing == 0 and did(a, 'redraw')[2] == A.ped, 'way 1 on yours
 do local h = hashes() r = call(a, 'hair', { way = 2, me = true, colour = DYE }) check(r.ok and #r.missing == 0 and hashes() == h, 'way 2 on yourself: everything stays on') end
 for i = #peds[A.ped].worn, 1, -1 do if ({ [DYE] = 1, [INK] = 1 })[peds[A.ped].worn[i].hash] then table.remove(peds[A.ped].worn, i) end end
 check(call(b, 'hair', { way = 1, colour = -5 }).why == 'colour', 'nonsense is refused')
+run(4000)
+for i = #peds[A.ped].worn, 1, -1 do if ({ [DYE] = 1, [INK] = 1 })[peds[A.ped].worn[i].hash] then table.remove(peds[A.ped].worn, i) end end
+table.insert(peds[A.ped].worn, { hash = INK, variant = 7 })
+table.insert(peds[A.ped].worn, { hash = DYE, variant = 0x44E21C90 })
+b.drops, a.drops = 0xD1E00003, 0xD1E00003
+do
+    run(3500)
+    local h, n1, o = hashes(), count(b, 'redraw'), order()
+    r = call(a, 'hair', { way = 3, colour = DYE, small = { INK, DYE } })
+    check(r.ok and count(b, 'redraw') == n1 + 1 and order() ~= o and wears(A, INK).variant == 7, 'both in one press, for the others')
+    table.insert(peds[A.ped].worn, 1, { hash = 0xD1E00003, variant = 0x44E21C90 })
+    CAT[0xD1E00003] = 0x77
+    h = hashes()
+    r = call(a, 'hair', { way = 3, me = true, colour = DYE })
+    run(4000)
+    check(r.ok and hashes() == h, 'both on yourself: what comes off on the way is back on')
+    CAT[0xD1E00003] = nil
+    for _, x in ipairs(peds[A.ped].worn) do if x.hash == INK then x.variant = 7 end end
+end
+a.drops, b.drops = nil, nil
+
+-- and by themselves
+run(20000)
+local n1, h1 = count(b, 'redraw'), hashes()
+check(n1 == count(b, 'redraw') and bags['player:1'].solacevi_hair == nil, 'nothing happens before the page names a colour')
+b.blind = { [DYE] = true }
+call(a, 'colours', { colours = { DYE, 0x99 }, styles = { 0xA0000010, 0x98 }, small = { INK, DYE } })
+run(8000)
+check(count(b, 'redraw') == n1 and #bags['player:1'].solacevi_hair < 4096, "your copy doesn't have the colour yet: left alone")
+b.blind = nil
+local offs = count(a, 'off')
+run(2000)
+check(count(b, 'redraw') == n1, 'it only just got it: a moment more')
+run(1500)
+check(count(b, 'redraw') == n1 + 1 and count(a, 'off') == offs, 'then it is marked to be drawn again')
+local mid
+for _ = 1, 400 do run(16) if not wears(A, INK) then mid = call(a, 'state') if not wears(A, INK) then break end end end
+local counted = 0
+for _, w in ipairs(mid and mid.worn or {}) do if w.item == INK and w.style == 7 then counted = counted + 1 end end
+check(counted == 1, 'the small piece that is off for it still counts as worn, for a save made right then')
+run(6000)
+check(count(a, 'off') == offs + 1 and hashes() == h1 and wears(A, INK).variant == 7, 'and your look is sent once more, with everything on')
+run(120000)
+check(count(b, 'redraw') == n1 + 1 and count(a, 'off') == offs + 1, 'once: two minutes later nothing more happened')
+call(a, 'colours', { colours = { DYE }, styles = { 0xA0000010 }, small = { DYE, INK } })
+run(30000)
+check(count(b, 'redraw') == n1 + 1, 'the same colour told again changes nothing')
+-- a third player comes along
+local C = { name = 'Sam', license = 'ccc333', endpoint = '10.0.0.10:5000', ped = ped(JASON, born(JASON), 8), npc = A.npc }
+players[3] = C
+local c = newVm('Sam', 3)
+deliver(c, c.env.__vimp_dispatch, 'onClientResourceStart', msgpack.pack_args(NAME), nil, false)
+run(20000)
+check(count(c, 'redraw') == 1 and count(b, 'redraw') == n1 + 1 and count(a, 'off') == offs + 2 and hashes() == h1, 'somebody who joins later: only their game does it, and it is sent once')
+-- a new hairstyle, and something pressed while the piece is off
+CAT[0xA0000020] = HAIR
+call(a, 'piece', { item = 0xA0000020, style = 0, off = { 0xA0000010 }, rebuild = true })
+call(a, 'colours', { colours = { DYE }, styles = { 0xA0000020 }, small = { INK, DYE } })
+for _ = 1, 900 do run(16) if not wears(A, INK) then break end end
+check(not wears(A, INK), 'another hairstyle under the colour: again')
+r = call(a, 'dress', { list = { { item = 0xA0000001, style = 0 }, { item = 0xF31883A7, style = 0 }, { item = 0xB0000001, style = 0 }, { item = DYE, style = 0 }, { item = 0xA0000020, style = 0 } } })
+run(9000)
+check(r.ok and wears(A, 0xB0000001) and not wears(A, INK), 'an outfit picked right then waits for it, and the piece that was off is not added to it')
+call(a, 'colours', { colours = { DYE }, styles = { 0xA0000020 }, small = { 0xB0000001 } })
+run(60000)
+-- the piece can't come back on: the whole look goes on again
+local realSlow = SLOW[0xB0000001]
+SLOW[0xB0000001] = true
+CAT[DYE] = nil
+offs = count(a, 'off')
+n1 = count(b, 'redraw') + count(c, 'redraw')
+call(a, 'colours', { colours = { DYE }, styles = {}, small = { 0xB0000001 } })
+run(60000)
+check(count(b, 'redraw') + count(c, 'redraw') == n1 + 2 and count(a, 'off') > offs and wears(A, 0xB0000001) and wears(A, DYE), "a piece that won't go back on by itself: the whole look is put on again, so nothing stays off")
+SLOW[0xB0000001] = realSlow
+-- it can't go on for ever
+b.blind = { [DYE] = true }
+n1 = count(b, 'redraw')
+for _ = 1, 12 do b.blind = { [DYE] = true } run(8000) b.blind = nil run(22000) end
+check(count(b, 'redraw') - n1 <= 3, 'a colour that keeps going missing: a few times, then no more: ' .. (count(b, 'redraw') - n1))
+r = call(a, 'piece', { off = { DYE }, rebuild = true })
+call(a, 'colours', { colours = {}, styles = {}, small = {} })
+n1, offs = count(b, 'redraw') + count(c, 'redraw'), count(a, 'off')
+run(40000)
+check(bags['player:1'].solacevi_hair == msgpack.pack(false) and count(b, 'redraw') + count(c, 'redraw') == n1 and count(a, 'off') == offs, 'no colour on any more: nothing is done')
+deliver(vms[1], vms[1].env.__vimp_dispatch, 'solacevi:drawn', msgpack.pack_args(1), 2, true)
+deliver(vms[1], vms[1].env.__vimp_dispatch, 'solacevi:drawn', msgpack.pack_args('x'), 2, true)
+run(10000)
+check(count(a, 'off') == offs, 'and asking for it without one does nothing')
+players[3] = nil
+for i = #vms, 1, -1 do if vms[i] == c then table.remove(vms, i) end end
 
 -- emotes
 r = call(a, 'emote', { hash = 0x663E823F })

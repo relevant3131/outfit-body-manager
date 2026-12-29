@@ -15,6 +15,10 @@ Config = {
         Emotes = true,
         CopyPlayers = true, -- wearing what another player has on (that player can say no in their own Settings)
     },
+    -- Hair colors show for friends too: their game draws you again after you pick one. Your own look is sent once more for it,
+    -- so a small piece may blink. false switches it off.
+    HairForOthers = true,
+
     -- Weather and time are the same for everyone on the server. 'host': only the person whose PC runs the server, and
     -- anyone given  add_ace identifier.license:... solacevi.world allow  in server.cfg. 'everyone' or 'nobody' work too.
     World = 'host',

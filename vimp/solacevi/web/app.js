@@ -28,7 +28,7 @@ const nameNow = () => { const p = L.personBy.get(game.model); return p ? p.key =
 const catName = c => sexNow() === 1 ? L.cats[c].men : L.cats[c].women;
 const isOn = r => game.worn.find(w => w.item === r.item && Looks.style0(w.style) === r.style);
 const lookById = id => looks.find(l => l.id === id);
-const take = r => { if (r && r.state) game = { ...game, ...r.state, worn: Array.isArray(r.state.worn) ? r.state.worn : [] }; };
+const take = r => { if (r && r.state) game = { ...game, ...r.state, worn: Array.isArray(r.state.worn) ? r.state.worn : [] }, tellHair(); };
 
 // ---- Sounds, messages ---------------------------------------------------------------------------------------------------
 const sounds = {};
@@ -137,7 +137,7 @@ async function wear(row) {
   undo.push(before);
   onNow.outfit = '';
   keepLast();
-  if (['Hair Color', 'Facial Hair & Brow Color'].includes(L.cats[row.cat].key) && !prefs.told) prefs.told = true, savePrefs(), toast("Friends may still see your hair in its own color. Try the Hair Color Test under Undo & Fix.", false, 7000);
+  if (hair && !prefs.told) prefs.told = true, savePrefs(), toast('Friends see your new color a little later, about 20 seconds.', false, 7000);
   draw();
 }
 async function takeOff(pieces, what) {
@@ -464,7 +464,7 @@ const pages = {
       head('Time, for everyone'), { t: 'Time', i: 'sun', slide: [0, 23, 1, h, v => { hour = t(v); }], show: hour, sent: () => ask('world', { what: 'time', value: hour }), h: 'Left and Right change it.' },
       { t: 'Stop the Clock', i: 'lock', sw: frozen, do: () => { frozen = !frozen; ask('world', { what: 'freeze', value: frozen ? 'on' : 'off' }); draw(); } },
       head('Weather, for everyone'), ...TABLES.weather.map(([id, name]) => ({ t: name, i: /rain|shower|drizzle|thunder|storm|hurricane/.test(id) ? 'rain' : /fog|mist|haze/.test(id) ? 'wind' : 'sun', on: weather === id, do: () => { weather = id; ask('world', { what: 'weather', value: id }); draw(); } })),
-    ] : [{ note: 'Weather and time are the same for everyone here, so only the person who runs the server can change them.' }] };
+    ] : [{ note: 'Weather and time are the same for everyone here, so only the person who runs the server can change them. That\'s you? Join with Play on it, on the Host server page of VI:MP.' }] };
   },
   fix: () => ({
     title: 'Undo & Fix', path: 'Home',
@@ -485,25 +485,26 @@ const pages = {
       o.far ? "They're too far away. Stand next to each other and check again." : o.other ? 'They still see you as somebody else. Wait a few seconds and check again.' : !o.off ? "Their game didn't answer." : !o.off.length ? `They see everything you have on: ${seen.asked} of ${seen.asked}.` : `They don't see: ${names(o.off)}.` }]) : [{ note: 'Nobody else is on this server right now.' }]),
       ...(extra.length ? [head('Not passed on'), { note: `VI:MP doesn't pass these on: ${names(extra)}.` }] : []),
       ...(seen.dark && seen.dark.length ? [head("Can't be checked"), { note: names(seen.dark) + '.' }] : []),
-      head('Hair color'), { note: "This can't tell whether your hair color shows. Ask them what color your hair is, then try the Hair Color Test under Undo & Fix." }] };
+      head('Hair color'), { note: "This can't tell whether your hair color shows. Ask them what color your hair is. Wrong? Try the Hair Color Test under Undo & Fix." }] };
   },
   noClothes: () => ({ title: "Clothes Won't Change", path: 'Home / Undo & Fix', rows: [
     head('Why'), { note: 'VI:MP checks parts of the game before it lets clothes change. larp-more-better changes one of those parts to run faster, so VI:MP switches clothes off on that PC.' },
     head('What to do'), ...['1. Copy the line below.', '2. Close the game and VI:MP.', '3. Press the Windows key and R, paste it, press Enter.', '4. Open VI:MP and join again.'].map(note => ({ note })),
     { t: 'Copy the Line', i: 'copy', do: () => copyText(CLOTHES_ON).then(ok => toast(ok ? 'Copied.' : 'It could not be copied. The line is in README.txt too.', !ok)), h: CLOTHES_ON },
-    head('What it does'), { note: 'It turns off one speed setting of larp-more-better, in story mode too. How to undo it is in README.txt.' },
+    head('It can cost fps'), { note: 'It turns off a speed setting of larp-more-better, in story mode too. README.txt has a way that leaves story mode alone. To undo it, copy the line below and do steps 2 to 4 with it.' },
+    { t: 'Copy the Undo Line', i: 'undo', do: () => copyText(CLOTHES_BACK).then(ok => toast(ok ? 'Copied.' : 'It could not be copied. The line is in README.txt too.', !ok)), h: CLOTHES_BACK },
     head('Playing with friends'), { note: 'Everyone who plays on larp-more-better has to do this on their own PC, or they can\'t change clothes and won\'t see yours.' },
     head('Something else?'), { note: 'The file vimp.log in %APPDATA%\\ViMP\\client says why, in the line with "outfit: off".' },
   ] }),
   hairTest: () => ({ title: 'Hair Color Test', path: 'Home / Undo & Fix', rows: allow.clothes ? [
     ...(hairSaid ? [head('What happened'), { note: hairSaid }] : []),
     head('With a friend next to you'),
-    { note: 'Pick a bright Hair Color first and wait 10 seconds. Ask your friend what color your hair is after each one.' },
-    { t: 'Way 1: Redraw My Hair', i: 'turn', do: () => hairWay(1), h: "Asks your friend's game to draw you again." },
-    { t: 'Way 2: Send My Look Again', i: 'group', do: () => hairWay(2), h: 'Your hair may blink on your own screen. Nothing comes off.' },
+    { note: 'Pick a bright Hair Color. It goes to your friends by itself. After 20 seconds, ask your friend what color your hair is.' },
+    { t: 'Send My Hair Color Again', i: 'group', do: () => hairWay(3), h: 'Way 1, then Way 2, on their screens. Only needed if they see the wrong color.' },
     head('On your own'),
-    { note: "Put the test color on. If your hair doesn't change, see which way changes it." },
+    { note: "Put the test color on. If your hair doesn't change, press Both Ways on Me." },
     { t: 'Put a Test Color On', i: 'tone', do: testColour, h: "A bright color, put on the way your friends' games do it." },
+    { t: 'Both Ways on Me', i: 'check', do: () => hairWay(3, true), h: 'Way 1, then Way 2. The same as what your friends\' games do.' },
     { t: 'Way 1 on Me', i: 'turn', do: () => hairWay(1, true), h: 'The same as Way 1, on your own screen.' },
     { t: 'Way 2 on Me', i: 'person', do: () => hairWay(2, true), h: 'The same as Way 2, on your own screen.' },
     { t: 'Put My Look Back', i: 'undo', dim: !hairBefore, do: hairBack, h: 'Back to how you were before the test color.' },
@@ -521,10 +522,10 @@ const pages = {
     ] };
   },
 };
-const CLOTHES_ON = 'cmd /c setx LARP_TTAS_SPINFIX 0';
+const CLOTHES_ON = 'cmd /c setx LARP_TTAS_SPINFIX 0', CLOTHES_BACK = 'cmd /c reg delete HKCU\\Environment /v LARP_TTAS_SPINFIX /f';
 const LIMITS = [
   ['What others see', 'Your clothes, hair, body and height show on everyone\'s screen. Tattoos, makeup and skin details should too, a few seconds later. To be sure, use What Others See under Undo & Fix.'],
-  ['Hair color, for others', 'They may see your hair in its own color, because their game has to draw it again. Two ways to do that are in the Hair Color Test under Undo & Fix.'],
+  ['Hair color, for others', 'Their game has to draw you again for it. That happens by itself, about 20 seconds after you pick a color. Wrong color? Use the Hair Color Test under Undo & Fix.'],
   ['Kept in your saves, not shown', 'Face sliders, clothes fit, bounce, longer or shorter parts, and hair colors mixed on the sliders. They work by changing the game itself, and a server menu may not do that. They come back when you take the save to story mode. The Anatomy sliders are left out here on purpose, and kept in your saves too.'],
   ['Not in this menu', 'The Clothing Studio, walking styles, the Director, and the wardrobe in the safe house. Those need the story mode mod.'],
   ['Somebody\'s face on your own body', 'A save from story mode that mixes two people goes on as one of them, with as much of the other as the game takes.'],
@@ -579,21 +580,35 @@ let hairSaid = '', hairBefore = null;
 const ON_HEAD = ['Hats & Caps', 'Helmets', 'Masks', 'Glasses', 'Headphones & Earbuds'];
 const wornIn = keys => game.worn.filter(p => { const r = L.find(p.item, p.style, sexNow()); return r && keys.includes(L.cats[r.cat].key); });
 const namesOf = v => v.map(x => { const r = L.find(x, 0, sexNow()); return r ? r.name : 'a piece with no name'; }).join(', ');
+// Which of the pieces are colors, and which small ones can be off for a moment: the script needs that to make a color show for the others.
+const COLORS = ['Hair Color', 'Facial Hair & Brow Color'];
+const SMALL = ['Nails', 'Rings', 'Bracelets', 'Watches', 'Lashes', 'Piercings & Earrings', 'Necklaces & Chains', 'Makeup', 'Tattoos', 'Skin Details', 'Eyebrows', 'Glasses', 'Shoes', 'Gloves'];
+let toldHair = '';
+const smallOnes = () => { const c = new Set(wornIn(COLORS).map(p => p.item)); return [...new Set([...SMALL.flatMap(k => wornIn([k])), ...game.worn.filter(p => L.kind(p) === 'self'), ...game.worn.filter(L.isColour)].map(p => p.item))].sort((a, b) => c.has(a) - c.has(b)); };
+function tellHair() {
+  if (!allow.clothes) return;
+  const colours = [...new Set([...wornIn(COLORS), ...game.worn.filter(L.isColour)].map(p => p.item))], styles = wornIn(['Hairstyles', 'Facial Hair']).map(p => p.item), small = colours.length ? smallOnes() : [];
+  const key = JSON.stringify([game.model, colours, styles, small]);
+  if (key === toldHair || (!toldHair && !colours.length)) return;
+  toldHair = key;
+  ask('colours', { colours, styles, small });
+}
 async function hairWay(way, me) {
   const colour = game.worn.find(L.isColour);
   if (!colour) return toast(me ? 'Put the test color on first.' : 'Put a Hair Color on first. It is under Hair & Makeup.', true);
   const head = way === 1 ? wornIn(ON_HEAD) : [];  // Way 1 may take these off
   if (head.length) return toast(`Take this off first: ${namesOf(head.map(p => p.item))}.`, true, 6000);
-  const my = ++turn, before = snap(), small = [colour, ...game.worn.filter(p => L.kind(p) === 'self'), ...wornIn(['Rings', 'Bracelets', 'Watches', 'Necklaces & Chains'])].map(p => p.item);
-  busy(way === 1 ? 'Drawing your hair again' : 'Sending your look again');
-  const r = await ask('hair', { way, me: !!me, colour: colour.item, small });
+  const my = ++turn, before = snap(), small = smallOnes();
+  busy(way !== 2 ? 'Drawing your hair again' : 'Sending your look again');
+  const r = await ask('hair', { way, me: !!me, colour: colour.item, colours: wornIn(COLORS).map(p => p.item), small });
   if (my !== turn) return;
   busy();
   take(r);
   const lost = list(r.missing);
   if (!r.ok) hairSaid = r.why === 'refused' ? "One piece didn't go back on. Use Undo Last Change." : why(r);
-  else if (me) hairSaid = lost.length ? `These came off: ${namesOf(lost)}. They are being put back. Did your hair change color?` : `Way ${way} is done. Did your hair change color?`;
+  else if (me) hairSaid = lost.length ? `These came off: ${namesOf(lost)}. They are being put back. Did your hair change color?` : `${way === 3 ? 'Both are' : `Way ${way} is`} done. Did your hair change color?`;
   else if (way === 2) hairSaid = 'Sent. Give it 10 seconds, then ask your friend what color your hair is.';
+  else if (way === 3 && lost.length && lost.some(o => o.off)) hairSaid = 'Done. Give it 10 seconds, then ask your friend what color your hair is.' + lost.filter(o => !o.off).map(o => ` ${o.name} was left out: ` + (o.far ? 'too far away.' : o.missing ? 'their VI:MP is too old for this.' : 'try again in 10 seconds.')).join('');
   else hairSaid = lost.length ? lost.map(o => `${o.name}: ` + (o.far ? 'too far away. Stand next to each other.' : o.other ? 'still sees you as somebody else. Wait a few seconds.' : o.wait ? "doesn't have your hair color yet. Wait 10 seconds and try again." : o.missing ? 'their VI:MP is too old for this.' : !o.off ? "their game didn't answer." : o.off.length ? `lost ${namesOf(o.off)} on their screen, so ${o.again === false ? 'change any piece of clothing to bring it back' : 'your look was sent again'}. What color is your hair now?` : 'done. Ask them what color your hair is.')).join(' ') : 'Nobody else is on this server right now.';
   undo.push(before);
   draw();

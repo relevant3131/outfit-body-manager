@@ -2,7 +2,7 @@ SolaceVI for VI:MP (test version)
 =================================
 
 The Outfit & Body Manager menu for your own VI:MP server. Only you put it in. Everyone who joins gets it by itself.
-It has not been tried in the game yet.
+It has been tried in the game a little: the menu opens and clothes change. Tell us what goes wrong.
 
 PUT IT IN
 1. Press the Windows key and R, paste  %APPDATA%\ViMP\server\resources  and press Enter.
@@ -18,20 +18,32 @@ Put the new  solacevi  folder over the old one and press  Save & restart.  Saved
 
 CLOTHES WON'T CHANGE?
 The menu says VI:MP has switched clothes off on your PC. VI:MP checks parts of the game first, and larp-more-better changes
-one of them (the game's lock) to run faster. Turn that one speed setting off:
-1. Close the game and VI:MP.
-2. Press the Windows key and R, paste  cmd /c setx LARP_TTAS_SPINFIX 0  and press Enter.
-3. Open VI:MP and join again.
-Everyone who plays on larp-more-better has to do this on their own PC. It counts for story mode too and may cost a few fps.
-To undo it, do the same with  cmd /c reg delete HKCU\Environment /v LARP_TTAS_SPINFIX /f
+one of them (the game's lock) to run faster. That speed setting has to be off while you play VI:MP. It can cost you fps.
+Everyone who plays on larp-more-better needs one of these on their own PC:
+- Only for VI:MP (story mode stays as it is): close the game and VI:MP, then open VI:MP with the file
+  "VI-MP with clothes on.cmd" from this zip, every time. If it can't find VI:MP, put it in the folder where vimp.exe is.
+- For good, in story mode too: close the game and VI:MP, press the Windows key and R, paste
+  cmd /c setx LARP_TTAS_SPINFIX 0  and press Enter. Then open VI:MP.
+  To undo it, do the same with  cmd /c reg delete HKCU\Environment /v LARP_TTAS_SPINFIX /f
+Low fps? Undo it and look again. Then it was this setting, or something VI:MP only does with it off.
+In VI:MP, F8 and then  resmon  shows what our menu takes: the line that says solacevi, under This game.
 Still off? Look for "outfit: off" in  %APPDATA%\ViMP\client\vimp.log  and send us that file.
 
 DO FRIENDS SEE ALL OF YOU?
 Stand next to each other. In the menu: Undo & Fix, What Others See. It names what their screens miss.
 
 DO FRIENDS SEE YOUR HAIR COLOR?
-Undo & Fix, Hair Color Test. It has two ways to make it show. Try each one and tell us which works, 1, 2 or none.
-On your own: press Put a Test Color On, then Way 1 on Me, then Way 2 on Me, and see which one changes your hair.
+They should, about 20 seconds after you pick one or they come near you. It happens by itself. Ask them what color your hair is.
+Wrong color? Undo & Fix, Hair Color Test, Send My Hair Color Again. Tell us if that helped.
+
+TIME, WEATHER, PEOPLE AND TRAFFIC
+- Weather & Time in the menu is only for the person whose PC runs the server. Join with  Play on it  on the Host server page:
+  that's how it knows it's you.
+- VI:MP starts with empty streets. In Host server, stop the server and add these three settings (convars), then Save & start:
+    vimp_worldsync  on       everyone sees the same people and cars
+    vimp_npc_dense  50       how many people, 0 to 100 (100 is the game's usual number)
+    vimp_traffic_dense  50   how many cars, 0 to 100
+  More of them costs more fps.
 
 FRIENDS CAN'T JOIN?
 Keep VI:MP open on your PC: the server stops when you close it. Let vimp-server through when Windows asks, and open

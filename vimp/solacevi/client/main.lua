@@ -6,6 +6,7 @@ local PLAIN = 0x44E21C90
 local open, ready, page = false, false, false
 local job = 0                    -- the newest change asked for: an older one stops as soon as it sees it isn't it any more
 local host = false
+local away = nil                 -- a piece that is off for a moment only to be sent again: it still counts as worn
 
 local function me() return PlayerPedId() end
 local function alive()
@@ -56,15 +57,23 @@ end
 local function has(rows, item)
     for _, r in ipairs(rows) do if r.item == item then return r end end
 end
+local function wearing()          -- worn, with the piece that is only off for a moment
+    local out = worn()
+    if away and not has(out, away.item) then out[#out + 1] = { item = away.item, style = away.style, cat = away.cat } end
+    return out
+end
 local function state()
     local ped = me()
-    return { model = modelOf(ped), worn = worn(), male = try(IsPedMale, ped) == true, alive = alive() and true or false, foot = onFoot(), name = GetPlayerName(PlayerId()) or 'You' }
+    return { model = modelOf(ped), worn = wearing(), male = try(IsPedMale, ped) == true, alive = alive() and true or false, foot = onFoot(), name = GetPlayerName(PlayerId()) or 'You' }
 end
 
 -- ---- The body: sliders and height, on everyone this PC shows ---------------------------------------------------------------
 local BODY = 'solacevi_body'     -- in each player's own state: { m = model, s = { name = offset }, z = size }
-local mine = nil
+local HAIR = 'solacevi_hair'     -- { c = hair colors, k = hairstyles, m = model, r = how often sent again, dark = the game doesn't answer for the colors }
+local mine, mineText = nil, ''
 local applied = {}               -- [server id] = { ped, text }
+local theirs = {}                -- [server id] = what that player shares, read once and again when it changes
+local hairStep                   -- below
 
 local function cleanBody(v)
     if type(v) ~= 'table' then return nil end
@@ -105,22 +114,52 @@ local shareAt = 0
 local function setBody(b)
     mine = cleanBody(b)
     if mine and next(mine.s) == nil and math.abs(mine.z - 1.0) < 0.0005 then mine = nil end
+    mineText = bodyText(mine)
     applied[GetPlayerServerId(PlayerId())] = nil
     shareAt = GetGameTimer() + 350  -- a slider being moved: the others get where it stops
 end
 
+local function numbers(s)
+    local out = {}
+    for x in tostring(s or ''):gmatch('%d+') do x = u32(x) if x and x > 0 and #out < 8 then out[#out + 1] = x end end
+    return out
+end
+local function shared(sid, now)
+    local t = theirs[sid]
+    if t and now < t.till then return t end
+    local state = Player(sid).state
+    local b, h = cleanBody(state[BODY]), state[HAIR]
+    local n = { till = now + 15000, body = b, text = bodyText(b) }
+    if type(h) == 'table' and type(h.c) == 'string' and h.c ~= '' and type(h.m) == 'string' then
+        n.hair = { colours = numbers(h.c), styles = numbers(h.k), model = h.m, dark = h.dark == true, r = tonumber(h.r) or 0, key = h.m .. '|' .. h.c .. '|' .. tostring(h.k) }
+    end
+    theirs[sid] = n
+    return n
+end
+if AddStateBagChangeHandler then
+    for _, k in ipairs({ BODY, HAIR }) do
+        AddStateBagChangeHandler(k, nil, function(bag)
+            local sid = math.tointeger(tonumber(tostring(bag):match('^player:(%d+)$')))
+            if sid then theirs[sid] = nil end
+        end)
+    end
+end
+
 CreateThread(function()
     while true do
-        Wait(250)
+        Wait(open and 150 or 500)  -- closed, it only looks whether somebody has a new body
         if shareAt > 0 and GetGameTimer() >= shareAt then shareAt = 0 shareBody() end
         local here = {}
         for _, idx in ipairs(GetActivePlayers()) do
             local sid, ped = GetPlayerServerId(idx), GetPlayerPed(idx)
             if sid and sid ~= 0 and ped and ped ~= 0 then
                 here[sid] = true
-                local b = mine
-                if idx ~= PlayerId() then b = cleanBody(Player(sid).state[BODY]) end
-                local text, was = bodyText(b), applied[sid]
+                local b, text, was = mine, mineText, applied[sid]
+                if ped ~= me() then
+                    local t = shared(sid, GetGameTimer())
+                    b, text = t.body, t.text
+                    if hairStep then hairStep(sid, ped, t.hair, GetGameTimer()) end
+                end
                 if not was and text == '' then
                     applied[sid] = { ped = ped, text = '' }
                 elseif not was or was.ped ~= ped or was.text ~= text then
@@ -132,7 +171,7 @@ CreateThread(function()
                 end
             end
         end
-        for sid in pairs(applied) do if not here[sid] then applied[sid] = nil end end
+        for sid in pairs(applied) do if not here[sid] then applied[sid], theirs[sid] = nil, nil end end
     end
 end)
 
@@ -140,7 +179,7 @@ end)
 local function waitFor(ms, id, fn)
     local till = GetGameTimer() + ms
     while GetGameTimer() < till do
-        if id ~= job then return nil end
+        if id and id ~= job then return nil end  -- no id: it goes on whatever else is asked for
         local r = fn()
         if r then return r end
         Wait(100)
@@ -154,7 +193,7 @@ local function asked(ms, id, fn, ...)
     local till, args, why = GetGameTimer() + ms, table.pack(...), nil
     local offAt = GetGameTimer() + math.min(ms, 1500)
     repeat
-        if id ~= job then return false, 'newer' end
+        if id and id ~= job then return false, 'newer' end
         local ok
         ok, why = try(fn, table.unpack(args, 1, args.n))
         if ok then clothesOff = false return true end
@@ -248,6 +287,7 @@ local function piece(d, id)
     return true, nil, left
 end
 
+local working = 0    -- changes being made right now
 local quiet = 0      -- until then a new ped is ours, not the game's
 local lastPed, lastModel = 0, ''
 local function settle()
@@ -260,7 +300,10 @@ local function change(name, fn, allowed)
         local id = job
         CreateThread(function()
             quiet = GetGameTimer() + 40000
+            working = working + 1
+            for _ = 1, 300 do if not away then break end Wait(50) end  -- a piece is on its way back on
             local ok, done, why, extra = pcall(fn, type(data) == 'table' and data or {}, id)
+            working = working - 1
             if not ok then print('^1SolaceVI: ' .. name .. ': ' .. tostring(done) .. '^7') done, why = false, 'error' end
             if id == job then settle() end
             cb({ ok = done and true or false, why = why or (id ~= job and 'newer') or nil, missing = type(extra) == 'table' and extra or {}, left = type(extra) == 'number' and extra or 0, state = state() })
@@ -387,7 +430,7 @@ end)
 local share = true
 RegisterClientCallback('solacevi:mine', function()
     if not share then return false end
-    return { worn = worn(), model = modelOf(me()), body = mine and { s = mine.s, z = mine.z } or nil }
+    return { worn = wearing(), model = modelOf(me()), body = mine and { s = mine.s, z = mine.z } or nil }
 end)
 
 -- ---- What the others see ----------------------------------------------------------------------------------------------------------------
@@ -434,13 +477,11 @@ RegisterClientCallback('solacevi:sees', function(who, items, model)
     return no or { off = lacks(ped, items) }
 end)
 
--- ---- Hair colour on the others' screens: two ways to try -----------------------------------------------------------------------------
+-- ---- Hair colour on the others' screens ---------------------------------------------------------------------------------------------------
 -- A copy gets its hair colour as a loose piece after its clothes, and the game picks the colour it draws hair in only when it builds a
--- person as a whole. Neither way has been tried in the game.
--- Way 1: a function of the game that takes six kinds of pieces off a person and then has them built again. Which six isn't known (it sits
--- among the "remove" ones, so likely what's worn on the head), so what the copy has on is looked at before and after.
--- Way 2: what you wear is sent once more after the copy has its colour. VI:MP then dresses the copy again, starting from the copy's own body,
--- and the colour may count as part of that.
+-- person as a whole. It takes two steps, in this order (tried in the game on December 29: neither does it alone).
+-- Way 1: a function of the game that takes six kinds of pieces off a person (likely what's worn on the head) and marks them to be built again.
+-- Way 2: something goes on after that. What you wear is sent once more, VI:MP dresses the copy again, and what Way 1 took off is back too.
 local function redraw(ped, items)
     local fn = N_0x115d54f1c14fda93
     if type(fn) ~= 'function' then return { missing = true } end
@@ -467,27 +508,35 @@ local function sentOrder()
     return table.concat(out, ' '), #out > 0 and out[#out] or ''
 end
 -- One small piece off and on again puts it last in the list, and a list in another order is sent as a new one.
-local function sendAgain(id, small)
+-- Not a colour if there is anything else: on the copies it would come on loose again, after the rest.
+local function sendAgain(id, small, colours)
+    if away then return false, 'busy' end
     local before, final = sentOrder()
-    local pick, hold = nil, 0
+    local ped, full = me(), worn()
+    local pick, best, hold = nil, 0, 0
+    local isColour = {}
+    for _, x in ipairs(type(colours) == 'table' and colours or {}) do if u32(x) then isColour[u32(x)] = true end end
     for _, x in ipairs(type(small) == 'table' and small or {}) do
-        local r = u32(x) and has(worn(), u32(x))
-        if r and tostring(r.item) ~= final then pick = r break end
-        pick = pick or r
+        local r = u32(x) and has(full, u32(x))
+        local good = r and (isColour[r.item] and 1 or 3) + (tostring(r.item) ~= final and 1 or 0) or 0
+        if good > best then pick, best = r, good end
     end
     if not pick then return false, 'small' end
     for _ = 1, 2 do
         if tostring(pick.item) == final then hold = 2500 end  -- the order wouldn't change: off long enough to be sent without it
+        away = pick
         local ok, why = asked(3000, id, SetPlayerOutfitPiece, pick.item, pick.style, true)
-        if not ok then return false, why end
-        waitFor(1500, id, function() return not has(worn(), pick.item) end)
+        if not ok then away = nil return false, why end
+        waitFor(1500, nil, function() return not has(worn(), pick.item) end)
         if hold > 0 then waitFor(hold, id, function() return false end) end
         local on
         for _ = 1, 2 do  -- it goes back on whatever else was asked for meanwhile
-            local own = job
-            if asked(8000, own, SetPlayerOutfitPiece, pick.item, pick.style, false) then on = waitFor(8500, own, function() return has(worn(), pick.item) end) end
+            if me() ~= ped then away = nil return false, 'newer' end  -- a new body: it gets its look from the page
+            if asked(8000, nil, SetPlayerOutfitPiece, pick.item, pick.style, false) then on = waitFor(6000, nil, function() return has(worn(), pick.item) end) end
             if on then break end
         end
+        if not on and me() == ped then on = dress(full, nil) and has(worn(), pick.item) end  -- the whole look again, rather than without it
+        away = nil
         if not on then return false, 'refused' end
         if hold > 0 or waitFor(2500, id, function() return sentOrder() ~= before end) then break end
         final = tostring(pick.item)
@@ -497,7 +546,7 @@ local function sendAgain(id, small)
 end
 local function everything()
     local out = {}
-    for _, p in ipairs(worn()) do if #out < 64 then out[#out + 1] = p.item end end
+    for _, p in ipairs(wearing()) do if #out < 64 then out[#out + 1] = p.item end end
     return out
 end
 change('hair', function(d, id)
@@ -511,18 +560,111 @@ change('hair', function(d, id)
             for _, item in ipairs(r.off or {}) do rows[#rows + 1] = item end
             return true, nil, rows
         end
-        return dress(worn(), id)  -- your own ped is dressed the same way as your copies
+        local all = worn()
+        if d.way == 3 and redraw(me(), {}).missing then return false, 'missing' end
+        return dress(all, id)  -- your own ped is dressed the same way as your copies
     end
-    if d.way == 1 then
+    if d.way == 1 or d.way == 3 then
         local r, why = TriggerServerCallbackAwait({ name = 'solacevi:redraw', timeout = 9000 }, everything(), modelOf(me()), colour)
         if type(r) ~= 'table' then return false, why or 'read' end
+        if d.way == 3 then
+            for _, x in ipairs(r) do
+                if type(x.off) == 'table' then
+                    local ok, no = sendAgain(id, d.small, d.colours)
+                    if not ok then return false, no end
+                    break
+                end
+            end
+            return true, nil, r
+        end
         for _, x in ipairs(r) do
-            if type(x.off) == 'table' and #x.off > 0 then x.again = sendAgain(id, d.small) and true or false break end  -- a piece fell off: dressed again
+            if type(x.off) == 'table' and #x.off > 0 then x.again = sendAgain(id, d.small, d.colours) and true or false break end  -- a piece fell off: dressed again
         end
         return true, nil, r
     end
-    return sendAgain(id, d.small)
+    return sendAgain(id, d.small, d.colours)
 end, ALLOW.Clothes)
+
+-- Both by themselves. You share which hair colours you have on. Each of the others' games waits until your copy has them, does Way 1 on it
+-- once, and says so. Then your game does Way 2 once for all of them. A copy is only done again when the colour, the hairstyle or the copy
+-- itself is another one, or when the colour went missing on it.
+local auto = nil                 -- { c, k, m, r, dark, small }
+local function shareHair()
+    if LocalPlayer then LocalPlayer.state:set(HAIR, auto and { c = auto.c, k = auto.k, m = auto.m, r = auto.r, dark = auto.dark or nil } or false, true) end
+end
+local planned, sentAt = nil, -1e9
+local function auto2()
+    for _ = 1, 240 do if working == 0 and not away then break end Wait(250) end
+    if not auto or working > 0 or not alive() then return end
+    local ok, why = sendAgain(nil, auto.small, numbers(auto.c))
+    sentAt = GetGameTimer()
+    if not ok and why ~= 'newer' then print('SolaceVI: your look could not be sent again for your hair color: ' .. tostring(why)) end
+    if auto then auto.r = auto.r + 1 shareHair() end
+end
+if Config.HairForOthers ~= false and ALLOW.Clothes ~= false then
+    call('colours', function(d)  -- the page knows which of the pieces are colours, and which small ones can be off for a moment
+        local function text(v, needed)
+            local out = {}
+            for _, x in ipairs(type(v) == 'table' and v or {}) do
+                x = u32(x)
+                if x and #out < 8 and (not needed or has(wearing(), x)) then out[#out + 1] = string.format('%d', x) end
+            end
+            table.sort(out)
+            return table.concat(out, ' ')
+        end
+        local c = text(d.colours, true)
+        local small = type(d.small) == 'table' and #d.small > 0 and d.small or nil
+        if c == '' or not small then
+            if auto then auto = nil shareHair() end
+            return
+        end
+        local k, m, r, dark = text(d.styles, true), modelOf(me()), auto and auto.r or 0, false
+        for _, x in ipairs(numbers(c)) do if not using(me(), x) then dark = true end end
+        local same = auto and auto.c == c and auto.k == k and auto.m == m and auto.dark == dark
+        auto = { c = c, k = k, m = m, r = r, dark = dark, small = small }
+        if not same then shareHair() end
+    end)
+    RegisterNetEvent('solacevi:again')
+    AddEventHandler('solacevi:again', function()
+        if not auto then return end
+        local now = GetGameTimer()
+        if planned then planned.at = math.min(math.max(planned.at, now + 2000), planned.last) return end  -- more than one of them: once for all
+        planned = { at = math.max(now + 2000, sentAt + 8000), last = math.max(now + 6000, sentAt + 8000) }
+        CreateThread(function()
+            while GetGameTimer() < planned.at do Wait(250) end
+            planned = nil
+            auto2()
+        end)
+    end)
+    local copies = {}            -- [server id] = { ped, key, r, since, done, still, look, times }
+    local fn = N_0x115d54f1c14fda93
+    if type(fn) == 'function' then
+        hairStep = function(sid, ped, hair, now)
+            local c = copies[sid]
+            if not hair then if c then copies[sid] = nil end return end
+            if not c or c.ped ~= ped or c.key ~= hair.key then c = { ped = ped, key = hair.key, r = hair.r, times = 0 } copies[sid] = c end
+            if c.r ~= hair.r then c.r, c.since, c.still = hair.r, nil, now + 12000 end  -- sent again: the pieces come and go for a while
+            if c.look and now < c.look then return end
+            if c.done and now < c.still then return end
+            local on = modelOf(ped) == hair.model
+            if on and not hair.dark then
+                for _, x in ipairs(hair.colours) do if not using(ped, x) then on = false break end end
+                if on and not c.done then for _, x in ipairs(hair.styles) do if not using(ped, x) then on = false break end end end
+            end
+            if c.done then
+                c.look = now + 3000
+                if not on and c.times < 3 then c.done, c.look, c.since = nil, nil, nil end  -- it went missing: it comes back loose
+                return
+            end
+            if not on then c.since = nil return end
+            c.since = c.since or now
+            if now - c.since < (hair.dark and 10000 or 2500) then return end
+            try(fn, ped)
+            c.done, c.still, c.times = true, now + 45000, c.times + 1
+            TriggerServerEvent('solacevi:drawn', sid)
+        end
+    end
+end
 
 -- ---- Saves: kept on the server, so they're there from any PC ---------------------------------------------------------------------------
 call('put', function(d)
@@ -575,7 +717,7 @@ if Config.Controller ~= false and GetGamepadButtons then
     CreateThread(function()
         local was, since, again = 0, {}, {}
         while true do
-            Wait(open and 0 or 30)
+            Wait(open and 0 or 50)
             local now = try(GetGamepadButtons) or 0
             if not open then
                 if now & 0x82 == 0x82 and was & 0x82 ~= 0x82 then setOpen(true) was = now since = {} goto next end

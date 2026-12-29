@@ -34,7 +34,7 @@ AddEventHandler('playerDropped', function() spent[source] = nil end)
 
 local function isHost(src)
     local ip = tostring(GetPlayerEndpoint(src) or '')
-    return ip:match('^127%.') ~= nil or ip:match('^%[?::1%]?') ~= nil
+    return ip:match('^127%.') ~= nil or ip:match('^%[?::ffff:127%.') ~= nil or ip:match('^%[?::1%]?') ~= nil
 end
 local function mayWorld(src)
     local w = Config.World or 'host'
@@ -137,6 +137,23 @@ RegisterServerCallback('solacevi:seen', function(src, items, model) return askOt
 RegisterServerCallback('solacevi:redraw', function(src, items, model, colour)
     if (Config.Allow or {}).Clothes == false or math.type(colour) ~= 'integer' or colour <= 0 or colour > 0xFFFFFFFF then return nil, 'read' end
     return askOthers('solacevi:redraws', src, items, model, colour)
+end)
+
+-- A game has marked its copy of a player to be drawn again: that player's own game is told to send their look once more.
+local told = {}
+RegisterNetEvent('solacevi:drawn')
+AddEventHandler('solacevi:drawn', function(target)
+    local src = source
+    target = math.tointeger(tonumber(target))
+    if Config.HairForOthers == false or (Config.Allow or {}).Clothes == false or not target or target == src or not GetPlayerName(target) or not may(src, 5) then return end
+    local key, now = src .. ':' .. target, GetGameTimer()
+    if told[key] and now - told[key] < 5000 then return end
+    told[key] = now
+    TriggerClientEvent('solacevi:again', target)
+end)
+AddEventHandler('playerDropped', function()
+    local a, b = '^' .. source .. ':', ':' .. source .. '$'
+    for k in pairs(told) do if k:match(a) or k:match(b) then told[k] = nil end end
 end)
 
 local WEATHER = '^[a-z][a-z0-9_]*$'
