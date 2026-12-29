@@ -129,6 +129,7 @@ local function newVm(name, id)
         TaskStartScenarioInPlaceHash = function(e, h) if h ~= 0xBAD and not SLOW[h] then peds[e].scenario = h end end,
         TaskStartScenarioAtPosition = function(e, h, v, hd, ms, seated) assert(type(v) == 'table' and v.x, 'a place') if h ~= 0xBAD then peds[e].scenario = h peds[e].seated = seated end end,
         IsPedUsingAnyScenario = function(e) return peds[e].scenario ~= nil end, DisableControlAction = function(_, c) say('disable', c) end,
+        IsMetaPedUsingComponent = function(e, item) assert(math.type(item) == 'integer') return has(peds[e], item) ~= nil and not (vm.blind or {})[item] end,
     }
     local host = {}
     setmetatable(host, { __index = function() return nil end })
@@ -388,6 +389,24 @@ check(not r.ok and r.why == 'owner', 'a person another game runs is said to be o
 A.npcMine = true
 r = call(a, 'look', { kind = 'npc', id = 77 })
 check(r.ok and r.worn[1].item == 0xC0000001 and r.worn[1].style == 5, 'and one of yours is read')
+
+-- what the others see of you
+r = call(a, 'seen')
+check(r.ok and #r.list == 1 and r.list[1].name == 'Hanna' and #r.list[1].off == 0 and r.asked == #peds[A.ped].worn, 'the others see everything you wear')
+b.blind = { [peds[A.ped].worn[1].hash] = true }
+r = call(a, 'seen')
+check(r.ok and #r.list[1].off == 1 and r.list[1].off[1] == peds[A.ped].worn[1].hash, 'a piece your copy lacks on their screen is named')
+b.blind = nil
+a.blind = { [peds[A.ped].worn[1].hash] = true }
+r = call(a, 'seen')
+check(r.ok and #r.dark == 1 and #r.list[1].off == 0, 'one the game does not answer for on yourself is not asked about')
+a.blind = nil
+r = call(b, 'seen')
+check(r.ok and #r.list == 1 and r.list[1].name == 'Nate', 'and the other way round')
+players[2] = nil
+r = call(a, 'seen')
+check(r.ok and #r.list == 0, 'nobody else here: said so')
+players[2] = B
 
 -- emotes
 r = call(a, 'emote', { hash = 0x663E823F })

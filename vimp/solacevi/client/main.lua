@@ -385,6 +385,43 @@ RegisterClientCallback('solacevi:mine', function()
     return { worn = worn(), model = modelOf(me()), body = mine and { s = mine.s, z = mine.z } or nil }
 end)
 
+-- ---- What the others see ----------------------------------------------------------------------------------------------------------------
+-- VI:MP sends everything you have on and puts it on your copy in each of the others' games: the clothes at once, then what has no place of its
+-- own (tattoos, makeup, beards) one by one. A menu can't dress a copy, but it can ask the game what the copy has on. So the others' games
+-- are asked, and only about pieces the game answers "yes" for on your own ped.
+local function using(ped, item) return try(IsMetaPedUsingComponent, ped, item) == true end
+call('seen', function()
+    local rows, items, dark = try(GetPlayerOutfit), {}, {}  -- as VI:MP last sent it
+    if type(rows) ~= 'table' or #rows == 0 then return { ok = false, why = 'read' } end
+    if not IsMetaPedUsingComponent or using(me(), 1) then return { ok = false, why = 'missing' } end
+    local sent = {}
+    for _, r in ipairs(rows) do
+        local item = u32(r.hash)
+        if item and item ~= 0 and not sent[item] and #items < 64 then
+            sent[item] = true
+            if using(me(), item) then items[#items + 1] = item else dark[#dark + 1] = item end
+        end
+    end
+    local unsent = {}
+    for _, p in ipairs(worn()) do if not sent[p.item] then unsent[#unsent + 1] = p.item end end
+    if #items == 0 then return { ok = false, why = 'missing' } end
+    local r, why = TriggerServerCallbackAwait({ name = 'solacevi:seen', timeout = 9000 }, items, modelOf(me()))
+    if type(r) ~= 'table' then return { ok = false, why = why or 'read' } end
+    return { ok = true, asked = #items, dark = dark, unsent = unsent, list = r }
+end)
+RegisterClientCallback('solacevi:sees', function(who, items, model)
+    local idx = GetPlayerFromServerId(math.tointeger(tonumber(who)) or 0)
+    local ped = idx and idx ~= -1 and GetPlayerPed(idx) or 0
+    if not ped or ped == 0 or ped == me() or not DoesEntityExist(ped) then return { far = true } end
+    if type(model) == 'string' and modelOf(ped) ~= model then return { other = true } end
+    local off = {}
+    for i, item in ipairs(type(items) == 'table' and items or {}) do
+        if i > 64 then break end
+        if u32(item) and not using(ped, item) then off[#off + 1] = item end
+    end
+    return { off = off }
+end)
+
 -- ---- Saves: kept on the server, so they're there from any PC ---------------------------------------------------------------------------
 call('put', function(d)
     if type(d.id) ~= 'string' or type(d.json) ~= 'string' then return { ok = false } end

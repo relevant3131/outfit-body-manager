@@ -13,6 +13,12 @@ PUT IT IN
 5. Press  Play on it.  In the game, press  F4.  Or type  /solace  in the chat. On a controller, press the right stick and D-pad
    down together.
 
+UPDATING FROM AN OLDER TEST
+Put the new  solacevi  folder over the old one and press  Save & restart.  Saved looks stay.
+
+DO FRIENDS SEE ALL OF YOU?
+Stand next to each other. In the menu: Undo & Fix, What Others See. It names what their screens miss.
+
 FRIENDS CAN'T JOIN?
 Keep VI:MP open on your PC: the server stops when you close it. Let vimp-server through when Windows asks, and open
 port 7788 (UDP and TCP) on your router.

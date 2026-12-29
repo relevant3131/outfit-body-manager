@@ -6,7 +6,7 @@ game 'common'
 name 'SolaceVI'
 author 'SolaceVI'
 description 'Outfit & Body Manager: clothes, full peds, saved looks, body sliders and emotes for everyone on the server'
-version '0.1.0'
+version '0.1.1'
 
 shared_script 'config.lua'
 client_script 'client/main.lua'

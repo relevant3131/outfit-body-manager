@@ -26,6 +26,7 @@ function fakeGame() {
     put: d => { g.looks[d.id] = d.json; setTimeout(() => say('kept', { id: d.id, ok: true }), 5); return {}; }, drop: d => { delete g.looks[d.id]; return {}; },
     near: () => ({ list: [{ kind: 'player', id: 2, name: 'Hanna', model: LUCIA, m: 3 }, { kind: 'npc', id: 9, model: window.PEOPLE.rows[40][0], m: 8 }, { kind: 'npc', id: 10, model: '00000000DEADBEEF', m: 9 }] }),
     look: d => d.kind === 'player' ? { ok: true, model: LUCIA, worn: [head, top, { item: 0xEE8FED89, style: 0, cat: 0 }], body: { s: { hip_width: .3 }, z: 1.03 } } : { ok: false, why: 'owner' },
+    seen: () => ({ ok: true, asked: 24, dark: [], unsent: [], list: [{ name: 'Hanna', off: [] }, { name: 'Jamie', off: [0xEE8FED89, 0x12510F45] }, { name: 'Sam', far: true }] }),
     emote: () => ({ ok: true }), close: () => { say('close'); return {}; },
   };
   window.__cats = {};
@@ -99,6 +100,11 @@ function fakeGame() {
   await key('Enter');
   await p.waitForTimeout(80);
   check(await T(() => { const w = window.__game.worn, L = window.__test.L; return w.filter(x => (L.find(x.item, x.style) || {}).cat === L.catNo('T-Shirts & Tops')).length === 0; }), 'a dress takes the top off');
+  await home('fix');
+  await go('What Others See');
+  await p.waitForTimeout(120);
+  { const l = await labels(); check(l.some(x => /everything you have on: 24 of 24/.test(x)) && l.some(x => /^They don't see: /.test(x)) && l.some(x => /too far away/.test(x)), 'What Others See names what each of them misses'); }
+  await shot('seen');
   await home('fix');
   await go('Undo Last Change');
   await p.waitForTimeout(120);

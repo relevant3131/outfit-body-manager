@@ -135,7 +135,7 @@ async function wear(row) {
   undo.push(before);
   onNow.outfit = '';
   keepLast();
-  if (['Tattoos', 'Hair Color', 'Facial Hair & Brow Color', 'Skin Details'].includes(L.cats[row.cat].key) && !prefs.told) prefs.told = true, savePrefs(), toast('Only you see tattoos and hair colour for now. VI:MP does not show them to others yet.', false, 7000);
+  if (['Hair Color', 'Facial Hair & Brow Color'].includes(L.cats[row.cat].key) && !prefs.told) prefs.told = true, savePrefs(), toast("Others may still see your hair in its own colour. VI:MP doesn't redraw it for them yet.", false, 7000);
   draw();
 }
 async function takeOff(pieces, what) {
@@ -471,9 +471,20 @@ const pages = {
       { t: 'Put My Look Back On', i: 'person', dim: !last, do: () => last ? back(last, 'Putting your look back on') : toast('Nothing was changed yet.', true), h: 'If the game changed you, this puts your last look on again.' },
       { t: 'Back to Lucia', i: 'turn', do: () => bePerson(L.people[0], true), h: 'Lucia as she is in the game.' },
       { t: 'Back to Jason', i: 'turn', do: () => bePerson(L.people[1], true), h: 'Jason as he is in the game.' },
-      head('Good to know'), link("What Doesn't Work Here", 'info', 'limits'),
+      head('Good to know'), link('What Others See', 'group', 'seen', { h: 'Asks the others on this server whether all of your look shows on their screens.' }), link("What Doesn't Work Here", 'info', 'limits'),
     ],
   }),
+  seen: () => {
+    const again = { t: 'Check Again', i: 'turn', do: findSeen }, names = v => v.map(x => { const r = L.find(x, 0, sexNow()); return r ? r.name : 'a piece with no name'; }).join(', ');
+    if (seen === null) return { title: 'What Others See', path: 'Home / Undo & Fix', rows: [{ note: 'Asking the others...' }] };
+    if (!seen.ok) return { title: 'What Others See', path: 'Home / Undo & Fix', rows: [again, { note: seen.why === 'missing' ? "The game doesn't tell. Ask a friend to look at you." : 'That did not work just now. Try again in a moment.' }] };
+    const extra = [...(seen.unsent || [])];
+    return { title: 'What Others See', path: 'Home / Undo & Fix', rows: [again, ...(seen.list.length ? seen.list.flatMap(o => [head(o.name), { note:
+      o.far ? "They're too far away. Stand next to each other and check again." : o.other ? 'They still see you as somebody else. Wait a few seconds and check again.' : !o.off ? "Their game didn't answer." : !o.off.length ? `They see everything you have on: ${seen.asked} of ${seen.asked}.` : `They don't see: ${names(o.off)}.` }]) : [{ note: 'Nobody else is on this server right now.' }]),
+      ...(extra.length ? [head('Not passed on'), { note: `VI:MP doesn't pass these on: ${names(extra)}.` }] : []),
+      ...(seen.dark && seen.dark.length ? [head("Can't be checked"), { note: names(seen.dark) + '.' }] : []),
+      head('Hair colour'), { note: "This can't tell whether your hair colour shows. Ask them what colour your hair is." }] };
+  },
   limits: () => ({ title: "What Doesn't Work Here", path: 'Home / Undo & Fix', rows: LIMITS.flatMap(([t, s]) => [head(t), { note: s }]) }),
   settings: () => {
     const sw = (t, i, k, h, after) => ({ t, i, sw: !!prefs[k], do: () => { prefs[k] = !prefs[k]; savePrefs(); if (after) after(); draw(); }, h });
@@ -488,12 +499,13 @@ const pages = {
   },
 };
 const LIMITS = [
-  ['Only you see these for now', 'Tattoos, hair colour and skin details. VI:MP does not send them to other players yet. Your clothes, hair, body and height are seen by everyone who has this menu running, which is everyone on this server.'],
+  ['What others see', 'Your clothes, hair, body and height show on everyone\'s screen. Tattoos, makeup and skin details should too, a few seconds later. To be sure, use What Others See under Undo & Fix.'],
+  ['Hair colour, for others', 'They may see your hair in its own colour. VI:MP has to redraw it on their side, and it doesn\'t do that yet.'],
   ['Kept in your saves, not shown', 'Face sliders, clothes fit, bounce, longer or shorter parts, and hair colours mixed on the sliders. They work by changing the game itself, and a server menu may not do that. They come back when you take the save to story mode. The Anatomy sliders are left out here on purpose, and kept in your saves too.'],
   ['Not in this menu', 'The Clothing Studio, walking styles, the Director, and the wardrobe in the safe house. Those need the story mode mod.'],
   ['Somebody\'s face on your own body', 'A save from story mode that mixes two people goes on as one of them, with as much of the other as the game takes.'],
 ];
-let near = null, playing = 0, frozen = false, weather = '', has = null;
+let near = null, seen = null, playing = 0, frozen = false, weather = '', has = null;
 const whose = l => { if (l.type === 'outfit') return l.who === 'jason' ? 'Men' : 'Women'; const p = L.personBy.get(L.readPerson(l).model); return p ? p.key === L.LUCIA ? 'Lucia' : p.key === L.JASON ? 'Jason' : p.name : ''; };
 const signed = v => (v > 0 ? '+' : '') + v + '%';
 const changed = g => TABLES.sliders.some(s => s[2] === g && body.sliders[s[0]]);
@@ -530,6 +542,14 @@ function emoteRow(e) {
   }, r: () => { prefs.favs = fav ? prefs.favs.filter(h => h !== e.hash) : [...prefs.favs, e.hash].slice(-60); savePrefs(); draw(); }, h: `Select to play it. Right ${fav ? 'takes it off' : 'adds it to'} Favorites.` };
 }
 const nearName = n => n.kind === 'player' ? n.name : (L.personBy.get(n.model) || { name: 'Someone' }).name;
+async function findSeen() {
+  seen = null;
+  draw();
+  const r = await ask('seen');
+  seen = r && r.ok ? { ...r, list: list(r.list), dark: list(r.dark), unsent: list(r.unsent) } : { ok: false, why: r && r.why };
+  draw();
+}
+const list = v => Array.isArray(v) ? v : [];
 async function findNear() {
   near = null;
   draw();
@@ -739,6 +759,7 @@ function open(p) {
   sure = '';
   stack.push({ name: p.name, arg: p.arg, at: 0 });
   if (p.name === 'near') return findNear();
+  if (p.name === 'seen') return findSeen();
   if (p.name === 'part') loadControls();
   draw();
   const s = cur();
