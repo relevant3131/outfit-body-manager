@@ -583,10 +583,29 @@ check(convars.vimp_time_scale == '0', 'unless the server lets them')
 
 -- the controller, and closing
 call(a, 'close')
-check(a.focus[1] == false and a.blocked == false, 'closed: the game has the keys again')
+check(a.focus[1] == false and a.blocked == true, 'closed: the key that did it is kept from the game')
+run(400)
+check(a.blocked == false, 'and then the game has its keys again')
+deliver(a, a.env.__vimp_command, '+solacevi', 0, '')
+run(16)
+deliver(a, a.env.__vimp_command, '-solacevi', 0, '')
+deliver(a, a.env.__vimp_command, '+solacevi', 0, '')
+run(400)
+check(a.focus[1] == true and a.blocked == true, 'a key that bounces opens it once')
+call(a, 'close')
+run(16)
+deliver(a, a.env.__vimp_command, '+solacevi', 0, '')
+run(400)
+check(a.focus[1] == false and a.blocked == false, 'and the press that closed it does not open it again')
 a.pad = 0x82
 run(100)
 check(last(a, 'open') and a.focus[1] == true, 'the right stick and D-pad down open it')
+do
+    run(1500)
+    local downs = 0
+    for _, m in ipairs(a.nui) do if m.type == 'pad' and m.key == 'down' then downs = downs + 1 end end
+    check(a.focus[1] == true and downs == 0, 'held on: it stays open, and nothing moves')
+end
 a.pad = 0
 run(50)
 a.pad = 0x2

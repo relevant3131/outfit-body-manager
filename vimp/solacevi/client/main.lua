@@ -695,19 +695,26 @@ local function blockGame(on)
     try(SetGameKeyboardBlocked, on)
     try(SetGameMouseBlocked, on)
 end
+local changedAt = -1000
 local function setOpen(on)
     if on == open then return end
     if on and (not page or not alive()) then return end
-    open = on
+    open, changedAt = on, GetGameTimer()
     SetNuiFocus(on, on)
-    blockGame(on)
+    if on then blockGame(true)
+    else  -- the key that closed it is still down: the game doesn't get that one (Escape would open its own menu)
+        SetTimeout(300, function() if not open then blockGame(false) end end)
+    end
     send(on and 'open' or 'close', on and { state = state() } or {})
+end
+local function toggle()          -- one press, one change, however the key or the button bounces
+    if GetGameTimer() - changedAt >= 300 then setOpen(not open) end
 end
 call('close', function() setOpen(false) end)
 RegisterCommand(Config.Command or 'solace', function() setOpen(not open) end, false)  -- from the console; from the chat it comes through the server
 RegisterNetEvent('solacevi:open')
 AddEventHandler('solacevi:open', function() setOpen(true) end)
-RegisterCommand('+solacevi', function() setOpen(not open) end, false)
+RegisterCommand('+solacevi', toggle, false)
 RegisterCommand('-solacevi', function() end, false)
 RegisterKeyMapping('+solacevi', 'Open SolaceVI', 'keyboard', Config.Key or 'F4')
 
@@ -720,7 +727,7 @@ if Config.Controller ~= false and GetGamepadButtons then
             Wait(open and 0 or 50)
             local now = try(GetGamepadButtons) or 0
             if not open then
-                if now & 0x82 == 0x82 and was & 0x82 ~= 0x82 then setOpen(true) was = now since = {} goto next end
+                if now & 0x82 == 0x82 and was & 0x82 ~= 0x82 then toggle() was = now since = {} goto next end
             else
                 for _, c in ipairs(CLOSED_TO_GAME) do try(DisableControlAction, 0, c, true) end
                 local t = GetGameTimer()
@@ -735,7 +742,7 @@ if Config.Controller ~= false and GetGamepadButtons then
                         end
                     else since[b[1]] = nil end
                 end
-                if now & 0x82 == 0x82 and was & 0x82 ~= 0x82 then setOpen(false) end
+                if now & 0x82 == 0x82 and was & 0x82 ~= 0x82 then toggle() end
                 local _, _, rx = try(GetGamepadAxes)
                 if rx and math.abs(rx) > 0.25 and alive() and onFoot() then SetEntityHeading(me(), GetEntityHeading(me()) + rx * 0.045) end
             end

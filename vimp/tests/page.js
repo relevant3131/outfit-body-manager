@@ -68,6 +68,44 @@ function fakeGame() {
   await p.waitForTimeout(150);
   check(await title() === 'SolaceVI', 'the menu opens on Home');
   await shot('home');
+  // Keys that are still down. The page gets the keyboard in the middle of the press that opens it.
+  const press = (k, o = {}) => p.evaluate(([k, o]) => { window.dispatchEvent(new KeyboardEvent(o.up ? 'keyup' : 'keydown', { key: k, repeat: !!o.repeat, bubbles: true, cancelable: true })); }, [k, o]);
+  const isShown = () => T(() => getComputedStyle(document.getElementById('menu')).display !== 'none');
+  const reopen = async () => { await T(() => window.__say('close')); await p.waitForTimeout(40); await T(() => window.__open()); await p.waitForTimeout(40); };
+  await reopen();
+  await press('F4');
+  await p.waitForTimeout(60);
+  check(await isShown(), "the press that opened it arrives late: it stays open");
+  for (let i = 0; i < 45; ++i) { await press('F4', { repeat: true }); await p.waitForTimeout(33); }
+  check(await isShown(), 'the open key held down for a second and a half: it stays open');
+  await press('F4', { up: true });
+  await p.waitForTimeout(40);
+  check(await isShown(), 'let go: still open');
+  await press('F4');
+  await p.waitForTimeout(60);
+  check(!(await isShown()), 'pressed again: it closes');
+  await reopen();
+  for (let i = 0; i < 20; ++i) { await p.waitForTimeout(i ? 33 : 500); await press('F4'); }
+  check(await isShown(), 'the same where repeats look like new presses');
+  await press('F4', { up: true });
+  await press('F4');
+  await p.waitForTimeout(60);
+  check(!(await isShown()), 'and the next press closes it');
+  await T(() => window.__open());
+  await p.waitForTimeout(800);
+  await press('F4');
+  await p.waitForTimeout(60);
+  check(!(await isShown()), 'a quick tap the page never saw: the next press closes it');
+  await T(() => window.__open());
+  await p.waitForTimeout(40);
+  for (let i = 0; i < 5; ++i) await press('Enter', { repeat: true });
+  check(await title() === 'SolaceVI', 'Enter still down from the chat picks nothing');
+  await home('clothes');
+  const deep = await T(() => window.__test.state().stack.length);
+  await press('Escape');
+  for (let i = 0; i < 5; ++i) await press('Escape', { repeat: true });
+  await p.waitForTimeout(40);
+  check(deep === 2 && await isShown() && await title() === 'SolaceVI', 'Escape held down goes back one page, not all the way out');
   await home('clothes');
   check(await title() === 'Clothes', 'Clothes opens');
   await shot('clothes');

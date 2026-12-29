@@ -897,15 +897,22 @@ function type(ch) {
 function fit() { document.documentElement.style.setProperty('--z', Math.max(.4, innerHeight / 1080 * prefs.size / 100)); }
 addEventListener('resize', fit);
 
+// The key that opens the menu is still down when the page gets the keyboard, so its own press and repeats arrive here too. They don't
+// count: it closes the menu only once it has been let go. The page may never hear of that, so after a moment without it, it counts as let go.
+const LET_GO = 700;
+let openPress = 0;               // until then a press of the open key is the one that opened the menu
+const isOpenKey = e => e.key.toUpperCase() === openKey.toUpperCase();
+addEventListener('keyup', e => { if (isOpenKey(e)) openPress = 0; });
 addEventListener('keydown', e => {
   if (!shown) return;
+  if (isOpenKey(e) && (e.repeat || performance.now() < openPress)) return e.preventDefault(), void (openPress && (openPress = performance.now() + LET_GO));
   if (usingPad) usingPad = false, draw();
   if (box) {
-    if (e.key === 'Escape') answer(box.buttons.length - 1), e.preventDefault();
-    else if (e.key === 'Enter' && (!e.shiftKey)) answer(0), e.preventDefault();
+    if (e.key === 'Escape') e.repeat || answer(box.buttons.length - 1), e.preventDefault();
+    else if (e.key === 'Enter' && (!e.shiftKey)) e.repeat || answer(0), e.preventDefault();
     return;
   }
-  if (e.key.toUpperCase() === openKey.toUpperCase()) return e.preventDefault(), void ask('close');
+  if (isOpenKey(e)) return e.preventDefault(), void ask('close');
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const finding = !page.home && page.rows[0] && page.rows[0].find && (cur().at === 0 || query[page.rows[0].find]);
   const k = e.key;
@@ -917,8 +924,8 @@ addEventListener('keydown', e => {
   else if (k === 'PageUp') jumpBy(-12);
   else if (k === 'PageDown') jumpBy(12);
   else if (k === 'Enter') e.repeat || enter();
-  else if (k === 'Escape') goBack();
-  else if (k === 'Backspace') { if (!(finding && query[page.rows[0].find] && type(null))) goBack(); }
+  else if (k === 'Escape') e.repeat || goBack();
+  else if (k === 'Backspace') { if (!(finding && query[page.rows[0].find] && type(null))) e.repeat || goBack(); }
   else if (k.length === 1 && finding && (k !== ' ' || query[page.rows[0].find])) type(k);
   else if (/^[qQ]$/.test(k)) page.tabs && setTab(page.tab - 1);
   else if (/^[eE]$/.test(k)) page.tabs && setTab(page.tab + 1);
@@ -958,7 +965,7 @@ async function returnLook(s) {  // a new body, and it wasn't us
 }
 const goodLast = s => s && typeof s.model === 'string' && L.personBy.has(s.model) && Array.isArray(s.worn) && s.worn.length > 0;
 const on = {
-  open: d => { shown = true; take(d); fit(); sound('open'); $('menu').classList.remove('hidden'); draw(); },
+  open: d => { shown = true; openPress = performance.now() + LET_GO; take(d); fit(); sound('open'); $('menu').classList.remove('hidden'); draw(); },
   close: () => { shown = false; box = null; drag = spin = null; $('ask').classList.add('hidden'); $('menu').classList.add('hidden'); sound('back'); },
   saves: d => {
     const first = !gotSaves;
