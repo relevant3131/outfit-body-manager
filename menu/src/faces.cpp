@@ -2303,6 +2303,17 @@ void toShape(json::Value* shape) {
         shape->set(k == FACE ? "face_of" : "body_of", json::Value::string(!p.on() ? "" : !p.id.empty() ? p.id : modelText(p.model)));
         if (p.on()) shape->set(k == FACE ? "face_part" : "body_part", partJson(p));
     }
+    // A face or a body that comes with somebody's whole look is in the save as that look's number, which only this game can use. The menu on a
+    // VI:MP server can't, and there the game picks one of the person's faces at random. So which face and body pieces they are is in it too.
+    // Nothing in this menu reads it.
+    if (g_lead[w].now.part[FACE].byLook || g_lead[w].now.part[BODY].byLook) {
+        std::vector<Worn> on;
+        json::Value seen = json::Value::array();
+        if (metaped::worn(game::me(), &on, nullptr))
+            for (const Worn& x : on)
+                if (x.item && (isFace(x.cat) ? g_lead[w].now.part[FACE].byLook : isBody(x) && g_lead[w].now.part[BODY].byLook) && seen.arr.size() < 64) seen.arr.push_back(json::Value::string(styleText(x)));
+        if (!seen.arr.empty()) shape->set("look_pieces", std::move(seen));
+    }
     {   // 1.3.9 (Nate: "character is everything visible on the character"): Body Layers taken off, and the ones on that the
         // style above has no place for (lashes)
         std::vector<Worn> off, on;
