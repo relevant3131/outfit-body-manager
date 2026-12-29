@@ -1377,9 +1377,20 @@ struct HlFr { uintptr_t f; float z, lift; };
 HlFr g_hlFr[16] = {};
 int g_hlFrNext = 0;
 std::atomic_flag g_hlLock = ATOMIC_FLAG_INIT;
+// 2.0.0 beta 25 (Hanna's log, 29 Dec 00:29:37.977: the ped's body went on, and nothing of anybody's after it): the threads that pose people wait
+// here, and the frame waits for them. So never for long, and nothing of the game's is read or written with it held: a fault there
+// left it taken for good (the callbacks' own fault guard doesn't give it back), and every pose after it stood still.
+std::atomic<uint32_t> g_hlLate{0};
 struct HlLock {
-    HlLock() { while (g_hlLock.test_and_set(std::memory_order_acquire)) _mm_pause(); }
-    ~HlLock() { g_hlLock.clear(std::memory_order_release); }
+    bool have = false;
+    HlLock() {
+        for (int i = 0; i < 20000 && !have; ++i) {
+            have = !g_hlLock.test_and_set(std::memory_order_acquire);
+            if (!have) _mm_pause();
+        }
+        if (!have) g_hlLate.fetch_add(1, std::memory_order_relaxed);
+    }
+    ~HlLock() { if (have) g_hlLock.clear(std::memory_order_release); }
 };
 inline bool hlIsWork(uintptr_t f) {
     const int n = std::min(g_hlWorkN.load(std::memory_order_acquire), 32);
@@ -1471,21 +1482,26 @@ void hlCopyJob(uintptr_t job) {
         float had = 0;
         if (memcmp(&vt, &vf, 4) == 0) {
             HlLock lk;
-            had = hlFrGet(from, vf);
+            if (lk.have) had = hlFrGet(from, vf);
         }
         if (had != 0) *zt = vt - had;
         return;
     }
     if (!hlIsWork(from)) return;
-    HlLock lk;
-    const float had = memcmp(&vt, &vf, 4) == 0 ? hlFrGet(from, vf) : 0.f;
-    if (had != 0)
-        hlFrSet(to, vt, had);  // a copy of a frame that is lifted already
-    else if (std::fabs(lift) >= standing::kLeast && std::fabs(lift) <= standing::kMost && std::isfinite(vt)) {
-        *zt = vt + lift;
-        hlFrSet(to, vt + lift, lift);
-    } else
-        hlFrSet(to, vt, 0);
+    bool put = false;
+    {
+        HlLock lk;
+        if (!lk.have) return;
+        const float had = memcmp(&vt, &vf, 4) == 0 ? hlFrGet(from, vf) : 0.f;
+        if (had != 0)
+            hlFrSet(to, vt, had);  // a copy of a frame that is lifted already
+        else if (std::fabs(lift) >= standing::kLeast && std::fabs(lift) <= standing::kMost && std::isfinite(vt)) {
+            put = true;
+            hlFrSet(to, vt + lift, lift);
+        } else
+            hlFrSet(to, vt, 0);
+    }
+    if (put) *zt = vt + lift;
 }
 void hipPose(uintptr_t skel) {
     const float off = g_hlOff.load(std::memory_order_relaxed);
@@ -1511,7 +1527,7 @@ void hipPose(uintptr_t skel) {
         const float v = *fz;
         {
             HlLock lk;
-            pre = hlFrGet(frame, v);
+            if (lk.have) pre = hlFrGet(frame, v);
         }
         if (!(pre != 0 && std::fabs(d[6] - v) < 1e-4f)) pre = 0;
     } else if (g_hlSeen && stillOurs(d + 4, g_hlLast, 2e-4f)) {
@@ -1543,9 +1559,12 @@ void hipPose(uintptr_t skel) {
     for (int k = 0; k < 2; ++k) F[k][2] -= mv.feet;
     d[6] = base[2] + lift;
     if (fz && std::fabs(*fz - (base[2] + pre)) < 1e-4f) {
-        *fz = d[6];
-        HlLock lk;
-        hlFrSet(frame, d[6], lift);
+        bool noted = false;
+        {
+            HlLock lk;
+            if ((noted = lk.have)) hlFrSet(frame, d[6], lift);
+        }
+        if (noted) *fz = d[6];
     }
     liftOut = lift;
     g_hlLast[0] = d[4], g_hlLast[1] = d[5], g_hlLast[2] = d[6];
@@ -2308,6 +2327,20 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
 // ============================================================================================
 //  Public
 // ============================================================================================
+#if defined(_WIN32) && defined(_MSC_VER)
+// For stall.cpp, any thread: what the game's pose threads are in of ours right now.
+std::string poseThreads() {
+    std::string t;
+    for (const HookSite& h : g_sites)
+        if (h.h && h.h->installed) t += util::fmt("%s%s %ld", t.empty() ? "" : ", ", h.what, long(h.h->busy));
+    const bool taken = g_hlLock.test_and_set(std::memory_order_acquire);
+    if (!taken) g_hlLock.clear(std::memory_order_release);
+    return (t.empty() ? "no hooks of ours" : "inside our hooks: " + t) + (taken ? ", the standing height's lock is taken" : "") +
+           util::fmt(", %u waits given up, fault %d", g_hlLate.load(), g_poseFault.load());
+}
+#else
+std::string poseThreads() { return ""; }
+#endif
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
 // What the game made the body with: every frame, before ours is written: a size there that isn't ours is the game's.

@@ -2,6 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 25 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Switching to a ped no longer fights with another mod that watches Jason or Lucia for looks worn there.** Such a mod builds them as themselves again when it
+  sees one of those pieces. This menu now stays out of its way until it's done, and then puts the ped on once more, whole. If they're turned
+  back after that too, you get your own Jason or Lucia, all of them, with their own sliders, instead of something in between. The ped stays kept:
+  switch on Home to try again.
+- **The ped's own hair color, brows and lashes stay.** They were swapped for near ones when the other mod had really meant the body.
+- **A ped saved up to beta 22 gets their own body.** It was read off another look of the same person, who can be built differently. A ped that beta 23
+  or 24 had filled in that way is put right at the next switch. The file from before is kept as two_looks.beta24.json.
+- **One way the game could stand still while a ped's body went on is gone.** A log can't show where a game stops, so this may not be the one that
+  happened. If the game ever stands still for 5 seconds now, ViceHook.log says where.
+- **Characters saved with somebody's look now hold which face and body that was.** Until now such a save only had the number of the look, so on a
+  VI:MP server the game picked one of that person's faces at random. Save a character again to have it in there. Nothing in this menu changes.
+
 ## 2.0.0 beta 24 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

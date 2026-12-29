@@ -1420,6 +1420,9 @@ void flipLook() {
     json::Value shape;
     if (to && json::parse(g_two[w].look[1].shape, &shape) && faces::pedIncomplete(shape))
         return faces::pedComplete(shape, w, g_two[w].look[1].name, [w](const json::Value& all) {
+            json::Value was;
+            if (!g_twoFound.empty() && json::parse(g_two[w].look[1].shape, &was) && was.flag("ped_read"))  // read again (beta 25): the one from before is kept
+                util::writeFileSoon(util::stateDir() + L"two_looks.beta24.json", g_twoFound);
             g_two[w].look[1].shape = json::write(all, false);
             if (game::lead() == w) goLook(w, 1, nullptr, false);
         });
@@ -1432,6 +1435,7 @@ void ownLookThen(std::function<void()> then) {
     keepBefore(w);
     goLook(w, 0, nullptr, false, std::move(then));
 }
+bool pedTurnedBack(int w) { return twoRead(), turnedBack(w); }
 std::string pedLookName(int w) { return twoRead(), pedCalled(w); }
 void lookRow(ui::Menu& m) {
     const int w = game::lead();

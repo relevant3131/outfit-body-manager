@@ -13,6 +13,7 @@
 // down, while something still changes, or just after a load, a switch or a sleep, until what the menu puts back is on again.
 struct Look { std::string name, data, shape; uint64_t sig = 0; bool any() const { return !shape.empty(); } };
 struct Two { int on = 0; bool half = false; Look look[2]; };  // on: 0 their own, 1 the ped's; half: that one didn't get to go on fully (a crash, a switch)
+std::string g_twoFound;          // two_looks.json as this session found it
 Two g_two[2];                    // 0 Lucia, 1 Jason
 bool g_twoRead = false;
 struct Flip { bool on = false; int w = 0, to = 0; std::function<void()> then; } g_flip;
@@ -82,6 +83,7 @@ void twoRead() {
         util::log("two looks: %s: %s on; own look %s, ped %s%s", leadIs(w), g_two[w].on ? "the ped is" : "their own is", g_two[w].look[0].any() ? "kept" : "not kept yet",
                   g_two[w].look[1].any() ? g_two[w].look[1].name.c_str() : "nobody yet", g_two[w].half ? "; it was cut off while going on" : "");
     }
+    g_twoFound = t;
     util::writeFileSoon(util::stateDir() + L"two_looks.before.json", t);  // as this session found them: a way back by hand
 }
 // Everything about them, in one number: a change of any of it is a change of the look.
@@ -190,9 +192,12 @@ void goLook(int w, int to, const Entry* as, bool step, std::function<void()> the
         const bool ok = there && T.on == to;
         if (ok) {
             if (step) undoTo(w, from, to, was);
+            if (outside::waiting(w)) util::log("two looks: %s: another mod is changing them right now: it goes on again after", leadIs(w));
+            else if (step) {}
             else if (to) util::toast("You're %s now. Your own %s is kept as it was.", pedCalled(w).c_str(), leadIs(w));
             else util::toast(bare ? "%s's own face and body again. The clothes stay: this look is kept from now on." : "%s again, as you left them.", leadIs(w));
-            if (step && to) util::toast("You're %s now. Your own %s is kept: switch back on Home.", pedCalled(w).c_str(), leadIs(w));
+            if (outside::waiting(w)) {}
+            else if (step && to) util::toast("You're %s now. Your own %s is kept: switch back on Home.", pedCalled(w).c_str(), leadIs(w));
             else if (step) util::toast("That's your %s now. The ped is kept: switch on Home.", leadIs(w));
         }
         std::function<void()> next = std::move(g_flip.then);
@@ -200,6 +205,24 @@ void goLook(int w, int to, const Entry* as, bool step, std::function<void()> the
         if (ok && next) g_twoNext = std::move(next);
         ui::refresh();
     });
+}
+// The menu's own fiber, nothing of ours running: another mod built lead W again after the ped went back on, too. Up to beta 24 only the
+// clothes went on then, and the ped's body sliders stayed on Lucia's own body (Hanna's log, 29 Dec 00:29:05). Now it's one of the two looks,
+// whole: the ped, when that mod says it has stopped looking (once), and else their own as it was kept. The ped's stays kept.
+bool turnedBack(int w) {
+    if (session::on() || w != game::lead() || !slotOf(w) || g_flip.on) return false;
+    static double again[2] = {-1e9, -1e9};
+    const double now = util::now();
+    if (!outside::watched(w) && g_two[w].look[1].any() && now - again[w] > 600.0) {
+        again[w] = now;
+        util::log("two looks: %s: the other mod has stopped changing them back by itself: the ped goes on once more", leadIs(w));
+        goLook(w, 1, nullptr, false);
+        return true;
+    }
+    wearlook::standDown(w);  // they've been built as themselves already: no look to take off them first
+    util::notify("Another mod keeps changing %s back, so %s is in their own look again. The ped is kept: switch on Home to try once more.", leadIs(w), leadIs(w));
+    goLook(w, 0, nullptr, false);
+    return true;
 }
 // The flip can't be now: said why.
 bool canFlip() {

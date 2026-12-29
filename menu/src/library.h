@@ -30,6 +30,7 @@ size_t undoSteps();
 // ---- 2.0.0 beta 23: Jason and Lucia each have two looks, their own and a ped's, and both keep what you change (two_looks.inc)
 int lookSlot(int w);                   // the one lead w has on: 0 their own, 1 the ped's
 void flipLook();                       // the other one goes on
+bool pedTurnedBack(int w);             // beta 25: another mod keeps taking the ped off lead w: back in their own look (false: the ped isn't on)
 void ownLookThen(std::function<void()> then);  // their own on (the ped is kept), then this
 void lookRow(ui::Menu& m);             // Home: which one is on, and the switch
 std::string pedLookName(int w);        // who their ped is ("" nobody yet)

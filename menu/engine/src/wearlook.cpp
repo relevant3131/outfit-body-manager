@@ -2475,6 +2475,11 @@ bool lookOn(const Ped& p) {
     const int w = who(p);
     return w >= 0 && g_st[w].on;
 }
+bool shown(const Ped& p) {  // beta 25: and it's really on them, not only meant to be
+    load();
+    const int w = who(p);
+    return w >= 0 && g_st[w].on && showing(w, p);
+}
 bool applying() { return g_applying; }
 // 0.14.0: the failsafe, before it builds lead w afresh: their own head and body written back first (ownRecordBack)
 void recordBack(int w) {

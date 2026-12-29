@@ -320,7 +320,84 @@
                 CHECK(file(lastFile) == old, "the old file is left as it was");
                 flip();
                 CHECK(sorted(now()) == sorted(own1), "and off again (%s)", missing(own1).c_str());
+                // beta 25: read off the look they were saved in, not the first one of that model (hanna 4 is look 12)
+                if (v.get("shape") && v.get("shape")->get("ped")) {
+                    json::Value pedIs = *v.get("shape")->get("ped");
+                    pedIs.set("look", json::Value::number(1)), is.set("shape", pedIs);
+                }
+                const std::string old2 = json::write(is, true) + "\n";
+                if (FILE* f = fopen(lastFile.c_str(), "wb")) fwrite(old2.data(), 1, old2.size(), f), fclose(f);
+                const uint32_t belly = bodyshape::testControls({"belly_fat"})[0];
+                int hiddenLook = 0;
+                const auto dressOf = looks::simDress;
+                const auto bodyOf = bodyshape::simBody;
+                looks::simDress = [&](const Ped& p, int look) { if (p.a != g_playerNow) hiddenLook = look; dressOf(p, look); };
+                bodyshape::simBody = [&](const Ped& p, bodyshape::PedBody* out) { if (game::modelOf(p) != kWoman) return false; out->controls[belly] = hiddenLook == 1 ? 0.6f : 0.1f, out->size = 1.f; return true; };
+                faces::forgetSwaps(0), wearlook::testReset(), dressLucia(own1), run(2);
+                library::testTwo(true), run(6), g_logged.clear(), flip(), run(6);
+                const float right = slider(body(), "belly_fat");
+                CHECK(library::lookSlot(0) == 1 && has(aHead) && right > 35 && twoText().find("\"ped_look\": 1") != std::string::npos, "a ped saved in another look of theirs: that look's body (belly %.0f%%)", right);
+                flip();
+                // what beta 24 had filled in from the first look
+                json::Value two;
+                CHECK(json::parse(twoText(), &two), "(two_looks.json)");
+                json::Value lu = *two.get("lucia"), pe = *lu.get("ped"), sh = *pe.get("shape"), cut = json::Value::object(), thin = json::Value::object();
+                for (const auto& m : sh.obj) if (m.first != "ped_look" && m.first != "body") cut.set(m.first, m.second);
+                thin.set("belly_fat", json::Value::number(5)), cut.set("body", thin);
+                pe.set("shape", cut), lu.set("ped", pe), two.set("lucia", lu);
+                const std::string wrong = json::write(two, true) + "\n";
+                if (FILE* f = fopen(twoFile.c_str(), "wb")) fwrite(wrong.data(), 1, wrong.size(), f), fclose(f);
+                remove((state + "two_looks.beta24.json").c_str());
+                library::testTwo(false), run(4), flip(), run(6);
+                CHECK(has(aHead) && std::fabs(slider(body(), "belly_fat") - right) < 1.f, "the thin body beta 24 gave her: put right from the save in it (belly %.0f%%)", slider(body(), "belly_fat"));
+                CHECK(file(state + "two_looks.beta24.json") == wrong, "and the file from before is kept");
+                { std::string t = body(); const size_t i = t.find("belly_fat="); t.replace(i, t.find(';', i) == std::string::npos ? std::string::npos : t.find(';', i) - i, "belly_fat=70"); bodyshape::setBodyText(t, "lucia"); }
+                run(60), flip(), flip();
+                CHECK(std::fabs(slider(body(), "belly_fat") - 70) < 1.f, "a slider moved after that is never read over (%.0f%%)", slider(body(), "belly_fat"));
+                flip();
+                looks::simDress = dressOf, bodyshape::simBody = bodyOf;
                 remove(lastFile.c_str());
+            }
+            // ---- beta 25 (Hanna's log, 29 Dec 00:28:32 to 00:29:37): another mod's record has the body this ped comes with, and it builds
+            // Lucia afresh each time it sees it: 4 times in 5 minutes, then it says in its record that it has stopped
+            {
+                const std::string rec = g_root + "mods/AnotherMod/";
+                CHECK(system(("mkdir -p '" + rec + "'").c_str()) == 0, "(another mod's folder)");
+                auto record = [&](bool paused) { if (FILE* f = fopen((rec + "wear_look.ini").c_str(), "wb")) fprintf(f, "lucia_model=1\nlucia_on=0\nlucia_guard=1\nlucia_paused=%d\nlucia_donor=%08X,%08X\njason_guard=0\n", paused, aUp, aLow), fclose(f); };
+                bool paused = false, inJob = false, midJob = false;
+                int fixes = 0, bad = 0, ofOurs = 0;
+                double next = 0, doneAt = -1;
+                const std::string ownShape = body();
+                const std::vector<uint32_t> own = now();
+                const auto timeWas = g_onTime;
+                record(false), outside::testReset(), metaped::simObject = 1;
+                g_onTime = [&] {
+                    if (doneAt > 0 && g_simTime >= doneAt) doneAt = -1, dressLucia(own);
+                    if (!paused && doneAt < 0 && g_simTime >= next) {
+                        next = g_simTime + 1.0;
+                        bad = has(aUp) || has(aLow) ? bad + 1 : 0;
+                        if (bad >= 2) {
+                            bad = 0;
+                            if (++fixes > 4) paused = true, --fixes, record(true);
+                            else ++metaped::simObject, midJob = midJob || inJob, dressLucia(own), doneAt = g_simTime + 2.0;
+                        }
+                    } else if (doneAt > 0 && has(aHead) && !ofOurs) ++ofOurs;
+                    outside::tick(g_simTime, faces::swappedNow() || wearlook::lookOn(game::me()), inJob);
+                };
+                auto live = [&](double secs) { for (const double until = g_simTime + secs; g_simTime < until;) { frame(), g_onTime(), wardrobe::tick(g_simTime), faces::tick(g_simTime), wearlook::tick(g_simTime); inJob = true, jobs::runPosted(), inJob = false; } };
+                live(20), g_logged.clear();
+                library::flipLook(), live(60);
+                CHECK(library::lookSlot(0) == 0 && lucia(own, ownShape) && logged("Another mod keeps changing Lucia back") == 1, "it turns her back twice: Lucia then, all of her, her own sliders too, and it's said once (%s; %s; %d times)", missing(own).c_str(), body().c_str(), fixes);
+                CHECK(fixes == 2 && !has(aHead), "and nothing more is tried by itself (%d)", fixes);
+                CHECK(outside::testLearned(0) == 0, "its record says what it watches for: no hair colour, brow or lash is blamed for it (%d)", int(outside::testLearned(0)));
+                library::flipLook(), live(60);
+                library::flipLook(), live(90);
+                CHECK(paused && library::lookSlot(0) == 1 && has(aHead) && has(aUp), "pressed again, and again: the other mod has stopped by itself after its four, and the ped's on");
+                live(60);
+                CHECK(has(aHead) && has(aUp) && fixes == 4, "and stays on (%d)", fixes);
+                library::flipLook(), live(10);
+                CHECK(lucia(own, ownShape), "Lucia is there to go back to (%s; %s)", missing(own).c_str(), body().c_str());
+                g_onTime = timeWas, remove((rec + "wear_look.ini").c_str()), outside::testReset();
             }
             g_onRespawn = respawnWas;
             faces::forgetSwaps(0), wearlook::testReset(), library::testTwo(true), dressLucia(hers), run(2);
