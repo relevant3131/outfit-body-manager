@@ -751,7 +751,7 @@ def _repair(text, depth=0, states=None):
                         return cand
     return None
 
-def _unpack(text, version):
+def _unpack(text, version, most=MAX_DECODED):
     try:
         blob = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
     except Exception:
@@ -769,7 +769,7 @@ def _unpack(text, version):
         raise CodeError("the code's version doesn't match")
     d = zlib.decompressobj()
     try:
-        raw = d.decompress(body[1:], MAX_DECODED)
+        raw = d.decompress(body[1:], most)
     except zlib.error:
         raise CodeError("the code is damaged")
     if d.unconsumed_tail:
@@ -784,6 +784,8 @@ def decode(code: str) -> Item:
     code = "".join(code.split())  # chat apps wrap and pad long codes
     if len(code) > MAX_CODE:
         raise CodeError("that's too long to be a code")
+    if is_all_code(code):
+        raise CodeError("that code has every look in it: import it in the app's Import a code box")
     m = re.match(r"^(OUTFIT|BODY|BOTH|POSE|SCENE|THEME|FLOCK)(\d{1,3})-([A-Za-z0-9_-]+)$", code)
     if not m:
         raise CodeError("that isn't one of our codes (they start with OUTFIT1-, BODY1-, BOTH1-, POSE1-, SCENE1- or THEME1-)")
@@ -814,6 +816,78 @@ def decode(code: str) -> Item:
     if kind == BODIES and not item.who and isinstance(item.shape, dict) and item.shape.get("who") in ("jason", "lucia"):
         item.who = item.shape["who"]
     return validate(item)
+
+
+# Every look in one code (for moving to or from the menu on a VI:MP server): ALL1- and the same packing, with a list of the
+# looks as their own codes hold them, each with its type. The codes above stay exactly as they are.
+MAX_ALL_CODE = 6_000_000
+MAX_ALL_DECODED = 24 * 1024 * 1024
+MAX_ALL_LOOKS = 2000
+
+
+def is_all_code(code) -> bool:
+    return bool(re.match(r"^\s*ALL\d{1,3}-", code or ""))
+
+
+def encode_all(items) -> str:
+    """One code with every outfit, body and character of items (poses, scenes and themes have codes of their own)."""
+    looks = []
+    for item in items:
+        if item.kind in EXTRAS:
+            continue
+        item = validate(Item(**{**item.__dict__}))
+        d = {"type": TYPE_OF[item.kind], **item.payload(), "created": item.created}
+        if item.folder:
+            d["folder"] = clean_folder(item.folder)
+        if item.pinned:
+            d["pinned"] = True
+        looks.append(d)
+    if not looks:
+        raise CodeError("there's nothing saved yet")
+    text = ""
+    for n in range(400):  # as encode: without what a chat app takes for italics or underline
+        d = {"looks": looks}
+        if n:
+            d["n"] = n
+        raw = json.dumps(d, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        if len(raw) > MAX_ALL_DECODED:
+            raise CodeError("that's too much for one code")
+        body = bytes([1]) + zlib.compress(raw, 9)
+        text = base64.urlsafe_b64encode(body + struct.pack(">I", zlib.crc32(body))).rstrip(b"=").decode("ascii")
+        if ("_-" not in text and "__" not in text and not text.endswith("_")) or (len(raw) > 60000 and n > 2):
+            break
+    return "ALL1-" + text
+
+
+def decode_all(code: str):
+    """The looks of an ALL1- code, and how many of them couldn't be read."""
+    code = "".join(code.split())
+    m = re.match(r"^ALL(\d{1,3})-([A-Za-z0-9_-]+)$", code)
+    if not m or len(code) > MAX_ALL_CODE:
+        raise CodeError("that isn't a code with every look in it")
+    if m.group(1) != "1":
+        raise CodeError("this code is from a newer version: update first")
+    d = _unpack(m.group(2), 1, MAX_ALL_DECODED)
+    looks = d.get("looks") if isinstance(d, dict) else None
+    if not isinstance(looks, list) or len(looks) > MAX_ALL_LOOKS:
+        raise CodeError("the code is damaged")
+    kinds, items, bad = {TYPE_OF[k]: k for k in (OUTFITS, BODIES, BOTH)}, [], 0
+    for x in looks:
+        try:
+            kind = kinds[x["type"]]
+            who = x.get("who") or (x.get("shape") or {}).get("who") or ""
+            created = x.get("created", 0)
+            item = Item(kind=kind, name=x.get("name", ""), who=who if who in ("jason", "lucia") else "", outfit=x.get("outfit", "") if kind != BODIES else "",
+                        shape=x.get("shape", {}) if kind != OUTFITS else {}, created=created if isinstance(created, int) and not isinstance(created, bool) else 0,
+                        pinned=x.get("pinned") is True, folder=clean_folder(x.get("folder", "")),
+                        face_of=x.get("face_of", "") if isinstance(x.get("face_of", ""), str) else "",
+                        body_of=x.get("body_of", "") if isinstance(x.get("body_of", ""), str) else "")
+            items.append(validate(item))
+        except (CodeError, KeyError, TypeError, AttributeError):
+            bad += 1
+    if not items:
+        raise CodeError("there are no looks in that code")
+    return items, bad
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1122,6 +1196,23 @@ if __name__ == "__main__":
             c = encode(Item(kind=BOTH, name="Look " + "x" * k, who="lucia", outfit=discord.outfit, shape=discord.shape))
             t = c.split("-", 1)[1]
             assert "_-" not in t and "__" not in t and not t.endswith("_") and decode(c).outfit == discord.outfit
+        # every look in one code: each comes out as it went in, and one bad one doesn't take the rest with it
+        golden = [decode(c) for codes in (CODES_1_0_0, CODES_1_1_0) for c in codes.values()] + [real_both, real_body, discord]
+        everything = encode_all(golden + [Item(kind=POSES, name="A pose", data={"pose": "x"})])
+        back, lost = decode_all(everything)
+        assert everything.startswith("ALL1-") and is_all_code(everything) and not is_all_code(CODES_1_0_0["outfit"]) and lost == 0
+        assert [(i.name, i.kind, i.who, i.outfit, i.shape) for i in back] == [(i.name, i.kind, i.who, i.outfit, i.shape) for i in golden]
+        for wrong in (everything[:-9], everything.replace("ALL1", "ALL2"), "ALL1-abc", CODES_1_0_0["outfit"]):
+            try:
+                decode_all(wrong)
+                raise AssertionError(wrong[:12])
+            except CodeError:
+                pass
+        try:
+            decode(everything)
+            raise AssertionError("an ALL code isn't one look")
+        except CodeError:
+            pass
         for name in ("body_swapped", "both_swapped"):
             sh = decode(CODES_1_1_0[name]).shape
             assert sh["face_of"] == "cs_vicki" and sh["body_of"] == "cs_valentina" and len(sh["style"]) == 1, name

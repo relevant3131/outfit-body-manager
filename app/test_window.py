@@ -118,6 +118,22 @@ def main():
     assert len(Library(lib.root).items(BODIES)) == 2
     assert "already have" in app.toast.text, app.toast.text
 
+    # every look in one code: copied from here, and the ones that aren't here yet come back from it
+    app.copy_all()
+    pump(app, 0.3)
+    everything = app.clipboard_get()
+    counts = {k: len(Library(lib.root).items(k)) for k in (OUTFITS, BODIES, BOTH)}
+    assert everything.startswith("ALL1-") and str(sum(counts.values())) in app.toast.text, app.toast.text
+    app.import_code(everything)
+    pump(app, 0.3)
+    assert "0 looks added" in app.toast.text and {k: len(Library(lib.root).items(k)) for k in counts} == counts, app.toast.text
+    gone = next(i for i in Library(lib.root).items(OUTFITS) if i.name == "Beach Day")
+    lib.delete(gone)
+    app.import_code(everything)
+    pump(app, 0.3)
+    assert "1 look added" in app.toast.text and "Beach Day" in [i.name for i in Library(lib.root).items(OUTFITS)], app.toast.text
+    shot(app, shots, "all-looks")
+
     # 1.3.3: a pose, a scene and a theme code: each in its own tab, shown with its summary
     import omcore
     golden = {"POSE1-": omcore.POSES, "SCENE1-": omcore.SCENES, "THEME1-": omcore.THEMES}
