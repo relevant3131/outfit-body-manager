@@ -24,6 +24,7 @@
 //
 // Translations (0.10.0): weather names in the selected language, by xuanwoa (github.com/xuanwoa, pull request #15).
 #include "obm_engine.h"
+#include "studio_hooks.h"
 #include "version.h"
 #include <algorithm>
 #include <atomic>
@@ -790,6 +791,7 @@ struct Feet {
     int faults = 0;
     bool liveTried = false;
     char why[160] = {};
+    std::string gateSaid;    // 2.0.0 beta 22: our own gate, where the ViceHook that's there hooks nothing: what it found
     bool safetyOff = false;  // 1.3.5: turned off at this start (the last one didn't get past starting)
 } g_feet;
 alignas(16) uint8_t g_feetData[3][0x70];
@@ -838,6 +840,22 @@ uint64_t packDetour(uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     return r;
 }
 
+// 2.0.0 beta 22: the ViceHook that comes with VISE before 1.1 says no to every hook. It is VISE's when it has this export, and once it
+// knows the game's image (asked for before) its answer stands: after kFeetAsks of them our own gate goes in, the studio's
+// (studio_hooks.h). It's one instruction that is written over, in one go, so no thread of the starting game has to be held for it.
+constexpr int kFeetAsks = 60;
+gatehook::Hook g_feetGate{kPackRva, reinterpret_cast<void (*)(void*)>(&packDetour), reinterpret_cast<void (**)(void*)>(&g_packOrig), "the snow's distances"};
+void feetGateOut() { gatehook::takeOut(g_feetGate); }
+bool feetGateIn(uint64_t base) {
+    if (!util::onPluginUnload(&feetGateOut)) return g_feet.gateSaid = "nothing would take it out again", false;
+    g_feetGate.notes = &g_feet.gateSaid;
+    std::string why;
+    if (!gatehook::put(g_feetGate, base, &why)) return g_feet.gateSaid += "; " + why, false;
+    gatehook::on(g_feetGate, true);
+    g_feetGate.notes = nullptr;  // the log is there by the time it's taken out
+    return true;
+}
+
 DWORD WINAPI feetHookMain(LPVOID) {
     const ULONGLONG t0 = GetTickCount64();
     // 1.3.5 (Nate, Dec 23: on by default, once it worked in his game on 1.3.4): on unless the player turned it off
@@ -878,12 +896,14 @@ DWORD WINAPI feetHookMain(LPVOID) {
     HMODULE me = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        reinterpret_cast<LPCWSTR>(&feetHookMain), &me);
-    while (GetTickCount64() - t0 < 120000) {
+    const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+    const bool vises = vh && GetProcAddress(vh, "vise_compat_vicehook_init");
+    for (int asks = 1; GetTickCount64() - t0 < 120000; ++asks) {
         uint64_t obj = 0;
         rpm(base + kSnowObjRva, &obj, 8);
         const int id = hookInstall(me, reinterpret_cast<void*>(base + kPackRva), reinterpret_cast<void*>(&packDetour),
                                    reinterpret_cast<void**>(&g_packOrig), kPackHead, sizeof kPackHead);
-        if (id > 0) {
+        if (id > 0 || (vises && asks == kFeetAsks && feetGateIn(base))) {
             uint64_t objNow = 0;
             rpm(base + kSnowObjRva, &objNow, 8);
             g_feet.tooLate = obj != 0 || (objNow != 0 && g_feet.fired == 0);
@@ -891,9 +911,10 @@ DWORD WINAPI feetHookMain(LPVOID) {
             g_feet.hook = 1;
             return 0;
         }
+        if (vises && asks >= kFeetAsks) break;
         Sleep(2);  // ViceHook may not have started yet
     }
-    snprintf(g_feet.why, sizeof g_feet.why, "ViceHook didn't take the hook in 2 minutes");
+    snprintf(g_feet.why, sizeof g_feet.why, vises ? "VISE's ViceHook didn't take it, nor did our own gate" : "ViceHook didn't take the hook in 2 minutes");
     g_feet.hook = -1;
     return 0;
 }
@@ -950,6 +971,7 @@ void bootReport() {
 #endif
     if (!saidHook && g_feet.hook != 0) {
         saidHook = true;
+        if (!g_feet.gateSaid.empty()) util::log("weather: snow from your feet: our own gate: %s", g_feet.gateSaid.c_str());
         if (g_feet.hook < 0) util::log("weather: snow from your feet: no hook (%s)", g_feet.why);
         else util::log("weather: snow from your feet: hook on the game's packing in, %.3f s after the plugin loaded%s", g_feet.hookAfter,
                        g_feet.tooLate ? " (the renderer was already made: ours will be made when Fill In needs them)" : "");

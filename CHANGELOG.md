@@ -2,6 +2,13 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 22 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Snow at Your Feet works on VISE before 1.1 too.** The ViceHook that comes with those versions turns down what it asks for, so the menu does
+  that part itself there. Nothing changes with ViceHook or a newer VISE, and it still turns itself off when the game closes while starting.
+
 ## 2.0.0 beta 21 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

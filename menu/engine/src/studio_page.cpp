@@ -649,6 +649,13 @@ int selfTest(std::string* out) {
     stop = true;
     if (other.joinable()) other.join();
     say(fine && in && !wrong, "in front of the game's own functions, also those with no script command's start");
+    // Snow at Your Feet's: a place in the middle of the game's code that reads something far on, called by another thread all the while
+    auto* const snow = static_cast<uint8_t*>(VirtualAlloc(nullptr, gatehook::kSnowTest, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    how.clear();
+    bool snowy = false;
+    const bool snowFine = snow && util::guarded([&] { snowy = gatehook::snowTest(snow, &how); }, &how);
+    say(snowFine && snowy, "in front of the function that packs the snow's distances");
+    if (snow) VirtualFree(snow, 0, MEM_RELEASE);
     return bad;
 }
 }  // namespace page

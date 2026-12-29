@@ -24,6 +24,8 @@ struct Look {
     int moved = 0;      // Own: how many bytes of whole instructions make room for ours
     int branch = 0;     // Own: where in those a short "je" is, that has to be written anew in its new place; 0: none
     bool plain = false; // Own: no script command but a function of the game that any of its threads may call
+    int rip = 0;        // Own: where in those a distance to something of the game is (four bytes, the instruction ends with them), written anew too; 0: none
+    bool one = false;   // Own: all of it is one instruction, so no thread can stand in the middle of what's written over
     uint64_t to = 0;    // Jump: where it leads
 };
 // B: at least 24 bytes read at AT. slot: reads the 8 bytes a jump names its goal by; 0: it can't be read.
@@ -39,6 +41,7 @@ struct Hook {
     bool in = false;
     bool over = false;            // over another jump
     uint8_t was[8] = {}, now[8] = {};
+    std::string* notes = nullptr; // what would go in the log goes here: for one put in before the log may be written to
 };
 // Puts the gate in, leading straight on: nothing changes for the game yet. Logs what the place starts with, and whose jump it is.
 // False: left alone, WHY for the player.
@@ -50,4 +53,6 @@ std::string hex(const uint8_t* b, size_t n);
 // The menu's test and, on Windows, tests/hookchain: the four functions that aren't script commands, as the game has them, in MEM (a page that
 // can be written and run, zeros): put in, on, off and out, called all the while. False: OUT says what isn't right.
 bool plainTest(uint8_t* mem, std::string* out);
+bool snowTest(uint8_t* mem, std::string* out);  // the same for the snow's (weather.cpp): MEM is kSnowTest long
+constexpr size_t kSnowTest = 0x39E3000;
 }  // namespace gatehook

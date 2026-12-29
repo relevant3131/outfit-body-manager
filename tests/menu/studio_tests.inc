@@ -329,6 +329,12 @@ static void studioHookTests() {
     {   // Hanna's PC, 28 Dec, VISE 0.9.10: its ViceHook hooks nothing for anybody, and ours knew only how script commands start
         std::string how;
         CHECK(plainTest(mem + 0x8000, &how), "the game's look-up of a piece and its unlock list are answered for by our own gate too %s", how.c_str());
+        {   // Snow at Your Feet's, whose first instruction reads something of the game from where it stands
+            void* const big = mmap(nullptr, kSnowTest, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+            how.clear();
+            CHECK(big != MAP_FAILED && snowTest(static_cast<uint8_t*>(big), &how), "the snow's distances are answered for by our own gate where VISE hooks nothing %s", how.c_str());
+            if (big != MAP_FAILED) munmap(big, kSnowTest);
+        }
         const auto none = [](uint64_t) -> uint64_t { return 0; };
         const char* const his[4] = {"0F B6 C1 48 8D 0C 40 C1 E1 04 48 03 0D FF 06 AF 0A E9 9A E4 DB 03 CC CC", "56 53 85 D2 74 78 83 79 04 00 74 76 44 8B 09 45 85 C9 74 63 41 FF C9 48",
                                     "56 57 53 48 83 EC 20 48 8D 71 28 48 89 CB 89 D7 48 89 F1 E8 D8 61 6C FF",
