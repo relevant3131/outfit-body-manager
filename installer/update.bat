@@ -30,9 +30,9 @@ set "DEST=%~2"
 title SolaceVI - update
 call :look
 echo.
-echo %CP%  SolaceVI%CR%
-echo %CW%  Update%CR%
-echo %CP%  ----------------------------------------%CR%
+echo %CP% SolaceVI%CR%
+echo %CW% Update%CR%
+echo %CP% ----------------------------------------%CR%
 echo.
 if exist "%DEST%update.cfg" goto have_cfg
 echo  update.cfg is missing from "%DEST%". Extract the whole zip again.
@@ -69,7 +69,7 @@ if not defined NEWER (
 if not defined ZIP_URL (echo  Release %REL_VER% has no download yet. Nothing was changed. Try again in a few minutes. & goto fail)
 if not defined SUMS_URL (echo  Release %REL_VER% has no SHA-256 list, so it can't be checked. Nothing was changed. & goto fail)
 
-echo %CW%  Version %REL_VER% is out. Downloading...%CR%
+echo %CW% Version %REL_VER% is out. Downloading...%CR%
 "%CURL%" -fL --retry 2 -o "%WORK%\%ZIP_NAME%" "%ZIP_URL%" || (echo  The download failed. Nothing was changed. & goto fail)
 "%CURL%" -fsSL --retry 2 -o "%WORK%\sums.txt" "%SUMS_URL%" || (echo  The SHA-256 list didn't download. Nothing was changed. & goto fail)
 powershell -NoProfile -NonInteractive -Command "$z=Join-Path $env:WORK $env:ZIP_NAME; $want=$null; foreach ($l in [IO.File]::ReadAllLines((Join-Path $env:WORK 'sums.txt'))) { $p=$l.Trim() -split '\s+',2; if ($p.Count -eq 2 -and $p[1].TrimStart('*') -eq $env:ZIP_NAME) { $want=$p[0] } }; if (-not $want) { exit 2 }; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $want.ToUpperInvariant()) { exit 1 }" >nul 2>&1
@@ -99,7 +99,7 @@ if errorlevel 1 (
   echo  Double-click install.bat to install into your game.
 )
 echo.
-echo %CW%  All done.%CR%
+echo %CW% All done.%CR%
 rmdir /s /q "%WORK%" >nul 2>&1
 pause
 endlocal & exit /b 0

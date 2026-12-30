@@ -62,6 +62,7 @@ Type: files; Name: "{code:OldDir}\install.bat"
 Type: files; Name: "{code:OldDir}\update.bat"
 Type: files; Name: "{code:OldDir}\uninstall.bat"
 Type: files; Name: "{code:OldDir}\install.sh"
+Type: files; Name: "{userdesktop}\Outfit & Body Manager.lnk"; Tasks: desktopicon
 Type: files; Name: "{code:OldDir}\choose_mods.ps1"
 Type: files; Name: "{code:OldDir}\tidy_installs.ps1"
 Type: files; Name: "{code:OldDir}\carry_over.ps1"
