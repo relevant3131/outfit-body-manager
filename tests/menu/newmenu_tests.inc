@@ -61,7 +61,7 @@ static void newMenuTests() {
     auto pad = [](WORD b) { g_padNow.buttons = b, frames(1), g_padNow.buttons = 0, frames(2); };
     auto image = [] { return ui::currentMenu() < 0 ? std::string() : page().image; };
     CHECK(image() == "home_new" && drawn("EST 2026") && drawn("Designed by HannaMalviaFX") && drawn("My Looks") && drawn("Undo & Fix"), "F3 opens the new Home: since when, who designed it, its tiles");
-    CHECK(g_pictures > 0 && !drawn("SolaceVI") && !drawn("SolaceVI"), "with the banner picture, which has the name in it");
+    CHECK(g_pictures > 0 && !drawn("SolaceVI"), "with the banner picture, which has the name in it");
 
     // ---- nothing lost
     {
@@ -379,8 +379,7 @@ static void newMenuTests() {
         std::string film;
         int shot = 0;
         auto step = [&](float dt = 1.f / 60.f) {
-            if (dir && !film.empty()) g_capture = fopen(util::fmt("%s/%s-%02d.jsonl", dir, film.c_str(), shot).c_str(), "wb");
-            shot += !film.empty();
+            if (dir && !film.empty()) g_capture = fopen(util::fmt("%s/%s-%02d.jsonl", dir, film.c_str(), shot++).c_str(), "wb");
             g_texts.clear(), g_textX.clear(), g_simTime += dt, omui::tick(g_simTime, dt);
             if (g_capture) fclose(g_capture), g_capture = nullptr;
         };
@@ -395,7 +394,7 @@ static void newMenuTests() {
         float was = first;
         bool onward = true;
         while (took < 60 && drawn("Weather")) step(), ++took, onward = onward && at("Settings") <= was, was = at("Settings");
-        while (film.size() && shot < 12) step(), was = at("Settings");
+        for (int i = took; i < 12; ++i) step(), was = at("Settings");
         const float rest = (film.clear(), frames(10), at("Settings"));
         CHECK(there && both && first > rest && onward && was == rest, "the page is there from the press on; it slides in from the right over the one that leaves (%.0f pixels)", (first - rest) * 1920);
         CHECK(took <= 9, "in %d frames of 60 a second", took);
