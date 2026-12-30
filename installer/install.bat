@@ -53,9 +53,9 @@ goto args
 :args_done
 
 echo.
-echo %CP%  SolaceVI%CR%
-echo %CW%  Install%CR%
-echo %CP%  ----------------------------------------%CR%
+echo %CP% SolaceVI%CR%
+echo %CW% Install%CR%
+echo %CP% ----------------------------------------%CR%
 echo.
 for %%F in ("SolaceVI.asi" "SolaceVI.exe" "choose_mods.ps1" "tidy_installs.ps1" "carry_over.ps1" "get_vicehook.ps1") do (
   if not exist "%%~F" (
@@ -111,7 +111,7 @@ if exist "%M%\ViceHook.dll" goto vh_check
 
 :need_vicehook
 echo.
-echo %CP%  ViceHook%CR%
+echo %CP% ViceHook%CR%
 echo.
 echo  ViceHook isn't in that folder. It's the script hook that loads the in-game menu, so the menu can't load
 echo  without it. I can put the official ViceHook that comes with this download (or the newest one from its GitHub
@@ -164,7 +164,7 @@ echo.
 
 :put_menu
 echo.
-echo %CP%  Step 2 of 3: the in-game menu%CR%
+echo %CP% Step 2 of 3: the in-game menu%CR%
 echo.
 call :install_into "%M%"
 if %N%==0 goto fail
@@ -173,7 +173,7 @@ goto app
 
 :app
 echo.
-echo %CP%  Step 3 of 3: the desktop app%CR%
+echo %CP% Step 3 of 3: the desktop app%CR%
 echo.
 powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:APPDATA 'SolaceVI\config.json'; $c=[ordered]@{}; try { $o=Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; $o.psobject.Properties | ForEach-Object { $c[$_.Name]=$_.Value } } catch {}; $c['game_folder']=$env:FIRST_MODS; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($c | ConvertTo-Json))" >nul 2>&1
 powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%carry_over.ps1" -Tool "%HERE%." <nul
@@ -186,9 +186,9 @@ powershell -NoProfile -NonInteractive -Command "$s=New-Object -ComObject WScript
 if defined DESK (echo  "SolaceVI" is on your Desktop and in the Start menu.) else echo  "SolaceVI" is in your Start menu.
 :app_done
 echo.
-echo %CP%  ----------------------------------------%CR%
-echo %CW%  Done: installed into "%FIRST_MODS%"%CR%
-echo %CP%  ----------------------------------------%CR%
+echo %CP% ----------------------------------------%CR%
+echo %CW% Done: installed into "%FIRST_MODS%"%CR%
+echo %CP% ----------------------------------------%CR%
 if defined BLOCKED echo    !! One mods folder still has the old menu (see above^): close the game and run install.bat again.
 echo.
 echo   In game:  hold R3 (press the right stick in) and press d-pad Left, or press F3 on the keyboard.

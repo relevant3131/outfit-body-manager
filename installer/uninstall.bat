@@ -15,9 +15,9 @@ title SolaceVI - uninstall
 set "STATE=%LOCALAPPDATA%\SolaceVI"
 call :look
 echo.
-echo %CP%  SolaceVI%CR%
-echo %CW%  Uninstall%CR%
-echo %CP%  ----------------------------------------%CR%
+echo %CP% SolaceVI%CR%
+echo %CW% Uninstall%CR%
+echo %CP% ----------------------------------------%CR%
 echo.
 echo  This takes SolaceVI out of your game. Your saved outfits and body types are kept.
 echo  Close the game first.
