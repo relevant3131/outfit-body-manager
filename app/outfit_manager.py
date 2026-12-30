@@ -373,8 +373,8 @@ class App(tk.Tk):
         self.resize_job = None
         self.update_idletasks()
         self.st.show(self.draw_page, hot=self.trail[-1][2], size=(int(w), int(h)))
+        self.paint_frame()  # before it shows: Windows 10 only repaints a bar that's already there when you click it
         self.deiconify()
-        self.paint_frame()
         self.after(1000, self.poll)
         if check_updates:
             self.after(1500, self.check_update)

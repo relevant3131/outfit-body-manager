@@ -40,7 +40,7 @@ def main():
     cfg.mkdir(parents=True)
     (cfg / "config.json").write_text(json.dumps({"game_folder": str(game), "tutorial_seen": True}))
 
-    from omcore import BODIES, BOTH, OUTFITS, Item, Library, encode
+    from omcore import BODIES, OUTFITS, Item, Library, encode
     import outfit_manager
     asi = game / "mods" / "OutfitBodyManager.asi"
     asi.write_bytes(b"MZ")
