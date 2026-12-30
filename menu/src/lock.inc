@@ -78,5 +78,5 @@ void lockDraw(float x, float y, float w, float h, float side, float s, float alp
     const float bx = x + w - side - 54 * s;
     const std::string name = "Lock Controls", note = g_look.locked ? "Only walk and look" : "";
     text(name, at, cy, 21.f * s, withAlpha(K.ink, alpha), 0, F_HEAD), at += textW(name, 21.f * s, F_HEAD) + 14 * s;
-    if (!note.empty()) text(fit(note, bx - 52 * s - at, 17.f * s), at, cy, 17.f * s, withAlpha(K.soft, alpha));
+    if (!note.empty()) text(fit(note, bx - std::max(52 * s, textW(g_look.locked ? "On" : "Off", 17.f * s) + 24 * s) - at, 17.f * s), at, cy, 17.f * s, withAlpha(K.soft, alpha));
 }

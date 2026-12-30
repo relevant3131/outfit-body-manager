@@ -50,7 +50,7 @@ Run python @("app\omcore.py")
 $vfile = Join-Path $Work "version_info.txt"
 @"
 VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[StringFileInfo([StringTable('040904B0', [
-  StringStruct('CompanyName', 'Flock'), StringStruct('FileDescription', 'SolaceVI'),
+  StringStruct('CompanyName', 'SolaceVI'), StringStruct('FileDescription', 'SolaceVI'),
   StringStruct('FileVersion', '$Shown'), StringStruct('InternalName', 'SolaceVI'),
   StringStruct('LegalCopyright', 'MIT License'), StringStruct('OriginalFilename', 'SolaceVI.exe'),
   StringStruct('ProductName', 'SolaceVI'), StringStruct('ProductVersion', '$Shown')])]),
@@ -63,10 +63,13 @@ VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[S
 Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed", "--name", "SolaceVI",
              "--icon", (Resolve-Path "assets\icon.ico").Path, "--add-data", "$((Resolve-Path "app\assets").Path);assets",
              "--add-data", "$((Resolve-Path "menu\assets\Sora-Medium.ttf").Path);assets", "--add-data", "$((Resolve-Path "menu\assets\Sora-Bold.ttf").Path);assets",
+             "--add-data", "$((Resolve-Path "menu\assets\Onest-Medium.ttf").Path);assets", "--add-data", "$((Resolve-Path "menu\assets\Onest-Bold.ttf").Path);assets",
+             "--add-data", "$Root\languages;languages",  # 2.0.0: the menu's language files
              "--exclude-module", "PIL._avif", "--exclude-module", "PIL._webp",
              "--version-file", $vfile, "--workpath", "$Work\pyi",
              "--specpath", "$Work\pyi", "--distpath", "$Work\pyidist", "app\solacevi_app.py")
 Copy-Item "$Work\pyidist\SolaceVI\*" $Stage -Recurse -Force
+foreach ($f in Get-ChildItem "languages\*.po") { if (-not (Test-Path "$Stage\_internal\languages\$($f.Name)")) { throw "$($f.Name) isn't in the app" } }
 
 Step "Scripts, docs and licences"
 foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "carry_over.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt", "runners.json", "install.sh")) { Copy-Item "installer\$f" $Stage }
@@ -83,6 +86,7 @@ Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Engine-THIRD-PARTY.txt"
 Copy-Item menu\sdk\vicehook\LICENSE "$Stage\licenses\ViceHook-LICENSE.txt"
 Copy-Item menu\sdk\vicehook\LICENSE-nativedb "$Stage\licenses\NativeDB-LICENSE.txt"
 Copy-Item menu\assets\Sora-OFL.txt "$Stage\licenses\Sora-OFL.txt"
+Copy-Item menu\assets\Onest-OFL.txt "$Stage\licenses\Onest-OFL.txt"
 Run python @("-c", "import importlib.metadata as m, shutil, sys; shutil.copy(next(f.locate() for f in m.files('pillow') if f.name == 'LICENSE'), sys.argv[1])", "$Stage\licenses\Pillow-LICENSE.txt")
 
 Step "ViceHook, in the download (1.3.3)"

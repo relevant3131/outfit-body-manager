@@ -33,7 +33,8 @@ SolaceVI.asi in by hand, delete the old .asi, so you don't have two menus.
 
 IN GAME
 -------
-Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change either in Settings > Controls.
+Open and close: R3 + d-pad Left on a controller, F3 on the keyboard. Change either in Settings: Open (Controller)
+and Open (Keyboard).
 
   Up / Down on the d-pad ............. move (the left stick still walks while the menu is open)
   Enter, A ........................... select (wear an outfit, put on a character, open a page)
@@ -108,9 +109,10 @@ IF SOMETHING DOESN'T WORK
 -------------------------
 - Nothing opens: is ViceHook.dll in the same mods folder as SolaceVI.asi? ViceHook.log there says which
   plugins it loaded. An old ViceHook? Run install.bat after its own installer, or update ViceHook.
-- F3 does nothing: your emulator or another mod uses F3. Pick another key in Settings > Controls (open the menu with
-  R3 + d-pad Left).
-- Another mod's menu opens too: it uses the same key. Pick another key or pad combo in Settings > Controls.
+- F3 does nothing: your emulator or another mod uses F3. Pick another key in Settings > Open (Keyboard) (open the menu
+  with R3 + d-pad Left).
+- Another mod's menu opens too: it uses the same key. Pick another in Settings > Open (Keyboard) or Open
+  (Controller).
 - "Couldn't read what you're wearing": you're playing someone other than Jason or Lucia. Change back, then save.
 - "It's Lucia's outfit, and you're playing Jason": outfits are per character. Switch to Lucia.
 

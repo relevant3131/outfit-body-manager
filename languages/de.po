@@ -1,0 +1,107 @@
+# SolaceVI in Deutsch. How a line is fixed: languages/README.md
+msgid ""
+msgstr ""
+"Language: de\n"
+"X-Name: Deutsch\n"
+"X-Checked: no\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "My Looks"
+msgstr "Meine Looks"
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Your look"
+msgstr "Dein Look"
+
+msgid "World"
+msgstr "Welt"
+
+msgid "Help"
+msgstr "Hilfe"
+
+msgid "Swap"
+msgstr "Tauschen"
+
+msgid "Clothes"
+msgstr "Kleidung"
+
+msgid "Hair & Makeup"
+msgstr "Haare & Make-up"
+
+msgid "Body & Face"
+msgstr "Körper & Gesicht"
+
+msgid "Director"
+msgstr "Regie"
+
+msgid "Weather"
+msgstr "Wetter"
+
+msgid "Undo & Fix"
+msgstr "Rückgängig & Reparieren"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "outfit"
+msgstr "Outfit"
+
+msgid "outfits"
+msgstr "Outfits"
+
+msgid "character"
+msgstr "Figur"
+
+msgid "characters"
+msgstr "Figuren"
+
+msgid "Your saved outfits and characters."
+msgstr "Deine gespeicherten Outfits und Figuren."
+
+msgid "Every piece of clothing in the game, for free."
+msgstr "Jedes Kleidungsstück im Spiel, kostenlos."
+
+msgid "Buttons, colors, size and sounds of this menu."
+msgstr "Tasten, Farben, Größe und Töne dieses Menüs."
+
+msgid "Lock Controls"
+msgstr "Steuerung sperren"
+
+msgid "Only walk and look"
+msgstr "Nur gehen und umsehen"
+
+msgid "On"
+msgstr "An"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Select"
+msgstr "Auswählen"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Home"
+msgstr "Start"
+
+msgid "Language"
+msgstr "Sprache"

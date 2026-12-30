@@ -15,7 +15,8 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 H = int(os.environ.get("SVI_TEST_HEIGHT", 1080))
 W = H * 16 // 9
 ASSETS = Path(__file__).resolve().parents[2] / "menu" / "assets"
-OWN = {100: ASSETS / "Sora-Medium.ttf", 101: ASSETS / "Sora-Bold.ttf"}  # the new menu's own lettering
+OWN = {100: ASSETS / "Sora-Medium.ttf", 101: ASSETS / "Sora-Bold.ttf",
+       102: ASSETS / "Onest-Medium.ttf", 103: ASSETS / "Onest-Bold.ttf"}  # the new menu's own lettering
 FONTS = {0: "DejaVuSans.ttf", 3: "DejaVuSansCondensed-Bold.ttf", 4: "DejaVuSans-ExtraLight.ttf"}
 
 

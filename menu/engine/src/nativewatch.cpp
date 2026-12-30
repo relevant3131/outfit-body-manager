@@ -159,7 +159,7 @@ void tick(double now) {
         g_was = true;
         if (!watchFn()) {
             g_on = g_was = false;
-            util::notify(i18n::tr("Recording needs a newer ViceHook (0.10.0 or later)").c_str());
+            util::notify("Recording needs a newer ViceHook (0.10.0 or later)");
             return;
         }
         if (!g_slots) g_slots = new Slot[kN];
@@ -168,12 +168,12 @@ void tick(double now) {
         g_startedAt = now;
         g_recording = true;
         util::log("research: recording the game's natives (%d known)", kN);
-        util::notify(i18n::tr("Recording. Do the thing in the game, then switch this off").c_str());
+        util::notify("Recording. Do the thing in the game, then switch this off");
     } else if (!g_on && g_was) {
         g_was = false;
         g_recording = false;
         report();
-        util::notify(i18n::tr("Recording saved in ViceHook.log. Press Insert (or restart the game) before playing on").c_str());
+        util::notify("Recording saved in ViceHook.log. Press Insert (or restart the game) before playing on");
     }
     // the frame time, averaged (to stop adding watchers before the game slows down)
     if (g_lastFrame > 0) {

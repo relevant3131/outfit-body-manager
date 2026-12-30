@@ -8,6 +8,10 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 where cl >nul 2>&1 || (echo cl.exe isn't on PATH: open a "x64 Native Tools Command Prompt for VS 2022" first. & exit /b 1)
 if not exist build mkdir build
+rem 2.0.0: the languages: every file in languages\ goes into the menu, numbered from 600 (menu\src\lang.cpp)
+set N=600
+> src\languages.rc echo // The languages, one line a file. Written by the build.
+for %%f in (..\languages\*.po) do call :language "%%~nxf"
 lib /nologo /machine:x64 /def:sdk\vicehook\ViceHook.def /out:build\ViceHook.lib >nul || (echo Couldn't make ViceHook.lib & exit /b 1)
 rc /nologo /i src /fo build\SolaceVI.res src\SolaceVI.rc || exit /b 1
 cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /Isdk\vicehook\inc /Iengine\src /Isrc ^
@@ -16,4 +20,8 @@ cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARN
 if errorlevel 1 (type build\cl.log & echo. & echo The build failed: build\cl.log has the compiler's messages. & exit /b 1)
 del /q build\SolaceVI.lib build\SolaceVI.exp >nul 2>&1
 echo Built menu\build\SolaceVI.asi
+exit /b 0
+:language
+>> src\languages.rc echo %N% RCDATA "../../languages/%~1"
+set /a N+=1
 exit /b 0

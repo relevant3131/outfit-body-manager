@@ -30,6 +30,11 @@ jobs:
           DISCORD_PREFER_CHANNEL: "changelog"
         run: python scripts/announce_discord.py "v$(head -1 VERSION | tr -d '[:space:]')" --check
       - run: python scripts/post_faq.py --test
+      - name: The language files (2.0.0)
+        run: |
+          python tests/languages/test_languages.py
+          python -m pip install fonttools
+          python scripts/languages.py check
       - name: The app's windows (on a virtual screen)
         run: |
           sudo apt-get install -y xvfb >/dev/null
@@ -42,6 +47,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y python3-pil fonts-dejavu-core >/dev/null
       - run: mkdir -p "$RUNNER_TEMP/frames" && SVI_TEST_FRAMES="$RUNNER_TEMP/frames" tests/menu/run.sh "$RUNNER_TEMP/menu"
+      - name: Every language on every page (2.0.0)
+        run: python3 scripts/languages.py fit "$RUNNER_TEMP/menu/menu_test"
       - if: always()
         run: python3 tests/menu/render.py "$RUNNER_TEMP/frames" "$RUNNER_TEMP/pictures"
       - if: always()
@@ -77,6 +84,7 @@ jobs:
           $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/menu/build/SolaceVI.asi"))
           if ($asi.Contains("worldGetAll")) { throw "it asks for everything in the world again (worldGetAll, see menu/src/cost.cpp)" }
           if (-not $asi.Contains("getPluginTime")) { throw "the plugin's texts can't be read, so this check says nothing" }
+          foreach ($f in Get-ChildItem languages\*.po) { if (-not $asi.Contains("Language: $($f.BaseName)\n")) { throw "$($f.Name) isn't in the menu" } }
       - name: The pose hook chained with another mod's hook (both orders, run for real)
         shell: pwsh
         run: tests/hookchain/run.ps1

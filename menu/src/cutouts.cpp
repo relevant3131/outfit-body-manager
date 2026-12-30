@@ -59,7 +59,7 @@ void preset(int) {}
 namespace peds {
 std::string nameOf(uint64_t key) {
     const models::Model* m = models::find(models::PEDS, key);
-    return m ? i18n::name("ped", m->name, models::prettyName(m->name)) : util::fmt("0x%016llX", (unsigned long long)key);
+    return m ? std::string(models::prettyName(m->name)) : util::fmt("0x%016llX", (unsigned long long)key);
 }
 Ped clothingCandidate() { return Ped{}; }  // dressing other peds isn't part of the tool
 bool isLookSaved(uint64_t, int) { return false; }

@@ -1825,7 +1825,7 @@ void sdlNoteTick() {
     if (ini.geti("sdl3_note", 0) != 0) return;
     ini.seti("sdl3_note", 1);
     ini.save(file, nullptr);
-    util::notify("%s", wine::scripts(i18n::tr("Your PlayStation pad's adaptive triggers and light bar are off: SDL3.dll in the layer's "
+    util::notify("%s", wine::scripts(std::string("Your PlayStation pad's adaptive triggers and light bar are off: SDL3.dll in the layer's "
                                 "folder makes it read pads through SDL. Run update.bat, or delete that SDL3.dll "
                                 "(ViceHook.log says where)")).c_str());
 }

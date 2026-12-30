@@ -287,7 +287,7 @@ void minePage(ui::Menu& m) {
             util::toast("Theme \"%s\" deleted", name.c_str());
             ui::refresh();
         };
-        m.items.back().rightHint = "Delete";
+        m.items.back().rightHint = "Delete", m.written();
     }
 }
 }  // namespace

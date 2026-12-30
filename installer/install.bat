@@ -192,7 +192,7 @@ echo %CP% ----------------------------------------%CR%
 if defined BLOCKED echo    !! One mods folder still has the old menu (see above^): close the game and run install.bat again.
 echo.
 echo   In game:  hold R3 (press the right stick in) and press d-pad Left, or press F3 on the keyboard.
-echo             Change either in the menu: Settings ^> Controls.
+echo             Change either in the menu: Settings ^> Open (Controller) or Open (Keyboard).
 echo   On PC:    the "SolaceVI" shortcut: share and import codes.
 echo   Updates:  update.bat in this folder updates everything.
 echo.

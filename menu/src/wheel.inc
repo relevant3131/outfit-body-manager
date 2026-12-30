@@ -235,18 +235,19 @@ const char* wheelIcon(int group) {
     static const char* const kOf[] = {"stand", "sit", "lean", "lie", "dance", "drink", "phone", "weights", "broom", "person", "person", "group", "kneel", "cower", "box", "car", "wave", "paw", "star"};
     return group >= 0 && group < int(sizeof kOf / sizeof kOf[0]) ? kOf[group] : "star";
 }
-std::vector<std::string> wheelWrap(const std::string& t, float w, float size) {  // bold lines (wrap() measures the plain lettering)
-    std::vector<std::string> v;
+std::vector<Shown> wheelWrap(const std::string& english, float w, float size) {  // bold lines (wrap() measures the plain lettering)
+    const std::string t = lang::shown(english);
+    std::vector<Shown> v;
     std::string line, word;
     for (size_t i = 0; i <= t.size(); ++i) {
         if (i < t.size() && t[i] != ' ') { word += t[i]; continue; }
         if (word.empty()) continue;
         const std::string both = line.empty() ? word : line + " " + word;
-        if (line.empty() || textW(both, size, F_HEAD) <= w) line = both;
-        else v.push_back(line), line = word;
+        if (line.empty() || textW(Shown(both), size, F_HEAD) <= w) line = both;
+        else v.emplace_back(line), line = word;
         word.clear();
     }
-    if (!line.empty()) v.push_back(line);
+    if (!line.empty()) v.emplace_back(line);
     return v;
 }
 void wheelDraw() {
@@ -271,16 +272,16 @@ void wheelDraw() {
         const uint32_t ink = !ok ? mixRgb(K.soft, K.tint, 0.42f) : sel ? K.on : K.ink, soft = !ok ? ink : sel ? K.on : K.soft;
         const float a = float(i) * 0.78539816f, r = 288.f * s, x = cx + std::sin(a) * r, y = cy - std::cos(a) * r, wide = (i % 4 == 2 ? 214.f : i % 2 ? 186.f : 192.f) * s;
         float size = 24.f * s;
-        std::vector<std::string> l = wheelWrap(stop ? "Stop" : emotes::shortName(f->name), wide, size);
-        auto big = [&] { return l.size() > 3 || std::any_of(l.begin(), l.end(), [&](const std::string& t) { return textW(t, size, F_HEAD) > wide; }); };
+        std::vector<Shown> l = wheelWrap(stop ? "Stop" : emotes::shortName(f->name), wide, size);
+        auto big = [&] { return l.size() > 3 || std::any_of(l.begin(), l.end(), [&](const Shown& t) { return textW(t, size, F_HEAD) > wide; }); };
         while (big() && size > 14.f * s) size -= 1.f * s, l = wheelWrap(stop ? "Stop" : emotes::shortName(f->name), wide, size);
-        if (l.size() > 3) l.resize(3), l.back() = fit(l.back() + " ........", wide, size, F_HEAD);
+        if (l.size() > 3) l.resize(3), l.back() = fit(Shown(l.back().s + " ........"), wide, size, F_HEAD);
         const std::string note = ok ? "" : emotes::madeFor(f->name) == 'f' ? "Women only" : "Men only";
         const float lh = size * 1.1f, icon = 40.f * s, tall = icon + 9 * s + lh * float(l.size()) + (note.empty() ? 0 : 20 * s);
         float ty = y - tall / 2;
         solIcon(stop ? "stop" : wheelIcon(f->group), x, ty + icon / 2, stop ? icon * 0.85f : icon, withAlpha(ink, alpha), sel ? 1.9f : 1.6f);
         ty += icon + 9 * s + lh / 2;
-        for (const std::string& t : l) text(fit(t, wide, size, F_HEAD), x, ty, size, withAlpha(ink, alpha), 1, F_HEAD), ty += lh;
+        for (const Shown& t : l) text(fit(t, wide, size, F_HEAD), x, ty, size, withAlpha(ink, alpha), 1, F_HEAD), ty += lh;
         if (!note.empty()) text(note, x, ty, 17.f * s, withAlpha(soft, alpha), 1);
         if (W.byKey && !stop) {  // its number key, by the X
             const float kr = (kWheelIn + 24.f) * s, kx = cx + std::sin(a) * kr, ky = cy - std::cos(a) * kr;

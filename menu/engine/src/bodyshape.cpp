@@ -2275,7 +2275,7 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
             }
             g_poseWhy = why;
             util::log("bodyshape: face, fit, bounce and standing can't run: %s", why.c_str());
-            util::notify("Face Shape, Clothes Fit and Bounce can't run this session: %s.", i18n::tr(why).c_str());
+            util::notify("Face Shape, Clothes Fit and Bounce can't run this session: %s.", std::string(why).c_str());
             return;
         }
         attach(H_POSE, &poseCallback);
@@ -2683,7 +2683,7 @@ bool usable(std::string* why) {
 bool header(ui::Menu& m) {
     std::string why;
     if (usable(&why)) return true;
-    m.info("Not Available", why, [why] { return i18n::tr(why); });
+    m.info("Not Available", why, [why] { return std::string(why); });
     return false;
 }
 float avgOf(const Shape& s, int kind) {
@@ -2868,7 +2868,7 @@ int buildMenu() {
     };
     ui::get(g_root).rebuild = [](ui::Menu& m) {
         m.info("Character", "Body Shape works on the story character you play. Jason and Lucia keep separate "
-                            "settings, put back every time you play them.", [] { return i18n::tr(status()); });
+                            "settings, put back every time you play them.", [] { return std::string(status()); });
         if (!header(m)) return;
         Shape& s = cur();
         g_macro[0] = avgOf(s, 1);
@@ -2919,7 +2919,7 @@ int buildMenu() {
             g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = true;
             touch();
             ui::refresh();
-            util::notify("Body Shape: %s's own body is back", i18n::tr(whoName(g_who)).c_str());
+            util::notify("Body Shape: %s's own body is back", std::string(whoName(g_who)).c_str());
         });
     };
     for (int id = firstPage; id < ui::menuCount(); ++id) ui::get(id).remember = false;

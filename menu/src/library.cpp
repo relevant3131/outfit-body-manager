@@ -16,6 +16,7 @@
 #include "director.h"
 #include "faces.h"
 #include "library.h"
+#include "lang.h"
 #include "friend.h"
 #include "walks.h"
 #include "omui.h"
@@ -1063,7 +1064,7 @@ void entryRow(ui::Menu& m, int k, const Entry& e) {
             const std::string w = who.empty() ? std::string() : ped ? "On " + whoName(who) : whoName(who);
             return pin && !omui::newMenu() ? (w.empty() ? std::string("Pinned") : "Pinned  " + w) : w;
         })
-        .right([k, file] { openItem(k, file); }, "Options");
+        .right([k, file] { openItem(k, file); }, "Options").written();
     m.items.back().icon = e.pinned ? "pin" : o ? "hanger" : b ? "person" : "body";  // 2.0.0, the new menu: who it's for, or that it's on you
     m.items.back().worn = [k, file] { return on_::is(k, file); };
 }
@@ -1078,7 +1079,7 @@ void friendRow(ui::Menu& m, int k, const Entry& e) {
          if (!friendSave(x->file, &s)) return util::notify("\"%s\" doesn't say whose face and body it is, so nobody can be made from it. Put it on yourself once and save it again.", x->name.c_str());
          pal::pick(s);
      })
-        .val([who = e.who, o] { return std::string(o ? pal::wontFit(who) : ""); });
+        .val([who = e.who, o] { return std::string(o ? pal::wontFit(who) : ""); }).written();
     m.items.back().icon = e.pinned ? "pin" : o ? "hanger" : "person";
     m.items.back().worn = [o, file = e.file] { return o ? pal::wears(file) : pal::isWith(file); };
 }
@@ -1141,7 +1142,7 @@ int g_subPage[KINDS] = {-1, -1, -1, -1, -1};
 void row(ui::Menu& m, int k, const Entry& e, bool pal) { pal ? friendRow(m, k, e) : entryRow(m, k, e); }
 void folderPage(ui::Menu& m, int k, bool pal = false) {
     rescanPage(k);
-    m.title = g_openFolder[k];
+    m.title = g_openFolder[k], m.asWritten = !sorts(k);  // Jason, Lucia and Peds are ours
     int n = 0;
     if (!sorts(k)) {
         for (const Entry& e : g_lib[k]) if (e.folder == g_openFolder[k]) entryRow(m, k, e), ++n;
@@ -1164,14 +1165,14 @@ void folderPage(ui::Menu& m, int k, bool pal = false) {
     if (!own.empty()) m.section("Your folders");
     for (const auto& [name, count] : own)
         m.link(name, pal ? g_palSub[k] : g_subPage[k], pal ? util::fmt("A folder: %d saved here.", count) : util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", count), [k, name = name] { g_openSub[k] = name; })
-            .val([count = count] { return util::fmt("%d", count); });
+            .val([count = count] { return util::fmt("%d", count); }).written();
     if (!own.empty() || look >= 0) m.section(own.empty() ? "Saved by you" : "In no folder");
     for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); s.at == at && s.folder.empty()) row(m, k, e, pal), ++n;
     if (!n) m.info("Empty", own.empty() ? "Nothing is in here now." : "Everything in here is in a folder.");
 }
 void subPage(ui::Menu& m, int k, bool pal = false) {
     rescanPage(k);
-    m.title = g_openSub[k];
+    m.title = g_openSub[k], m.asWritten = true;
     int n = 0;
     for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); g_openFolder[k] == kSorted[s.at] && s.folder == g_openSub[k]) row(m, k, e, pal), ++n;
     if (!n) m.info("Empty", "Nothing is in this folder now.");
@@ -1280,7 +1281,7 @@ void listPage(ui::Menu& m, int k) {
             for (const Entry& e : g_lib[k]) n += e.folder == f ? 1 : 0;
             m.link(f, g_folderPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", n),
                    [k, f] { g_openFolder[k] = f; })
-                .val([n] { return util::fmt("%d", n); });
+                .val([n] { return util::fmt("%d", n); }).written();
         }
         m.section(o ? "Your outfits" : b ? "Your characters" : "Your bodies", "select one to put it on");
         for (const Entry& e : g_lib[k])
@@ -1313,11 +1314,11 @@ void listPage(ui::Menu& m, int k) {
 void itemPage(ui::Menu& m, int k) {
     const Entry* e = byFile(k, g_open[k]);
     if (!e) {
-        m.title = outfits(k) ? "Outfit" : k == BODIES ? "Body" : "Character";
+        m.title = outfits(k) ? "Outfit" : k == BODIES ? "Body" : "Character", m.asWritten = false;
         m.info("It's gone", "Deleted or renamed outside the game.");
         return;
     }
-    m.title = e->name;
+    m.title = e->name, m.asWritten = true;
     const std::string file = e->file;
     const bool o = outfits(k), b = people(k);
     const auto keepRow = [&] {
@@ -1473,6 +1474,11 @@ void init() {
         CreateDirectoryW(g_dir[k].c_str(), nullptr);
         rescan(k, true);
     }
+    lang::setOwnNames([](const std::string& t) {
+        for (const auto& lib : g_lib)
+            for (const Entry& e : lib) if (e.name == t || e.folder == t) return true;
+        return false;
+    });
     moveSlots();
     util::log("library: %zu outfits, %zu bodies and %zu characters in %s; for ZexM %zu outfits and %zu characters", g_lib[OUTFITS].size(), g_lib[BODIES].size(),
               g_lib[BOTH].size(), util::toUtf8(base).c_str(), g_lib[MP_OUTFITS].size(), g_lib[MP_BOTH].size());

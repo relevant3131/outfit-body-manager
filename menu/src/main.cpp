@@ -20,6 +20,7 @@
 #include "faces.h"
 #include "friend.h"
 #include "gatehook.h"
+#include "lang.h"
 #include "library.h"
 #include "newmenu.h"
 #include "omui.h"
@@ -169,6 +170,15 @@ SettingsPages buildSettings() {
             m.list("Accent Colour", &g_accent, omui::accentNames(), "The colour of the selection, switches and sliders.", [] { pushSettings(); });
         static const std::vector<std::string> kSides = {"Left", "Right"};
         m.list("Menu Side", &g_side, kSides, "Which side of the screen the menu opens on.", [] { pushSettings(); }).noWrap();
+        {  // the same choice as the desktop app's
+            static int s_language = 0;
+            std::vector<std::string> names;
+            for (const lang::Language& l : lang::all()) names.push_back(l.name);
+            s_language = lang::current();
+            m.list("Language", &s_language, names, lang::all()[size_t(lang::current())].checked ? "The language of this menu and the desktop app. Names of clothes stay in English."
+                   : "The language of this menu and the desktop app. This one is new and still being checked, so some words may be wrong. Names of clothes stay in English.",
+                   [] { lang::choose(s_language), ui::refresh(); }).keyNames().noSave();
+        }
         m.integer("Menu Size", &g_scale, 70, 150, 10, "%d%%", "How big the menu is drawn (100% at 1080p).", [] { pushSettings(); });
         m.toggle("Blur Behind the Menu", &g_blur, "Blurs the game behind the menu (needs ViceHook 0.21 or newer and its "
                  "in-frame overlay; otherwise the panel is just darker).", [] { pushSettings(); });
@@ -185,7 +195,7 @@ SettingsPages buildSettings() {
         m.info("Credits", "Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT License). "
                "Body Shape, Face Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. Snow on the Ground "
                "research: Dynamic Weather & Seasons by lagman-kgierek. "
-               "ViceHook by Ethan Aldrich (MIT). Lettering: Sora (SIL Open Font License). Licences in the tool's licenses folder.");
+               "ViceHook by Ethan Aldrich (MIT). Lettering: Sora and Onest (SIL Open Font License). Licences in the tool's licenses folder.");
         m.info("Files", "Outfits, body types and settings: mods\\SolaceVI. The log: ViceHook.log in the mods folder.");
     };
     ui::get(page).rebuild = [=](ui::Menu& m) {
@@ -462,7 +472,7 @@ void uiMain() {
     session::start();  // 1.4.1: before anything reads what the menu remembers of a character
     skin::init();  // 2.0.0: the new menu's lettering, banner and sounds
     omui::loadSettings();
-    i18n::load();
+    lang::init();
     models::load();
     library::init();
     faces::init();

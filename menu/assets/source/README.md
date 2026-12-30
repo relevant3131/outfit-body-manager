@@ -8,3 +8,5 @@ What the new menu brings along (menu/src/skin.cpp, SolaceVI.rc).
 - `Sora-Medium.ttf`, `Sora-Bold.ttf`: Sora, SIL Open Font License 1.1 (`Sora-OFL.txt`). Weights 500 and 700 made from the variable
   font at https://github.com/google/fonts/tree/main/ofl/sora with fontTools (`varLib.instancer`), with the height that Windows reads
   (usWinAscent, usWinDescent) set to the font's own ascent and descent.
+- `Onest-*.ttf`: Onest at weights 500 and 700, Latin and Cyrillic letters only, SIL Open Font License 1.1 (`Onest-OFL.txt`). For Russian (languages/).
+  Its usWinAscent and usWinDescent are set the same way.
