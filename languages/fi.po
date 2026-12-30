@@ -10313,6 +10313,72 @@ msgstr "eivät kelvanneet pelille"
 msgid ", and use Keep It On"
 msgstr ", ja käytä: Pidä päällä"
 
+msgid "Feet"
+msgstr "Jalat"
+
+msgid "Aqua"
+msgstr "Aqua"
+
+msgid "Mint"
+msgstr "Minttu"
+
+msgid "Rose"
+msgstr "Ruusu"
+
+msgid "N/A"
+msgstr "Ei käyt."
+
+msgid "Charcoal"
+msgstr "Hiili"
+
+msgid "Navy"
+msgstr "Tummansininen"
+
+msgid "Plum"
+msgstr "Luumu"
+
+msgid "Black"
+msgstr "Musta"
+
+msgid "Sand"
+msgstr "Hiekka"
+
+msgid "White"
+msgstr "Valkoinen"
+
+msgid "Pink"
+msgstr "Pinkki"
+
+msgid "Gold"
+msgstr "Kulta"
+
+msgid "Brown"
+msgstr "Ruskea"
+
+msgid "Coral"
+msgstr "Koralli"
+
+msgid "Hot Pink"
+msgstr "Kirkas pinkki"
+
+msgid "Red"
+msgstr "Punainen"
+
+msgid "Purple"
+msgstr "Violetti"
+
+msgid "Teal"
+msgstr "Sinivihreä"
+
+msgid "turned"
+msgstr "käännetty"
+
+msgid "changed"
+msgstr "muutettu"
+
+msgid "empty"
+msgstr "tyhjä"
+
 msgid "%s and Outfit"
 msgstr "%s ja asu"
 

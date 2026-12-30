@@ -10313,6 +10313,72 @@ msgstr "n'ont pas été acceptées par le jeu"
 msgid ", and use Keep It On"
 msgstr ", et utilisez La garder sur moi"
 
+msgid "Feet"
+msgstr "Pieds"
+
+msgid "Aqua"
+msgstr "Aqua"
+
+msgid "Mint"
+msgstr "Menthe"
+
+msgid "Rose"
+msgstr "Rose ancien"
+
+msgid "N/A"
+msgstr "N/D"
+
+msgid "Charcoal"
+msgstr "Anthracite"
+
+msgid "Navy"
+msgstr "Marine"
+
+msgid "Plum"
+msgstr "Prune"
+
+msgid "Black"
+msgstr "Noir"
+
+msgid "Sand"
+msgstr "Sable"
+
+msgid "White"
+msgstr "Blanc"
+
+msgid "Pink"
+msgstr "Rose"
+
+msgid "Gold"
+msgstr "Or"
+
+msgid "Brown"
+msgstr "Marron"
+
+msgid "Coral"
+msgstr "Corail"
+
+msgid "Hot Pink"
+msgstr "Rose vif"
+
+msgid "Red"
+msgstr "Rouge"
+
+msgid "Purple"
+msgstr "Violet"
+
+msgid "Teal"
+msgstr "Bleu canard"
+
+msgid "turned"
+msgstr "tournée"
+
+msgid "changed"
+msgstr "modifiée"
+
+msgid "empty"
+msgstr "vide"
+
 msgid "%s and Outfit"
 msgstr "%s et tenue"
 

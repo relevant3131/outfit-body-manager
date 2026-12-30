@@ -825,7 +825,6 @@ void poseStepPage(ui::Menu& m) {
     m.list("Body Part", &g_part, names, "The part the rows below turn. Parts you've turned keep their turn.", [] { loadPart(); ui::refresh(); })
         .noSave()
         .val([p] { return g_pose[pk(p)].count(g_part) ? std::string("turned") : std::string(); });
-    m.items.back().rawOpts = true;
     static const char* const kAxis[3] = {"Bend (X)", "Twist (Y)", "Tilt (Z)"};
     for (int a = 0; a < 3; ++a)
         m.real(kAxis[a], &g_rot[a], -180.f, 180.f, 5.f, "%.0f deg", "Turns the part about one of its own axes, in steps of 5 degrees. The "
@@ -873,7 +872,6 @@ void sizesPage(ui::Menu& m) {
             return w.count(sizeBoneOf(g_sizePart, 1)) || (kSizeParts[g_sizePart].right && w.count(kSizeParts[g_sizePart].right))
                        ? std::string("changed") : std::string();
         });
-    m.items.back().rawOpts = true;
     m.list("Side", &g_sizeSide, {"Both", "Left", "Right"}, "Both sides alike, or one side only.", [] { loadSize(); ui::refresh(); }).noSave();
     const SizePart& sp = kSizeParts[std::max(0, std::min(kSizePartCount - 1, g_sizePart))];  // each part's own adult range
     m.real("Length", &g_len, sp.lenLo, sp.lenHi, 0.02f, "%.2fx", "Longer or shorter (within adult proportions).", [] { applySize(); }).noSave();
@@ -1403,7 +1401,6 @@ void rootPage(ui::Menu& m) {
            [] { return util::fmt("%zu", g_cast.size()); });
     m.link("Add a Person", g_people, "Anyone in the game: pick a group, then a person. They appear in front of you, facing you.");
     m.list("Who", &g_sel, who, "Who the rows below work on: you, someone in the scene, everyone in the scene, or everyone and you.").noSave();
-    m.items.back().rawOpts = true;
     if (!session::on()) {  // 2.0.0 beta 30 (Hanna, 30 Dec: "move friend to whos in the scene"); it was on Home in beta 29
         m.link("Friend", pal::page(), "Someone at your side: one of your saved peds, or the person next to you. They follow you, ride with you and help in a fight.").val([] { return pal::who(); });
         m.items.back().badge = ui::Badge::Early;
@@ -1436,7 +1433,6 @@ void dressPage(ui::Menu& m) {
         who.push_back("Everyone in the Scene");
         who.push_back("Everyone and Me");
         m.list("Who", &g_sel, who, "Whose clothes the rows below change. You: your own character, in your own Wardrobe.").noSave();
-        m.items.back().rawOpts = true;
         if (g_cast.empty())
             m.link("Add a Person", g_people, "Nobody is in the scene yet: add someone to dress them. Until then, these rows dress you.");
     }
@@ -1529,7 +1525,6 @@ void animsPage(ui::Menu& m) {
         static int both = 0;
         both = g_sel == friendAndMeIdx() ? 1 : 0;
         m.list("Who", &both, {hasFriend() ? pal::who() : std::string("Your friend"), "Both of You"}, "Who the animations go on.", [] { g_sel = both ? friendAndMeIdx() : friendIdx(); ui::refresh(); }).noSave();
-        m.items.back().rawOpts = true;
         m.items.back().icon = "person";
     }
     // 1.3.3: the animation's own options here, with the animations (the Director's first page stays short)

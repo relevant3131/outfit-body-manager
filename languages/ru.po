@@ -10338,6 +10338,72 @@ msgstr "игра не приняла"
 msgid ", and use Keep It On"
 msgstr ", и включите «Носить постоянно»"
 
+msgid "Feet"
+msgstr "Стопы"
+
+msgid "Aqua"
+msgstr "Аква"
+
+msgid "Mint"
+msgstr "Мятный"
+
+msgid "Rose"
+msgstr "Розовый"
+
+msgid "N/A"
+msgstr "Н/Д"
+
+msgid "Charcoal"
+msgstr "Угольный"
+
+msgid "Navy"
+msgstr "Тёмно-синий"
+
+msgid "Plum"
+msgstr "Сливовый"
+
+msgid "Black"
+msgstr "Чёрный"
+
+msgid "Sand"
+msgstr "Песочный"
+
+msgid "White"
+msgstr "Белый"
+
+msgid "Pink"
+msgstr "Розовый"
+
+msgid "Gold"
+msgstr "Золотой"
+
+msgid "Brown"
+msgstr "Коричневый"
+
+msgid "Coral"
+msgstr "Коралловый"
+
+msgid "Hot Pink"
+msgstr "Ярко-розовый"
+
+msgid "Red"
+msgstr "Красный"
+
+msgid "Purple"
+msgstr "Фиолетовый"
+
+msgid "Teal"
+msgstr "Бирюзовый"
+
+msgid "turned"
+msgstr "повёрнуто"
+
+msgid "changed"
+msgstr "изменено"
+
+msgid "empty"
+msgstr "пусто"
+
 msgid "%s and Outfit"
 msgstr "%s и наряд"
 

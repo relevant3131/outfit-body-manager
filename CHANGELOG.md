@@ -2,6 +2,19 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 38 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **SolaceVI in your language: English, German, Spanish, Finnish, French and Russian.** Pick it in the menu under Settings > Language, or in the app under
+  Settings > Language. It changes at once, and the menu and the app always use the same one. The first time it's the language of your Windows.
+- **Your saves, share codes and names stay exactly as they are**, whatever language you pick. Friends with another language can use your codes.
+- Names of clothes, hairstyles, animations and people stay in English for now. Search finds them by their English names.
+- **The translations are new**, and people who speak the languages still have to look over them. A line that sounds wrong is quick to fix: how is in
+  languages/README.md. A new language is one new file.
+- Russian has its own lettering, Onest, because Sora has no Russian letters.
+- The help and the installer name the right place for the menu's button: Settings > Open (Controller) and Open (Keyboard).
+
 ## 2.0.0 beta 37 (a very early test build, not a release)
 
 - **SolaceVI's desktop app has the menu's look.** The same purple glass, rounded corners, switches and lettering (Sora), with the banner on its first page.

@@ -10310,6 +10310,72 @@ msgstr ""
 msgid ", and use Keep It On"
 msgstr ""
 
+msgid "Feet"
+msgstr ""
+
+msgid "Aqua"
+msgstr ""
+
+msgid "Mint"
+msgstr ""
+
+msgid "Rose"
+msgstr ""
+
+msgid "N/A"
+msgstr ""
+
+msgid "Charcoal"
+msgstr ""
+
+msgid "Navy"
+msgstr ""
+
+msgid "Plum"
+msgstr ""
+
+msgid "Black"
+msgstr ""
+
+msgid "Sand"
+msgstr ""
+
+msgid "White"
+msgstr ""
+
+msgid "Pink"
+msgstr ""
+
+msgid "Gold"
+msgstr ""
+
+msgid "Brown"
+msgstr ""
+
+msgid "Coral"
+msgstr ""
+
+msgid "Hot Pink"
+msgstr ""
+
+msgid "Red"
+msgstr ""
+
+msgid "Purple"
+msgstr ""
+
+msgid "Teal"
+msgstr ""
+
+msgid "turned"
+msgstr ""
+
+msgid "changed"
+msgstr ""
+
+msgid "empty"
+msgstr ""
+
 msgid "%s and Outfit"
 msgstr ""
 
