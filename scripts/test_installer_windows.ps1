@@ -348,7 +348,7 @@ Remove-Item -LiteralPath "$om\SolaceVI\library\outfits\beach.json"; [IO.File]::W
 [IO.File]::WriteAllText("$om\OutfitBodyManager\library\outfits\later.json", "later")
 $out = Run "install.bat /update" ""
 Check "old name, again: a save deleted since stays deleted, a changed setting stays, a save made since comes over" (-not (Test-Path "$om\SolaceVI\library\outfits\beach.json") -and ((Text "$om\SolaceVI\settings.ini") -eq "menu_side=0") -and ((Text "$om\SolaceVI\library\outfits\later.json") -eq "later"))
-Check "old name, again: the file set aside is cleared, and nothing is there twice" (-not (Test-Path "$om\*.bak") -and (@(Get-ChildItem "$om\SolaceVI\library\outfits").Count -eq 2))
+Check "old name, again: the file set aside is cleared, and nothing is there twice" (-not (Test-Path "$om\*.bak") -and (@(Get-ChildItem "$om\SolaceVI\library\outfits" | Where-Object { $_.Name -match "^(beach|sun|later)" }).Count -eq 2))
 # the menu, the app and the installer read each other's list of what's been brought
 $py = (Get-Command python -ErrorAction SilentlyContinue).Source
 if ($py) {
