@@ -630,7 +630,7 @@ def chip(parent, text, fg=TEXT2, bg=CARD2):
 
 
 def logo(parent, size=38):
-    """The app's mark: a rounded tile in the accent colours with OB on it."""
+    """The app's mark: a rounded tile in the accent colours with SV on it."""
     c = tk.Canvas(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0)
     steps = 12
     for i in range(steps):  # a soft diagonal gradient, drawn as rounded tiles shrinking towards one corner
@@ -638,7 +638,7 @@ def logo(parent, size=38):
         inset = i * 0.6
         round_rect(c, inset, inset, size - 1 - inset * 0.2, size - 1 - inset * 0.2, size * 0.3 - inset * 0.3,
                    fill=mix(VIOLET, ACCENT, t), outline="")
-    c.create_text(size / 2, size / 2 + 1, text="OB", fill="#ffffff", font=semi(int(size * 0.3)))
+    c.create_text(size / 2, size / 2 + 1, text="SV", fill="#ffffff", font=semi(int(size * 0.3)))
     return c
 
 
