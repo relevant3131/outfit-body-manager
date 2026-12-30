@@ -33,6 +33,9 @@ UninstallDisplayName=SolaceVI
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Their banner and icon (tools/promo/make_setup_pictures.py), one for every Windows scaling.
+WizardImageFile=look\tall-100.bmp,look\tall-125.bmp,look\tall-150.bmp,look\tall-175.bmp,look\tall-200.bmp,look\tall-250.bmp
+WizardSmallImageFile=look\small-100.bmp,look\small-125.bmp,look\small-150.bmp,look\small-175.bmp,look\small-200.bmp,look\small-250.bmp
 LicenseFile=..\LICENSE
 ; The page after the mods folder: ViceHook is needed, and the install offers to get it.
 InfoBeforeFile=BEFORE-YOU-INSTALL.txt

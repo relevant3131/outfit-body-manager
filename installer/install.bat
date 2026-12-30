@@ -29,6 +29,7 @@ set "PSModulePath=%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32
 cd /d "%~dp0"
 title SolaceVI - install
 set "HERE=%~dp0"
+call :look
 set "STATE=%LOCALAPPDATA%\SolaceVI"
 set "VICEHOOK_URL=https://github.com/0x000NULL/vicehook/releases/latest"
 rem 1.3.3: the oldest ViceHook the menu's newest features need (Body Part Sizes: ViceHook's bone transforms, 0.28.1)
@@ -52,9 +53,9 @@ goto args
 :args_done
 
 echo.
-echo  ==========================================================
-echo    SolaceVI - install
-echo  ==========================================================
+echo %CP%  SolaceVI%CR%
+echo %CW%  Install%CR%
+echo %CP%  ----------------------------------------%CR%
 echo.
 for %%F in ("SolaceVI.asi" "SolaceVI.exe" "choose_mods.ps1" "tidy_installs.ps1" "carry_over.ps1" "get_vicehook.ps1") do (
   if not exist "%%~F" (
@@ -110,7 +111,7 @@ if exist "%M%\ViceHook.dll" goto vh_check
 
 :need_vicehook
 echo.
-echo  ---- ViceHook -------------------------------------------------------------------------------
+echo %CP%  ViceHook%CR%
 echo.
 echo  ViceHook isn't in that folder. It's the script hook that loads the in-game menu, so the menu can't load
 echo  without it. I can put the official ViceHook that comes with this download (or the newest one from its GitHub
@@ -163,7 +164,7 @@ echo.
 
 :put_menu
 echo.
-echo  ---- Step 2 of 3: the in-game menu ----------------------------------------------------------
+echo %CP%  Step 2 of 3: the in-game menu%CR%
 echo.
 call :install_into "%M%"
 if %N%==0 goto fail
@@ -172,7 +173,7 @@ goto app
 
 :app
 echo.
-echo  ---- Step 3 of 3: the desktop app -----------------------------------------------------------
+echo %CP%  Step 3 of 3: the desktop app%CR%
 echo.
 powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:APPDATA 'SolaceVI\config.json'; $c=[ordered]@{}; try { $o=Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; $o.psobject.Properties | ForEach-Object { $c[$_.Name]=$_.Value } } catch {}; $c['game_folder']=$env:FIRST_MODS; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($c | ConvertTo-Json))" >nul 2>&1
 powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%carry_over.ps1" -Tool "%HERE%." <nul
@@ -185,9 +186,9 @@ powershell -NoProfile -NonInteractive -Command "$s=New-Object -ComObject WScript
 if defined DESK (echo  "SolaceVI" is on your Desktop and in the Start menu.) else echo  "SolaceVI" is in your Start menu.
 :app_done
 echo.
-echo  ==========================================================
-echo    Done: installed into "%FIRST_MODS%"
-echo  ==========================================================
+echo %CP%  ----------------------------------------%CR%
+echo %CW%  Done: installed into "%FIRST_MODS%"%CR%
+echo %CP%  ----------------------------------------%CR%
 if defined BLOCKED echo    !! One mods folder still has the old menu (see above^): close the game and run install.bat again.
 echo.
 echo   In game:  hold R3 (press the right stick in) and press d-pad Left, or press F3 on the keyboard.
@@ -276,3 +277,19 @@ echo.
 echo  Nothing more was changed.
 if not defined NOPAUSE if not "%MODE%"=="update" pause
 endlocal & exit /b 1
+
+rem ---- the look (2.0.0): purple and white words, only where a console shows them; plain text everywhere else. The window's own colors, font
+rem      and settings are never changed: each line puts its color back.
+:look
+if defined SV_LOOK exit /b 0
+set "SV_LOOK=1" & set "CP=" & set "CW=" & set "CR=" & set "ESC=" & set "WB=0"
+if defined NO_COLOR exit /b 0
+for /f "tokens=4,6 delims=[]. " %%V in ('ver') do if "%%V"=="10" set "WB=%%W"
+if %WB% LSS 15063 exit /b 0
+reg query HKCU\Console /v ForceV2 2>nul | find "0x0" >nul && exit /b 0
+powershell -NoProfile -NonInteractive -Command "exit [int][Console]::IsOutputRedirected" <nul
+if errorlevel 1 exit /b 0
+for /f %%E in ('echo prompt $E ^| cmd') do set "ESC=%%E"
+if not defined ESC exit /b 0
+set "CP=%ESC%[38;2;192;132;252m" & set "CW=%ESC%[97m" & set "CR=%ESC%[0m"
+exit /b 0
