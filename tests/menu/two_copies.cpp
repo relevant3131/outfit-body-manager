@@ -11,6 +11,7 @@
 #include <ucontext.h>
 #include <sys/stat.h>
 
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <string>
@@ -106,7 +107,7 @@ HANDLE CreateFileW(const wchar_t* path, DWORD access, DWORD, void*, DWORD, DWORD
 BOOL ReadFile(HANDLE h, void* buf, DWORD n, DWORD* got, void*) { *got = DWORD(fread(buf, 1, n, (FILE*)h)); return TRUE; }
 BOOL WriteFile(HANDLE h, const void* buf, DWORD n, DWORD* put, void*) { *put = DWORD(fwrite(buf, 1, n, (FILE*)h)); return TRUE; }
 BOOL CloseHandle(HANDLE h) { fclose((FILE*)h); return TRUE; }
-BOOL CopyFileW(const wchar_t*, const wchar_t*, BOOL) { return FALSE; }
+BOOL CopyFileW(const wchar_t* a, const wchar_t* b, BOOL) { return std::filesystem::copy_file(simPath(a), simPath(b), std::filesystem::copy_options::overwrite_existing); }
 void drawRect(float, float, float, float, uint32_t) { ++cur().draws; }
 void drawTextFont(const char*, float, float, float, uint32_t, int, int) { ++cur().draws; }
 void drawText(const char*, float, float, float, uint32_t, int) { ++cur().draws; }
@@ -157,6 +158,11 @@ int main(int argc, char** argv) {
     if (argc < 5) return 2;
     if (const char* r = getenv("SVI_TEST_ROOT")) g_root = r;
     if (system(("mkdir -p '" + g_root + "mods'").c_str())) return 2;
+    // what the mod's old name left in the mods folder (menu/src/carry.cpp): a save and a setting
+    const std::string was = g_root + "mods/OutfitBodyManager/", is = g_root + "mods/SolaceVI/";
+    std::filesystem::create_directories(was + "library/outfits");
+    if (FILE* f = fopen((was + "library/outfits/beach.json").c_str(), "wb")) fputs("{}", f), fclose(f);
+    if (FILE* f = fopen((was + "settings.ini").c_str(), "wb")) fputs("menu_side=1\n", f), fclose(f);
     Copy &a = g_copy[0], &b = g_copy[1], &c = g_copy[2];
     printf("== the mod loaded twice in one game\n");
     load(0, argv[1]);
@@ -165,6 +171,8 @@ int main(int argc, char** argv) {
     clear();
     frame(150);
     check(a.said("ready (game") && !b.said("ready (game"), "only the first copy starts");
+    check(std::filesystem::exists(is + "library/outfits/beach.json") && std::filesystem::exists(is + "settings.ini") && a.said("carried over from") && std::filesystem::exists(was + "settings.ini"),
+          "the saves and settings from under the old name are there, and still in the old folder");
     check(b.said("loaded twice") && b.log.size() == 1, "the second says why it waits, once");
     clear();
     key(VK_F3);

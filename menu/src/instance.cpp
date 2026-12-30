@@ -29,8 +29,8 @@ constexpr int kDeadFrames = 600;
 LONG64 me() { return LONG64(reinterpret_cast<intptr_t>(&g_here)); }
 Board* board() {
     if (g_board) return g_board;
-    wchar_t name[64];
-    swprintf(name, 64, L"Local\\SolaceVI.running.%lu", static_cast<unsigned long>(GetCurrentProcessId()));
+    wchar_t name[64];  // the name the first of them gave it: versions from before the mod's new name look here too
+    swprintf(name, 64, L"Local\\OutfitBodyManager.running.%lu", static_cast<unsigned long>(GetCurrentProcessId()));
     const HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Board), name);  // zeroed when new
     if (map) g_board = static_cast<Board*>(MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Board)));
     if (!g_board) g_board = &g_alone;

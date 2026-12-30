@@ -25,6 +25,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import carry
+
 DATA_DIR = "SolaceVI"          # <mods>\\SolaceVI: the in-game menu's own folder
 APP_NAME = "SolaceVI"
 DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
@@ -1059,7 +1061,7 @@ class GameDir:
     @staticmethod
     def is_mods(p):
         try:
-            return p.is_dir() and ((p / "SolaceVI.asi").is_file() or (p / DATA_DIR).is_dir()
+            return p.is_dir() and ((p / "SolaceVI.asi").is_file() or (p / DATA_DIR).is_dir() or carry.old_menu(p) or (p / carry.OLD).is_dir()
                                    or ((p / "ViceHook.dll").is_file() and p.name.lower() == "mods"))
         except OSError:
             return False  # a folder Windows won't let us look into
@@ -1118,7 +1120,7 @@ class GameDir:
         if not self.found():
             return s
         m = self.mods_dir
-        s["menu"] = (m / "SolaceVI.asi").is_file()
+        s["menu"] = (m / "SolaceVI.asi").is_file() or carry.old_menu(m) is not None
         s["vicehook"] = (m / "ViceHook.dll").is_file() or (m.parent / "ViceHook.dll").is_file() or self.vise_hook()
         return s
 
@@ -1137,8 +1139,13 @@ class GameDir:
 
     def menu_is_current(self, bundled: Path):
         """True when the in-game menu in this mods folder is the same file as `bundled` (the one that came with this app).
-        None when there's nothing to compare (no menu in the game, or none next to the app)."""
-        if not self.found() or not bundled.is_file() or not (self.mods_dir / "SolaceVI.asi").is_file():
+        None when there's nothing to compare (no menu in the game, or none next to the app). The menu under its old file name is never
+        current."""
+        if not self.found() or not bundled.is_file():
+            return None
+        if carry.old_menu(self.mods_dir):
+            return False
+        if not (self.mods_dir / "SolaceVI.asi").is_file():
             return None
         return file_sha256(self.mods_dir / "SolaceVI.asi") == file_sha256(bundled)
 
@@ -1164,7 +1171,18 @@ class GameDir:
                 return f"couldn't write into {self.mods_dir} ({e.strerror or e}). Close the game and try again"
         if file_sha256(dest) != file_sha256(bundled):
             return "the copy in the game doesn't match. Close the game and try again"
+        if not carry.set_old_menu_aside(self.mods_dir):
+            return f"the old menu ({carry.OLD}.asi) is still in {self.mods_dir}. Close the game and try again"
         return ""
+
+    def bring_over(self):
+        """The saves and settings from the menu's folder under its old name, and an old menu beside the new one set aside.
+        -> (saves and settings brought, how many couldn't be)."""
+        if not self.found():
+            return 0, 0
+        if (self.mods_dir / "SolaceVI.asi").is_file():
+            carry.set_old_menu_aside(self.mods_dir)
+        return carry.folder(self.mods_dir / carry.OLD, self.data)
 
     def saved_slots(self):
         """The outfits saved in the menu's Wardrobe > Outfits slots (outfits.ini): [(label, who, outfit)]."""
@@ -1202,6 +1220,8 @@ def story_to_vimp(mods_dirs, appdata=None) -> int:
         # while VI:MP runs (and after a crash of it) the other mods wait in mods.vimp-saved, beside mods
         for m in (Path(mods), Path(str(mods) + ".vimp-saved")):
             root = m / DATA_DIR / "library"
+            if not root.is_dir():
+                root = m / carry.OLD / "library"  # not brought over yet
             if sets >= 9 or not root.is_dir():
                 continue
             sets += 1
@@ -1498,6 +1518,9 @@ if __name__ == "__main__":
         assert update_offer(after, "2.0.0 beta 1")["version"] == "2.0.1"
         vise = {**rel, "tag_name": "v1.4.4", "assets": [{"name": "SolaceVI-1.4.4-portable.zip"}]}
         assert all(update_offer(vise, v)["version"] == "1.4.4" for v in ("1.3.8", "1.4.2", "1.4.3")) and update_offer(vise, "1.4.4") is None
+        # from 2.0.0 on only releases under the mod's own name count: the ones before have no menu this app can put in
+        old_name = {**rel, "tag_name": "v1.4.3", "assets": [{"name": "OutfitBodyManager-1.4.3-portable.zip"}]}
+        assert update_offer(old_name, "2.0.0") is None and update_offer(old_name, "2.0.0 beta 36") is None
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
         raw = json.dumps(old).encode()
@@ -1588,6 +1611,18 @@ if __name__ == "__main__":
         assert g.install_menu(newer) == "" and g.menu_is_current(newer) is True
         assert not (game / "mods" / "SolaceVI-old-1.bak").exists()
         assert g.menu_is_current(Path(tmp) / "nothing.asi") is None
+        # 2.0.0: a menu under the old file name is never current, and an update sets it aside
+        (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ-1.4.3")
+        assert g.menu_is_current(newer) is False
+        assert g.install_menu(newer) == "" and g.menu_is_current(newer) is True and not (game / "mods" / "OutfitBodyManager.asi").exists()
+        only = Path(tmp) / "only-old"  # a mods folder that has just the old menu and its saves
+        (only / "mods" / "OutfitBodyManager" / "library" / "outfits").mkdir(parents=True)
+        (only / "mods" / "OutfitBodyManager" / "library" / "outfits" / "a.json").write_text("{}")
+        (only / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ-1.4.3")
+        k = GameDir(only)
+        assert k.found() and k.status()["menu"] and k.menu_is_current(newer) is False
+        assert k.bring_over() == (1, 0) and (k.library_root() / "outfits" / "a.json").is_file() and carry.old_menu(k.mods)
+        assert k.install_menu(newer) == "" and k.menu_is_current(newer) is True and k.bring_over() == (0, 0)
         # the menu on a VI:MP server gets copies of the saves, and nothing in the library changes
         ad, vm = Path(tmp) / "appdata", Path(tmp) / "vimp-larp" / "mods"
         vlib = Library(vm / DATA_DIR / "library")

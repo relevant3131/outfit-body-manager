@@ -56,17 +56,19 @@ echo  ==========================================================
 echo    SolaceVI - install
 echo  ==========================================================
 echo.
-for %%F in ("SolaceVI.asi" "SolaceVI.exe" "choose_mods.ps1" "tidy_installs.ps1" "get_vicehook.ps1") do (
+for %%F in ("SolaceVI.asi" "SolaceVI.exe" "choose_mods.ps1" "tidy_installs.ps1" "carry_over.ps1" "get_vicehook.ps1") do (
   if not exist "%%~F" (
     echo  %%~F is missing from this folder. Extract the whole zip again, then run install.bat.
     goto fail
   )
 )
-tasklist /fi "imagename eq SolaceVI.exe" 2>nul | find /i "SolaceVI.exe" >nul && (
-  echo  Closing the SolaceVI app so its files can be replaced...
-  taskkill /im SolaceVI.exe >nul 2>&1
+rem 2.0.0: OutfitBodyManager is the name the tool had before: its app, menu, folders and shortcuts are looked for under both
+for %%E in ("SolaceVI.exe" "OutfitBodyManager.exe") do tasklist /fi "imagename eq %%~E" 2>nul | find /i "%%~E" >nul && (
+  echo  Closing the app so its files can be replaced...
+  taskkill /im "%%~E" >nul 2>&1
   timeout /t 2 /nobreak >nul
 )
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%carry_over.ps1" <nul
 if not exist "%STATE%" mkdir "%STATE%"
 if "%MODE%"=="update" goto find
 echo  Close the game before you go on.
@@ -100,6 +102,7 @@ if not defined M (
 )
 set "HADMENU=0"
 if exist "%M%\SolaceVI.asi" set "HADMENU=1"
+if exist "%M%\OutfitBodyManager.asi" set "HADMENU=1"
 rem 1.3.5: VISE beside the runner brings its own ViceHook.dll, and two hooks in one runner crash the game: none of ours goes in
 rem 1.4.4: choose_mods.ps1 finds it beside the runner's program too, for a mods folder that's somewhere else (Vodka's in AppData)
 if defined VISE goto vise_note
@@ -172,6 +175,7 @@ echo.
 echo  ---- Step 3 of 3: the desktop app -----------------------------------------------------------
 echo.
 powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:APPDATA 'SolaceVI\config.json'; $c=[ordered]@{}; try { $o=Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; $o.psobject.Properties | ForEach-Object { $c[$_.Name]=$_.Value } } catch {}; $c['game_folder']=$env:FIRST_MODS; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($c | ConvertTo-Json))" >nul 2>&1
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%carry_over.ps1" -Tool "%HERE%." <nul
 if defined FROMSETUP goto app_done
 if "%MODE%"=="update" goto app_done
 echo.
@@ -232,12 +236,12 @@ exit /b 0
 rem ---- %1 a mods folder with ViceHook.dll in it -------------------------------------------------------------------
 :install_into
 set "M=%~1"
-del /q "%M%\SolaceVI-old-*.bak" >nul 2>&1
+del /q "%M%\SolaceVI-old-*.bak" "%M%\OutfitBodyManager-old-*.bak" >nul 2>&1
 copy /y "%HERE%SolaceVI.asi" "%M%\SolaceVI.asi" >nul 2>&1 || call :ii_aside
 rem 1.1.1: checked, so an install never says it worked while the game still has the old menu.
 fc /b "%HERE%SolaceVI.asi" "%M%\SolaceVI.asi" >nul 2>&1 || goto ii_cant
 rem This tool's own old menu file (before the first release): replaced by SolaceVI.asi.
-if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi" >nul 2>&1 && echo  The old SolaceVI menu file ^(OutfitManager.asi^) was replaced.
+if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi" >nul 2>&1 && echo  A very old menu file of this tool's ^(OutfitManager.asi^) was replaced.
 rem 1.0.0's installer moved other mods it found into OutfitBodyManager-backup beside the mods folder. They go back,
 rem since this menu runs beside them (one already back in the mods folder is left as it is).
 if exist "%M%\..\OutfitBodyManager-backup\*.asi" for %%B in ("%M%\..\OutfitBodyManager-backup\*.asi") do (
@@ -245,6 +249,8 @@ if exist "%M%\..\OutfitBodyManager-backup\*.asi" for %%B in ("%M%\..\OutfitBodyM
 )
 rem 1.1.3: the menu's own folder, there from the start (the menu fills it the first time the game loads it).
 for %%D in ("outfits" "bodies" "both" "poses" "scenes" "themes") do if not exist "%M%\SolaceVI\library\%%~D" mkdir "%M%\SolaceVI\library\%%~D" >nul 2>&1
+rem 2.0.0: the saves and settings from the menu's folder under its old name, and the menu file with that name out of the game's way
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%carry_over.ps1" -Mods "%M%" <nul
 echo  Installed into "%M%"
 set /a N+=1
 if %N%==1 set "FIRST_MODS=%M%"

@@ -5,7 +5,7 @@ The same library as the in-game menu (R3 + d-pad Left, or F3): save an outfit, a
 here; import a code here and it's in the menu straight away. Share codes copy to the clipboard for Discord. When a newer
 version is out, a banner at the top offers to update.
 
-Needs omcore.py next to it.   Run:  python solacevi_app.py
+Needs omcore.py and carry.py next to it.   Run:  python solacevi_app.py
 """
 import ctypes
 import json
@@ -20,6 +20,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+import carry
 from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POSES, RELEASES_API, REPO, SCENES, THEMES, CodeError,
                     FONTS, HEADER_STYLES, ICON_STYLES, READY_THEMES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, GameDir, Item,
                     Library, decode, decode_all, encode, encode_all, file_name, is_all_code, migrate_old_library, person_name, shown_size, story_to_vimp, theme_look, update_offer)
@@ -1221,6 +1222,7 @@ class App(tk.Tk):
         pick_fonts(self)
         if sys.platform == "win32":
             self.iconbitmap(default=carried("assets/icon.ico"))  # this window's icon and every other one's
+        carry.own_folders()  # 2.0.0: its settings, from under the old name
         self.cfg = load_config()
         self.game = GameDir(self.cfg.get("game_folder"))
         if not self.game.found():
@@ -1622,6 +1624,11 @@ class App(tk.Tk):
     def open_library(self, first=False):
         self.lib = None
         if self.game.found():
+            brought, left = self.game.bring_over()
+            if brought:
+                self.after(800, lambda: self.say(f"Brought {brought} of your saves and settings over from the old folder. It stays there as a backup.", "ok"))
+            if left:
+                self.after(800, lambda: self.say(f"{left} of your old saves and settings couldn't be copied yet. They're still in the old folder. Restart the app to try again.", "warn"))
             try:
                 self.lib = Library(self.game.library_root())
             except OSError as e:

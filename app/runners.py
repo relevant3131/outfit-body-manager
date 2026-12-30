@@ -18,6 +18,7 @@ import re
 import shutil
 import string
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -306,6 +307,11 @@ def install_into(mods, package, with_vicehook=False):
     done = []
     shutil.copyfile(package / "SolaceVI.asi", mods / "SolaceVI.asi")
     done.append(f"SolaceVI.asi -> {mods}")
+    # 2.0.0: the menu under its old file name would run beside it. Its saves come over by themselves when the game first loads the new one.
+    old = mods / "OutfitBodyManager.asi"
+    if old.is_file():
+        old.rename(mods / f"SolaceVI-old-{time.time_ns()}.bak")
+        done.append("your old menu file was set aside (your saves come over when you start the game)")
     for d in ("outfits", "bodies", "both", "poses", "scenes", "themes"):
         (mods / "SolaceVI" / "library" / d).mkdir(parents=True, exist_ok=True)
     vh = package / "vicehook" / "ViceHook.dll"
