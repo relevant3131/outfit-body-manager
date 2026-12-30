@@ -16,9 +16,9 @@ void setLocked(bool on) {
     static bool said = false;
     if (!said) said = true, util::log("menu: controls locked for the first time");
 }
-void lockPad(uint32_t* hide, uint32_t* pass) {  // with the menu's combos (openPressed)
+void lockPad() {  // with the menu's combos (openPressed)
     if (!lockHere() || !g_keys.lockPad) return;
-    *hide |= uint32_t(g_keys.lockPad), *pass &= ~uint32_t(g_keys.lockPad);
+    G.hide |= uint32_t(g_keys.lockPad), G.tap &= ~uint32_t(g_keys.lockPad), tapsOff(uint32_t(g_keys.lockPad));
 }
 bool walkKey(int vk) { return vk == 'W' || vk == 'A' || vk == 'S' || vk == 'D'; }
 // A key the game doesn't get while locked. Left alone: walking, larp's I J K L for looking, F keys (the runner's and other menus'),

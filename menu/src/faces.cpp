@@ -2235,6 +2235,17 @@ bool partsFromOutfit(const std::string& list, json::Value* shape) {
 // left out everything it didn't know (whose face and body, the hair and make-up). Its name still says whose they were:
 // the menu names a save after who you look like ("Valentina Look 1", "Valentina Body 1"). That person's face goes on, on
 // the character's own body. false: the name isn't one the menu gave, or nobody of the character's sex is called that.
+bool namedAfterPed(const std::string& name) {  // 2.0.0 beta 28: "Valentina Look 1", as the menu names a save after who you look like
+    const std::vector<std::string> words = util::split(util::trim(name), ' ');
+    if (words.size() < 3 || words.back().empty() || words.back().find_first_not_of("0123456789") != std::string::npos) return false;
+    const std::string& kind = words[words.size() - 2];
+    if (kind != "Look" && kind != "Body" && kind != "Outfit") return false;
+    std::string who;
+    for (size_t i = 0; i + 2 < words.size(); ++i) who += (who.empty() ? "" : " ") + words[i];
+    if (who == "Lucia" || who == "Jason") return false;
+    for (const models::Model& m : models::list(models::PEDS)) if (personName(m.name) == who && game::leadOfModel(m.key) < 0) return true;
+    return false;
+}
 bool partsFromName(const std::string& name, json::Value* shape) {
     std::vector<std::string> words = util::split(util::trim(name), ' ');
     if (words.size() < 3) return false;
@@ -3296,6 +3307,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     // 1.3.4 (Ednight: "load the my outfit + body but tattoos are gone"): the build could drop pieces put on
                     // by key (tattoos, makeup): they go back on after it
                     if (off) settleOff();
+                    wardrobe::onceMore(me, pieces2, name, "before the build");  // beta 28
                     if (wearlook::lookOn(me) && metaped::worn(me, &on, nullptr)) {  // 1.3.9: all of it kept with the look
                         on.erase(std::remove_if(on.begin(), on.end(), [](const Worn& x) { return isFace(x.cat) || isBody(x); }), on.end());
                         // 1.4.1: one that was on only for now and isn't in this save still is
@@ -3307,10 +3319,17 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     }
                     wardrobe::rebuildKeeping(me, name.c_str());
                     g_buildOwed = false;
+                    wardrobe::onceMore(game::me(), pieces2, name, "in the build");  // beta 28
                     giveBack(game::me(), name, pieces, before, false);  // 1.3.9: the build can drop the pants too
                     if (off) util::log("swap: %s: %d accessories it doesn't have taken off", name.c_str(), off);
                     util::log("swap: %s: built again with %s (%s), %.1f s since the job started", name.c_str(), withHair ? "its hair" : "the hair on now",
                               withHair ? "a character" : "an outfit", util::now() - t0);
+                }
+                if (game::exists(game::me())) {  // beta 28: what you put on over no look is yours, also a piece the ped you wore has too
+                    std::vector<Worn> yours = pieces2;
+                    yours.insert(yours.end(), hairSaved.begin(), hairSaved.end());
+                    yours.insert(yours.end(), selfSaved.begin(), selfSaved.end());
+                    wearlook::choseThese(game::me(), yours);
                 }
                 if (withHair || !hairSaved.empty()) {  // the hair that just went on is the one held now (the swap's hair watch put the old one back)
                     std::vector<Worn> on;
@@ -3442,6 +3461,7 @@ void backToDefault() {
             L.hairFixes = 0;
             util::log("swap: %s back to the game's own face, body and hair: %zu pieces, %d didn't go on", whoName(w), want.size(), failed);
         }
+        haircolour::seenAs(w, 0, "");  // beta 28: a save that went on just before this had its hair in another color: not on this one
         L.now = State{};
         L.undo.clear();  // nothing to step back into: someone else's face or body isn't one Undo away any more
         L.paused = false;

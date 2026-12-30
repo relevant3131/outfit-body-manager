@@ -80,7 +80,6 @@ struct Keys {
     // 2.0.0 beta 4: Lock Controls, with the menu open, each pressed on its own
     int lockKey = 'C';
     int lockPad = 0x0080;      // R3
-    bool switchSlot = true;    // beta 23: the other look (their own, or their ped's) beside the game's character switch, on LB
 };
 Keys& keys();
 struct PadCombo { const char* name; int hold, press; };

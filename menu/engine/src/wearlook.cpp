@@ -1935,6 +1935,23 @@ void chose(const Ped& p) {
     if (b.chosen.size() > 400) b.chosen.erase(b.chosen.begin(), b.chosen.end() - 400);
     if (added) save();
 }
+// 2.0.0 beta 28 (Hanna's log, 29 Dec 20:47:33: "pieces of the look they wore are on Lucia again: hair:5FACFC93", and the outfit she had just
+// put on was taken off her again: its hair is the hair of her ped too): these were put on by you, piece by piece, over no look: hair, its
+// color, makeup and nails as well as clothes. A head or a body never is.
+void choseThese(const Ped& p, const std::vector<metaped::Worn>& these) {
+    load();
+    const int w = who(p);
+    if (w < 0 || g_st[w].on) return;
+    Back& b = g_back[w];
+    size_t added = 0;
+    for (const metaped::Worn& x : these)
+        for (uint32_t it : {x.item, uint32_t(x.key.lo)})  // a piece is worn under its own number or its key's
+            if (it && !metaped::buildPart(x.cat) && has(b.donor, it) && !has(b.chosen, it)) b.chosen.push_back(it), ++added;
+    if (b.chosen.size() > 400) b.chosen.erase(b.chosen.begin(), b.chosen.end() - 400);
+    if (!added) return;
+    save();
+    util::log("way back: %zu pieces of the look %s wore were put on by you now: they stay", added, whoName(w));
+}
 int takeOff(std::string* whoOut, bool forOutfit) {
     load();
     if (!anyWorn()) return 0;
@@ -2336,6 +2353,7 @@ void adopt(int w, const std::vector<metaped::Worn>& pieces) {
 void pieceOn(const Ped& p, const metaped::Worn& x) {
     load();
     const int w = who(p);
+    if (w >= 0 && !g_st[w].on && !g_applying) return choseThese(p, {x});  // no look on: theirs now, whoever's look had it too
     if (w < 0 || !g_st[w].on || g_applying || !x.item) return;
     Custom& c = g_custom[w];
     c.off.erase(std::remove(c.off.begin(), c.off.end(), x.item), c.off.end());

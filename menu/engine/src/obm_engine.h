@@ -541,6 +541,7 @@ bool wearStraight(uint64_t model, int index, std::string* why);  // 1.3.9, worke
 // 1.3.9, worker: these looks of a model, read off one hidden ped until done says so (how many had to be read). keep: lead
 // 0 / 1 is about to wear the look done said yes to: the hidden ped stays, to hold its files, so no other is made for it
 int readLooks(uint64_t model, const std::vector<int>& looks, const std::function<bool(int look, const std::vector<metaped::Worn>&)>& done, int keep = -1, uint32_t head = 0);  // head: only looks with that head (the others are passed by as soon as theirs is known)
+void choseThese(const Ped& p, const std::vector<metaped::Worn>& these);  // beta 28: put on by you over no look: never the last look's
 void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on);  // 1.3.9: these are worn over the look: kept with it
 std::vector<uint32_t> passingNow(const Ped& p);  // 1.4.1: clothes on over the look that this menu didn't put on (another mod did): only on for now
 void notePassing(const Ped& p);                  // 1.4.1: those are about to be written in the outfit the game holds: they don't come back from it
@@ -1473,6 +1474,7 @@ void setShownName(std::string (*fn)());  // 1.3.9: who the lead you are looks li
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  // who: "jason" / "lucia"; outfit: 1:1 list
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
+int onceMore(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what, const char* when);  // beta 28, worker: those of a save that went on and came off again, on once more
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();
 std::string displayName(uint32_t item);

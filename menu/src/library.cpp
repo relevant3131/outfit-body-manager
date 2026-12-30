@@ -79,6 +79,11 @@ void saveOptions(bool read) {
 std::string g_open[KINDS];  // the file the item page shows
 std::string g_openFolder[KINDS];  // 1.3.3: the folder the folder page shows
 int g_folderPage[KINDS] = {-1, -1, -1, -1, -1};
+const char* const kSorted[3] = {"Jason", "Lucia", "Peds"};  // beta 23, SP Characters; beta 28, SP Outfits too: see shelfOf
+struct Shelf { int at = 1; std::string folder; bool byHand = false; };  // which of them, the player's own folder in it, and whether they chose it
+bool sorts(int k) { return k == BOTH || k == OUTFITS; }
+Shelf shelfOf(int k, const Entry& e);
+std::string ownFolder(int k, const Entry& e) { return sorts(k) ? shelfOf(k, e).folder : e.folder; }
 double g_scanAt = 0;
 
 namespace on_ { void now(int k, const std::string& file); bool is(int k, const std::string& file); }  // 2.0.0, below: which saved ones are on you now
@@ -587,6 +592,7 @@ Copied copyOver(int k, const Entry& from) {
     }
     const std::string base = util::utf8Len(e.name) > 44 ? util::utf8Prefix(e.name, 44) : e.name;
     for (int n = 2; nameTaken(to, e.name); ++n) e.name = util::fmt("%s (%d)", base.c_str(), n);
+    e.folder = ownFolder(k, from);  // beta 28: the MP lists have no Jason, Lucia and Peds
     e.pinned = false, e.copyOf = idOf(from), e.created = (long long)time(nullptr), e.file = newFile(to, e.name);
     if (!writeEntry(to, e)) return Copied::Failed;
     util::log("library: %s \"%s\" (%s) copied to %s as %s", thing(k), from.name.c_str(), from.file.c_str(), listName(to), e.file.c_str());
@@ -834,12 +840,31 @@ void setFolder(int k, const std::string& file, const std::string& wanted) {
     const Entry* old = byFile(k, file);
     if (!old) return;
     std::string f = cleanName(wanted);
+    if (sorts(k)) {  // beta 28: in the one it was moved to by hand it stays there
+        const Shelf was = shelfOf(k, *old);
+        Entry typed = *old;
+        typed.folder = f;
+        if (was.byHand && !shelfOf(k, typed).byHand) f = f.empty() ? kSorted[was.at] : std::string(kSorted[was.at]) + "/" + f;
+    }
     if (util::utf8Len(f) > 32) f = util::utf8Prefix(f, 32);
     if (f == old->folder) return;
     Entry e = *old;
     e.folder = f;
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
-    util::toast(f.empty() ? "\"%s\" taken out of its folder" : "\"%s\" moved to %s", e.name.c_str(), f.c_str());
+    const std::string in = ownFolder(k, e);
+    util::toast(in.empty() ? "\"%s\" taken out of its folder" : "\"%s\" moved to %s", e.name.c_str(), in.c_str());
+    ui::refresh();
+}
+int g_shelf = 0;  // the row's, as the save has it
+void setShelf(int k, const std::string& file, int to) {  // beta 28: by hand to Jason, Lucia or Peds; its own folder comes along
+    const Entry* old = byFile(k, file);
+    if (!old || to < 0 || to > 2) return;
+    const Shelf was = shelfOf(k, *old);
+    if (was.at == to) return;
+    Entry e = *old;
+    e.folder = was.folder.empty() ? kSorted[to] : util::trim(util::utf8Prefix(std::string(kSorted[to]) + "/" + was.folder, 32));  // 32: what the app keeps
+    if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
+    util::toast("\"%s\" is under %s now", e.name.c_str(), kSorted[to]);
     ui::refresh();
 }
 void deleteIt(int k, const std::string& file) {
@@ -1046,26 +1071,71 @@ bool rescanPage(int k) {
     return own || bodies;
 }
 // beta 23 (Nate: "in my characters it would say like a folder of jasons and folder of peds?"): the characters are in three folders the menu
-// has by itself, by whose look they are. One the player put in a folder of their own stays in that one; one of theirs that's
-// called the same as one of these is this one.
-const char* const kSorted[3] = {"Jason", "Lucia", "Peds"};
-int sortedAs(const Entry& e) {
-    if (!e.folder.empty()) {
-        for (int g = 0; g < 3; ++g) if (lowerStr(e.folder) == lowerStr(kSorted[g])) return g;
-        return -1;
+// has by itself, by whose look they are. One of the player's own folders that's called the same as one of these is this one.
+// beta 28 (Nate, 30 Dec: "can you add the jason lucia and peds category like you did on the character panel", "when creating a folder for your
+// outfits and characters that folder should be in that category you made it in", "allow people to move it to jason lucia or peds"): SP Outfits
+// has the three too, a player's own folder is a page inside the one its saves are in, and any save can be moved to another of the three.
+// Where that's kept: the save's "folder", as before, so the app and older builds read the same file. "Beach" is a folder inside the one the
+// save sorts itself into; "Peds" and "Peds/Beach" were chosen by hand, and that holds whatever the save says. No file is touched until then.
+int sortsItself(int k, const Entry& e) {
+    static std::map<std::string, int> known;  // asked for every save, on every page
+    const std::string id = util::fmt("%d %016llX %s|%s|%s|", k, (unsigned long long)e.mark, e.who.c_str(), e.faceOf.c_str(), e.bodyOf.c_str()) + e.name;
+    if (const auto it = known.find(id); it != known.end()) return it->second;
+    const auto look = [&] {
+        if (outfits(k) ? !e.faceOf.empty() && !e.bodyOf.empty() : pedSave(k, e) == 1) return 2;  // someone else's face and body, both
+        json::Value shape;
+        const bool says = outfits(k) ? !e.faceOf.empty() || !e.bodyOf.empty() : json::parse(e.shape, &shape) && (shape.get("face_of") || shape.get("body_of"));
+        // from before that was in a save: worn in somebody's look, or called after them ("Valentina Look 1")
+        if (!says && (("," + e.data).find(",wear:") != std::string::npos || faces::namedAfterPed(e.name))) return 2;
+        if (!e.who.empty()) return e.who == "jason" ? 0 : 1;
+        return lowerStr(e.name).find("jason") != std::string::npos ? 0 : 1;
+    };
+    return known[id] = look();
+}
+Shelf shelfOf(int k, const Entry& e) {
+    const std::string f = lowerStr(e.folder);
+    for (int g = 0; g < 3; ++g) {
+        const std::string name = lowerStr(kSorted[g]);
+        if (f == name) return {g, "", true};
+        if (f.rfind(name + "/", 0) == 0) return {g, util::trim(e.folder.substr(name.size() + 1)), true};
     }
-    return pedSave(BOTH, e) ? 2 : e.who == "jason" ? 0 : 1;
+    return {sortsItself(k, e), e.folder, false};
 }
-bool inFolder(int k, const Entry& e, const std::string& folder) {
-    if (k == BOTH) for (int g = 0; g < 3; ++g) if (folder == kSorted[g]) return sortedAs(e) == g;
-    return e.folder == folder;
-}
+std::string g_openSub[KINDS];  // the player's own folder that's open, in g_openFolder's one of the three
+int g_subPage[KINDS] = {-1, -1, -1, -1, -1};
 void folderPage(ui::Menu& m, int k) {
     rescanPage(k);
     m.title = g_openFolder[k];
     int n = 0;
-    for (const Entry& e : g_lib[k])
-        if (inFolder(k, e, g_openFolder[k])) entryRow(m, k, e), ++n;
+    if (!sorts(k)) {
+        for (const Entry& e : g_lib[k]) if (e.folder == g_openFolder[k]) entryRow(m, k, e), ++n;
+        if (!n) m.info("Empty", "Nothing is in this folder now.");
+        return;
+    }
+    int at = 0;
+    while (at < 2 && g_openFolder[k] != kSorted[at]) ++at;
+    std::vector<std::pair<std::string, int>> own;  // the folders in here, and how many of here's are in each
+    for (const Entry& e : g_lib[k]) {
+        const Shelf s = shelfOf(k, e);
+        if (s.at != at || s.folder.empty()) continue;
+        const auto it = std::find_if(own.begin(), own.end(), [&s](const auto& o) { return o.first == s.folder; });
+        if (it == own.end()) own.push_back({s.folder, 1});
+        else ++it->second;
+    }
+    std::sort(own.begin(), own.end(), [](const auto& a, const auto& b) { return lowerStr(a.first) < lowerStr(b.first); });
+    if (!own.empty()) m.section("Your folders");
+    for (const auto& [name, count] : own)
+        m.link(name, g_subPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", count), [k, name = name] { g_openSub[k] = name; })
+            .val([count = count] { return util::fmt("%d", count); });
+    if (!own.empty()) m.section("In no folder");
+    for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); s.at == at && s.folder.empty()) entryRow(m, k, e), ++n;
+    if (!n) m.info("Empty", own.empty() ? "Nothing is in here now." : "Everything in here is in a folder.");
+}
+void subPage(ui::Menu& m, int k) {
+    rescanPage(k);
+    m.title = g_openSub[k];
+    int n = 0;
+    for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); g_openFolder[k] == kSorted[s.at] && s.folder == g_openSub[k]) entryRow(m, k, e), ++n;
     if (!n) m.info("Empty", "Nothing is in this folder now.");
 }
 // Once, the first time My Characters opens with bodies saved: where they are now.
@@ -1135,28 +1205,32 @@ void listPage(ui::Menu& m, int k) {
             .val([] { std::string n; walkstyle::picked(&n); return n; });
         m.items.back().icon = "shoe";
     }
-    std::vector<std::string> folders;
-    for (const Entry& e : g_lib[k])
-        if (!e.folder.empty() && (k != BOTH || sortedAs(e) < 0) && std::find(folders.begin(), folders.end(), e.folder) == folders.end()) folders.push_back(e.folder);
-    std::sort(folders.begin(), folders.end(), [](const std::string& a, const std::string& b) { return lowerStr(a) < lowerStr(b); });
     m.section("Folders");
-    if (k == BOTH && !g_lib[k].empty())  // beta 23
-        for (int g = 0; g < 3; ++g) {
-            const int n = int(std::count_if(g_lib[k].begin(), g_lib[k].end(), [g](const Entry& e) { return sortedAs(e) == g; }));
-            m.link(kSorted[g], g_folderPage[k], g == 2 ? "Everyone else you saved. Each one says who they go on." : util::fmt("Every %s you saved.", kSorted[g]), [k, g] { g_openFolder[k] = kSorted[g]; })
+    if (sorts(k)) {
+        if (!g_lib[k].empty())  // beta 23
+            for (int g = 0; g < 3; ++g) {
+                const int n = int(std::count_if(g_lib[k].begin(), g_lib[k].end(), [k, g](const Entry& e) { return shelfOf(k, e).at == g; }));
+                m.link(kSorted[g], g_folderPage[k], o ? g == 2 ? std::string("Outfits you saved on somebody else. Each one says who it goes on.") : util::fmt("Outfits you saved on %s.", kSorted[g])
+                       : g == 2 ? std::string("Everyone else you saved. Each one says who they go on.") : util::fmt("Every %s you saved.", kSorted[g]), [k, g] { g_openFolder[k] = kSorted[g]; })
+                    .val([n] { return util::fmt("%d", n); });
+                m.items.back().icon = o ? "hanger" : "person";
+            }
+    } else {
+        std::vector<std::string> folders;
+        for (const Entry& e : g_lib[k])
+            if (!e.folder.empty() && std::find(folders.begin(), folders.end(), e.folder) == folders.end()) folders.push_back(e.folder);
+        std::sort(folders.begin(), folders.end(), [](const std::string& a, const std::string& b) { return lowerStr(a) < lowerStr(b); });
+        for (const std::string& f : folders) {
+            int n = 0;
+            for (const Entry& e : g_lib[k]) n += e.folder == f ? 1 : 0;
+            m.link(f, g_folderPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", n),
+                   [k, f] { g_openFolder[k] = f; })
                 .val([n] { return util::fmt("%d", n); });
-            m.items.back().icon = "person";
         }
-    for (const std::string& f : folders) {
-        int n = 0;
-        for (const Entry& e : g_lib[k]) n += e.folder == f ? 1 : 0;
-        m.link(f, g_folderPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", n),
-               [k, f] { g_openFolder[k] = f; })
-            .val([n] { return util::fmt("%d", n); });
+        m.section(o ? "Your outfits" : b ? "Your characters" : "Your bodies", "select one to put it on");
+        for (const Entry& e : g_lib[k])
+            if (e.folder.empty()) entryRow(m, k, e);
     }
-    if (k != BOTH) m.section(o ? "Your outfits" : b ? "Your characters" : "Your bodies", "select one to put it on");
-    for (const Entry& e : g_lib[k])
-        if (e.folder.empty() && k != BOTH) entryRow(m, k, e);
     if (g_lib[k].empty())
         m.info(o ? "No saved outfits yet" : b ? "No saved characters yet" : "No saved bodies yet",
                "Save one with the rows above, or import a share code in the desktop app: it shows up here straight away.");
@@ -1248,11 +1322,16 @@ void itemPage(ui::Menu& m, int k) {
     m.action(e->pinned ? "Unpin" : "Pin to Top", e->pinned ? "Back into its place in the list (A to Z)."
                                                           : "Keeps it at the top of the list, in game and in the desktop app.",
              [k, file] { togglePin(k, file); });
-    m.action("Move to Folder...", "Type a folder's name: a new one is made, an old one takes it. Leave it empty to take it out of "
-             "its folder.", [k, file] {
+    if (sorts(k)) {  // beta 28
+        g_shelf = shelfOf(k, *e).at;
+        m.list("Keep It Under", &g_shelf, {kSorted[0], kSorted[1], kSorted[2]}, "Which of the three it's listed in. Only its place in your list changes, not what it puts on or who it goes on.",
+               [k, file] { setShelf(k, file, g_shelf); }).noSave();
+    }
+    m.action("Move to Folder...", sorts(k) ? "Type a folder's name: a new one is made in the same place (Jason, Lucia or Peds), an old one takes it. Leave it empty to take it out of its folder."
+                                           : "Type a folder's name: a new one is made, an old one takes it. Leave it empty to take it out of its folder.", [k, file] {
         const Entry* x = byFile(k, file);
-        omui::askText("Folder", x ? x->folder : "", onFolderTyped, new Note{k, file});
-    }).val([k, file] { const Entry* x = byFile(k, file); return x && !x->folder.empty() ? x->folder : std::string("None"); });
+        omui::askText("Folder", x ? ownFolder(k, *x) : "", onFolderTyped, new Note{k, file});
+    }).val([k, file] { const Entry* x = byFile(k, file); const std::string f = x ? ownFolder(k, *x) : ""; return f.empty() ? std::string("None") : f; });
     m.action("Duplicate", "A copy under the next free name, to change without losing this one.", [k, file] { duplicate(k, file); });
     m.action("Delete", "Deletes it from the library (the desktop app's too). You're asked first.", [k, file] {
         const Entry* x = byFile(k, file);
@@ -1374,6 +1453,8 @@ void buildPages() {
         ui::get(g_page[k]).rebuild = [k](ui::Menu& m) { listPage(m, k); };
         g_folderPage[k] = ui::create("Folder", "folder");
         ui::get(g_folderPage[k]).rebuild = [k](ui::Menu& m) { folderPage(m, k); };
+        g_subPage[k] = ui::create("Folder", "folder");
+        ui::get(g_subPage[k]).rebuild = [k](ui::Menu& m) { subPage(m, k); };
     }
     g_gameSlotsPage = ui::create("Wardrobe Slots", "game_slots");
     ui::get(g_gameSlotsPage).remember = false;
@@ -1459,6 +1540,7 @@ void lookRow(ui::Menu& m) {
     m.items.back().sub = ped ? them : them.empty() ? "" : "Your own look";
 }
 #ifdef OBM_TEST
+void testForget() { for (int k = 0; k < KINDS; ++k) g_lib[k].clear(), g_seen[k].clear(), g_openFolder[k].clear(), g_openSub[k].clear(), rescan(k, true); }  // the game started again
 void testTwo(bool files) { fornow::of(0) = fornow::of(1) = fornow::Marks{}, g_hand = Hand{}, g_two[0] = g_two[1] = Two{}, g_twoRead = false, g_flip = Flip{}, g_twoNext = nullptr, g_nextName.clear(), g_watch = Watch{}, util::muteToasts(false); if (files) DeleteFileW(twoPath().c_str()); }
 #endif
 

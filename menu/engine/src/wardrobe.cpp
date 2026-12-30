@@ -1341,7 +1341,7 @@ void unpick(const Ped& p, uint32_t id, bool back) {
     const std::string place = bareCategory(was.cat);
     for (const metaped::Worn& x : everyPiece(p)) if (x.item && x.item != id && bareCategory(x.cat) == place) return;
     const bool on = wearKeys(p, {was.was.key}, nullptr) > 0;
-    if (on && wearlook::lookOn(p)) wearlook::pieceOn(p, was.was);
+    if (on) wearlook::pieceOn(p, was.was);
     util::log("wardrobe: their own %08X (%s) %s", was.was.item, metaped::name(was.was.cat).c_str(), on ? "back on" : "didn't go back on");
 }
 // 1.3.9: hair, colours, makeup and tattoos of the game's people (kExtraPerson) put on here. The game's wardrobe doesn't know them,
@@ -4699,7 +4699,7 @@ bool wearByOwnKey(const Ped& p, const metaped::Worn& saved, const std::string& w
         for (const metaped::Worn& y : old)
             if (y.keyAt >= 0 && y.key.lo) back += metaped::wearPiece(p, y.key) ? 1 : 0;
     if (on && versioned(x.item, x.cat)) noteVersion(p, x.key), g_whyNot.erase(x.item);
-    if (on && wearlook::lookOn(p)) wearlook::pieceOn(p, x);
+    if (on) wearlook::pieceOn(p, x);
     util::log("wardrobe: %s: %08X (%s) by the key it was worn with: %s%s", what.c_str(), x.item, metaped::name(x.cat).c_str(), on ? "on" : "refused",
               on || old.empty() ? "" : util::fmt(" (%d of %zu pieces it took off put back)", back, old.size()).c_str());
     return on;
@@ -9051,11 +9051,29 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
         for (int i = 0; i < 20 && !(on = metaped::wearPiece(me2, k)); ++i) WAIT(100);
         util::log("wardrobe: %s: hair colour %08X put on again after the hair: %s", what.c_str(), x.item, on ? "on" : "refused");
         g_hairChangedAt = util::now();
-        if (on && wearlook::lookOn(me2)) wearlook::pieceOn(me2, x);
+        if (on) wearlook::pieceOn(me2, x);
     }
     return left;
 }
 void loadingSave(bool on) { g_savingOn = on; }
+// 2.0.0 beta 28 (Hanna's log, 29 Dec 20:47:28 to :31: the hat and the shades of an outfit went on, the hair of the outfit after them, and both
+// were gone by the time she was built): of a save's pieces, those that went on and aren't on any more go on again. Not one the game refused.
+int onceMore(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what, const char* when) {
+    if (!alive(me)) return 0;
+    for (int i = 0; i < 3; ++i) WAIT(0);  // what was just taken off still shows for a frame or two
+    const std::string who = pedLabel(me);
+    std::string list;
+    int on = 0;
+    for (const metaped::Worn& x : pieces) {
+        if (!alive(me)) break;
+        if (!x.item || metaped::name(x.cat) == "haircolor" || metaped::hair(x.cat) || g_whyNot.count(x.item) || wornNow(me, everyPiece(me), x)) continue;
+        const uint32_t pack = catalog(x.item) || x.keyAt < 0 ? 0 : uint32_t(x.key.lo >> 32);
+        const bool ok = wearOnPed(me, who, x.item, pieceName(x.item, x.cat), true, pack, &x);
+        on += ok, list += util::fmt(" %08X(%s)%s", x.item, metaped::name(x.cat).c_str(), ok ? "" : " refused");
+    }
+    if (!list.empty()) util::log("wardrobe: %s: went on and came off again %s, so on once more:%s", what.c_str(), when, list.c_str());
+    return on;
+}
 bool wearOwnKey(const Ped& me, const metaped::Worn& x, const std::string& what) { return wearByOwnKey(me, x, what); }
 void countRefusal() { ++g_refusals; }
 bool lastCopyRolledBack() { return g_copyRolledBack; }
@@ -9843,7 +9861,7 @@ int wearColours(const Ped& p, const std::vector<metaped::Worn>& colours, const s
             if (!(wearlook::lookOn(p) && keepInSave(p, ch, &kw))) setHeldOutfitOf(ch, held);
         }
         if (ok) ++n, g_hairChangedAt = util::now();
-        if (ok && wearlook::lookOn(p)) wearlook::pieceOn(p, x);
+        if (ok) wearlook::pieceOn(p, x);
         util::log("wardrobe: %s: its hair colour %08X (%s): %s", what.c_str(), x.item, displayName(x.item).c_str(), ok ? "on" : "refused, the one from before put back");
     }
     return n;
@@ -10355,7 +10373,7 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was) {
             kitsFirst(me, {x.key}, 1.5);  // 2.0.0 beta 12
             const bool asked = askPiece(x.key);
             for (int i = 0; asked && i < 20 && alive(me) && !(byKey = metaped::wearPiece(me, x.key)); ++i) WAIT(100);
-            if (byKey && wearlook::lookOn(me)) wearlook::pieceOn(me, x);
+            if (byKey) wearlook::pieceOn(me, x);
         }
         if (byKey) { ++on; util::log("undo: %08X (%s) back on %s by the key it was worn with", x.item, metaped::name(x.cat).c_str(), who.c_str()); }
         else ++failed, util::log("undo: %08X (%s) didn't go back on %s", x.item, metaped::name(x.cat).c_str(), who.c_str());

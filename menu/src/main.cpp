@@ -145,8 +145,6 @@ SettingsPages buildSettings() {
             .noWrap();
         m.action("Emote Wheel Key", "Hold it, point with the mouse and let go. Select, then press the key. Esc: none.", [] { omui::captureKey(onWheelKeyPicked); })
             .val([] { return omui::keyName(omui::keys().wheelKey); });
-        m.toggle("Look Switch on D-pad Right", &omui::keys().switchSlot, "Hold D-pad Right, as you do to switch between Jason and Lucia, and press LB: your own Jason or Lucia, or their ped. "
-                 "The same as the switch on Home.", [] { omui::saveSettings(); }).noSave();
         if (omui::newMenu()) {  // 2.0.0 beta 4 (Nate): the bar at the bottom of the new menu
             std::vector<std::string> lockNames;
             for (const auto& c : omui::lockButtons()) lockNames.emplace_back(c.name);

@@ -3,9 +3,9 @@
             // save in our menu"). Clothes, hair, makeup and a tattoo, on each of the four they can be. Part of twolooks_tests.
             {
                 printf("-- picks made in another mod's menu: on, and not saved until you save here (beta 27)\n");
-                const uint32_t theirPants = 0xE1A32480u, coat = 0xD70F19E8u, bobHair = 0xD9500001u, lips = 0xD7286217u, ink = 0x2FD7BD5Du, noList = 0xD9500002u;
-                g_fakeCat[theirPants] = kPants, g_fakeCat[coat] = 0xB82D0DBAu, g_fakeCat[bobHair] = kHair, g_fakeCat[lips] = kLips, g_fakeCat[ink] = 0x0D1F1B4Du, g_fakeCat[noList] = 0x5438003Cu;
-                const std::vector<uint32_t> picks = {theirPants, coat, bobHair, lips, ink, noList};
+                const uint32_t theirPants = 0xE1A32480u, coat = 0xD70F19E8u, bobHair = 0xD9500001u, lips = 0xD7286217u, ink = 0x2FD7BD5Du, noList = 0xD9500002u, nails = 0x11CF6789u, brows = 0x87DC3486u, dye = 0xD9500003u;
+                g_fakeCat[theirPants] = kPants, g_fakeCat[coat] = 0xB82D0DBAu, g_fakeCat[bobHair] = kHair, g_fakeCat[lips] = kLips, g_fakeCat[ink] = 0x0D1F1B4Du, g_fakeCat[noList] = 0x5438003Cu, g_fakeCat[nails] = 0xB7F3ECA1u, g_fakeCat[brows] = 0xC9469A2Bu, g_fakeCat[dye] = kHairColour;
+                const std::vector<uint32_t> picks = {theirPants, coat, bobHair, dye, lips, ink, nails, brows, noList};
                 const auto all = [&](const std::vector<uint32_t>& v) { return std::all_of(v.begin(), v.end(), [&](uint32_t i) { return has(i); }); };
                 const auto none = [&](const std::vector<uint32_t>& v) { return std::none_of(v.begin(), v.end(), [&](uint32_t i) { return has(i); }); };
                 const auto come = [&](uint32_t it) { simLook.push_back(g_fakeCat[it]), simDefs.push_back(it); };
@@ -31,6 +31,7 @@
                 const auto theirs = [&] {  // what their menu leaves on when it closes: new things, some in place of what was on
                     for (uint32_t i : ofCat(kPants)) go(i);
                     for (uint32_t i : ofCat(kHair)) go(i);
+                    for (uint32_t i : ofCat(kHairColour)) go(i);
                     for (uint32_t i : picks) come(i), listed.push_back(i);
                     run(12), g_logged.clear();
                 };
@@ -77,7 +78,7 @@
                     const std::vector<uint32_t> before = now(), pantsWere = ofCat(kPants), hairWas = ofCat(kHair);
                     const auto asBefore = [&] { return none(picks) && all(pantsWere) && all(hairWas); };
                     theirs();
-                    CHECK(all(picks) && none(pantsWere) && none(hairWas), "%s: pants, a coat, hair, lipstick, a tattoo and a piece in none of our lists, picked there: on", who.c_str());
+                    CHECK(all(picks) && none(pantsWere) && none(hairWas), "%s: pants, a coat, hair and its color, lipstick, nails, brows, a tattoo and a piece in none of our lists, picked there: on", who.c_str());
                     CHECK(written(picks).empty() && written(hairWas) == (written(hairWas).empty() ? "" : " " + hexed(hairWas[0])), "%s: and in none of the menu's files (%s)", who.c_str(), written(picks).c_str());
                     autosave();
                     CHECK(all(picks) && none(pantsWere) && written(picks).empty(), "%s: still on after an autosave, still in no file (%s)", who.c_str(), written(picks).c_str());

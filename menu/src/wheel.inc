@@ -66,15 +66,17 @@ void wheelOpen(bool byKey) {
 }
 
 // Its pad button, each frame, with the menu's combos (openPressed): what the game doesn't get, and what's handed on to it.
-void wheelPad(uint32_t* hide, uint32_t* pass, uint32_t* passMs) {
+void wheelPad() {
     const int press = g_keys.wheelPad, with = g_keys.wheelPadHold;
     const bool down = g_havePad && press && (g_pad.buttons & press), was = g_padPrev.buttons & press;
     if (!down) {
-        if (W.downAt >= 0 && !W.on) *pass |= uint32_t(press), *passMs = 120;  // a tap: the game's
+        if (W.downAt >= 0 && !W.on && press) G.tap |= uint32_t(press);  // a tap: the game's
         W.downAt = -1, W.swallow = W.left = false;
+        // beta 28: kept before it's pressed too, where it may open the wheel
+        if (g_havePad && press && !W.on && !emotes::all().empty() && (!with || (g_pad.buttons & with)) && wheelNot(true).empty()) G.hide |= uint32_t(press);
         return;
     }
-    if ((W.on && !W.byKey) || W.swallow) return void(*hide |= uint32_t(press));
+    if ((W.on && !W.byKey) || W.swallow) return void(G.hide |= uint32_t(press));
     if (W.on || W.left) return;
     if (!was) {
         // held together with another button of ours it's that combo's (R3 + D-pad Left opens the menu)
@@ -92,7 +94,7 @@ void wheelPad(uint32_t* hide, uint32_t* pass, uint32_t* passMs) {
         W.downAt = -1, W.swallow = true;
         return;
     }
-    *hide |= uint32_t(press);
+    G.hide |= uint32_t(press);
     if (with || g_now - W.downAt >= kHoldFor) W.downAt = -1, wheelOpen(false);
 }
 
@@ -131,6 +133,7 @@ void wheelTick(float dt) {
         const bool held = W.byKey ? ui::keyDown(g_keys.wheelKey) : g_havePad && (g_pad.buttons & g_keys.wheelPad);
         if (gone || keyEvent(VK_ESCAPE) || padPressed(XINPUT_GAMEPAD_B) || (W.byKey && (g_mouse.buttons & 2) && !(g_mousePrev.buttons & 2))) {
             W.swallow = !W.byKey && held;
+            G.ours |= g_pad.buttons & XINPUT_GAMEPAD_B;  // beta 28: nor is the B that closed it a press in the game
             wheelClose(false);
         } else {
             auto side = [](float x, float y) { return int(std::lround(std::atan2(x, -y) / 0.78539816f) + 8) % 8; };  // y down

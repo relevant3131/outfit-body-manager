@@ -210,7 +210,7 @@ static bool invRecord(uint64_t id, uint8_t* out) {
 static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
-namespace library { void testTwo(bool files); }
+namespace library { void testTwo(bool files); void testForget(); }
 namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model);
 void testAgain(); std::string lastPedName(); void bePedAgain(); void testBack(int k); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
 static bool g_inCar = false, g_inAir = false;  // 1.3.9: driving; falling
@@ -3327,6 +3327,8 @@ static void scanTests() {
 #include "gatehook_tests.inc"
 #include "newmenu_tests.inc"
 #include "wheel_tests.inc"
+#include "pads_tests.inc"
+#include "folders_tests.inc"
 int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
@@ -3459,12 +3461,13 @@ int main() {
     key(VK_F3);
     CHECK(goTo("SP Outfits"), "SP Outfits selected");
     key(VK_RETURN);
-    CHECK(page().title == "SP Outfits" && rowOf("Beach Day") >= 0 && rowOf("Save My Outfit") == 0, "SP Outfits lists Beach Day under the save rows");
-    frames(3);
-    CHECK(drawn("Beach Day") && drawn("Lucia"), "Beach Day drawn, with whose it is");
+    CHECK(page().title == "SP Outfits" && rowOf("Save My Outfit") == 0 && rowOf("Beach Day") < 0 && rowOf("Lucia") == rowOf("Jason") + 1 && rowOf("Peds") == rowOf("Lucia") + 1,
+          "SP Outfits: Jason, Lucia and Peds under the save rows (beta 28)");
     goTo("Save My Outfit");
     capture("2a-save-my-outfit");
-    goTo("Beach Day");
+    CHECK(goTo("Beach Day") && page().title == "Lucia", "Beach Day is in Lucia");
+    frames(3);
+    CHECK(drawn("Beach Day") && drawn("Lucia"), "Beach Day drawn, with whose it is");
     capture("2-my-outfits");
     key(VK_RIGHT);
     {   // the options hint: the d-pad with Right lit (Right is what opens them; Left does nothing), drawn, not a triangle
@@ -3478,7 +3481,7 @@ int main() {
         CHECK(omui::padInUse() && drawn("Options") && !drawn("\xE2\x96\xB6"), "on a pad the options hint is the drawn d-pad, no play or pause sign");
         capture("2d-options-hint-pad");
         g_padNow.buttons = 0x0004, frame(), g_padNow.buttons = 0, frame();
-        CHECK(page().title == "SP Outfits", "d-pad Left opens nothing");
+        CHECK(page().title == "Lucia", "d-pad Left opens nothing");
         g_padNow.buttons = 0x0008, frame(), g_padNow.buttons = 0, frame();
     }
     CHECK(page().title == "Beach Day" && rowOf("Wear") == 0 && rowOf("Delete") >= 0, "d-pad Right opens its page: Wear, Rename, Replace, Delete");
@@ -3652,7 +3655,8 @@ int main() {
     key(VK_RETURN);
     key(VK_UP);
     key(VK_RETURN);
-    CHECK(!fileExists(lib + "beach-day.json") && page().title == "SP Outfits" && library::count(true) == 0, "Delete deletes it and goes back to the list");
+    CHECK(!fileExists(lib + "beach-day.json") && page().title == "Lucia" && library::count(true) == 0, "Delete deletes it and goes back to the list");
+    key(VK_BACK);
     goTo("Save My Outfit");
     key(VK_RETURN);
     frames(2);
@@ -5338,6 +5342,8 @@ int main() {
 
     newMenuTests();
     wheelTests();
+    padsTests();
+    foldersTests();
 
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

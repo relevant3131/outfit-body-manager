@@ -610,6 +610,7 @@ bool g_giKeysDone = false;       // the keyboard reading's table has the key fil
 ULONGLONG g_giNext = 0;
 char g_giWhy[256] = "";
 bool g_padSeen = false;
+bool g_navAsked = false, g_camAsked = false, g_lockAsked = false, g_navOn = false;  // 2.0.0 beta 28: each asked for since the last tick; g_navOn: some of it is kept
 ULONGLONG g_lastKeep = 0;        // the last frame keepFromGame was asked for (the menu is open)
 // 0.12.0: the camera modes (Spooner Mode, the Detached Freecam, Ghost Observer, Noclip) keep the whole pad from the game
 // (keepCameraPad): every button, the triggers and the left stick (and the right stick), so a frozen character doesn't
@@ -917,7 +918,7 @@ void publishKeys() {
     if (g_keyReqAny) {
         for (int i = 0; i < 32; ++i) g_kb->bits[i] = g_keyReq[i];
         g_kb->until = GetTickCount64() + 400;
-    }
+    } else g_kb->until = 0;  // 2.0.0 beta 28: the menu closed: every key is the game's again at once (omui keeps those still down)
     std::memset(g_keyReq, 0, sizeof(g_keyReq));
     g_keyReqAny = false;
 }
@@ -2164,7 +2165,7 @@ bool drivingMask(unsigned int hide) {
 
 void keepFromGame() {
     const ULONGLONG now = GetTickCount64(), until = now + 400;
-    g_lastKeep = now;
+    g_lastKeep = now, g_navAsked = g_navOn = true;
     if (g_filterEnabled)
         for (StubData* d : g_stubs) {
             if (!g_camKeepAt && !g_lockAt) d->keep = ~kGiNav;  // #211: the menu's buttons, not a driving mask left from before it opened
@@ -2175,7 +2176,7 @@ void keepFromGame() {
 
 void keepCameraPad(bool rightStick) {
     const ULONGLONG now = GetTickCount64(), until = now + 400;
-    g_camKeepAt = now;
+    g_camKeepAt = now, g_camAsked = g_navOn = true;
     if (!g_filterEnabled) return;  // settings.ini pad_game_filter=0: the game's pad is left alone
     for (StubData* d : g_stubs) {
         d->keep = 0;  // every button (the menu's own reading is the engine's, not the game's)
@@ -2194,7 +2195,7 @@ bool cameraPadKept() { return g_filterEnabled && !g_stubs.empty(); }
 // controls are locked, so a game where nobody locks them runs as before), and ViceHook's holdGamePad (0.31.0).
 void keepWalkPad() {
     const ULONGLONG now = GetTickCount64(), until = now + 400;
-    g_lockAt = now;
+    g_lockAt = now, g_lockAsked = g_navOn = true;
     typedef BOOL (*HoldFn)(HMODULE, const char*, uint32_t);
     static const HoldFn hold = [] { HMODULE vh = GetModuleHandleW(L"ViceHook.dll"); return vh ? reinterpret_cast<HoldFn>(GetProcAddress(vh, "holdGamePad")) : nullptr; }();
     static HMODULE self = [] { HMODULE m = nullptr; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&keepWalkPad), &m); return m; }();
@@ -2291,16 +2292,25 @@ void tick() {
     readSettings();
     // 0.12.0: no camera mode asked for the pad last frame: the game's buttons are its own again but the menu's (the
     // zeroing lapses by itself 0.4 s after the last ask, as the buttons do).
-    if (g_camKeepAt && GetTickCount64() - g_camKeepAt > 60) {
+    // 2.0.0 beta 28: "last frame" is asked since the last tick (a frame of over 60 ms let go in between), and it ends then, not 0.4 s
+    // later: that is for our frames standing still.
+    if (g_camKeepAt && !g_camAsked) {
         g_camKeepAt = 0;
-        for (StubData* d : g_stubs) d->keep = ~kGiNav;
+        for (StubData* d : g_stubs) d->keep = ~kGiNav, d->zeroUntil = 0, d->zeroRUntil = 0;
+        g_camEmuUntil.store(0);
     }
-    if (g_lockAt && GetTickCount64() - g_lockAt > 150) {  // unlocked, or the menu closed: only the menu's buttons again
+    if (g_navOn && !g_navAsked && !g_camKeepAt && !g_lockAsked) {  // the menu, the wheel or a camera mode closed
+        g_navOn = false;
+        for (StubData* d : g_stubs) d->until = 0;
+        if (g_emu) g_emu->block = 0;
+    }
+    if (g_lockAt && !g_lockAsked) {  // unlocked, or the menu closed: only the menu's buttons again
         g_lockAt = 0;
         if (!g_camKeepAt) for (StubData* d : g_stubs) d->keep = ~kGiNav;
         for (LockData* d : g_lockStubs) d->until = 0;
         g_lockEmuUntil.store(0);
     }
+    g_camAsked = g_navAsked = g_lockAsked = false;
     keyCheck(g_menuKeysAsked);  // with the menu open: where a held W, A, S or D gets to (a few log lines per run)
     g_menuKeysAsked = false;
     publishKeys();  // last frame's keyboard requests (pads::block)
@@ -2368,7 +2378,9 @@ void keepCameraPad(bool rightStick) { ++g_simCamKeep; g_simCamRight = rightStick
 int g_simWalkKeep = 0;          // frames Lock Controls kept the pad from the game but for its sticks
 void keepWalkPad() { ++g_simWalkKeep; }
 uint32_t g_simGuardHide = 0, g_simGuardPass = 0;  // the combo guard's last call (sim.cpp)
-bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) { g_simGuardHide = hide; g_simGuardPass = passMs ? pass : 0; return true; }
+uint32_t g_simGuardPassMs = 0;
+int g_simGuardCalls = 0;
+bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) { g_simGuardHide = hide; g_simGuardPass = passMs ? pass : 0; g_simGuardPassMs = passMs; ++g_simGuardCalls; return true; }
 uint32_t g_simLayerButtons = 0;  // 0.13.1: what the simulated layer hands the game beyond the pad (its stand-in pad)
 bool g_simLayerPad = false;      // ... and whether it has a gamepad reading at all
 bool layerButtons(uint32_t* xinput) { *xinput = g_simLayerPad ? g_simLayerButtons : 0; return g_simLayerPad; }

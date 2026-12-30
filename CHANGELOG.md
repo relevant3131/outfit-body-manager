@@ -2,6 +2,27 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 28 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **A saved outfit or character stays on your own Jason or Lucia when it shares a piece with their ped**, hair above all. The check that keeps a
+  ped's look from coming back by itself took it for the ped's and put back what was on before. It still catches the ped's look when that does come back.
+- **A hat or glasses that come off while an outfit's hair goes on are put on again.**
+- **Default Jason and Default Lucia, picked while you're the ped, count as your own pick**, so that hair is what's kept as theirs, and no color from
+  the look before goes on it.
+- **Quick presses of RB are no longer lost.** While this menu looked for RB + d-pad Down, a quick press never reached the game. The same went for
+  LB, R3, L3, View and the d-pad button of the emote wheel, whichever you picked. Each press now counts once, also two or more in a row. RB with
+  d-pad Right held, the game's character switch, isn't held back at all.
+- **Buttons this menu uses stay out of the game:** LB, RB and X while it's open, both buttons of a combo until you let go, and the B that closes the
+  menu or the wheel. Everything else is the game's again at once when the menu, the wheel or Lock Controls ends, not a moment later.
+- **The extra LB choice in the game's character switch is out**, with its picture and its setting. The switch is the game's own again. Home still
+  switches between your own look and your ped, and both stay saved.
+- **SP Outfits has Jason, Lucia and Peds too**, by who each outfit was saved on. An older one that doesn't say it was a ped is under who it's for.
+- **Your own folders are inside Jason, Lucia or Peds, not beside them.** A folder with a mix shows in each, with only that one's saves.
+- **Keep It Under**, on every saved outfit's and character's options, moves it to Jason, Lucia or Peds by hand. Only its place in your list changes.
+  No file is changed until you move something.
+
 ## 2.0.0 beta 27 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

@@ -267,12 +267,14 @@ static void newMenuTests() {
         const auto look = metaped::simLook;
         const auto defs = metaped::simDefs;
         pick("My Looks"), frames(200);
-        CHECK(strip() == "Lucia Outfit 1 / Lucia" && ticked("Lucia Outfit 1") && says("On you") && says("On"), "the outfit just saved has the tick (%s)", strip().c_str());
+        const bool strips = says("On you");
+        pick("Lucia"), frames(200);  // beta 28: it's in Lucia's
+        CHECK(strip() == "Lucia Outfit 1 / Lucia" && ticked("Lucia Outfit 1") && strips && says("On"), "the outfit just saved has the tick (%s)", strip().c_str());
         metaped::simLook.pop_back(), metaped::simDefs.pop_back(), frames(200);
         CHECK(strip() == "Not saved / Lucia" && !ticked("Lucia Outfit 1") && !says("On"), "a piece less: it isn't that outfit any more (%s)", strip().c_str());
         metaped::simLook = look, metaped::simDefs = defs, frames(200);
         CHECK(ticked("Lucia Outfit 1"), "the piece back on: it is again");
-        key(VK_TAB), pick("Save My Character"), frames(400), jobs::runPosted(), frames(300);
+        key(VK_BACK), frames(3), key(VK_TAB), pick("Save My Character"), frames(400), jobs::runPosted(), frames(300);
         const std::string who = strip().substr(strip().find(" / ") + 3);
         const bool inFolder = rowOf(who) < 0 && goTo("Lucia");
         if (inFolder) key(VK_RETURN), frames(200);

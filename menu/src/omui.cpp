@@ -417,6 +417,7 @@ double g_keyAt[256] = {};             // when each was last heard of, down
 bool g_usingPad = false;
 util::Pad g_pad{}, g_padPrev{};
 bool g_havePad = false;
+float g_dt = 0.f;
 float g_navWait[5] = {};             // repeat timers: up, down, left, right, and the pad's Delete while typing
 VhMouse g_mouse{}, g_mousePrev{};
 bool g_haveMouse = false;
@@ -535,12 +536,11 @@ void computeLayout(const ui::Menu& m, ui::Frame& fr) {
 }
 void solColours();  // solace.inc: the new menu's colours
 void solModal(float alpha);  // ... and its cards
-void lockPad(uint32_t* hide, uint32_t* pass);  // lock.inc: Lock Controls' button
+void lockPad();  // lock.inc: Lock Controls' button
 void lockDraw(float x, float y, float w, float h, float side, float s, float alpha);  // ... and its bar
 void setLocked(bool on);
 extern bool g_locked;
-void wheelPad(uint32_t* hide, uint32_t* pass, uint32_t* passMs);  // wheel.inc: the emote wheel's button
-void slotPad(uint32_t* hide);  // switcher.inc: the third pick in the game's character switch
+void wheelPad();  // wheel.inc: the emote wheel's button
 // ---- 2.0.0 beta 2: the new menu beside the old one ----
 int g_homes[2] = {-1, -1};  // the old one's, the new one's
 std::map<int, int> g_alias;
@@ -835,7 +835,6 @@ void loadSettings() {
     g_keys.wheelPad = ini.geti("wheel_pad", g_keys.wheelPad);
     g_keys.lockKey = ini.geti("lock_key", g_keys.lockKey);
     g_keys.lockPad = ini.geti("lock_pad", g_keys.lockPad);
-    g_keys.switchSlot = ini.geti("switch_slot", 1) != 0;
     g_look.newMenu = ini.geti("new_menu", g_look.newMenu ? 1 : 0) != 0;
     g_look.solAccent = std::max(0, std::min(int(sizeof kAccents / sizeof kAccents[0]), ini.geti("new_accent", g_look.solAccent)));
     g_look.clear = std::max(0, std::min(100, ini.geti("new_clear", g_look.clear)));
@@ -868,7 +867,6 @@ void saveSettings() {
     ini.seti("wheel_pad", g_keys.wheelPad);
     ini.seti("lock_key", g_keys.lockKey);
     ini.seti("lock_pad", g_keys.lockPad);
-    ini.seti("switch_slot", g_keys.switchSlot ? 1 : 0);
     ini.seti("new_menu", g_look.newMenu ? 1 : 0);
     ini.seti("new_accent", g_look.solAccent);
     ini.seti("new_clear", g_look.clear);
@@ -1162,46 +1160,22 @@ bool keyEvent(int vk, bool allowRepeat = false) {
 }
 
 // ---- The open key and pad combo ---------------------------------------------------------------------------------------
-// One pad combo's state (1.2.0: the menu's and Undo's; they can share the hold button).
-struct Combo { double start = -1; bool used = false; };
-Combo g_openCombo, g_undoCombo;
-// What a combo keeps from the game this frame (hide / pass / passMs, for pads::guardPad); true when it was pressed.
-bool comboCheck(Combo& c, int hold, int press, uint32_t* hide, uint32_t* pass, uint32_t* passMs) {
-    if (!hold || !press || !g_havePad) return false;
-    const bool holdDown = (g_pad.buttons & hold) != 0;
-    if (holdDown && !(g_padPrev.buttons & hold)) c.start = g_now, c.used = false;
-    if (!holdDown) c.start = -1;
-    if (!holdDown) return false;
-    // While the hold button is down the game doesn't get the second one; for its first 0.15 s it doesn't get the hold
-    // button either (a quick tap of R3 that turns out not to be the combo is handed on after it).
-    const bool early = c.start >= 0 && g_now - c.start < 0.15 && !c.used;
-    *hide |= uint32_t(press) | (early ? uint32_t(hold) : 0u);
-    if (!early && !c.used) *pass |= uint32_t(hold), *passMs = 250u;
-    if (padPressed(press)) {
-        c.used = true;
-        return true;
-    }
-    return false;
-}
+#include "padguard.inc"
 bool g_undoHit = false;  // the Undo combo or key this frame
 bool openPressed() {
     bool hit = false;
     if (g_keys.key > 0 && !typing() && g_modal != Modal::Key && keyEvent(g_keys.key)) hit = true;
-    uint32_t hide = 0, pass = 0, passMs = 0;
-    const bool undoSame = g_keys.undoPadHold == g_keys.padHold;
-    if (comboCheck(g_openCombo, g_keys.padHold, g_keys.padPress, &hide, &pass, &passMs)) hit = true;
+    padBegin();
+    if (comboCheck(g_openCombo, g_keys.padHold, g_keys.padPress)) hit = true;
     // 1.2.0: Undo's combo (not while the menu is open: there d-pad Down moves, and X is Undo)
     g_undoHit = false;
-    if (!ui::g_open && comboCheck(g_undoCombo, g_keys.undoPadHold, g_keys.undoPadPress, &hide, &pass, &passMs)) g_undoHit = true;
-    if (undoSame && (g_openCombo.used || g_undoCombo.used)) {  // the same hold button: once either combo is used, it isn't handed on
-        g_openCombo.used = g_undoCombo.used = true;
-        pass &= ~uint32_t(g_keys.padHold);
-    }
-    if (g_kbShown && typing()) hide |= XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;  // 1.4.1: Delete and Space there
-    wheelPad(&hide, &pass, &passMs);
-    slotPad(&hide);
-    lockPad(&hide, &pass);
-    if (hide || pass) pads::guardPad(hide, pass, pass ? passMs : 0u);
+    if (ui::g_open) g_undoCombo = Combo{};
+    else if (comboCheck(g_undoCombo, g_keys.undoPadHold, g_keys.undoPadPress)) g_undoHit = true;
+    if (g_keys.undoPadHold == g_keys.padHold && (g_openCombo.used || g_undoCombo.used)) g_openCombo.used = g_undoCombo.used = true;  // the same hold button: used is used
+    if (g_kbShown && typing()) G.hide |= XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;  // 1.4.1: Delete and Space there
+    wheelPad();
+    lockPad();
+    padEnd();
     if (g_keys.undoKey > 0 && !typing() && g_modal != Modal::Key && keyEvent(g_keys.undoKey) && ui::keyDown(VK_CONTROL)) g_undoHit = true;
     return hit;
 }
@@ -2150,7 +2124,6 @@ void handleMenu(float dt);
 #include "solace.inc"
 #include "lock.inc"
 #include "wheel.inc"
-#include "switcher.inc"
 uint32_t solAccent() { return K.acc ? K.acc : kSolAccent; }
 
 // ---- What the keys and buttons do --------------------------------------------------------------------------------------
@@ -2343,7 +2316,7 @@ void handleMenu(float dt) {
 }  // namespace
 
 void tick(double now, float dt) {
-    g_now = now;
+    g_now = now, g_dt = dt;
     g_sfx = skin::S_NONE;
     const bool wasOpen = ui::g_open;
     updateWindow(now);
@@ -2377,6 +2350,7 @@ void tick(double now, float dt) {
     const bool wheelWas = W.on;
     wheelTick(dt);  // 2.0.0 beta 4: the emote wheel, with the menu closed
     if (!ui::g_open) lockTick(false);  // closed: unlocked
+    keysAfterMenu();
     g_keyEvents.clear();
     if (!typing()) g_typed.clear();
     if (!wasOpen && ui::g_open) sfx(skin::S_OPEN);
@@ -2392,8 +2366,7 @@ void tick(double now, float dt) {
         drawLetters(a);
     }
     wheelDraw();
-    slotDraw(dt);
-    g_drew = (g_openAnim > 0.f && !ui::g_stack.empty()) || W.show > 0.f || T.show > 0.f;
+    g_drew = (g_openAnim > 0.f && !ui::g_stack.empty()) || W.show > 0.f;
     {
         std::lock_guard<std::mutex> lock(g_toastLock);
         g_drew = g_drew || !g_toasts.empty() || g_work.on || g_hint.on;

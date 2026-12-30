@@ -383,6 +383,7 @@ void twoTick(double now) {
     if (g_twoNext && !jobs::busy() && !omui::workingShown() && !g_flip.on) {
         const auto next = std::move(g_twoNext);
         g_twoNext = nullptr;
+        g_hand.ours = true;  // beta 28: asked for by you before the flip (Default Lucia while she's the ped)
         return next();
     }
     if (session::on() || !session::allowed()) return;

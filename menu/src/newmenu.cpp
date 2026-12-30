@@ -154,7 +154,6 @@ const std::map<std::string, Page>& pages() {
                                         {"Undo Keyboard Key", "Undo (Keyboard)", "Ctrl and this key. Select this, then press the key you want."},
                                         {"Emote Wheel Pad Button", "Emote Wheel (Controller)", "Hold it, point with the right stick, let go. Add emotes in Director > Animation.", "star"},
                                         {"Emote Wheel Key", "Emote Wheel (Keyboard)", "Hold it, point with the mouse, let go. Select this, then press the key you want.", "star"},
-                                        {"Look Switch on D-pad Right", "Look Switch on D-pad", "Hold D-pad Right, then press LB: your own Jason or Lucia, or their ped. Home has the same switch.", "swap"},
                                         {"Lock Controls Pad Button", "Lock Controls (Controller)", "Press it on its own, in this menu: the game only gets walking and looking.", "lock"},
                                         {"Lock Controls Key", "Lock Controls (Keyboard)", "The same on the keyboard. Select this, then press the key you want.", "lock"},
                                         {"In the Menu", "All the Buttons", "Up and Down move, A selects, B goes back and X is undo. LB and RB flip between two pages. The mouse works too."}}},
