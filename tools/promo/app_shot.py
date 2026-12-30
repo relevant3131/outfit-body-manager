@@ -59,16 +59,11 @@ def main():
     import outfit_manager
     app = outfit_manager.App(check_updates=False)
     app.geometry("1200x860+0+0")
-    # Show a Windows-style path in the picture, not this machine's temp folder.
-    app.folder_field.set(r"C:\Program Files (x86)\Steam\steamapps\common\Grand Theft Auto VI")
-    pump(app, 1.0)
-    for k, name, shot in ((OUTFITS, "Vice City Nights", "app-outfits"), (BOTH, "Neon Look", "app-both")):
-        app.set_kind(k)
-        pump(app, 0.4)
-        it = next(i for i in app.items.values() if i.name == name)
-        app.tree.selection_set(it.file)
+    for name, trail in (("app-home", ()), ("app-outfits", (("looks", OUTFITS),)),
+                        ("app-both", (("looks", BOTH), ("look", (BOTH, lib.items(BOTH)[0].file))))):
+        app.home_to(*trail)
         pump(app, 0.8)
-        subprocess.run(["import", "-window", "root", "-crop", "1200x860+0+0", "+repage", str(out / f"{shot}.png")], check=True)
+        subprocess.run(["import", "-window", "root", "-crop", "1200x860+0+0", "+repage", str(out / f"{name}.png")], check=True)
     app.destroy()
 
 

@@ -167,7 +167,7 @@ load Windows plugins, so use its run.sh way for mods.
 
 - **Portable zip:** extract it anywhere and double-click **`install.bat`**. Or copy `OutfitBodyManager.asi` into the
   mods folder that has `ViceHook.dll` in it.
-- **Updating:** press **Update now** in the app, or run **`update.bat`** (Start menu: *Update Outfit & Body Manager*).
+- **Updating:** press **Update Now** in the app, or run **`update.bat`** (Start menu: *Update Outfit & Body Manager*).
   It downloads the newest release, checks its SHA-256, and updates the app and the in-game menu in every install.
 - **Uninstalling:** run **`uninstall.bat`**, or uninstall it from Windows Settings. Your library is left in place.
 - **Used an early test build?** Its installer moved other mods into an `OutfitBodyManager-backup` folder beside the

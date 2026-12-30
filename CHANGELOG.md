@@ -2,10 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 37 (a very early test build, not a release)
+
+- **SolaceVI's desktop app has the menu's look.** The same purple glass, rounded corners, switches and lettering (Sora), with the banner on its first page.
+  One thing per page, in big plain words: My Looks, Add a Code, Updates & Fixes, Our Discord, Settings.
+- **Everything the old window did is still there.** Combine is My Looks > More > Put an Outfit on a Character. Bodies, poses, scenes and menu themes are under
+  More too, with one code or a folder of files for every look at once. Pin, rename, duplicate, Export File and Delete are on a look's own page.
+  Quick start is How It Works, in Settings.
+- **Add a Code tells you what's in a code before you add it**, and says so when it's broken or you have it already. Copy a code anywhere and the app offers to
+  add it when you come back (Settings turns that off).
+- Updates & Fixes says what's missing in the game, and one button puts it right.
+- The whole app works with the keyboard, fits small laptop screens, and stays sharp at Windows' 125 % and 150 %. Hundreds of saves scroll smoothly.
+- **Setup matches the app**: dark purple, white words, the same lettering. Its steps and what it installs are the same.
+
 ## 2.0.0 beta 36 (a very early test build, not a release)
 
-- **SolaceVI's desktop app: Export File and Import File.** Save a look as a .json file anywhere you like, and add one a friend sent you. Hold Ctrl to pick
-  several and export them together. A file is checked before anything is added, a name you already have gets a number, and nothing is ever replaced. Files
+- **SolaceVI's desktop app: Export File and Import File.** Save a look as a .json file anywhere you like, and add one a friend sent you. A file is checked before anything is added, a name you already have gets a number, and nothing is ever replaced. Files
   straight from the menu's library folder work too, from every version. A file has the look and its name in it, not your own folders or pins.
 - Share codes keep which of someone's looks a swapped face or body was read in. Before, their first one came out.
 - Two outfits that differ only in hair or makeup aren't taken for the same one any more when you import.

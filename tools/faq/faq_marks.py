@@ -4,6 +4,7 @@ Outfit & Body Manager - the Discord FAQ's step pictures: crops of the real menu 
 
     python3 tools/faq/faq_marks.py SHOTS_DIR OUT_DIR
 """
+import json
 import sys
 from pathlib import Path
 
@@ -84,6 +85,7 @@ def main():
     sel = Image.open(shots / "app-selected.png")
     imp = Image.open(shots / "app-import.png")
     done = Image.open(shots / "app-imported.png")
+    at = json.loads((shots / "marks.json").read_text("utf-8"))
 
     # 1: save it in the game's menu (Home and My Outfits from the promo pictures, 1920x1080)
     im = card(1, "Save your look in game", "R3 + d-pad Left (or F3)  >  My Characters  >  Save My Character")
@@ -93,21 +95,21 @@ def main():
     im.save(out / "1-save.png")
 
     # 2: share it from the app
-    im = card(2, "Share it from the app", "Pick it in Your library, press Share, then Copy code")
-    place(im, sel, (24, 166, 800, 560), (40, 180), 610, [((42, 474, 445, 522), "a", "below"), ((705, 191, 781, 229), "b", "below")])
-    place(im, share, (280, 172, 1000, 580), (690, 230), 560, [((308, 382, 393, 420), "c", "below")])
+    im = card(2, "Share it from the app", "My Looks  >  Share copies its code. Paste it to a friend")
+    place(im, sel, (0, 0, 1200, 860), (40, 180), 610, [(at["app-selected share"], "a", "below")])
+    place(im, share, (0, 0, 1200, 860), (690, 230), 560, [(at["app-share copy"], "or here", "below")])
     foot(im)
     im.save(out / "2-share.png")
 
     # 3: import a code
-    im = card(3, "Import a friend's code", "Paste it in Import a code, then press Import")
-    place(im, imp, (24, 620, 708, 836), (90, 180), 1100, [((42, 705, 511, 744), "a  Paste", "below"), ((605, 706, 687, 744), "b", "below")])
+    im = card(3, "Import a friend's code", "Add a Code  >  Paste, then Add It")
+    place(im, imp, (0, 0, 1200, 640), (170, 160), 940, [(at["app-import paste"], "a", "below"), (at["app-import add"], "b", "below")])
     foot(im)
     im.save(out / "3-import.png")
 
     # 4: it's in the game
     im = card(4, "It's in your game straight away", "Even while you play: My Outfits > pick it > put it on")
-    place(im, done, (24, 166, 1176, 836), (110, 168), 840, [((42, 426, 445, 474), "New", "right")])
+    place(im, done, (0, 0, 1200, 720), (190, 160), 900, [(at["app-imported row"], "New", "below")])
     foot(im)
     im.save(out / "4-done.png")
     for p in sorted(out.glob("*.png")):

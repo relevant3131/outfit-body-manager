@@ -1,6 +1,7 @@
 """
 Outfit & Body Manager - pictures for the Discord FAQ: the real desktop app on an example library, captured under a
-virtual display (like tools/promo/app_shot.py), with numbered steps drawn on by faq_marks.py.
+virtual display (like tools/promo/app_shot.py), and where its buttons are (marks.json), for the numbered steps faq_marks.py
+draws on.
 Run: xvfb-run -a -s "-screen 0 1600x1000x24" python3 tools/faq/faq_shots.py OUT_DIR
 """
 import json
@@ -41,7 +42,6 @@ def main():
 
     from omcore import BODIES, BOTH, OUTFITS, Item, Library, encode
     import outfit_manager
-    bundled = getattr(outfit_manager, "bundled_menu", None)
     asi = game / "mods" / "OutfitBodyManager.asi"
     asi.write_bytes(b"MZ")
     lib = Library(game / "mods" / "OutfitBodyManager" / "library")
@@ -54,32 +54,31 @@ def main():
 
     app = outfit_manager.App(check_updates=False)
     app.geometry("1200x860+0+0")
-    app.folder_field.set(r"C:\Program Files (x86)\Steam\steamapps\common\Grand Theft Auto VI")
-    try:  # a clean "Ready in game" pill (the example folder holds a stand-in for the menu file)
-        app.menu_current = lambda *a, **k: True
-    except Exception:
-        pass
-    pump(app, 1.0)
-    app.set_kind(OUTFITS)
-    pump(app, 0.4)
-    it = next(i for i in app.items.values() if i.name == "Night Out")
-    app.tree.selection_set(it.file)
-    pump(app, 0.8)
-    grab(out, "app-selected")
-    d = outfit_manager.ShareDialog(app, it)
-    d.geometry("+280+170")
-    pump(app, 1.0)
-    d.copy()
-    pump(app, 0.6)
-    grab(out, "app-share")
-    d.destroy()
-    pump(app, 4.5)  # the "copied" note fades
-    app.code_field.set(code)
-    pump(app, 0.6)
-    grab(out, "app-import")
-    app.import_code()
-    pump(app, 1.2)
-    grab(out, "app-imported")
+    marks = {}
+
+    def shot(name, *keys):
+        pump(app, 0.8)
+        grab(out, name)
+        for c in app.st.controls:
+            if c.key in keys:
+                x, y, w, h = c.box
+                if c.area:
+                    y += app.st.area.top - app.st.area.off / app.s
+                marks[f"{name} {c.key if isinstance(c.key, str) else c.key[0]}"] = [round(v * app.s) for v in (x, y, x + w, y + h)]
+
+    file = next(i.file for i in app.saves[OUTFITS] if i.name == "Night Out")
+    app.home_to(("looks", OUTFITS))
+    shot("app-selected", ("row", file), ("share", file))
+    app.home_to(("looks", OUTFITS), ("look", (OUTFITS, file)))
+    shot("app-share", "copy")
+    app.home_to(("code", None))
+    app.code.set(code)
+    app.read_code(code)
+    shot("app-import", "paste", "add")
+    new = app.import_code(code)
+    app.home_to(("looks", OUTFITS))
+    shot("app-imported", ("row", new.file))
+    (out / "marks.json").write_text(json.dumps(marks), "utf-8")
     app.destroy()
 
 

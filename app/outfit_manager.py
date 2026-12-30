@@ -40,7 +40,6 @@ KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Bodies", BOTH: "Characters", POSES: "
 KIND_ONE = {OUTFITS: "Outfit", BODIES: "Body", BOTH: "Character", POSES: "Pose", SCENES: "Scene", THEMES: "Menu theme"}
 THING = {OUTFITS: "an outfit", BODIES: "a body", BOTH: "a character", POSES: "a pose", SCENES: "a scene", THEMES: "a menu theme"}
 ICON = {OUTFITS: "hanger", BODIES: "body", BOTH: "person", POSES: "pose", SCENES: "clap", THEMES: "theme"}
-HOLDS = {OUTFITS: "", BODIES: "Just the face and body.", BOTH: "Face, body, hair and clothes together.", POSES: "", SCENES: "", THEMES: ""}
 IN_GAME = {OUTFITS: "My Looks", BODIES: "My Looks, Characters, Bodies", BOTH: "My Looks, Characters", POSES: "Director, Pose, My Poses",
            SCENES: "Director, My Scenes", THEMES: "Settings, Themes"}
 
@@ -565,7 +564,8 @@ class App(tk.Tk):
         y += 54 + GAP
         if kind == "more":
             return self.more_saves(st, y)
-        st.field("find", x + w - fw - 9, EDGE + 9, fw, 44, self.find, "Type part of a name. Ctrl+F gets you here.", 22)
+        st.field("find", x + w - fw - 9, EDGE + 9, fw, 44, self.find, "Type part of a name. Ctrl+F gets you here.", 22, 44)
+        st.icon("search", x + w - fw + 14, EDGE + 31, 20, SUB)
         self.rows(st, kind, y)
 
     def tab(self, kind):

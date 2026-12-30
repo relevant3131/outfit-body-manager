@@ -75,14 +75,19 @@ An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. A
 
 ON PC
 -----
-The "Outfit and Body Manager" shortcut opens the app. It shows the same outfits and body types as the game, and
-updates within a second when you save something in game. When a new version is out, a bar at the top says so:
-press "Update now".
+The "Outfit and Body Manager" shortcut opens the app. It looks like the menu and has the same saves, and it updates within a
+second when you save something in game. When a new version is out, a bar on its first page says so: press "Update Now".
 
-  Share ....... select one, press Share, then Copy code. Paste it in Discord.
-  Import ...... paste a code (OUTFIT1-, BODY1- or BOTH1-...) and press Import. It's in the game's menu straight away.
-  Combine ..... on the Characters tab, put an outfit and a body you have together.
-  Pin, Duplicate, Rename, Delete: here or in game, both see it.
+  My Looks ........... your outfits and characters; click one to open it. Under More: bodies, poses, scenes and menu themes (and
+                       your own theme), Put an Outfit on a Character, one code or a folder of files with every look
+  Share .............. copies a look's code. Paste it in Discord or to a friend
+  Add a Code ......... press Paste and it says what's in the code, then Add It. It's in the game's menu straight away. Import
+                       File is here too
+  On a look's page ... Pin, Change the Name, Duplicate, Export File, What's in It, Delete: here or in game, both see it
+  Updates & Fixes .... what's installed, what's missing, and a button that puts it right
+  Settings ........... the game folder, update notices, How It Works, credits
+
+The keyboard works everywhere: arrows or Tab, Enter, Esc to go back, Ctrl+F to find a look.
 
 
 UPDATE
