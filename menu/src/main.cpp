@@ -392,6 +392,7 @@ void buildMenus() {
         };
     }
     walkstyle::setPedOn([](int w) { return library::lookSlot(w) == 1; });
+    bodyshape::setWornSize(faces::wornSize);
     failsafe::setHold([] { return faces::bodySwappedNow(); });
     wardrobe::setShownName([] { return faces::personNow(); });  // 1.3.9
     wardrobe::setLiveWhen([] { return faces::swappedNow(); });  // 1.2.0: Wardrobe picks over a swap, with no build

@@ -137,6 +137,26 @@ def clean_shape(shape):
     return out
 
 
+LEAD_SIZE = {"jason": 1.027, "lucia": 0.942}  # their own size in the game
+
+
+def shown_size(shape: dict, who: str = "") -> float:
+    """2.0.0 beta 32: Body Size as the in-game menu shows it: 100% is the normal size of whoever's body the look has. The save itself
+    keeps a share of Jason's or Lucia's own size, which older versions read."""
+    size, part = float(shape.get("size", 100)), shape.get("body_part")
+    own = LEAD_SIZE.get(who or shape.get("who", ""))
+    m = re.match(r"size=([0-9.]+)(;|$)", part.get("shape", "")) if isinstance(part, dict) else None
+    if not own or not shape.get("body_of") or not m or not 0.8 < float(m[1]) < 1.3:
+        return size
+    # saved before heights were matched: the menu gives them the person's own size (faces.cpp: slidersGoOnAfter, sizeFromSwap)
+    if not shape.get("own_body") or (not shape.get("size_worn") and min(abs(size - 97), abs(size - 100)) < 0.05):
+        return 100.0
+    usual = min(125 / own, max(85.0, round(float(m[1]) / own * 100, 1)))
+    if abs(usual - 100) < 0.5 or (size == 100 and abs(usual - 100) < 1.5):
+        usual = 100.0
+    return size / usual * 100
+
+
 PART_KEYS = ("face_part", "body_part")
 KNOWN_SHAPE_KEYS = ("size", "stand", "who") + SWAP_KEYS + ("style",) + PART_KEYS
 PART_MODEL_RE = re.compile(r"^(0x[0-9a-f]{1,16}|[a-z0-9_]{1,64})$")
@@ -1272,6 +1292,14 @@ if __name__ == "__main__":
         assert back.shape["face_part"] == part and back.shape["face_of"] == "0x00000000a1b2c3d4"
         assert back.shape["body_part"]["model"] == "cs_valentina" and "matched" not in back.shape["body_part"]
         assert back.shape["newer_thing"] == {"a": [1, "b"]}  # what a newer version adds isn't lost on the way
+        # 2.0.0 beta 32: the size shown counts from whoever's body it is; the save keeps its number
+        def shows(theirs, **k):
+            return round(shown_size(clean_shape({"who": "lucia", "body_of": "cs_valentina", "body_part": {"model": "cs_valentina", "bylook": True, "shape": theirs},
+                                                 "own_body": "size=100", "size_worn": True, **k})), 1)
+        assert shows("size=0.971;0A1B2C3D=0.5", size=103.1) == 100 and shows("size=0.971", size=107.224) == 104 and shows("size=0.971", size=100) == 97
+        assert shows("size=0.971", size=97, size_worn=False) == 100 and shows("size=0.971", size=100, own_body="") == 100
+        assert shows("size=0.95", size=100) == 100 and shows("size=0", size=103) == 103 and shows("size=0.945", size=92, who="jason") == 100
+        assert shown_size({"size": 105}, "lucia") == 105 and shown_size({}) == 100
         assert "face_part" not in clean_shape({"face_part": {"model": "../x", "pieces": "AA"}})
         assert "face_part" not in clean_shape({"face_part": {"model": "0x1", "pieces": "AA<script>"}})
         assert encode(full).startswith("BOTH1-") and base64.urlsafe_b64decode(encode(full)[6:] + "==")[0] == 1  # format byte stays 1

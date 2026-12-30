@@ -1183,6 +1183,7 @@ std::string goldenWhen(int w);            // 1.2.0: lead w's first good point, a
 namespace bodyshape {
 int buildMenu();                       // the Body Shape page (linked from the Wardrobe)
 int faceMenu();                        // 1.3.3: its Face Shape page (-1 before buildMenu)
+void setWornSize(std::function<float(int lead)> f);  // 2.0.0 beta 32: the size of whose body a lead (1 Jason, 0 Lucia) has on, 0 their own: Body Size's 100%
 float meshFace(int lead, const char* key);  // 1.3.3: a nose / lips / brows slider of the lead (1 Jason, 0 Lucia), -1 .. 1
 bool supported(std::string* why = nullptr);
 void tick(double now);                 // UI fiber, every frame: holds what is set (nothing when nothing is)
