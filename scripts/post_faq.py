@@ -1,10 +1,10 @@
 """
-post_faq.py - posts the SolaceVI FAQ in the Discord FAQ channel: one embed with the questions, and the
-four step pictures (media/faq) shown in it as a gallery (Discord shows up to four pictures in one embed when the
-message's embeds share one link). It pings nobody.
+post_faq.py - posts the SolaceVI FAQ in the Discord FAQ channel: one message with a box for each part (PARTS), each with its own
+picture (media/faq, made by tools/faq). It pings nobody.
 
 The bot token comes from the DISCORD_BOT_TOKEN environment variable (a GitHub Actions secret). With FAQ_MESSAGE_ID set,
-it edits that message instead of posting a new one, so the FAQ can be corrected in place.
+it edits that message instead of posting a new one, so the FAQ can be corrected in place. The FAQ of Dec 20, 2026 is message
+1584068176252117053.
 
   python scripts/post_faq.py            (DISCORD_BOT_TOKEN, FAQ_CHANNEL_ID and FAQ_MESSAGE_ID from the environment)
   python scripts/post_faq.py --test     (checks the message against Discord's limits; no network)
@@ -22,81 +22,112 @@ from pathlib import Path
 API = "https://discord.com/api/v10"
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CHANNEL = "1584066082556092477"
-COLOR = 0xFF4FA0
+COLOR = 0x8B3DFF  # the menu's purple
 LINK = "https://github.com/relevant3131/outfit-body-manager"
 RELEASES = LINK + "/releases/latest"
-PICTURES = ["1-save.jpg", "2-share.jpg", "3-import.jpg", "4-done.jpg"]
+VICEHOOK = "https://github.com/0x000NULL/vicehook/releases/latest"
 
+TITLE = "SolaceVI: FAQ"
 DESCRIPTION = (
-    "Answers to what people ask most. The pictures show how to share and import a look, step by step.\n"
-    f"**Links:** [Download the latest release]({RELEASES})  \u00b7  [GitHub page]({LINK})  \u00b7  "
-    f"[What's new]({LINK}/blob/main/CHANGELOG.md)"
+    "Find your question below. Click a picture to make it bigger.\n"
+    f"[Download]({RELEASES})  \u00b7  [Everything it can do]({LINK})  \u00b7  [What's new]({LINK}/blob/main/CHANGELOG.md)"
 )
 
-FAQ = [
-    ("How do I install it?",
-     f"Download the **Setup.exe** from the [latest release]({RELEASES}), close the game and run it. "
-     "Its first page asks for your **mods folder**: pick the one your runner loads mods from. No ViceHook yet? It "
-     "offers to download and install it into that folder for you."),
-    ("Does it work on Linux or Steam Deck?",
-     "It runs where your runner runs the game under Wine or Proton, like PengVIn started with its run.sh. Download "
-     "the **portable zip**, extract it and run `bash install.sh` in it (LINUX.txt has the steps). PengVIn's native "
-     "Linux program can't load Windows plugins, so use its run.sh way for mods. Linux is new for us: if something's "
-     "off, send your ViceHook.log here."),
-    ("How do I open the menu?",
-     "Hold **R3** and press **d-pad Left**, or press **F3** on the keyboard. You can change both in **Settings > Controls**."),
-    ("How do I save an outfit or a body?",
-     "In the menu: **My Characters > Save My Character** for your whole look (face, body, hair and clothes), or "
-     "**My Outfits > Save My Outfit** for just the outfit. For only the face and body: **My Characters > Bodies > Save My Body**. "
-     "**Save As...** lets you type a name."),
-    ("How do I export (share) a look?",
-     "1. Save it in game (picture 1).\n"
-     "2. Open the **SolaceVI** app on your PC, pick it in **Your library** and press **Share**.\n"
-     "3. Press **Copy code** and paste it here or send it to a friend (picture 2)."),
-    ("How do I import a look?",
-     "1. Copy the whole code. It starts with **OUTFIT1-**, **BODY1-** or **BOTH1-**.\n"
-     "2. In the app, paste it in **Import a code** and press **Import** (picture 3).\n"
-     "3. It's in the game's menu straight away, even while you play (picture 4): **My Characters** or **My Outfits**. A body's "
-     "code (BODY1-) lands in **My Characters > Bodies**."),
-    ("What's the difference between a character, an outfit and a body?",
-     "**Character:** your whole look, face, body, hair and clothes together (it used to be called Outfit + Body). "
-     "**Outfit:** just the clothes and accessories, put on whichever character you have. **Body:** the face, "
-     "body, skin and hair without the clothes (it used to be called a body type): yours stay on."),
-    ("How do I swap faces or bodies?",
-     "**Body Shape > Face Swap** or **Body Swap**. Pick anyone in the game, or walk up to someone and choose **Nearest "
-     "Person**. **Undo** and **Back to My Own** put yours back."),
-    ("My code won't import. What's wrong?",
-     "Copy all of it, with nothing cut off or added. Codes never expire: codes from every version still work. If it "
-     f"still fails, update to the [newest version]({RELEASES}) and try again."),
-    ("It says the look is Lucia's (or Jason's).",
-     "Each look is saved for one character. Play as that character to put it on."),
-    ("Why did some pieces not go on?",
-     "Some clothes only exist for one body. A piece the game has no version of for your body is left out, and "
-     "ViceHook.log names it."),
-    ("How do I get my character back to normal?",
-     "**My Characters > Default Lucia** or **Default Jason** puts the game's own face and body back. **Restore "
-     "Character** goes back to this session's restore point."),
-    ("How do I update? Do I lose my saves?",
-     "Press **Update now** in the app, run **update.bat**, or download the "
-     f"[latest release]({RELEASES}). Your outfits and body types are kept through every update."),
-    ("Do I have to turn off my other mods?",
-     "No. It runs beside them, and nothing has to be switched off or moved."),
+# One part = one box in Discord: its title, its picture (media/faq) and its questions. What people ask most comes first.
+PARTS = [
+    ("Getting started", "1-install.jpg", [
+        ("How do I install it?",
+         f"1. Close the game.\n"
+         f"2. Download the file ending in **Setup.exe** from [the latest release]({RELEASES}) and open it.\n"
+         "3. Pick the **mods folder** your runner loads mods from. Already filled in? Leave it.\n"
+         "4. Go through the pages and press **Install**.\n"
+         "5. If it asks to install ViceHook, press **Y**. If you use VISE, press **N**, because VISE brings its own."),
+        ("How do I open the menu?",
+         "Load into story mode and press **F3**. On a controller, hold **R3** (push the right stick in) and press **D-pad Left**."),
+        ("Is this Outfit & Body Manager?",
+         "Yes! It's the same mod with a new name and a new menu. Your old saves and codes still work."),
+        ("How do I update? Do I lose my saves?",
+         "Press **Update Now** in the Windows app, or run the new Setup. You keep all your saves."),
+        ("Do I have to turn off my other mods?",
+         "No, they can stay. You only need ViceHook or VISE to load the menu."),
+        ("Does it work on Linux or Steam Deck?",
+         "Yes, if your runner runs the game with Wine or Proton. Get the **portable zip** and follow **LINUX.txt** in it. "
+         "It's still new, so tell us if something's off."),
+    ]),
+    ("Something's not working", "2-fix.jpg", [
+        ("The menu doesn't open",
+         f"1. Wait until you're in story mode, then try **F3** and **R3 + D-pad Left**.\n"
+         f"2. Update [ViceHook]({VICEHOOK}) or VISE, whichever you have. An old one can stop the menu from opening.\n"
+         "3. Run Setup again and check that you picked the mods folder your runner really uses.\n"
+         "Only F3 does nothing? Another program may be using it. Pick a new key in **Settings > Open (Keyboard)**."),
+        ("My game crashes when it starts",
+         "Do you have VISE and ViceHook? Two ViceHooks can crash the game. Run Setup again. If it asks whether your game "
+         "crashes as it starts, press **Y**."),
+        ("My saves are gone!",
+         "They're most likely in another mods folder, which happens when you switch runners. Run Setup again and pick the "
+         "folder you use now. It brings over the saves it finds. By hand: copy the **library** folder from the old "
+         "**SolaceVI** (or **OutfitBodyManager**) folder into the new **SolaceVI** folder."),
+        ("Arms or legs are missing, or I look wrong",
+         "**Undo & Fix > Fix Missing Body Parts**. You keep everything you have on. For your own face and body, use "
+         "**Reset to Original Lucia** (or **Jason**) on the same page."),
+        ("Why won't some clothes go on?",
+         "Not every piece fits every body, above all the ones in **Extra Pieces**. Try another one."),
+        ("Clothes from another mod didn't stay",
+         "They're only on for now. Save an outfit or a character in our menu and they're kept."),
+        ("I found a bug. What do you need?",
+         "Your log, which runner you use, and what you did right before. **ViceHook.log** is in your mods folder. With VISE, "
+         "send **vise.log**, it's next to your runner's .exe. Grab it before you start the game again, or it's overwritten."),
+    ]),
+    ("Saving and sharing", "3-share.jpg", [
+        ("How do I save my look?",
+         "Open **My Looks** in the menu. **LB** and **RB** (or **Tab**) switch between the two sides.\n"
+         "**Save My Outfit:** what you're wearing, with your hair, makeup and tattoos.\n"
+         "**Save My Character:** all of you, so face, body, hair and clothes."),
+        ("Can I put an outfit in the game's own wardrobe?",
+         "**My Looks > Saving Options > Save as a New Outfit**. The game doesn't take story or NPC clothes. For those, press "
+         "**Right** on your saved outfit and pick **Keep It On**, so it comes back after you load or sleep."),
+        ("How do I share a look?",
+         "Open the **SolaceVI app** on your PC, go to **My Looks** and press **Share** next to it. Then paste the code to a friend or in our outfit sharing channel."),
+        ("How do I use someone's code?",
+         "Copy the whole code. In the app, open **Add a Code**, press **Paste**, then **Add It**. It's in your game right away, "
+         "even while you play."),
+        ("The code doesn't work",
+         "Copy all of it, from the first letter to the last. It starts with a word like **OUTFIT1** or **BOTH1**. Codes never "
+         "expire, so if it still fails, update the app."),
+        ("It says the look is Lucia's (or Jason's)",
+         "Switch to that character in the game, then pick it again."),
+    ]),
+    ("Playing with it", "4-swap.jpg", [
+        ("How do I turn into someone else?",
+         "Open **Swap** and pick a person, or stand next to someone and pick **Nearest Person**. Tick **Everything**, then "
+         "**Put On Everything**. It's still in testing, so save your game first."),
+        ("How do I get my own Lucia or Jason back?",
+         "**My Looks > Characters > Lucia > My Lucia**, or the same for Jason. Your own look is always kept."),
+        ("My buttons do things in the game too",
+         "Turn on **Lock Controls**: press **R3** (or **C**) in the menu. Then the game only gets walking and looking."),
+        ("How do I bring a friend along?",
+         "**Director > Friend**. It's an early beta, so some things will still go wrong."),
+        ("Can I change the language?",
+         "**Settings > Language**. There's English, German, Finnish, Spanish, French and Russian."),
+        ("Can I use it online?",
+         "No, it's made for story mode."),
+    ]),
 ]
+FAQ = [q for _, _, questions in PARTS for q in questions]
+PICTURES = [p for _, p, _ in PARTS]
 FOOTER = "SolaceVI  \u00b7  free, for GTA VI story mode"
 
 
 def build_message():
-    """The message: one embed with the questions, then three that only carry pictures (shown inside the first)."""
-    first = {
-        "title": "SolaceVI: FAQ",
-        "url": LINK,
-        "description": DESCRIPTION,
+    """The message: a box for each part, with its questions and its picture under them."""
+    embeds = [{
+        "title": title,
         "color": COLOR,
-        "fields": [{"name": q, "value": a, "inline": False} for q, a in FAQ],
-        "image": {"url": f"attachment://{PICTURES[0]}"},
-        "footer": {"text": FOOTER},
-    }
-    embeds = [first] + [{"url": LINK, "image": {"url": f"attachment://{p}"}} for p in PICTURES[1:]]
+        "fields": [{"name": q, "value": a, "inline": False} for q, a in questions],
+        "image": {"url": f"attachment://{picture}"},
+    } for title, picture, questions in PARTS]
+    embeds.insert(0, {"title": TITLE, "url": LINK, "description": DESCRIPTION, "color": COLOR})
+    embeds[-1]["footer"] = {"text": FOOTER}
     return {
         "embeds": embeds,
         "allowed_mentions": {"parse": []},  # never pings anyone
@@ -138,9 +169,11 @@ def check(msg):
 
 
 def as_text():
-    lines = ["SolaceVI: FAQ", "", DESCRIPTION, ""]
-    for q, a in FAQ:
-        lines += [f"**{q}**", a, ""]
+    lines = [f"# {TITLE}", DESCRIPTION, ""]
+    for title, _, questions in PARTS:
+        lines += [f"## {title}", ""]
+        for q, a in questions:
+            lines += [f"**{q}**", a, ""]
     lines.append(FOOTER)
     return "\n".join(lines)
 
@@ -192,6 +225,12 @@ def main(argv):
         print(f"::error::Discord said {e.code}: {e.read().decode('utf-8', 'replace')[:400]}")
         return 1
     print(f"FAQ {'edited' if edit else 'posted'}: message {sent.get('id')} in channel {channel}")
+    # what Discord says the message holds now, against what was sent
+    got = sent.get("embeds", [])
+    same = [(e.get("title"), [(q["name"], q["value"]) for q in e.get("fields", [])]) for e in got] == \
+           [(e.get("title"), [(q["name"], q["value"]) for q in e.get("fields", [])]) for e in msg["embeds"]]
+    print(f"Discord has {len(got)} boxes, {sum(len(e.get('fields', [])) for e in got)} questions, "
+          f"{sum(1 for e in got if (e.get('image') or {}).get('width'))} pictures; the words are {'as sent' if same else 'NOT as sent'}")
     print(f"::notice::FAQ message id {sent.get('id')} (set FAQ_MESSAGE_ID to it to edit it later)")
     return 0
 
