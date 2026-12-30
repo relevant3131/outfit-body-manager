@@ -15,6 +15,10 @@
 // joined on the spot, then read as they are, so they can come back as themselves after a mission or a restart (friend_person.json).
 // Let go, they walk off and are the street's again. Nobody the game or another mod has plans for is taken (canCome).
 //
+// Beta 32 (Hanna, 30 Dec: "anything that involves friend put it in friend category. like put on x outfit on friend. make friend do x
+// animation"; "make the someone you saved characters and outfits available", "same LB and RB function as well"): everybody in My Looks can
+// come, and the outfits there go on whoever is with you (library.cpp has the two pages); Animation and Pose are the Director's own pages.
+//
 // They step away by themselves (gone from the world, not hidden in it) for missions, activities and cutscenes, and in a ZexM game; and
 // come back when it's quiet again.
 #include "friend.h"
@@ -42,7 +46,6 @@ constexpr uint64_t kBlip = 0xBF113FA5B6CEF325ull;       // (ped, bool): the blip
 constexpr uint64_t kCutscene = 0x5729033625EDA6F2ull;   // () -> bool: a cutscene runs
 constexpr uint64_t kOtherHere = 0x11826210DD9800F0ull;  // () -> bool: the other lead is around as your partner
 constexpr uint64_t kOther = 0xDA47D31E9BE29968ull;      // () -> ped: who that is
-constexpr uint64_t kPair = 0x28F0B909D4C23165ull;       // (ped) -> bool: in one of the things two buddies do together, as you or as the other one. Only asked
 
 constexpr double kEvery = 0.25;       // how often they're looked at
 constexpr double kCalm = 5.0;         // quiet for this long before they come back
@@ -52,6 +55,7 @@ enum Stage { NONE, COMING, WITH, AWAY, DOWN };
 struct Friend {
     library::PedSave save;            // file kStreet: somebody from the street; shape "" while they haven't been read
     faces::FriendLook look;
+    std::string outfit, outfitFile, outfitList;  // the saved outfit they were put in: its name, its file and what's in it ("" as they came)
     bool street = false;
     Hash side = 0;                    // whose side they were on before yours
     int full = 0;                     // and their own full health
@@ -79,10 +83,9 @@ struct Watch {                        // what's been seen since they joined
     // walking
     Vector3 at{};
     double stillAt = 0, orderAt = -1e9, farAt = 0;
-    double pairAt = 0;
-    bool paired = false;              // the game has you two doing something together
     int order = 0;                    // 0 the game's own way, 1 told to follow, 2 told where to go
     float pace = 0;
+    bool posed = false;               // the Director has them in a pose or an animation: nothing else is asked of them
     // cars
     double inAt = 0, outAt = 0, seatAt = -1e9, leaveAt = -1e9;
     int seatTries = 0, leaveTries = 0;
@@ -120,7 +123,7 @@ const std::string& lastOne() {
         json::Value v, shape;
         std::string text;
         if (g_last == kStreet) for (const std::string& l : util::readLines(personPath())) text += l;
-        if (!text.empty() && json::parse(text, &v) && v.type == json::Value::Object && json::parse(v.s("shape"), &shape) && faces::friendModel(shape))
+        if (!text.empty() && json::parse(text, &v) && v.type == json::Value::Object && json::parse(v.s("shape"), &shape) && faces::friendModel(shape, v.s("who")))
             g_person = {kStreet, v.s("name").empty() ? "Your friend" : v.s("name"), v.s("who"), v.s("list"), v.s("shape")};
     }
     return g_last;
@@ -183,7 +186,7 @@ void join(const Ped& me, const char* when) {
 void removePed(Ped& p) {
     if (game::exists(p) && !(p == game::me())) {
         leaveYou(p);
-        director::dropSizes(p);
+        director::dropSizes(p), director::dropPose(p);
         if (!game::deleteEntity(p)) util::log("friend: the game didn't let go of %s", name());
     }
     p = Ped{};
@@ -197,6 +200,7 @@ void walkOff(const Ped& p) {
 void letGo(Ped& p) {
     if (alive(p) && !(p == game::me())) {
         leaveYou(p);
+        director::dropPose(p);
         for (int on : {7, 23, 43, 61, 102, 107, 6}) PED::SET_PED_COMBAT_ATTRIBUTES(p, on, FALSE);
         PED::SET_PED_COMBAT_ATTRIBUTES(p, 75, TRUE);
         for (int on : {7, 51, 209, 222}) PED::SET_PED_CONFIG_FLAG(p, on, FALSE);
@@ -243,6 +247,17 @@ void strengthen(const Ped& p, const Ped& me) {
     if (const Hash fists = WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH(p)) WEAPON::SET_CURRENT_PED_WEAPON(p, fists, TRUE, 0, FALSE, FALSE, 0);
 }
 
+// Worker: who somebody from the street is, for later. They're at your side meanwhile.
+void read(const Ped& p) {
+    const unsigned run = g_run;
+    library::PedSave s = g_f.save;
+    if (!alive(p) || !s.shape.empty()) return;
+    const bool ok = faces::readPerson(p, &s.who, &s.list, &s.shape);
+    if (run != g_run || !g_f.street) return;
+    util::log("friend: %s %s", s.name.c_str(), ok ? "read as they are: they can come back as themselves" : "couldn't be read: once they leave, they can't be brought back");
+    if (ok) g_f.save = s, keepPerson(s), ui::refresh();
+}
+
 // ---- coming --------------------------------------------------------------------------------------------------------------------------
 // Behind you, a little to the side. (heading 0 faces +Y; positive turns left)
 Vector3 behind(const Ped& me, float back, float side) {
@@ -260,12 +275,13 @@ void away(const std::string& why) {
 void come(bool asked) {
     const unsigned run = g_run;
     const library::PedSave save = g_f.save;
+    const std::string outfit = g_f.outfit, outfitList = g_f.outfitList;  // they come back in what they had on
     g_f.stage = COMING, g_f.why.clear();
     ui::refresh();
     const std::string title = asked ? "Getting " + save.name + " ready" : std::string();
     const auto say = [title](const char* step) { if (!title.empty()) omui::working(title, step); };
     say("Asking the game for them");
-    if (!jobs::post(asked ? "Getting your friend ready" : "Your friend comes back", [run, save, say, asked] {
+    if (!jobs::post(asked ? "Getting your friend ready" : "Your friend comes back", [run, save, say, asked, outfit, outfitList] {
             const double t0 = util::now();
             Ped p;
             std::string gone;
@@ -279,15 +295,16 @@ void come(bool asked) {
             };
             json::Value shape;
             const Ped me0 = game::me();
-            if (!json::parse(save.shape, &shape) || !faces::friendModel(shape)) gone = "the save";
+            if (!json::parse(save.shape, &shape) || !faces::friendModel(shape, save.who)) gone = "the save";
             else if (!stopped()) {
-                const uint64_t model = faces::friendModel(shape);
+                const uint64_t model = faces::friendModel(shape, save.who);
                 if (!game::createHelperPed(model, behind(me0, 2.f, 0.8f), game::heading(me0), &p)) gone = "the game didn't make them";
                 else {
                     ENTITY::SET_ENTITY_AS_MISSION_ENTITY(p, TRUE, TRUE);
                     PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);  // while they're dressed
                     TASK::TASK_STAND_STILL(p, -1);
                     if (!stopped()) left = faces::dressFriend(p, shape, save.who, save.name, save.list, &look, say);
+                    if (!stopped() && !outfitList.empty()) faces::outfitFriend(p, shape, save.who, save.name, save.list, outfitList, outfit, &look, say);
                     stopped();
                 }
             }
@@ -346,6 +363,41 @@ void start(const library::PedSave save) {
     come(true);
 }
 
+// ---- what they wear --------------------------------------------------------------------------------------------------------------------
+bool woman(const Ped& p) { const char b = wearlook::grownBody(game::modelOf(p)); return b == 'f' || b == 'F'; }
+// A saved outfit on them; an empty list: as they came.
+void wear(const std::string& file, const std::string& outfit, const std::string& list) {
+    if (g_f.stage != WITH || !alive(g_f.ped)) return util::notify(g_f.stage == NONE ? "Nobody is with you yet. Pick someone first." : "%s isn't here right now.", name());
+    if (jobs::busy()) return util::toast("Still changing: try again in a moment.");
+    const unsigned run = g_run;
+    const std::string wasOn = g_f.outfit, wasFile = g_f.outfitFile, wasList = g_f.outfitList;
+    const auto put = [](const std::string& n, const std::string& f, const std::string& l) { g_f.outfit = n, g_f.outfitFile = f, g_f.outfitList = l; };
+    const std::string title = "Dressing " + g_f.save.name;
+    const auto say = [title](const char* step) { omui::working(title, step); };
+    say("Getting the clothes ready");
+    if (!jobs::post("Dressing your friend", [run, p = g_f.ped, file, outfit, list, wasOn, wasFile, wasList, put, say] {
+            const auto theirs = [&] { return run == g_run && alive(p) && g_f.ped == p; };
+            if (theirs() && g_f.street && g_f.save.shape.empty()) read(p);  // who they are, before their clothes change
+            const library::PedSave save = g_f.save;
+            faces::FriendLook look = g_f.look;
+            json::Value shape;
+            int left = -1;
+            const bool known = json::parse(save.shape, &shape) && faces::friendModel(shape, save.who);
+            if (theirs()) put(outfit, file, list);  // from now on, also when the game takes them away meanwhile
+            if (theirs() && !list.empty()) left = faces::outfitFriend(p, shape, save.who, save.name, save.list, list, outfit, &look, say);
+            else if (theirs() && known) left = faces::dressFriend(p, shape, save.who, save.name, save.list, &look, say);
+            omui::working("");
+            if (!theirs()) return;
+            g_f.look = look, g_w.bodyTries = 0;
+            if (left == -2) put(wasOn, wasFile, wasList), util::notify("\"%s\" has no clothes to put on.", outfit.c_str());
+            else if (left < 0) util::notify("%s couldn't change just now. Try again in a moment.", save.name.c_str());
+            else if (left > 0) util::notify("%s changed. %d of the pieces didn't go on.", save.name.c_str(), left);
+            else util::toast(list.empty() ? "%s has their own clothes on" : "%s has \"%s\" on", save.name.c_str(), outfit.c_str());
+            ui::refresh();
+        }))
+        omui::working("");
+}
+
 // ---- somebody in the street ------------------------------------------------------------------------------------------------------------
 std::vector<Ped> around(const Ped& me) {
 #ifdef OBM_TEST
@@ -395,17 +447,6 @@ const Near& nearest(bool now = false) {
     if (g_near.ped.valid()) g_near.name = nameOf(g_near.ped);
     return g_near;
 }
-void read() {  // who they are, for later: they're at your side meanwhile
-    const unsigned run = g_run;
-    jobs::post("Remembering your friend", [run, p = g_f.ped] {
-        library::PedSave s = g_f.save;
-        if (run != g_run || !alive(p)) return;
-        const bool ok = faces::readPerson(p, &s.who, &s.list, &s.shape);
-        if (run != g_run || !g_f.street) return;
-        util::log("friend: %s %s", s.name.c_str(), ok ? "read as they are: they can come back as themselves" : "couldn't be read: once they leave, they can't be brought back");
-        if (ok) g_f.save = s, keepPerson(s), ui::refresh();
-    });
-}
 void startNearest() {
     if (session::on()) return util::notify("Friends are for story mode. They don't work in ZexM yet.");
     if (weatherfix::missionNow() == 1) return util::notify("Not on a mission or an activity. Ask them after it.");
@@ -446,7 +487,18 @@ void moveTo(const Vector3& c, float heading) {
     ENTITY::SET_ENTITY_HEADING(g_f.ped, heading);
 }
 void walkAgain(double now) { g_w.order = 0, g_w.pace = 0, g_w.orderAt = now, g_w.stillAt = now, g_w.farAt = 0, g_w.at = game::coords(g_f.ped); }
+// A pose or an animation of the Director's is over: they come along again.
+void endPose(const char* why) {
+    if (!g_w.posed) return;
+    g_w.posed = false;
+    util::log("friend: %s is out of their pose (%s)", name(), why);
+    if (g_f.stage != WITH || !alive(g_f.ped)) return;
+    director::dropPose(g_f.ped);
+    TASK::CLEAR_PED_TASKS(g_f.ped, FALSE, FALSE);
+    walkAgain(util::now());
+}
 void bring(const Ped& me, double now, const char* why) {
+    endPose(why);
     if (PED::IS_PED_IN_ANY_VEHICLE(g_f.ped, FALSE, FALSE, FALSE)) TASK::CLEAR_PED_TASKS_IMMEDIATELY(g_f.ped, FALSE, FALSE);
     if (first("bring") || g_said["bring"] % 10 == 0) util::log("friend: %s brought to you (%s, %.0f m)", name(), why, game::dist(game::coords(me), game::coords(g_f.ped)));
     moveTo(behind(me, 1.6f, 0.5f), game::heading(me));
@@ -465,6 +517,7 @@ bool rides(const Vehicle& car) { return PED::IS_PED_IN_VEHICLE(g_f.ped, car, FAL
 
 void riding(const Ped& me, const Vehicle& car, double now) {
     Watch& w = g_w;
+    endPose("a car");
     w.outAt = 0;
     if (!w.inAt) w.inAt = now, w.seatTries = 0, w.noSeat = false, w.seatAt = -1e9;
     if (rides(car)) {
@@ -498,6 +551,7 @@ void riding(const Ped& me, const Vehicle& car, double now) {
         if (first("getin")) util::log("friend: %s told to get in seat %d (the game didn't by itself)", name(), seat);
     }
 }
+#include "friend_hands.inc"
 // Somebody who's fighting you or them, the closest first.
 Ped attacker(const Ped& me, bool* armed) {
     Ped best;
@@ -561,14 +615,20 @@ void walking(const Ped& me, double now) {
     }
     if (w.rode) w.rode = false, walkAgain(now);
     if (fight(me, now, false)) {
+        endPose("a fight");
         if (game::dist(game::coords(me), game::coords(g_f.ped)) > 45.f) {  // not after somebody across the town
             w.fighting = false, w.fightAt = now + 8.0;
             TASK::CLEAR_PED_TASKS(g_f.ped, FALSE, FALSE);
             walkAgain(now);
         } else return;
     }
+    if (g_hands.on) return void(w.stillAt = now);  // hand in hand: that's what moves them
     const Vector3 mine = game::coords(me), theirs = game::coords(g_f.ped);
     const float d = game::dist(mine, theirs);
+    if (w.posed) {
+        if (d < 10.f) return void(w.stillAt = now);
+        endPose("you walked off");
+    }
     // far behind, or somewhere they can't get out of: brought along when you aren't looking at them
     if (d > kFar) {
         if (!w.farAt) w.farAt = now;
@@ -579,15 +639,6 @@ void walking(const Ped& me, double now) {
         if (d >= kNear && !w.order && first("walks")) util::log("friend: %s walks with you the game's own way", name());
         w.at = theirs, w.stillAt = now;
     }
-    if (now >= w.pairAt && has(kPair)) {  // the game's own things for two, like holding hands: left alone while they last, and written down
-        w.pairAt = now + 0.5;
-        const bool you = d < kNear && vh::invoke<BOOL>(kPair, me), they = d < kNear && vh::invoke<BOOL>(kPair, g_f.ped);
-        if ((you || they) != w.paired) {
-            w.paired = you || they;
-            if (g_said["pair"]++ < 12) util::log("friend: the game %s you and %s doing something together (you %s, they %s)", w.paired ? "has" : "stopped", name(), you ? "yes" : "no", they ? "yes" : "no");
-        }
-    }
-    if (w.paired) return void(w.stillAt = now);
     const float speed = ENTITY::GET_ENTITY_SPEED(me), pace = d > 14.f || speed > 4.5f ? 3.f : d > 8.f || speed > 2.2f ? 2.f : 1.f;
     const bool still = now - w.stillAt > (w.order ? 3.0 : 1.5);
     if (w.order < 2 && still && now - w.orderAt > 2.5) {  // the game's own way doesn't move them: a task, and if that doesn't either, a place to go to
@@ -621,11 +672,9 @@ void wentDown() {
 }
 
 // ---- the page ------------------------------------------------------------------------------------------------------------------------
-const char* const kHow = "Turn into someone with Swap, make them how you like, then press Save My Character in SP Characters. They show up here.";
 void rows(ui::Menu& m) {
-    const std::vector<library::PedSave> all = library::pedSaves();
     const bool any = g_f.stage != NONE;
-    m.info("With You", "One of your saved peds or someone from the street, at your side: they follow you, ride with you and help in a fight. It's new, so some things may still go wrong.", [] { return says(); });
+    m.info("With You", "Someone at your side: they follow you, ride with you and help in a fight. It's new, so some things may still go wrong.", [] { return says(); });
     m.items.back().badge = ui::Badge::Early;
     m.items.back().icon = "group";
     if (g_f.stage == WITH) {
@@ -641,8 +690,9 @@ void rows(ui::Menu& m) {
         m.action("Bring " + g_f.save.name + " Back", "They come back as good as new.", [] { if (g_f.stage == DOWN) { const library::PedSave s = g_f.save; start(s); } }).saveAs("Bring Back");
         m.items.back().icon = "undo";
     }
+    library::PedSave last;
     if (any) {
-        m.action("Send Them Home", g_f.street ? "They walk off, back to their own day." : "They leave. Your saved ped stays saved.", [] {
+        m.action("Send Them Home", g_f.street ? "They walk off, back to their own day." : "They leave. What you saved stays saved.", [] {
             const std::string n = g_f.save.name;
             sendHome("you sent them home");
             omui::working("");
@@ -653,25 +703,62 @@ void rows(ui::Menu& m) {
     } else if (lastOne() == kStreet && !g_person.shape.empty()) {
         m.action("Bring " + g_person.name + " Back", "Who came along last time, just as they looked.", [] { start(g_person); }).saveAs("Bring Back");
         m.items.back().icon = "undo";
-    } else if (const auto it = std::find_if(all.begin(), all.end(), [](const auto& s) { return s.file == lastOne(); }); it != all.end()) {
-        m.action("Bring " + it->name + " Back", "Who came along last time.", [s = *it] { start(s); }).saveAs("Bring Back");
+    } else if (library::friendSave(lastOne(), &last)) {
+        m.action("Bring " + last.name + " Back", "Who came along last time.", [last] { start(last); }).saveAs("Bring Back");
         m.items.back().icon = "undo";
     }
+    m.section("Who comes, and what they wear");
+    m.link("Your Saved Looks", g_f.stage == WITH ? library::friendOutfits() : library::friendCharacters(),
+           omui::newMenu() ? "Your saved characters, to come along, and your saved outfits, to put on them. LB and RB flip between the two." : "Your saved characters: pick who comes along.");
+    if (!omui::newMenu()) {  // (no two pages side by side there)
+        m.items.back().label = "SP Characters", m.items.back().target = library::friendCharacters();
+        m.link("SP Outfits", library::friendOutfits(), "Your saved outfits: pick one for whoever is with you.");
+    }
+    m.items.back().icon = "hanger";
     m.action("Make Nearest Person a Friend", "The person next to you in the street, just as they are. Send them home and they walk off again.", [] { startNearest(); })
         .val([] { const Near& n = nearest(); return n.ped.valid() ? util::fmt("%.0f m away", double(n.away)) : std::string("Nobody close"); });
     m.items.back().icon = "near";
-    m.section(any ? "Someone else you saved" : "Someone you saved");
-    int n = 0;
-    for (const library::PedSave& s : all) {
-        m.action(s.name, "They come as you saved them. One friend at a time.", [s] { start(s); }).saveAs("Friend: " + s.file);
-        m.items.back().icon = "person";
-        m.items.back().worn = [f = s.file] { return g_f.stage != NONE && g_f.save.file == f; };
-        ++n;
-    }
-    if (!n) m.info("No Saved Peds Yet", kHow), m.items.back().icon = "person";
+    if (g_f.stage != WITH) return;
+    m.section("What they do");
+    m.link("Animation", director::friendAnims(), "Sit, lean, drink, dance and many more, on them or on both of you. They come along again when you stop it or walk off.", [] { director::pickFriend(); });
+    m.items.back().icon = "play";
+    m.link("Pose", director::friendPose(), "Turn their head, back, arms, hands and legs, or put on one of My Poses.", [] { director::pickFriend(); });
+    m.items.back().icon = "person";
+    if (!g_hands.on) m.action("Hold Hands", "Walk hand in hand. It's new: the first time it tries more than one way, so keep walking slowly for half a minute.", [] { holdHands(); });
+    else m.action("Let Go", "You walk next to each other again.", [] { letGoHands("you let go"); }).saveAs("Hold Hands");
+    m.items.back().badge = ui::Badge::Early;
+    m.items.back().icon = "group";
 }
 }  // namespace
 
+Ped out() { return g_f.stage == WITH && alive(g_f.ped) ? g_f.ped : Ped{}; }
+bool stay() {
+    if (g_w.posed) return true;
+    if (!out().valid() || g_w.fighting || PED::IS_PED_IN_ANY_VEHICLE(g_f.ped, FALSE, FALSE, FALSE)) return false;
+    letGoHands("a pose");
+    g_w.posed = true;
+    util::log("friend: %s stays put for the Director", name());
+    TASK::TASK_STAND_STILL(g_f.ped, -1);
+    return true;
+}
+void comeAlong() { endPose("the Director is done"); }
+void pick(const library::PedSave& s) { start(s); }
+bool isWith(const std::string& file) { return g_f.stage != NONE && g_f.save.file == file; }
+const char* wontFit(const std::string& who) {
+    if (!out().valid() || who.empty()) return "";
+    const bool hers = woman(g_f.ped);
+    return hers == (who == "lucia") ? "" : hers ? "Made for a man" : "Made for a woman";
+}
+void wearOutfit(const std::string& file, const std::string& outfit, const std::string& who, const std::string& list) {
+    if (*wontFit(who)) return util::notify("\"%s\" was saved on a %s, and the game's clothes for one don't fit the other. %s needs one saved on a %s.", outfit.c_str(), who == "lucia" ? "woman" : "man", name(), who == "lucia" ? "man" : "woman");
+    wear(file, outfit, list);
+}
+void ownClothes() { wear("", "", ""); }
+bool wears(const std::string& file) { return g_f.stage != NONE && g_f.outfitFile == file; }
+std::vector<std::pair<const char*, std::string>> strip() {
+    if (g_f.stage == NONE) return {{"person", "Nobody yet"}};
+    return {{"hanger", g_f.outfit.empty() ? std::string("Their own clothes") : g_f.outfit}, {"person", says()}};
+}
 std::string who() { return g_f.stage == NONE ? std::string() : g_f.save.name; }
 std::string says() {
     switch (g_f.stage) {
@@ -692,6 +779,7 @@ int page() {
     return g_page;
 }
 void tick(double now) {
+    if (g_hands.on) handsTick(now);
     if (!g_leaving.empty()) { static double next = 0; if (now >= next || next > now + 5.0) next = now + 0.5, leavingTick(); }
     if (g_f.stage == NONE || g_f.stage == DOWN || g_f.stage == COMING || now < g_w.next) return;
     g_w.next = now + kEvery;
@@ -737,7 +825,7 @@ void tick(double now) {
         g_w.joinAt = now + 5.0;
         if (has(kTogether) && g_f.buddy && !together(g_f.ped, me)) join(me, "the game let them go");
     }
-    if (g_f.street && g_f.save.shape.empty() && g_w.reads < 3 && now > g_w.readAt && !jobs::busy()) g_w.readAt = now + 8.0, ++g_w.reads, read();
+    if (g_f.street && g_f.save.shape.empty() && g_w.reads < 3 && now > g_w.readAt && !jobs::busy()) g_w.readAt = now + 8.0, ++g_w.reads, jobs::post("Remembering your friend", [run = g_run, p = g_f.ped] { if (run == g_run) read(p); });
     if (g_f.look.hair && now > g_w.hairAt) {
         std::vector<uint32_t> sets;
         g_w.hairAt = now + 0.25;
@@ -769,7 +857,8 @@ void shutdown() {
     g_f = Friend{};
 }
 #ifdef OBM_TEST
-void testReset() { ++g_run, g_f = Friend{}, g_w = Watch{}, g_said.clear(), g_leaving.clear(), g_walked = Ped{}, g_near = Near{}, g_nearAt = -1e9, g_person = {}, g_last.clear(), g_lastRead = false, g_gone = false; }
+void testReset() { ++g_run, g_f = Friend{}, g_w = Watch{}, g_hands = Hands{}, g_handWay = 0, g_said.clear(), g_leaving.clear(), g_walked = Ped{}, g_near = Near{}, g_nearAt = -1e9, g_person = {}, g_last.clear(), g_lastRead = false, g_gone = false; }
+void testForgetHands() { g_handWay = 0, g_said.clear(); }
 Peek peek() { return {g_f.ped.valid(), g_f.ped.a, int(g_f.stage)}; }
 #endif
 }  // namespace pal

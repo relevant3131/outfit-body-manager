@@ -212,6 +212,7 @@ static bool invRecord(uint64_t id, uint8_t* out) {
 static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
+#include "director.h"
 namespace library { void testTwo(bool files); void testForget(); }
 namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model);
 void testAgain(); std::string lastPedName(); void bePedAgain(); void testBack(int k); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
@@ -374,7 +375,7 @@ uint64_t* nativeCall() {
     return g_ret;
 }
 // (none, but the game's calls for a companion: friend_tests.inc)
-BOOL nativeExists(uint64_t id) { return id == 0xC753288C9B024633ull || id == 0xF3043095112DFF9Full || id == 0xAB7822DC01A10F2Dull || id == 0xBF113FA5B6CEF325ull || id == 0x5729033625EDA6F2ull || id == 0x11826210DD9800F0ull || id == 0xDA47D31E9BE29968ull || id == 0x28F0B909D4C23165ull; }
+BOOL nativeExists(uint64_t id) { return id == 0xC753288C9B024633ull || id == 0xF3043095112DFF9Full || id == 0xAB7822DC01A10F2Dull || id == 0xBF113FA5B6CEF325ull || id == 0x5729033625EDA6F2ull || id == 0x11826210DD9800F0ull || id == 0xDA47D31E9BE29968ull; }
 void scriptRegister(HMODULE, void (*)()) {}
 void scriptUnregister(HMODULE) {}
 static bool g_waitAdvances = false;  // 1.3.9: worker code called straight from a test: its waits move the clock on

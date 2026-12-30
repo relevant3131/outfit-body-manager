@@ -60,21 +60,44 @@ const int kMaxCast = 12;
 // everyone and you. Every row then works on each of them.
 int everyoneIdx() { return int(g_cast.size()) + 1; }
 int everyoneAndMeIdx() { return int(g_cast.size()) + 2; }
-bool many() { return g_sel >= everyoneIdx(); }
+// 2.0.0 beta 32 (Hanna, 30 Dec: "maybe a way in poses to apply to friend"; "anything that involves friend put it in friend category"):
+// after those, the friend at your side (friend.cpp), and the friend and you. Only the Friend page picks these (friendAnims, friendPose),
+// for Animation and Pose; the scene's own pages go back to you. They're no part of the scene: nothing there saves, moves or removes them.
+bool hasFriend() { return pal::out().valid(); }
+int friendIdx() { return int(g_cast.size()) + 3; }
+int friendAndMeIdx() { return int(g_cast.size()) + 4; }
+bool onFriend() { return g_sel >= friendIdx(); }
+bool isFriend(const Ped& p) { return hasFriend() && p == pal::out(); }
+bool many() { return g_sel == everyoneIdx() || g_sel == everyoneAndMeIdx() || g_sel == friendAndMeIdx(); }
 Ped selected() {
+    if (g_sel == friendIdx()) return pal::out();
     if (g_sel <= 0 || g_sel > int(g_cast.size())) return game::me();
     return g_cast[size_t(g_sel - 1)].ped;
 }
 std::string selectedName() {
     if (g_sel == everyoneIdx()) return "Everyone";
     if (g_sel == everyoneAndMeIdx()) return "Everyone and you";
+    if (onFriend()) return (hasFriend() ? pal::who() : std::string("Your friend")) + (g_sel == friendAndMeIdx() ? " and you" : "");
     if (g_sel <= 0 || g_sel > int(g_cast.size())) return "You";
     return g_cast[size_t(g_sel - 1)].name;
 }
-struct Target { Ped ped; std::string name; int cast; };  // cast: index into g_cast, -1 you
+bool friendGone() {  // true: said so
+    if (!onFriend() || hasFriend()) return false;
+    util::notify("Your friend isn't with you right now.");
+    return true;
+}
+bool cantPose(const Ped& p) {  // your friend, in a car or a fight: true, and said so
+    if (!isFriend(p) || pal::stay()) return false;
+    util::notify("%s can't right now. On foot and out of a fight, they can.", pal::who().c_str());
+    return true;
+}
+struct Target { Ped ped; std::string name; int cast; };  // cast: index into g_cast, -1 you or your friend
 std::vector<Target> targets() {
     std::vector<Target> v;
-    if (many()) {
+    if (onFriend()) {
+        if (g_sel == friendAndMeIdx()) v.push_back({game::me(), "You", -1});
+        v.push_back({pal::out(), pal::who(), -1});
+    } else if (many()) {
         if (g_sel == everyoneAndMeIdx()) v.push_back({game::me(), "You", -1});
         for (size_t i = 0; i < g_cast.size(); ++i) v.push_back({g_cast[i].ped, g_cast[i].name, int(i)});
     } else if (g_sel <= 0 || g_sel > int(g_cast.size())) v.push_back({game::me(), "You", -1});
@@ -86,6 +109,8 @@ std::vector<Target> targets() {
 void prune() {
     const int oldCount = int(g_cast.size());
     const bool all = g_sel == oldCount + 1, allAndMe = g_sel == oldCount + 2;
+    const int withFriend = g_sel > oldCount + 2 ? g_sel - oldCount : 0;
+    if (withFriend) g_sel = 0;
     for (size_t i = 0; i < g_cast.size();) {
         if (!game::exists(g_cast[i].ped)) {
             if (!all && !allAndMe && g_sel > int(i) + 1) --g_sel;          // someone before them went
@@ -96,6 +121,11 @@ void prune() {
     if (all) g_sel = everyoneIdx();
     else if (allAndMe) g_sel = everyoneAndMeIdx();
     if (g_sel < 0 || g_sel > everyoneAndMeIdx()) g_sel = 0;
+    if (withFriend) g_sel = int(g_cast.size()) + withFriend;
+}
+void sceneOnly() {  // a page or a row of the scene's
+    if (onFriend()) g_sel = 0;
+    prune();
 }
 // In front of you: `dist` metres ahead, facing you.
 void inFront(float dist, Vector3* pos, float* heading) {
@@ -158,7 +188,7 @@ void removeAll();
 void clearPose(const Ped& p);
 void clearSizes(const Ped& p);
 void removeSel() {
-    prune();
+    sceneOnly();
     if (many()) return removeAll();
     if (g_sel <= 0) return util::notify("Pick someone in the scene first (Who: one of them, not You).");
     Actor a = g_cast[size_t(g_sel - 1)];
@@ -199,6 +229,7 @@ bool playing(const Ped& p, uint32_t hash) {
 void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet, bool seated);
 void play(uint32_t hash, const std::string& name, int group) {
     const bool seated = group == 1 || group == 3;  // Sit, Lying Down
+    if (friendGone()) return;
     for (const Target& t : targets()) playOn(t.ped, t.name, hash, name, many(), seated);
 }
 void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet, bool seated) {
@@ -211,6 +242,7 @@ void playOn(const Ped p, const std::string& who, uint32_t hash, const std::strin
         if (quiet) return;  // with everyone: the ones it's made for play it
         return util::notify("%s is only made for a %s. Pick one marked %s.", name.c_str(), onlyF ? "woman" : "man", sex == 'm' ? "(Male)" : "(Female)");
     }
+    if (cantPose(p)) return;
     jobs::post("Starting an animation", [p, hash, name, who, seated] {
         // {at position, walk in, sit where they are}; a seated set first sits where they stand
         const bool plain[4][3] = {{g_atPosition, true, false}, {!g_atPosition, true, false}, {false, false, false}, {true, true, true}};
@@ -235,12 +267,14 @@ void playOn(const Ped p, const std::string& who, uint32_t hash, const std::strin
             return util::notify("%s didn't start here. It most likely needs something right where you stand (a seat, a wall, a bar or a prop). Try it next to one.", emotes::shortName(name).c_str());
         util::notify("%s didn't start on %s. It most likely needs something where they stand (a seat, a wall, a bar or a prop): "
                      "move them next to one and try again.", name.c_str(), who.c_str());
+        if (isFriend(p)) return pal::comeAlong();
         if (p != game::me()) TASK::TASK_STAND_STILL(p, -1);
     });
 }
 void stopAnim() {
     for (const Target& t : targets()) {
         if (!game::exists(t.ped)) continue;
+        if (isFriend(t.ped)) { pal::comeAlong(); continue; }
         TASK::CLEAR_PED_TASKS(t.ped, TRUE, FALSE);
         if (t.ped != game::me()) TASK::TASK_STAND_STILL(t.ped, -1);
         if (Actor* a = actorOf(t.ped)) a->anim = 0, a->animName.clear(), a->animGroup = -1;
@@ -318,6 +352,7 @@ void applyPart() {
     if (!boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
                                          "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
                                          (getHookVersion() >> 8) & 255, getHookVersion() & 255);
+    if (cantPose(p)) return;
     const int tag = kParts[g_part].tag, alt = kParts[g_part].alt;
     auto& pose = g_pose[pk(p)];
     if (g_rot[0] == 0 && g_rot[1] == 0 && g_rot[2] == 0) {
@@ -694,6 +729,7 @@ void posePage(ui::Menu& m) {
         m.info("Pick One Person", "Posing works on one person at a time: pick them in Who on the Director page.");
         return;
     }
+    if (onFriend() && !hasFriend()) return void(m.info("Your Friend Isn't Here", "Pick them on the Friend page first."));
     const Ped p = poseTarget();
     // 1.3.3 (Nate: "set the pose and work from there"): the animation stays; the turns go on top of it
     m.info("Posing", util::fmt("Play an animation on %s first (sit, lean, dance) and build on it: every turn goes on top of "
@@ -720,7 +756,7 @@ void posePage(ui::Menu& m) {
         });
     });
     m.link("My Poses", g_posesMenu, "Your saved poses: pick one to put it on them.");
-    m.action("Copy This Pose to Everyone", "Every turned part of this person on everyone else in the scene (and not you).", [p] {
+    if (!onFriend()) m.action("Copy This Pose to Everyone", "Every turned part of this person on everyone else in the scene (and not you).", [p] {
         if (!boneSet()) return;
         const auto pose = g_pose[pk(p)];
         int n = 0;
@@ -733,10 +769,11 @@ void posePage(ui::Menu& m) {
     });
     m.action("Reset Whole Pose", "Every part back to how the animation has it.", [p] {
         clearPose(p);
+        if (isFriend(p) && !PED::IS_PED_USING_ANY_SCENARIO(p, FALSE)) pal::comeAlong();
         loadPart();
         ui::refresh();
     });
-    m.action("Stop Animation", "They stop what they're doing and stand (your turns stay).", [] { stopAnim(); });
+    m.action("Stop Animation", onFriend() ? "They're out of the animation and the pose, and come along again." : "They stop what they're doing and stand (your turns stay).", [] { stopAnim(); });
 }
 // 1.3.3 (Nate: "make sure director mode is simple to use and it looks simple"): the rows for one part, off the Pose page
 void poseStepPage(ui::Menu& m) {
@@ -769,6 +806,7 @@ void posesPage(ui::Menu& m) {
             if (!boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
                                          "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
                                          (getHookVersion() >> 8) & 255, getHookVersion() & 255);
+            if (friendGone() || cantPose(poseTarget())) return;
             putPose(poseTarget(), poseOf(text));
             loadPart();
             util::toast("%s: %s", selectedName().c_str(), name.c_str());
@@ -782,7 +820,7 @@ void posesPage(ui::Menu& m) {
     }
 }
 void sizesPage(ui::Menu& m) {
-    prune();
+    sceneOnly();
     if (many()) return void(m.info("Pick One Person", "Sizes work on one person at a time: pick them in Who on the Director page."));
     const Ped p = poseTarget();
     m.info("Body Part Sizes", util::fmt("Make %s parts longer or shorter, thicker or slimmer, one at a time. They stay while "
@@ -812,6 +850,7 @@ void sizesPage(ui::Menu& m) {
     });
 }
 void placePage(ui::Menu& m) {
+    sceneOnly();
     m.action("Move Live (Pad or Keyboard)", "The easy way: the menu closes and you walk them into place. Left stick (W A S D) moves "
              "them, LB / RB (Q / E) turns them, LT / RT (Page Down / Up) lowers and raises them: onto a stool, into a chair. "
              "Their animation keeps playing.", [] { liveStart(true); });
@@ -1153,7 +1192,7 @@ void liveHint() {
         lines.push_back(pad ? "Left stick: move   LB / RB: turn" : "W A S D: move   Q / E: turn");
         lines.push_back(pad ? "LT / RT: down / up" : "Page Down / Up: down / up");
         lines.push_back(pad ? "D-pad Left / Right: slower / faster" : "- / =: slower / faster");
-        lines.push_back(pad ? "Y: pose them   D-pad Up / Down: person" : "Tab: pose them   Up / Down: person");
+        lines.push_back(onFriend() ? (pad ? "Y: pose them" : "Tab: pose them") : pad ? "Y: pose them   D-pad Up / Down: person" : "Tab: pose them   Up / Down: person");
     } else {
         (void)t;
         lines.push_back(util::fmt("Part %d of %d   Speed %.2gx", g_part + 1, kPartCount, g_poseSpeed));
@@ -1162,7 +1201,7 @@ void liveHint() {
                                           : (pad ? "Left stick: move it the way you push   LB / RB: twist" : "W A S D: move it that way   Q / E: twist"));
         lines.push_back(pad ? "X: put back   View: mirror" : "R: put back   M: mirror");
         lines.push_back(pad ? "LT / RT: slower / faster" : "- / =: slower / faster");
-        lines.push_back(pad ? "Y: move them   D-pad Up / Down: person" : "Tab: move them   Up / Down: person");
+        lines.push_back(onFriend() ? (pad ? "Y: move them" : "Tab: move them") : pad ? "Y: move them   D-pad Up / Down: person" : "Tab: move them   Up / Down: person");
     }
     lines.push_back(pad ? "L3 held: fine   B: done" : "Shift held: fine   Enter: done");
     std::string key = title;
@@ -1199,6 +1238,7 @@ bool keyPressed(int vk) {
 void liveStart(bool move) {
     prune();
     if (many()) return util::notify("Pick one person in Who first: live posing works on one at a time.");
+    if (friendGone() || cantPose(selected())) return;
     if (!move && !boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
                                          "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
                                          (getHookVersion() >> 8) & 255, getHookVersion() & 255);
@@ -1217,7 +1257,7 @@ void tick(double now) {
     if (omui::screenUsed(&u0, &u1)) return liveStop(false);  // the menu opened (its key): live mode ends
     prune();
     const Ped p = selected();
-    if (many() || !game::exists(p)) return liveStop(true);
+    if (many() || !game::exists(p) || (isFriend(p) && !pal::stay())) return liveStop(true);
     const float dt = float(std::max(0.0, std::min(0.1, now - g_liveLast)));
     g_liveLast = now;
     util::Pad pad{};
@@ -1238,7 +1278,7 @@ void tick(double now) {
     if ((pressed & 0x0001) || keyPressedNow(VK_UP) || (pressed & 0x0002) || keyPressedNow(VK_DOWN)) {  // the next or previous person
         const int n = int(g_cast.size()) + 1;  // you, then the cast
         const int dir = ((pressed & 0x0002) || keyPressedNow(VK_DOWN)) ? 1 : -1;
-        g_sel = ((g_sel + dir) % n + n) % n;
+        if (!onFriend()) g_sel = ((g_sel + dir) % n + n) % n;
         loadPart();
     }
     // 1.3.3: speed, live (Nate: "allow the player to adjust the sensitivity of the movement"): - / = on the keyboard; on the
@@ -1313,7 +1353,7 @@ void tick(double now) {
 
 namespace {
 void rootPage(ui::Menu& m) {
-    prune();
+    sceneOnly();
     std::vector<std::string> who = {"You"};
     for (const Actor& a : g_cast) who.push_back(a.name);
     who.push_back("Everyone in the Scene");
@@ -1346,7 +1386,7 @@ void rootPage(ui::Menu& m) {
     m.action("Remove Everyone", "Clears the scene.", [] { removeAll(); });
 }
 void dressPage(ui::Menu& m) {
-    prune();
+    sceneOnly();
     // 1.3.9 (Hanna, in Nate's picture: with Who on You, Clothing opened Lucia's own Wardrobe and nothing said so; she thought
     // she was dressing someone in the scene): Who is here too, and the page and Clothing say whose clothes change
     {
@@ -1444,10 +1484,17 @@ void peopleList(ui::Menu& m) {
     if (rows.empty()) m.info("Nobody found", "Try part of the name.");
 }
 void animsPage(ui::Menu& m) {
+    if (onFriend()) {  // from the Friend page: on them, or on the two of you
+        static int both = 0;
+        both = g_sel == friendAndMeIdx() ? 1 : 0;
+        m.list("Who", &both, {hasFriend() ? pal::who() : std::string("Your friend"), "Both of You"}, "Who the animations go on.", [] { g_sel = both ? friendAndMeIdx() : friendIdx(); ui::refresh(); }).noSave();
+        m.items.back().rawOpts = true;
+        m.items.back().icon = "person";
+    }
     // 1.3.3: the animation's own options here, with the animations (the Director's first page stays short)
     m.toggle("Play Where They Stand", &g_atPosition, "On: the animation plays exactly where they are. Off: the game may walk them a "
              "step to fit it (to sit on a stool, lean on the bar).");
-    m.action("Stop Animation", "They stop and stand.", [] { stopAnim(); });
+    m.action("Stop Animation", onFriend() ? "They stop and come along again." : "They stop and stand.", [] { stopAnim(); });
     // 2.0.0 beta 4 (Nate: "an emote wheel, sort of like Fortnite")
     m.link("Emote Wheel", emotes::page(), "Your favorite animations, on a wheel you open while you play. Press Right on any animation to add it.")
         .val([] { return util::fmt("%zu", emotes::all().size()); });
@@ -1529,6 +1576,9 @@ int page() {
     return g_root;
 }
 
+int friendAnims() { return page(), g_anims; }
+int friendPose() { return page(), g_poseMenu; }
+void pickFriend() { g_sel = friendIdx(), loadPart(); }
 int sizesPage() { return page(), g_sizeMenu; }
 int weatherPage() { return page(), g_weatherMenu; }
 void pickMe() { g_sel = 0, loadSize(); }
@@ -1559,6 +1609,7 @@ void giveSizes(const Ped& p, const std::string& text) {
     g_size[pk(p)] = want;
     applySizes(p);
 }
+void dropPose(const Ped& p) { if (!(p == game::me()) && g_pose.count(pk(p))) clearPose(p); }
 void dropSizes(const Ped& p) { if (!(p == game::me())) g_size.erase(pk(p)); }
 
 void shutdown() {

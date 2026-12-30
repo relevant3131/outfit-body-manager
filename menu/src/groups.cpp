@@ -80,7 +80,7 @@ const std::map<std::string, Page>& pages() {
                        {"The scene", "", {"Weather", "My Scenes"}},
                        {"Clear it", "", {"Remove This Person", "Remove Everyone"}}}, "More"}},
         {"director_people", {{{"Find someone", "", {"Search by Name..."}}}, "Everyone, by group"}},
-        {"director_anims", {{{"Your favorites", "", {"Emote Wheel"}},
+        {"director_anims", {{{"Who does it", "", {"Who"}}, {"Your favorites", "", {"Emote Wheel"}},
                              {"How it plays", "", {"Play Where They Stand", "Stop Animation"}}}, "Animations"}},
         {"director_dress", {{{"Whose clothes", "", {"Who", "Add a Person"}},
                              {"What they wear", "", {"Clothing*", "Dress in a Saved Outfit", "Next Look"}},

@@ -67,7 +67,7 @@ static void newMenuTests() {
     {
         Tree now, was;
         walk(&now);
-        for (int p : {library::bothPage(), library::mpBothPage(), faces::swapMinePage()}) {  // the pages behind a tab: one press from Home, as the first one is
+        for (int p : {library::bothPage(), library::mpBothPage(), faces::swapMinePage(), library::friendOutfits(), library::friendCharacters()}) {  // the pages behind a tab: one press from Home, as the first one is
             ui::push(p);
             Tree tab;
             walk(&tab);
@@ -82,7 +82,7 @@ static void newMenuTests() {
         // rows that are one with another now, or a page's name that went: where what they did is
         static const std::map<std::string, std::string> kMoved = {
             {"home: SP Characters", "my_both"}, {"home: SP Outfits", "my_outfits"}, {"home: Wardrobe", "clothes_new"}, {"home: Face & Body", "body_shape"}, {"home: Restore Character", "restore_failsafe"},
-            {"home: MP Characters", "mp_both"}, {"home: MP Outfits", "mp_outfits"}, {"my_outfits: Convert All to MP", "saving_new: Copy All Outfits to ZexM"}, {"my_both: Convert All to MP", "saving_new: Copy All Characters to ZexM"},
+            {"home: MP Characters", "mp_both"}, {"friend: SP Characters", "friend_both"}, {"friend: SP Outfits", "friend_outfits"}, {"home: MP Outfits", "mp_outfits"}, {"my_outfits: Convert All to MP", "saving_new: Copy All Outfits to ZexM"}, {"my_both: Convert All to MP", "saving_new: Copy All Characters to ZexM"},
             {"my_outfits: Save My Outfit to the Game's Wardrobe", "saving_new"},
             {"wardrobe: Clothing", "clothes_new"}, {"wardrobe: Hair & Body", "hair_new"}, {"wardrobe: More Options", "clothes_options"},
             {"wardrobe: Copy Someone's Outfit", "swap_new: Nearest Person"}, {"copy_outfit: Copy Nearest Person", "swap_new: Nearest Person"}, {"wardrobe: Ready-Made Outfits", "swap_new_person: Outfit"},

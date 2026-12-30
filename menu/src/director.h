@@ -13,6 +13,10 @@ std::string leadSizesText();                   // 1.3.4: the played lead's Body 
 void putLeadSizes(const std::string& text);   // 1.3.4: those sizes on the played lead (a body type that has them)
 void giveSizes(const Ped& p, const std::string& text);  // 2.0.0 beta 29: a save's sizes on a friend
 void dropSizes(const Ped& p);
+int friendAnims();            // and its Animation and Pose pages for the Friend page: they work on the friend once pickFriend() was called,
+int friendPose();             // until a page of the scene's own opens
+void pickFriend();
+void dropPose(const Ped& p);  // 2.0.0 beta 32: every turned part of theirs back
 // 2.0.0 beta 4, the emote wheel (emotes.cpp, wheel.inc): always on you, whoever Working On is.
 bool animation(uint32_t hash, int* group, std::string* name);  // one of the lists' animations
 void playOnMe(uint32_t hash);

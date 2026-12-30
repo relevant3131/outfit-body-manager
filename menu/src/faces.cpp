@@ -4450,6 +4450,17 @@ bool storyShape(json::Value* shape) {
 namespace {
 // Worker: what a saved character puts on a ped of its person's own model (SHAPE: its "ped" when it was saved as one). Shared by the ped
 // you become (ownFromShape) and a friend (friend_look.inc). It only reads the save.
+int leadLook(const json::Value& shape, int its, Part p[2]) {  // a save made on Jason or Lucia: its face and body, and whose look goes on (-1: their own)
+    for (int k = 0; k < 2; ++k) {
+        if (partFrom(its == 0 ? 1 : 0, k, shape.get(k == FACE ? "face_part" : "body_part"), &p[k], true)) continue;
+        const uint64_t of = modelFromText(shape.s(k == FACE ? "face_of" : "body_of"));  // a code from before the parts were in it
+        if (of) p[k].model = of, p[k].byLook = true, p[k].name = nameOfId(shape.s(k == FACE ? "face_of" : "body_of"));
+    }
+    if (p[BODY].matched) p[BODY] = Part{};  // their own body, by its sliders
+    const Part &f = p[FACE], &b = p[BODY];
+    const auto known = [](const Part& q) { return q.on() && q.model < 0xFFFFFFFF00000000ull; };  // (partsFromOutfit: nobody's model is known, only the pieces)
+    return f.byLook ? FACE : b.byLook ? BODY : known(f) && known(b) ? BODY : -1;
+}
 OwnWant wantOf(const json::Value& shape, const std::string& who, const std::string& name) {
     OwnWant w;
     for (const json::Value& v : shape.list("style")) {
@@ -4467,15 +4478,7 @@ OwnWant wantOf(const json::Value& shape, const std::string& who, const std::stri
     } else {
         const uint64_t own = its < 0 ? 0 : game::leadBody(its == 0 ? 1 : 0);
         Part p[2];
-        for (int k = 0; k < 2; ++k) {
-            if (partFrom(its == 0 ? 1 : 0, k, shape.get(k == FACE ? "face_part" : "body_part"), &p[k], true)) continue;
-            const uint64_t of = modelFromText(shape.s(k == FACE ? "face_of" : "body_of"));  // a code from before the parts were in it
-            if (of) p[k].model = of, p[k].byLook = true, p[k].name = nameOfId(shape.s(k == FACE ? "face_of" : "body_of"));
-        }
-        if (p[BODY].matched) p[BODY] = Part{};  // their own body, by its sliders
-        const Part &f = p[FACE], &b = p[BODY];
-        const auto known = [](const Part& q) { return q.on() && q.model < 0xFFFFFFFF00000000ull; };  // (partsFromOutfit: nobody's model is known, only the pieces)
-        const int from = f.byLook ? FACE : b.byLook ? BODY : known(f) && known(b) ? BODY : -1;  // whose look goes on; the other's part over it
+        const int from = leadLook(shape, its, p);  // whose look goes on; the other's part over it
         w.model = from >= 0 ? p[from].model : own, w.look = from >= 0 ? p[from].look : 0;
         w.name = from >= 0 ? p[from].name : who == "jason" ? "Jason" : "Lucia";
         for (int k = 0; k < 2; ++k) {

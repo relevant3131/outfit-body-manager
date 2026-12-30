@@ -114,6 +114,7 @@ struct TabSet {                            // pages side by side under one name,
     std::vector<std::pair<int, std::string>> pages;
     std::function<std::vector<std::pair<const char*, std::string>>()> strip;  // "On you": icon and words, always in view
     std::function<int(int)> count;           // how many are behind each tab
+    const char* on = "On you";               // what the strip's words are about
 };
 void addTabs(TabSet t);
 struct Sides { int page; std::function<bool(int dir)> go; std::string hint; };  // LB / RB on a page: the one before or after

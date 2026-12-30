@@ -14,7 +14,9 @@
         CHECK(kMan && kWoman && kMan2, "two men and a woman out of the game's list");
         const uint32_t mHead = 0xD5000001u, mEyes = 0xD5000002u, mUp = 0xD5000003u, mLow = 0xD5000004u, mHair = 0xD5000005u, mTee = 0xD5000006u, mPants = 0xD5000007u, mShoes = 0xD5000008u;
         for (const auto& x : std::map<uint32_t, uint32_t>{{mHead, kHead}, {mEyes, kEyes}, {mUp, kUpper}, {mLow, kLower}, {mHair, kHair}, {mTee, kTee}, {mPants, kPants}, {mShoes, kShoes}}) g_fakeCat[x.first] = x.second;
+        bool herselfToo = false;  // friend_tests.inc: somebody of Lucia's own model beside her
         auto lookOfAny = [&](uint64_t model, int look) {
+            if (herselfToo && model == game::leadBody(0)) return std::vector<uint32_t>{lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes};
             if (model == kMan) return std::vector<uint32_t>{mHead, mEyes, mUp, mLow, mHair, mTee, mPants, mShoes};
             if (model == kMan2) return std::vector<uint32_t>{cHead, cEyes, cUp, cLow, cHair, cTee, cPants};
             if (model == kWoman) return std::vector<uint32_t>{aHead, aEyes, aUp, aLow, aHair, red, aTee, cutoffs};

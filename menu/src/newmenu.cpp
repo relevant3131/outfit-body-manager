@@ -10,6 +10,7 @@
 #include "obm_engine.h"
 #include "director.h"
 #include "faces.h"
+#include "friend.h"
 #include "library.h"
 #include "omui.h"
 #include "themes.h"
@@ -475,6 +476,8 @@ int build(const Old& old) {
                    [](int tab) { return tab ? library::countBoth() : library::count(true); }});
     omui::addTabs({"ZexM Looks", {{library::mpOutfitsPage(), kOutfits}, {library::mpBothPage(), kCharacters}}, [] { return library::onYou(); },
                    [](int tab) { return library::countMp(!tab); }});
+    omui::addTabs({"For Your Friend", {{library::friendOutfits(), kOutfits}, {library::friendCharacters(), kCharacters}}, [] { return pal::strip(); },  // 2.0.0 beta 32
+                   [](int tab) { return tab ? library::countBoth() : library::count(true); }, "Friend"});
     omui::addTabs({"Swap", {{faces::swapPage(), "Pick Someone"}, {faces::swapMinePage(), "On You"}}, [] { return faces::swapStrip(); }, {}});
     omui::addSides({faces::personPage(), [](int dir) { return faces::personNext(dir); }, "Next person"});
     // whatever opens the old page (a row of another page, "Put On and Change Clothes") opens the new one

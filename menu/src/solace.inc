@@ -113,7 +113,7 @@ const char* solIconOf(const ui::Item& it, bool bulk) {
     static const std::pair<const char*, const char*> kPages[] = {
         {"wardrobe_clothing_search", "search"}, {"wardrobe_wearing", "list"}, {"wardrobe_live_wearing", "list"}, {"wardrobe_live_clothing", "shirt"},
         {"wardrobe_live_body", "hair"}, {"wardrobe_layers", "layers"}, {"wardrobe_extra", "kit"}, {"wardrobe_live_looks", "star"}, {"folder", "folder"},
-        {"my_bodies", "body"}, {"my_outfits", "hanger"}, {"my_both", "person"}, {"game_slots", "hanger"}, {"director", "clap"}, {"director_people", "plus"},
+        {"my_bodies", "body"}, {"my_outfits", "hanger"}, {"my_both", "person"}, {"friend_outfits", "hanger"}, {"friend_both", "person"}, {"game_slots", "hanger"}, {"director", "clap"}, {"director_people", "plus"},
         {"director_anims", "play"}, {"director_pose", "body"}, {"director_pose_step", "gear"}, {"director_poses", "save"}, {"director_place", "move"}, {"director_dress", "shirt"},
         {"director_sizes", "size"}, {"director_scenes", "save"}, {"director_scene", "clap"}, {"director_outfits", "hanger"}, {"weather", "sun"}, {"weather_snow", "snow"}, {"settings_theme", "theme"},
         {"settings_themes", "save"}, {"settings_themes_ready", "star"}, {"settings_theme_colours", "makeup"}, {"settings_theme_style", "gear"},
@@ -607,8 +607,8 @@ void solDraw(float alpha) {
         solGlass(x, P.stripY, w, kSolStrip * s, alpha);
         const float cy = P.stripY + kSolStrip * s / 2;
         float px = x + 20 * s;
-        text("On you", px, cy, 19.f * s, withAlpha(K.soft, alpha));
-        px = std::max(px + textW("On you", 19.f * s) + 18 * s, x + 96 * s);
+        text(tabs->on, px, cy, 19.f * s, withAlpha(K.soft, alpha));
+        px = std::max(px + textW(tabs->on, 19.f * s) + 18 * s, x + 96 * s);
         const std::vector<std::pair<const char*, std::string>> parts = tabs->strip();
         for (size_t i = 0; i < parts.size(); ++i) {  // each as wide as its words, the last with what's left; none more than its share when both are long
             const float left = x + w - 18 * s - px, share = left / float(parts.size() - i);

@@ -4,10 +4,16 @@
             printf("== a friend (2.0.0 beta 29)\n");
             constexpr uint64_t kMe = 0x1234, kPartner = 0x7001, kFoe = 0x7002, kCar = 0xCA01, kGroup = 0x6601;
             struct World {
-                bool raced = false, meIn = false, palIn = false, cutscene = false, partnerHere = false, fading = false, buddy = false, blip = false, groupIn = false, ownWay = true, ownRide = true, ownFight = false, seen = false, armed = false, foeOnMe = false, busy = false, pair = false;
+                bool raced = false, meIn = false, palIn = false, cutscene = false, partnerHere = false, fading = false, buddy = false, blip = false, groupIn = false, ownWay = true, ownRide = true, ownFight = false, seen = false, armed = false, foeOnMe = false, busy = false;
+                int walkStyle = -1, handsOn = 0, walkTask = 7;   // hand in hand: the style asked for, the one that brings hands together (9: arms, 0: none)
+                int arms = 0, styles = 0;
+                bool noWalkTask = false, swims = false, getsIn = false;
+                double armAt = -99;
+                float speed = 0;
                 uint64_t joinedTo = 0;
                 int seats = 3, health = 100, full = 100;
                 std::set<int> taken;
+                std::map<uint64_t, uint32_t> plays; // who plays which animation
                 std::map<uint64_t, int> asked;      // natives called on the friend
                 std::vector<int> enter;             // seats they were told to take
                 std::set<uint64_t> cars;
@@ -28,7 +34,26 @@
                 case 0xBF113FA5B6CEF325ull: W.blip = a[2] != 0; return true;
                 case 0x5729033625EDA6F2ull: return r[0] = W.cutscene, true;
                 case 0x11826210DD9800F0ull: return r[0] = W.partnerHere, true;
-                case 0x28F0B909D4C23165ull: return r[0] = W.pair, true;                                                       // the two do something together
+                case 0x5ACC207E04945AEFull: if (who == kMe) { memcpy(r, &W.speed, 4); return true; } break;
+                case 0xED6A4B3D621CD89Cull: return r[0] = who == kMe && W.swims, true;
+                case 0xA8DDB87144F9D4D4ull: return r[0] = who == kMe && W.getsIn, true;
+                case 0xEDD6EAB0ADB4ABC9ull: case 0xCB50C32EB2E09E03ull: W.plays[who] = uint32_t(a[2]); return true;              // an animation set
+                case 0xE9500D321E10C3EDull: W.plays.erase(who); return true;
+                case 0xA837DD93CB2953EEull: return r[0] = W.plays.count(who) && W.plays[who] == uint32_t(a[2]), true;
+                case 0x7F07AEBCA854B5CFull: return r[0] = W.plays.count(who), true;
+                case 0xF78CE8CD753892EBull: W.walkTask = W.noWalkTask ? 7 : 1, W.walkStyle = -1; return true;                   // the game's walk for two
+                case 0xEA9D86AA43C6E811ull: W.walkStyle = int(a[2]), ++W.styles; return true;
+                case 0x79CD772A880E4147ull: return r[0] = uint64_t(a[2] == 60 ? W.walkTask : 7), true;
+                case 0x903113263CD8863Eull: ++W.arms, W.armAt = g_simTime; return true;
+                case 0xBF1794B1E83F8039ull: {                                                                                  // where a hand is
+                    if (who != kMe && !his) break;
+                    Vector3 v = g_where[who];
+                    const bool holds = (W.handsOn > 0 && W.walkStyle == W.handsOn) || (W.handsOn == 9 && g_simTime - W.armAt < 0.2);
+                    if (holds) v = g_where[kMe], v.x -= 0.3f;
+                    else v.x += who == kMe ? 0.3f : -0.3f, v.z -= who == kMe ? 0.f : 0.4f;
+                    return memcpy(r, &v, sizeof v), true;
+                }
+                case 0xD3651963B68394E5ull: { Vector3 v; memcpy(&v, &a[2], sizeof v); const Vector3& m = g_where[who]; v.x -= m.x, v.y -= m.y, v.z -= m.z; return memcpy(r, &v, sizeof v), true; }
                 case 0xDA47D31E9BE29968ull: return r[0] = W.partnerHere ? kPartner : 0, true;
                 case 0x4B18598A0E9D1ECCull: return r[0] = kGroup, true;                                                       // GET_PED_GROUP_INDEX
                 case 0x060BF4418394F3DDull: return r[0] = 1, true;
@@ -87,6 +112,19 @@
             };
             auto friendPage = [&] { while (ui::isOpen() && ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK); if (!ui::isOpen()) key(VK_F3); ui::push(pal::page()), ui::refresh(), frames(3); };
             auto pickRow = [&](const std::string& l) { friendPage(); const int r = rowOf(l); if (r >= 0) ui::select(r), key(VK_RETURN); return r >= 0; };
+            // For Your Friend: into the folder a save is in, and onto its row (beta 32)
+            auto savedRow = [&](bool outfit, const std::string& l) {
+                for (const char* in : {"Jason", "Lucia", "Peds"}) {
+                    friendPage(), ui::push(outfit ? library::friendOutfits() : library::friendCharacters()), ui::refresh(), frames(3);
+                    const int at = rowOf(in);
+                    if (at < 0) continue;
+                    ui::select(at), key(VK_RETURN), frames(2);
+                    if (const int row = rowOf(l); row >= 0) return ui::select(row), row;
+                }
+                return -1;
+            };
+            auto pickSaved = [&](const std::string& l) { const bool there = savedRow(false, l) >= 0; if (there) key(VK_RETURN); return there; };
+            auto wearSaved = [&](const std::string& l) { const bool there = savedRow(true, l) >= 0; if (there) key(VK_RETURN), jobs::runPosted(); return there; };
             auto dist = [&] { return game::dist(g_where[pal_()], g_where[kMe]); };
             auto files3 = [&] { return file(state + "faces.ini") + file(both + mine) + file(state + "settings.ini") + file(state + "last_outfit.ini"); };
 
@@ -103,12 +141,15 @@
             // ---- the page
             friendPage();
             CHECK(page().title == "Friend" && rowOf("With You") == 0 && drawn("Nobody yet"), "the page: nobody yet");
-            CHECK(rowOf(title) > 0 && rowOf("Beach Look") < 0 && rowOf("Send Them Home") < 0, "the saved ped is there to pick (\"%s\"), a look of Lucia's own isn't", title.c_str());
+            CHECK(rowOf("Your Saved Looks") > 0 || rowOf("SP Characters") > 0, "and the way to the saved ones");
+            CHECK(rowOf("Send Them Home") < 0 && rowOf("Animation") < 0 && rowOf("Pose") < 0 && rowOf("Hold Hands") < 0, "nothing to ask of nobody");
+            CHECK(savedRow(false, title) >= 0 && page().title == "Peds", "the saved ped is there to pick (\"%s\"), with the Peds", title.c_str());
+            friendPage();
             CHECK(page().items[0].badge == ui::Badge::Early && (drawn("Early beta") || drawn("EARLY BETA")), "and it says it's an early beta");
 
             // ---- he comes
             bodiesFor(kMan2), W = World{}, g_logged.clear();
-            CHECK(pickRow(title), "picked");
+            CHECK(pickSaved(title), "picked");
             CHECK(pal::peek().stage == 1 && pal::says().find("is coming") != std::string::npos, "coming: %s", pal::says().c_str());
             const int made = g_pedsMade;
             jobs::runPosted();
@@ -124,11 +165,188 @@
             // ---- walking
             g_where[kMe] = Vector3{25, 0, 0, 0}, live(12);
             CHECK(dist() < 7.f && !W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && logged("the game's own way") >= 1, "he walks with you the game's own way: nothing is asked of him (%.1f m)", dist());
-            CHECK(!logged("doing something together"), "nothing the two do together, nothing said");
-            W.pair = true, W.asked.clear(), live(20);
-            CHECK(logged("the game has you and") == 1 && !W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && !W.asked[0xE9500D321E10C3EDull], "the game has the two of you hold hands: it's written down once, and he's left alone");
-            W.pair = false, live(2);
-            CHECK(logged("the game stopped you and") == 1 && !W.asked[0xCA847381CFB51BD1ull], "and when it's over");
+            // ---- hand in hand (beta 32)
+            {
+                auto walk = [&](double secs) {  // side by side, at a walk
+                    for (const double until = g_simTime + secs; g_simTime < until;) g_where[pal_()] = g_where[kMe], g_where[pal_()].x -= 0.6f, frame(), pal::tick(g_simTime), jobs::runPosted();
+                };
+                auto hands = [&](int works) { W.handsOn = works, W.walkTask = 7, W.walkStyle = -1, W.arms = W.styles = 0, W.asked.clear(), g_logged.clear(), pal::testForgetHands(); };
+                walk(2);
+                CHECK(!W.arms && !W.styles && !W.asked[0xF78CE8CD753892EBull] && !logged("hand"), "nothing of it runs before Hold Hands is picked");
+                friendPage();
+                CHECK(rowOf("Hold Hands") > 0 && rowOf("Let Go") < 0 && page().items[rowOf("Hold Hands")].badge == ui::Badge::Early, "the row is there, as an early beta");
+                hands(4), W.speed = 1.2f;
+                CHECK(pickRow("Hold Hands"), "picked");
+                walk(4);
+                CHECK(logged("way 1 (the game's own walk, style 4) works") == 1 && !W.arms && W.styles == 1, "the game's own walk holds hands: that's it, nothing else is tried");
+                friendPage();
+                CHECK(rowOf("Let Go") > 0 && rowOf("Hold Hands") < 0, "and the row lets go");
+                walk(30);
+                CHECK(W.styles == 1 && W.asked[0xF78CE8CD753892EBull] == 1 && !W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && !W.asked[0x53E25C7ADC65CCAEull], "it stays, and nothing gets in its way");
+                W.asked.clear();
+                CHECK(pickRow("Let Go") && W.asked[0xE9500D321E10C3EDull] == 1 && logged("hands let go (you let go)") == 1, "let go: the task is taken off him");
+                walk(8);
+                CHECK(!W.arms && W.styles == 1 && W.asked[0xE9500D321E10C3EDull] == 1 && W.buddy, "and it's as before: the game's own way, in your group");
+
+                hands(3);
+                pickRow("Hold Hands"), walk(12);
+                CHECK(logged("way 1 doesn't hold hands") == 1 && logged("way 2 (the game's own walk, style 3) works") == 1 && !W.arms, "the second is tried when the first doesn't");
+                CHECK(pickRow("Let Go"), "let go");
+                g_logged.clear(), pickRow("Hold Hands"), walk(3);
+                CHECK(logged("way 2 of 3") == 1 && !logged("way 1 of 3") && logged("works") == 1, "the next time it starts with the one that works");
+                pickRow("Let Go");
+
+                hands(9);
+                pickRow("Hold Hands"), walk(20);
+                CHECK(logged("way 3 (ours, arms reaching for each other) works") == 1 && W.asked[0xCA847381CFB51BD1ull] == 1, "ours: he's told to walk beside you, and the arms reach");
+                const int arms = W.arms;
+                walk(1);
+                CHECK(W.arms >= arms + 50, "both arms, every frame (%d)", W.arms - arms);
+                for (int i = 0; i < 10; ++i) g_where[pal_()] = g_where[kMe], g_where[pal_()].x += 3.f, frame(), pal::tick(g_simTime);
+                const int apart = W.arms;
+                for (int i = 0; i < 10; ++i) g_where[pal_()] = g_where[kMe], g_where[pal_()].x += 3.f, frame(), pal::tick(g_simTime);
+                CHECK(W.arms == apart, "not while he isn't beside you");
+                pickRow("Let Go");
+                const int after = W.arms;
+                walk(2);
+                CHECK(W.arms == after, "let go: no arm is asked for any more");
+
+                hands(0);
+                pickRow("Hold Hands"), W.speed = 0, walk(25);
+                CHECK(logged("way 2 of 3") == 0 && !logged("doesn't hold hands"), "standing still: a way isn't given up before you've walked");
+                W.speed = 1.2f, walk(40);
+                CHECK(logged("doesn't hold hands") == 3 && logged("no way worked") == 1, "none works: all three are tried, and it says so");
+                friendPage();
+                CHECK(rowOf("Hold Hands") > 0, "and the row is back");
+                hands(9), W.noWalkTask = true;
+                pickRow("Hold Hands"), walk(12);
+                CHECK(logged("the task didn't start (7)") == 2 && !W.styles && logged("works") == 1, "a walk the game doesn't start: no style is asked for on it");
+                pickRow("Let Go"), W.noWalkTask = false;
+
+                // what ends it
+                auto holding = [&] { hands(4), W.speed = 1.2f, pickRow("Hold Hands"), walk(4); return logged("works") == 1; };
+                CHECK(holding(), "hand in hand"); W.getsIn = true, walk(0.2), W.getsIn = false;
+                CHECK(logged("hands let go (a car)") == 1, "a car: let go");
+                CHECK(holding(), "hand in hand"); W.swims = true, walk(0.2), W.swims = false;
+                CHECK(logged("hands let go (water)") == 1, "water: let go");
+                CHECK(holding(), "hand in hand"); W.foeOnMe = true, walk(1.5);
+                CHECK(logged("hands let go (a fight)") == 1 && W.asked[0xF8453B7B0E991B7Bull] == 0, "a fight: let go");
+                walk(3);
+                CHECK(W.asked[0xF8453B7B0E991B7Bull] == 1, "and he helps as always");
+                g_logged.clear(), pickRow("Hold Hands"), walk(1);
+                CHECK(!logged("asking now"), "not in a fight");
+                W.foeOnMe = false, W.busy = false, walk(18);
+                CHECK(holding(), "hand in hand"); g_where[pal_()].x += 40.f, frame(), pal::tick(g_simTime);
+                CHECK(logged("hands let go (too far apart)") == 1, "too far apart: let go");
+                CHECK(!W.onHer && sorted(now()) == sorted(herWas) && files3() == filesWas, "Lucia's look and every file are as they were");
+                hands(0), W.speed = 0, g_where[kMe] = Vector3{25, 0, 0, 0}, live(4);
+            }
+            // ---- a pose or an animation on him, from the Friend page (beta 32)
+            {
+                constexpr uint32_t kRock = 0x6BDDE801u, kTwerk = 0xF9532E23u;  // for both, and for women only
+                constexpr uint64_t kStill = 0x126CE6A66E641EC1ull, kClear = 0xE9500D321E10C3EDull;
+                live(6);
+                const int herWasOn = W.onHer;
+                auto go = [&](const std::string& link) { friendPage(); const int l = rowOf(link); if (l < 0) return false; return ui::select(l), key(VK_RETURN), frames(2), true; };
+                auto on = [&](const std::string& row) { const int at = rowOf(row); if (at >= 0) ui::select(at), key(VK_RETURN), frames(2); return at >= 0; };
+                auto dance = [&](uint32_t which, bool both) {
+                    int group = 0;
+                    std::string name;
+                    if (!director::animation(which, &group, &name) || !go("Animation")) return false;
+                    if (both) ui::select(rowOf("Who")), key(VK_RIGHT), frames(2);
+                    return on("Dance") && rowOf(name) >= 0 && (ui::select(rowOf(name)), key(VK_RETURN), jobs::runPosted(), true);
+                };
+                auto stop = [&] { return go("Animation") && on("Stop Animation"); };
+                const uint64_t p = pal_();
+                friendPage();
+                CHECK(rowOf("Animation") > 0 && rowOf("Pose") > 0, "Animation and Pose are on his page");
+                go("Animation");
+                const auto whom = [&]() -> const ui::Item& { return page().items[std::max(0, rowOf("Who"))]; };
+                CHECK(rowOf("Who") >= 0 && whom().opts == std::vector<std::string>({title, "Both of You"}), "on him, or on both of you (%d of %s, %zu)", rowOf("Who"), page().title.c_str(), whom().opts.size());
+                W.asked.clear(), W.plays.clear(), g_logged.clear();
+                CHECK(dance(kRock, false) && W.plays.count(p) && W.plays[p] == kRock && !W.plays.count(kMe), "a dance on him, not on you");
+                CHECK(W.asked[kStill] == 1 && logged("stays put for the Director") == 1, "he stays where he is for it");
+                W.asked.clear();
+                for (double until = g_simTime + 12; g_simTime < until;) frame(), pal::tick(g_simTime), jobs::runPosted();
+                CHECK(W.plays[p] == kRock && !W.asked[kClear] && !W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && !W.asked[0x53E25C7ADC65CCAEull], "and is left alone (%08X %d %d %d %d)", W.plays[p], W.asked[kClear], W.asked[0xCA847381CFB51BD1ull], W.asked[0x8705C177A43BB734ull], W.asked[0x53E25C7ADC65CCAEull]);
+                g_logged.clear();
+                CHECK(stop() && !W.plays.count(p) && !W.asked[kStill] && logged("is out of their pose") == 1, "Stop Animation: he comes along again (%d %d %d)", int(W.plays.count(p)), W.asked[kStill], logged("is out of their pose"));
+                CHECK(W.onHer == herWasOn, "nothing of it was asked of you");
+                CHECK(dance(kRock, true) && W.plays[p] == kRock && W.plays[kMe] == kRock, "one press, you both dance");
+                CHECK(go("Animation") && whom().i && *whom().i == 0, "the next time it's him alone again");
+                ui::select(rowOf("Who")), key(VK_RIGHT), frames(2);
+                CHECK(on("Stop Animation") && W.plays.empty(), "and both stop");
+                g_logged.clear();
+                CHECK(dance(kTwerk, true) && !W.plays.count(p) && W.plays[kMe] == kTwerk && !logged("stays put"), "one for women only: on you, and he isn't held up by it");
+                go("Animation"), ui::select(rowOf("Who")), key(VK_RIGHT), frames(2), on("Stop Animation");
+                // what ends it
+                g_logged.clear(), dance(kRock, false);
+                g_where[kMe].x += 14.f, live(1);
+                CHECK(logged("is out of their pose (you walked off)") == 1 && !W.plays.count(p), "you walk off: he comes along");
+                live(6), g_logged.clear(), dance(kRock, false), W.foeOnMe = true, live(1);
+                CHECK(logged("is out of their pose (a fight)") == 1 && !W.plays.count(p), "a fight: he's with you");
+                live(3);
+                CHECK(W.busy, "and helps");
+                W.foeOnMe = false, W.busy = false, live(18), g_logged.clear();
+                dance(kRock, false), W.meIn = true, live(3);
+                CHECK(logged("is out of their pose (a car)") == 1 && !W.plays.count(p) && W.palIn, "a car: he gets in");
+                dance(kRock, false);
+                CHECK(!W.plays.count(p), "not in the car");
+                W.meIn = false, live(3), W.palIn = false, live(3);
+                // he's no part of the scene, and the scene's rows don't mean him
+                go("Pose");
+                CHECK(rowOf("My Poses") > 0 && rowOf("Copy This Pose to Everyone") < 0, "the Pose page is for him");
+                g_logged.clear();
+                for (const char* row : {"Remove This Person", "Remove Everyone"}) {
+                    dance(kRock, false);
+                    while (ui::isOpen() && ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+                    ui::push(director::page()), ui::refresh(), frames(3);
+                    const auto& who = page().items[rowOf("Who")];
+                    CHECK(*who.i == 0 && std::find(who.opts.begin(), who.opts.end(), title) == who.opts.end(), "the Director itself is back on you, and he isn't in its list");
+                    ui::select(rowOf(row)), key(VK_RETURN), frames(2);
+                    CHECK(pal_() == p && pal::peek().stage == 2, "%s leaves him alone", row);
+                    stop();
+                }
+                CHECK(files3() == filesWas, "nothing of Lucia's changed");
+                W.onHer = herWasOn;
+                W.asked.clear(), W.plays.clear(), pal::testForgetHands(), g_where[kMe] = Vector3{25, 0, 0, 0}, live(6);
+            }
+            // ---- a saved outfit on him (beta 32: "like put on x outfit on friend")
+            {
+                const std::string outs = g_root + "mods/OutfitBodyManager/library/outfits/";
+                auto outfit = [&](const char* f, const char* n, const char* who, const std::string& list) {
+                    if (FILE* o = fopen((outs + f).c_str(), "wb")) fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"%s\",\"who\":\"%s\",\"outfit\":\"%s\",\"created\":1766000000}\n", n, who, list.c_str()), fclose(o);
+                };
+                outfit("pal-his.json", "Pal Outfit", "jason", "only:clothes," + tokens({hat, mPants}));
+                outfit("pal-hers.json", "Pal Dress", "lucia", "only:clothes," + tokens({tank, jeans}));
+                CHECK(savedRow(true, "Pal Outfit") >= 0 && savedRow(true, "Pal Dress") >= 0 && page().items[rowOf("Pal Dress")].value() == "Made for a woman", "the outfits are there, and a woman's says so");
+                g_logged.clear(), W.asked.clear();
+                CHECK(wearSaved("Pal Outfit") && his(hat) && his(mPants) && !his(cTee) && !his(cPants), "one of his size: on him, in place of what he wore (%d %d %d %d)", int(his(hat)), int(his(mPants)), int(his(cTee)), int(his(cPants)));
+                CHECK(his(cHead) && his(cHair) && logged("hair as it was") == 1, "his face and his hair stay");
+                CHECK(pal::strip()[0].second == "Pal Outfit" && pal::wears("pal-his.json"), "and the page says what he has on");
+                CHECK(wearSaved("Pal Dress") && his(hat) && !his(tank), "a woman's doesn't go on him");
+                {   // in the new menu: the two side by side, as My Looks
+                    const bool old = !omui::newMenu();
+                    if (old) omui::useNewMenu(true), frames(2);
+                    friendPage(), capture("f1-friend");
+                    ui::select(rowOf("Your Saved Looks")), key(VK_RETURN), frames(4), capture("f2-outfits");
+                    CHECK(page().image == "friend_outfits" && drawn("Tab") && drawn("Outfits") && drawn("Characters") && drawn("Pal Outfit"), "Your Saved Looks: Outfits and Characters behind LB and RB, and what he wears");
+                    key(VK_TAB), frames(4), capture("f3-characters");
+                    CHECK(page().image == "friend_both" && rowOf("Peds") >= 0, "RB, or Tab: Characters");
+                    ui::select(rowOf("Peds")), key(VK_RETURN), frames(4), capture("f4-peds");
+                    savedRow(true, "Pal Dress"), frames(4), capture("f5-outfits-of");
+                    friendPage(), ui::select(rowOf("Animation")), key(VK_RETURN), frames(4), capture("f6-animation");
+                    friendPage(), ui::select(rowOf("Pose")), key(VK_RETURN), frames(4), capture("f7-pose");
+                    if (old) omui::useNewMenu(false), frames(2);
+                }
+                bodiesFor(kMan2), weatherfix::simMission = 1, live(1), weatherfix::simMission = 0, live(8);
+                CHECK(pal::peek().out && his(hat) && his(mPants) && !his(cTee) && his(cHead), "after a mission he's back with it on");
+                friendPage(), ui::push(library::friendOutfits()), ui::refresh(), frames(2);
+                ui::select(rowOf("Their Own Clothes")), key(VK_RETURN), jobs::runPosted();
+                CHECK(his(cTee) && his(cPants) && his(shades) && !his(hat) && pal::wears(""), "Their Own Clothes: as he was saved (%d %d %d %d)", int(his(cTee)), int(his(cPants)), int(his(shades)), int(his(hat)));
+                CHECK(!W.onHer && sorted(now()) == sorted(herWas) && library::undoSteps() == stepsWas && files3() == filesWas, "Lucia, her clothes, her Undo and the saved ped are as they were");
+                remove((outs + "pal-his.json").c_str()), remove((outs + "pal-hers.json").c_str());
+            }
             W.ownWay = false, g_where[kMe] = Vector3{60, 0, 0, 0}, live(3.5);
             CHECK(W.asked[0xCA847381CFB51BD1ull] >= 1, "the game doesn't move him: he's told to follow");
             live(12);
@@ -231,7 +449,7 @@
             const uint64_t out1 = pal_();
             auto ofHim = [&] { return std::count_if(g_peds.begin(), g_peds.end(), [&](const auto& x) { return x.second == kMan2; }); };
             const auto men = ofHim();  // (him, and whoever is left from the tests above)
-            bodiesFor(kMan2), pickRow(title), pickRow("Send Them Home"), jobs::runPosted(), live(1);
+            bodiesFor(kMan2), pickSaved(title), pickRow("Send Them Home"), jobs::runPosted(), live(1);
             CHECK(!pal::peek().out && !g_peds.count(out1) && pal::who().empty() && ofHim() == men - 1, "sent home while he was on the way: nobody of him is left standing (%d %d \"%s\" %zu)", pal::peek().out ? 1 : 0, int(g_peds.count(out1)), pal::who().c_str(), g_peds.size());
             live(10);
             CHECK(!pal::peek().out && pal::who().empty(), "and he doesn't come back by himself");
@@ -242,11 +460,11 @@
             {   // not on a mission
                 weatherfix::simMission = 1;
                 const int m = g_pedsMade;
-                pickRow(title), jobs::runPosted(), live(1);
+                pickSaved(title), jobs::runPosted(), live(1);
                 CHECK(g_pedsMade == m && pal::who().empty(), "picked on a mission: told to wait for the end of it");
                 weatherfix::simMission = 0;
             }
-            bodiesFor(kMan2), pickRow(title), jobs::runPosted(), live(1);
+            bodiesFor(kMan2), pickSaved(title), jobs::runPosted(), live(1);
             CHECK(pal::peek().out, "with you once more");
             const uint64_t last = pal_();
             pal::shutdown();
@@ -277,18 +495,34 @@
                 metaped::simRebuildOther = [&](const Ped& p) { if (!works) return false; const auto& d = metaped::simBodies[p.a].defs; return ++builds, shown = std::count(d.begin(), d.end(), uint64_t(pink)) ? pinkSet : own, true; };
                 haircolour::simFriendSets = [&](const Ped&, std::vector<uint32_t>* out, uint32_t write) { if (write) held = shown = write; return *out = {shown}, true; };
                 bodiesFor(kMan2), W = World{}, g_logged.clear();
-                CHECK(pickRow("Hair Friend"), "a save with two kinds of hair in its list"); jobs::runPosted(), live(3);
+                CHECK(pickSaved("Hair Friend"), "a save with two kinds of hair in its list"); jobs::runPosted(), live(3);
                 CHECK(pal::peek().out && his(pigtails) && his(pink) && !his(shop) && !his(green) && !his(cHair), "the hairstyle and color that were really on, not the ones named first (%d %d %d %d %d)", int(his(pigtails)), int(his(pink)), int(his(shop)), int(his(green)), int(his(cHair)));
                 CHECK(builds == 1 && shown == pinkSet && !held && metaped::simRebuilds == mineBuilt, "built once as a whole, so it's drawn (%d); your own builds weren't used", builds);
                 CHECK(logged("friend: Hair Friend's hair: ") == 1 && logged("built with it") == 1 && logged("0 not on") == 1, "the log says what hair it is and what it's drawn in");
                 CHECK(his(cHead) && his(cTee) && his(shades), "and the rest is as saved");
+                {   // beta 32: an outfit with hair, makeup and a tattoo of its own, and one of only clothes
+                    const std::string outs = g_root + "mods/OutfitBodyManager/library/outfits/";
+                    auto outfit = [&](const char* f, const char* n, const std::string& list) {
+                        if (FILE* o = fopen((outs + f).c_str(), "wb")) fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"%s\",\"who\":\"jason\",\"outfit\":\"%s\",\"created\":1766000000}\n", n, list.c_str()), fclose(o);
+                    };
+                    outfit("pal-hair.json", "Pal Hair", "only:clothes,self:worn," + exact(hat) + ",hair:" + exact(shop).substr(1) + ",hair:" + exact(green).substr(1) + util::fmt(",self:%08X:%08X:44E21C90%08X:FF0F0411:1", cTat, g_fakeCat[cTat], cTat) + ",hairset:00000000:00000000");
+                    outfit("pal-plain.json", "Pal Plain", "only:clothes," + exact(mPants));
+                    builds = 0;
+                    CHECK(wearSaved("Pal Hair") && his(hat) && his(shop) && his(green) && !his(pigtails) && !his(pink) && his(cTat) && his(cHead), "an outfit's own hair, color and tattoo go on with it (%d %d %d %d %d %d %d)", int(his(hat)), int(his(shop)), int(his(green)), int(his(pigtails)), int(his(pink)), int(his(cTat)), int(his(cHead)));
+                    CHECK(builds == 1 && shown == own && metaped::simRebuilds == mineBuilt, "built once, so the hair is drawn (%d)", builds);
+                    CHECK(wearSaved("Pal Plain") && his(mPants) && !his(hat) && his(shop) && his(green) && his(cTat) && builds == 1, "one with only clothes in it leaves the hair and the tattoo, and needs no build (%d)", builds);
+                    friendPage(), ui::push(library::friendOutfits()), ui::refresh(), frames(2);
+                    ui::select(rowOf("Their Own Clothes")), key(VK_RETURN), jobs::runPosted();
+                    CHECK(his(pigtails) && his(pink) && !his(shop) && !his(green) && !his(cTat) && his(cTee) && shown == pinkSet, "Their Own Clothes: the hair, its color and no tattoo, as saved (%d %d %d %d %d %d)", int(his(pigtails)), int(his(pink)), int(his(shop)), int(his(green)), int(his(cTat)), int(his(cTee)));
+                    remove((outs + "pal-hair.json").c_str()), remove((outs + "pal-plain.json").c_str());
+                }
                 pickRow("Send Them Home"), live(1);
                 // the game won't build them: the colour the save was seen in is held on the hair instead
                 text.insert(text.find("\"outfit\": \"") + 11, "hairdrawn:008A2A50,");
                 remove(hairFile.c_str()), hairFile = both + "rp-hairfriend2.json";
                 if (FILE* o = fopen(hairFile.c_str(), "wb")) fputs(text.c_str(), o), fclose(o);
                 works = false, shown = own, builds = 0, bodiesFor(kMan2), W = World{}, g_logged.clear();
-                pickRow("Hair Friend"), jobs::runPosted(), live(3);
+                pickSaved("Hair Friend"), jobs::runPosted(), live(3);
                 CHECK(pal::peek().out && his(pigtails) && his(pink) && builds == 0 && held == pinkSet, "no build to be had: the color it was saved in is put on the hair (%08X)", held);
                 shown = own, live(1);
                 CHECK(shown == pinkSet, "and again when the game puts its own back");
@@ -296,6 +530,18 @@
                 metaped::simRebuildOther = nullptr, haircolour::simFriendSets = nullptr;
                 remove(hairFile.c_str());
                 CHECK(sorted(now()) == sorted(herWas) && !W.onHer && metaped::simRebuilds == mineBuilt, "and nothing of it is Lucia's");
+            }
+            // ---- beta 32: a saved Lucia comes along, beside the real one
+            {
+                const std::string twin = both + "pal-twin.json";
+                if (FILE* o = fopen(twin.c_str(), "wb")) fprintf(o, "{\"type\":\"both\",\"format\":1,\"name\":\"Pal Twin\",\"who\":\"lucia\",\"outfit\":\"%s\",\"shape\":{\"who\":\"lucia\",\"body\":{},\"face_of\":\"\",\"body_of\":\"\"},\"created\":1766000000}\n", tokens({lHair, tank, jeans, hat}).c_str()), fclose(o);
+                herselfToo = true, bodiesFor(game::leadBody(0)), W = World{}, g_logged.clear();
+                CHECK(savedRow(false, "Pal Twin") >= 0 && page().title == "Lucia", "a save of Lucia herself is there, with the Lucias");
+                key(VK_RETURN), jobs::runPosted(), live(2);
+                CHECK(pal::peek().out && pal_() != kMe && g_peds[pal_()] == game::leadBody(0) && his(lHead) && his(tank) && his(jeans) && his(hat) && !his(lTee), "she comes as a ped of her own (%d %d %d %d %d)", int(pal::peek().out), int(his(lHead)), int(his(tank)), int(his(jeans)), int(his(lTee)));
+                CHECK(game::me().a == kMe && game::lead() == 0 && !W.onHer && sorted(now()) == sorted(herWas) && library::undoSteps() == stepsWas, "and you're still Lucia, with nothing of yours changed");
+                pickRow("Send Them Home"), live(1), pal::testReset(), herselfToo = false;
+                remove(twin.c_str());
             }
             // ---- beta 30 ("can we add make nearest person a friend?"): somebody in the street
             {
@@ -378,7 +624,7 @@
                 bodiesFor(kWoman), pickRow("Bring " + her + " Back"), jobs::runPosted(), live(2);
                 CHECK(pal::peek().out && his(aHead) && his(hat), "and brings her, as she looked");
                 // a saved ped after her: she walks off, he comes; and Bring Back is his
-                wander = 0, bodiesFor(kMan2), pickRow(title), jobs::runPosted(), live(2);
+                wander = 0, bodiesFor(kMan2), pickSaved(title), jobs::runPosted(), live(2);
                 CHECK(pal::who() == title && his(cHead) && wander == 1, "a saved ped takes her place");
                 pickRow("Send Them Home"), live(1), friendPage();
                 CHECK(rowOf("Bring " + title + " Back") > 0 && rowOf("Bring " + her + " Back") < 0 && !g_peds.count(pal_()), "and he's the one to bring back");
@@ -405,7 +651,7 @@
                 faces::forgetSwaps(0), wearlook::testReset(), g_onRespawn(), dressLucia(hers), run(3);
                 const std::vector<uint32_t> herNow = now();
                 bodiesFor(kWoman), W = World{}, g_logged.clear();
-                CHECK(pickRow(her), "she's in the list too"); jobs::runPosted(), live(2);
+                CHECK(pickSaved(her), "she's in the list too"); jobs::runPosted(), live(2);
                 CHECK(pal::peek().out && g_peds[pal_()] == kWoman && his(aHead) && his(aUp) && his(cutoffs) && his(hat) && !his(lHead) && W.buddy, "two women: she comes as herself, in what she was saved in, the hat too");
                 CHECK(sorted(now()) == sorted(herNow) && !W.onHer, "and Lucia is as she was");
                 CHECK(logged("friend: ") >= 3 && logged("0 not on") == 1, "every piece went on");

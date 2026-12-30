@@ -8,9 +8,23 @@
 // colour of the Wardrobe's first and has the ones that were really on after them; on you both kinds go on in that order, and then you're
 // built as a whole, which is when the game chooses the colour hair is drawn in. A friend only got the first kind and was never built. Now
 // it's the same steps in the same order as on you, and the log says what hair they ended up with and what the game draws it in.
-uint64_t friendModel(const json::Value& saved) {
+//
+// Beta 32 (Hanna, 30 Dec: "make the someone you saved characters and outfits available"): any saved character, a save of Jason's or
+// Lucia's own too. It's a ped of its own of their model, as the menu has always made one for a moment to read their face and body off;
+// the game keeps its record of the real two by their ped, so it takes this one for nobody. And a saved outfit on whoever comes along.
+bool g_buildTakesHead = false;  // the build left somebody without their own face: nobody is built again this session
+const json::Value& personOf(const json::Value& saved) {
     const json::Value* const ped = saved.get("ped");
-    const uint64_t m = bodyOfShape(ped && ped->type == json::Value::Object ? *ped : saved);
+    return ped && ped->type == json::Value::Object ? *ped : saved;
+}
+uint64_t friendModel(const json::Value& saved, const std::string& who) {
+    const json::Value& shape = personOf(saved);
+    const int its = who == "jason" ? 0 : who == "lucia" ? 1 : -1;
+    uint64_t m = bodyOfShape(shape);
+    if (Part p[2]; !m && its >= 0) {
+        const int from = shape.flag("mp") ? -1 : leadLook(shape, its, p);
+        m = from >= 0 ? p[from].model : shape.flag("mp") ? modelFromText(shape.s("look_of")) : game::leadBody(its == 0 ? 1 : 0);
+    }
     return m && wearlook::grownBody(m) ? m : 0;
 }
 // The hair somebody has on: the style, and the colour piece on it.
@@ -44,8 +58,7 @@ uint32_t friendHair(const Ped& p, const std::string& name, const std::string& li
 // Worker. How many pieces didn't go on; -1 they're gone. out: what's held on them while they're with you.
 int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, const std::string& name, const std::string& list, FriendLook* out,
                 const std::function<void(const char*)>& say) {
-    const json::Value* const ped = saved.get("ped");
-    const json::Value shape = ped && ped->type == json::Value::Object ? *ped : saved;
+    const json::Value shape = personOf(saved);
     const auto here = [&p] { return game::exists(p) && !(p == game::me()); };
     const auto settle = [&] { for (int i = 0; i < 60 && here() && !PED::IS_PED_READY_TO_RENDER(p); ++i) WAIT(50); };
     OwnWant w = wantOf(shape, who, name);
@@ -61,6 +74,13 @@ int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, 
     if (r != looks::Result::Done) ++failed, util::log("friend: %s: look %d of their model didn't go on: %s (%s)", name.c_str(), w.look, looks::text(r), why.c_str());
     settle();
     if (!here()) return -1;
+    std::vector<Worn> on;
+    if (game::leadOfModel(w.model) >= 0 && metaped::worn(p, &on, nullptr) && !headOf(on)) {  // Jason's or Lucia's: one of their looks is only clothes
+        if (Donor d; donor(w.model, &d))
+            for (int k : {FACE, BODY}) for (const Worn& x : directPart(k, d)) w.parts.push_back(x);
+        util::log("friend: %s: the look has no face of its own: %zu pieces of %s's go on", name.c_str(), w.parts.size(), w.name.c_str());
+        if (!here()) return -1;
+    }
     // makeup and tattoos: from the save, and from its clothes list when they were kept in that (the list's hair comes with the clothes, below)
     for (const Worn& x : wardrobe::savedSelf(list)) if (x.item && w.style.size() < 160 && !hasItem(w.style, x.item)) w.style.push_back(x);
     int clothes = 0, pieces = 0;
@@ -74,15 +94,13 @@ int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, 
         return here();
     };
     if (!dress()) return -1;
-    std::vector<Worn> on;
     metaped::worn(p, &on, nullptr);
     const uint32_t head = headOf(on);
     say("Building it as a whole");
-    static bool takesHead = false;  // the build left somebody without their own face: not built again this session
-    bool built = !takesHead && wardrobe::builtFriend(p, name.c_str()) > 0;
+    bool built = !g_buildTakesHead && wardrobe::builtFriend(p, name.c_str()) > 0;
     if (!here()) return -1;
     if (built && head && metaped::worn(p, &on, nullptr) && !hasItem(on, head)) {
-        takesHead = true, built = false;
+        g_buildTakesHead = true, built = false;
         util::log("friend: the build took %s's head %08X off: dressed once more, without a build", name.c_str(), head);
         looks::wear(p, w.look, &why);
         settle();
@@ -103,6 +121,47 @@ int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, 
     util::log("friend: %s dressed: look %d (%s), %zu face and body pieces, %zu of hair, makeup and tattoos, clothes %s, %d not on, %zu pieces on, %zu body sliders", name.c_str(), w.look,
               looks::text(r), w.parts.size(), w.style.size(), clothes == -2 ? "none in the save" : clothes > 0 ? util::fmt("%d missing", clothes).c_str() : "all on", failed, on.size(), out ? out->body.size() : size_t(0));
     return failed;
+}
+// Worker, beta 32: as an outfit goes on you: its clothes, and what else it holds (hair, makeup, tattoos); what it says nothing of stays theirs.
+int outfitFriend(const Ped& p, const json::Value& saved, const std::string& who, const std::string& name, const std::string& savedList, const std::string& outfit, const std::string& called, FriendLook* out,
+                 const std::function<void(const char*)>& say) {
+    const auto here = [&p] { return game::exists(p) && !(p == game::me()); };
+    std::vector<Worn> was, on;
+    uint32_t style0 = 0, colour0 = 0, style1 = 0, colour1 = 0;
+    if (!here() || !metaped::worn(p, &was, nullptr)) return -1;
+    const uint32_t head = headOf(was);
+    hairOn(was, &style0, &colour0);
+    say("Dressing them");
+    int left = wardrobe::dressFriend(p, outfit, called);
+    if (!here()) return -1;
+    if (wardrobe::outfitHasSelf(outfit)) {
+        say("Hair, makeup and tattoos");
+        const std::vector<Worn> self = wardrobe::savedSelf(outfit), face = wantOf(personOf(saved), who, name).parts;
+        left = std::max(left, 0) + ownPieces(p, self, false);
+        metaped::worn(p, &on, nullptr);
+        for (const Worn& x : on)  // what they had that isn't in it; what's part of their face stays
+            if (wardrobe::selfPiece(x.item, x.cat) && !wardrobe::naturalPiece(x.item, x.cat) && !hasItem(self, x.item) && !hasItem(face, x.item)) metaped::removeItem(p, x.item, nullptr);
+    }
+    if (left == -2) return -2;
+    if (!here() || !metaped::worn(p, &on, nullptr)) return -1;
+    hairOn(on, &style1, &colour1);
+    const bool hair = style0 != style1 || colour0 != colour1;
+    bool built = false;
+    if (hair && !g_buildTakesHead) {  // hair is drawn in its colour once they're built with it
+        say("Building it as a whole");
+        built = wardrobe::builtFriend(p, name.c_str()) > 0;
+        if (!here()) return -1;
+        if (built && head && metaped::worn(p, &on, nullptr) && !hasItem(on, head)) {
+            g_buildTakesHead = true;
+            util::log("friend: the build took %s's head %08X off: dressed once more, without a build", name.c_str(), head);
+            if (dressFriend(p, saved, who, name, savedList, out, say) < 0) return -1;
+            return outfitFriend(p, saved, who, name, savedList, outfit, called, out, say);
+        }
+    }
+    if (hair) out->hair = friendHair(p, name, wardrobe::outfitHasHair(outfit) ? outfit : savedList, built);
+    if (!here()) return -1;
+    util::log("friend: %s has \"%s\" on: %d pieces not on, hair %s", name.c_str(), called.c_str(), left, hair ? built ? "changed, built with it" : "changed" : "as it was");
+    return left;
 }
 // Worker, beta 30: somebody in the street, read as they are, so they can come back as the same person: which of their model's looks
 // they're in, their face and body pieces when it's none of those, their hair, makeup and tattoos, and every piece of clothing by its key.

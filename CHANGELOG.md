@@ -2,6 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 32 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Everything for a friend is on the Friend page** (Director, Friend): who comes along and going home on top, then what they wear and what they do.
+- **All your saved characters can come along**, not only the peds: Your Saved Looks has the same lists as My Looks, with Jason, Lucia, Peds and your
+  own folders, and LB and RB flip between Characters and Outfits. A saved Jason or Lucia comes as a separate person; the real ones aren't touched.
+- **New: a saved outfit on your friend.** Pick one in Outfits. Its hair, makeup and tattoos go on too when it has them, else theirs stay. They keep it on
+  after a mission. Their Own Clothes puts back what they came in. An outfit saved on a man goes on men and one saved on a woman on women; the
+  others say so.
+- **New: animations and poses on your friend**, or an animation on both of you at once. They stay put for it, and come along again when you stop it, walk
+  off, get in a car or get attacked. They're never part of a saved scene, and Remove Everyone leaves them alone.
+- **New, an early beta: Hold Hands.** It tries up to three ways while you walk slowly, stays with the one that works, and lets go by itself for cars,
+  fights, water and missions. Nothing of it runs until you pick it. (Beta 30 waited for the game to start it, which it never did; that's out.)
+- **Still not on a friend:** face sliders, Body Size, Clothes Fit and Bounce.
+
 ## 2.0.0 beta 31 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
@@ -21,7 +37,6 @@ Not tried in the game yet; the checks outside it pass.
   back to their own day. Bring Back brings them back looking the same, also after a mission or a restart. It skips people in cars or in a fight,
   police on duty, and anyone a mission or another mod needs.
 - **Friend is in Director now**, under Who's in the scene. It's off Home.
-- When the game itself has you and your friend do something together, like holding hands, they're left to it, and the log says so.
 
 ## 2.0.0 beta 29 (a very early test build, not a release)
 

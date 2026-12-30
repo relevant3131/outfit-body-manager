@@ -98,10 +98,13 @@ bool pedIncomplete(const json::Value& shape);  // saved as a ped of your own, wi
 void pedComplete(const json::Value& shape, int lead, const std::string& name, std::function<void(const json::Value&)> then);
 void realTick(double now);
 // 2.0.0 beta 29, a friend (friend_look.inc)
-uint64_t friendModel(const json::Value& saved);  // whose model a save's ped has (grown up, and not Jason or Lucia); 0: it can't be a friend
+uint64_t friendModel(const json::Value& saved, const std::string& who);  // whose model a save's person has (grown up); 0: it doesn't say. beta 32: Jason's or Lucia's own too
 struct FriendLook { std::map<uint32_t, float> body; uint32_t hair = 0; };  // what's held on them: body sliders, the set their hair is drawn in (0: as the game has it)
 int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, const std::string& name, const std::string& list, FriendLook* out,
                 const std::function<void(const char*)>& say);  // worker
+// 2.0.0 beta 32, worker: a saved outfit on them. saved, savedList: who they are, for what the outfit says nothing of. How many pieces didn't go on; -1 they're gone, -2 there's nothing in it
+int outfitFriend(const Ped& p, const json::Value& saved, const std::string& who, const std::string& name, const std::string& savedList, const std::string& outfit, const std::string& called, FriendLook* out,
+                 const std::function<void(const char*)>& say);
 // beta 30: somebody in the street as they are, in a save's own words (worker; false: they can't be read)
 bool readPerson(const Ped& p, std::string* who, std::string* list, std::string* shape);
 }  // namespace faces

@@ -16,6 +16,7 @@
 #include "director.h"
 #include "faces.h"
 #include "library.h"
+#include "friend.h"
 #include "walks.h"
 #include "omui.h"
 #include "omversion.h"
@@ -79,6 +80,7 @@ void saveOptions(bool read) {
 std::string g_open[KINDS];  // the file the item page shows
 std::string g_openFolder[KINDS];  // 1.3.3: the folder the folder page shows
 int g_folderPage[KINDS] = {-1, -1, -1, -1, -1};
+int g_palPage[KINDS] = {-1, -1, -1, -1, -1}, g_palFolder[KINDS] = {-1, -1, -1, -1, -1}, g_palSub[KINDS] = {-1, -1, -1, -1, -1};  // beta 32: the friend's (SP Outfits, SP Characters)
 const char* const kSorted[3] = {"Jason", "Lucia", "Peds"};  // beta 23, SP Characters; beta 28, SP Outfits too: see shelfOf
 struct Shelf { int at = 1; std::string folder; bool byHand = false; };  // which of them, the player's own folder in it, and whether they chose it
 bool sorts(int k) { return k == BOTH || k == OUTFITS; }
@@ -1065,6 +1067,21 @@ void entryRow(ui::Menu& m, int k, const Entry& e) {
     m.items.back().icon = e.pinned ? "pin" : o ? "hanger" : b ? "person" : "body";  // 2.0.0, the new menu: who it's for, or that it's on you
     m.items.back().worn = [k, file] { return on_::is(k, file); };
 }
+// 2.0.0 beta 32: the same row for the friend (friend.cpp): the character comes along, the outfit goes on them.
+void friendRow(ui::Menu& m, int k, const Entry& e) {
+    const bool o = outfits(k);
+    m.action(e.name, o ? "Select to put it on them. How you look doesn't change." : "Select and they come along, as you saved them. One friend at a time.", [k, o, file = e.file] {
+         const Entry* x = byFile(k, file);
+         if (!x) return;
+         if (o) return pal::wearOutfit(x->file, x->name, x->who, x->data);
+         PedSave s;
+         if (!friendSave(x->file, &s)) return util::notify("\"%s\" doesn't say whose face and body it is, so nobody can be made from it. Put it on yourself once and save it again.", x->name.c_str());
+         pal::pick(s);
+     })
+        .val([who = e.who, o] { return std::string(o ? pal::wontFit(who) : ""); });
+    m.items.back().icon = e.pinned ? "pin" : o ? "hanger" : "person";
+    m.items.back().worn = [o, file = e.file] { return o ? pal::wears(file) : pal::isWith(file); };
+}
 // What page k shows is read again: My Characters also says how many bodies there are.
 bool rescanPage(int k) {
     const bool own = rescan(k), bodies = k == BOTH && rescan(BODIES);
@@ -1121,7 +1138,8 @@ void lookIsIn(ui::Menu& m, int look) {
 }
 std::string g_openSub[KINDS];  // the player's own folder that's open, in g_openFolder's one of the three
 int g_subPage[KINDS] = {-1, -1, -1, -1, -1};
-void folderPage(ui::Menu& m, int k) {
+void row(ui::Menu& m, int k, const Entry& e, bool pal) { pal ? friendRow(m, k, e) : entryRow(m, k, e); }
+void folderPage(ui::Menu& m, int k, bool pal = false) {
     rescanPage(k);
     m.title = g_openFolder[k];
     int n = 0;
@@ -1141,21 +1159,21 @@ void folderPage(ui::Menu& m, int k) {
         else ++it->second;
     }
     std::sort(own.begin(), own.end(), [](const auto& a, const auto& b) { return lowerStr(a.first) < lowerStr(b.first); });
-    const int look = lookIn(k, at);
+    const int look = pal ? -1 : lookIn(k, at);
     if (look >= 0) lookIsIn(m, look);
     if (!own.empty()) m.section("Your folders");
     for (const auto& [name, count] : own)
-        m.link(name, g_subPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", count), [k, name = name] { g_openSub[k] = name; })
+        m.link(name, pal ? g_palSub[k] : g_subPage[k], pal ? util::fmt("A folder: %d saved here.", count) : util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", count), [k, name = name] { g_openSub[k] = name; })
             .val([count = count] { return util::fmt("%d", count); });
     if (!own.empty() || look >= 0) m.section(own.empty() ? "Saved by you" : "In no folder");
-    for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); s.at == at && s.folder.empty()) entryRow(m, k, e), ++n;
+    for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); s.at == at && s.folder.empty()) row(m, k, e, pal), ++n;
     if (!n) m.info("Empty", own.empty() ? "Nothing is in here now." : "Everything in here is in a folder.");
 }
-void subPage(ui::Menu& m, int k) {
+void subPage(ui::Menu& m, int k, bool pal = false) {
     rescanPage(k);
     m.title = g_openSub[k];
     int n = 0;
-    for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); g_openFolder[k] == kSorted[s.at] && s.folder == g_openSub[k]) entryRow(m, k, e), ++n;
+    for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); g_openFolder[k] == kSorted[s.at] && s.folder == g_openSub[k]) row(m, k, e, pal), ++n;
     if (!n) m.info("Empty", "Nothing is in this folder now.");
 }
 // Once, the first time My Characters opens with bodies saved: where they are now.
@@ -1172,6 +1190,30 @@ void sayBodiesMoved() {
     set.save(path, "# Outfit & Body Manager: what the menu has told you once\n");
     util::log("library: %d saved bodies are on SP Characters > Bodies (their files stay in library\\bodies)", n);
     util::toast("Your %s here in SP Characters, on the Bodies page. Nothing was deleted.", n == 1 ? "saved body is" : util::fmt("%d saved bodies are", n).c_str());
+}
+void sortedRows(ui::Menu& m, int k, bool pal = false) {  // beta 23: Jason, Lucia and Peds
+    const bool o = outfits(k);
+    for (int g = 0; g < 3; ++g) {
+        const bool look = !pal && lookIn(k, g) >= 0;
+        if (g_lib[k].empty() && !look) continue;
+        const int n = look + int(std::count_if(g_lib[k].begin(), g_lib[k].end(), [k, g](const Entry& e) { return shelfOf(k, e).at == g; }));
+        m.link(kSorted[g], pal ? g_palFolder[k] : g_folderPage[k], o ? g == 2 ? std::string("Outfits you saved on somebody else. Each one says who it goes on.") : util::fmt("Outfits you saved on %s.", kSorted[g])
+               : g == 2 ? std::string("Everyone else you saved. Each one says who they go on.") : util::fmt("Every %s you saved.", kSorted[g]), [k, g] { g_openFolder[k] = kSorted[g]; })
+            .val([n] { return util::fmt("%d", n); });
+        m.items.back().icon = o ? "hanger" : "person";
+    }
+}
+void friendPage(ui::Menu& m, int k) {  // 2.0.0 beta 32: who comes along, or what they wear
+    rescanPage(k);
+    const bool o = outfits(k);
+    if (o && !pal::out().valid()) m.info("Pick Someone First", "An outfit goes on whoever is with you. Pick who comes along in Characters.");
+    if (o && pal::out().valid()) {
+        m.action("Their Own Clothes", "Back to how they came.", [] { pal::ownClothes(); });
+        m.items.back().icon = "undo";
+        m.items.back().worn = [] { return pal::wears(""); };
+    }
+    sortedRows(m, k, true);
+    if (g_lib[k].empty()) m.info(o ? "No saved outfits yet" : "No saved characters yet", o ? "Save one in My Looks: it shows up here." : "Turn into someone with Swap, make them how you like, then save them in My Looks. They show up here.");
 }
 void listPage(ui::Menu& m, int k) {
     rescanPage(k);
@@ -1227,15 +1269,7 @@ void listPage(ui::Menu& m, int k) {
     }
     m.section("Folders");
     if (sorts(k)) {
-        for (int g = 0; g < 3; ++g) {  // beta 23
-            const bool look = lookIn(k, g) >= 0;
-            if (g_lib[k].empty() && !look) continue;
-            const int n = look + int(std::count_if(g_lib[k].begin(), g_lib[k].end(), [k, g](const Entry& e) { return shelfOf(k, e).at == g; }));
-            m.link(kSorted[g], g_folderPage[k], o ? g == 2 ? std::string("Outfits you saved on somebody else. Each one says who it goes on.") : util::fmt("Outfits you saved on %s.", kSorted[g])
-                   : g == 2 ? std::string("Everyone else you saved. Each one says who they go on.") : util::fmt("Every %s you saved.", kSorted[g]), [k, g] { g_openFolder[k] = kSorted[g]; })
-                .val([n] { return util::fmt("%d", n); });
-            m.items.back().icon = o ? "hanger" : "person";
-        }
+        sortedRows(m, k);
     } else {
         std::vector<std::string> folders;
         for (const Entry& e : g_lib[k])
@@ -1462,24 +1496,18 @@ std::vector<std::pair<std::string, std::string>> outfitList() {
     return out;
 }
 
-std::vector<PedSave> pedSaves() {
-    rescan(BOTH);
-    static std::map<uint64_t, bool> whole;  // asked for every save each time the page is drawn anew
-    std::vector<PedSave> out;
-    for (const Entry& e : g_lib[BOTH]) {
-        auto it = whole.find(e.mark);
-        if (!e.mark || it == whole.end()) {
-            json::Value shape;
-            it = whole.insert_or_assign(e.mark, knowsWho(BOTH, e, &shape) && faces::friendModel(shape)).first;
-        }
-        if (!it->second) continue;
-        std::string shape = e.shape;
-        if (json::Value v; knowsWho(BOTH, e, &v)) shape = json::write(v, false);  // whose face and body it is, when only its clothes list says so
-        out.push_back({e.file, e.name, e.who, e.data, shape});
-    }
-    std::sort(out.begin(), out.end(), [](const PedSave& a, const PedSave& b) { return lowerStr(a.name) < lowerStr(b.name); });
-    return out;
+bool friendSave(const std::string& file, PedSave* out) {
+    const Entry* e = file.empty() ? nullptr : (rescan(BOTH), byFile(BOTH, file));
+    if (!e) return false;
+    json::Value shape;
+    const bool person = knowsWho(BOTH, *e, &shape);
+    if (!person && !json::parse(e->shape, &shape)) return false;
+    if (!faces::friendModel(shape, e->who)) return false;
+    *out = {e->file, e->name, e->who, e->data, person ? json::write(shape, false) : e->shape};  // whose face and body it is, when only its clothes list says so
+    return true;
 }
+int friendOutfits() { return buildPages(), g_palPage[OUTFITS]; }
+int friendCharacters() { return buildPages(), g_palPage[BOTH]; }
 
 void buildPages() {
     if (g_page[0] >= 0) return;
@@ -1495,6 +1523,13 @@ void buildPages() {
         ui::get(g_folderPage[k]).rebuild = [k](ui::Menu& m) { folderPage(m, k); };
         g_subPage[k] = ui::create("Folder", "folder");
         ui::get(g_subPage[k]).rebuild = [k](ui::Menu& m) { subPage(m, k); };
+        if (!sorts(k)) continue;
+        g_palPage[k] = ui::create(kTitle[k], outfits(k) ? "friend_outfits" : "friend_both");
+        ui::get(g_palPage[k]).rebuild = [k](ui::Menu& m) { friendPage(m, k); };
+        g_palFolder[k] = ui::create("Folder", "folder");
+        ui::get(g_palFolder[k]).rebuild = [k](ui::Menu& m) { folderPage(m, k, true); };
+        g_palSub[k] = ui::create("Folder", "folder");
+        ui::get(g_palSub[k]).rebuild = [k](ui::Menu& m) { subPage(m, k, true); };
     }
     g_gameSlotsPage = ui::create("Wardrobe Slots", "game_slots");
     ui::get(g_gameSlotsPage).remember = false;
