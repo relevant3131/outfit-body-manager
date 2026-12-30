@@ -9,7 +9,7 @@ $m0 = "$env:RUNNER_TEMP\shot0\Games\vodka\target\release\mods"; New-Item -ItemTy
 $p = Start-Process $setup -PassThru; Start-Sleep 6
 $sh = New-Object -ComObject WScript.Shell
 $sh.AppActivate("Setup - SolaceVI") | Out-Null; $sh.SendKeys("^a$m0"); Start-Sleep 1
-foreach ($i in 1..7) { Shot "setup-$i"; $sh.AppActivate("Setup - SolaceVI") | Out-Null; $sh.SendKeys("%a"); Start-Sleep 1; $sh.SendKeys("%n"); $sh.SendKeys("%i"); Start-Sleep 3 }
+foreach ($i in 1..7) { if ($i -ge 4) { Shot "setup-$i" }; $sh.AppActivate("Setup - SolaceVI") | Out-Null; $sh.SendKeys("%a"); Start-Sleep 1; $sh.SendKeys("%n"); $sh.SendKeys("%i"); Start-Sleep 2; $sh.SendKeys("%y"); Start-Sleep 2 }
 Start-Sleep 30; Shot "setup-8"
 $sh.SendKeys(" "); Start-Sleep 8; Shot "setup-9"
 Get-Process | Where-Object { $_.Path -like "*SolaceVI*Setup*" -or $_.Name -like "SolaceVI*Setup*" } | Stop-Process -Force
