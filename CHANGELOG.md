@@ -2,6 +2,14 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 36 (a very early test build, not a release)
+
+- **SolaceVI's desktop app: Export File and Import File.** Save a look as a .json file anywhere you like, and add one a friend sent you. Hold Ctrl to pick
+  several and export them together. A file is checked before anything is added, a name you already have gets a number, and nothing is ever replaced. Files
+  straight from the menu's library folder work too, from every version. A file has the look and its name in it, not your own folders or pins.
+- Share codes keep which of someone's looks a swapped face or body was read in. Before, their first one came out.
+- Two outfits that differ only in hair or makeup aren't taken for the same one any more when you import.
+
 ## 2.0.0 beta 33 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
