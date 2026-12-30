@@ -1672,4 +1672,6 @@ bool playedBody(PedBody* out);  // beta 5.1: the body of who you are, without wh
 json::Value slidersToPed(const json::Value& body, const PedBody& theirs, const PedBody& ped, int lead, bool sure = false);  // a lead's "body" as the ped's own
 json::Value slidersToLead(const json::Value& body, const PedBody& ped, int lead);                                           // and back
 float sizeAcross(float pct, int lead, float pedSize, bool toPed);  // Body Size of a lead's own as one of the ped's own, or back
+std::map<uint32_t, float> friendBody(const json::Value& body, const PedBody& own);  // 2.0.0 beta 29: a save's "body" as control values on somebody with that own body
+int holdFriendBody(const Ped& p, const std::map<uint32_t, float>& want);            // on them, where they aren't (how many; -1 can't): never the one you play
 }  // namespace bodyshape

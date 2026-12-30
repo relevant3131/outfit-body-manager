@@ -418,7 +418,7 @@ float solTag(const std::string& t, float x, float cy, uint32_t c, float s, float
 }
 const char* solBadge(const ui::Item& it) {
     if (it.type == Type::Float || it.type == Type::List) return "";  // no room beside what it's set to (and every body slider had one)
-    return it.badge == ui::Badge::Exp ? "Beta" : it.badge == ui::Badge::Test ? "Testing" : "";
+    return it.badge == ui::Badge::Early ? "Early beta" : it.badge == ui::Badge::Exp ? "Beta" : it.badge == ui::Badge::Test ? "Testing" : "";
 }
 
 void solTile(const ui::Menu& m, const SolCell& c, bool sel, float s, float alpha) {

@@ -43,4 +43,7 @@ void undoAlso(std::function<void()> worker);  // 2.0.0: the next step's Undo doe
 int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on, bool versions = false);
 // 1.3.2, the Director: every saved outfit (and outfit + body set) as {name, its outfit list}.
 std::vector<std::pair<std::string, std::string>> outfitList();
+// 2.0.0 beta 29, a friend (friend.cpp): every saved character that is somebody else, all of them: A to Z, read only.
+struct PedSave { std::string file, name, who, list, shape; };
+std::vector<PedSave> pedSaves();
 }  // namespace library

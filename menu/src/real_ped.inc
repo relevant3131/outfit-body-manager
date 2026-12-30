@@ -85,12 +85,10 @@ int beThem(const OwnWant& w, const Before& before) {
     return 1;
 }
 // Worker: the sliders of a save on a ped of your own: its own ones, else those it had over that person's look on Jason or Lucia.
-void slidersFrom(const json::Value& shape, const OwnWant& w, int its) {
-    if (!session::story()) return;
+// (b: that ped's own body, without anything of ours on it)
+json::Value slidersOf(const json::Value& shape, const OwnWant& w, int its, const bodyshape::PedBody& b) {
     json::Value set = json::Value::object();
     const int lead = its == 0 ? 1 : 0;
-    bodyshape::PedBody b;
-    bodyshape::playedBody(&b);
     if (const json::Value* v = shape.get("sliders")) {
         set = *v;
         // beta 5 could save a ped with that person's body twice (slidersToPed)
@@ -102,6 +100,13 @@ void slidersFrom(const json::Value& shape, const OwnWant& w, int its) {
         const std::string saved = part && part->type == json::Value::Object ? part->s("shape") : "";
         if (const json::Value* body = shape.get("body")) set.set("body", bodyshape::slidersToPed(json::Value(*body), saved.empty() ? b : bodyFrom(saved), b, lead));
     }
+    return set;
+}
+void slidersFrom(const json::Value& shape, const OwnWant& w, int its) {
+    if (!session::story()) return;
+    bodyshape::PedBody b;
+    bodyshape::playedBody(&b);
+    const json::Value set = slidersOf(shape, w, its, b);
     if (shape.get("sizes") && !shape.s("sizes").empty()) director::putLeadSizes(shape.s("sizes"));
     std::string why;
     if (!bodyshape::serviceSet("ped", set, &why)) util::log("real ped: the sliders didn't go on: %s", why.c_str());

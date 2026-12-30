@@ -1441,6 +1441,25 @@ std::vector<std::pair<std::string, std::string>> outfitList() {
     return out;
 }
 
+std::vector<PedSave> pedSaves() {
+    rescan(BOTH);
+    static std::map<uint64_t, bool> whole;  // asked for every save each time the page is drawn anew
+    std::vector<PedSave> out;
+    for (const Entry& e : g_lib[BOTH]) {
+        auto it = whole.find(e.mark);
+        if (!e.mark || it == whole.end()) {
+            json::Value shape;
+            it = whole.insert_or_assign(e.mark, knowsWho(BOTH, e, &shape) && faces::friendModel(shape)).first;
+        }
+        if (!it->second) continue;
+        std::string shape = e.shape;
+        if (json::Value v; knowsWho(BOTH, e, &v)) shape = json::write(v, false);  // whose face and body it is, when only its clothes list says so
+        out.push_back({e.file, e.name, e.who, e.data, shape});
+    }
+    std::sort(out.begin(), out.end(), [](const PedSave& a, const PedSave& b) { return lowerStr(a.name) < lowerStr(b.name); });
+    return out;
+}
+
 void buildPages() {
     if (g_page[0] >= 0) return;
     static const char* const kTitle[KINDS] = {"SP Outfits", "Bodies", "SP Characters", "MP Outfits", "MP Characters"};  // Bodies opens from SP Characters

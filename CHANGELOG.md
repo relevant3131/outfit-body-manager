@@ -2,6 +2,20 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 29 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **New, an early beta: Friend.** One of your saved peds comes along in free roam. On Home, **Friend**, pick one: they come as you saved them, walk with
+  you, get in the car with you when there's a seat, and help when you're attacked, with fists against fists and a gun against guns. Men and women, in
+  any mix, whoever you play. One friend at a time.
+- **They step away by themselves** for missions, activities and cutscenes, and come back when you're on foot in peace. Left far behind, or without a
+  seat, they catch up when you get out. If they go down, Friend brings them back.
+- **Nothing of yours is touched by it:** not your look, your saves, your Undo steps or the game's save. After the game is started again nobody
+  comes by themselves; one press brings the last one back.
+- **Not in it yet:** holding hands, hugs and kisses. On a friend the face sliders, Body Size, Clothes Fit, Bounce and hair colors mixed with the
+  red, green and blue sliders don't show.
+
 ## 2.0.0 beta 28 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

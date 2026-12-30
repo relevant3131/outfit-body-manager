@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <utility>
 
@@ -96,4 +97,8 @@ void ownPerson();                     // their own face and body back, no own lo
 bool pedIncomplete(const json::Value& shape);  // saved as a ped of your own, without that person's body
 void pedComplete(const json::Value& shape, int lead, const std::string& name, std::function<void(const json::Value&)> then);
 void realTick(double now);
+// 2.0.0 beta 29, a friend (friend_look.inc)
+uint64_t friendModel(const json::Value& saved);  // whose model a save's ped has (grown up, and not Jason or Lucia); 0: it can't be a friend
+int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, const std::string& name, const std::string& list, std::map<uint32_t, float>* body,
+                const std::function<void(const char*)>& say);  // worker
 }  // namespace faces

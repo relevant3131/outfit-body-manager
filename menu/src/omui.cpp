@@ -1848,10 +1848,11 @@ void drawPanel(float alpha) {
             right -= 22 * s;
         }
         if (it.badge != ui::Badge::None) {
-            const char* b = it.badge == ui::Badge::Exp ? "BETA" : it.badge == ui::Badge::Test ? "TESTING" : "N/A";
+            const char* b = it.badge == ui::Badge::Exp ? "BETA" : it.badge == ui::Badge::Early ? "EARLY BETA" : it.badge == ui::Badge::Test ? "TESTING" : "N/A";
             const float bw = textW(b, 10.f * s, F_HEAD) + 12 * s;
-            rrect(right - bw, cy - 9 * s, bw, 18 * s, 9 * s, withAlpha(it.badge == ui::Badge::Exp || it.badge == ui::Badge::Test ? 0xFFB54726 : 0xFFFFFF1A, alpha));
-            text(b, right - bw / 2, cy, 10.f * s, withAlpha(it.badge == ui::Badge::Exp || it.badge == ui::Badge::Test ? C_WARN : C_MUTED, alpha), 1, F_HEAD);
+            const bool warm = it.badge != ui::Badge::NA;
+            rrect(right - bw, cy - 9 * s, bw, 18 * s, 9 * s, withAlpha(warm ? 0xFFB54726 : 0xFFFFFF1A, alpha));
+            text(b, right - bw / 2, cy, 10.f * s, withAlpha(warm ? C_WARN : C_MUTED, alpha), 1, F_HEAD);
             right -= bw + 10 * s;
         }
         // an icon for a page that has one (and for a few actions); on a page with icons, a row without one lines up with them

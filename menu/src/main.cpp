@@ -17,6 +17,7 @@
 #include "director.h"
 #include "themes.h"
 #include "faces.h"
+#include "friend.h"
 #include "gatehook.h"
 #include "library.h"
 #include "newmenu.h"
@@ -372,6 +373,10 @@ void buildMenus() {
         // 1.3.3 (Nate: "weather should also be a tab outside of director tab"): the same page, on Home too
         m.link("Weather", director::weatherPage(), "Every weather the game has, kept as long as you like: sun, clouds, fog, rain, "
                "storms, falling snow and lightning.").markNew("1.3.3");
+        if (!session::on()) {  // 2.0.0 beta 29
+            m.link("Friend", pal::page(), "One of your saved peds comes along: follows you, rides with you and helps in a fight.").val([] { const std::string n = pal::who(); return n; });
+            m.items.back().badge = ui::Badge::Early;
+        }
         faces::undoRow(m);  // 1.2.0: Undo everywhere
         restoreRow(m);
         m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");
@@ -440,6 +445,7 @@ void tickAll(double now, float dt) {
     static bool weatherHooked = false;
     if (!weatherHooked) weatherHooked = true, util::onPluginUnload([] { weather::shutdown(); });  // the game's own snow look back
     part("director", [&] { director::tick(now); });           // the Director's live posing and moving (1.3.2)
+    part("friend", [&] { pal::tick(now); });                  // 2.0.0 beta 29: the saved ped who comes along
     part("face sliders", [&] { facemesh::tick(now); });       // 1.3.3: the nose, lips and brows sliders on the played character's own head model
     part("other", [&] { walkstyle::tick(now); });             // 2.0.0 beta 10: Characters > Walking Styles
     part("weather", [&] { weather::tick(now); });             // 1.3.3: Director > Weather kept
@@ -503,6 +509,7 @@ void uiMain() {
             util::log("another copy of Outfit & Body Manager runs now: this one stops");
             pads::shutdown();
             bodyshape::shutdown(false);
+            pal::shutdown();
             weather::shutdown();
             stall::shutdown();
             for (;;) WAIT(1000);

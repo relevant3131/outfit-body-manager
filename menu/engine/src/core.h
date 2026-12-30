@@ -234,7 +234,7 @@ std::string vehicleName(uint64_t key);  // the model with this key, or "" when i
 // ============================================================================================
 namespace ui {
 enum class Type : uint8_t { Action, Toggle, Int, Float, List, Link, Info };
-enum class Badge : uint8_t { None, Exp, NA, Test };  // 1.3.4: Test, in testing (not promised to work)
+enum class Badge : uint8_t { None, Exp, NA, Test, Early };  // 1.3.4: Test, in testing (not promised to work); 2.0.0 beta 29: Early, an early beta
 
 // A row of the menu by where it is (0.13.0: Favorites, Search All): the rows to press from the Main Menu to reach its
 // page (each a link's key, its English label), that page's name (pageName) and the row's own key (Item::key). A page

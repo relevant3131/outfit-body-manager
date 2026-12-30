@@ -4447,6 +4447,53 @@ bool storyShape(json::Value* shape) {
     *shape = std::move(out);
     return true;
 }
+namespace {
+// Worker: what a saved character puts on a ped of its person's own model (SHAPE: its "ped" when it was saved as one). Shared by the ped
+// you become (ownFromShape) and a friend (friend_look.inc). It only reads the save.
+OwnWant wantOf(const json::Value& shape, const std::string& who, const std::string& name) {
+    OwnWant w;
+    for (const json::Value& v : shape.list("style")) {
+        Worn x;
+        if (v.type == json::Value::String && styleFrom(v.str, &x) && w.style.size() < 96) w.style.push_back(x);
+    }
+    w.whole = shape.flag("whole");
+    const int its = who == "jason" ? 0 : who == "lucia" ? 1 : -1;
+    if (shape.flag("mp")) {
+        w.model = modelFromText(shape.s("look_of")), w.look = std::max(0, std::min(255, int(shape.n("look", 0)))), w.name = shape.s("look_name");
+        for (const json::Value& v : shape.list("parts")) {
+            Worn x;
+            if (v.type == json::Value::String && styleFrom(v.str, &x, true) && keyed(x) && w.parts.size() < 96) w.parts.push_back(x);
+        }
+    } else {
+        const uint64_t own = its < 0 ? 0 : game::leadBody(its == 0 ? 1 : 0);
+        Part p[2];
+        for (int k = 0; k < 2; ++k) {
+            if (partFrom(its == 0 ? 1 : 0, k, shape.get(k == FACE ? "face_part" : "body_part"), &p[k], true)) continue;
+            const uint64_t of = modelFromText(shape.s(k == FACE ? "face_of" : "body_of"));  // a code from before the parts were in it
+            if (of) p[k].model = of, p[k].byLook = true, p[k].name = nameOfId(shape.s(k == FACE ? "face_of" : "body_of"));
+        }
+        if (p[BODY].matched) p[BODY] = Part{};  // their own body, by its sliders
+        const Part &f = p[FACE], &b = p[BODY];
+        const auto known = [](const Part& q) { return q.on() && q.model < 0xFFFFFFFF00000000ull; };  // (partsFromOutfit: nobody's model is known, only the pieces)
+        const int from = f.byLook ? FACE : b.byLook ? BODY : known(f) && known(b) ? BODY : -1;  // whose look goes on; the other's part over it
+        w.model = from >= 0 ? p[from].model : own, w.look = from >= 0 ? p[from].look : 0;
+        w.name = from >= 0 ? p[from].name : who == "jason" ? "Jason" : "Lucia";
+        for (int k = 0; k < 2; ++k) {
+            if (from >= 0 && p[k].on() && p[k].model == w.model) {  // beta 5.1: saved by its pieces: those, whichever of that person's looks they're from
+                if (!session::on() && !p[k].byLook) w.parts.insert(w.parts.end(), p[k].pieces.begin(), p[k].pieces.end());
+                continue;
+            }
+            if (k == from) continue;
+            std::vector<Worn> v = p[k].pieces;
+            Donor d;
+            if (!p[k].on() && from >= 0 && own && donor(own, &d)) v = directPart(k, d);
+            if (v.empty() && (p[k].on() || from >= 0)) util::log("zexm: \"%s\": its %s has no pieces of its own to go on by: the look's stays", name.c_str(), thing(k));
+            w.parts.insert(w.parts.end(), v.begin(), v.end());
+        }
+    }
+    return w;
+}
+}  // namespace
 // UI fiber: a saved character (or only a face and body, dress empty) on that ped. dress: its clothes, on the worker.
 void ownFromShape(const json::Value& saved, const std::string& who, const std::string& name, std::function<int()> given) {
     const json::Value* const ped = saved.get("ped");  // 2.0.0 beta 5: saved as a ped of your own: that has all of it
@@ -4455,47 +4502,9 @@ void ownFromShape(const json::Value& saved, const std::string& who, const std::s
     if (session::on() && pedForSave(shape, who, name, given)) return;
     runOwn("Putting on " + name, [shape, who, name, given, before] {
         std::function<int()> dress = given;
-        OwnWant w;
-        for (const json::Value& v : shape.list("style")) {
-            Worn x;
-            if (v.type == json::Value::String && styleFrom(v.str, &x) && w.style.size() < 96) w.style.push_back(x);
-        }
-        w.whole = shape.flag("whole");
+        OwnWant w = wantOf(shape, who, name);
         const int sex = sexNow();
         int its = who == "jason" ? 0 : who == "lucia" ? 1 : -1;
-        if (shape.flag("mp")) {
-            w.model = modelFromText(shape.s("look_of")), w.look = std::max(0, std::min(255, int(shape.n("look", 0)))), w.name = shape.s("look_name");
-            for (const json::Value& v : shape.list("parts")) {
-                Worn x;
-                if (v.type == json::Value::String && styleFrom(v.str, &x, true) && keyed(x) && w.parts.size() < 96) w.parts.push_back(x);
-            }
-        } else {
-            const uint64_t own = its < 0 ? 0 : game::leadBody(its == 0 ? 1 : 0);
-            Part p[2];
-            for (int k = 0; k < 2; ++k) {
-                if (partFrom(its == 0 ? 1 : 0, k, shape.get(k == FACE ? "face_part" : "body_part"), &p[k], true)) continue;
-                const uint64_t of = modelFromText(shape.s(k == FACE ? "face_of" : "body_of"));  // a code from before the parts were in it
-                if (of) p[k].model = of, p[k].byLook = true, p[k].name = nameOfId(shape.s(k == FACE ? "face_of" : "body_of"));
-            }
-            if (p[BODY].matched) p[BODY] = Part{};  // their own body, by its sliders
-            const Part &f = p[FACE], &b = p[BODY];
-            const auto known = [](const Part& q) { return q.on() && q.model < 0xFFFFFFFF00000000ull; };  // (partsFromOutfit: nobody's model is known, only the pieces)
-            const int from = f.byLook ? FACE : b.byLook ? BODY : known(f) && known(b) ? BODY : -1;  // whose look goes on; the other's part over it
-            w.model = from >= 0 ? p[from].model : own, w.look = from >= 0 ? p[from].look : 0;
-            w.name = from >= 0 ? p[from].name : who == "jason" ? "Jason" : "Lucia";
-            for (int k = 0; k < 2; ++k) {
-                if (from >= 0 && p[k].on() && p[k].model == w.model) {  // beta 5.1: saved by its pieces: those, whichever of that person's looks they're from
-                    if (!session::on() && !p[k].byLook) w.parts.insert(w.parts.end(), p[k].pieces.begin(), p[k].pieces.end());
-                    continue;
-                }
-                if (k == from) continue;
-                std::vector<Worn> v = p[k].pieces;
-                Donor d;
-                if (!p[k].on() && from >= 0 && own && donor(own, &d)) v = directPart(k, d);
-                if (v.empty() && (p[k].on() || from >= 0)) util::log("zexm: \"%s\": its %s has no pieces of its own to go on by: the look's stays", name.c_str(), thing(k));
-                w.parts.insert(w.parts.end(), v.begin(), v.end());
-            }
-        }
         if (const int s = sexOf(w.model); s >= 0) its = s;
         int clothes = 0;
         const bool other = sex >= 0 && its >= 0 && its != sex;
@@ -4531,6 +4540,7 @@ void ownRows(ui::Menu& m) {
     if (ownWasHere()) m.action("Back to My ZexM Character", "The face, body, hair and clothes ZexM gave you. Use it before you press Save in ZexM's own character screen (/perso).", [] { backToOwnPed(); });
 }
 
+#include "friend_look.inc"
 #include "swap_new.inc"
 #ifdef OBM_TEST
 void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone

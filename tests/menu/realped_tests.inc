@@ -679,6 +679,7 @@
         *faces::realOn() = false;
         weatherfix::simMission = 0;
 #include "twolooks_tests.inc"
+#include "friend_tests.inc"
         weatherfix::simMission = -1;
         remove((both + mine).c_str());
         for (const std::string& f : files("mp/characters")) remove((g_root + "mods/OutfitBodyManager/library/mp/characters/" + f).c_str());

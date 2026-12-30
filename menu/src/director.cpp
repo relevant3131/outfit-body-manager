@@ -1546,6 +1546,15 @@ char mySex() { return sexOf(game::me()); }
 bool live() { return g_live; }
 std::string leadSizesText() { return leadSizesTextNow(); }
 void putLeadSizes(const std::string& text) { putLeadSizesNow(text); }
+// 2.0.0 beta 29: Body Part Sizes of a save on a friend (friend.cpp), and forgotten again
+void giveSizes(const Ped& p, const std::string& text) {
+    if (p == game::me() || !game::exists(p)) return;
+    const auto want = sizesOf(text);
+    if (want.empty()) return;
+    g_size[pk(p)] = want;
+    applySizes(p);
+}
+void dropSizes(const Ped& p) { if (!(p == game::me())) g_size.erase(pk(p)); }
 
 void shutdown() {
     // the scene's people are the game's mission entities: they're left to the game (it clears them when you leave)

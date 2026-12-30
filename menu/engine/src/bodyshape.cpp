@@ -3248,6 +3248,53 @@ json::Value slidersToLead(const json::Value& body, const PedBody& ped, int lead)
     }
     return out;
 }
+// 2.0.0 beta 29, a friend (menu/src/friend.cpp): a save's body sliders on somebody who isn't the one you play. Nothing of Jason's, Lucia's
+// or your own ped's sliders is read or changed by it, and a fault here only stops this.
+#if defined(_WIN32) && defined(_MSC_VER)
+namespace {
+bool g_friendFault = false;
+bool setOnFriend(uintptr_t store, uint32_t id, float v) {
+    __try {
+        reinterpret_cast<void (*)(uintptr_t, uint32_t, float)>(g_base + kSetParam)(store, id, v);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_friendFault = true;
+        return false;
+    }
+}
+}  // namespace
+#endif
+std::map<uint32_t, float> friendBody(const json::Value& body, const PedBody& own) {
+    Shape sh;
+    for (int i = 0; i < NC; ++i) sh.body[i] = sliderIn(body, i);
+    sh.base = own.controls;
+    std::vector<std::pair<uint32_t, bool>> present;
+    for (const auto& c : own.controls) present.emplace_back(c.first, true);
+    std::map<uint32_t, float> want;
+    wanted(sh, present, want, true);
+    return want;
+}
+// How many of WANT weren't on them and are now; -1 it can't be done.
+int holdFriendBody(const Ped& p, const std::map<uint32_t, float>& want) {
+    if (want.empty()) return 0;
+    PedBody now;
+    if (!(p.a || p.b) || p == game::me() || !readPedBody(p, &now)) return -1;
+    int n = 0;
+#if defined(_WIN32) && defined(_MSC_VER)
+    if (g_friendFault) return -1;
+    const uintptr_t store = storeOf(uintptr_t(metaped::pedObject(p)));
+    if (!store) return -1;
+    for (const auto& w : want) {
+        const auto it = now.controls.find(w.first);
+        if (it == now.controls.end() || std::fabs(it->second - w.second) < 1e-3f) continue;
+        if (!setOnFriend(store, w.first, w.second)) return util::log("bodyshape: a friend's body sliders faulted: off for this session"), -1;
+        ++n;
+    }
+#else
+    for (const auto& w : want) n += now.controls.count(w.first) && std::fabs(now.controls[w.first] - w.second) >= 1e-3f;
+#endif
+    return n;
+}
 void setBodyText(const std::string& text, const std::string& whoName_) {
     load();
     const int who = serviceWho(whoName_);

@@ -137,7 +137,9 @@ static void newMenuTests() {
     key(VK_RIGHT), key(VK_RIGHT);
     CHECK(page().items[size_t(ui::selected())].label == "Hair & Makeup", "Right twice: Hair & Makeup");
     key(VK_DOWN);
-    CHECK(page().items[size_t(ui::selected())].label == "Undo & Fix", "Down: the tile under it");
+    CHECK(page().items[size_t(ui::selected())].label == "Friend", "Down: the one under it, all across");
+    key(VK_DOWN), key(VK_RIGHT), key(VK_RIGHT);
+    CHECK(page().items[size_t(ui::selected())].label == "Undo & Fix", "Down: the row under that");
     key(VK_DOWN);
     CHECK(page().items[size_t(ui::selected())].label == "My Lucia", "Down again: round to the top");
     pick("My Looks");
@@ -355,6 +357,7 @@ static void newMenuTests() {
     }
     // pictures of every page (OBM_TEST_FRAMES)
     home(), key(VK_HOME), capture("n01-home");
+    pick("Friend"), capture("n29-friend"), home();
     pick("My Looks"), capture("n02-outfits"), key(VK_TAB), capture("n03-characters"), key(VK_TAB);
     pick("Save With a Name..."), capture("n04-name"), key(VK_ESCAPE);
     pick("Saving Options"), capture("n05-saving"), pick("Save as a New Outfit"), capture("n06-question"), key(VK_ESCAPE), home();
