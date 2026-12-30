@@ -23,6 +23,7 @@ AppUpdatesURL=https://github.com/relevant3131/outfit-body-manager/releases
 DefaultDirName={localappdata}\Programs\SolaceVI
 UsePreviousAppDir=no
 DefaultGroupName=SolaceVI
+UsePreviousGroup=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
