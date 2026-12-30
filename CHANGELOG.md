@@ -16,6 +16,9 @@ Not tried in the game yet; the checks outside it pass.
   off, get in a car or get attacked. They're never part of a saved scene, and Remove Everyone leaves them alone.
 - **New, an early beta: Hold Hands.** It tries up to three ways while you walk slowly, stays with the one that works, and lets go by itself for cars,
   fights, water and missions. Nothing of it runs until you pick it. (Beta 30 waited for the game to start it, which it never did; that's out.)
+- **Body Size starts at 100% for whoever you have on.** With a taller or shorter ped's body it started at 103% or 92%, because it counted from Jason's or
+  Lucia's own size. Every height stays what it was, and older saves are read the same.
+- **The menu's weather is as in beta 30.** Beta 31's change to it is out.
 - **Still not on a friend:** face sliders, Body Size, Clothes Fit and Bounce.
 
 ## 2.0.0 beta 31 (a very early test build, not a release)
@@ -24,7 +27,7 @@ Not tried in the game yet; the checks outside it pass.
 
 - **The switch between My Lucia and Lucia's Ped is off Home.** It's in Characters: My Lucia (or My Jason) is the first row in their folder and the
   ped is the first row in Peds, with a check mark on the one that's on. Both still save by themselves.
-- The weather change this build came with is out again: the menu's weather is as in beta 30.
+- The weather change this build came with is out again (beta 32).
 
 ## 2.0.0 beta 30 (a very early test build, not a release)
 
