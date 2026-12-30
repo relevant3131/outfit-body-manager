@@ -3,10 +3,12 @@ A test of the desktop app's window (needs a display: on Linux CI, xvfb-run, and 
 library and goes through it as a player would, with the mouse's presses and with the keyboard: looks, codes, files, names,
 pins, themes, updates, what's missing in the game, and first starts. On every page, at several window sizes, it checks that
 no words run into each other or out of the window.
-Run: xvfb-run python app/test_window.py            (add --shots DIR to save pictures with ImageMagick's import)
+Run: xvfb-run python app/test_window.py            (add --shots DIR to save pictures with ImageMagick's import,
+                                               --language de for all of it in another language)
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "app"))
 SHOTS = Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
+LANGUAGE = sys.argv[sys.argv.index("--language") + 1] if "--language" in sys.argv else ""  # as if Windows were in it: de, es, ...
 LONG = "Valentina's Very Long Weekend Downtown Look W W"
 
 
@@ -77,6 +80,10 @@ def main():
     import omcore
     import solacevi_app
     from omcore import BODIES, BOTH, OUTFITS, POSES, SCENES, THEMES, Item, Library, encode
+    if LANGUAGE:
+        solacevi_app.lang.system_language = lambda: LANGUAGE
+    shown, say_it = set(), solacevi_app.ui.Stage.say_it
+    solacevi_app.ui.Stage.say_it = lambda st, text: (None if isinstance(text, solacevi_app.Said) else shown.add(text)) or say_it(st, text)
     config = Path(os.environ["APPDATA"]) / "SolaceVI" / "config.json"
     opened, scripts = [], []
     solacevi_app.webbrowser.open = opened.append
@@ -446,6 +453,27 @@ def main():
     tidy(app, "many-end")
     app.destroy()
 
+    # another language: at once, in Russian letters too, shared with the menu in the game, and what's saved stays as it was
+    app = solacevi_app.App(check_updates=False)
+    app.geometry("1000x780+0+0")
+    choice, words = mods / "SolaceVI" / "language.txt", lambda: [app.st.itemcget(i, "text") for i in app.st.find_all() if app.st.type(i) == "text"]
+    names = {i.name for items in app.saves.values() for i in items}
+    app.go("settings")
+    app.go("language")
+    tidy(app, "language")
+    assert "\u0420\u0443\u0441\u0441\u043a\u0438\u0439" in words() and "English" in words()
+    app.st.press(next(c for c in app.st.controls if c.key == "ru"))
+    assert choice.read_text("utf-8") == "ru\n" and "\u042f\u0437\u044b\u043a" in words() and app.st.font(solacevi_app.BOLD, 20).actual("family") == "Onest", words()
+    app.home_to(("looks", OUTFITS))
+    assert {i.name for items in app.saves.values() for i in items} == names and "Outfit 003" in words()
+    choice.write_text("de\n", "utf-8")  # picked in the menu
+    pump(app, 3, lambda: "Suchen" in words() or "Start" in words())
+    assert app.langs.now == "de" and "Start" in words(), words()
+    app.speak("en")
+    app.again()
+    assert "Home" in words() and app.st.font(solacevi_app.BOLD, 20).actual("family") == "Sora"
+    app.destroy()
+
     # 150 % scaling, and a screen too small for the window: smaller, never cut off
     for scale, most in ((1.5, 1.5), (4, 1.6)):
         app = solacevi_app.App(check_updates=False, scale=scale)
@@ -456,6 +484,14 @@ def main():
         app.home_to(("looks", OUTFITS))
         tidy(app, f"scale-{scale}-looks")
         app.destroy()
+
+    # every text that was on screen can be translated: it's in languages/en.pot, or made of ones that are
+    entries, _ = solacevi_app.lang.read((ROOT / "languages" / "en.pot").read_text("utf-8"))
+    mark = lambda t: re.sub(r"(%[sdcfxXu]|%0?\d+X)|[A-Za-z]", lambda m: m[1] or "\u00a7", t)
+    book = solacevi_app.lang.Book()
+    book.add([(0, "", "", ["Plural-Forms: nplurals=2; plural=(n != 1);"])] + [(0, e, m, [mark(e), mark(m)] if m else [mark(e)]) for _, e, m, _ in entries if e])
+    new = sorted(t for t in shown if re.search("[a-z]{3}", t) and "\u00a7" not in book.find(t))
+    assert not new, ("not in languages/en.pot", new)
     print("window test passed")
 
 

@@ -13,7 +13,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 ASSETS = Path(__file__).resolve().parent / "assets"
 ICON_NAMES = ("hanger", "person", "body", "code", "paste", "share", "chat", "update", "gear", "search", "pin", "pencil", "copy",
               "trash", "list", "back", "right", "folder", "warn", "check", "book", "info", "pose", "clap", "theme", "plus",
-              "join", "file", "import")  # in the order they're on icons.png: white on nothing, 160 px a piece, 8 across; add new ones at the end
+              "join", "file", "import", "globe")  # in the order they're on icons.png: white on nothing, 160 px a piece, 8 across; add new ones at the end
 ICON_CELL, ICON_ACROSS = 160, 8
 
 # Kinds of glass: the fill from top to bottom (three colours), the edge from top to bottom, the edge's width, and the light

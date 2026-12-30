@@ -279,6 +279,7 @@ private:
                 e = s.find(p[k + 1].words, e);
                 if (e == std::string::npos) return false;
             } else if (k + 1 == p.size()) e = s.size();
+            if (s.find(". ", at) < e) return false;  // that's another sentence, to be looked up by itself
             got->push_back(s.substr(at, e - at));
             if (match(p, k + 1, s, e, got)) return true;
             got->resize(slot);
@@ -318,15 +319,25 @@ private:
             return out;
         }
         if (known) *known = false;
-        // Not there as a whole: line by line, sentence by sentence, then what stands before and after a colon, then a list, then without
-        // the mark at its end
+        // Not there as a whole: as many of its first sentences as are there together, then line by line, sentence by sentence, then what
+        // stands before and after a colon, then a list, then without the mark at its end
+        const bool marked = s.size() > 1 && std::strchr(".!?:", s.back());
+        if (const auto bare = marked ? exact.find(s.substr(0, s.size() - 1)) : exact.end(); bare != exact.end()) return bare->second + s.back();
+        for (size_t at = s.rfind(' '); at != std::string::npos && at > 1; at = s.rfind(' ', at - 1)) {
+            const auto first = std::strchr(".!?", s[at - 1]) ? exact.find(s.substr(0, at)) : exact.end();
+            if (first != exact.end()) return first->second + " " + inside(s.substr(at + 1));
+        }
+        if (const size_t at = s.rfind(" ("); at != std::string::npos && at && s.back() == ')' && std::islower(static_cast<unsigned char>(s[at + 2]))) {
+            const std::string aside = s.substr(at + 2, s.size() - at - 3), said = inside(aside);  // a reason after a name; "(Black)" is the name's own
+            if (said != aside) return inside(s.substr(0, at)) + " (" + said + ")";
+        }
         for (const char* sep : {"\n", ". ", "! ", "? ", ": ", ", "}) {
             const size_t k = std::strlen(sep), at = s.find(sep);
             if (at == std::string::npos || at + k >= s.size()) continue;
             const bool ends = std::strchr(".!?", sep[0]) != nullptr;  // the mark is the sentence's own
             return inside(s.substr(0, at + (ends ? 1 : 0))) + (ends ? " " : sep) + inside(s.substr(at + k));
         }
-        if (s.size() > 1 && std::strchr(".!?:", s.back())) return inside(s.substr(0, s.size() - 1)) + s.back();
+        if (marked) return inside(s.substr(0, s.size() - 1)) + s.back();
         return s;
     }
     std::string inside(const std::string& s) const { return own && own(s) ? s : look(s, nullptr); }

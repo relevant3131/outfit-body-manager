@@ -199,6 +199,8 @@ def _match(p, k, s, at, got):
                 return False
         elif k + 1 == len(p):
             e = len(s)
+        if ". " in s[at:e]:
+            return False  # that's another sentence, to be looked up by itself
         got.append(s[at:e])
         if _match(p, k + 1, s, e, got):
             return True
@@ -266,14 +268,29 @@ class Book:
                 if "d" in kinds:
                     form = min(len(best[2]) - 1, self.plural[1](abs(int(args[kinds.index("d")]))))
             return "".join(p if isinstance(p, str) else self._inside(args[p[1]]) if p[0] == "s" else args[p[1]] for p in best[2][form])
-        # not there as a whole: line by line, sentence by sentence, then what stands before and after a colon, then a list, then without the mark at its end
+        # not there as a whole: as many of its first sentences as are there together, then line by line, sentence by sentence, then what
+        # stands before and after a colon, then a list, then without the mark at its end
+        marked = len(s) > 1 and s[-1] in ".!?:"
+        if marked and s[:-1] in self.exact:
+            return self.exact[s[:-1]] + s[-1]
+        at = s.rfind(" ")
+        while at > 1:
+            if s[at - 1] in ".!?" and s[:at] in self.exact:
+                return self.exact[s[:at]] + " " + self._inside(s[at + 1:])
+            at = s.rfind(" ", 0, at)
+        at = s.rfind(" (")
+        if at > 0 and s[-1] == ")" and "a" <= s[at + 2] <= "z":
+            aside = s[at + 2:-1]  # a reason after a name; "(Black)" is the name's own
+            said = self._inside(aside)
+            if said != aside:
+                return self._inside(s[:at]) + " (" + said + ")"
         for sep in ("\n", ". ", "! ", "? ", ": ", ", "):
             at = s.find(sep)
             if at < 0 or at + len(sep) >= len(s):
                 continue
             ends = sep[0] in ".!?"
             return self._inside(s[:at + ends]) + (" " if ends else sep) + self._inside(s[at + len(sep):])
-        return self._inside(s[:-1]) + s[-1] if len(s) > 1 and s[-1] in ".!?:" else s
+        return self._inside(s[:-1]) + s[-1] if marked else s
 
     def _inside(self, s):
         return s if self.own(s) else self.find(s)
@@ -333,6 +350,10 @@ class Languages:
             self.folder.mkdir(parents=True, exist_ok=True)
             (self.folder / CHOICE).write_text(code + "\n", encoding="utf-8")
         self._use(code)
+
+    def other_letters(self):
+        """Does the language picked have its own lettering (X-Font)? Russian does."""
+        return any(head(e, "X-Font") for e in self._entries.get(self.now, []))
 
     def tr(self, english):
         if english not in self._seen:

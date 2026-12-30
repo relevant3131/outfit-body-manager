@@ -21,6 +21,7 @@ from glass import ASSETS, FIELD_BG, PAD, Glass
 INK, SUB, SUB_LIT = "#ffffff", "#d3c3f6", "#f3ebff"
 GOOD, WARN, BAD = "#7df0bd", "#ffcb7a", "#ffa9c0"
 MEDIUM, SEMI, BOLD = "Sora Medium", "Sora SemiBold", "Sora"
+OTHER = {MEDIUM: "Onest Medium", SEMI: "Onest", BOLD: "Onest"}  # letters Sora doesn't have (Russian)
 STEP_MS = 15
 
 
@@ -33,9 +34,9 @@ def ease(t):
 
 
 def load_fonts():
-    """Sora for this program only: nothing is installed on the PC. Call it before the window is made."""
-    menus = ASSETS.parent.parent / "menu" / "assets"  # the menu's two weights; in the built app all three are in ASSETS
-    files = sorted(ASSETS.glob("Sora-*.ttf")) + sorted(menus.glob("Sora-*.ttf"))
+    """Sora, and Onest for Russian, for this program only: nothing is installed on the PC. Call it before the window is made."""
+    menus = ASSETS.parent.parent / "menu" / "assets"  # the menu's own; in the built app they're all in ASSETS
+    files = [f for d in (ASSETS, menus) for f in sorted(d.glob("*.ttf"))]
     if sys.platform == "win32":
         import ctypes
         for f in files:
@@ -46,6 +47,15 @@ def load_fonts():
             f.write(f'<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>{ASSETS}</dir><dir>{menus}</dir>'
                     "<include ignore_missing=\"yes\">/etc/fonts/fonts.conf</include></fontconfig>")
         os.environ["FONTCONFIG_FILE"] = conf
+
+
+def other_letters(text):
+    return any("\u0400" <= c <= "\u04ff" for c in text)
+
+
+class Said(str):
+    """Words that are shown as they are: translated already, or a name, a code or a folder. Every other text the stage gets is
+    English, and it's translated where it's drawn (Stage.tr)."""
 
 
 class Control:
@@ -67,6 +77,7 @@ class Field:
         self.changed = self.enter = None
         self.entry = tk.Entry(stage, bg=FIELD_BG, fg=SUB, insertbackground=INK, relief="flat", bd=0, highlightthickness=0,
                               selectbackground="#6433ea", selectforeground=INK, font=stage.font(MEDIUM, size))
+        self.size = size
         self.entry.insert(0, hint)
         e = self.entry
         e.bind("<FocusIn>", self._in)
@@ -85,7 +96,7 @@ class Field:
     def _out(self, _=None):
         if not self.entry.get():
             self.empty = True
-            self.entry.insert(0, self.hint)
+            self.entry.insert(0, self.stage.say_it(self.hint))
             self.entry.configure(fg=SUB)
 
     def _key(self, e):
@@ -95,6 +106,13 @@ class Field:
     def _tell(self):
         if self.changed:
             self.changed(self.value())
+
+    def retell(self):
+        """Its hint and its lettering, in the language there is now."""
+        self.entry.configure(font=self.stage.font(MEDIUM, self.size))
+        if self.empty:
+            self.entry.delete(0, "end")
+            self.entry.insert(0, self.stage.say_it(self.hint))
 
     def value(self):
         return "" if self.empty else self.entry.get().strip()
@@ -128,6 +146,7 @@ class Stage(tk.Canvas):
         self.s = scale
         self.g = Glass(scale)
         self.photos, self.fonts, self.widths = {}, {}, {}
+        self.tr, self.other = None, False  # what translates (None: English), and whether its letters aren't in Sora
         self.controls, self.hot, self.layer = [], None, 0
         self.area = None
         self.build = None       # draws the page: build(stage)
@@ -174,45 +193,74 @@ class Stage(tk.Canvas):
             have = self.photos[id(im)] = (im, ImageTk.PhotoImage(im))
         return have[1]
 
-    def font(self, family, size):
+    def speak(self, tr, other):
+        """Another language from the next page on."""
+        self.tr, self.other = tr, other
+        self.widths.clear()
+
+    def say_it(self, text):
+        return text if isinstance(text, Said) else Said(self.tr(text) if self.tr else text)
+
+    def font(self, family, size, text=""):
+        if self.other or other_letters(text):
+            family = OTHER[family]
         k = (family, size)
         if k not in self.fonts:
-            self.fonts[k] = tkfont.Font(root=self, family=family, size=-max(1, round(size * self.s)), weight="bold" if family == BOLD else "normal")
+            self.fonts[k] = tkfont.Font(root=self, family=family, size=-max(1, round(size * self.s)), weight="bold" if family in (BOLD, OTHER[BOLD]) else "normal")
         return self.fonts[k]
 
     def wide(self, text, size, family=MEDIUM):
+        text = self.say_it(text)
         k = (text, size, family)
         if k not in self.widths:
             if len(self.widths) > 4000:
                 self.widths.clear()
-            self.widths[k] = self.font(family, size).measure(text) / self.s
+            self.widths[k] = self.font(family, size, text).measure(text) / self.s
         return self.widths[k]
+
+    def small(self, text, size, family, most, least=0.72):
+        """The size for a text of one line: another language's words get smaller before they're cut."""
+        said = self.say_it(text)
+        if said != text:
+            full = size
+            while size > full * least and self.wide(said, size, family) > most:
+                size -= 0.5
+        return size
 
     def cut(self, text, size, family, most):
         """The text, or as much of it as fits with an ellipsis."""
+        text = self.say_it(text)
         if self.wide(text, size, family) <= most:
             return text
         lo, hi = 0, len(text)
         while lo < hi:
             mid = (lo + hi + 1) // 2
-            if self.wide(text[:mid].rstrip() + "\u2026", size, family) <= most:
+            if self.wide(Said(text[:mid].rstrip() + "\u2026"), size, family) <= most:
                 lo = mid
             else:
                 hi = mid - 1
-        return text[:lo].rstrip() + "\u2026"
+        return Said(text[:lo].rstrip() + "\u2026")
 
     def lines(self, text, size, family, most, limit=9):
         out, line = [], ""
-        for word in text.split():
-            t = (line + " " + word).strip()
+        for word in self.say_it(text).split():
+            t = Said((line + " " + word).strip())
             if line and self.wide(t, size, family) > most:
                 out.append(line)
-                t = word
+                t = Said(word)
             line = t
         out.append(line)
         if len(out) > limit:
-            out = out[:limit - 1] + [" ".join(out[limit - 1:])]
+            out = out[:limit - 1] + [Said(" ".join(out[limit - 1:]))]
         return [self.cut(x, size, family, most) for x in out]
+
+    def block(self, text, size, family, most, limit):
+        """-> (size, lines): another language's words get smaller until they fit in the lines there are."""
+        said = self.say_it(text)
+        least = size * 0.72 if said != text else size
+        while size > least and (len(self.lines(said, size, family, most)) > limit or any(self.wide(w, size, family) > most for w in map(Said, said.split()))):
+            size -= 0.5
+        return size, self.lines(said, size, family, most, limit)
 
     # ---- drawing (in units; inside the scrolling part y counts from its own top) ----
     def _y(self, y):
@@ -235,15 +283,18 @@ class Stage(tk.Canvas):
 
     def text(self, x, y, text, size=16, colour=INK, family=MEDIUM, anchor="w", most=None):
         if most is not None:
+            size = self.small(text, size, family, most)
             text = self.cut(text, size, family, most)
-        return self._made(self.create_text(round(x * self.s) + self.slide, round(self._y(y) * self.s), text=text, fill=colour, font=self.font(family, size),
+        text = self.say_it(text)
+        return self._made(self.create_text(round(x * self.s) + self.slide, round(self._y(y) * self.s), text=text, fill=colour, font=self.font(family, size, text),
                                            anchor=anchor, tags=self.tags_now))
 
     def words(self, x, y, text, size=16, colour=SUB, family=MEDIUM, most=400, lead=1.45, limit=9):
         """Text over as many lines as it needs. -> how many."""
-        ls = self.lines(text, size, family, most, limit)
+        step = size * lead
+        size, ls = self.block(text, size, family, most, limit)
         for i, line in enumerate(ls):
-            self.text(x, y + i * size * lead, line, size, colour, family)
+            self.text(x, y + i * step, line, size, colour, family)
         return len(ls)
 
     def control(self, key, x, y, w, h, press, help_="", glass=("glass", "on"), r=16, **kw):
@@ -261,6 +312,7 @@ class Stage(tk.Canvas):
         c = self.control(key, x, y, w, h, press, help_, {"quiet": ("quiet", "on"), "go": ("on", "lit"), "red": ("red", "red_on"),
                                                          "inrow": ("quiet", "lit")}[kind], r or min(h / 2, 22), **kw)
         side = size * 1.35 + 8 if icon else 0
+        size = self.small(label, size, SEMI, w - 24 - side)
         label = self.cut(label, size, SEMI, w - 24 - side)
         x0 = x + (w - self.wide(label, size, SEMI) - side) / 2
         if icon:
@@ -519,7 +571,9 @@ class Stage(tk.Canvas):
         if self.help_items:
             item, most, _ = self.help_items
             t = (self.hot.help if self.hot and self.hot.layer == 0 else "") or self.default_help
-            self.itemconfigure(item, text=self.cut(t, 15, MEDIUM, most))
+            size = self.small(t, 15, MEDIUM, most)
+            t = self.cut(t, size, MEDIUM, most)
+            self.itemconfigure(item, text=t, font=self.font(MEDIUM, size, t))
 
     # ---- short messages, where the help line is ----
     def say(self, text, kind="info"):
@@ -543,9 +597,9 @@ class Stage(tk.Canvas):
         was, self.tags_now, sl, self.slide = self.tags_now, ("msg",), self.slide, 0
         self.pane(x, y, w, h, "sheet", 18)
         self.image(self.g.dot(11, rgb(colour)), x + 26, y + h / 2, "center")
-        ls = self.lines(text, 14.5, SEMI, w - 76, 2)
+        size, ls = self.block(text, 14.5, SEMI, w - 76, 2)
         for i, line in enumerate(ls):
-            self.text(x + 48, y + h / 2 + (i - (len(ls) - 1) / 2) * 20, line, 14.5, INK, SEMI)
+            self.text(x + 48, y + h / 2 + (i - (len(ls) - 1) / 2) * 20, line, size, INK, SEMI)
         self.tags_now, self.slide = was, sl
         if slide:
             left = [round(24 * self.s)]

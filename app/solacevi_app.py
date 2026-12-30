@@ -20,13 +20,14 @@ from pathlib import Path
 from tkinter import colorchooser, filedialog
 
 import carry
+import lang
 import stage as ui
 from glass import ASSETS
 from omcore import (BODIES, BOTH, DISCORD_INVITE, EXTRAS, FONTS, HEADER_STYLES, ICON_STYLES, OUTFITS, POSES, READY_THEMES,
                     RELEASES_API, REPO, SCENES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, THEMES, CodeError, GameDir, Item,
                     Library, decode, decode_all, encode, encode_all, file_name, is_all_code, migrate_old_library, person_name, shown_size,
                     story_to_vimp, theme_look, update_offer)
-from stage import BOLD, GOOD, INK, MEDIUM, SEMI, SUB, WARN, Field, Stage
+from stage import BOLD, GOOD, INK, MEDIUM, SEMI, SUB, WARN, Field, Said, Stage
 
 try:
     from version import VERSION
@@ -234,8 +235,9 @@ def draw_theme(c, d, x0, y0, width, s):
     L = theme_look(d)
     k = L["text_size"] / 100
     weight = {0: "normal", 1: "normal", 2: "bold"}[L["font"]]
-    body = (MEDIUM, -max(9, round(13 * k * s)), weight)
-    small = (MEDIUM, -max(8, round(10.5 * k * s)))
+    medium = ui.OTHER[MEDIUM] if c.other else MEDIUM
+    body = (medium, -max(9, round(13 * k * s)), weight)
+    small = (medium, -max(8, round(10.5 * k * s)))
     backdrop_top = backdrop_bot = "#2b3038"
     w = width
     rows = [("Wardrobe", "hanger", None), ("Face & Body", "face", None), ("Director", "camera", None),
@@ -267,7 +269,7 @@ def draw_theme(c, d, x0, y0, width, s):
             c.create_rectangle(x0 + r + 1 + i, y0 + 1, x0 + r + 4 + i, y0 + 3,
                                fill=mix(L["accent"], L["accent2"], i / max(1, w - 2 * r)), outline="")
     c.create_text(x0 + 18, y0 + 30, anchor="w", text=NAME, fill=L["text"], font=(BOLD, -round(17 * k * s), "bold"))
-    c.create_text(x0 + 18, y0 + 52, anchor="w", text="Home", fill=L["subtext"], font=small)
+    c.create_text(x0 + 18, y0 + 52, anchor="w", text=c.say_it("Home"), fill=L["subtext"], font=small)
     # rows
     sel = 2
     for i, (label, icon, val) in enumerate(rows):
@@ -292,7 +294,7 @@ def draw_theme(c, d, x0, y0, width, s):
                 round_rect(c, tx, y - 10, tx + 20, y + 10, max(2, int(6 * L["round"] / 100)), fill=tile, outline="")
             c.create_oval(tx + 6, y - 4, tx + 14, y + 4, outline=col, width=2)
             tx += 30
-        c.create_text(tx, y, anchor="w", text=label, fill=fg, font=body)
+        c.create_text(tx, y, anchor="w", text=c.say_it(label), fill=fg, font=body)
         right = x0 + w - 20
         if icon == "slider":
             a, b2 = right - 90, right - 34
@@ -311,7 +313,7 @@ def draw_theme(c, d, x0, y0, width, s):
     dy = y0 + h - 56
     c.create_line(x0 + 14, dy, x0 + w - 14, dy, fill=mix(panel, L["text"], 0.12))
     c.create_text(x0 + 18, dy + 22, anchor="w", width=w - 36, fill=L["subtext"], font=small,
-                  text="Add people, dress them, place them and pose them.")
+                  text=c.say_it("Add people, dress them, place them and pose them."))
     return h
 
 
@@ -368,6 +370,8 @@ class App(tk.Tk):
         self.bind("<FocusIn>", lambda e: self.after(80, self.look_at_clipboard) if e.widget is self else None)
         self.bind("<Control-f>", lambda e: self.go_find())
         self.bind("<Control-v>", self.paste_anywhere)
+        self.names = set()       # of the saves: never translated
+        self.langs = None        # the languages there are, and the one picked (here or in the menu)
         self.open_library(first=True)
         if not self.cfg.get("tutorial_seen"):
             self.remember(tutorial_seen=True)
@@ -517,9 +521,9 @@ class App(tk.Tk):
             tx = x + i * (tw + GAP)
             st.control(key, tx, y, tw, th, do, help_, r=18)
             st.icon(icon, tx + 40, y + 42, 36)
-            ls = st.lines(name, 20, BOLD, tw - 40)
+            size, ls = st.block(name, 20, BOLD, tw - 40, 2)
             for n, line in enumerate(ls):
-                st.text(tx + 22, y + th - 30 - (len(ls) - 1 - n) * 26, line, 20, INK, BOLD)
+                st.text(tx + 22, y + th - 30 - (len(ls) - 1 - n) * 26, line, size, INK, BOLD)
             if key == "fixes" and news:
                 st.image(st.g.dot(14, ui.rgb(WARN)), tx + tw - 30, y + 24)
         self.bar(st, "Pick what you want to do.")
@@ -605,7 +609,7 @@ class App(tk.Tk):
             st.icon("pin" if it.pinned else ICON[kind], x + 34, m, 26)
             extra = kind in EXTRAS
             who = in_short(it) if extra else it.who.capitalize() if it.who else "Anyone"
-            st.text(x + 64, m, it.name, 17, INK, SEMI, most=w * 0.42 - 72)
+            st.text(x + 64, m, Said(it.name), 17, INK, SEMI, most=w * 0.42 - 72)
             c.subs = [st.text(x + w * 0.43, m, who, 15, SUB, most=w * (0.24 if extra else 0.15)), st.text(x + w * (0.68 if extra else 0.60), m, saved_when(it), 14, SUB,
                                                                                                        most=w * (0.32 if extra else 0.40) - 148)]
             st.button(("share", it.file), x + w - 128, y + 9, 120, 42, "Share", lambda: self.share(it), "share", "inrow", 15,
@@ -691,7 +695,7 @@ class App(tk.Tk):
             self.after_idle(lambda: self.page == "look" and not self.item(self.about) and self.back())
             return self.bar(st, "")
         x, w, kind = self.x, self.w, it.kind
-        self.head(st, it.name, "Back" if len(self.trail) < 3 or self.trail[-2][0] not in ("looks", "list") else "My Looks" if self.trail[-2][0] == "looks" else KIND_TITLE[kind])
+        self.head(st, Said(it.name), "Back" if len(self.trail) < 3 or self.trail[-2][0] not in ("looks", "list") else "My Looks" if self.trail[-2][0] == "looks" else KIND_TITLE[kind])
         self.bar(st, "Share it, change its name, or see what's in it.")
         top = EDGE + 62 + GAP
         tiles = [("pin", "Unpin" if it.pinned else "Pin to the Top", "pin", lambda: self.pin(it), "Pinned looks come first, here and in the game."),
@@ -719,7 +723,7 @@ class App(tk.Tk):
         st.text(x + 24, y + 30, "Share it", 19, INK, BOLD)
         st.text(x + 24, y + 58, f"Send this code to a friend. They add it, and they have the same {'one' if kind in EXTRAS else 'look'}.", 15, SUB, most=w - 48)
         try:
-            code = encode(it)
+            code = Said(encode(it))
         except CodeError as e:
             code = f"This one can't be shared: {e}"
         st.pane(x + 20, y + 80, w - 40, 44, "field", 14)
@@ -735,9 +739,9 @@ class App(tk.Tk):
             ink = "#ffd0de" if red else INK
             st.control(key, tx, y, tw, tall, do, help_, ("red", "red_on") if red else ("glass", "on"), 18)
             st.icon(icon, tx + 34, y + 34, 29, ink)
-            ls = st.lines(name, 15, SEMI, tw - 26, 2)
+            size, ls = st.block(name, 15, SEMI, tw - 26, 2)
             for n, line in enumerate(ls):
-                st.text(tx + 18, y + tall - 24 - (len(ls) - 1 - n) * 21, line, 15, ink, SEMI)
+                st.text(tx + 18, y + tall - 24 - (len(ls) - 1 - n) * 21, line, size, ink, SEMI)
         y += tall + GAP
         st.pane(x, y, w, wear)
         lead = "To wear it:" if kind in (OUTFITS, BODIES, BOTH) else "To use it:"
@@ -777,7 +781,7 @@ class App(tk.Tk):
             self.after_idle(self.back)
             return self.bar(st, "")
         x, w = self.x, self.w
-        self.head(st, "What's in It", it.name if len(it.name) < 22 else "Back")
+        self.head(st, "What's in It", Said(it.name) if len(it.name) < 22 else "Back")
         top = EDGE + 62 + GAP
         room = self.room(st, top)
         if it.kind == THEMES:
@@ -800,7 +804,7 @@ class App(tk.Tk):
             if it.kind != OUTFITS:
                 rows.append(("Size", None, f"{shown_size(it.shape, it.who):.0f}%"))
             for g, span in (("body", 100.0), ("face", 100.0), ("fit", 10.0)):
-                rows += [(pretty(k) + ("" if g == "body" else f" ({g})"), v / span, f"{v:+g}") for k, v in sorted(it.shape.get(g, {}).items())]
+                rows += [(self.slider_name(k, g), v / span, f"{v:+g}") for k, v in sorted(it.shape.get(g, {}).items())]
             rows += [(a, None, b) for a, b in map(piece_words, it.pieces())]
 
         def draw(i, y):
@@ -814,6 +818,12 @@ class App(tk.Tk):
                 self.line(st, a, b, y + 22, "#3a2468")
                 self.line(st, min(mid, end), max(mid, end), y + 22, "#a77bff" if bar >= 0 else WARN)
         st.open_area(top, top + room + GAP - 4, (len(rows), 48, draw))
+
+    def slider_name(self, key, group):
+        """As the menu calls it where there's another language for it, else by its key."""
+        there, words = self.st.say_it(key.replace("_", " ").title()), pretty(key)
+        known = there.lower() != words.lower()
+        return Said((there if known else words) + ("" if group == "body" else f" ({self.st.say_it(group)})"))
 
     def line(self, st, a, b, y, colour, thick=6):
         """A round-ended bar from a to b."""
@@ -844,7 +854,7 @@ class App(tk.Tk):
         for p in people:
             px, py = cx + p.get("x", 0) * k, cy - p.get("y", 0) * k
             st.image(st.g.dot(14, (227, 198, 255)), px, py, "center")
-            st.text(px, py - 20, str(p.get("name", "")), 14, SUB, anchor="center", most=170)
+            st.text(px, py - 20, Said(p.get("name", "")), 14, SUB, anchor="center", most=170)
 
     # ---- what you can do with a look ----
     def share(self, it, post=False):
@@ -948,10 +958,10 @@ class App(tk.Tk):
         """A look as a .json file, or several into a folder."""
         one = len(items) == 1
         if one:
-            to = filedialog.asksaveasfilename(parent=self, title="Export File", initialdir=self.files_folder(), initialfile=file_name(items[0].name),
-                                              defaultextension=".json", filetypes=[("Saved look", "*.json")])
+            to = filedialog.asksaveasfilename(parent=self, title=self.st.say_it("Export File"), initialdir=self.files_folder(), initialfile=file_name(items[0].name),
+                                              defaultextension=".json", filetypes=[(self.st.say_it("Saved look"), "*.json")])
         else:
-            to = filedialog.askdirectory(parent=self, title=f"Where to put the {len(items)} files", initialdir=self.files_folder())
+            to = filedialog.askdirectory(parent=self, title=self.st.say_it(f"Where to put the {len(items)} files"), initialdir=self.files_folder())
         if not to:
             return
         try:
@@ -970,7 +980,7 @@ class App(tk.Tk):
     def import_files(self):
         if not self.need_lib():
             return
-        paths = filedialog.askopenfilenames(parent=self, title="Import File", initialdir=self.files_folder(), filetypes=[("Saved look", "*.json")])
+        paths = filedialog.askopenfilenames(parent=self, title=self.st.say_it("Import File"), initialdir=self.files_folder(), filetypes=[(self.st.say_it("Saved look"), "*.json")])
         if not paths:
             return
         self.remember(files_folder=os.path.dirname(paths[0]))
@@ -1010,7 +1020,7 @@ class App(tk.Tk):
             it = items[i]
             c = st.control(("pick", it.kind, it.file), x, y + 2, w, 56, (lambda: self.name_combined(outfit, it)) if outfit else (lambda: self.go("pick", it)))
             st.icon(ICON[it.kind], x + 34, y + 30, 26)
-            st.text(x + 64, y + 30, it.name, 17, INK, SEMI, most=w * 0.5)
+            st.text(x + 64, y + 30, Said(it.name), 17, INK, SEMI, most=w * 0.5)
             c.subs = [st.text(x + w * 0.6, y + 30, (it.who.capitalize() if it.who else "Anyone") + (", body" if it.kind == BODIES else ""), 15, SUB)]
             st.icon("right", x + w - 28, y + 30, 16)
         st.open_area(top, top + self.room(st, top) + GAP - 4, (len(items), 66, draw))
@@ -1085,7 +1095,7 @@ class App(tk.Tk):
             st.pane(x, y, w, 96, "warn", 18)
             st.icon("warn", x + 42, y + 48, 32, WARN)
             st.text(x + 78, y + 32, "This code doesn't work", 18, INK, BOLD)
-            st.text(x + 78, y + 62, self.first_big(wrong) + ".", 15, "#ffe6c0", most=w - 100)
+            st.text(x + 78, y + 62, Said(self.first_big(st.say_it(wrong)) + "."), 15, "#ffe6c0", most=w - 100)
             return y + 96
         st.pane(x, y, w, h, r=18)
         st.icon("check", x + 38, y + 34, 26, GOOD)
@@ -1097,7 +1107,7 @@ class App(tk.Tk):
         else:
             same = self.lib.find_same(got) if self.lib else None
             st.text(x + 62, y + 34, "You already have this one" if same else "This code works", 17, GOOD, BOLD)
-            big, small, icon = (same or got).name, in_short(got) + ".", ICON[got.kind]
+            big, small, icon = Said((same or got).name), in_short(got) + ".", ICON[got.kind]
             label, do = ("Open It", lambda: self.open_look(same)) if same else ("Add It", self.add_code)
         bw = min(300, w * 0.36)
         st.icon(icon, x + 58, y + 100, 50)
@@ -1286,7 +1296,7 @@ class App(tk.Tk):
         y += 8
         bad = self.trouble["what"] if self.trouble else None
         found = self.game.found()
-        checks = [("folder", "Your game folder", str(self.game.mods.parent) if found else "I can't find it by myself"),
+        checks = [("folder", "Your game folder", Said(self.game.mods.parent) if found else "I can't find it by myself"),
                   ("vicehook", "ViceHook, the program that loads mods", "It's there" if bad not in ("folder", "vicehook") else "It's not in your game"),
                   ("menu", "The SolaceVI menu in your game", "It's there" if bad is None else "It's another version than this app's" if bad == "old" else "It's not in your game" if bad == "menu" else "Comes after the step above")]
         for what, name, words in checks:
@@ -1396,18 +1406,24 @@ class App(tk.Tk):
         room = self.room(st, top)
         st.open_area(top - 6, top + room + GAP - 4)
         y = 6
-        folder = str(self.game.mods.parent) if self.game.found() else "Not picked yet"
+        folder = Said(self.game.mods.parent) if self.game.found() else "Not picked yet"
         self.titled(st, x, y, w, 74, "Game Folder", folder, "folder", w - 360)
         st.button("folder", x + w - 132, y + 14, 118, 46, "Change", self.pick_folder, None, "go" if not self.game.found() else "quiet", 15, "Pick the folder your game runs from.")
         if self.game.found():
             st.button("open", x + w - 262, y + 14, 118, 46, "Open", self.open_folder, None, "quiet", 15, "Opens the folder on your PC.")
+        y += 74 + GAP
+        c = st.control("language", x, y, w, 74, lambda: self.go("language", None, self.langs.now), "The language of this app and of the menu in the game.")
+        st.icon("globe", x + 42, y + 37, 34)
+        st.text(x + 78, y + 24, "Language", 17, INK, SEMI, most=w - 140)
+        c.subs = [st.text(x + 78, y + 50, Said(self.langs.names[self.langs.now]), 14.5, SUB)]
+        st.icon("right", x + w - 32, y + 37, 18)
         y += 74 + GAP
         for key, cfg, name, words, icon in (("news", "update_check", "Tell Me About Updates", "Looks for a new version when the app starts.", "update"),
                                             ("notice", "notice_codes", "Notice Codes I Copy", "Copy a code anywhere, and the app offers to add it.", "paste")):
             on = self.cfg.get(cfg) is not False
             c = st.control(key, x, y, w, 74, lambda k=key, f=cfg: self.toggle(k, f), "Press to turn it on or off.")
             st.icon(icon, x + 42, y + 37, 34)
-            st.text(x + 78, y + 24, name, 17, INK, SEMI)
+            st.text(x + 78, y + 24, name, 17, INK, SEMI, most=w - 230)
             c.subs = [st.text(x + 78, y + 50, words, 14.5, SUB, most=w - 230)]
             st.switch(c, x + w - 78, y + 22, on)
             y += 74 + GAP
@@ -1415,8 +1431,8 @@ class App(tk.Tk):
                                            ("about", "About and Credits", f"Version {VERSION}", "info", lambda: self.go("about"))):
             c = st.control(key, x, y, w, 74, do)
             st.icon(icon, x + 42, y + 37, 34)
-            st.text(x + 78, y + 24, name, 17, INK, SEMI)
-            c.subs = [st.text(x + 78, y + 50, words, 14.5, SUB)]
+            st.text(x + 78, y + 24, name, 17, INK, SEMI, most=w - 140)
+            c.subs = [st.text(x + 78, y + 50, words, 14.5, SUB, most=w - 140)]
             st.icon("right", x + w - 32, y + 37, 18)
             y += 74 + GAP
         st.close_area(y - GAP + 10)
@@ -1432,6 +1448,29 @@ class App(tk.Tk):
                 self.check_update()
             else:
                 self.update_info, self.update_state = None, "off"
+
+    def p_language(self, st, _):
+        x, w = self.x, self.w
+        self.head(st, "Language", "Settings")
+        self.bar(st, "Pick one. The menu in the game changes with it.")
+        top = EDGE + 62 + GAP
+        codes = list(self.langs.names)
+
+        def pick(code):
+            self.speak(code)
+            self.again()
+
+        def draw(i, y):
+            code = codes[i]
+            c = st.control(code, x, y + 2, w, 56, lambda: pick(code))
+            name = Said(self.langs.names[code])
+            st.text(x + 28, y + 30, name, 17, INK, SEMI)
+            if code in self.langs.unchecked:
+                at = x + 28 + st.wide(name, 17, SEMI) + 24
+                c.subs = [st.text(at, y + 30, "New, and still being checked by people who speak it", 14, SUB, most=x + w - 60 - at)]
+            if code == self.langs.now:
+                st.icon("check", x + w - 34, y + 30, 24, GOOD)
+        st.open_area(top, top + self.room(st, top) + GAP - 4, (len(codes), 66, draw))
 
     def p_how(self, st, _):
         x, w = self.x, self.w
@@ -1469,10 +1508,10 @@ class App(tk.Tk):
         st.open_area(top - 6, top + room + GAP - 4)
         y = 6
         for title, words in (
-                (f"{NAME} {VERSION}", f"{CREDIT}. Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."),
-                ("Where your looks are", str(self.lib.root) if self.lib else "Pick your game folder first."),
+                (Said(f"{NAME} {VERSION}"), f"{CREDIT}. Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."),
+                ("Where your looks are", Said(self.lib.root) if self.lib else "Pick your game folder first."),
                 ("Credits", "The wardrobe, body shape and weather engine by ACDevkit and contributors (MIT License). Body Shape and Face Shape research by Modmee, KLVS and Z-ROX. "
-                 "Snow on the Ground research from Dynamic Weather & Seasons by lagman-kgierek. ViceHook by Ethan Aldrich (MIT License). The Sora font by The Sora Project Authors "
+                 "Snow on the Ground research from Dynamic Weather & Seasons by lagman-kgierek. ViceHook by Ethan Aldrich (MIT License). The Sora font by The Sora Project Authors and the Onest font by The Onest Project Authors "
                  "(SIL Open Font License). The licences are in the licenses folder.")):
             n = len(st.lines(words, 15, MEDIUM, w - 48))
             h = 62 + n * 22
@@ -1595,7 +1634,7 @@ class App(tk.Tk):
     def pick_colour(self, key, name):
         v = self.theme["vals"]
         now = v.get(key) or theme_look(v).get("edge" if key == "outline_color" else key, "#888888")
-        got = colorchooser.askcolor(color=now, parent=self, title=name)
+        got = colorchooser.askcolor(color=now, parent=self, title=self.st.say_it(name))
         if got and got[1]:
             v[key] = got[1].upper()
             self.again()
@@ -1628,6 +1667,8 @@ class App(tk.Tk):
         """Reads the saves again."""
         self.stamp = self.lib.stamp() if self.lib else None
         self.saves = {k: self.lib.items(k) if self.lib else [] for k in KIND_TITLE}
+        self.names.clear()
+        self.names.update(i.name for items in self.saves.values() for i in items)
 
     def open_library(self, first=False):
         self.lib = None
@@ -1646,10 +1687,24 @@ class App(tk.Tk):
                 self.remember(migrated=True)
                 if n:
                     self.after(800, lambda: self.say(f"Brought {many(n, 'outfit')} over from the old app.", "ok"))
+        self.langs = lang.Languages(self.game.data, self.names.__contains__)
+        if self.cfg.get("language"):  # picked before the game folder was
+            self.speak(self.cfg["language"])
+        else:
+            self.speak()
         self.load()
         self.trouble = self.find_trouble()
         if not first:
             self.again()
+
+    def speak(self, code=None):
+        """The app in another language, picked here (code), or by the menu or Windows (None)."""
+        if code in self.langs.names:
+            self.langs.choose(code)
+            self.remember(language="" if self.game.found() else code)  # the game folder keeps it, for the menu too
+        self.st.speak(self.langs.tr, self.langs.other_letters())
+        for f in (self.find, self.code, self.name, self.theme_name):
+            f.retell()
 
     def need_lib(self):
         if not self.lib:
@@ -1666,7 +1721,7 @@ class App(tk.Tk):
         self.say("That's the one. Your looks are here now.", "ok")
 
     def pick_folder(self):
-        d = filedialog.askdirectory(parent=self, title=PICK_TITLE)
+        d = filedialog.askdirectory(parent=self, title=self.st.say_it(PICK_TITLE))
         if d:
             self.set_folder(d)
 
@@ -1687,6 +1742,9 @@ class App(tk.Tk):
         if (t or {}).get("what") != (self.trouble or {}).get("what"):
             changed = changed or self.page in ("home", "fixes", "settings", "how")
         self.trouble = t
+        if self.langs.refresh():  # picked in the menu
+            self.speak()
+            changed = True
         if changed:
             self.again()
         self.after(1000, self.poll)

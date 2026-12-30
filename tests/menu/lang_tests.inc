@@ -130,6 +130,7 @@ static void langFit(const char* path) {
         std::function<void(int, const std::string&)> go = [&](int depth, const std::string& way) {
             const ui::Menu& m = page();
             const std::string name = m.image.empty() ? m.title : m.image, one = name + (name.find("wardrobe") == 0 ? "" : ":" + m.title);
+            frames(14);  // the page has stopped sliding
             const std::vector<ui::Item> items = m.items;
             for (size_t i = 0; i < items.size() && i < 60; ++i) ui::select(int(i)), state(way + " > " + items[i].label);
             if (!done.insert(one).second || depth > 6) return;
