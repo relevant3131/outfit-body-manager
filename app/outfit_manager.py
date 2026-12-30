@@ -1126,6 +1126,8 @@ class App(tk.Tk):
         """Shows what the code in the box holds, as soon as it's there."""
         was = self.read
         self.read = self.decoded(text)
+        if self.offer and self.offer["code"] == (text or "").strip():
+            self.offer = None  # it's being looked at right here
         if self.page == "code" and (self.read or was):
             self.st.show(self.draw_page, hot="add" if self.read and not self.read[1] else "paste")
             if self.read and not self.read[1]:

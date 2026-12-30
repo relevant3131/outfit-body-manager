@@ -281,6 +281,12 @@ def main():
     app.clip = None
     app.look_at_clipboard()
     pump(app)
+    key("<Control-v>")  # pasted by hand instead: one question is enough
+    assert app.page == "code" and app.read[0].name == "Disco" and app.offer is None
+    app.home_to()
+    app.clip = None
+    app.look_at_clipboard()
+    pump(app)
     press("offer-yes")
     assert "Disco" in names(OUTFITS) and app.page == "look"
     app.home_to(("settings", None))
