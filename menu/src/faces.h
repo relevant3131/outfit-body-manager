@@ -27,6 +27,7 @@ bool partsFromOutfit(const std::string& list, json::Value* shape);  // an outfit
 bool namedAfterPed(const std::string& name);  // a save called after somebody who isn't Jason or Lucia
 bool partsFromName(const std::string& name, json::Value* shape);  // no face or body at all: whose they were, by the save's name
 json::Value shapeBefore(const json::Value& shape);  // 1.3.9: a save's shape with your own sliders from before its body swap
+float wornSize(int lead);    // 2.0.0 beta 32: the size of the person whose body lead (1 Jason, 0 Lucia) has on; 0: their own, or not known
 bool sizeFromSwap(const json::Value& shape);  // 1.3.9: saved before heights were matched: the size its body has now stays
 bool slidersGoOnAfter(const json::Value& shape, bool swappedBodyNow);  // 1.3.9: its sliders go on again after its body
 void fromShape(const json::Value& shape, const std::string* clothes = nullptr);  // no such keys (a body type saved before 1.1.0): the face and body stay as they are; clothes (1.3.9): the list wearOutfitOver puts on next

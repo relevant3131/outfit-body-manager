@@ -316,6 +316,7 @@
                 home(), omui::useNewMenu(false), frames(2), top();
             }
 
+#include "size_tests.inc"
             // ---- the ped you were up to beta 22
             {
                 

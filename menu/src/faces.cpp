@@ -3092,6 +3092,11 @@ bool bodySwappedNow() {
     const int w = game::lead();
     return w >= 0 && g_lead[w].now.part[BODY].on();
 }
+float wornSize(int lead) {
+    if (lead != 0 && lead != 1) return 0.f;
+    const Part& b = g_lead[lead].now.part[BODY];
+    return b.on() && !b.fresh ? bodyFrom(b.shape).size : 0.f;  // (fresh: its layers didn't go on, so its size hasn't either)
+}
 bool swappedNow() {
     const int w = game::lead();
     return w >= 0 && (g_lead[w].now.part[FACE].on() || g_lead[w].now.part[BODY].on());

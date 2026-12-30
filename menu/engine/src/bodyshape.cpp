@@ -303,12 +303,15 @@ struct Shape {
 struct Dof { uint32_t id; float value; bool has; };  // one control of a body: its value when it can be read
 Shape g_s[3];
 int g_who = -1;                // whose body is on screen now: JASON, LUCIA, OTHER, or -1 (none: another model, no game)
-Shape& cur() { return g_s[g_who == JASON ? JASON : g_who == OTHER ? OTHER : LUCIA]; }
+int whoNow() { return g_who == JASON ? JASON : g_who == OTHER ? OTHER : LUCIA; }  // whose sliders the pages show
+Shape& cur() { return g_s[whoNow()]; }
 const char* whoKey(int w) { return w == JASON ? "jason" : w == OTHER ? "ped" : "lucia"; }
 const char* whoName(int w) { return w == JASON ? "Jason" : w == OTHER ? "Your Ped" : "Lucia"; }
 bool g_loaded = false, g_dirtySave = false;
 double g_saveAt = 0;
 float g_macro[2] = {};         // the Body Fat and Body Muscle rows (an average, set from the controls when a page opens)
+std::function<float(int)> g_wornSize;  // 2.0.0 beta 32: the size of the person whose body a lead (1 Jason, 0 Lucia) has on (0: their own)
+float g_sizeRow = 100.f, g_sizeUsual = 100.f;  // the Body Size row, and what its 100% is of the lead's own size (usualPct)
 int g_root = -1, g_groupMenu[G_COUNT] = {}, g_faceMenu = -1, g_faceSect[S_COUNT] = {}, g_fitMenu = -1, g_bounceMenu = -1;
 bool g_faceDirty = true, g_fitDirty = true, g_bounceDirty = true, g_bodyDirty = true;
 
@@ -386,6 +389,31 @@ bool anyFace(const Shape& s) { for (float v : s.face) if (v != 0) return true; r
 bool anyFit(const Shape& s) { for (float v : s.fit) if (v != 0) return true; return false; }
 bool anyBounce(const Shape& s) { return s.bounce[0] > 0 || s.bounce[1] > 0; }
 bool anyActive(const Shape& s) { return anyBody(s) || s.size != 100.f || anyFace(s) || anyFit(s) || anyBounce(s); }
+// Somebody's size as a percentage of a lead's own, as a match sets it.
+float pctOf(float size, float own) {
+    const float pct = std::min(kMaxSize / own * 100.f, std::max(kLeastPct, std::round(size / own * 1000.f) / 10.f));
+    return std::fabs(pct - 100.f) < 0.5f ? 100.f : pct;
+}
+// 2.0.0 beta 32 ("btw body size should default at 100 if thats default"): what the menu calls 100%: the normal size of whoever is worn.
+// Shape::size, the saves and the codes stay a share of the lead's own size, so every height is what it was and older versions read them.
+float usualPct(int w) {
+    const float theirs = w != OTHER && g_wornSize ? g_wornSize(w == JASON ? 1 : 0) : 0.f;
+    return theirs > 0.8f && theirs < 1.3f && g_s[w].own > 0 ? pctOf(theirs, g_s[w].own) : 100.f;
+}
+float shownPct(float size, float usual) {
+    if (size == 100.f && std::fabs(usual - 100.f) < 1.5f) return 100.f;  // a save of a ped this close to the lead's size has a plain 100 (sizeAcross)
+    const float v = size / usual * 100.f;
+    return std::fabs(v - 100.f) < 0.5f ? 100.f : v;
+}
+// The page follows when somebody's body goes on or comes off while it's open.
+void sizeRowTick(double now) {
+    static double next = 0;
+    if (now < next || !ui::isOpen()) return;
+    next = now + 0.25;
+    if (std::fabs(usualPct(whoNow()) - g_sizeUsual) < 0.01f) return;
+    g_sizeUsual = usualPct(whoNow());
+    ui::refresh();
+}
 float faceValue(int i, float pct) { return pct >= 0 ? pct / 100.f * kFace[i].hi : -pct / 100.f * kFace[i].lo; }
 
 // ============================================================================================
@@ -2461,6 +2489,7 @@ void tick(double now) {
         g_dirtySave = false;
         save();
     }
+    sizeRowTick(now);
 #if defined(_WIN32) && defined(_MSC_VER)
     if (!check()) return;
     if (g_coreFault.load()) {
@@ -2697,8 +2726,13 @@ void randomFace(Shape& s) {
     for (int i = 0; i < NF; ++i) s.face[i] = kFace[i].random ? snap(rnd(-60.f, 60.f), 5.f) : 0.f;
 }
 
+// The size Reset gives: 100% on the slider.
+float resetSize(const Shape& s) {
+    const float usual = usualPct(whoNow());
+    return shownPct(s.size, usual) == 100.f ? s.size : usual;
+}
 void bodyMoved() {
-    if (g_written[g_who == JASON ? JASON : g_who == OTHER ? OTHER : LUCIA].empty()) g_ownAgain = true;
+    if (g_written[whoNow()].empty()) g_ownAgain = true;
     g_bodyDirty = true;
     touch();
 }
@@ -2765,6 +2799,7 @@ void facePage(ui::Menu& m, int sect) {
 }  // namespace
 
 int faceMenu() { return g_faceMenu; }
+void setWornSize(std::function<float(int)> f) { g_wornSize = std::move(f); }
 // 1.3.3: a head-model slider of the lead's (1 Jason, 0 Lucia), -1 .. 1 (facemesh.cpp)
 float meshFace(int lead, const char* key) {
     load();
@@ -2846,10 +2881,11 @@ int buildMenu() {
                [] { setAll(cur(), 2, g_macro[1]); bodyMoved(); }).exp();
         const float own = s.own > 0 ? s.own : 1.f;
         const float maxPct = std::floor(kMaxSize / own * 100.f);
-        m.real("Body Size", &s.size, std::min(kMinSizePct, s.size), maxPct, 1.f, "%.0f%%", "The whole body's size, as a share of the "
-                                                                   "character's own (100%). By hand it goes at most 3% "
-                                                                   "smaller; a swap can make you as short as they are.",
-               [] { g_bodyDirty = true; touch(); }).exp();
+        g_sizeUsual = usualPct(whoNow());
+        g_sizeRow = shownPct(s.size, g_sizeUsual);
+        m.real("Body Size", &g_sizeRow, std::min({kMinSizePct, g_sizeUsual, s.size}) / g_sizeUsual * 100.f, maxPct / g_sizeUsual * 100.f, 1.f, "%.0f%%",
+               "How big the whole body is. 100% is the normal size of who you have on: Jason's or Lucia's own, or that person's with a ped's body on.",
+               [] { cur().size = g_sizeRow * g_sizeUsual / 100.f; g_bodyDirty = true; touch(); }).exp();
         m.toggle("Stand Straight When Taller", &s.stand, "A taller body stands on bent knees in this game, and a shorter one "
                  "off the ground. This moves the hips and straightens the legs so the feet stay on the ground.", [] { g_bodyDirty = true; touch(); }).exp();
         const std::set<uint32_t> have = presentControls();
@@ -2866,10 +2902,10 @@ int buildMenu() {
             touch();
             ui::refresh();
         }).exp();
-        m.action("Reset Body", "Every body slider and the size back to the character's own (face, fit and bounce stay).", [] {
+        m.action("Reset Body", "Every body slider back to the character's own, and Body Size to 100% (face, fit and bounce stay).", [] {
             Shape& s = cur();
             for (float& v : s.body) v = 0;
-            s.size = 100.f;
+            s.size = resetSize(s);
             g_bodyDirty = true;
             touch();
             ui::refresh();
@@ -2877,9 +2913,9 @@ int buildMenu() {
         m.action("Reset Everything", "Body, size, face, clothes fit and bounce all back to the character's own.", [] {
             Shape& s = cur();
             const auto base = s.base;
-            const float own = s.own;
+            const float own = s.own, size = resetSize(s);
             s = Shape{};
-            s.base = base, s.own = own;
+            s.base = base, s.own = own, s.size = size;
             g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = true;
             touch();
             ui::refresh();
@@ -3081,9 +3117,8 @@ int matchBody(const PedBody& d, const std::string& whoName_) {
     {
         const float before = sh.size;
         if (d.size > 0.f && sh.own > 0.f) {
-            sh.size = std::min(kMaxSize / sh.own * 100.f, std::max(kLeastPct, std::round(d.size / sh.own * 1000.f) / 10.f));
-            if (std::fabs(sh.size - 100.f) < 0.5f) sh.size = 100.f;
-            else sh.stand = true;
+            sh.size = pctOf(d.size, sh.own);
+            if (sh.size != 100.f) sh.stand = true;
         } else if (sh.size < 100.f)
             sh.size = 100.f;
         if (sh.size != before) ++moved;
@@ -3108,8 +3143,7 @@ bool sizeOfSwap(float size, const std::string& whoName_) {
     const float was = sh.size;
     if (!(size > 0.8f && size < 1.25f) || (std::fabs(was - 97.f) > 0.05f && std::fabs(was - 100.f) > 0.05f)) return false;
     if (sh.own <= 0) sh.own = kOwnSize[who];
-    float pct = std::min(kMaxSize / sh.own * 100.f, std::max(kLeastPct, std::round(size / sh.own * 1000.f) / 10.f));
-    if (std::fabs(pct - 100.f) < 0.5f) pct = 100.f;
+    const float pct = pctOf(size, sh.own);
     if (std::fabs(pct - was) < 0.05f) return false;
     sh.size = pct;
     if (pct != 100.f) sh.stand = true;

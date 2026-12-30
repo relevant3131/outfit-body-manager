@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POSES, RELEASES_API, REPO, SCENES, THEMES, CodeError,
                     FONTS, HEADER_STYLES, ICON_STYLES, READY_THEMES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, GameDir, Item,
-                    Library, decode, decode_all, encode, encode_all, is_all_code, migrate_old_library, person_name, story_to_vimp, theme_look, update_offer)
+                    Library, decode, decode_all, encode, encode_all, is_all_code, migrate_old_library, person_name, shown_size, story_to_vimp, theme_look, update_offer)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
@@ -1750,7 +1750,7 @@ class App(tk.Tk):
             chips.append((f"{len(item.pieces())} pieces", TEXT2, CARD2))
         if item.kind != OUTFITS:
             chips.append((f"{set_n} sliders", TEXT2, CARD2))
-            chips.append((f"size {item.shape.get('size', 100):.0f}%", TEXT2, CARD2))
+            chips.append((f"size {shown_size(item.shape, item.who):.0f}%", TEXT2, CARD2))
             for key, label in (("face_of", "Face"), ("body_of", "Body")):
                 if item.shape.get(key):
                     chips.append((f"{label}: {person_name(item.shape[key])}", "#e3c6ff", "#2a1f45"))

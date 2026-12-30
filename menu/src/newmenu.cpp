@@ -118,7 +118,7 @@ const std::map<std::string, Page>& pages() {
                        {"Makeup and nails", {{"Makeup"}, {"Someone Else's Makeup"}, {"Lashes"}, {"Nails"}, {"Remove My Makeup", nullptr, "Takes all your makeup off."}, {"@more"}}}},
                       {"Tattoos", "Earrings*", "Piercings*", "Grillz", "Chest Hair", "Body Hair", "Skin Details", "Makeup From Someone"}}},
         {"body_shape", {{{"Body", {{"Not Available"}, {"Body Fat", nullptr, "Fat on every part at once."}, {"Body Muscle", nullptr, "Muscle on every part at once."},
-                                   {"Body Size", nullptr, "How big your whole body is."},
+                                   {"Body Size", nullptr, "How big your whole body is. 100% is the normal size of who you have on."},
                                    {"Stand Straight When Taller", "Stand Straight", "Straight knees when your body is bigger or smaller than usual."}}},
                          {"One part at a time", {{"Chest"}, {"Belly & Waist"}, {"Hips & Butt"}, {"Legs"}, {"Arms & Shoulders"}, {"Back & Neck"}, {"Anatomy"},
                                                  {"Body Part Sizes", "Longer or Shorter Parts", "Make arms, legs, head or hands longer, shorter, thicker or slimmer."}}},
