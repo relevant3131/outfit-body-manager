@@ -19,7 +19,8 @@ namespace omui {
 struct Look {
     int accent = 0;        // index into accentNames()
     int side = 0;          // 0 left (the default since 1.1.0), 1 right
-    int scale = 100;       // % of the menu's size at 1080p
+    int scale = 100;       // Menu Size, % (10 .. 150): of its size at 1080p from 70 up (omui.cpp, menuScale)
+    int length = 100;      // Menu Length, % (10 .. 100): how much of the room down the screen a long list takes
     bool blur = true;      // the game blurred behind the menu (ViceHook 0.21 and newer; else a darker panel)
     bool warnings = true;  // warnings and errors as notifications too (always in ViceHook.log)
     // 2.0.0 beta 2, the new menu (solace.inc, newmenu.cpp). The old one keeps its own settings above.

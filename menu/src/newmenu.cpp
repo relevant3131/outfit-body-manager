@@ -157,7 +157,7 @@ const std::map<std::string, Page>& pages() {
                                         {"Lock Controls Pad Button", "Lock Controls (Controller)", "Press it on its own, in this menu: the game only gets walking and looking.", "lock"},
                                         {"Lock Controls Key", "Lock Controls (Keyboard)", "The same on the keyboard. Select this, then press the key you want.", "lock"},
                                         {"In the Menu", "All the Buttons", "Up and Down move, A selects, B goes back and X is undo. LB and RB flip between two pages. The mouse works too."}}},
-                           {"How it looks", {{"Language", nullptr, nullptr, "globe"}, {"Color"}, {"See-Through"}, {"Menu Side", nullptr, "Which side of the screen the menu is on."}, {"Menu Size", nullptr, "How big the menu is."},
+                           {"How it looks", {{"Language", nullptr, nullptr, "globe"}, {"Color"}, {"See-Through"}, {"Menu Side", nullptr, "Which side of the screen the menu is on."}, {"Menu Size"}, {"Menu Length"},
                                              {"Blur the Game"}, {"Use My Theme"}, {"Themes"}}},
                            {"Sounds and messages", {{"Menu Sounds"}, {"Show Warnings", nullptr, "Tells you when something didn't work."}}},
                            {"When the game loads", {{"Keep My Swaps on Load", "Keep My Look", "Your swapped face and body, and the clothes with them, come back when the game loads."}}},
@@ -165,7 +165,7 @@ const std::map<std::string, Page>& pages() {
                           {"Theme", "Accent Colour", "Blur Behind the Menu", "Controls", "Appearance", "Use the New Menu", "Record the Game's Natives (Research)", "Clothing Scan (Test Builds Only)"}}},
         {"settings_bugs", {{{"", {{"Record the Game's Natives (Research)", "Record What the Game Does", "Only when we ask you to. Switch it on, do the thing, then switch it off.", "play"},
                                   {"Clothing Scan (Test Builds Only)", "Clothing Scan", "Looks for clothes this menu doesn't have yet and writes one file to send."}, {"Files"}, {"@more"}}}},
-                           {"Keep My Swaps on Load", "Controls", "Appearance", "About", "Use the New Menu", "Version", "ViceHook", "Discord", "Credits"}}},
+                           {"Keep My Swaps on Load", "Controls", "Appearance", "About", "Use the New Menu", "Designed By", "Founded By", "Version", "ViceHook", "Discord", "Credits"}}},
     };
     return v;
 }

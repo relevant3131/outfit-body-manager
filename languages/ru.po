@@ -537,9 +537,6 @@ msgstr "Ctrl и эта клавиша. Выберите, потом нажмит
 msgid "Up and Down move, A selects, B goes back and X is undo. LB and RB flip between two pages. The mouse works too."
 msgstr "Вверх и вниз — выбор строки, A — выбрать, B — назад, X — отменить. LB и RB переключают две страницы. Мышь тоже работает."
 
-msgid "How big the menu is."
-msgstr "Насколько крупное меню."
-
 msgid "Your swapped face and body, and the clothes with them, come back when the game loads."
 msgstr "Чужое лицо и тело вместе с одеждой вернутся, когда игра загрузится."
 
@@ -3142,8 +3139,14 @@ msgstr "Язык этого меню и приложения для ПК. Он �
 msgid "Menu Size"
 msgstr "Размер меню"
 
-msgid "How big the menu is drawn (100%% at 1080p)."
-msgstr "Насколько крупное меню (100%% при 1080p)."
+msgid "How big the menu is. 10%% is as small as its letters can get."
+msgstr "Насколько крупное меню. При 10%% буквы самые мелкие, какие возможны."
+
+msgid "Menu Length"
+msgstr "Длина меню"
+
+msgid "How long the menu gets on pages with a list. Lower it to see fewer rows at once."
+msgstr "Насколько длинное меню на страницах со списком. Уменьшите, чтобы видеть меньше строк сразу."
 
 msgid "Blur Behind the Menu"
 msgstr "Размытие за меню"
@@ -3168,6 +3171,12 @@ msgstr "Вернуть все настройки к изначальным?"
 
 msgid "Reset"
 msgstr "Сбросить"
+
+msgid "Designed By"
+msgstr "Дизайн"
+
+msgid "Founded By"
+msgstr "Основатель"
 
 msgid "Version"
 msgstr "Версия"
@@ -4642,8 +4651,8 @@ msgstr "Понятно"
 msgid "Thank you to everyone on this page."
 msgstr "Спасибо всем, кто есть на этой странице."
 
-msgid "%s. Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."
-msgstr "%s. Сохраняйте, надевайте и отправляйте друзьям наряды и персонажей для Jason и Lucia. В игре это отдельное меню: зажмите R3 и нажмите крестовину влево или нажмите F3."
+msgid "Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."
+msgstr "Сохраняйте, надевайте и отправляйте друзьям наряды и персонажей для Jason и Lucia. В игре это отдельное меню: зажмите R3 и нажмите крестовину влево или нажмите F3."
 
 msgid "Where your looks are"
 msgstr "Где лежат ваши образы"

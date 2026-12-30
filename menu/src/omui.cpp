@@ -563,10 +563,18 @@ int fillList(const ui::Menu& m, int top, float maxH, float s, std::vector<RowAt>
     }
     return i;
 }
+// Menu Size, as large as this screen draws it. From 70% up it's the number itself. Under that it goes down in even steps to the
+// smallest one that still has letters: ViceHook draws none under 6 pixels, and the menu's small ones are 15 (the old one's 13) at 1080p.
+float menuScale() {
+    const float screen = g_winH / 1080.f, size = float(std::max(10, std::min(150, g_look.scale))) / 100.f, least = std::min(0.7f, 6.f / (g_look.newMenu ? 15.f : 13.f) / screen);
+    return screen * (size >= 0.7f ? size : least + (0.7f - least) * (size - 0.1f) / 0.6f);
+}
+// Menu Length: a list's height, from the fewest rows (10%) to all there's room for (100%).
+float menuLength(float least, float room) { return least + std::max(0.f, room - least) * float(std::max(10, std::min(100, g_look.length)) - 10) / 90.f; }
 void computeLayout(const ui::Menu& m, ui::Frame& fr) {
     Layout& l = g_l;
     const int n = int(m.items.size());
-    l.s = g_winH / 1080.f * float(std::max(70, std::min(150, g_look.scale))) / 100.f;
+    l.s = menuScale();
     // 1.1.0: slimmer (was 480 wide, 46 a row, a 118 header): more of the game shows beside it
     l.w = 440.f * l.s;    // 1.2.0: a header with the logo and the page's icon, rows with icons
     l.headH = (m.search ? 146.f : 104.f) * l.s;  // 1.4.1: a page with a search field has it under its title
@@ -584,7 +592,7 @@ void computeLayout(const ui::Menu& m, ui::Frame& fr) {
     const float bar = (kBarOver + kBarH + kBarUnder) * l.s;
     const float all = float(std::max(1, n)) * l.rowH + float(nb) * bar - (n && !m.items[0].section.empty() ? (kBarOver - 4.f) * l.s : 0.f);
     const float room = g_winH - l.listY - 10.f * l.s - l.descH - l.footH - 30.f * l.s;
-    const float most = std::max(4.f * l.rowH, std::min(room, 12.f * l.rowH + float(std::min(nb, 5)) * bar));
+    const float most = menuLength(4.f * l.rowH, std::min(room, 12.f * l.rowH + float(std::min(nb, 5)) * bar));
     l.listH = std::min(all, most);
     // scrolled so the selected row is in view, with no empty space under the last one
     if (n) {
@@ -889,7 +897,8 @@ void loadSettings() {
     g_look.accent = ini.geti("accent", g_look.accent);
     g_look.side = ini.geti("menu_side", g_look.side) == 0 ? 0 : 1;
     if (ini.geti("layout", 1) < 2) g_look.side = 0;  // 1.1.0: the menu moved to the left by default (once; a later choice stays)
-    g_look.scale = std::max(70, std::min(150, ini.geti("menu_scale", g_look.scale)));
+    g_look.scale = std::max(10, std::min(150, ini.geti("menu_scale", g_look.scale)));
+    g_look.length = std::max(10, std::min(100, ini.geti("menu_length", g_look.length)));
     g_look.blur = ini.geti("menu_blur", g_look.blur ? 1 : 0) != 0;
     g_look.warnings = ini.geti("warnings", g_look.warnings ? 1 : 0) != 0;
     g_keys.key = ini.geti("open_key", g_keys.key);
@@ -924,6 +933,7 @@ void saveSettings() {
     ini.seti("menu_side", g_look.side);
     ini.seti("layout", 2);
     ini.seti("menu_scale", g_look.scale);
+    ini.seti("menu_length", g_look.length);
     ini.seti("menu_blur", g_look.blur ? 1 : 0);
     ini.seti("warnings", g_look.warnings ? 1 : 0);
     ini.seti("open_key", g_keys.key);

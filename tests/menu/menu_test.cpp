@@ -80,6 +80,8 @@ void* simNamedMemory(const wchar_t* name, size_t size) {
 // ---- The stand-in ViceHook ---------------------------------------------------------------------------------------------
 static int g_draws = 0, g_bad = 0;
 static float g_lowest = 0;  // how far down the screen anything was drawn
+static const float g_screenH = getenv("SVI_TEST_HEIGHT") ? float(atoi(getenv("SVI_TEST_HEIGHT"))) : 1080.f;
+static float g_smallest = 1e9f;  // the smallest letters, in pixels
 
 static bool g_oneEach = false;  // a piece put on takes the place of the one of its kind
 static FILE* g_capture = nullptr;  // SVI_TEST_FRAMES: this frame's drawing, one JSON line a call (tests/menu/render.py)
@@ -113,6 +115,7 @@ void drawTextFont(const char* s, float x, float y, float size, uint32_t c, int a
         fprintf(g_capture, "{\"k\":\"text\",\"x\":%g,\"y\":%g,\"s\":%g,\"c\":%u,\"a\":%d,\"f\":%d,\"t\":%s}\n", x, y, size, c, align, font,
                 jsonText(s).c_str());
     if (!(size > 0.f && size < 0.2f)) ++g_bad;
+    g_smallest = std::min(g_smallest, size * g_screenH);
     g_texts.push_back(s ? s : ""), g_textX[g_texts.back()] = x;
     const float w = getTextWidthFont(s, size, font);
     g_drawn.push_back({s ? s : "", align == 1 ? x - w / 2 : align == 2 ? x - w : x, y, w, size});
@@ -134,6 +137,7 @@ void drawLine(float x1, float y1, float x2, float y2, float w, uint32_t c) {
 }
 #include "newmenu_look.inc"
 float getTextWidthFont(const char* s, float size, int font) {
+    size = std::max(size, 6.f / g_screenH);  // ViceHook draws no letters under 6 pixels
     if (font >= 100) return ownWidth(font - 100, s) * size * (1080.f / 1920.f);  // 2.0.0: the new menu's own lettering
     return float(strlen(s)) * size * 0.5f * (1080.f / 1920.f);
 }
@@ -442,12 +446,14 @@ static void capture(const char* name) {
     if (!dir) return;
     const int scaleWas = omui::look().scale;
     if (const char* size = getenv("SVI_TEST_SCALE")) omui::look().scale = atoi(size);  // the pictures with another Menu Size
+    const int lengthWas = omui::look().length;
+    if (const char* length = getenv("SVI_TEST_LENGTH")) omui::look().length = atoi(length);  // ... and another Menu Length
     frames(8);  // the opening fade done
     g_capture = fopen((std::string(dir) + "/" + name + ".jsonl").c_str(), "wb");
     frame();
     if (g_capture) fclose(g_capture);
     g_capture = nullptr;
-    omui::look().scale = scaleWas;
+    omui::look().scale = scaleWas, omui::look().length = lengthWas;
 }
 static void key(int vk) {
     ui::onKeyboard(DWORD(vk), 1, 0, FALSE, FALSE, FALSE, FALSE);
@@ -5165,13 +5171,13 @@ int main() {
         // every size of the menu, every height of screen it fits: nothing past the bottom of the screen
         g_lowest = 0;
         const int scaleWas = omui::look().scale;
-        for (int sc = 70; sc <= 150; sc += 10) {
-            omui::look().scale = sc;
+        for (int sc = 10; sc <= 150; sc += 10) {
+            omui::look().scale = sc, omui::look().length = sc % 20 ? 100 : 40;
             for (int i = 0; i < 60; i += 7) key(VK_NEXT);
             key(VK_HOME);
             ui::pop(), frames(2), ui::push(longId), frames(2);
         }
-        omui::look().scale = scaleWas;
+        omui::look().scale = scaleWas, omui::look().length = 100;
         CHECK(g_lowest <= 1.f && seen, "at every Menu Size the whole menu is on the screen (lowest %.3f)", g_lowest);
         ui::pop();
         frames(2);
@@ -5225,6 +5231,7 @@ int main() {
     capture("5-appearance");
     for (int i = 0; i < 40 && fileText(g_root + "mods/SolaceVI/settings.ini").find("menu_side=1") == std::string::npos; ++i) usleep(50000);
     const std::string ini = fileText(g_root + "mods/SolaceVI/settings.ini");
+    CHECK(ini.find("menu_scale=100") != std::string::npos && ini.find("menu_length=100") != std::string::npos, "Menu Size and Menu Length as they came");
     CHECK(ini.find("accent=1") != std::string::npos && ini.find("menu_side=1") != std::string::npos && ini.find("open_pad_hold=128") != std::string::npos,
           "settings.ini keeps them (and the pad combo: R3 + d-pad Left)");
     frames(6);

@@ -227,8 +227,9 @@ void wheelEdge(const std::vector<float>& out, const std::vector<float>& in, uint
 }
 void wheelPane(const float* p, const float* line, int n, float cx, float cy, float s, float alpha, bool dim, bool lit = false) {
     const std::vector<float> out = wheelRound(p, n, 15 * s), in = wheelRound(line, n, 13 * s);
-    polyP(out, lit ? withAlpha(mixRgb(K.acc, K.tint, 0.12f), alpha) : withAlpha(solSee(K.tint, K.solid * (dim ? 0.62f : 1.f)), alpha));
-    wheelLight(out, cx, cy, s, alpha * (dim ? 0.6f : lit ? 1.4f : 1.f));
+    polyP(out, withAlpha(solSee(K.tint, K.solid * (dim ? 0.62f : 1.f)), alpha));
+    if (lit) polyP(out, withAlpha(solSee(K.acc, (kSolLitTop + kSolLitEnd) / 2), alpha));
+    wheelLight(out, cx, cy, s, alpha * (dim ? 0.6f : 1.f));
     wheelEdge(out, in, solSee(lit ? mixRgb(K.acc, 0xFFFFFFFF, 0.72f) : K.rim, dim ? 0.4f : 0.8f), solSee(lit ? 0xFFFFFFFF : K.light, dim ? 0.5f : 0.94f), alpha);
 }
 const char* wheelIcon(int group) {
@@ -269,7 +270,7 @@ void wheelDraw() {
         const emotes::Fav* f = wheelAt(i);
         if (!f && !stop) return;
         const bool ok = stop || wheelFits(*f);
-        const uint32_t ink = !ok ? mixRgb(K.soft, K.tint, 0.42f) : sel ? K.on : K.ink, soft = !ok ? ink : sel ? K.on : K.soft;
+        const uint32_t ink = !ok ? mixRgb(K.soft, K.tint, 0.42f) : sel ? K.sel : K.ink, soft = !ok ? ink : sel ? K.sel : K.soft;
         const float a = float(i) * 0.78539816f, r = 288.f * s, x = cx + std::sin(a) * r, y = cy - std::cos(a) * r, wide = (i % 4 == 2 ? 214.f : i % 2 ? 186.f : 192.f) * s;
         float size = 24.f * s;
         std::vector<Shown> l = wheelWrap(stop ? "Stop" : emotes::shortName(f->name), wide, size);
@@ -297,7 +298,7 @@ void wheelDraw() {
         ring8(0, p), ring8(-2.2f * s, line);
         const bool sel = W.sel < 0;
         wheelPane(p, line, 8, cx, cy, s, alpha, false, sel);
-        const uint32_t ink = sel ? K.on : K.soft;
+        const uint32_t ink = sel ? K.sel : K.soft;
         const float d = 24.f * s, up = 12.f * s;
         lineP(cx - d, cy - up - d, cx + d, cy - up + d, 6 * s, withAlpha(ink, alpha)), lineP(cx - d, cy - up + d, cx + d, cy - up - d, 6 * s, withAlpha(ink, alpha));
         text("Do nothing", cx, cy + 40 * s, 20.f * s, withAlpha(ink, alpha), 1, F_HEAD);
@@ -307,7 +308,7 @@ void wheelDraw() {
         float p[8], line[8], glow[8];
         wheelAround(W.sel, cx, cy, s, 0, p), wheelAround(W.sel, cx, cy, s, -2.2f * s, line);
         const bool any = W.sel == kStopAt || (wheelAt(W.sel) && wheelFits(*wheelAt(W.sel)));
-        for (int k = 3; k > 0 && any; --k) wheelAround(W.sel, cx, cy, s, float(k) * 1.6f * s, glow), wheelRing(wheelRound(glow, 4, 17 * s), wheelRound(p, 4, 15 * s), withAlpha(solSee(K.acc, 0.16f), alpha));
+        for (int k = 3; k > 0 && any; --k) wheelAround(W.sel, cx, cy, s, float(k) * 1.6f * s, glow), wheelRing(wheelRound(glow, 4, 17 * s), wheelRound(p, 4, 15 * s), withAlpha(solSee(K.acc, 0.12f), alpha));
         wheelPane(p, line, 4, cx, cy, s, alpha, !any, any);
         words(W.sel);
     }

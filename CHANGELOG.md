@@ -2,6 +2,19 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 39 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **The tile, row or tab you're on is see-through glass now**: its own look stays visible under the highlight. The emote wheel too.
+- **Menu Size goes from 10% to 150%** (it stopped at 70%). 10% is as small as the letters can get: about 40% of the normal size on a 1080p screen, less on
+  a bigger one. From 70% up every size is what it was.
+- **New: Menu Length**, right under Menu Size. A small menu showed more rows and got long; now you say how long. 100% is as before, 10% shows about five
+  rows. Pages with tiles don't change.
+- "EST 2026" and "Designed by HannaMalviaFX" on the banner are smaller, in the menu and in the app.
+- The credits, in the menu (Settings > About) and in the app, start with who made it: designed by HannaMalviaFX, founded by relevant3131. All the others are
+  still under it.
+
 ## 2.0.0 beta 38 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

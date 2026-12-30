@@ -354,6 +354,56 @@ static void newMenuTests() {
     CHECK(image() == "home" && drawn("SP Characters") && fileText(g_root + "mods/SolaceVI/settings.ini").find("new_menu=0") != std::string::npos, "Use the Old Menu: there it is, and it stays that way");
     pick("Settings"), pick("Use the New Menu");
     CHECK(image() == "home_new" && fileText(g_root + "mods/SolaceVI/settings.ini").find("new_menu=1") != std::string::npos, "Use the New Menu: back again");
+    {   // 2.0.0 beta 39: Menu Size down to 10%, and Menu Length
+        pick("Settings");
+        const int size = rowOf("Menu Size"), length = rowOf("Menu Length");
+        CHECK(size >= 0 && length == size + 1, "Menu Length is right under Menu Size");
+        auto wide = [] { float a = 0, b = 0; omui::screenUsed(&a, &b); return b - a; };
+        auto tall = [&] {  // how far down its lowest words are
+            g_smallest = 1e9f, frames(2);
+            float low = 0;
+            for (const auto& d : g_drawn) if (d.text == "Lock Controls") low = std::max(low, d.y + d.size);
+            return low;
+        };
+        omui::look().scale = 70, frames(2);
+        const float at70 = wide();
+        omui::look().scale = 100, frames(2);
+        const float at100 = wide();
+        CHECK(std::fabs(at70 / at100 - 0.7f) < 0.001f, "70%% and up are as they were (%.3f)", at70 / at100);
+        ui::select(size);
+        bool smaller = true;
+        for (int i = 0; i < 12; ++i) {
+            const float was = wide();
+            const int n = omui::look().scale;
+            key(VK_LEFT), frames(2);
+            smaller = smaller && (n > 10 ? wide() < was - 0.0001f && omui::look().scale == n - 10 : omui::look().scale == 10);
+        }
+        tall();
+        CHECK(smaller && omui::look().scale == 10 && g_smallest > 4.5f, "Left makes it smaller each time, down to 10%% (%.0f%% of the size of 100%%, letters from %.1f pixels)", wide() / at100 * 100, g_smallest);
+        for (int s : {10, 40, 70, 100, 150}) {
+            omui::look().scale = s, ui::refresh(), ui::select(length);
+            bool shorter = true;
+            float was = tall();
+            const float longest = was;
+            for (int n = 90; n >= 10; n -= 10) {
+                key(VK_LEFT);
+                const float now = tall();
+                shorter = shorter && now < was + (now > longest - 0.001f ? 0.001f : -0.001f) && omui::look().scale == s && omui::look().length == n && drawn("Menu Length"), was = now;
+            }
+            CHECK(shorter && longest <= 1.f && was < longest - 0.1f, "Menu Size %d%%: each step of Menu Length is shorter once the page reaches it, with the row you're on in view (%.2f to %.2f of the screen)", s, longest, was);
+            for (int i = 0; i < 9; ++i) key(VK_RIGHT);
+            CHECK(omui::look().length == 100, "and back to all of it");
+        }
+        omui::look().scale = 10, omui::look().length = 100, home(), pick("Clothes"), pick("Hoodies");
+        bool seen = true;
+        for (int i = 0; i < 90; ++i) key(VK_DOWN), seen = seen && drawn(page().items[size_t(ui::selected())].label.substr(0, 5));
+        CHECK(seen, "at 10%% a long list still scrolls with the row you're on in view");
+        for (int i = 0; i < 90; ++i) key(VK_UP);
+        home(), omui::look().scale = 100, frames(4);
+        pick("Settings"), pick("About");
+        CHECK(rowOf("Designed By") == 0 && rowOf("Founded By") == 1 && drawn("HannaMalviaFX") && drawn("relevant3131") && rowOf("Credits") > 1, "About: who made it on top, everybody else's credits still under it");
+        home();
+    }
     for (const auto& names : {std::string("Kerosene"), std::string("kerosene")}) {
         bool found = false;
         for (int i = 0; i < ui::menuCount(); ++i) for (const ui::Item& it : ui::get(i).items) found = found || (it.label + it.desc).find(names) != std::string::npos;
@@ -454,7 +504,8 @@ static void newMenuTests() {
     pick("Director"), capture("n20-director"), home();
     pick("Weather"), capture("n21-weather"), home();
     pick("Undo & Fix"), capture("n22-undo"), home();
-    pick("Settings"), capture("n23-settings"), key(VK_END), capture("n24-settings-end"), home();
+    pick("Settings"), pick("About"), capture("n23-about"), home();
+    pick("Settings"), ui::select(rowOf("Menu Length")), capture("n23-length"), key(VK_HOME), capture("n23-settings"), key(VK_END), capture("n24-settings-end"), home();
     pick("Clothes"), pick("Search All Clothing"), type("hoodie"), capture("n25-search"), key(VK_ESCAPE), home();
     pad(0x0002), capture("n26-home-pad"), pad(0x0001);
     {   // people's own themes in this look

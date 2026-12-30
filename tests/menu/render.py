@@ -66,7 +66,7 @@ def render(lines, out):
             xs, ys = [v * W for v in d["p"][::2]], [v * H for v in d["p"][1::2]]
             box = [min(xs), min(ys), max(xs), max(ys)]
         else:
-            f = font(d["f"], d["s"] * H * 8)  # measured and drawn large, then made small: letters stand where they should, as in the game
+            f = font(d["f"], max(6, d["s"] * H) * 8)  # no letters under 6 pixels, as in ViceHook; measured and drawn large, then made small: letters stand where they should, as in the game
             x, y = d["x"] * W, d["y"] * H
             tw = f.getlength(d["t"]) / 8
             x -= tw / 2 if d["a"] == 1 else tw if d["a"] == 2 else 0

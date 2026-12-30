@@ -108,7 +108,7 @@ const std::map<std::string, Page>& pages() {
                                 {"Undo", "", {"Undo Pad Combo", "Undo Keyboard Key"}},
                                 {"Emote wheel", "", {"Emote Wheel Pad Button", "Emote Wheel Key"}}}, "Good to know"}},
         {"settings_appearance", {{{"Colours", "", {"Theme", "Accent Colour"}},
-                                  {"Where and how big", "", {"Menu Side", "Menu Size", "Blur Behind the Menu"}},
+                                  {"Where and how big", "", {"Menu Side", "Menu Size", "Menu Length", "Blur Behind the Menu"}},
                                   {"Messages", "", {"Show Warnings"}},
                                   {"Start over", "", {"Reset Settings"}}}, "More"}},
         {"settings_theme", {{{"On now", "", {"Theme"}},
@@ -121,7 +121,8 @@ const std::map<std::string, Page>& pages() {
         {"settings_theme_style", {{{"The panel", "", {"Header", "Header Light", "Top Line", "Edge", "Corners", "See-Through"}},
                                    {"The rows", "", {"Selection", "Icons"}},
                                    {"The words", "", {"Text Size", "Lettering"}}}, "More"}},
-        {"settings_about", {{{"What you have", "", {"Version", "ViceHook", "Files"}},
+        {"settings_about", {{{"SolaceVI", "", {"Designed By", "Founded By"}},
+                             {"What you have", "", {"Version", "ViceHook", "Files"}},
                              {"Community and credits", "", {"Discord", "Credits"}}}, "More"}},
     };
     return v;

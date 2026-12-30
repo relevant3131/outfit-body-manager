@@ -36,6 +36,7 @@ except ImportError:
 
 NAME = "SolaceVI"
 CREDIT, SINCE = "Designed by HannaMalviaFX", "EST 2026"
+MADE_BY = (("Designed By", "HannaMalviaFX"), ("Founded By", "relevant3131"))
 PICK_TITLE = "The folder your emulator runs from (the one with the mods folder in it)"
 
 KIND_TITLE = {OUTFITS: "Outfits", BODIES: "Bodies", BOTH: "Characters", POSES: "Poses", SCENES: "Scenes", THEMES: "Menu Themes"}
@@ -497,8 +498,8 @@ class App(tk.Tk):
         bh = free - lh - th
         y = EDGE
         st.image(st.g.banner(w, bh), x, y)
-        for words, at in ((SINCE, y + 19), (CREDIT, y + bh - 19)):
-            st.text(x + w / 2, at, words, 13, "#a08cc4", anchor="center")
+        for words, at in ((SINCE, y + 16), (CREDIT, y + bh - 16)):
+            st.text(x + w / 2, at, words, 10.5, "#a08cc4", anchor="center")
         y += bh + GAP
         self.strip(st, x, y, w)
         y += 56 + GAP
@@ -1507,8 +1508,13 @@ class App(tk.Tk):
         room = self.room(st, top)
         st.open_area(top - 6, top + room + GAP - 4)
         y = 6
+        st.pane(x, y, w, 88, r=18)
+        for i, (what, who) in enumerate(MADE_BY):
+            st.text(x + 24, y + 28 + i * 32, what, 16, SUB, MEDIUM)
+            st.text(x + w - 24, y + 28 + i * 32, Said(who), 18, INK, BOLD, anchor="e")
+        y += 88 + GAP
         for title, words in (
-                (Said(f"{NAME} {VERSION}"), f"{CREDIT}. Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."),
+                (Said(f"{NAME} {VERSION}"), "Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."),
                 ("Where your looks are", Said(self.lib.root) if self.lib else "Pick your game folder first."),
                 ("Credits", "The wardrobe, body shape and weather engine by ACDevkit and contributors (MIT License). Body Shape and Face Shape research by Modmee, KLVS and Z-ROX. "
                  "Snow on the Ground research from Dynamic Weather & Seasons by lagman-kgierek. ViceHook by Ethan Aldrich (MIT License). The Sora font by The Sora Project Authors and the Onest font by The Onest Project Authors "

@@ -94,7 +94,7 @@ inline BOOL GetClientRect(HWND, RECT* r){ static const int h = getenv("SVI_TEST_
 // Window checks of the full-screen watch (0.9.2): one game window, no ViceHook overlay window in the simulator.
 typedef intptr_t LPARAM; typedef void* HMONITOR;
 typedef BOOL (*WNDENUMPROC)(HWND, LPARAM);
-inline BOOL EnumWindows(WNDENUMPROC, LPARAM){ return 1; }
+inline BOOL EnumWindows(WNDENUMPROC found, LPARAM lp){ if (getenv("SVI_TEST_HEIGHT")) found((HWND)1, lp); return 1; }
 inline int GetClassNameW(HWND, wchar_t* b, int n){ if(n>0) b[0]=0; return 0; }
 inline BOOL IsWindowVisible(HWND){ return 1; }
 inline BOOL IsWindow(HWND h){ return h != nullptr; }

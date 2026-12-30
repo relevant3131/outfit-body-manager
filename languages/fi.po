@@ -536,9 +536,6 @@ msgstr "Ctrl ja tämä näppäin. Valitse tämä ja paina haluamaasi näppäint�
 msgid "Up and Down move, A selects, B goes back and X is undo. LB and RB flip between two pages. The mouse works too."
 msgstr "Ylös ja alas liikkuu, A valitsee, B palaa ja X kumoaa. LB ja RB vaihtavat kahden sivun välillä. Hiirikin toimii."
 
-msgid "How big the menu is."
-msgstr "Kuinka iso valikko on."
-
 msgid "Your swapped face and body, and the clothes with them, come back when the game loads."
 msgstr "Vaihdetut kasvosi ja vartalosi vaatteineen palaavat, kun peli latautuu."
 
@@ -3139,8 +3136,14 @@ msgstr "Tämän valikon ja tietokonesovelluksen kieli. Tämä on uusi ja vielä 
 msgid "Menu Size"
 msgstr "Valikon koko"
 
-msgid "How big the menu is drawn (100%% at 1080p)."
-msgstr "Kuinka isona valikko piirretään (100 %% on 1080p)."
+msgid "How big the menu is. 10%% is as small as its letters can get."
+msgstr "Kuinka iso valikko on. 10%%: kirjaimet ovat niin pieniä kuin mahdollista."
+
+msgid "Menu Length"
+msgstr "Valikon pituus"
+
+msgid "How long the menu gets on pages with a list. Lower it to see fewer rows at once."
+msgstr "Kuinka pitkä valikko on luettelosivuilla. Pienennä, niin näet vähemmän rivejä kerralla."
 
 msgid "Blur Behind the Menu"
 msgstr "Sumennus valikon takana"
@@ -3165,6 +3168,12 @@ msgstr "Palautetaanko kaikki asetukset alkuperäisiksi?"
 
 msgid "Reset"
 msgstr "Palauta"
+
+msgid "Designed By"
+msgstr "Suunnittelu"
+
+msgid "Founded By"
+msgstr "Perustaja"
 
 msgid "Version"
 msgstr "Versio"
@@ -4639,8 +4648,8 @@ msgstr "Selvä"
 msgid "Thank you to everyone on this page."
 msgstr "Kiitos kaikille tällä sivulla."
 
-msgid "%s. Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."
-msgstr "%s. Tallenna, pue ja jaa asuja ja hahmoja Jasonille ja Lucialle. Pelissä se on oma valikkonsa: pidä R3 pohjassa ja paina d-pad vasen, tai paina F3."
+msgid "Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."
+msgstr "Tallenna, pue ja jaa asuja ja hahmoja Jasonille ja Lucialle. Pelissä se on oma valikkonsa: pidä R3 pohjassa ja paina d-pad vasen, tai paina F3."
 
 msgid "Where your looks are"
 msgstr "Missä tyylisi ovat"

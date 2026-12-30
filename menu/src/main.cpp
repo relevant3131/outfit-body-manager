@@ -42,11 +42,11 @@ int findPage(const char* image) {
 }
 
 // ---- Settings ----------------------------------------------------------------------------------------------------------
-int g_accent = 0, g_side = 1, g_scale = 100, g_combo = 0, g_undoCombo = 0, g_wheelButton = 0, g_lockButton = 0;
+int g_accent = 0, g_side = 1, g_scale = 100, g_length = 100, g_combo = 0, g_undoCombo = 0, g_wheelButton = 0, g_lockButton = 0;
 bool g_blur = true, g_warnings = true;
 void pullSettings() {
     const omui::Look& l = omui::look();
-    g_accent = l.accent, g_side = l.side, g_scale = l.scale, g_blur = l.blur, g_warnings = l.warnings;
+    g_accent = l.accent, g_side = l.side, g_scale = l.scale, g_length = l.length, g_blur = l.blur, g_warnings = l.warnings;
     g_combo = omui::padComboIndex();
     if (g_combo < 0) g_combo = 0;
     g_undoCombo = omui::undoComboIndex();
@@ -56,7 +56,7 @@ void pullSettings() {
 }
 void pushSettings() {
     omui::Look& l = omui::look();
-    l.accent = g_accent, l.side = g_side, l.scale = g_scale, l.blur = g_blur, l.warnings = g_warnings;
+    l.accent = g_accent, l.side = g_side, l.scale = g_scale, l.length = g_length, l.blur = g_blur, l.warnings = g_warnings;
     const auto& combos = omui::padCombos();
     if (g_combo >= 0 && g_combo < int(combos.size()))
         omui::keys().padHold = combos[size_t(g_combo)].hold, omui::keys().padPress = combos[size_t(g_combo)].press;
@@ -179,7 +179,8 @@ SettingsPages buildSettings() {
                    : "The language of this menu and the desktop app. This one is new and still being checked, so some words may be wrong. Names of clothes stay in English.",
                    [] { lang::choose(s_language), ui::refresh(); }).keyNames().noSave();
         }
-        m.integer("Menu Size", &g_scale, 70, 150, 10, "%d%%", "How big the menu is drawn (100% at 1080p).", [] { pushSettings(); });
+        m.integer("Menu Size", &g_scale, 10, 150, 10, "%d%%", "How big the menu is. 10% is as small as its letters can get.", [] { pushSettings(); });
+        m.integer("Menu Length", &g_length, 10, 100, 10, "%d%%", "How long the menu gets on pages with a list. Lower it to see fewer rows at once.", [] { pushSettings(); });
         m.toggle("Blur Behind the Menu", &g_blur, "Blurs the game behind the menu (needs ViceHook 0.21 or newer and its "
                  "in-frame overlay; otherwise the panel is just darker).", [] { pushSettings(); });
         m.toggle("Show Warnings", &g_warnings, "Notifications when something couldn't be done. They're always written "
@@ -188,6 +189,8 @@ SettingsPages buildSettings() {
                  [] { omui::confirm("Put every setting back to how it came?", "Reset", onResetYes, nullptr); });
     };
     ui::get(about).rebuild = [](ui::Menu& m) {
+        m.info("Designed By", "", [] { return std::string("HannaMalviaFX"); }), m.items.back().icon = "star";
+        m.info("Founded By", "", [] { return std::string("relevant3131"); }), m.items.back().icon = "star";
         m.info("Version", "SolaceVI.", [] { return std::string(OM_VERSION); });
         m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads SolaceVI.asi).",
                [] { const uint32_t v = getHookVersion(); return util::fmt("%u.%u.%u", (v >> 16) & 255, (v >> 8) & 255, v & 255); });  // 1.3.4: was hex (001C01)

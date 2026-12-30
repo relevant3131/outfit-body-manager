@@ -536,9 +536,6 @@ msgstr "Ctrl y esta tecla. Elige esto y pulsa la tecla que quieras."
 msgid "Up and Down move, A selects, B goes back and X is undo. LB and RB flip between two pages. The mouse works too."
 msgstr "Arriba y abajo para moverte, A elige, B vuelve atrás y X deshace. LB y RB alternan entre dos páginas. El ratón también funciona."
 
-msgid "How big the menu is."
-msgstr "El tamaño del menú."
-
 msgid "Your swapped face and body, and the clothes with them, come back when the game loads."
 msgstr "La cara y el cuerpo que cambiaste, con su ropa, vuelven cuando carga el juego."
 
@@ -3139,8 +3136,14 @@ msgstr "El idioma de este menú y de la app de escritorio. Este es nuevo y aún 
 msgid "Menu Size"
 msgstr "Tamaño del menú"
 
-msgid "How big the menu is drawn (100%% at 1080p)."
-msgstr "El tamaño con que se dibuja el menú (100%% a 1080p)."
+msgid "How big the menu is. 10%% is as small as its letters can get."
+msgstr "El tamaño del menú. Con 10%% las letras son lo más pequeñas posible."
+
+msgid "Menu Length"
+msgstr "Largo del menú"
+
+msgid "How long the menu gets on pages with a list. Lower it to see fewer rows at once."
+msgstr "El largo del menú en las páginas con lista. Bájalo para ver menos filas a la vez."
 
 msgid "Blur Behind the Menu"
 msgstr "Desenfoque tras el menú"
@@ -3165,6 +3168,12 @@ msgstr "¿Dejar todos los ajustes como venían?"
 
 msgid "Reset"
 msgstr "Restablecer"
+
+msgid "Designed By"
+msgstr "Diseñado por"
+
+msgid "Founded By"
+msgstr "Fundado por"
 
 msgid "Version"
 msgstr "Versión"
@@ -4639,8 +4648,8 @@ msgstr "Entendido"
 msgid "Thank you to everyone on this page."
 msgstr "Gracias a todos los que están en esta página."
 
-msgid "%s. Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."
-msgstr "%s. Guarda, ponte y comparte conjuntos y personajes para Jason y Lucia. En el juego tiene su propio menú: mantén pulsado R3 y pulsa cruceta izquierda, o pulsa F3."
+msgid "Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."
+msgstr "Guarda, ponte y comparte conjuntos y personajes para Jason y Lucia. En el juego tiene su propio menú: mantén pulsado R3 y pulsa cruceta izquierda, o pulsa F3."
 
 msgid "Where your looks are"
 msgstr "Dónde están tus looks"

@@ -533,9 +533,6 @@ msgstr ""
 msgid "Up and Down move, A selects, B goes back and X is undo. LB and RB flip between two pages. The mouse works too."
 msgstr ""
 
-msgid "How big the menu is."
-msgstr ""
-
 msgid "Your swapped face and body, and the clothes with them, come back when the game loads."
 msgstr ""
 
@@ -3136,7 +3133,13 @@ msgstr ""
 msgid "Menu Size"
 msgstr ""
 
-msgid "How big the menu is drawn (100%% at 1080p)."
+msgid "How big the menu is. 10%% is as small as its letters can get."
+msgstr ""
+
+msgid "Menu Length"
+msgstr ""
+
+msgid "How long the menu gets on pages with a list. Lower it to see fewer rows at once."
 msgstr ""
 
 msgid "Blur Behind the Menu"
@@ -3161,6 +3164,12 @@ msgid "Put every setting back to how it came?"
 msgstr ""
 
 msgid "Reset"
+msgstr ""
+
+msgid "Designed By"
+msgstr ""
+
+msgid "Founded By"
 msgstr ""
 
 msgid "Version"
@@ -4636,7 +4645,7 @@ msgstr ""
 msgid "Thank you to everyone on this page."
 msgstr ""
 
-msgid "%s. Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."
+msgid "Save, wear and share outfits and characters for Jason and Lucia. In the game it's a menu of its own: hold R3 and press d-pad Left, or press F3."
 msgstr ""
 
 msgid "Where your looks are"
