@@ -274,6 +274,7 @@ struct Item {
     std::function<void()> enter;         // Int/List: on select (Enter / A), as opposed to fn after each change (Gamen0ut, #55)
     std::string key;                     // the row's name in settings.ini (Remember Options): its English label (saveAs())
     bool remember = true;                // Remember Options keeps this row's value between sessions (noSave(): it doesn't)
+    bool quiet = false;                  // Remember Options sets the value back without running fn (quietRestore())
     bool rawOpts = false;                // a List's options are shown as written, not translated (keyNames(): key names)
     const char* newIn = nullptr;         // NEW tag (markNew()): shown while the engine is this version, until you've seen it
     const char* rememberAs = nullptr;    // Remember Options keeps it under this page's name (rememberUnder(): a row moved off it)
@@ -343,6 +344,7 @@ struct Menu {
     Menu& noWrap();                              // the last item (a list) stops at its first and last option
     Menu& onEnter(std::function<void()> fn);     // the last item (a list): run fn on select, not on each change
     Menu& noSave();                              // the last item isn't remembered between sessions (Remember Options)
+    Menu& quietRestore();                        // the last item comes back without its change code running (Remember Options)
     Menu& keyNames();                            // the last List's options are key names: shown as on the key ("None" translated)
     Menu& saveAs(std::string key);               // the last item's name in settings.ini, when its label is built or translated
     Menu& markNew(const char* version);          // the last item is new in `version` ("0.11.0"): a NEW tag until it's seen

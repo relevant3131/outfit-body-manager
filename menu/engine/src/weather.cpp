@@ -86,12 +86,11 @@ int g_cur = -1;           // kTypes index in force (any group), -1: the game's o
 int g_rain = 0, g_wind = 0, g_snow = 0;  // g_snow: the snow level in force (0 off)
 int g_snowSel = 0;        // the Snow list's position
 int g_beforeSnow = -1;    // the weather before Snow took over
-int g_own = -1;           // 2.0.0 beta 31: the weather you picked yourself (not a scene's, not Snow's sky): what the next start brings back
-bool g_overSnow = false;  // it was picked while it snowed: it's the sky, not Snow's own
-bool g_keep = false;      // Keep on Missions (Keep This Weather up to beta 30)
+bool g_keep = false;      // Keep This Weather
 uint32_t g_hash = 0;      // what we asked for
 uint32_t g_seen = 0;      // the type the game reports for it
 uint32_t g_gameHash = 0;  // the game's own weather when the engine first took over (it's in the cycle)
+double g_check = 0;
 int g_reapplied = 0;
 
 // Our script timecycle modifier: its hash, strength and the index the game gave it.
@@ -121,58 +120,6 @@ void force(bool clouds) {
 void setFrozen(bool on) {
     if (game::nativeOk(kFrozen)) vh::invoke<void>(kFrozen, on ? 1 : 0);
 }
-
-// ---- 2.0.0 beta 31: a picked weather stays (Hanna, 30 Dec: the weather does not save) ----
-// Up to beta 30 a pick was only put back with Keep This Weather on. In Hanna's log something let go of it every 30 s: the runner's own fix
-// for stuck weather (larp-more-better's weather.rs, read there, none of it used here) counts how long a weather has been forced in free
-// roam and can't know that somebody picked it: 15 s after a mission, 30 s after a save, else 2 minutes. Now:
-//   - in free roam the pick is looked at every frame, and one that was let go is back in that same frame;
-//   - once it has been let go after standing a while, it's freshened every few seconds: the game's weather stands still for three frames
-//     (or, with Keep on Missions, runs for three), its own switch for that and back. Such a fix starts counting again when that changes, so
-//     it never gets to the end. Where nothing lets go of it, none of this is done;
-//   - missions, activities and cutscenes have their own weather, and the pick is back once they're over. With Keep on Missions it stays then too;
-//   - a weather somebody else forces in free roam (another mod's menu) is newer than the pick: the pick waits, and is back 3 s after that
-//     one is let go. Two that both put theirs back would flicker: the pick waits then as well, and the menu says why.
-enum class Has { Us, Story, Other };
-struct Hold {
-    Has who = Has::Us;
-    int idx = -1;              // the forced weather's number, as the game had it when ours went on (-1: can't be read here)
-    bool refused = false;      // the game hasn't loaded that weather: nothing to hold
-    double putAt = -1e9;       // ours went on, by you or by this
-    double from = -1e9;        // ours has stood since
-    double lostAt = -1e9, storyAt = -1e9, freeAt = -1e9, waitTill = 0, next = 0;
-    int quick = 0;             // put back again and again, each time gone within moments
-    bool said = false;         // told once for each pick
-    int letGo = 0;             // times it was let go after standing a while
-    bool fresh = false, freshNo = false, turning = false, turnBack = false;
-    int turnFrames = 0, letGoFresh = 0;
-    double turnAt = 0, turnNext = 0;
-} g_hold;
-bool g_started = false;         // the world has been there once this session
-double g_arrive = -1;           // when the world came back after a black screen or a switch; 0: seen to
-double g_saveAt = 0;           // what's picked goes to weather.ini then (0: nothing new)
-constexpr double kFreshEvery = 5.0, kStood = 8.0, kAfterStory = 3.0, kFreeFor = 3.0, kMoments = 1.5, kStandoff = 30.0;
-
-void freshEnd() {
-    if (g_hold.turning) setFrozen(g_hold.turnBack);
-    g_hold.turning = false;
-}
-void freshTick(double now, const weatherfix::Sky& sky) {
-    Hold& H = g_hold;
-    if (H.turning) {
-        if (++H.turnFrames >= 3 && now - H.turnAt >= 0.05) freshEnd(), H.turnNext = now + kFreshEvery;
-    } else if (H.fresh && now >= H.turnNext) {
-        H.turning = true, H.turnFrames = 0, H.turnAt = now;
-        H.turnBack = sky.known ? sky.frozen : g_keep;
-        setFrozen(!H.turnBack);
-    }
-}
-bool storyHasIt() {  // a mission, an activity or a cutscene
-    constexpr uint64_t kCutscene = 0x5729033625EDA6F2ull;
-    return weatherfix::missionNow() == 1 || (game::nativeOk(kCutscene) && vh::invoke<BOOL>(kCutscene));
-}
-bool awayNow() { return CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS(); }
-void changed() { g_saveAt = util::now() + 1.0; }  // you picked something: kept once you stop going through the list
 
 // ---- the script timecycle modifier (Rain, Snow) ----
 void tcApply(float seconds) {
@@ -1242,12 +1189,9 @@ int indexOf(const char* id) {
 }
 }  // namespace
 
-// Weather I goes on and is held (tick). A pick of yours comes in by apply, a scene's by applyName, Snow's sky by snowOn.
-static void put(int i) {
+void apply(int i) {
     if (i < 0 || i >= kTypeCount) return;
-    freshEnd();
-    const uint32_t before = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME(), beforePrev = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME();
-    const int forcedBefore = weatherfix::sky().forced;
+    const uint32_t before = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
     if (g_cur < 0) g_gameHash = before;  // the game's own weather, to hand back to later
     g_cur = i;
     g_hash = util::joaat(kTypes[i].id);
@@ -1257,8 +1201,7 @@ static void put(int i) {
     if (g_keep) setFrozen(true);
     const uint32_t prev = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME(), next = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
     if (prev == next && next) g_seen = next;
-    const weatherfix::Sky sky = weatherfix::sky();
-    const bool refused = next != g_hash && next == before && prev == beforePrev && (!sky.known || sky.forced == forcedBefore);  // nothing moved
+    const bool refused = next != g_hash && next == before && prev == before;
     util::log("weather: %s (%s 0x%08X): game now 0x%08X -> 0x%08X%s", kTypes[i].label, kTypes[i].id, g_hash, prev, next,
               next == g_hash ? "" : refused ? " (NOT TAKEN: not a loaded weather type)" : " (remapped)");
     if (refused) {
@@ -1267,25 +1210,12 @@ static void put(int i) {
     }
     for (size_t r = 0; r < g_main.size(); ++r)
         if (g_main[r] == i) g_sel = int(r);
-    Hold& H = g_hold;  // whatever held it before, this one is newer
-    H.who = Has::Us, H.refused = refused, H.idx = refused ? -1 : sky.forced;
-    H.putAt = H.from = util::now(), H.quick = 0, H.waitTill = 0, H.next = 0, H.said = false, H.turnNext = H.putAt + kFreshEvery;
+    g_check = util::now() + 0.5;
     if (g_tcHash) tcApply(0.5f);  // a weather change can drop the script modifier
-}
-
-void apply(int i) {
-    if (i < 0 || i >= kTypeCount) return;
-    put(i);
-    if (g_hold.refused) return;
-    g_own = i;
-    g_overSnow = g_snow > 0;
-    if (g_snow) g_beforeSnow = i;  // Snow off leaves this one, not the one from before it
-    changed();
 }
 
 // The weather back to the game's (not rain, wind or snow).
 void releaseWeather() {
-    freshEnd();
     g_keep = false;
     g_cur = -1;
     setFrozen(false);
@@ -1358,7 +1288,7 @@ void snowOff() {
     groundUpdate();
     tcClear();
     if (g_wind) { g_wind = 0; MISC::SET_WIND_SPEED(-1.0f); }
-    if (g_beforeSnow >= 0) put(g_beforeSnow);
+    if (g_beforeSnow >= 0) apply(g_beforeSnow);
     else releaseWeather();
     g_beforeSnow = -1;
 }
@@ -1370,8 +1300,7 @@ void snowOn(int level) {
     if (g_rain) g_rain = 0;  // one script modifier: the snow's
     g_snow = g_snowSel = level;
     const int w = indexOf(s.weather);
-    if (w >= 0 && g_cur != w) put(w);
-    g_overSnow = false;
+    if (w >= 0 && g_cur != w) apply(w);
     tcSet("w_mod_misc_hail", g_fallNative == 1 && !kGroundBuiltIn ? 0.f : s.hail);  // 1.3.3: no hail flakes with the game's snowfall
     groundUpdate();
     if (!snowOk()) util::log("weather: snow without the snow level (not 1.0.2.1)");
@@ -1393,7 +1322,6 @@ void backToNormal() {
     tcClear();
     releaseWeather();
     g_rain = g_wind = 0;
-    g_own = -1, g_overSnow = false;
     MISC::SET_RAIN(-1.0f);  // up to 0.9.1 the Rain list set this; hand it back too
     MISC::SET_WIND_SPEED(-1.0f);
     util::log("weather: back to the game's (persistent now 0x%08X, next 0x%08X)", forcedPersist(),
@@ -1402,7 +1330,7 @@ void backToNormal() {
 
 bool applyName(const std::string& name) {
     for (int i = 0; i < kTypeCount; ++i)
-        if (util::lower(name) == kTypes[i].id || util::lower(name) == util::lower(kTypes[i].label)) { put(i); return true; }  // held, but the next start has your own pick
+        if (util::lower(name) == kTypes[i].id || util::lower(name) == util::lower(kTypes[i].label)) { apply(i); return true; }
     util::log("weather: no weather type \"%s\"", name.c_str());
     return false;
 }
@@ -1612,36 +1540,35 @@ void addItems(int menu) {
         if (kTypes[i].group == 0) { g_main.push_back(i); names.push_back(kTypes[i].label); }
     for (int i = 0; i < kSnowCount; ++i) snowNames.push_back(kSnowLevels[i].name);  // Whiteout in lab builds only
     ui::get(menu)
-        .list("Weather", &g_sel, names, "Sets the weather at once, clouds and all. It stays until you pick another, also after a restart. Missions can have their own.",
+        .list("Weather", &g_sel, names, "Sets the weather at once, clouds and all, and it stays: the weather cycle waits.",
               [] { if (g_sel >= 0 && g_sel < int(g_main.size())) apply(g_main[size_t(g_sel)]); })
+        .quietRestore()  // the pick comes back; Keep This Weather (if it was on) puts it on again (Remember Options)
         .link("More Weather Types", more, "Every other weather type of the game: classic, seasonal and mission weathers.")
-        .toggle("Keep on Missions", &g_keep,
-                "Off: missions have their own weather, and yours is back after them. On: yours stays on missions too.",
+        .toggle("Keep This Weather", &g_keep,
+                "Also stops the game's weather updates, and puts the weather back at once if a mission or script "
+                "changes it.",
                 [] {
-                    freshEnd();
                     setFrozen(g_keep);
-                    g_hold.quick = 0, g_hold.waitTill = 0;
                     if (g_keep && g_cur < 0) apply(g_main.empty() ? 0 : g_main[size_t(g_sel)]);
-                    changed();
                 })
         .list("Rain", &g_rain, std::vector<std::string>(std::begin(kRainNames), std::end(kRainNames)),
               "Rain on top of any weather. Weather Decides hands it back. Rain and Snow take turns.",
-              [] { setRain(g_rain); changed(); })
+              [] { setRain(g_rain); })
         .exp()
         .list("Wind", &g_wind, std::vector<std::string>(std::begin(kWindNames), std::end(kWindNames)),
               "Wind speed: trees, flags, waves. Weather Decides hands it back.",
-              [] { MISC::SET_WIND_SPEED(kWind[g_wind]); changed(); });
+              [] { MISC::SET_WIND_SPEED(kWind[g_wind]); });
     ui::Menu& m = ui::get(menu);
     if (!kGroundBuiltIn) {  // a release build: Snow and Snow Day as 0.12.1 had them
         static const std::vector<std::string> groundModes = {"With the Snow", "Always", "Never"};
         m.list("Snow", &g_snowSel, snowNames,
                "Falling snow (white flakes) with snow settling on the ground, roofs and cars. Off restores the weather.",
-               [] { if (g_snowSel) snowOn(g_snowSel); else snowOff(); changed(); })
+               [] { if (g_snowSel) snowOn(g_snowSel); else snowOff(); })
             .exp()
             .list("Snow on the Ground", &g_groundMode, groundModes,
                   "The game's own snow cover. With the Snow: while Snow is on. Always: on any weather, even sunny. "
                   "It can take a few seconds to settle.",
-                  [] { groundUpdate(); changed(); })
+                  [] { groundUpdate(); })
             .exp()
             .markNew("1.3.3");
         static const std::vector<std::string> builds = {"Gradually", "Instantly"};
@@ -1651,15 +1578,15 @@ void addItems(int menu) {
         ui::get(snowSet)
             .list("Snow Builds Up", &g_snowBuild, builds,
                   "Gradually: the snow settles on the ground, roofs and cars over about a minute. Instantly: it's all there at once.",
-                  [] { groundUpdate(); changed(); })
+                  [] { groundUpdate(); })
             .list("Snow Around You", &g_snowNear, nearWays,
                   "Fill In: with Snow at Your Feet on, snow right up to you. The Game's Way: the game's own, with a bare circle around you.",
-                  [] { if (g_cover.on) coverKeep(true, util::now()); changed(); })
+                  [] { if (g_cover.on) coverKeep(true, util::now()); })
             .list("Snow Cover", &g_coverLook, coverLooks,
-                  "Even: the game's own thin cover. Thick Far Away: its winter cover, thicker in the distance.", [] { if (g_cover.on) coverKeep(true, util::now()); changed(); })
+                  "Even: the game's own thin cover. Thick Far Away: its winter cover, thicker in the distance.", [] { if (g_cover.on) coverKeep(true, util::now()); })
             .list("Falling Snow", &g_fallNative, fallWays,
                   "White Flakes: the hail effect, white day and night. The Game's Snowfall: its own snow particles (they can look "
-                  "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); changed(); });
+                  "dark in shade and at night), which may also settle on the ground near you.", [] { snowfallKeep(util::now(), true); });
         g_feetOn = !util::fileExists(util::dataDir() + L"snow_feet.off");  // 1.3.5: on unless turned off
         ui::get(snowSet).toggle("Snow at Your Feet", &g_feetOn, "Snow right up to you, with Snow Around You on Fill In (no bare "
                                 "circle). It works while the game starts, so restart the game after changing it. If the game "
@@ -1677,12 +1604,11 @@ void addItems(int menu) {
         ui::Menu& m2 = ui::get(menu);
         m2.link("Snow Settings", snowSet, "How the snow builds up, whether it reaches your feet, and how thick it looks.")
             .markNew("1.3.3")
-            .action("Snow Day", "Heavy snow, straight away, settling on everything.", [] { snowOn(4); changed(); })
+            .action("Snow Day", "Heavy snow, straight away, settling on everything.", [] { snowOn(4); })
             .exp()
             .action("White Christmas", "Light flurries with snow on the ground everywhere.", [] {
                 g_groundMode = 0;
                 snowOn(1);
-                changed();
             })
             .exp()
             .markNew("1.3.3");
@@ -1716,163 +1642,15 @@ void addItems(int menu) {
         });
     }
     m.action("Lightning Strike", "A lightning flash and thunder, now.", [] { MISC::FORCE_LIGHTNING_FLASH(); })
-        .action("Back to Normal Weather", "Hands the weather, rain, wind and snow back to the game.", [] { backToNormal(); changed(); })
-        .info("Current Weather", "What the sky does now. When a mission or another mod has the weather, yours waits and comes back after.", [] {
+        .action("Back to Normal Weather", "Hands the weather, rain, wind and snow back to the game.", [] { backToNormal(); })
+        .info("Current Weather", "What the game shows now (previous -> next while it changes).", [] {
             const uint32_t prev = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME(), next = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
-            const std::string is = prev == next ? displayNameOf(next) : displayNameOf(prev) + " -> " + displayNameOf(next);
-            if (g_cur < 0 || g_hold.refused || g_hold.who == Has::Us) return is;
-            return is + (g_hold.who == Has::Story ? i18n::tr(" (the mission's)") : i18n::tr(" (another mod's)"));
+            return prev == next ? displayNameOf(next) : displayNameOf(prev) + " -> " + displayNameOf(next);
         });
 }
 
-// ---- 2.0.0 beta 31: what you picked, for the next start (weather.ini) ----
-static std::wstring keptPath() { return util::stateDir() + L"weather.ini"; }
-static void save() {
-    util::Ini f;
-    f.set("weather", g_own >= 0 ? kTypes[g_own].id : "");
-    f.seti("on_missions", g_keep), f.seti("rain", g_rain), f.seti("wind", g_wind), f.seti("snow", g_snow), f.seti("over_snow", g_snow && g_overSnow);
-    f.seti("snow_ground", g_groundMode), f.seti("snow_build", g_snowBuild), f.seti("snow_near", g_snowNear), f.seti("snow_cover", g_coverLook), f.seti("snow_fall", g_fallNative);
-    f.saveSoon(keptPath(), "# Outfit & Body Manager: the weather you picked, put on again when the game starts. Back to Normal Weather empties it.");
-}
-static void restore() {
-    util::Ini f;
-    if (!f.load(keptPath())) return;
-    const auto one = [&f](const char* key, int count) { const int v = f.geti(key, 0); return v > 0 && v < count ? v : 0; };
-    if (!kGroundBuiltIn) g_groundMode = one("snow_ground", 3), g_snowBuild = one("snow_build", 2), g_snowNear = one("snow_near", 2), g_coverLook = one("snow_cover", 2), g_fallNative = one("snow_fall", 2);
-    const int w = indexOf(f.get("weather").c_str()), snow = one("snow", kSnowCount), rain = one("rain", int(sizeof kRainMods / sizeof kRainMods[0])),
-              wind = one("wind", int(sizeof kWind / sizeof kWind[0]));
-    const bool keep = one("on_missions", 2) == 1, over = one("over_snow", 2) == 1;
-    if (w < 0 && !snow && !rain && !wind && !g_groundMode) return;
-    util::log("weather: back as you left it: %s%s, rain %d, wind %d, snow %d, snow on the ground %d", w < 0 ? "the game's own" : kTypes[w].label, keep ? ", on missions too" : "", rain, wind, snow, g_groundMode);
-    g_keep = keep && (w >= 0 || snow);
-    if (w >= 0) apply(w);
-    if (rain) setRain(rain);
-    if (wind) g_wind = wind, MISC::SET_WIND_SPEED(kWind[wind]);
-    if (snow) {
-        snowOn(snow);
-        if (over && w >= 0) apply(w);
-    } else if (g_groundMode) groundUpdate();
-    g_saveAt = 0;  // as the file has it
-    if (g_own >= 0) util::toast(i18n::tr("Your weather is back: %s").c_str(), displayNameOf(util::joaat(kTypes[g_own].id)).c_str());
-}
-// The first moment you're in the world this session, and what a load may have taken.
-static void arrive(double now) {
-    if (awayNow() || !game::exists(game::me()) || !MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME()) { g_arrive = -1; return; }
-    if (g_arrive < 0) g_arrive = now;
-    if (g_arrive == 0 || now - g_arrive < 1.0) return;
-    g_arrive = 0;
-    if (!g_started) {
-        g_started = true;
-        if (!session::on() && !g_saveAt && !owned()) restore();
-        return;
-    }
-    const float wind = g_snow && kSnowLevels[g_snow].wind >= 0.f ? kSnowLevels[g_snow].wind : g_wind ? kWind[g_wind] : -1.f;
-    if (wind >= 0.f) MISC::SET_WIND_SPEED(wind);
-}
-
-// Ours goes on again, as it was. CLOUDS: it's been gone for a while, so they change over at once too.
-static void putBack(double now, bool clouds, uint32_t prev, uint32_t next, const char* why) {
-    Hold& H = g_hold;
-    force(clouds);
-    if (g_keep) setFrozen(true);
-    if (++g_reapplied <= 20 || g_reapplied % 100 == 0)
-        util::log("weather: kept %s: the game had 0x%08X -> 0x%08X (%s, after %.1f s), put back (%d)", kTypes[g_cur].label, prev, next, why, std::max(0.0, now - H.from), g_reapplied);
-    if (const int idx = weatherfix::sky().forced; idx >= 0) H.idx = idx;
-    H.quick = now - H.putAt < kMoments ? H.quick + 1 : 1;
-    H.who = Has::Us, H.putAt = H.from = now, H.turnNext = now + kFreshEvery, H.freeAt = -1e9;
-    g_tcCheck = now;  // the change can drop Rain's or Snow's module: looked at in this frame
-}
-static void waitFor(double now, Has who, double secs, bool say) {
-    Hold& H = g_hold;
-    if (H.who != who || say)
-        util::log("weather: %s waits: %s", kTypes[g_cur].label, who == Has::Story ? "a mission, an activity or a cutscene has its own" : secs > 0 ? "something changes it back each time" : "another weather was set, not by this menu");
-    H.who = who, H.quick = 0, H.freeAt = -1e9, H.waitTill = secs > 0 ? now + secs : 0;
-    if (!say || H.said) return;
-    H.said = true;
-    util::notify("Another mod keeps changing the weather back, so yours has to wait. Turn off the weather in that mod and yours comes back.");
-}
-static void hold(double now) {
-    Hold& H = g_hold;
-    if (g_cur < 0 || H.refused) return;
-    const weatherfix::Sky sky = weatherfix::sky();
-    const uint32_t prev = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME(), next = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
-    if (!next) return;
-    if (!g_seen && prev == next && (sky.known ? sky.forced >= 0 && sky.forced == H.idx : now - H.putAt < 1.0)) g_seen = next;
-    const uint32_t want = g_seen ? g_seen : g_hash;
-    const bool shown = prev == want && next == want, story = storyHasIt();
-    if (story) H.storyAt = now;
-    if (shown && sky.known && sky.forced >= 0 && H.idx < 0) H.idx = sky.forced;
-    if (shown && (!sky.known || (sky.forced >= 0 && sky.forced == H.idx) || now - H.putAt < 0.3 || H.quick >= 3)) {
-        if (now - H.from > kMoments) H.quick = 0;
-        if (H.who != Has::Us) util::log("weather: %s is on again", kTypes[g_cur].label), H.who = Has::Us, H.from = now;
-        if (!story) freshTick(now, sky);
-        else freshEnd();
-        return;
-    }
-    // Not ours any more: let go, or somebody else's.
-    freshEnd();
-    if (H.who == Has::Us && H.lostAt < H.from) H.lostAt = now;
-    const uint32_t forced = sky.known ? 0 : forcedPersist();
-    const bool theirs = sky.known ? sky.forced >= 0 && sky.forced != H.idx : forced && forced != want;
-    if (now < H.next) return;
-    if (story) {
-        if (!g_keep) { if (H.who != Has::Story) waitFor(now, Has::Story, 0, false); return; }
-        if (H.who == Has::Story) return;  // it set its own again and again: left to it
-        if (H.quick >= 8) return waitFor(now, Has::Story, 0, false);
-        H.next = now + 0.5;
-        return putBack(now, false, prev, next, "a mission");
-    }
-    if (awayNow() && !(H.who == Has::Other && theirs)) {  // a load, a switch: back before you see it, however often it's set meanwhile
-        H.next = now + 0.5;
-        putBack(now, true, prev, next, "a loading screen");
-        H.quick = 0;
-        return;
-    }
-    const bool after = H.who == Has::Story || (now - H.storyAt < 15.0 && H.who == Has::Us && theirs && H.quick < 3);
-    if (after) {
-        if (now - std::max(H.storyAt, H.lostAt) >= kAfterStory) putBack(now, true, prev, next, "the mission is over");
-        return;
-    }
-    if (H.who == Has::Other) {
-        if (H.waitTill > 0 ? now < H.waitTill : theirs) { H.freeAt = -1e9; return; }
-        if (H.freeAt < 0) H.freeAt = now;
-        if (now - H.freeAt < kFreeFor && H.waitTill <= 0) return;
-        H.waitTill = 0;
-        return putBack(now, true, prev, next, "free again");
-    }
-    if (theirs) {
-        const bool atOnce = now - H.putAt < kMoments;
-        if (!g_keep || H.quick >= 3) return waitFor(now, Has::Other, 0, atOnce);
-        H.next = now + 0.5;  // Keep on Missions is on: yours goes first, as long as nobody insists
-        return putBack(now, false, prev, next, "another weather was set");
-    }
-    if (H.quick >= 8) return waitFor(now, Has::Other, kStandoff, true);
-    const double stood = now - H.from;
-    if (stood >= kStood) {
-        ++H.letGo;
-        if (H.fresh) {
-            if (++H.letGoFresh >= 3) H.fresh = false, H.freshNo = true, util::log("weather: freshening it doesn't help here: it's only put back from now on");
-        } else if (!H.freshNo) {
-            H.fresh = true;
-            util::log("weather: something let go of it after %.1f s (the runner's or a mod's fix for stuck weather): freshened every %.0f s from now on", stood, kFreshEvery);
-        }
-    }
-    if (H.quick) H.next = now + 0.25;
-    putBack(now, false, prev, next, "let go");
-}
-#ifdef OBM_TEST
-void testAnew() {  // the game started again
-    g_cur = g_own = g_beforeSnow = -1, g_keep = g_overSnow = g_started = false, g_rain = g_wind = g_snow = g_snowSel = g_sel = 0, g_hash = g_seen = 0, g_tcHash = 0, g_tcIndex = -1;
-    g_groundMode = g_snowBuild = g_snowNear = g_coverLook = g_fallNative = 0, g_saveAt = 0, g_arrive = -1, g_hold = Hold{};
-}
-int testIndex(const char* id) { return indexOf(id); }
-void testKeep(bool on) { g_keep = on, setFrozen(on); }
-void testChanged() { changed(); }
-int testSnow() { return g_snow; }
-#endif
-
-// World tick, every frame. With a weather picked, whether it's still on (hold: a few reads), and every 2 s while a Rain or Snow module is
-// ours (one read): each puts back what the game or a script took away.
+// World tick, every frame. Twice a second while Keep This Weather is on (two native reads), and every 2 s while a
+// Rain or Snow module is ours (one read): each puts back what the game or a script took away.
 void tick(double now) {
     bootReport();
     if (g_scanState == 2 && g_test2 && !g_scanSaid.empty()) {  // Test B's search is done: the copies changed too
@@ -1916,9 +1694,6 @@ void tick(double now) {
         if (snowOk() && *g_snowLevel != g_levelNow) *g_snowLevel = g_levelNow;
         if (g_winterHeld) weatherfix::holdSeason(0);                // a loaded save put another season back
     }
-    arrive(now);
-    hold(now);
-    if (g_saveAt > 0 && now >= g_saveAt) g_saveAt = 0, save();
     if (g_tcHash && now >= g_tcCheck) {
         g_tcCheck = now + 2.0;
         const int idx = GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX();
@@ -1928,5 +1703,15 @@ void tick(double now) {
                 util::log("weather: timecycle module 0x%08X put back (was index %d, now %d)", g_tcHash, idx, g_tcIndex);
         }
     }
+    if (g_cur < 0 || !g_keep || now < g_check) return;
+    g_check = now + 0.5;
+    const uint32_t prev = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME(), next = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
+    if (!g_seen && prev == next && next) g_seen = next;
+    const uint32_t want = g_seen ? g_seen : g_hash;
+    if (prev == want && next == want) return;
+    force(false);
+    setFrozen(true);
+    if (++g_reapplied <= 20 || g_reapplied % 100 == 0)
+        util::log("weather: kept %s: the game had 0x%08X -> 0x%08X, put back (%d)", kTypes[g_cur].label, prev, next, g_reapplied);
 }
 }  // namespace weather

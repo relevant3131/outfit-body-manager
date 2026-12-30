@@ -136,7 +136,7 @@ const std::map<std::string, Page>& pages() {
                        {"How they look", {{"Dress Them", nullptr, "Any clothes, or one of your saved outfits."}, {"Body Part Sizes", "Longer or Shorter Parts", "Make their arms, legs, head or hands longer, shorter, thicker or slimmer."}}},
                        {"The scene", {{"My Scenes", nullptr, "Save this scene, or load one."}, {"@more"}}},
                        {"Clear it", {{"Remove This Person"}, {"Remove Everyone"}}}}, {"Weather"}}},
-        {"weather_new", {{{"Sky", {{"Weather", nullptr, "Changes the weather right away. It stays until you pick another, also after a restart."}, {"Keep on Missions", nullptr, "Off: missions have their own weather, and yours is back after. On: yours stays there too."}}},
+        {"weather_new", {{{"Sky", {{"Weather", nullptr, "Changes the weather right away, and it stays."}, {"Keep This Weather", nullptr, "The game can't change it back by itself."}}},
                           {"Rain and wind", {{"Rain"}, {"Wind"}, {"Lightning Strike"}}},
                           {"Snow", {{"Snow Day", nullptr, "Heavy snow everywhere, right away."}, {"White Christmas"}, {"Snow"}, {"Snow on the Ground"}, {"Snow Settings"}}},
                           {"More kinds of weather", {{"Classic"}, {"Winter"}, {"Spring"}, {"Summer"}, {"Autumn"}, {"Mission Weather"}, {"@more"}}},

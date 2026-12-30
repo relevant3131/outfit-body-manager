@@ -97,7 +97,7 @@ const std::map<std::string, Page>& pages() {
                              {"Step by step", "", {"Step", "Move *", "Turn *"}}}, "More"}},
         {"director_scene", {{{"Load it", "clears your scene first", {"Load Here", "Go There"}},
                              {"Remove", "", {"Delete This Scene"}}}, "More"}},
-        {"weather", {{{"Sky", "", {"Weather", "More Weather Types", "Keep on Missions"}},
+        {"weather", {{{"Sky", "", {"Weather", "More Weather Types", "Keep This Weather"}},
                       {"Rain and wind", "", {"Rain", "Wind"}},
                       {"Snow", "", {"Snow", "Snow on the Ground", "Snow Settings", "Snow Day", "White Christmas"}}}, "More"}},
         // ---- Settings
