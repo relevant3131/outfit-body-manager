@@ -334,6 +334,122 @@
                 W.onHer = herWasOn;
                 W.asked.clear(), W.plays.clear(), pal::testForgetSaid(), g_where[kMe] = Vector3{25, 0, 0, 0}, live(6);
             }
+            // ---- handing him what you hold, and Give's own three (beta 33: "add feature to give drinks or items? vanilla way if possible")
+            {
+                constexpr uint64_t kMay = 0xAE3B9966F92561B0ull, kCan = 0x1D6795A831C2BBC8ull, kHand = 0x4FC294013F87E677ull, kClear = 0xE9500D321E10C3EDull, kCup = 0x7E57ull, kFollow = 0xCA847381CFB51BD1ull;
+                const auto before = g_answer;
+                const uint64_t p = pal_();
+                uint64_t holder = kMe;              // who has the cup, 0 nobody
+                bool may = true, one = true, two = false, gun = false, takes = true, begins = true, named = true;
+                int works = 1, task = 7, hers = 0;
+                std::vector<int> kinds;
+                g_peds[kCup] = kMan;                // (a thing that's there)
+                g_answer = [&](uint64_t n, const std::vector<uint64_t>& a, uint64_t* r) {
+                    const uint64_t who = a.empty() ? 0 : a[0];
+                    if (n == kMay) return r[0] = may && who == kMe && a[2] == p, true;
+                    if (n == kCan) return r[0] = who == kMe && a[2] == p && holder == kMe && (a[4] == 1 ? one : two), true;
+                    if (n == kHand) { if (who != kMe || a[2] != p) return true; kinds.push_back(int(a[4])), task = begins ? 1 : 7; if (takes && begins && int(a[4]) == works) holder = p, task = 7; return true; }
+                    if (n == 0x79CD772A880E4147ull && who == kMe && a[2] == 49) return r[0] = uint64_t(task), true;
+                    if (n == 0x0742F4121381B7F0ull) return r[0] = named && who && who == holder, true;
+                    if (n == 0x442FF77C7FBBDA3Bull) return r[0] = named && who && who == holder ? 0xBEEFu : 0u, true;
+                    if (n == 0x58EB2497FA5FEFF1ull) return r[0] = who && who == holder ? kCup : 0, true;
+                    if (n == 0x6B68FAC1EAB5C3ADull) return r[0] = who == kCup && a[2] == holder, true;
+                    if (n == 0x390A1492955C235Dull) return r[0] = who == holder ? 0xD1u : 0u, true;
+                    if (n == 0xF5C1568E3496F097ull && who == kMe) return r[0] = gun, true;
+                    if (n == kClear && who == kMe) return ++hers, true;
+                    return before(n, a, r);
+                };
+                auto giveRow = [&](const char* row) { friendPage(); const int g = rowOf("Give"); if (g < 0) return false; ui::select(g), key(VK_RETURN), frames(2); const int at = rowOf(row); if (at < 0) return false; ui::select(at), key(VK_RETURN), jobs::runPosted(); return true; };
+                auto fresh = [&] { holder = kMe, may = one = takes = begins = named = true, two = gun = false, works = 1, task = 7, kinds.clear(), g_logged.clear(), W.asked.clear(), pal::testForgetSaid(); g_where[p] = g_where[kMe], g_where[p].x -= 1.2f; };
+                const char* kHeld = "What You're Holding";
+                fresh(), live(3);
+                CHECK(kinds.empty() && !logged("Give"), "nothing of it runs before it's picked");
+                friendPage();
+                CHECK(rowOf("Give") > 0 && page().items[rowOf("Give")].badge == ui::Badge::Early, "Give is on his page, as an early beta");
+                const int onHer = W.onHer;
+                CHECK(giveRow(kHeld) && kinds == std::vector<int>({1}) && holder == p, "what you hold goes to him with the game's own call, once");
+                live(0.5);
+                CHECK(logged("took it after") == 1 && logged("the very thing you held") == 1, "and the log says it's in his hand");
+                W.asked.clear(), live(20);
+                CHECK(!W.asked[kClear] && !W.asked[kFollow] && !W.asked[0x8705C177A43BB734ull] && !W.asked[0x53E25C7ADC65CCAEull] && kinds.size() == 1, "he's left alone with it");
+                holder = 0, live(2);
+                CHECK(logged("their hands are empty again") == 1, "done with it: over");
+                g_where[kMe].x += 25.f, live(12);
+                CHECK(dist() < 7.f, "and he comes along again (%.1f m)", dist());
+
+                fresh(), named = false, giveRow(kHeld), live(0.5);
+                CHECK(kinds.size() == 1 && !logged("took it after"), "something the game doesn't name to us: still asked for");
+                live(6);
+                CHECK(logged("didn't take it") >= 1, "and when it can't be seen in his hand, the log doesn't say he took it");
+                fresh(), one = false, two = true, works = 2, giveRow(kHeld), live(0.5);
+                CHECK(kinds == std::vector<int>({2}) && logged("took it after") == 1, "the game's other kind, when that's the one it has");
+                holder = 0, live(2);
+                fresh(), begins = false, two = true, giveRow(kHeld), live(5);
+                CHECK(kinds == std::vector<int>({1, 2}), "the first never begins: the second is tried (%zu)", kinds.size());
+                live(6);
+                CHECK(kinds.size() == 2 && logged("they didn't take it") == 1 && holder == kMe && !hers, "neither does: it stops there, and you still have it");
+                fresh(), takes = false, giveRow(kHeld), live(8);
+                CHECK(kinds.size() == 1 && !logged("didn't take it") && !hers, "it began: it gets its time");
+                live(6);
+                CHECK(kinds.size() == 1 && logged("didn't take it in") == 1 && hers == 1, "it never ends: you aren't held up by it, and it isn't asked again");
+                hers = 0;
+
+                // what it isn't asked for
+                fresh(), holder = 0, giveRow(kHeld), live(1);
+                CHECK(kinds.empty() && !W.asked[kClear], "empty hands: nothing is asked");
+                fresh(), gun = true, giveRow(kHeld), live(1);
+                CHECK(kinds.empty() && !logged("Give:"), "a gun: not that");
+                fresh(), may = false, giveRow(kHeld), live(1);
+                CHECK(kinds.empty() && logged("you may NOT") == 1, "the game says no: it isn't asked anyway");
+                fresh(), one = false, giveRow(kHeld), live(1);
+                CHECK(kinds.empty(), "nor when it doesn't hand such a thing over");
+                fresh(), g_where[kFoe] = g_where[kMe], W.foeOnMe = true, live(1), giveRow(kHeld);
+                CHECK(kinds.empty() && !logged("Give:"), "not in a fight");
+                W.foeOnMe = W.busy = false, live(18);
+                // what ends it
+                fresh(), giveRow(kHeld), live(1), g_where[kMe].x += 12.f, live(0.5);
+                CHECK(logged("giving is over (you walked off)") == 1 && !W.asked[kClear], "you walk off: over, and what he holds stays with him");
+                live(8), fresh(), giveRow(kHeld), live(1), W.meIn = true, live(3);
+                CHECK(logged("giving is over (a car)") == 1 && W.palIn, "a car: he gets in");
+                W.meIn = false, live(3), W.palIn = false, live(3);
+                fresh(), giveRow(kHeld), live(1), g_where[kFoe] = g_where[kMe], W.foeOnMe = true, live(2);
+                CHECK(logged("giving is over (a fight)") == 1 && W.asked[0xF8453B7B0E991B7Bull] >= 1, "a fight: he helps");
+                W.foeOnMe = W.busy = false, holder = 0, live(18);
+                CHECK(W.onHer == onHer && !hers, "and nothing else was asked of you");
+
+                // empty hands: he gets one out himself
+                for (const auto& [row, set] : std::initializer_list<std::pair<const char*, uint32_t>>{{"A Drink", 0x68AA60CBu}, {"A Sandwich", 0xA399EA23u}, {"A Cigarette", 0x53C5566Fu}}) {
+                    int group = 0;
+                    std::string label;
+                    CHECK(director::animation(set, &group, &label) && label.find("(Female, Male)") != std::string::npos, "%s is one of the game's, for women and men (%s)", row, label.c_str());
+                    fresh(), holder = 0, W.plays.clear();
+                    CHECK(giveRow(row) && W.plays.count(p) && W.plays[p] == set && !W.plays.count(kMe) && kinds.empty(), "%s: on him, not on you", row);
+                    live(30);
+                    CHECK(W.plays.count(p) == 1, "he has a while for it");
+                    live(12);
+                    CHECK(!W.plays.count(p) && logged("finished what they had") == 1, "then he comes along again");
+                }
+                fresh(), holder = 0, giveRow("A Drink"), live(2);
+                {   // an animation picked meanwhile stays
+                    int group = 0;
+                    std::string label;
+                    director::animation(0x6BDDE801u, &group, &label);
+                    friendPage(), ui::select(rowOf("Animation")), key(VK_RETURN), frames(2), ui::select(rowOf("Dance")), key(VK_RETURN), frames(2), ui::select(rowOf(label)), key(VK_RETURN), jobs::runPosted();
+                    live(45);
+                    CHECK(W.plays.count(p) && W.plays[p] == 0x6BDDE801u, "an animation picked after it stays on until you stop it");
+                    friendPage(), ui::select(rowOf("Animation")), key(VK_RETURN), frames(2), ui::select(rowOf("Stop Animation")), key(VK_RETURN), frames(2);
+                }
+                CHECK(sorted(now()) == sorted(herWas) && files3() == filesWas && library::undoSteps() == stepsWas, "Lucia's look and every file are as they were");
+                {
+                    const bool old = !omui::newMenu();
+                    if (old) omui::useNewMenu(true), frames(2);
+                    friendPage(), ui::select(rowOf("Give")), frames(4), capture("f8-friend-give"), key(VK_RETURN), frames(4), capture("f9-give");
+                    CHECK(drawn(kHeld) && drawn("A Drink"), "the page in the new menu");
+                    if (old) omui::useNewMenu(false), frames(2);
+                }
+                g_peds.erase(kCup), g_answer = before;
+                W.onHer = onHer, W.asked.clear(), W.plays.clear(), pal::testForgetSaid(), g_where[kMe] = Vector3{25, 0, 0, 0}, live(6);
+            }
             // ---- a saved outfit on him (beta 32: "like put on x outfit on friend")
             {
                 const std::string outs = g_root + "mods/OutfitBodyManager/library/outfits/";

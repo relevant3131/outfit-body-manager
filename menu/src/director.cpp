@@ -1593,6 +1593,7 @@ void playOnMe(uint32_t hash) {
     if (!animation(hash, &group, &name)) return util::notify("This version doesn't have that animation any more.");
     playOn(game::me(), "You", hash, name, false, group == 1 || group == 3);
 }
+void playOnFriend(uint32_t hash, const char* what) { if (hasFriend()) playOn(pal::out(), pal::who(), hash, what, false, false); }
 void stopMe() {
     const Ped p = game::me();
     if (game::exists(p)) TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);

@@ -86,6 +86,7 @@ struct Watch {                        // what's been seen since they joined
     int order = 0;                    // 0 the game's own way, 1 told to follow, 2 told where to go
     float pace = 0;
     bool posed = false;               // the Director has them in a pose or an animation: nothing else is asked of them
+    double poseEnd = 0;               // when that's over by itself (Give), 0 never
     // cars
     double inAt = 0, outAt = 0, seatAt = -1e9, leaveAt = -1e9;
     int seatTries = 0, leaveTries = 0;
@@ -552,6 +553,7 @@ void riding(const Ped& me, const Vehicle& car, double now) {
     }
 }
 #include "friend_hands.inc"
+#include "friend_give.inc"
 // Somebody who's fighting you or them, the closest first.
 Ped attacker(const Ped& me, bool* armed) {
     Ped best;
@@ -622,10 +624,11 @@ void walking(const Ped& me, double now) {
             walkAgain(now);
         } else return;
     }
-    if (g_hands.on) return void(w.stillAt = now);  // hand in hand: that's what moves them
+    if (g_hands.on || g_give.on) return void(w.stillAt = now);  // hand in hand: that's what moves them. Or they're handed something
     const Vector3 mine = game::coords(me), theirs = game::coords(g_f.ped);
     const float d = game::dist(mine, theirs);
     if (w.posed) {
+        if (w.poseEnd && now > w.poseEnd) return endPose("finished what they had");
         if (d < 10.f) return void(w.stillAt = now);
         endPose("you walked off");
     }
@@ -724,7 +727,10 @@ void rows(ui::Menu& m) {
     m.items.back().icon = "play";
     m.link("Pose", director::friendPose(), "Turn their head, back, arms, hands and legs, or put on one of My Poses.", [] { director::pickFriend(); });
     m.items.back().icon = "person";
-    if (!g_hands.on) m.action("Hold Hands", "Walk hand in hand, at your pace. Run and they run with you, then take your hand again.", [] { holdHands(); });
+    m.link("Give", givePage(), "Hand them the drink or the snack in your hand, or have them get one out.");
+    m.items.back().badge = ui::Badge::Early;
+    m.items.back().icon = "drink";
+    if (!g_hands.on) m.action("Hold Hands", "Walk hand in hand, at your pace. Run and they run with you, then take your hand again.", [] { endGive("hand in hand"), holdHands(); });
     else m.action("Let Go", "You walk next to each other again.", [] { letGoHands("you let go"); }).saveAs("Hold Hands");
     m.items.back().badge = ui::Badge::Early;
     m.items.back().icon = "group";
@@ -733,9 +739,10 @@ void rows(ui::Menu& m) {
 
 Ped out() { return g_f.stage == WITH && alive(g_f.ped) ? g_f.ped : Ped{}; }
 bool stay() {
+    g_w.poseEnd = 0;
     if (g_w.posed) return true;
     if (!out().valid() || g_w.fighting || PED::IS_PED_IN_ANY_VEHICLE(g_f.ped, FALSE, FALSE, FALSE)) return false;
-    letGoHands("a pose");
+    letGoHands("a pose"), endGive("a pose");
     g_w.posed = true;
     util::log("friend: %s stays put for the Director", name());
     TASK::TASK_STAND_STILL(g_f.ped, -1);
@@ -780,6 +787,7 @@ int page() {
 }
 void tick(double now) {
     if (g_hands.on) handsTick(now);
+    if (g_give.on) giveTick(now);
     if (!g_leaving.empty()) { static double next = 0; if (now >= next || next > now + 5.0) next = now + 0.5, leavingTick(); }
     if (g_f.stage == NONE || g_f.stage == DOWN || g_f.stage == COMING || now < g_w.next) return;
     g_w.next = now + kEvery;
@@ -858,7 +866,7 @@ void shutdown() {
     g_f = Friend{};
 }
 #ifdef OBM_TEST
-void testReset() { ++g_run, g_f = Friend{}, g_w = Watch{}, g_hands = Hands{}, g_said.clear(), g_leaving.clear(), g_walked = Ped{}, g_near = Near{}, g_nearAt = -1e9, g_person = {}, g_last.clear(), g_lastRead = false, g_gone = false; }
+void testReset() { ++g_run, g_f = Friend{}, g_w = Watch{}, g_hands = Hands{}, g_give = Give{}, g_said.clear(), g_leaving.clear(), g_walked = Ped{}, g_near = Near{}, g_nearAt = -1e9, g_person = {}, g_last.clear(), g_lastRead = false, g_gone = false; }
 void testForgetSaid() { g_said.clear(); }
 Peek peek() { return {g_f.ped.valid(), g_f.ped.a, int(g_f.stage)}; }
 #endif

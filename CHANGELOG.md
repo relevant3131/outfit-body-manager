@@ -11,6 +11,10 @@ Not tried in the game yet; the checks outside it pass.
 - **Hold Hands starts with one press** and stays on until you let go, get in a car, swim or get in a fight. When the hands slip apart they're asked to
   join again. The two other ways beta 32 tried are gone.
 - The log says how long the hands were really together, and how well the two speeds matched.
+- **New, an early beta: Friend > Give.** Take out a drink, a snack or a cigarette, stand next to your friend and pick What You're Holding: it's handed over
+  with the game's own call, the one Jason and Lucia use for each other. The thing itself goes to them, so it's gone from your hand. The game's story only
+  ever does this between the two of them, so whether anybody else takes it is what this build is for. The log says what the game answered and who held it.
+- **Give, with nothing in your hand:** a drink, a sandwich or a cigarette they get out themselves. They come along again after a while. Nothing of yours is used up.
 
 ## 2.0.0 beta 32 (a very early test build, not a release)
 

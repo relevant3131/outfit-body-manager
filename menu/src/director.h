@@ -16,6 +16,7 @@ void dropSizes(const Ped& p);
 int friendAnims();            // and its Animation and Pose pages for the Friend page: they work on the friend once pickFriend() was called,
 int friendPose();             // until a page of the scene's own opens
 void pickFriend();
+void playOnFriend(uint32_t hash, const char* what);  // 2.0.0 beta 33: Friend > Give; what: how it's called
 void dropPose(const Ped& p);  // 2.0.0 beta 32: every turned part of theirs back
 // 2.0.0 beta 4, the emote wheel (emotes.cpp, wheel.inc): always on you, whoever Working On is.
 bool animation(uint32_t hash, int* group, std::string* name);  // one of the lists' animations
