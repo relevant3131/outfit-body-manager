@@ -25,7 +25,7 @@ std::string who();       // the friend's name, "" nobody
 std::string says();      // how they're doing, in a few words
 #ifdef OBM_TEST
 void testReset();        // a new session
-void testForgetHands();  // which way of holding hands worked
+void testForgetSaid();   // what the log says once is said again
 struct Peek { bool out = false; unsigned long long ped = 0; int stage = 0; };
 Peek peek();
 #endif

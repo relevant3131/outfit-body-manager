@@ -5,10 +5,12 @@
             constexpr uint64_t kMe = 0x1234, kPartner = 0x7001, kFoe = 0x7002, kCar = 0xCA01, kGroup = 0x6601;
             struct World {
                 bool raced = false, meIn = false, palIn = false, cutscene = false, partnerHere = false, fading = false, buddy = false, blip = false, groupIn = false, ownWay = true, ownRide = true, ownFight = false, seen = false, armed = false, foeOnMe = false, busy = false;
-                int walkStyle = -1, handsOn = 0, walkTask = 7;   // hand in hand: the style asked for, the one that brings hands together (9: arms, 0: none)
-                int arms = 0, styles = 0;
+                int walkStyle = -1, walkTask = 7, styles = 0;    // hand in hand: the style asked for
+                bool handsJoin = false, knows = true;            // whether the hands meet, and whether the game tells the gait for a speed
+                bool keepsUp = true, held = false;               // whether he goes at your pace by himself, and whether his gait is held
+                uint64_t followed = 0;
+                float gait = 1, legs = 1.45f, steps = 1, hisSpeed = 0;  // his gait, how fast he walks by himself, the rate of his steps
                 bool noWalkTask = false, swims = false, getsIn = false;
-                double armAt = -99;
                 float speed = 0;
                 uint64_t joinedTo = 0;
                 int seats = 3, health = 100, full = 100;
@@ -34,21 +36,26 @@
                 case 0xBF113FA5B6CEF325ull: W.blip = a[2] != 0; return true;
                 case 0x5729033625EDA6F2ull: return r[0] = W.cutscene, true;
                 case 0x11826210DD9800F0ull: return r[0] = W.partnerHere, true;
-                case 0x5ACC207E04945AEFull: if (who == kMe) { memcpy(r, &W.speed, 4); return true; } break;
+                case 0x5ACC207E04945AEFull: if (who == kMe || his) { memcpy(r, who == kMe ? &W.speed : &W.hisSpeed, 4); return true; } break;
                 case 0xED6A4B3D621CD89Cull: return r[0] = who == kMe && W.swims, true;
                 case 0xA8DDB87144F9D4D4ull: return r[0] = who == kMe && W.getsIn, true;
                 case 0xEDD6EAB0ADB4ABC9ull: case 0xCB50C32EB2E09E03ull: W.plays[who] = uint32_t(a[2]); return true;              // an animation set
                 case 0xE9500D321E10C3EDull: W.plays.erase(who); return true;
                 case 0xA837DD93CB2953EEull: return r[0] = W.plays.count(who) && W.plays[who] == uint32_t(a[2]), true;
                 case 0x7F07AEBCA854B5CFull: return r[0] = W.plays.count(who), true;
-                case 0xF78CE8CD753892EBull: W.walkTask = W.noWalkTask ? 7 : 1, W.walkStyle = -1; return true;                   // the game's walk for two
+                case 0x18C6D4AAB7600333ull: W.walkTask = W.noWalkTask ? 7 : 1, W.walkStyle = -1, W.followed = a[2]; return true;   // walk with somebody
                 case 0xEA9D86AA43C6E811ull: W.walkStyle = int(a[2]), ++W.styles; return true;
                 case 0x79CD772A880E4147ull: return r[0] = uint64_t(a[2] == 60 ? W.walkTask : 7), true;
-                case 0x903113263CD8863Eull: ++W.arms, W.armAt = g_simTime; return true;
+                case 0xA44F6468DBED263Full: { const Vector3 v{0, 1, 0, 0}; return memcpy(r, &v, sizeof v), true; }                 // facing along y
+                case 0xF9862919B940D57Eull: { float v; memcpy(&v, &a[2], 4); v = W.knows ? v / W.legs : 0; return memcpy(r, &v, 4), true; }
+                case 0x966C42A658E1B4E8ull: case 0xBD882D146BFE0D2Dull: memcpy(&W.gait, &a[2], 4), W.held = true; return true;
+                case 0xE15FC0E50D632A34ull: case 0x213B0A1D34B279B2ull: W.gait = 1, W.held = false; return true;
+                case 0x5AF5C62EF7A407F0ull: memcpy(&W.steps, &a[2], 4); return true;
+                case 0xA61F8F084BE6748Aull: W.steps = 1; return true;
                 case 0xBF1794B1E83F8039ull: {                                                                                  // where a hand is
                     if (who != kMe && !his) break;
                     Vector3 v = g_where[who];
-                    const bool holds = (W.handsOn > 0 && W.walkStyle == W.handsOn) || (W.handsOn == 9 && g_simTime - W.armAt < 0.2);
+                    const bool holds = W.handsJoin && W.walkStyle == 4;
                     if (holds) v = g_where[kMe], v.x -= 0.3f;
                     else v.x += who == kMe ? 0.3f : -0.3f, v.z -= who == kMe ? 0.f : 0.4f;
                     return memcpy(r, &v, sizeof v), true;
@@ -165,68 +172,84 @@
             // ---- walking
             g_where[kMe] = Vector3{25, 0, 0, 0}, live(12);
             CHECK(dist() < 7.f && !W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && logged("the game's own way") >= 1, "he walks with you the game's own way: nothing is asked of him (%.1f m)", dist());
-            // ---- hand in hand (beta 32)
+            // ---- hand in hand (beta 33): one way, and at your pace
             {
-                auto walk = [&](double secs) {  // side by side, at a walk
-                    for (const double until = g_simTime + secs; g_simTime < until;) g_where[pal_()] = g_where[kMe], g_where[pal_()].x -= 0.6f, frame(), pal::tick(g_simTime), jobs::runPosted();
+                auto walk = [&](double secs) {  // you walk along y at W.speed, and he goes at the speed his gait and his steps give him, beside you
+                    double t = g_simTime;
+                    for (const double until = g_simTime + secs; g_simTime < until;) {
+                        frame();
+                        const float dt = float(g_simTime - t);
+                        t = g_simTime;
+                        W.hisSpeed = W.speed < 0.1f ? 0 : W.keepsUp || (W.speed > 4 && !W.held) ? W.speed : W.gait * W.legs * W.steps;
+                        g_where[pal_()].y += (W.hisSpeed - W.speed) * dt, g_where[pal_()].x = g_where[kMe].x - 0.6f;
+                        pal::tick(g_simTime), jobs::runPosted();
+                    }
                 };
-                auto hands = [&](int works) { W.handsOn = works, W.walkTask = 7, W.walkStyle = -1, W.arms = W.styles = 0, W.asked.clear(), g_logged.clear(), pal::testForgetHands(); };
+                auto lag = [&] { return g_where[kMe].y - g_where[pal_()].y; };
+                constexpr uint64_t kWalk = 0x18C6D4AAB7600333ull, kClear = 0xE9500D321E10C3EDull, kRate = 0x5AF5C62EF7A407F0ull;
+                auto hands = [&](bool join) { W.handsJoin = join, W.walkTask = 7, W.walkStyle = -1, W.styles = 0, W.asked.clear(), g_logged.clear(), pal::testForgetSaid(), g_where[pal_()] = g_where[kMe]; };
                 walk(2);
-                CHECK(!W.arms && !W.styles && !W.asked[0xF78CE8CD753892EBull] && !logged("hand"), "nothing of it runs before Hold Hands is picked");
+                CHECK(!W.styles && !W.asked[kWalk] && !W.asked[kRate] && !logged("hand"), "nothing of it runs before Hold Hands is picked");
                 friendPage();
                 CHECK(rowOf("Hold Hands") > 0 && rowOf("Let Go") < 0 && page().items[rowOf("Hold Hands")].badge == ui::Badge::Early, "the row is there, as an early beta");
-                hands(4), W.speed = 1.2f;
-                CHECK(pickRow("Hold Hands"), "picked");
-                walk(4);
-                CHECK(logged("way 1 (the game's own walk, style 4) works") == 1 && !W.arms && W.styles == 1, "the game's own walk holds hands: that's it, nothing else is tried");
+                hands(false), W.speed = 1.2f;
+                CHECK(pickRow("Hold Hands") && W.asked[kWalk] == 1 && W.followed == kMe && logged("m tall") == 1, "one press: he's told to follow you, at your side");
+                walk(3);
+                CHECK(W.walkStyle == 4 && W.styles == 1, "holding hands");
+                W.handsJoin = true, walk(3);
+                CHECK(logged("holds your hand (") == 1, "the hands meet while you walk: the log says so");
                 friendPage();
-                CHECK(rowOf("Let Go") > 0 && rowOf("Hold Hands") < 0, "and the row lets go");
-                walk(30);
-                CHECK(W.styles == 1 && W.asked[0xF78CE8CD753892EBull] == 1 && !W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && !W.asked[0x53E25C7ADC65CCAEull], "it stays, and nothing gets in its way");
+                CHECK(rowOf("Let Go") > 0 && rowOf("Hold Hands") < 0, "the row lets go");
+                walk(10);
+                CHECK(W.asked[kRate] == 0 && !logged("held to it") && logged("by themselves; hands together") >= 1, "he keeps your pace by himself: ours stays out of it");
+                W.keepsUp = false, walk(5);
+                CHECK(logged("doesn't keep your pace by themselves") == 1 && W.asked[kRate] > 10, "he doesn't: held to it");
+                g_where[pal_()] = g_where[kMe];
+                // your pace, for any legs: slow, normal and fast, with the game's own answer for the gait and without it
+                for (const bool knows : {true, false})
+                    for (const float legs : {1.1f, 1.45f, 1.9f}) {
+                        W.legs = legs, W.knows = knows, W.gait = 1, W.speed = 1.2f, walk(4), g_where[pal_()] = g_where[kMe];
+                        for (const float v : {0.8f, 1.2f, 1.6f, 2.4f, 1.3f}) {
+                            if (!knows && (v / legs > 1.3f || v / legs < 0.7f)) continue;  // more than steps alone can make up
+                            W.speed = v, walk(8);
+                            CHECK(std::fabs(W.hisSpeed - v) < 0.12f && std::fabs(lag()) < 0.6f, "you go %.1f m/s, legs of %.2f%s: he goes %.2f, %.2f m behind", v, legs, knows ? "" : " and no answer", W.hisSpeed, lag());
+                        }
+                    }
+                W.legs = 1.45f, W.knows = true, W.speed = 1.3f, walk(6);
+                CHECK(logged("friend: pace: you") >= 3 && logged("holds your hand (") == 1 && !logged("any more") && W.asked[kWalk] == 1, "the log has both speeds, and the hands held all along (%d %d %d %d)", logged("friend: pace: you"), logged("holds your hand ("), logged("any more"), W.asked[kWalk]);
+                W.speed = 0, walk(3);
+                CHECK(!W.held && W.steps == 1 && !logged("any more"), "you stand: he stops the game's own way, still holding");
+                // running
+                W.speed = 5, walk(1.5);
+                CHECK(W.walkStyle == 1 && W.steps == 1 && !W.held, "you run: hands free, and he runs his own way");
+                g_where[pal_()] = g_where[kMe], W.speed = 1.4f, walk(4);
+                CHECK(W.walkStyle == 4 && std::fabs(W.hisSpeed - 1.4f) < 0.15f && W.asked[kWalk] == 1, "you walk again: he takes your hand, at your pace");
+                CHECK(!W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && !W.asked[0x53E25C7ADC65CCAEull] && !W.asked[kClear], "and nothing gets in the walk's way");
                 W.asked.clear();
-                CHECK(pickRow("Let Go") && W.asked[0xE9500D321E10C3EDull] == 1 && logged("hands let go (you let go)") == 1, "let go: the task is taken off him");
-                walk(8);
-                CHECK(!W.arms && W.styles == 1 && W.asked[0xE9500D321E10C3EDull] == 1 && W.buddy, "and it's as before: the game's own way, in your group");
-
-                hands(3);
-                pickRow("Hold Hands"), walk(12);
-                CHECK(logged("way 1 doesn't hold hands") == 1 && logged("way 2 (the game's own walk, style 3) works") == 1 && !W.arms, "the second is tried when the first doesn't");
-                CHECK(pickRow("Let Go"), "let go");
-                g_logged.clear(), pickRow("Hold Hands"), walk(3);
-                CHECK(logged("way 2 of 3") == 1 && !logged("way 1 of 3") && logged("works") == 1, "the next time it starts with the one that works");
+                CHECK(pickRow("Let Go") && W.asked[kClear] == 1 && !W.held && W.steps == 1 && logged("hands let go (you let go)") == 1, "let go: the task and the pace are taken off him");
+                const int styles = W.styles;
+                walk(4), g_where[pal_()] = g_where[kMe], walk(4);
+                CHECK(W.styles == styles && !W.asked[kWalk] && !W.asked[kRate] && W.asked[kClear] == 1 && W.buddy, "and it's as before: the game's own way, in your group");
+                // the hands don't meet, or the game gives it up by itself
+                hands(false), W.speed = 1.2f, pickRow("Hold Hands"), walk(30);
+                CHECK(W.asked[kWalk] == 1 && W.styles >= 5 && W.styles <= 9 && !logged("let go") && !logged("holds your") && logged("hands together 0% of the time") >= 2, "the hands don't meet: the style is asked for again now and then, nothing is given up (%d)", W.styles);
+                W.walkTask = 7, walk(4);
+                CHECK(W.asked[kWalk] == 2 && logged("it wasn't running") == 1, "the game drops it: asked for once more");
                 pickRow("Let Go");
-
-                hands(9);
-                pickRow("Hold Hands"), walk(20);
-                CHECK(logged("way 3 (ours, arms reaching for each other) works") == 1 && W.asked[0xCA847381CFB51BD1ull] == 1, "ours: he's told to walk beside you, and the arms reach");
-                const int arms = W.arms;
-                walk(1);
-                CHECK(W.arms >= arms + 50, "both arms, every frame (%d)", W.arms - arms);
-                for (int i = 0; i < 10; ++i) g_where[pal_()] = g_where[kMe], g_where[pal_()].x += 3.f, frame(), pal::tick(g_simTime);
-                const int apart = W.arms;
-                for (int i = 0; i < 10; ++i) g_where[pal_()] = g_where[kMe], g_where[pal_()].x += 3.f, frame(), pal::tick(g_simTime);
-                CHECK(W.arms == apart, "not while he isn't beside you");
+                CHECK(logged("walk: ") == 1 && logged("hands together 0% of it") == 1, "and the log doesn't claim more than it saw");
+                hands(true), W.speed = 1.2f, pickRow("Hold Hands"), walk(6), W.handsJoin = false, walk(3);
+                CHECK(logged("doesn't hold your hand any more") == 1, "the hold slips: the log says so");
+                W.handsJoin = true, walk(3);
+                CHECK(logged("holds your hand (") == 2, "they hold again, and the log says that (%d, %.2f m behind)", logged("holds your hand ("), lag());
                 pickRow("Let Go");
-                const int after = W.arms;
-                walk(2);
-                CHECK(W.arms == after, "let go: no arm is asked for any more");
-
-                hands(0);
-                pickRow("Hold Hands"), W.speed = 0, walk(25);
-                CHECK(logged("way 2 of 3") == 0 && !logged("doesn't hold hands"), "standing still: a way isn't given up before you've walked");
-                W.speed = 1.2f, walk(40);
-                CHECK(logged("doesn't hold hands") == 3 && logged("no way worked") == 1, "none works: all three are tried, and it says so");
+                hands(true), W.noWalkTask = true, pickRow("Hold Hands"), walk(20), W.noWalkTask = false;
+                CHECK(W.asked[kWalk] == 3 && !W.styles && logged("doesn't keep to it") == 1, "a game that never starts it: three times, then it says so");
                 friendPage();
                 CHECK(rowOf("Hold Hands") > 0, "and the row is back");
-                hands(9), W.noWalkTask = true;
-                pickRow("Hold Hands"), walk(12);
-                CHECK(logged("the task didn't start (7)") == 2 && !W.styles && logged("works") == 1, "a walk the game doesn't start: no style is asked for on it");
-                pickRow("Let Go"), W.noWalkTask = false;
-
                 // what ends it
-                auto holding = [&] { hands(4), W.speed = 1.2f, pickRow("Hold Hands"), walk(4); return logged("works") == 1; };
+                auto holding = [&] { hands(true), W.speed = 1.2f, pickRow("Hold Hands"), walk(4); return logged("holds your hand (") == 1; };
                 CHECK(holding(), "hand in hand"); W.getsIn = true, walk(0.2), W.getsIn = false;
-                CHECK(logged("hands let go (a car)") == 1, "a car: let go");
+                CHECK(logged("hands let go (a car)") == 1 && !W.held && W.steps == 1, "a car: let go, his own pace again");
                 CHECK(holding(), "hand in hand"); W.swims = true, walk(0.2), W.swims = false;
                 CHECK(logged("hands let go (water)") == 1, "water: let go");
                 CHECK(holding(), "hand in hand"); W.foeOnMe = true, walk(1.5);
@@ -234,12 +257,12 @@
                 walk(3);
                 CHECK(W.asked[0xF8453B7B0E991B7Bull] == 1, "and he helps as always");
                 g_logged.clear(), pickRow("Hold Hands"), walk(1);
-                CHECK(!logged("asking now"), "not in a fight");
+                CHECK(!logged("asked for"), "not in a fight");
                 W.foeOnMe = false, W.busy = false, walk(18);
                 CHECK(holding(), "hand in hand"); g_where[pal_()].x += 40.f, frame(), pal::tick(g_simTime);
                 CHECK(logged("hands let go (too far apart)") == 1, "too far apart: let go");
                 CHECK(!W.onHer && sorted(now()) == sorted(herWas) && files3() == filesWas, "Lucia's look and every file are as they were");
-                hands(0), W.speed = 0, g_where[kMe] = Vector3{25, 0, 0, 0}, live(4);
+                hands(false), W.keepsUp = true, W.speed = 0, g_where[kMe] = Vector3{25, 0, 0, 0}, live(4);
             }
             // ---- a pose or an animation on him, from the Friend page (beta 32)
             {
@@ -309,7 +332,7 @@
                 }
                 CHECK(files3() == filesWas, "nothing of Lucia's changed");
                 W.onHer = herWasOn;
-                W.asked.clear(), W.plays.clear(), pal::testForgetHands(), g_where[kMe] = Vector3{25, 0, 0, 0}, live(6);
+                W.asked.clear(), W.plays.clear(), pal::testForgetSaid(), g_where[kMe] = Vector3{25, 0, 0, 0}, live(6);
             }
             // ---- a saved outfit on him (beta 32: "like put on x outfit on friend")
             {

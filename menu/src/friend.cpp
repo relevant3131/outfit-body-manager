@@ -724,7 +724,7 @@ void rows(ui::Menu& m) {
     m.items.back().icon = "play";
     m.link("Pose", director::friendPose(), "Turn their head, back, arms, hands and legs, or put on one of My Poses.", [] { director::pickFriend(); });
     m.items.back().icon = "person";
-    if (!g_hands.on) m.action("Hold Hands", "Walk hand in hand. It's new: the first time it tries more than one way, so keep walking slowly for half a minute.", [] { holdHands(); });
+    if (!g_hands.on) m.action("Hold Hands", "Walk hand in hand, at your pace. Run and they run with you, then take your hand again.", [] { holdHands(); });
     else m.action("Let Go", "You walk next to each other again.", [] { letGoHands("you let go"); }).saveAs("Hold Hands");
     m.items.back().badge = ui::Badge::Early;
     m.items.back().icon = "group";
@@ -851,14 +851,15 @@ void tick(double now) {
 void shutdown() {
     g_gone = true;
     ++g_run;
+    paceOff();
     for (const Ped& p : g_leaving) if (alive(p)) walkOff(p);
     g_leaving.clear();
     g_f.street && g_f.stage == WITH ? letGo(g_f.ped) : removePed(g_f.ped);
     g_f = Friend{};
 }
 #ifdef OBM_TEST
-void testReset() { ++g_run, g_f = Friend{}, g_w = Watch{}, g_hands = Hands{}, g_handWay = 0, g_said.clear(), g_leaving.clear(), g_walked = Ped{}, g_near = Near{}, g_nearAt = -1e9, g_person = {}, g_last.clear(), g_lastRead = false, g_gone = false; }
-void testForgetHands() { g_handWay = 0, g_said.clear(); }
+void testReset() { ++g_run, g_f = Friend{}, g_w = Watch{}, g_hands = Hands{}, g_said.clear(), g_leaving.clear(), g_walked = Ped{}, g_near = Near{}, g_nearAt = -1e9, g_person = {}, g_last.clear(), g_lastRead = false, g_gone = false; }
+void testForgetSaid() { g_said.clear(); }
 Peek peek() { return {g_f.ped.valid(), g_f.ped.a, int(g_f.stage)}; }
 #endif
 }  // namespace pal

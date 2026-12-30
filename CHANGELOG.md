@@ -2,6 +2,16 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 33 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Hold Hands: you lead.** In beta 32 your friend picked the way and the pace, and the hold slipped. Now they follow you, at your side: slow, normal or
+  fast, and they stop when you stop. When you run they let go and run with you, and take your hand again when you walk. It goes for any two adults.
+- **Hold Hands starts with one press** and stays on until you let go, get in a car, swim or get in a fight. When the hands slip apart they're asked to
+  join again. The two other ways beta 32 tried are gone.
+- The log says how long the hands were really together, and how well the two speeds matched.
+
 ## 2.0.0 beta 32 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
