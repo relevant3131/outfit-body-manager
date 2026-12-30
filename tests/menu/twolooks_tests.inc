@@ -21,7 +21,17 @@
             top(), run(4);
             const std::string own0 = "size=100;hip_width=20";
             CHECK(library::lookSlot(0) == 0 && twoText().find("\"own\"") != std::string::npos, "her own look is kept by itself");
-            CHECK(rowOf("My Lucia") == 0 && drawn("Add a ped"), "Home starts with which look is on, and says there's no ped yet");
+            // beta 31 (Hanna, 30 Dec, on the switch on Home: "remove this"): the looks are in Characters, in the folder each belongs in
+            auto inFolder = [&](const char* folder) { top(), goTo("SP Characters"), key(VK_RETURN), frames(4), goTo(folder), key(VK_RETURN), frames(4); };
+            auto worn = [&](const char* row) { const int r = rowOf(row); return r >= 0 && page().items[size_t(r)].worn && page().items[size_t(r)].worn(); };
+            CHECK(rowOf("My Lucia") < 0 && !drawn("Add a ped") && !drawn("Your own look"), "Home has no switch of looks");
+            inFolder("Lucia");
+            CHECK(rowOf("My Lucia") == 0 && worn("My Lucia"), "Characters, Lucia: her own look is the first row, and it's the one that's on");
+            inFolder("Jason");
+            CHECK(rowOf("My Lucia") < 0 && rowOf("My Jason") < 0, "not in Jason's folder while you're Lucia");
+            top(), goTo("SP Characters"), key(VK_RETURN), frames(4), goTo("Peds"), key(VK_RETURN), frames(4);
+            CHECK(rowOf("Lucia's Ped") < 0, "and no ped in Peds yet");
+            ui::push(faces::swapMinePage()), frames(4);
 
             capture("8a-home-own");
             goTo("My Lucia"), key(VK_RETURN), frames(4), jobs::runPosted();
@@ -34,7 +44,12 @@
             CHECK(game::lead() == 0 && has(aHead) && has(aUp) && has(cutoffs) && !has(lHead) && library::lookSlot(0) == 1, "somebody else's everything: that's Lucia's Ped, and you're still Lucia to the game");
             const std::string asPed = body();
             top();
-            CHECK(rowOf("Lucia's Ped") == 0 && drawn("Switch to My Lucia"), "Home says so, with the way back");
+            CHECK(rowOf("Lucia's Ped") < 0 && !drawn("Switch to My Lucia"), "nothing of it on Home");
+            inFolder("Lucia");
+            CHECK(rowOf("My Lucia") == 0 && !worn("My Lucia"), "her own look waits in Lucia");
+            inFolder("Peds");
+            CHECK(rowOf("Lucia's Ped") == 0 && worn("Lucia's Ped") && drawn(library::pedLookName(0).c_str()), "and the ped is the first row in Peds, by name, and on");
+            top();
             capture("8c-home-ped");
             put(hat, "Cap");
             { std::string t = body(); const float was = slider(t, "belly_fat"); const size_t i = t.find(";belly_fat="); if (i != std::string::npos) t.erase(i, t.find(';', i + 1) == std::string::npos ? std::string::npos : t.find(';', i + 1) - i); bodyshape::setBodyText(t + util::fmt(";belly_fat=%g", was + 25), "lucia"); }
@@ -279,12 +294,16 @@
                 auto home = [&] { while (ui::currentMenu() >= 0 && page().image != "home_new") key(VK_BACK); ui::refresh(), frames(4); };
                 auto pickRow = [](const std::string& row) { const int r = rowOf(row); if (r >= 0) ui::select(r), key(VK_RETURN), frames(4); return r >= 0; };
                 home();
-                CHECK(rowOf("My Lucia") == 0 && drawn("My Lucia"), "the new Home starts with it too");
+                CHECK(rowOf("My Lucia") < 0 && rowOf("My Looks") == 0, "the new Home starts with My Looks");
                 capture("8g-home-new-own");
                 const std::vector<uint32_t> own = now();
-                pickRow("My Lucia"), jobs::runPosted(), run(6), home();
-                CHECK(library::lookSlot(0) == 1 && rowOf("Lucia's Ped") == 0, "one press there: the ped");
-                capture("8h-home-new-ped");
+                ui::push(library::bothPage()), frames(4), pickRow("Peds"), pickRow("Lucia's Ped"), jobs::runPosted(), run(6);
+                CHECK(library::lookSlot(0) == 1 && worn("Lucia's Ped"), "one press in Characters, Peds: the ped");
+                pickRow("Lucia's Ped"), jobs::runPosted(), run(2);
+                CHECK(library::lookSlot(0) == 1, "pressed again: nothing changes");
+                home(), ui::push(library::bothPage()), frames(4), pickRow("Lucia"), capture("8h-lucia-new"), pickRow("My Lucia"), jobs::runPosted(), run(6);
+                CHECK(library::lookSlot(0) == 0 && worn("My Lucia"), "and My Lucia in Lucia: herself");
+                home(), ui::push(library::bothPage()), frames(4), pickRow("Peds"), pickRow("Lucia's Ped"), jobs::runPosted(), run(6), home();
                 ui::push(library::bothPage()), frames(4);
                 CHECK(rowOf("Peds") > rowOf("Lucia") && rowOf("Lucia") > rowOf("Jason") && rowOf("Jason") > 0, "Characters: the three folders");
                 capture("8i-characters-new");

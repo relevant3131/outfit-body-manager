@@ -219,7 +219,7 @@ void spPersonPage(ui::Menu& m) {
     };
     if (all)
         m.toggle("Everything", &g_take.all, session::on() ? "All of them on the character ZexM gave you." : real ? util::fmt("You really become them, and %s stays untouched. Undo puts you back.", leadBehind().c_str())
-                 : util::fmt("You turn into them, and your own %s is kept. Switch back on Home.", whoName(game::lead())), [] { tickedNow(&g_take.all); })
+                 : util::fmt("You turn into them, and your own %s is kept. Switch back in My Looks, Characters.", whoName(game::lead())), [] { tickedNow(&g_take.all); })
             .noSave().tile(12, 84, "all", "Face, body, skin tone, hair and clothes").testing();
     m.section(all ? "Or pick what you like" : "What you can take");
     if (some) {

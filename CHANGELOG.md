@@ -2,6 +2,24 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 31 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **The weather you pick stays** until you pick another or press Back to Normal Weather. Some runners and mods have a fix for the game's stuck weather
+  that lets go of any weather after a while (30 seconds after an autosave in larp-more-better), and a picked one looked stuck to it. Yours is back in
+  the same frame now, and freshened every few seconds from then on so that fix doesn't get to it again. The fix itself isn't touched and still works
+  for the game's own weather.
+- **It's back after a load and after starting the game again**, with rain, wind and snow as you left them. A weather that came with a scene in
+  Director is held too, but the next start has your own pick.
+- **Missions, activities and cutscenes have their own weather, and yours is back a moment after them.** Keep This Weather is called **Keep on
+  Missions** now, for what it does: on, yours stays on missions too.
+- **Two mods with weather don't fight.** A weather picked later in another mod's menu goes first and yours waits until that one is let go. If another
+  mod keeps putting its own back, this menu says so instead of flickering. Current Weather shows who has it.
+- **Snow off leaves the sky you picked last**, not the one from before the snow.
+- **The switch between My Lucia and Lucia's Ped is off Home.** It's in Characters: My Lucia (or My Jason) is the first row in their folder and the
+  ped is the first row in Peds, with a check mark on the one that's on. Both still save by themselves.
+
 ## 2.0.0 beta 30 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

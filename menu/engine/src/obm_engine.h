@@ -578,8 +578,10 @@ void becameAnimal(const Ped& me); // worker fiber, after a model change: its ani
 void rows(ui::Menu& m);           // the Animal Controls rows
 }  // namespace animals
 namespace npc       { int buildMenu(); void tick(double now); void drawHud(); void reset(); void select(const Ped& p); Ped selected(); void reloadScenarios(); }  // select / selected: the inspector's ped; reloadScenarios: addons came or went
-// Weather (weather.cpp, 0.9.2): forced now and persistent; Keep also stops the game's weather update.
-namespace weather   { void addItems(int menu); void apply(int i); bool applyName(const std::string& name); void logState(const char* tag); void snowLab(float v); void snowLevelLab(float v); void dumpTypes();
+// Weather (weather.cpp, 0.9.2): forced now and persistent. 2.0.0 beta 31: a pick is held in free roam and kept for the next start; Keep on
+// Missions holds it there too, and stops the game's weather update.
+namespace weather   { void addItems(int menu); void apply(int i);
+                      bool applyName(const std::string& name); void logState(const char* tag); void snowLab(float v); void snowLevelLab(float v); void dumpTypes();
                       void backToNormal(); void reset(); void tick(double now);
                       bool owned();  // 0.13.0: the engine's own weather (a pick, Keep or Snow) is in force
                       std::string current();  // 1.3.3: the weather picked (its id), "" the game's own
@@ -591,6 +593,8 @@ namespace weather   { void addItems(int menu); void apply(int i); bool applyName
 // weather left behind let go, timed weather ending properly). World > Time & Weather > Fix Game Weather.
 namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();
                        void testUseImage(void* base); void holdSeason(int rank);
+                       struct Sky { bool known = false; int forced = -1; bool frozen = false; };  // the forced weather's number (-1 none), and whether the weather stands still
+                       Sky sky();           // 2.0.0 beta 31
                        int missionNow(); }  // 0.13.1: 1 a mission or activity runs, 0 none, -1 can't tell (not 1.0.2.1)
 // No Restricted Areas (World > Restricted Areas, EXP): the neighbourhood's limits on you lifted (src/restricted.cpp)
 namespace restricted { void addItems(int worldMenu); void tick(double now); void off(); void shutdown(bool processExit); }

@@ -320,8 +320,8 @@ void goLook(int w, int to, const Entry* as, bool step, std::function<void()> the
             else if (to) util::toast("You're %s now. Your own %s is kept as it was.", pedCalled(w).c_str(), leadIs(w));
             else util::toast(bare ? "%s's own face and body again. The clothes stay: this look is kept from now on." : "%s again, as you left them.", leadIs(w));
             if (outside::waiting(w)) {}
-            else if (step && to) util::toast("You're %s now. Your own %s is kept: switch back on Home.", pedCalled(w).c_str(), leadIs(w));
-            else if (step) util::toast("That's your %s now. The ped is kept: switch on Home.", leadIs(w));
+            else if (step && to) util::toast("You're %s now. Your own %s is kept: switch back in My Looks, Characters, %s.", pedCalled(w).c_str(), leadIs(w), leadIs(w));
+            else if (step) util::toast("That's your %s now. The ped is kept: switch in My Looks, Characters, Peds.", leadIs(w));
         }
         std::function<void()> next = std::move(g_flip.then);
         g_flip = Flip{};
@@ -343,7 +343,7 @@ bool turnedBack(int w) {
         return true;
     }
     wearlook::standDown(w);  // they've been built as themselves already: no look to take off them first
-    util::notify("Another mod keeps changing %s back, so %s is in their own look again. The ped is kept: switch on Home to try once more.", leadIs(w), leadIs(w));
+    util::notify("Another mod keeps changing %s back, so %s is in their own look again. The ped is kept: switch in My Looks, Characters, Peds to try once more.", leadIs(w), leadIs(w));
     goLook(w, 0, nullptr, false);
     return true;
 }

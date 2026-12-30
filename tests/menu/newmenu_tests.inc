@@ -131,15 +131,15 @@ static void newMenuTests() {
 
     // ---- getting around
     home(), key(VK_HOME);
-    CHECK(ui::selected() == 0 && page().items[0].label == "My Lucia" && page().items[1].label == "My Looks", "the look switch first, then My Looks");
-    key(VK_DOWN), key(VK_DOWN);
+    CHECK(ui::selected() == 0 && page().items[0].label == "My Looks", "My Looks first");
+    key(VK_DOWN);
     CHECK(page().items[size_t(ui::selected())].label == "Swap", "Down: Swap");
     key(VK_RIGHT), key(VK_RIGHT);
     CHECK(page().items[size_t(ui::selected())].label == "Hair & Makeup", "Right twice: Hair & Makeup");
     key(VK_DOWN);
     CHECK(page().items[size_t(ui::selected())].label == "Undo & Fix", "Down: the tile under it");
     key(VK_DOWN);
-    CHECK(page().items[size_t(ui::selected())].label == "My Lucia", "Down again: round to the top");
+    CHECK(page().items[size_t(ui::selected())].label == "My Looks", "Down again: round to the top");
     pick("My Looks");
     CHECK(image() == "my_outfits" && drawn("Outfits") && drawn("Characters"), "My Looks: Outfits first, both names in view");
     pad(0x0200);

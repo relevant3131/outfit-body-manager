@@ -136,7 +136,7 @@ const std::map<std::string, Page>& pages() {
                        {"How they look", {{"Dress Them", nullptr, "Any clothes, or one of your saved outfits."}, {"Body Part Sizes", "Longer or Shorter Parts", "Make their arms, legs, head or hands longer, shorter, thicker or slimmer."}}},
                        {"The scene", {{"My Scenes", nullptr, "Save this scene, or load one."}, {"@more"}}},
                        {"Clear it", {{"Remove This Person"}, {"Remove Everyone"}}}}, {"Weather"}}},
-        {"weather_new", {{{"Sky", {{"Weather", nullptr, "Changes the weather right away, and it stays."}, {"Keep This Weather", nullptr, "The game can't change it back by itself."}}},
+        {"weather_new", {{{"Sky", {{"Weather", nullptr, "Changes the weather right away. It stays until you pick another, also after a restart."}, {"Keep on Missions", nullptr, "Off: missions have their own weather, and yours is back after. On: yours stays there too."}}},
                           {"Rain and wind", {{"Rain"}, {"Wind"}, {"Lightning Strike"}}},
                           {"Snow", {{"Snow Day", nullptr, "Heavy snow everywhere, right away."}, {"White Christmas"}, {"Snow"}, {"Snow on the Ground"}, {"Snow Settings"}}},
                           {"More kinds of weather", {{"Classic"}, {"Winter"}, {"Spring"}, {"Summer"}, {"Autumn"}, {"Mission Weather"}, {"@more"}}},
@@ -237,8 +237,6 @@ void homePage(ui::Menu& m) {
                                            : "In ZexM the menu only works on a server you host yourself, on this PC. Story mode works as always."));
     m.grid = m.hero = true;
     const bool mp = session::on();  // ZexM keeps lists of its own
-    library::lookRow(m);  // beta 23: first of all, which look is on, and one press for the other
-    if (!m.items.empty()) m.tile(12, 72, "swap", m.items.back().sub.empty() ? "Your own look" : m.items.back().sub);
     for (const Tile& t : kHome) {
         if (*t.group) m.section(t.group);
         m.link(t.name, mp && t.to == LOOKS ? library::mpOutfitsPage() : g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);

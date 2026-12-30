@@ -19,8 +19,7 @@ struct Page { std::vector<ui::Group> groups; const char* rest; };
 const std::map<std::string, Page>& pages() {
     static const ui::Group kUndo = {"Undo and fix", "", {"Undo Last Change", "Reset to My Own", "Restore Character", "Restore Lucia (First*", "Restore Jason (First*"}};
     static const std::map<std::string, Page> v = {
-        {"home", {{{"Your two looks", "one press for the other", {"Switch Look"}},  // 2.0.0 beta 23
-                   {"Multiplayer", "", {"ZexM: Your Own Server"}},  // 1.4.1, only in a game ZexM runs
+        {"home", {{{"Multiplayer", "", {"ZexM: Your Own Server"}},  // 1.4.1, only in a game ZexM runs
                    {"Story mode (SP)", "save looks, put them on", {"SP Characters", "SP Outfits"}},
                    {"ZexM multiplayer (MP)", "on your own server", {"MP Characters", "MP Outfits"}},
                    {"Change your look", "clothes, hair, face, body", {"Wardrobe", "Face & Body"}},
@@ -98,7 +97,7 @@ const std::map<std::string, Page>& pages() {
                              {"Step by step", "", {"Step", "Move *", "Turn *"}}}, "More"}},
         {"director_scene", {{{"Load it", "clears your scene first", {"Load Here", "Go There"}},
                              {"Remove", "", {"Delete This Scene"}}}, "More"}},
-        {"weather", {{{"Sky", "", {"Weather", "More Weather Types", "Keep This Weather"}},
+        {"weather", {{{"Sky", "", {"Weather", "More Weather Types", "Keep on Missions"}},
                       {"Rain and wind", "", {"Rain", "Wind"}},
                       {"Snow", "", {"Snow", "Snow on the Ground", "Snow Settings", "Snow Day", "White Christmas"}}}, "More"}},
         // ---- Settings

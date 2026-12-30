@@ -32,7 +32,7 @@ int lookSlot(int w);                   // the one lead w has on: 0 their own, 1 
 void flipLook();                       // the other one goes on
 bool pedTurnedBack(int w);             // beta 25: another mod keeps taking the ped off lead w: back in their own look (false: the ped isn't on)
 void ownLookThen(std::function<void()> then);  // their own on (the ped is kept), then this
-void lookRow(ui::Menu& m);             // Home: which one is on, and the switch
+void lookRow(ui::Menu& m);             // Swap > On You: which one is on, and the switch
 std::string pedLookName(int w);        // who their ped is ("" nobody yet)
 bool flippingNow();                    // one of them is going on: no steps, nothing noted
 void lookBefore(int w);                // before a swap: the look that's on is kept

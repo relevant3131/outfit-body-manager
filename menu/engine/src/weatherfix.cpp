@@ -610,6 +610,22 @@ int missionNow() {
     return rd<uint8_t>(kMission) || rd<uint8_t>(kActivity) ? 1 : 0;
 }
 
+// 2.0.0 beta 31: who has the weather now, for a picked weather that stays (weather.cpp). Reads only; known false: not 1.0.2.1.
+#ifdef OBM_TEST
+Sky simSky;
+#endif
+Sky sky() {
+#ifdef OBM_TEST
+    return simSky;
+#endif
+    Sky s;
+    if (!ready()) return s;
+    s.known = true;
+    s.forced = rd<int32_t>(kForced);
+    s.frozen = rd<uint8_t>(kFrozen) != 0;
+    return s;
+}
+
 // DllMain detach: the three bytes back (no natives).
 void shutdown() {
     if (g_patched && g_base && memcmp(g_base + kPatchRva, kPatchNew, 3) == 0) writeCode(kPatchRva, kPatchOld, 3);

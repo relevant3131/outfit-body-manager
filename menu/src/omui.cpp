@@ -127,7 +127,6 @@ Menu& Menu::right(std::function<void()> fn, std::string hint) {
 Menu& Menu::noWrap() { if (Item* it = last(*this)) it->wrap = false; return *this; }
 Menu& Menu::onEnter(std::function<void()> fn) { if (Item* it = last(*this)) it->enter = std::move(fn); return *this; }
 Menu& Menu::noSave() { if (Item* it = last(*this)) it->remember = false; return *this; }
-Menu& Menu::quietRestore() { if (Item* it = last(*this)) it->quiet = true; return *this; }
 Menu& Menu::keyNames() { if (Item* it = last(*this)) it->rawOpts = true; return *this; }
 Menu& Menu::saveAs(std::string key) { if (Item* it = last(*this)) it->key = std::move(key); return *this; }
 Menu& Menu::markNew(const char* version) { if (Item* it = last(*this)) it->newIn = version; return *this; }

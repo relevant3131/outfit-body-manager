@@ -374,7 +374,8 @@ uint64_t* nativeCall() {
     return g_ret;
 }
 // (none, but the game's calls for a companion: friend_tests.inc)
-BOOL nativeExists(uint64_t id) { return id == 0xC753288C9B024633ull || id == 0xF3043095112DFF9Full || id == 0xAB7822DC01A10F2Dull || id == 0xBF113FA5B6CEF325ull || id == 0x5729033625EDA6F2ull || id == 0x11826210DD9800F0ull || id == 0xDA47D31E9BE29968ull || id == 0x28F0B909D4C23165ull; }
+BOOL nativeExists(uint64_t id) { return id == 0xC753288C9B024633ull || id == 0xF3043095112DFF9Full || id == 0xAB7822DC01A10F2Dull || id == 0xBF113FA5B6CEF325ull || id == 0x5729033625EDA6F2ull || id == 0x11826210DD9800F0ull || id == 0xDA47D31E9BE29968ull || id == 0x28F0B909D4C23165ull
+    || id == 0x01F6A4A5A6E8B0E5ull || id == 0x247EEB5028B53208ull || id == 0x0A2C87B322A9F541ull; }  // the weather
 void scriptRegister(HMODULE, void (*)()) {}
 void scriptUnregister(HMODULE) {}
 static bool g_waitAdvances = false;  // 1.3.9: worker code called straight from a test: its waits move the clock on
@@ -3334,6 +3335,7 @@ static void scanTests() {
 #include "wheel_tests.inc"
 #include "pads_tests.inc"
 #include "folders_tests.inc"
+#include "weather_tests.inc"
 int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
@@ -5349,6 +5351,7 @@ int main() {
     wheelTests();
     padsTests();
     foldersTests();
+    weatherTests();
 
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

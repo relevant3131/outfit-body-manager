@@ -1101,6 +1101,24 @@ Shelf shelfOf(int k, const Entry& e) {
     }
     return {sortsItself(k, e), e.folder, false};
 }
+// 2.0.0 beta 31 (Hanna, 30 Dec, a picture of the switch on Home: "remove this"): the two looks of the one you play are the first row of
+// where they belong, My Lucia in Lucia and Lucia's Ped in Peds. AT: which of the three. Whose look that is (-1: none of theirs in there).
+int lookIn(int k, int at) {
+    const int w = game::lead();
+    if (k != BOTH || session::on() || w < 0) return -1;
+    return at == (w == 1 ? 0 : 1) ? 0 : at == 2 && !pedLookName(w).empty() ? 1 : -1;
+}
+void lookIsIn(ui::Menu& m, int look) {
+    const int w = game::lead();
+    const std::string them = pedLookName(w);
+    m.section("Saves by itself");
+    m.action(lookName(w, look), look ? util::fmt("Select to be %s, as you left them. Your own %s is kept.", them.c_str(), leadIs(w)) : util::fmt("Select to be your own %s, as you left them.%s", leadIs(w), them.empty() ? "" : " The ped is kept."),
+             [w, look] { if (game::lead() == w && lookSlot(w) != look) flipLook(); else util::toast("You have that one on now."); });
+    m.items.back().icon = "person";
+    m.items.back().worn = [w, look] { return game::lead() == w && lookSlot(w) == look; };
+    if (look && omui::newMenu()) m.items.back().sub = them;
+    else if (look) m.val([them] { return them; });
+}
 std::string g_openSub[KINDS];  // the player's own folder that's open, in g_openFolder's one of the three
 int g_subPage[KINDS] = {-1, -1, -1, -1, -1};
 void folderPage(ui::Menu& m, int k) {
@@ -1123,11 +1141,13 @@ void folderPage(ui::Menu& m, int k) {
         else ++it->second;
     }
     std::sort(own.begin(), own.end(), [](const auto& a, const auto& b) { return lowerStr(a.first) < lowerStr(b.first); });
+    const int look = lookIn(k, at);
+    if (look >= 0) lookIsIn(m, look);
     if (!own.empty()) m.section("Your folders");
     for (const auto& [name, count] : own)
         m.link(name, g_subPage[k], util::fmt("A folder: %d saved here. Move one in or out with Right > Move to Folder.", count), [k, name = name] { g_openSub[k] = name; })
             .val([count = count] { return util::fmt("%d", count); });
-    if (!own.empty()) m.section("In no folder");
+    if (!own.empty() || look >= 0) m.section(own.empty() ? "Saved by you" : "In no folder");
     for (const Entry& e : g_lib[k]) if (const Shelf s = shelfOf(k, e); s.at == at && s.folder.empty()) entryRow(m, k, e), ++n;
     if (!n) m.info("Empty", own.empty() ? "Nothing is in here now." : "Everything in here is in a folder.");
 }
@@ -1207,14 +1227,15 @@ void listPage(ui::Menu& m, int k) {
     }
     m.section("Folders");
     if (sorts(k)) {
-        if (!g_lib[k].empty())  // beta 23
-            for (int g = 0; g < 3; ++g) {
-                const int n = int(std::count_if(g_lib[k].begin(), g_lib[k].end(), [k, g](const Entry& e) { return shelfOf(k, e).at == g; }));
-                m.link(kSorted[g], g_folderPage[k], o ? g == 2 ? std::string("Outfits you saved on somebody else. Each one says who it goes on.") : util::fmt("Outfits you saved on %s.", kSorted[g])
-                       : g == 2 ? std::string("Everyone else you saved. Each one says who they go on.") : util::fmt("Every %s you saved.", kSorted[g]), [k, g] { g_openFolder[k] = kSorted[g]; })
-                    .val([n] { return util::fmt("%d", n); });
-                m.items.back().icon = o ? "hanger" : "person";
-            }
+        for (int g = 0; g < 3; ++g) {  // beta 23
+            const bool look = lookIn(k, g) >= 0;
+            if (g_lib[k].empty() && !look) continue;
+            const int n = look + int(std::count_if(g_lib[k].begin(), g_lib[k].end(), [k, g](const Entry& e) { return shelfOf(k, e).at == g; }));
+            m.link(kSorted[g], g_folderPage[k], o ? g == 2 ? std::string("Outfits you saved on somebody else. Each one says who it goes on.") : util::fmt("Outfits you saved on %s.", kSorted[g])
+                   : g == 2 ? std::string("Everyone else you saved. Each one says who they go on.") : util::fmt("Every %s you saved.", kSorted[g]), [k, g] { g_openFolder[k] = kSorted[g]; })
+                .val([n] { return util::fmt("%d", n); });
+            m.items.back().icon = o ? "hanger" : "person";
+        }
     } else {
         std::vector<std::string> folders;
         for (const Entry& e : g_lib[k])
@@ -1510,7 +1531,7 @@ bool lookMoved(int w, bool someoneElse, bool any, bool person) {
     faces::undoSlot(w, to);
     undoTo(w, on, to, was);
     util::log("two looks: %s: %s now", leadIs(w), to ? "somebody else's face and body: that's the ped's look" : "their own face and body: that's their own look");
-    if (to) util::toast("Your own %s is kept as it was. Switch back at the top of Home.", leadIs(w));
+    if (to) util::toast("Your own %s is kept as it was. Switch back in My Looks, Characters, %s.", leadIs(w), leadIs(w));
     return true;
 }
 void flipLook() {

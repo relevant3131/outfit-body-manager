@@ -47,8 +47,8 @@ Lock Controls, at the bottom of the menu: click the right stick, or press C. Onl
 game until you press it again or close the menu. All of these can be changed in Settings.
 
 Two looks each: Jason and Lucia both have their own look and a ped's, and each saves by itself. Being somebody else: Swap,
-pick a person, Everything. That's Jason's Ped (or Lucia's Ped) then; men go on Jason, women on Lucia. The first row on Home
-switches between My Jason and Jason's Ped, each as you left it. The same with a controller: hold d-pad Right, then LB. You're
+pick a person, Everything. That's Jason's Ped (or Lucia's Ped) then; men go on Jason, women on Lucia. To switch, each as you
+left it: My Looks > Characters, then My Jason in the Jason folder, or Jason's Ped in Peds. You're
 still Jason or Lucia to the game, so missions, shops and saving work as always.
 On your own ZexM server: ZexM decides if you're a man or a woman there. tools/zexm/obm_ped on the project's page is a small
 script that changes it with one command.
