@@ -13,6 +13,7 @@ Not tried in the game yet; the checks outside it pass.
   back to their own day. Bring Back brings them back looking the same, also after a mission or a restart. It skips people in cars or in a fight,
   police on duty, and anyone a mission or another mod needs.
 - **Friend is in Director now**, under Who's in the scene. It's off Home.
+- When the game itself has you and your friend do something together, like holding hands, they're left to it, and the log says so.
 
 ## 2.0.0 beta 29 (a very early test build, not a release)
 

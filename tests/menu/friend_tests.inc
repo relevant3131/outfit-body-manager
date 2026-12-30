@@ -4,7 +4,7 @@
             printf("== a friend (2.0.0 beta 29)\n");
             constexpr uint64_t kMe = 0x1234, kPartner = 0x7001, kFoe = 0x7002, kCar = 0xCA01, kGroup = 0x6601;
             struct World {
-                bool raced = false, meIn = false, palIn = false, cutscene = false, partnerHere = false, fading = false, buddy = false, blip = false, groupIn = false, ownWay = true, ownRide = true, ownFight = false, seen = false, armed = false, foeOnMe = false, busy = false;
+                bool raced = false, meIn = false, palIn = false, cutscene = false, partnerHere = false, fading = false, buddy = false, blip = false, groupIn = false, ownWay = true, ownRide = true, ownFight = false, seen = false, armed = false, foeOnMe = false, busy = false, pair = false;
                 uint64_t joinedTo = 0;
                 int seats = 3, health = 100, full = 100;
                 std::set<int> taken;
@@ -28,6 +28,7 @@
                 case 0xBF113FA5B6CEF325ull: W.blip = a[2] != 0; return true;
                 case 0x5729033625EDA6F2ull: return r[0] = W.cutscene, true;
                 case 0x11826210DD9800F0ull: return r[0] = W.partnerHere, true;
+                case 0x28F0B909D4C23165ull: return r[0] = W.pair, true;                                                       // the two do something together
                 case 0xDA47D31E9BE29968ull: return r[0] = W.partnerHere ? kPartner : 0, true;
                 case 0x4B18598A0E9D1ECCull: return r[0] = kGroup, true;                                                       // GET_PED_GROUP_INDEX
                 case 0x060BF4418394F3DDull: return r[0] = 1, true;
@@ -123,6 +124,11 @@
             // ---- walking
             g_where[kMe] = Vector3{25, 0, 0, 0}, live(12);
             CHECK(dist() < 7.f && !W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && logged("the game's own way") >= 1, "he walks with you the game's own way: nothing is asked of him (%.1f m)", dist());
+            CHECK(!logged("doing something together"), "nothing the two do together, nothing said");
+            W.pair = true, W.asked.clear(), live(20);
+            CHECK(logged("the game has you and") == 1 && !W.asked[0xCA847381CFB51BD1ull] && !W.asked[0x8705C177A43BB734ull] && !W.asked[0xE9500D321E10C3EDull], "the game has the two of you hold hands: it's written down once, and he's left alone");
+            W.pair = false, live(2);
+            CHECK(logged("the game stopped you and") == 1 && !W.asked[0xCA847381CFB51BD1ull], "and when it's over");
             W.ownWay = false, g_where[kMe] = Vector3{60, 0, 0, 0}, live(3.5);
             CHECK(W.asked[0xCA847381CFB51BD1ull] >= 1, "the game doesn't move him: he's told to follow");
             live(12);

@@ -374,7 +374,7 @@ uint64_t* nativeCall() {
     return g_ret;
 }
 // (none, but the game's calls for a companion: friend_tests.inc)
-BOOL nativeExists(uint64_t id) { return id == 0xC753288C9B024633ull || id == 0xF3043095112DFF9Full || id == 0xAB7822DC01A10F2Dull || id == 0xBF113FA5B6CEF325ull || id == 0x5729033625EDA6F2ull || id == 0x11826210DD9800F0ull || id == 0xDA47D31E9BE29968ull; }
+BOOL nativeExists(uint64_t id) { return id == 0xC753288C9B024633ull || id == 0xF3043095112DFF9Full || id == 0xAB7822DC01A10F2Dull || id == 0xBF113FA5B6CEF325ull || id == 0x5729033625EDA6F2ull || id == 0x11826210DD9800F0ull || id == 0xDA47D31E9BE29968ull || id == 0x28F0B909D4C23165ull; }
 void scriptRegister(HMODULE, void (*)()) {}
 void scriptUnregister(HMODULE) {}
 static bool g_waitAdvances = false;  // 1.3.9: worker code called straight from a test: its waits move the clock on

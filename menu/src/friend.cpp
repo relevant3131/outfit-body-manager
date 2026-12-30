@@ -42,6 +42,7 @@ constexpr uint64_t kBlip = 0xBF113FA5B6CEF325ull;       // (ped, bool): the blip
 constexpr uint64_t kCutscene = 0x5729033625EDA6F2ull;   // () -> bool: a cutscene runs
 constexpr uint64_t kOtherHere = 0x11826210DD9800F0ull;  // () -> bool: the other lead is around as your partner
 constexpr uint64_t kOther = 0xDA47D31E9BE29968ull;      // () -> ped: who that is
+constexpr uint64_t kPair = 0x28F0B909D4C23165ull;       // (ped) -> bool: in one of the things two buddies do together, as you or as the other one. Only asked
 
 constexpr double kEvery = 0.25;       // how often they're looked at
 constexpr double kCalm = 5.0;         // quiet for this long before they come back
@@ -78,6 +79,8 @@ struct Watch {                        // what's been seen since they joined
     // walking
     Vector3 at{};
     double stillAt = 0, orderAt = -1e9, farAt = 0;
+    double pairAt = 0;
+    bool paired = false;              // the game has you two doing something together
     int order = 0;                    // 0 the game's own way, 1 told to follow, 2 told where to go
     float pace = 0;
     // cars
@@ -576,6 +579,15 @@ void walking(const Ped& me, double now) {
         if (d >= kNear && !w.order && first("walks")) util::log("friend: %s walks with you the game's own way", name());
         w.at = theirs, w.stillAt = now;
     }
+    if (now >= w.pairAt && has(kPair)) {  // the game's own things for two, like holding hands: left alone while they last, and written down
+        w.pairAt = now + 0.5;
+        const bool you = d < kNear && vh::invoke<BOOL>(kPair, me), they = d < kNear && vh::invoke<BOOL>(kPair, g_f.ped);
+        if ((you || they) != w.paired) {
+            w.paired = you || they;
+            if (g_said["pair"]++ < 12) util::log("friend: the game %s you and %s doing something together (you %s, they %s)", w.paired ? "has" : "stopped", name(), you ? "yes" : "no", they ? "yes" : "no");
+        }
+    }
+    if (w.paired) return void(w.stillAt = now);
     const float speed = ENTITY::GET_ENTITY_SPEED(me), pace = d > 14.f || speed > 4.5f ? 3.f : d > 8.f || speed > 2.2f ? 2.f : 1.f;
     const bool still = now - w.stillAt > (w.order ? 3.0 : 1.5);
     if (w.order < 2 && still && now - w.orderAt > 2.5) {  // the game's own way doesn't move them: a task, and if that doesn't either, a place to go to
