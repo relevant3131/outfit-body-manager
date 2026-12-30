@@ -18,7 +18,7 @@ struct Slot {
 } T;
 
 bool slotMay() {
-    if (!g_keys.switchSlot || ui::g_open || g_modal != Modal::None || W.on || typing() || session::on() || director::live() || studio::active()) return false;
+    if (!g_keys.switchSlot || ui::g_open || g_modal != Modal::None || W.on || typing() || session::on() || director::live()) return false;
     const Ped me = game::me();
     if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return false;
     const int w = game::lead();

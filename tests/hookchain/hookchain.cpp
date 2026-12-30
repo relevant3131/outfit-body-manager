@@ -15,12 +15,12 @@ int main(int argc, char** argv) {
     const int r = fn(why, sizeof why);
     printf("%s: %s (%d)\n", r == 0 ? "ok" : "FAIL", why, r);
     if (r) return 1;
-    // 2.0.0 beta 17: the studio's turns and its guard against faults, with Windows' own library and compiler
-    auto studio = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(m, "OBM_StudioSelfTest")));
-    if (!studio) { printf("FAIL: no OBM_StudioSelfTest export\n"); return 2; }
-    char text[2048] = {};
-    const int s = studio(text, sizeof text);
-    printf("%s", text);
+    // 2.0.0 beta 22: Snow at Your Feet's own way in front of the game's function, while another thread calls it
+    auto snow = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(m, "OBM_SnowSelfTest")));
+    if (!snow) { printf("FAIL: no OBM_SnowSelfTest export\n"); return 2; }
+    char text[512] = {};
+    const int s = snow(text, sizeof text);
+    printf("%s: %s (%d)\n", s == 0 ? "ok" : "FAIL", text, s);
     if (s) return 1;
     // 1.3.9: the plugin loaded a second time in the same game (Nate's log: by the launcher and by ViceHook): one copy runs
     if (argc < 3) return 0;

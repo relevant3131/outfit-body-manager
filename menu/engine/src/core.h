@@ -94,10 +94,6 @@ bool padState(Pad* out);
 // The engine: natives work there, nothing may wait (ViceHook 0.10.0's unloadHandlerRegister). False: this ViceHook has
 // none (the module's DLL_PROCESS_DETACH is then all there is). Several may be registered; they run in that order.
 bool onPluginUnload(void (*handler)());
-// 2.0.0 beta 17: does F, and comes back also when it breaks off: false then, and WHAT says how. For work that has to be ended properly whatever
-// happens in it (ViceHook stops a script that breaks off, and nobody puts anything back). F may wait.
-bool guarded(const std::function<void()>& f, std::string* what);
-void rest(DWORD ms);  // WAIT, and on until the game isn't in the middle of the studio's store page (studio_page.h)
 int padFamily();  // the face-button style of the pad pressed last: 0 Xbox (A/B), 1 PlayStation (cross/circle), 2 Nintendo
 
 // key=value file with [no sections]; keeps unknown keys when saving.
@@ -114,8 +110,6 @@ struct Ini {
     void seti(const std::string& k, int v);
 };
 }  // namespace util
-#undef WAIT
-#define WAIT(ms) util::rest(ms)
 
 // perf_log=1's timings (main.cpp): a part of a step timed on its own (name: a string literal), among the frame's steps.
 namespace perflog {
@@ -171,7 +165,6 @@ bool blockKey(int vk);
 bool inFront();                // the game's window is the one in front
 void tick();            // script thread, every frame: the reader's log lines, the GameInput filter
 void shutdown();        // DllMain detach
-void keepPick();                               // 2.0.0 beta 20: the button that picks (A, cross) isn't the game's for a moment; the menu still reads it
 }  // namespace pads
 
 // ============================================================================================

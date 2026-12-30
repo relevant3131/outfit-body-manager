@@ -9,7 +9,7 @@
             auto top = [&] { while (ui::isOpen() && ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK); ui::refresh(), frames(3); };
             auto slider = [](const std::string& text, const std::string& k) { const size_t i = (";" + text).find(";" + k + "="); return i == std::string::npos ? 0.f : strtof(text.c_str() + i + k.size() + 1, nullptr); };
             auto twoText = [&] { return file(twoFile); };
-            auto put = [&](uint32_t it, const char* n) { wardrobe::wearHairColour(it, n), jobs::runPosted(), run(6); };
+            auto put = [&](uint32_t it, const char* n) { faces::stopHairWatch(), wardrobe::wearHairColour(it, n), jobs::runPosted(), run(6); };
             auto flip = [&] { library::flipLook(), jobs::runPosted(), run(6); };
             auto missing = [&](const std::vector<uint32_t>& want) { std::string t; for (uint32_t i : want) if (!has(i)) t += util::fmt(" -%08X", i); for (uint32_t i : now()) if (!std::count(want.begin(), want.end(), i)) t += util::fmt(" +%08X", i); return t; };
             if (!ui::isOpen()) key(VK_F3);
@@ -48,7 +48,7 @@
             CHECK(lucia(hers, own0), "back: Lucia as she was, to the piece and the slider (%s; %s)", missing(hers).c_str(), body().c_str());
             CHECK(library::lookSlot(0) == 0 && library::pedLookName(0).size(), "and %s waits", library::pedLookName(0).c_str());
             put(lTee, "Her Top");
-            metaped::removeItem(game::me(), tank, nullptr);
+            faces::stopHairWatch(), metaped::removeItem(game::me(), tank, nullptr);
             bodyshape::setBodyText("size=100;hip_width=35", "lucia"), run(6);
             const std::vector<uint32_t> own1 = now();
             flip();
@@ -399,6 +399,7 @@
                 CHECK(lucia(own, ownShape), "Lucia is there to go back to (%s; %s)", missing(own).c_str(), body().c_str());
                 g_onTime = timeWas, remove((rec + "wear_look.ini").c_str()), outside::testReset();
             }
+#include "fornow_tests.inc"
             g_onRespawn = respawnWas;
             faces::forgetSwaps(0), wearlook::testReset(), library::testTwo(true), dressLucia(hers), run(2);
             bodyshape::setBodyText("size=100;hip_width=20", "lucia"), run(4);

@@ -619,7 +619,6 @@ std::atomic<ULONGLONG> g_camEmuUntil{0};        // the emulated pad's buttons, t
 std::atomic<bool> g_camEmuRight{false};         // ... and its right stick
 // Outfit & Body Manager 2.0.0 beta 4: Lock Controls (keepWalkPad): every button and the triggers kept, both sticks left in.
 ULONGLONG g_lockAt = 0;                         // the last frame it was asked for (script thread)
-ULONGLONG g_pickAt = 0;                         // 2.0.0 beta 20: and the button that picks (keepPick)
 std::atomic<ULONGLONG> g_lockEmuUntil{0};       // the emulated pad's buttons and triggers read 0 until then
 std::vector<void**> g_padSlots;                 // the readings' GetGamepadState slots with the pad filter
 std::vector<LockData*> g_lockStubs;
@@ -2220,19 +2219,6 @@ void keepWalkPad() {
     g_lockEmuUntil.store(until);
 }
 
-// 2.0.0 beta 20, the salon: A (cross) is the menu's and not the game's, so its page buys nothing. The same two ways as Lock Controls, for that one
-// button; it lapses by itself.
-void keepPick() {
-    const ULONGLONG now = GetTickCount64();
-    typedef BOOL (*HoldFn)(HMODULE, const char*, uint32_t);
-    static const HoldFn hold = [] { HMODULE vh = GetModuleHandleW(L"ViceHook.dll"); return vh ? reinterpret_cast<HoldFn>(GetProcAddress(vh, "holdGamePad")) : nullptr; }();
-    static HMODULE self = [] { HMODULE m = nullptr; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&keepPick), &m); return m; }();
-    if (hold && self) hold(self, "The salon", 0x1000);
-    if (!g_filterEnabled || g_lockAt || g_camKeepAt) return;
-    for (StubData* d : g_stubs) d->keep = ~0x4u, d->until = now + 150;  // (0x4: A, as GameInput has it: kGiMap)
-    g_pickAt = now;
-}
-
 // 0.13.0, the pad combo guard (ui.cpp, every frame): XInput bits to GameInput's, and back (layerButtons).
 const struct { uint32_t x, gi; } kGiMap[] = {
     {0x0001, 0x40}, {0x0002, 0x80}, {0x0004, 0x100}, {0x0008, 0x200}, {0x0010, 0x1}, {0x0020, 0x2}, {0x0040, 0x1000},
@@ -2309,10 +2295,6 @@ void tick() {
         g_camKeepAt = 0;
         for (StubData* d : g_stubs) d->keep = ~kGiNav;
     }
-    if (g_pickAt && GetTickCount64() - g_pickAt > 150) {  // the salon is closed: the menu's buttons again
-        g_pickAt = 0;
-        if (!g_camKeepAt && !g_lockAt) for (StubData* d : g_stubs) d->keep = ~kGiNav;
-    }
     if (g_lockAt && GetTickCount64() - g_lockAt > 150) {  // unlocked, or the menu closed: only the menu's buttons again
         g_lockAt = 0;
         if (!g_camKeepAt) for (StubData* d : g_stubs) d->keep = ~kGiNav;
@@ -2385,7 +2367,6 @@ bool g_simCamRight = false;     // ... with the right stick too, last time
 void keepCameraPad(bool rightStick) { ++g_simCamKeep; g_simCamRight = rightStick; }
 int g_simWalkKeep = 0;          // frames Lock Controls kept the pad from the game but for its sticks
 void keepWalkPad() { ++g_simWalkKeep; }
-void keepPick() {}
 uint32_t g_simGuardHide = 0, g_simGuardPass = 0;  // the combo guard's last call (sim.cpp)
 bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) { g_simGuardHide = hide; g_simGuardPass = passMs ? pass : 0; return true; }
 uint32_t g_simLayerButtons = 0;  // 0.13.1: what the simulated layer hands the game beyond the pad (its stand-in pad)

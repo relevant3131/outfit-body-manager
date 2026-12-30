@@ -58,7 +58,6 @@
 //    the look goes back on after the load. The pause menu's own save isn't held (ViceHook can't): a save made there is
 //    put right by the repair at the next start.
 #include "obm_engine.h"
-#include "studio.h"
 
 #include <algorithm>
 #include <ctime>
@@ -131,7 +130,7 @@ bool g_holdSaid = false;  // the hold was logged (a short one while the lead is 
 int g_saveStep = 0;                          // 1: a save let go with the held outfits taken out: waiting for it to be written
 uint32_t g_heldWas[2] = {0, 0};
 double g_saveLetGoAt = 0, g_waitSince = -1;
-enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked, kStudio };
+enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked };
 bool g_restoreFailed[2] = {false, false};  // 1.3.8: a restore with refused pieces: saves wait until a restore works or a load
 
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
@@ -639,7 +638,6 @@ bool saveApi(double now) {
     return g_holdFn != nullptr;
 }
 int saveReason() {
-    if (studio::holdsSaves()) return kStudio;  // 2.0.0: nothing tried on there may be in a save
     // 1.3.8 (Nate's log on 8a58e04: a waiting save went ahead at 00:45:50.060, as the fresh build of the way back swapped her
     // ped and nobody counted as the lead for a moment): never while the menu is changing a character, whoever it is
     if (jobs::busy() || wearlook::applying() || g_restoring) return g_restoring ? kBroken : kUnchecked;
@@ -657,7 +655,7 @@ int saveReason() {
     return kNoReason;
 }
 const char* reasonText(int r) {
-    return r == kStudio ? "Solace Clothing Studio is open" : r == kModel ? "you're not Jason or Lucia" : r == kBroken ? "the lead you play has no head or body"
+    return r == kModel ? "you're not Jason or Lucia" : r == kBroken ? "the lead you play has no head or body"
          : r == kUnchecked ? "the lead you play is checked after a change" : "a look of Wear Their Look is on";
 }
 Ped g_markPed;              // 1.3.9: the lead before a save was let go, and what the game held of them then
@@ -890,8 +888,7 @@ void saveGuardTick(double now) {
         g_saidWait = true;
         // 1.3.4 (Ednight's log, 20:12:31 to 20:13:31: a save held while a look was on in a mission was said to wait for "a head
         // and body again", though nobody had lost one): each reason says its own thing
-        const char* text = why == kStudio ? "The game's save waits until you leave Solace Clothing Studio"
-                         : why == kModel ? "The game's autosave waits until you're Jason or Lucia again (a save made as someone else loads "
+        const char* text = why == kModel ? "The game's autosave waits until you're Jason or Lucia again (a save made as someone else loads "
                                            "wrong). To save anyway: Restore Character (Failsafe) > Hold Saves While a Model"
                          : why == kBroken ? "The game's autosave waits until your character has a head and body again (Model Changer > Restore Character)"
                          : why == kLookOn ? "The game's save waits until this mission ends: a look of Wear Their Look is on, and it's kept out of "
@@ -970,15 +967,6 @@ std::string goldenWhen(int w) { load(); return w == 0 || w == 1 ? when(g_golden[
 bool* repairAuto() { load(); return &g_auto; }
 bool savesHeld() { return g_holding || g_saveStep == 1; }
 bool saveGoing() { return g_saveStep == 1; }
-bool studioHold() {
-    for (const double from = util::now(); util::now() - from < 12.0; WAIT(50)) {
-        if (g_cantHold) return false;
-        if (g_holding && g_saveStep != 1) return true;
-        if (!g_holdFn && util::now() - from > 6.0) return false;
-    }
-    return false;
-}
-bool saveRuns() { return g_runningFn && g_runningFn() == 1; }
 namespace {
 using HoldPauseFn = BOOL (*)(DWORD, const char*);  // since ViceHook 0.32.0
 HoldPauseFn holdPauseFn() {

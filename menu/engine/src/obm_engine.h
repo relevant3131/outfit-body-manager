@@ -116,31 +116,6 @@ inline constexpr const char* kNpcInScene = "That ped is part of a story scene: M
 // Waits: worker fiber only.
 bool rebuildStoryCharacter(uint32_t charHash);
 bool transformed();                           // you're controlling another ped (a model change, or an NPC you took over)
-// 2.0.0 beta 8, Solace Clothing Studio for a ped of your own: control is lent to Jason (1) or Lucia (0) for as long as the game's
-// wardrobe screen needs one of them. Your ped isn't changed or made anew: it stands on the very spot of the one who has control, and
-// goes on being shaped by its own sliders. lentBack: control is your ped's again, and the lead is where and how they were. Worker fiber.
-bool lend(int male, std::string* why);
-bool lentBack(std::string* why);
-bool lent();
-Ped lentPed();                                // your ped meanwhile (none when it isn't lent)
-void lentShow(bool ped);                      // who's seen of the two: your ped, or nobody
-// 2.0.0 beta 11: the game's wardrobe screen doesn't show whoever opened it: it hides them and dresses a copy it makes. Every copy given
-// here stays out of sight, and your ped stands where the last one near you does. None: where the lead stands.
-void lentCopy(const Ped& copy);
-void lentStand(Vector3 off, bool glass);     // your ped that far from the copy's own place; glass: the copy is there but see-through, so the game goes on posing it
-Ped lentStandsFor();                          // the copy your ped is in the place of (none: it's the lead)
-void lentCopiesGone();                       // the screen closes and takes its copies away: nothing of ours touches them any more
-std::string lentState();                      // who is where and seen or not, for the log
-// 2.0.0 beta 20, the salon: whoever is in the picture stands or sits right there, wherever the copy is; and Jason or Lucia seen themselves in the
-// place of the copy the game's page made of them (lentCopy takes it then too). off: as before.
-void lentPlace(bool on, Vector3 at = {}, float heading = 0);
-void selfShown(bool on);
-bool selfIsShown();
-Ped shaped();                                 // whose body the body sliders are for: your ped's also then, else the one you control
-#ifdef OBM_TEST
-void testLentReset();
-#endif
-Ped keeper();                                 // a ped of the story, whose inventory both wardrobes are in: you, or the lead behind you
 uint64_t leadBody(int lead);  // 1.4.1: the model of Jason's (1) or Lucia's (0) own body
 Ped basePed();                                // your story character, even while you're another ped
 uint32_t originalCharacter();                 // its persistent-character hash when known (0 if not)
@@ -273,10 +248,7 @@ Result creditBank(int64_t amount, int64_t* before = nullptr, int64_t* after = nu
 Result topUpBank(int64_t target, int64_t* before = nullptr, int64_t* after = nullptr);  // up to target, never down (WouldLower)
 // A batch of items through the game's own transaction builder, the way a shop books a purchase (Wardrobe > Add All to
 // Wardrobe; wallet.cpp addItems). 0 committed, 1 not ready, 2 no transaction, 3 nothing to commit, 4 fault.
-int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused, bool quiet = false);  // quiet: no "+ piece" on the screen
-// 2.0.0: one record out of the inventory by its id. 0 asked for (it's done on the game's own time), 1 refused, 4 a fault, below 0 not usable.
-int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2], bool loud = false);  // loud: it didn't go quietly, so with the game's message
-bool removes();  // it can be asked for on this copy of the game
+int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused);
 // 0.13.0 (weapon customization): one item into a slot of one owned item, through the same transaction: of the slots the
 // game's own slot search offers for it, the one whose owner is `parent` (a gun's GUID) and, when given, of type `slot`.
 // Each slot offered is logged ("wallet: slot"). 0 committed; 5 no such slot offered (*offered: how many were); the rest
@@ -572,6 +544,7 @@ int readLooks(uint64_t model, const std::vector<int>& looks, const std::function
 void keepWorn(const Ped& p, const std::vector<metaped::Worn>& on);  // 1.3.9: these are worn over the look: kept with it
 std::vector<uint32_t> passingNow(const Ped& p);  // 1.4.1: clothes on over the look that this menu didn't put on (another mod did): only on for now
 void notePassing(const Ped& p);                  // 1.4.1: those are about to be written in the outfit the game holds: they don't come back from it
+void writeAgain();                               // 2.0.0 beta 27: wear_look.ini, as what's only for now changed (fornow.h)
 void savedNow(const Ped& p);                     // 1.4.1: what they wear was saved as an outfit or a character: those are kept too
 bool lookHas(uint64_t model, int look, uint32_t item);  // 1.3.9: a look read this session has that piece
 bool leftOver(const Ped& p, const metaped::Worn& x);  // 1.3.9: a small part of someone the lead was before the look that's on (eyes, a brow colour)
@@ -579,7 +552,6 @@ bool keptKey(const Ped& p, uint32_t item, metaped::PieceKey* k);  // 1.4.1: the 
 bool tookOff(const Ped& p, uint32_t item);  // 1.3.9: a piece you took off the look that's on
 bool brings(const Ped& p, uint32_t item);  // 1.3.9: the look on p comes with this piece (as far as it's been read)
 bool putOnAgain();  // 1.3.9, worker: the look of the lead you play on again, whole (another mod had built them afresh)
-bool onPicture(const Ped& copy);  // 2.0.0 beta 24, worker: the look that's on, on a copy the game made of the lead for a page of its own (nothing of the lead changes)
 void selfBefore(const Ped& p, const std::vector<metaped::Worn>& self);  // 1.3.9: what lead p wore as themselves, before any swap of ours: what Restore Original Character gives back
 void selfKept(const Ped& p);  // that's known already, and what's on now is someone they're swapped with
 uint32_t headBefore(const Ped& p);  // the head in that (0 none)
@@ -1007,19 +979,9 @@ void stayUndressedOff(const char* why);  // Stay Undressed off (Restore dresses 
 void recordHeld(bool on);           // off while a look comes off: the outfit the game holds then isn't kept as a story outfit
 bool load(const Ped& p, Contents* out, std::string* why, int who = -1); // what a story character owns and wears (who: 1 Jason, 0 Lucia)
 int equip(int inv, const uint64_t guid[2], bool on, uint32_t reason = 0);                  // put on / take off an owned item
-// 2.0.0, Solace Clothing Studio (studio.cpp): the shops' clothes for a lead's shelves, and what was picked there put on them.
-struct StudioItem { uint32_t id = 0; uint16_t cat = 0, name = 0; std::string kind; bool found = false; };  // found: no shop sells it (a reward, a story piece, never for sale)
-bool studioItem(uint32_t id, StudioItem* out);        // false: no piece of the shops' lists
-std::vector<StudioItem> studioItems(bool male);       // every garment and accessory of theirs
 struct ShapeCount { std::vector<uint32_t> items; size_t rows = 0, kept = 0, listed = 0, found = 0, nameless = 0, all = 0; };
 ShapeCount testShapes();
-bool studioBookable(uint32_t id);                     // the wardrobe has a place for it
-// 2.0.0 beta 20, Solace Hair Salon and Solace Tattoo Parlor (salon.cpp): the pieces of our own Hair and Tattoos lists, and one of them on somebody,
-// the way those lists put it on. slot: where the game says it goes (0: not known).
-struct SalonPiece { uint32_t id = 0, pack = 0; std::string list, group, label; uint32_t slot = 0; };
-std::vector<SalonPiece> salonPieces(bool ink, bool male);
-std::vector<uint32_t> salonPacked();              // 2.0.0 beta 24: those of them only people have, for both, sorted
-std::string salonLabel(uint32_t id);
+int testOtherNames();
 int buildMenu();
 void tick(double now);
 void testWear(uint32_t id);  // lab: the menu's wear path
@@ -1195,8 +1157,6 @@ bool havePoint(int w);                    // a restore point is kept for lead w 
 int restoreBothNow(bool golden);          // worker: both leads back (golden: their first good points first), ending on the one you play (or Match Body swapped you from); how many
 bool* repairAuto();                       // 0.13.1: Repair Automatically (a lead found without a head or body is restored, no button)
 bool savesHeld();                         // 0.13.1: the game's saves wait now (a lead isn't themselves)
-bool studioHold();                        // 2.0.0, worker: the game's saves are held for the studio now (false: they can't be)
-bool saveRuns();                          // 2.0.0: one is being written
 void holdPauseSaves(const char* why);     // 2.0.0, every frame: the pause menu's Save too, where ViceHook can
 bool pauseSavesHeld();                   // 2.0.0 beta 5: that works here, and saves are held while you're somebody else
 bool saveGoing();                         // 1.4.2: one was let go with a look on, and the check after it is still to come
@@ -1223,23 +1183,9 @@ bool supported(std::string* why = nullptr);
 void tick(double now);                 // UI fiber, every frame: holds what is set (nothing when nothing is)
 void off();                            // Unload the engine: the character's own body back, settings saved
 void resetAll();                       // Reset the engine: both characters' own body, size, face, fit and bounce (saved)
-int patchHeld(uint64_t at, const uint8_t* bytes, size_t n);  // 2.0.0 beta 18, Windows: code written over while the other threads are held. How many; -2: one is in it, nothing done; else below 0
 int hookChainSelfTest(std::string* out);  // 1.3.3, Windows: the pose hook chained with another mod's, run (tests/hookchain); 0 ok
 void shutdown(bool processExit);       // DllMain detach: our pose callbacks off (no game calls; waits unless the game is exiting)
 void simSet(bool on, int who);         // the simulator only: the menu acts as if the game were there (who 0 Jason, 1 Lucia)
-// 2.0.0 beta 19: the pose of one person on another from the waist up, every frame while it's wanted (UI fiber). weight 0: only looked at;
-// hook: it's going to be used. False: it can't be said, or done (why).
-struct Borrowed {
-    struct Hands { float hip = 0; Vector3 left{}, right{}; } theirs, yours;
-    unsigned seen = 0, done = 0;         // times the game posed them, and you with it
-    int faults = 0;
-    std::string why;
-};
-bool borrowPose(const Ped& from, const Ped& to, float weight, bool hook, Borrowed* s);
-void borrowOver();
-#ifdef OBM_TEST
-extern std::function<bool(const Ped&, const Ped&, float, Borrowed*)> simBorrow;
-#endif
 void standAside();                     // 1.4.1, UI fiber: nothing of ours in the pose while tick doesn't run; the next tick sets it again
 }  // namespace bodyshape
 // 1.3.9 (outside.cpp): another mod that looks after the lead too, and turns them back into themselves
@@ -1526,26 +1472,6 @@ void setLiveWhen(bool (*liveOnly)());
 void setShownName(std::string (*fn)());  // 1.3.9: who the lead you are looks like now ("": themselves), for what is said on screen
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why);  // who: "jason" / "lucia"; outfit: 1:1 list
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why);
-// 2.0.0, Solace Clothing Studio (studio.cpp).
-// What a visit changes. wore, wears: on the body before and after it. before, after: what the wardrobe has marked as worn. picks: picked
-// there; goes: what they came in with that makes room for one; stays: all the rest of their clothes.
-struct StudioChange { std::vector<metaped::Worn> picks, goes, stays; };
-StudioChange studioChange(const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after);
-int studioWear(const Ped& me, const std::vector<metaped::Worn>& wore, const std::vector<metaped::Worn>& wears, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after, bool onlyShow = false);  // worker: dresses them so; how many didn't go on
-// 2.0.0 beta 15, worker: a piece on for a look, the way a pick of the Wardrobe goes on (its kit, its version for this body, its parts), with
-// nothing noted and nothing said. What went on for it, with the keys the game has it on by; empty: it didn't.
-std::vector<metaped::Worn> studioTry(const Ped& me, uint32_t item, const metaped::Worn* was = nullptr, std::function<bool()> left = nullptr);
-int studioAhead(const Ped& me, const std::vector<uint32_t>& items);  // asked for, not put on: how many
-bool studioRoom(const std::vector<metaped::Worn>& pick, const metaped::Worn& was);  // does it take that one's place?
-// 2.0.0 beta 20, the salon (worker fiber). salonBare: what's in the way comes off (hats and masks; for tattoos all clothes, with underwear on), what
-// came off. salonAs: as they were, piece by piece; how many aren't. salonTry: a look at one over BASE. salonKeep: for good, as a pick on our lists.
-std::vector<metaped::Worn> salonBare(const Ped& p, bool ink, bool male);
-int salonAs(const Ped& p, const std::vector<metaped::Worn>& was);
-struct SalonOn { bool on = false; uint32_t slot = 0; };
-SalonOn salonTry(const Ped& p, const std::vector<metaped::Worn>& base, const SalonPiece& x, bool sameList, std::function<bool()> left);
-bool salonKeep(const Ped& p, const SalonPiece& x, bool last);  // last: drawn as a whole after it
-std::vector<metaped::Worn> salonWorn(const Ped& p);
-std::vector<Owned> salonRecords(const Ped& p, int lead);  // 2.0.0 beta 24: what the game's save has of them besides their wardrobe (hair, brows, makeup, tattoos)
 int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces, const std::string& what);  // worker: -1 the look wouldn't build
 // 1.3.8: the last copyOnto put the clothes back as they were, as most of the pieces wouldn't go on
 bool lastCopyRolledBack();
@@ -1614,6 +1540,9 @@ void keyAll(const Ped& p, std::vector<metaped::Worn>* on);  // 1.4.1: each worn 
 int fullDetail(const Ped& p, const char* what);  // 1.4.1, worker, after a whole build over a look: the garments on once more by keys that ask for every LOD; how many
 int redrawHairColour(const Ped& p);  // 1.3.2, worker: each hair colour on p off and on again, so the hair is drawn with it
 int putRank(uint32_t cat);  // 1.3.9: the order pieces go on in: 0 hair, 1 anything, 2 what sits in the hair (headbands, pins), 3 colours
+bool followed(uint32_t item);  // 2.0.0 beta 27: it went on from here only because the game's wardrobe or another mod had put it on
+std::vector<uint32_t> kitParts(uint32_t item);  // the parts it went on as this session (none: not made of parts, or not known)
+bool savedPiece(const std::string& token, std::vector<metaped::Worn>* out);  // "=item:place:key" of a saved outfit
 bool putOnLately(uint32_t item, double secs);  // 1.3.9: this piece went on from the menu in the last SECS seconds
 double hairChangedAt();  // 1.3.2: when a hair piece or colour last went on or came off by a pick or an outfit (util::now())
 // 1.3.2: Character Looks' switches (Jamie: "Locking the hairstyles, tattoos, makeup etc when applying a character look"):

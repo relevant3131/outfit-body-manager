@@ -7,13 +7,9 @@
 // game's ped and inventory look-ups found by woxa99 (#20). This file carries only that one part: a transaction with
 // the items as its changes and no cash change, committed once.
 //
-// 2.0.0: a piece taken out again by its record (removeItemAt) and a booking without a message are from the same project's wallet: its
-// pull request #446 by D-E-N-U, and Maxello1's #122 for the inventory's manager and lock. MIT too.
-//
 // Game build 1.0.2.1 only: the build stamp, the image size and the first bytes of every routine are checked first;
 // every call is under SEH and a fault switches it off for the session. Worker fiber.
 #include "obm_engine.h"
-#include "studio.h"
 
 #include <cstddef>
 #include <cstring>
@@ -37,7 +33,6 @@ constexpr uint64_t kFreeRva = 0x04D9C130;             // void (void*)
 constexpr uint64_t kNoItemIdRva = 0x0ABB6900;         // 16 bytes: the instance id for "a new one"
 constexpr uint64_t kTxChangesOff = 0x16C;             // tx -> uint32 how many changes it holds
 constexpr uint32_t kReason = 0xBC9403C8u;             // the reason the game files a credit under
-constexpr uint32_t kQuietReason = 0xE4DF46D5u;        // one the game shows no "+ piece" for
 constexpr uint32_t kSlotSize = 0x38;
 
 struct Sig { uint32_t rva; uint8_t b[12]; };
@@ -133,12 +128,12 @@ bool guardedPurse(const Ped& who, Purse* out) {
     }
 }
 // No C++ objects with destructors in here (SEH).
-int guardedAdd(const Purse& p, const uint32_t* items, int count, int* kept, int* refused, uint32_t reason) {
+int guardedAdd(const Purse& p, const uint32_t* items, int count, int* kept, int* refused) {
     __try {
         if (!reinterpret_cast<ReadyFn>(g_base + kReadyRva)(p.id, p.storage)) return 1;
         const uint32_t none = *reinterpret_cast<const uint32_t*>(g_base + kNoTransactionRva);
         uint32_t transaction = none;
-        uint64_t tx = reinterpret_cast<NewTransactionFn>(g_base + kNewTransactionRva)(p.query, reason, 0, 0);
+        uint64_t tx = reinterpret_cast<NewTransactionFn>(g_base + kNewTransactionRva)(p.query, kReason, 0, 0);
         if (!tx) return 2;
         int added = 0, missed = 0;
         for (int i = 0; i < count; ++i) {
@@ -166,7 +161,7 @@ int guardedAdd(const Purse& p, const uint32_t* items, int count, int* kept, int*
             alignas(16) uint8_t change[0x200] = {};
             alignas(16) uint8_t id[16];
             memcpy(id, reinterpret_cast<const void*>(g_base + kNoItemIdRva), 16);
-            reinterpret_cast<MakeChangeFn>(g_base + kMakeChangeRva)(change, item, 1, slotCopy, slotId, 0, reason, id, 0, 1);
+            reinterpret_cast<MakeChangeFn>(g_base + kMakeChangeRva)(change, item, 1, slotCopy, slotId, 0, kReason, id, 0, 1);
             reinterpret_cast<AddChangeFn>(g_base + kAddChangeRva)(tx, change, 0);
             reinterpret_cast<FreeChangeFn>(g_base + kFreeChangeRva)(change);
             ++added;
@@ -184,7 +179,7 @@ int guardedAdd(const Purse& p, const uint32_t* items, int count, int* kept, int*
 }
 }  // namespace
 
-int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused, bool quiet) {
+int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused) {
     int k = 0, r = 0;
     if (kept) *kept = 0;
     if (refused) *refused = 0;
@@ -196,7 +191,7 @@ int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* r
         return -1;
     }
     if (!p.query || !readable(p.query, 8)) return -2;
-    const int res = guardedAdd(p, items, count, &k, &r, quiet ? kQuietReason : kReason);
+    const int res = guardedAdd(p, items, count, &k, &r);
     if (res == 4) {
         g_faulted = true;
         util::log("purchase: the transaction faulted: off for this session");
@@ -207,106 +202,11 @@ int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* r
               res == 0 ? "committed" : res == 1 ? "inventory not ready" : res == 2 ? "no transaction" : res == 3 ? "not committed" : "fault");
     return res;
 }
-
-// ---- A piece taken out again by its record (2.0.0, the studio) ---------------------------------------------------------------
-// game+114A4C0(inventory, uint32* change id, id*, amount, reason) looks the record up and commits the change, as the game's own swap
-// does; the id is the engine's kind, made from a script's by game+10FF7B0. The inventory's lock is held around it, as the game does.
-namespace {
-constexpr uint64_t kManager = 0x0A922BD8, kMutex = 0x0AAD44E0, kLock = 0x00004B40, kUnlock = 0x04D9DAB0;
-constexpr uint64_t kFindInventory = 0x00B44D50, kThread = 0x055DB994, kTakeOut = 0x0114A4C0, kIdOf = 0x010FF7B0;
-// Why it goes: "USED", as the game's own swap says, has the game tell the player about every one ("i also get spammed messages of clothes
-// removed from my inventory", 28 Dec). "DEFAULT" is the one a booking goes in with, and those come without a message. If the game doesn't
-// take a piece out for that, the old one.
-constexpr uint32_t kTakeReason = 0x518E5C1Cu, kTakeQuietly = kQuietReason;
-const Sig kTakeSigs[] = {
-    {uint32_t(kFindInventory), {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8D, 0xB1, 0x00, 0x78}},
-    {uint32_t(kThread), {0x45, 0x33, 0xC0, 0x33, 0xC9, 0x41, 0x8D, 0x50, 0x02, 0xE9, 0x52, 0x1B}},
-    {uint32_t(kTakeOut), {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x58, 0x48, 0x89, 0xCF}},
-    {uint32_t(kIdOf), {0x44, 0x8B, 0x01, 0x48, 0x89, 0xD0, 0x8B, 0x51, 0x04, 0x44, 0x8B, 0x49}},
-    {0x04AA146A, {0x48, 0x8B, 0x0D, 0x67, 0x17, 0xE8, 0x05, 0xE8, 0xDA, 0x38, 0x0A, 0xFC}},  // where the game itself uses kManager
-    {0x03C04879, {0x48, 0x8D, 0x0D, 0x60, 0xFC, 0xEC, 0x06, 0x48, 0x83, 0xC4, 0x30, 0x5E}},  // and kMutex
-};
-const Sig kLockSigs[] = {
-    {uint32_t(kLock), {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28}},
-    {uint32_t(kUnlock), {0x48, 0x8B, 0x01, 0xFF, 0x49, 0x10, 0x75, 0x2A, 0x49, 0xB8, 0x00, 0x00}},
-};
-int guardedTakeOut(int invId, const uint64_t guid[2], uint32_t reason) {
-    __try {
-        void* const mutex = reinterpret_cast<void*>(g_base + kMutex);
-        reinterpret_cast<void (*)(void*)>(g_base + kLock)(mutex);
-        int r = -1;
-        __try {
-            void* const manager = *reinterpret_cast<void* const*>(g_base + kManager);
-            void* const inventory = manager ? reinterpret_cast<void* (*)(void*, int)>(g_base + kFindInventory)(manager, invId) : nullptr;
-            if (inventory) {
-                alignas(16) uint64_t of[2] = {guid[0], guid[1]}, id[2] = {};
-                reinterpret_cast<void (*)(const void*, void*)>(g_base + kIdOf)(of, id);
-                reinterpret_cast<void (*)()>(g_base + kThread)();
-                const uint32_t none = *reinterpret_cast<const uint32_t*>(g_base + kNoTransactionRva);
-                uint32_t change = none;
-                reinterpret_cast<void (*)(void*, uint32_t*, const void*, int64_t, uint32_t)>(g_base + kTakeOut)(inventory, &change, id, 1, reason);
-                r = change == none ? 1 : 0;
-            }
-        } __finally {
-            reinterpret_cast<void (*)(void*)>(g_base + kUnlock)(mutex);
-        }
-        return r;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return 4;
-    }
-}
-}  // namespace
-bool removes() {
-    static int s_ok = 0;
-    if (s_ok) return s_ok > 0 && !g_faulted;
-    if (!check()) return false;
-    s_ok = -1;
-    for (const Sig& s : kTakeSigs)
-        if (!gameimage::same(s.rva, s.b, 12)) return util::log("purchase: taking out is off: the bytes at RVA %08X don't match", s.rva), false;
-    for (const Sig& s : kLockSigs) {
-        uint8_t now[12] = {};
-        if (gameimage::same(s.rva, s.b, 12)) continue;
-        if (peek(g_base + s.rva, now, 12) && (now[0] == 0xE9 || (now[0] == 0xFF && now[1] == 0x25))) continue;  // the runner's own, faster lock
-        return util::log("purchase: taking out is off: the bytes at RVA %08X don't match", s.rva), false;
-    }
-    s_ok = 1;
-    return true;
-}
-int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2], bool loud) {
-    if (!removes()) return -1;
-    const int inv = wardrobe::inventoryOf(who);
-    if (inv == 0 || inv == -1) return -2;
-    static bool s_loud = false;  // the quiet way didn't work here
-    if (loud && !s_loud) s_loud = true, util::log("purchase: %08X is still there: taken out the way the game says so from now on", item);
-    int r = guardedTakeOut(inv, guid, s_loud ? kTakeReason : kTakeQuietly);
-    if (r == 1 && !s_loud) s_loud = true, util::log("purchase: %08X taken out quietly: refused: with the game's message from now on", item), r = guardedTakeOut(inv, guid, kTakeReason);
-    if (r == 4) g_faulted = true;
-    if (r != 0) util::log("purchase: %08X taken out: %s", item, r == 1 ? "refused" : r == 4 ? "fault: off for this session" : "no inventory");
-    return r;
-}
 #else
-// The simulator: no game inventory, but the one a test hands the studio.
-#ifdef OBM_TEST
-bool removes() { return studio::sim.on; }
-int removeItemAt(const Ped&, uint32_t item, const uint64_t guid[2], bool loud) { return studio::sim.loud += loud, studio::sim.on && studio::sim.take ? studio::sim.take(item, guid[0]) : -3; }
-#else
-bool removes() { return false; }
-int removeItemAt(const Ped&, uint32_t, const uint64_t[2], bool) { return -3; }
-#endif
-int addItems(const Ped&, const uint32_t* items, int count, int* kept, int* refused, bool) {
+// The simulator: no game inventory.
+int addItems(const Ped&, const uint32_t*, int, int* kept, int* refused) {
     if (kept) *kept = 0;
     if (refused) *refused = 0;
-#ifdef OBM_TEST
-    if (studio::sim.on && studio::sim.add) {
-        for (int i = 0; i < count; ++i) {
-            const bool ok = studio::sim.add(items[i]) == 0;
-            if (kept) *kept += ok;
-            if (refused) *refused += !ok;
-        }
-        return 0;
-    }
-#endif
-    (void)items, (void)count;
     return -3;
 }
 #endif

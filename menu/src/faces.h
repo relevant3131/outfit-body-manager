@@ -88,6 +88,8 @@ int fullPage();                       // the old menu's Full Swap: all of somebo
 bool someoneElse(int w);              // lead w has neither their own face nor their own body
 bool lookHolds(int w);                // the swap they have is really on, whole
 double pressedAt();                   // when a menu row was pressed last
+bool dressedHas(int w, uint32_t item);  // 2.0.0 beta 27: what lead W wore last, as it's put back after a load
+void writeAgain();                      // and faces.ini anew, as what's only for now changed (fornow.h)
 void undoSlot(int w, int slot);       // Undo's swaps are those of this look (0 their own, 1 the ped's)
 void ownPerson();                     // their own face and body back, no own look being kept
 bool pedIncomplete(const json::Value& shape);  // saved as a ped of your own, without that person's body

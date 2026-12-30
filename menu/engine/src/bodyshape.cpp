@@ -49,7 +49,6 @@
 //   - nothing is written while every slider is at its start; Unload the engine puts the character's own body back.
 #include "obm_engine.h"
 #include "standing.h"
-#include "posecopy.h"
 
 #include <atomic>
 #include <cstring>
@@ -63,9 +62,6 @@
 #endif
 
 namespace bodyshape {
-#ifdef OBM_TEST
-std::function<bool(const Ped&, const Ped&, float, Borrowed*)> simBorrow;
-#endif
 namespace {
 
 // ============================================================================================
@@ -1700,37 +1696,7 @@ std::string hipBind(uintptr_t ped, float off, float ground = 0, bool only = fals
 
 // ---- the callbacks the stubs call --------------------------------------------------------------
 std::atomic<int> g_poseFault{0};  // 1: a fault inside the pose callback switched the pose features off
-// 2.0.0 beta 19: another person's pose from the waist up (posecopy.h)
-constexpr int kBorrowMost = 512;
-struct Borrow { uintptr_t from = 0, to = 0; int nFrom = 0, nTo = 0, n = 0; int16_t a[kBorrowMost] = {}, b[kBorrowMost] = {}; };
-Ring<Borrow> g_borrow;
-std::atomic<float> g_borrowWeight{0.f};
-std::atomic<unsigned> g_borrowSeen{0}, g_borrowDone{0};  // passes of theirs, and of yours with it on
-std::atomic<int> g_borrowFault{0};
-void borrowStep(uintptr_t skel) {
-    const Borrow* B = g_borrow.live.load(std::memory_order_acquire);
-    if (!B) return;
-    if (skel == B->from) return void(g_borrowSeen.fetch_add(1, std::memory_order_relaxed));
-    const float w = g_borrowWeight.load(std::memory_order_relaxed);
-    if (skel != B->to || !(w > 0.001f)) return;
-    const uintptr_t from = *reinterpret_cast<uintptr_t*>(B->from), to = *reinterpret_cast<uintptr_t*>(skel);
-    if (!from || !to || *reinterpret_cast<int32_t*>(B->from + 0x1D8) != B->nFrom || *reinterpret_cast<int32_t*>(skel + 0x1D8) != B->nTo) return;
-    bool wrote = false;
-    for (int i = 0; i < B->n; ++i) wrote |= posecopy::turnTo(reinterpret_cast<float*>(to + size_t(B->b[i]) * 48), reinterpret_cast<const float*>(from + size_t(B->a[i]) * 48), w);
-    if (!wrote) return;
-    reinterpret_cast<UpdateFn>(g_base + kSkelUpdate)(skel);
-    g_borrowDone.fetch_add(1, std::memory_order_relaxed);
-}
-void borrowSafely(uintptr_t skel) {
-    __try {
-        borrowStep(skel);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {  // they're gone, or being built anew: until it's asked for again
-        g_borrow.live.store(nullptr);
-        g_borrowFault.fetch_add(1);
-    }
-}
 void poseCallback(uintptr_t skel) {
-    borrowSafely(skel);
     __try {
         hipPose(skel);
         facePose(skel);
@@ -2009,7 +1975,7 @@ void stepBody(Shape& sh, const std::vector<Dof>& dofs, int who, bool inLook, dou
 
 #if defined(_WIN32) && defined(_MSC_VER)
 std::vector<Dof> g_dofs;
-uint64_t pedObject() { return metaped::pedObject(game::shaped()); }
+uint64_t pedObject() { return metaped::pedObject(game::me()); }
 
 // The character played now (JASON, LUCIA), or -1 for anyone else (a model from Peds, no ped).
 // Which story character a ped is. VI_GET_PERSCHAR_CHARACTER_HASH answers 0 for the live ped in most of the game (it
@@ -2033,9 +1999,9 @@ Ped g_whoPed;
 int g_whoCached = -1;
 uint64_t g_whoAt = 0, g_whoModel = 0;
 int playedWho() {
-    if (session::story() || game::lent()) return OTHER;  // 2.0.0 beta 5, and 8: control lent to a lead for the studio
+    if (session::story()) return OTHER;  // 2.0.0 beta 5
     if (game::transformed()) return -1;
-    const Ped me = game::shaped();
+    const Ped me = game::me();
     if (!game::exists(me)) return -1;
     const uint64_t t = GetTickCount64();
     const uint64_t model = game::modelOf(me);  // 1.1.0: one ped can be Jason, then Lucia: asked again when its model changes
@@ -2050,14 +2016,14 @@ int playedWho() {
 
 void readBase(uintptr_t store, Shape& sh, int who, bool again = false) {
     dofsOf(store, g_dofs);
-    learnOwn(sh, g_dofs, who, wearlook::lookOn(game::shaped()), again);
+    learnOwn(sh, g_dofs, who, wearlook::lookOn(game::me()), again);
 }
 // Every frame while there's something to hold: the body controls, put back when the game resets them.
 void applyBody(uintptr_t ped, Shape& sh, int who, double now) {
     const uintptr_t store = storeOf(ped);
     if (!store) return;
     dofsOf(store, g_dofs);
-    stepBody(sh, g_dofs, who, wearlook::lookOn(game::shaped()), now, [store](uint32_t id, float v) { return guardedSet(store, id, v); });
+    stepBody(sh, g_dofs, who, wearlook::lookOn(game::me()), now, [store](uint32_t id, float v) { return guardedSet(store, id, v); });
 }
 
 // 2.0.0 beta 7, for the log: what each slider asked of the body, and what's on it now.
@@ -2172,7 +2138,7 @@ void learnGround(Shape& sh, int who, double now) {
     next = now + (sh.ground > 0 && ++tries > 60 ? 15.0 : 1.0);  // (only how their feet lie is missing: no hurry after a minute)
     if (seen.size() > 64) seen.clear();
     if (seenWho != who) seen.clear(), seenWho = who;
-    const char sex = (who == OTHER ? PED::IS_PED_MALE(game::shaped()) != 0 : who == JASON) ? 'm' : 'f';
+    const char sex = (who == OTHER ? PED::IS_PED_MALE(game::me()) != 0 : who == JASON) ? 'm' : 'f';
     for (const Ped& p : game::nearbyPeds(25.f, 16)) {
         const uint64_t model = game::modelOf(p);
         const char b = wearlook::bodyOf(model);
@@ -2251,7 +2217,7 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
     const float onPed = sizeNow(ped);
     float hipShare = sh.stand && onPed > 0 ? onPed / own - 1.f : 0.f;
     if (std::fabs(hipShare) < 0.01f || (hipShare < 0 && sh.ground <= 0)) hipShare = 0;  // (1.3.9: down for a smaller body, once its ground is known)
-    if (hipShare < 0) slopeTick(game::shaped(), sh, now);
+    if (hipShare < 0) slopeTick(game::me(), sh, now);
     const bool need = anyFace(sh) || anyBounce(sh) || anyFit(sh) || hipShare != 0;
     if (!need) {
         if (g_face.live.load() || g_bounce.live.load() || g_fit.live.load() || g_hlOff.load() != 0) {
@@ -2296,7 +2262,7 @@ void applyPose(uintptr_t ped, const Shape& sh, double now, bool changed) {
         } else
             util::log("bodyshape: standing height: hair and lashes may not follow a body of another size: %s", why.c_str());
     }
-    const bool only = watchOnly(game::shaped(), hipShare, now);
+    const bool only = watchOnly(game::me(), hipShare, now);
     bool again = changed || (hipShare != 0 && only != g_hlOnly.load());
     if (now >= g_nextBind) {
         g_nextBind = now + 0.25;
@@ -2352,7 +2318,7 @@ void sizeSeen(uintptr_t ped, const Shape& sh, int who, double now) {
     if (fresh) g_seenSize = is;
     if (!fresh && g_gameSize > 0 && now < nextLook) return;
     nextLook = now + 1.0;
-    const float made = standing::gameSize(sh.own, g_seenSize, g_setSize, PED::_GET_PED_HEIGHT(game::shaped()), who == OTHER ? !PED::IS_PED_MALE(game::shaped()) : who == 1);
+    const float made = standing::gameSize(sh.own, g_seenSize, g_setSize, PED::_GET_PED_HEIGHT(game::me()), who == OTHER ? !PED::IS_PED_MALE(game::me()) : who == 1);
     if (std::fabs(made - g_gameSize) > 1e-3f && made > 0) {
         if (g_gameSize > 0 || std::fabs(made - sh.own) > 1e-3f)
             util::log("bodyshape: standing: the game has %s at size %.3f now (own %.3f): that's what they stand by", whoName(who), made, sh.own);
@@ -2541,7 +2507,7 @@ void tick(double now) {
         // Jason and Lucia can share one ped: what was written for the one played before goes back to that one's own
         if (ped == g_ped && g_pedWho >= 0 && !g_written[g_pedWho].empty()) {
             if (const uintptr_t store = storeOf(ped)) {
-                for (const auto& w : g_written[g_pedWho]) guardedSet(store, w.first, backTo(g_s[g_pedWho], w.first, wearlook::lookOn(game::shaped())));
+                for (const auto& w : g_written[g_pedWho]) guardedSet(store, w.first, backTo(g_s[g_pedWho], w.first, wearlook::lookOn(game::me())));
                 g_written[g_pedWho].clear();
             }
         }
@@ -2560,14 +2526,14 @@ void tick(double now) {
     // the character's own size and body, read the first time something is set, before anything of ours is on them
     // (kept in bodyshape.ini, so later starts and an Insert reload use the same)
     if (sh.own <= 0 && anyActive(sh)) {
-        const float s = who != OTHER && wearlook::lookOn(game::shaped()) ? kOwnSize[who] : sizeNow(ped);  // 1.3.9: in somebody's look it's theirs that's there
+        const float s = who != OTHER && wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);  // 1.3.9: in somebody's look it's theirs that's there
         if (s > 0.8f && s < 1.25f) {
             sh.own = s;
             util::log("bodyshape: %s's own size is %.3f", whoName(who), s);
             touch();
         }
     }
-    if (!sh.lent.empty()) forgetLent(sh, who, wearlook::lookOn(game::shaped()));
+    if (!sh.lent.empty()) forgetLent(sh, who, wearlook::lookOn(game::me()));
     if ((!g_baseRead || g_ownAgain) && anyBody(sh)) {
         if (const uintptr_t store = storeOf(ped)) {
             readBase(store, sh, who, g_ownAgain);
@@ -2590,7 +2556,7 @@ void tick(double now) {
     if (own * sh.size / 100.f < made * 0.995f && sh.stand && (sh.ground <= 0 || !sh.sole.known())) learnGround(sh, who, now);
     const float least = down && sh.ground > 0 ? std::max(kLeastSize, own * kLeastPct / 100.f) : std::min(own, made) * kMinSizePct / 100.f;
     const float want = std::min(kMaxSize, std::max(std::min(least, own), own * sh.size / 100.f));
-    sizeTick(game::shaped(), ped, sh, who, want, now);
+    sizeTick(game::me(), ped, sh, who, want, now);
     // (Jason's or Lucia's own size over somebody's look, picked by hand after theirs: written too, it isn't what the game made)
     if (sh.own > 0 && (std::fabs(want - own) > 1e-4f || (g_sizeWritten && std::fabs(made - own) > 0.002f))) {
         sizeSet(ped, want - 1.f);
@@ -2615,7 +2581,7 @@ void off() {
 #if defined(_WIN32) && defined(_MSC_VER)
     if (g_state > 0 && g_ped && g_pedWho >= 0) {
         if (const uintptr_t store = storeOf(g_ped))
-            for (const auto& w : g_written[g_pedWho]) guardedSet(store, w.first, backTo(g_s[g_pedWho], w.first, wearlook::lookOn(game::shaped())));
+            for (const auto& w : g_written[g_pedWho]) guardedSet(store, w.first, backTo(g_s[g_pedWho], w.first, wearlook::lookOn(game::me())));
         if (g_sizeWritten && g_s[g_pedWho].own > 0) sizeSet(g_ped, g_s[g_pedWho].own - 1.f);
         util::log("bodyshape: the character's own body put back");
     }
@@ -2632,88 +2598,6 @@ void off() {
         g_dirtySave = false;
         save();
     }
-}
-
-// Which bone of the one is which of the other: by number when both rigs are made the same, else the ones known by name.
-#if defined(_WIN32) && defined(_MSC_VER)
-namespace {
-bool borrowBind(const Skel& f, const Skel& t, Borrow* B) {
-    B->from = f.obj, B->to = t.obj, B->nFrom = f.n, B->nTo = t.n, B->n = 0;
-    std::vector<int16_t> pf(f.n0), pt(t.n0);
-    for (uint32_t i = 0; i < f.n0; ++i) pf[i] = int16_t(parentOf(f, int(i)));
-    for (uint32_t i = 0; i < t.n0; ++i) pt[i] = int16_t(parentOf(t, int(i)));
-    auto add = [&](int a, int b) {
-        const int sa = slotOf(f, a), sb = slotOf(t, b);
-        if (sa >= 0 && sb >= 0 && B->n < kBorrowMost) B->a[B->n] = int16_t(sa), B->b[B->n] = int16_t(sb), ++B->n;
-    };
-    const int spine = boneIndex(f.obj, "skel_spine0"), head = boneIndex(f.obj, "skel_head");
-    const bool same = pf == pt && spine >= 0 && spine == boneIndex(t.obj, "skel_spine0") && head == boneIndex(t.obj, "skel_head") && boneIndex(f.obj, "skel_l_hand") == boneIndex(t.obj, "skel_l_hand");
-    if (same) for (const int i : posecopy::upperBody(pf, spine, head)) add(i, i);
-    else {
-        std::vector<std::string> names = {"skel_spine0", "skel_spine1", "skel_spine2", "skel_spine3", "skel_neck0", "skel_neck1", "skel_neck2", "skel_head"};
-        for (const char* side : {"l", "r"}) {
-            for (const char* n : {"clavicle", "upperarm", "forearm", "hand"}) names.push_back(std::string("skel_") + side + "_" + n);
-            for (int i = 0; i < 5; ++i) for (int k = 0; k < 4; ++k) names.push_back(util::fmt("skel_%s_finger%d%d", side, i, k));
-        }
-        for (const std::string& n : names) if (const int a = boneIndex(f.obj, n.c_str()), b = boneIndex(t.obj, n.c_str()); a >= 0 && b >= 0) add(a, b);
-    }
-    static double said = -100;
-    if (util::now() - said > 20.0) said = util::now(), util::log("bodyshape: another's pose: %d bones from the waist up, %s (%u and %u bones, %d and %d posed)", B->n, same ? "the same rig" : "by name", f.n0, t.n0, f.n, t.n);
-    return B->n >= 6;
-}
-}  // namespace
-#endif
-bool borrowPose(const Ped& from, const Ped& to, float weight, bool hook, Borrowed* s) {
-#ifdef OBM_TEST
-    if (simBorrow) return simBorrow(from, to, weight, s);
-#endif
-#if defined(_WIN32) && defined(_MSC_VER)
-    if (!check() || !g_poseWhy.empty()) return s->why = g_state > 0 ? g_poseWhy : g_why, false;
-    Skel f, t;
-    if (!openSkel(uintptr_t(metaped::pedObject(from)), f) || !openSkel(uintptr_t(metaped::pedObject(to)), t) || f.obj == t.obj) return s->why = "no skeleton yet", false;
-    float p[3], l[3], r[3];
-    const auto hands = [&](const Skel& k, Borrowed::Hands* h) {
-        if (!worldPos(k.obj, boneIndex(k.obj, "skel_pelvis"), p) || !worldPos(k.obj, boneIndex(k.obj, "skel_l_hand"), l) || !worldPos(k.obj, boneIndex(k.obj, "skel_r_hand"), r)) return false;
-        h->hip = p[2], h->left = game::vec(l[0], l[1], l[2]), h->right = game::vec(r[0], r[1], r[2]);
-        return true;
-    };
-    if (!hands(f, &s->theirs) || !hands(t, &s->yours)) return s->why = "its hands aren't found", false;
-    static uint32_t tabF = 0, tabT = 0;
-    static double next = 0;
-    const double now = util::now();
-    if (hook) {
-        if (!g_poseOk) {
-            if (now < g_poseRetryAt) return s->why = "the pose hook waits", true;
-            const std::string why = installHook(H_POSE);
-            if (!why.empty()) {
-                g_poseRetryAt = now + 2.0;
-                if (++g_poseTries >= 4 || why.find("stayed inside") == std::string::npos) g_poseWhy = why;
-                return s->why = why, true;
-            }
-            attach(H_POSE, &poseCallback);
-            g_poseOk = true;
-        }
-        const Borrow* B = g_borrow.live.load();
-        if (now >= next && (!B || B->from != f.obj || B->to != t.obj || B->nFrom != f.n || B->nTo != t.n || tabF != tableOf(f) || tabT != tableOf(t))) {
-            next = now + 0.1;  // (a set a pose thread still reads isn't the one being filled)
-            Borrow* fresh = g_borrow.fresh();
-            tabF = tableOf(f), tabT = tableOf(t);
-            g_borrow.live.store(borrowBind(f, t, fresh) ? fresh : nullptr, std::memory_order_release);
-        }
-    }
-    g_borrowWeight.store(weight);
-    s->seen = g_borrowSeen.load(), s->done = g_borrowDone.load(), s->faults = g_borrowFault.load();
-    return true;
-#else
-    (void)from, (void)to, (void)weight, (void)hook;
-    return s->why = "not here", false;
-#endif
-}
-void borrowOver() {
-#if defined(_WIN32) && defined(_MSC_VER)
-    g_borrowWeight.store(0.f);
-    g_borrow.live.store(nullptr);
-#endif
 }
 
 void standAside() {
@@ -2733,7 +2617,6 @@ void shutdown(bool processExit) {
     g_bounce.live.store(nullptr);
     g_fit.live.store(nullptr);
     g_hlOff.store(0);
-    g_borrow.live.store(nullptr);
     if (g_state > 0) detachAll(!processExit);
 #else
     (void)processExit;
@@ -2748,7 +2631,7 @@ void refreshWho() {
 #if defined(_WIN32) && defined(_MSC_VER)
     if (check()) g_who = playedWho();
 #else
-    g_who = session::story() || game::lent() ? int(OTHER) : g_simOn ? g_simWho : -1;
+    g_who = session::story() ? int(OTHER) : g_simOn ? g_simWho : -1;
 #endif
 }
 std::string status() {
@@ -3035,7 +2918,7 @@ int serviceWho(const std::string& who) {
 #if defined(_WIN32) && defined(_MSC_VER)
     return playedWho();
 #else
-    return session::story() || game::lent() ? int(OTHER) : g_simOn ? g_simWho : -1;  // the simulator's character (simSet)
+    return session::story() ? int(OTHER) : g_simOn ? g_simWho : -1;  // the simulator's character (simSet)
 #endif
 }
 }  // namespace
@@ -3129,7 +3012,7 @@ bool readPedBody(const Ped& p, PedBody* out) {
     if (s > 0.8f && s < 1.3f) out->size = s;
     // 1.3.9: and where the ground is under them, when they stand there (a hidden ped doesn't)
     float z = 0;
-    if (!(p == game::shaped()) && ENTITY::IS_ENTITY_VISIBLE(p) && out->size > 0 && groundUnder(p, &z)) {
+    if (!(p == game::me()) && ENTITY::IS_ENTITY_VISIBLE(p) && out->size > 0 && groundUnder(p, &z)) {
         g_seenGround = {z, out->size, util::now()};
         util::log("bodyshape: they stand %.2f m tall by the game's measure, size %.3f, ground %.3f under them", PED::_GET_PED_HEIGHT(p), out->size, z);
     }
@@ -3173,13 +3056,13 @@ int matchBody(const PedBody& d, const std::string& whoName_) {
             if ((ped != g_ped || g_written[who].empty()) && !anyBody(sh))
                 if (const uintptr_t store = storeOf(ped)) readBase(store, sh, who), g_baseRead = ped == g_ped && who == g_pedWho;
             if (sh.own <= 0 && !g_sizeWritten) {
-                const float s = who != OTHER && wearlook::lookOn(game::shaped()) ? kOwnSize[who] : sizeNow(ped);
+                const float s = who != OTHER && wearlook::lookOn(game::me()) ? kOwnSize[who] : sizeNow(ped);
                 if (s > 0.8f && s < 1.25f) sh.own = s;
             }
             // 1.3.9: where the ground is: under the very person when they were read standing there, else under the character themselves
             float z = 0;
             if (g_seenGround.ground > 0 && util::now() - g_seenGround.at < 90.0 && std::fabs(g_seenGround.size - d.size) < 0.002f) sh.ground = g_seenGround.ground;
-            else if (sh.own > 0 && !g_sizeWritten && std::fabs(sizeNow(ped) - sh.own) < 0.002f && groundUnder(game::shaped(), &z)) sh.ground = z;
+            else if (sh.own > 0 && !g_sizeWritten && std::fabs(sizeNow(ped) - sh.own) < 0.002f && groundUnder(game::me(), &z)) sh.ground = z;
         }
     }
 #endif
@@ -3280,7 +3163,7 @@ float sizeAcross(float pct, int lead, float pedSize, bool toPed) {
 // or Lucia's own body, and after a swap they hold what makes that body the person's. Put as they were on a ped that is that person, they
 // came on top of a body that has all of it already. So they're counted over between the two.
 bool playedBody(PedBody* out) {  // the body of the ped you control without anything of ours on it
-    if (!readPedBody(game::shaped(), out)) return false;
+    if (!readPedBody(game::me(), out)) return false;
     const int who = serviceWho("");
     if (who < 0) return true;
     for (auto& c : out->controls)
@@ -3430,13 +3313,6 @@ bool foreignHook(uint8_t* routine, uint8_t* work, volatile LONG* counter, const 
     return true;
 }
 }  // namespace
-int patchHeld(uint64_t at, const uint8_t* bytes, size_t n) {
-    Patch p;
-    if (n > sizeof p.bytes) return -3;
-    p.target = uintptr_t(at), p.n = n;
-    memcpy(p.bytes, bytes, n);
-    return patchCode(&p, 1);
-}
 int hookChainSelfTest(std::string* out) {
     auto fail = [out](int code, const std::string& why) { if (out) *out = why; return code; };
     const uintptr_t baseWas = g_base;

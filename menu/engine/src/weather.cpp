@@ -24,7 +24,7 @@
 //
 // Translations (0.10.0): weather names in the selected language, by xuanwoa (github.com/xuanwoa, pull request #15).
 #include "obm_engine.h"
-#include "studio_hooks.h"
+#include "gatehook.h"
 #include "version.h"
 #include <algorithm>
 #include <atomic>
@@ -841,8 +841,8 @@ uint64_t packDetour(uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
 }
 
 // 2.0.0 beta 22: the ViceHook that comes with VISE before 1.1 says no to every hook. It is VISE's when it has this export, and once it
-// knows the game's image (asked for before) its answer stands: after kFeetAsks of them our own gate goes in, the studio's
-// (studio_hooks.h). It's one instruction that is written over, in one go, so no thread of the starting game has to be held for it.
+// knows the game's image (asked for before) its answer stands: after kFeetAsks of them our own gate goes in
+// (gatehook.h). It's one instruction that is written over, in one go, so no thread of the starting game has to be held for it.
 constexpr int kFeetAsks = 60;
 gatehook::Hook g_feetGate{kPackRva, reinterpret_cast<void (*)(void*)>(&packDetour), reinterpret_cast<void (**)(void*)>(&g_packOrig), "the snow's distances"};
 void feetGateOut() { gatehook::takeOut(g_feetGate); }

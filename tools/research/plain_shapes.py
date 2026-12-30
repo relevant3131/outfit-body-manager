@@ -5,14 +5,14 @@ where it has none.
     python3 -I tools/research/plain_shapes.py <ped_kits.tsv> [--write]
 
 The game keeps a garment in steps: its shape, that with a fabric, that with colors. A step before the last is no garment by itself: put
-on in its own plain version it's black, with no fabric to see (2.0.0 beta 18, seen in the studio). It's one of those when other pieces are
+on in its own plain version it's black, with no fabric to see (2.0.0 beta 18, seen in the game). It's one of those when other pieces are
 made on it, it's one of the first two steps, and the kits that have it are no more than the ones that have a piece made on it: so nobody
 wears it by itself. A shape that comes with a version of its own (a pack that isn't the plain one) has its colors from that and stays.
 
 ped_kits.tsv: shyncf-source/gta6-runtime-hashes, read from the game's own kit files. Research only: nothing of it is in this repository
 but the pieces' own numbers, which are the game's.
 The menu's rows for them stay in wardrobe_catalog.inc, so a save, a favorite or a piece on somebody keeps its name and goes on as ever;
-wardrobe.cpp leaves them out of what it lists, studio_list.py out of the studio. Run before studio_list.py and studio_sections.py.
+wardrobe.cpp leaves them out of what it lists.
 """
 import os, re, sys
 from collections import defaultdict

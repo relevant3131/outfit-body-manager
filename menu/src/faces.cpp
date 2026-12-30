@@ -26,6 +26,7 @@
 // what's going on (omui::working), so a few seconds' wait never looks like the game hung. The person under the menu's
 // selection is read ahead (once you stay on them for a moment), so picking them is quick.
 #include "obm_engine.h"
+#include "fornow.h"
 #include "faces.h"
 #include "library.h"
 #include "director.h"
@@ -188,6 +189,9 @@ struct Lead {
     // (clothes, hair and its colour, makeup), seen while nothing was changing; put back after a load brings them back
     // in something else. Kept in faces.ini.
     std::vector<Worn> dressed;
+    std::vector<Worn> dressedFile;  // 2.0.0 beta 27: as faces.ini has it: without what somebody else put on (fornow.h)
+    std::vector<Worn> replacedWas;  // as the session found it
+    std::vector<Worn> replaced;     // those of them that something else had taken the place of: a load that brings that along (a store's clothes) keeps it
     bool reDress = false;
     double reDressFrom = 0;
 };
@@ -303,7 +307,7 @@ void save() {
     util::Ini ini;
     for (int w = 0; w < 2; ++w) {
         const std::string p = w == 1 ? "jason." : "lucia.";
-        const Lead& L = g_lead[w];
+        Lead& L = g_lead[w];
         for (int k = 0; k < 2; ++k) {
             if (!L.own[k].empty()) ini.set(p + "own_" + thing(k), piecesText(L.own[k]));
             if (k == 0 && L.ownFromGame) ini.set(p + "own_from", "game");
@@ -322,7 +326,12 @@ void save() {
             if (!part.prev.empty()) ini.set(q + "prev", part.prev);
         }
         if (!L.mine.empty()) ini.set(p + "mine", piecesText(L.mine));
-        if (!L.dressed.empty()) ini.set(p + "dressed", piecesText(L.dressed));
+        if (L.dressedFile = fornow::kept(fornow::of(w), L.dressed, L.dressedFile); !L.dressedFile.empty()) ini.set(p + "dressed", piecesText(L.dressedFile));
+        if (const fornow::Marks& m = fornow::of(w); m.ready) {
+            L.replaced.clear();
+            for (const Worn& x : L.dressedFile) if (fornow::isAway(m, x)) L.replaced.push_back(x);
+        }
+        if (!L.replaced.empty()) ini.set(p + "replaced", piecesText(L.replaced));
         std::vector<Worn> hair;
         for (const auto& h : L.hairKeys) hair.push_back(h.second);
         if (!hair.empty()) ini.set(p + "hair", piecesText(hair));
@@ -371,7 +380,8 @@ void load() {
             if (!part.model || (part.pieces.empty() && !part.byLook && !part.matched)) part = Part{};
         }
         L.mine = piecesFrom(ini.get(p + "mine"));
-        L.dressed = piecesFrom(ini.get(p + "dressed"));
+        L.dressed = L.dressedFile = piecesFrom(ini.get(p + "dressed"));
+        L.replaced = L.replacedWas = piecesFrom(ini.get(p + "replaced"));
         for (const Worn& x : piecesFrom(ini.get(p + "hair"))) L.hairKeys[x.item] = x;
     }
     for (const auto& kv : ini.kv)
@@ -2642,8 +2652,13 @@ bool dressTick(int w, const Ped& me, double now, bool swapped, Post post) {
         // the 3 he had on when another mod's scene had undressed him): only what a load lost goes back on. Nothing the
         // game put on is taken off, so a look kept from a moment someone undressed them can't strip them.
         std::vector<Worn> lost, colours;
+        const auto taken = [&](const Worn& x) {  // beta 27: something else had its place before the game was closed, and the game's save has something there
+            return hasItem(L.replacedWas, x.item) && std::any_of(now0.begin(), now0.end(), [&](const Worn& y) {
+                return !hasItem(L.dressed, y.item) && (y.cat == x.cat || (wardrobe::covers(y.item, y.cat) & wardrobe::covers(x.item, x.cat)) != 0);
+            });
+        };
         for (const Worn& x : L.dressed)
-            if (!hasItem(now0, x.item)) (metaped::name(x.cat) == "haircolor" ? colours : lost).push_back(x);
+            if (!hasItem(now0, x.item) && !taken(x)) (metaped::name(x.cat) == "haircolor" ? colours : lost).push_back(x);
         if (lost.empty() && colours.empty()) return false;
         util::log("swap: %s came back from a load with %zu pieces they wore missing (%zu on now, %zu before): those put back", whoName(w),
                   lost.size() + colours.size(), now0.size(), L.dressed.size());
@@ -2721,7 +2736,6 @@ bool heldTick(int w, const Ped& me, double now, double busyAt, double fadeAt) {
 }
 }  // namespace
 void tick(double now) {
-    if (game::lent()) return;  // 2.0.0 beta 8: Jason or Lucia has control for the studio only: nothing of theirs is looked at or put back
     prefetch(now);
     ownKeep();
     realTick(now);
@@ -2963,6 +2977,8 @@ namespace { extern std::function<void()> g_afterBack; }  // real_ped.inc
 // ---- beta 23, for the two looks (two_looks.inc) -------------------------------------------------------------------------------
 bool someoneElse(int w) { return (w == 0 || w == 1) && g_lead[w].now.part[FACE].on() && g_lead[w].now.part[BODY].on(); }
 double pressedAt() { return g_menuPressAt; }
+bool dressedHas(int w, uint32_t item) { return hasItem(g_lead[w == 1].dressed, item); }
+void writeAgain() { save(); }
 bool lookHolds(int w) {  // the swap they have is on, whole: what's seen is what it should be
     const Lead& L = g_lead[w];
     const Ped me = game::me();
@@ -4498,6 +4514,7 @@ void ownRows(ui::Menu& m) {
 #include "swap_new.inc"
 #ifdef OBM_TEST
 void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone
+void testAgain() { g_lead[0] = g_lead[1] = Lead{}, g_lastPed = Ped{}, load(); }  // the simulator: a new session, with what faces.ini has
 void testPart(int k, uint64_t model) { choose(k ? BODY : FACE, model); }
 void testBack(int k) { backToOwn(k); }
 void testTake(uint64_t model, const std::string& what, const Ped* live) {  // the new menu's person page: these squares ticked, then Put On

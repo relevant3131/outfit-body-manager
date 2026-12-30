@@ -12,7 +12,6 @@
 #include "faces.h"
 #include "library.h"
 #include "omui.h"
-#include "studio.h"
 #include "themes.h"
 
 #include <algorithm>
@@ -88,7 +87,6 @@ const std::map<std::string, Page>& pages() {
         {"clothes_new", {{{"-start", {{"Wardrobe"},  // only there when it can't be read, and says why
                                           {"Search All Clothing", nullptr, "Type a name, a color or a kind of clothing."},
                                           {"Wearing Now", nullptr, "Everything you have on. Select a piece to take it off."},
-                                          {"Solace Clothing Studio", nullptr, "The game's own wardrobe screen in a photo studio. Every piece of clothing in the game, for free.", "studio"},
                                           {"Someone Else's Outfit"}}},
                           {"Undress", {{"Take Off Everything", nullptr, "Takes off all your clothes, underwear too."},
                                        {"Put Clothes Back", nullptr, "Puts back what you had on before."}}},
@@ -111,7 +109,7 @@ const std::map<std::string, Page>& pages() {
                                                   {"Restore Story Outfit", nullptr, "Puts back the mission outfit you had on before you changed."}}}},
                              // these have their own places
                              {"Clothing", "Hair & Body", "Wearing Now", "Take Off Everything", "Put Clothes Back", "Body Layers"}}},
-        {"hair_new", {{{"Hair", {{"Wardrobe"}, {"Solace Hair Salon", nullptr, "Sit in a salon chair and pick hair, makeup and nails in the game's own store menu.", "studio"}, {"Hairstyles"}, {"Hair Color"},  // (a ped's list of them: beta 10, it was at the bottom)
+        {"hair_new", {{{"Hair", {{"Wardrobe"}, {"Hairstyles"}, {"Hair Color"},  // (a ped's list of them: beta 10, it was at the bottom)
                                  {"Hair Color Picker", "Hair Color", "Every hair color in the game, one after the other."},
                                  {"More Hair Colors"}, {"Any Hair Colour", "Your Own Hair Color", nullptr}, {"Hair Red"}, {"Hair Green"}, {"Hair Blue"}}},
                        {"Beard and brows", {{"Facial Hair"}, {"Facial Hair Color"}, {"Facial Hair & Brow Color Picker", "Beard & Brow Color"},
@@ -125,7 +123,7 @@ const std::map<std::string, Page>& pages() {
                          {"One part at a time", {{"Chest"}, {"Belly & Waist"}, {"Hips & Butt"}, {"Legs"}, {"Arms & Shoulders"}, {"Back & Neck"}, {"Anatomy"},
                                                  {"Body Part Sizes", "Longer or Shorter Parts", "Make arms, legs, head or hands longer, shorter, thicker or slimmer."}}},
                          {"Face", {{"Face Shape", nullptr, "Head, jaw, cheeks, eyes, nose, lips and ears."}}},
-                         {"Skin", {{"Solace Tattoo Parlor", nullptr, "Sit in a tattoo chair and pick tattoos in the game's own store menu.", "studio"}, {"Tattoos"}, {"Skin Details"}, {"Body Hair"}, {"Chest Hair"}, {"Someone Else's Body Hair"},
+                         {"Skin", {{"Tattoos"}, {"Skin Details"}, {"Body Hair"}, {"Chest Hair"}, {"Someone Else's Body Hair"},
                                    {"Body Layers", nullptr, "Take off single layers of skin, brows, lashes or body hair.", "layers"}}},
                          {"Clothes and movement", {{"Clothes Fit", nullptr, "Looser or tighter clothes, wider shoulders, longer arms."}, {"Bounce", nullptr, "How much your body bounces when you move."}}},
                          {"Start over", {{"Random Body", nullptr, "A surprise body. Again for another one."}, {"Reset Body", nullptr, "Every body slider back to your own."},
@@ -257,7 +255,6 @@ void clothesPage(ui::Menu& m) {
     m.items = rowsOf(linkTo(root, "Clothing"));
     addNamed(m, root, {"Wearing Now", "Take Off Everything", "Put Clothes Back"});
     addNamed(m, rowsOf(linkTo(root, "Hair & Body")), {"Earrings*", "Piercings*", "Grillz"});
-    if (!session::on()) studio::row(m), m.items.back().sub = "In testing";
     m.link("Someone Else's Outfit", faces::swapPage(), "Pick anyone in the game, or someone near you, and wear their outfit.", [] { faces::swapFor("outfit"); });
     m.items.back().icon = "hanger";
     m.link("Clothing Options", g_clothesMore, "What the lists show, staying undressed and story looks.");
@@ -267,7 +264,6 @@ void clothesOptions(ui::Menu& m) { m.items = rowsOf(g_old.wardrobeRows); }
 void hairPage(ui::Menu& m) {
     const std::vector<ui::Item> root = rowsOf(g_old.wardrobeRows);
     m.items = rowsOf(linkTo(root, "Hair & Body"));
-    if (!session::on()) studio::salonRow(m, false), m.items.back().sub = "In testing";
     std::vector<ui::Item> face = rowsOf(wardrobe::makeupPage());
     for (const ui::Item& it : face) addNamed(m, {it}, {it.key.c_str()});
     m.link("Someone Else's Makeup", faces::swapPage(), "Pick anyone in the game and wear their makeup.", [] { faces::swapFor("makeup"); });
@@ -276,7 +272,6 @@ void hairPage(ui::Menu& m) {
 void bodyExtras(ui::Menu& m) {
     const std::vector<ui::Item> root = rowsOf(g_old.wardrobeRows);
     addNamed(m, root, {"Body Layers"});
-    if (!session::on()) studio::salonRow(m, true), m.items.back().sub = "In testing";
     addNamed(m, rowsOf([](ui::Menu& x) { wardrobe::bodyRows(x); }), {"Skin Details", "Body Hair"});
     addNamed(m, rowsOf(linkTo(root, "Hair & Body")), {"Tattoos", "Chest Hair", "Skin Details", "Body Hair"});
     m.link("Someone Else's Body Hair", faces::swapPage(), "Pick anyone in the game and take their body hair.", [] { faces::swapFor("bodyhair"); });

@@ -38,7 +38,6 @@ bool wheelFits(const emotes::Fav& f) { const char m = emotes::madeFor(f.name); r
 std::string wheelNot(bool byPad) {
     if (ui::g_open || g_modal != Modal::None) return "this menu is open";
     if (director::live()) return "live posing";
-    if (studio::active()) return "the clothing studio is open";
     const Ped me = game::me();
     if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return "no character";
     if (CAM::IS_SCREEN_FADED_OUT()) return "the screen is black";

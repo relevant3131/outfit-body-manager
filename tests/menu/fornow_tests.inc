@@ -1,0 +1,140 @@
+            // ---- 2.0.0 beta 27: another mod's menu beside ours (Nate, 25 Dec: "it onyl temporary saves when you exit their menu. unless of
+            // course you save it as an out fit or character in our menu"; 29 Dec: "it would apply when you leave but not save until you click
+            // save in our menu"). Clothes, hair, makeup and a tattoo, on each of the four they can be. Part of twolooks_tests.
+            {
+                printf("-- picks made in another mod's menu: on, and not saved until you save here (beta 27)\n");
+                const uint32_t theirPants = 0xE1A32480u, coat = 0xD70F19E8u, bobHair = 0xD9500001u, lips = 0xD7286217u, ink = 0x2FD7BD5Du, noList = 0xD9500002u;
+                g_fakeCat[theirPants] = kPants, g_fakeCat[coat] = 0xB82D0DBAu, g_fakeCat[bobHair] = kHair, g_fakeCat[lips] = kLips, g_fakeCat[ink] = 0x0D1F1B4Du, g_fakeCat[noList] = 0x5438003Cu;
+                const std::vector<uint32_t> picks = {theirPants, coat, bobHair, lips, ink, noList};
+                const auto all = [&](const std::vector<uint32_t>& v) { return std::all_of(v.begin(), v.end(), [&](uint32_t i) { return has(i); }); };
+                const auto none = [&](const std::vector<uint32_t>& v) { return std::none_of(v.begin(), v.end(), [&](uint32_t i) { return has(i); }); };
+                const auto come = [&](uint32_t it) { simLook.push_back(g_fakeCat[it]), simDefs.push_back(it); };
+                const auto go = [&](uint32_t it) { metaped::removeItem(game::me(), it, nullptr); };
+                const auto ofCat = [&](uint32_t cat) { std::vector<uint32_t> v; for (uint32_t i : now()) if (g_fakeCat[i] == cat) v.push_back(i); return v; };
+                const auto hexed = [](uint32_t i) { char b[12]; snprintf(b, sizeof b, "%08X", i); return std::string(b); };
+                // the menu's own files: which of V they say goes on them again
+                const auto written = [&](const std::vector<uint32_t>& v) {
+                    std::string all = twoText(), t;
+                    for (const char* f : {"wear_look.ini", "faces.ini"}) {
+                        const std::string s = file(state + f);
+                        for (size_t i = 0; i < s.size();) {
+                            const size_t e = std::min(s.find('\n', i), s.size());
+                            const std::string line = s.substr(i, e - i);
+                            if (line.find("_add=") != std::string::npos || line.find(".dressed=") != std::string::npos) all += line + "\n";
+                            i = e + 1;
+                        }
+                    }
+                    for (uint32_t i : v) if (all.find(hexed(i)) != std::string::npos) t += " " + hexed(i);
+                    return t;
+                };
+                std::vector<uint32_t> listed;  // what the game's own list says is worn: their store dresses you through it
+                const auto theirs = [&] {  // what their menu leaves on when it closes: new things, some in place of what was on
+                    for (uint32_t i : ofCat(kPants)) go(i);
+                    for (uint32_t i : ofCat(kHair)) go(i);
+                    for (uint32_t i : picks) come(i), listed.push_back(i);
+                    run(12), g_logged.clear();
+                };
+                const auto mine = [&](uint32_t it) {  // picked in this menu
+                    faces::stopHairWatch();
+                    for (uint32_t i : ofCat(g_fakeCat[it])) go(i);
+                    come(it);
+                    metaped::Worn x;
+                    x.item = it, x.cat = g_fakeCat[it], x.key.lo = 0x44E21C9000000000ull | it, x.key.hi = 0xFF0F0011u, x.key.gender = 1, x.keyAt = 0;
+                    wearlook::pieceOn(game::me(), x), run(12);
+                };
+                const auto live = [&](double secs) { for (int i = 0; i < int(secs * 30); ++i) run(1.0 / 30), wearlook::tick(g_simTime); };
+                const auto autosave = [&] {
+                    g_fakeHeld[uint32_t(g_leadHash)] = 0x77770001u, g_simTime += 700, run(3);
+                    g_saveWaits = 1, g_saveRuns = 1;
+                    for (int i = 0; i < 900 && g_fakeHeld[uint32_t(g_leadHash)]; ++i) run(1.0 / 30), wearlook::tick(g_simTime), failsafe::tick(g_simTime);
+                    g_saveWaits = 0, metaped::simMark = 0xBBBB, g_fakeHeld[uint32_t(g_leadHash)] = 0x77770002u, run(2), g_saveRuns = 0;
+                    for (int i = 0; i < 300; ++i) run(1.0 / 30), wearlook::tick(g_simTime), failsafe::tick(g_simTime);
+                };
+                // the game closed and started again, them as the game has them then
+                const auto restart = [&](const std::vector<uint32_t>& gameHas) {
+                    faces::testAgain(), wearlook::testReset(), library::testTwo(false), failsafe::testReset();
+                    g_fadedOut = true, run(1), dressLucia(gameHas), run(1), g_fadedOut = false, live(60);
+                };
+                const uint32_t hash = g_leadHash;
+                const uint64_t model = g_leadModel;
+                const std::vector<uint32_t> jasons = {mHead, mEyes, mUp, mLow, mHair, mTee, mPants, mShoes};
+                for (const auto& [him, ped, byList] : std::vector<std::array<bool, 3>>{{false, false, false}, {false, true, false}, {true, false, false}, {true, true, false}, {false, false, true}, {false, true, true}, {true, true, true}}) {
+                    const std::string who = std::string(him ? "Jason" : "Lucia") + (ped ? "'s ped" : "") + (byList ? ", worn by the game's own list" : "");
+                    listed = {0x465039C2u}, wardrobe::simKeeps = byList;
+                    if (byList) wardrobe::simWardrobe = [&] { return listed; };
+                    else wardrobe::simWardrobe = nullptr;
+                    const int w = him ? 1 : 0;
+                    if (him) g_leadHash = 0x072B3FF4u, g_leadModel = 0xFBF1DAE41545B75Dull;
+                    else g_leadHash = hash, g_leadModel = model;
+                    const auto fresh = [&] {
+                        listed = {0x465039C2u};
+                        faces::forgetSwaps(w), remove((state + "wear_look.ini").c_str()), wearlook::testReset(), dressLucia(him ? jasons : hers), run(2);
+                        library::testTwo(true), run(30);
+                        if (ped) faces::testWhole(him ? kMan2 : kWoman), jobs::runPosted(), run(30);
+                    };
+                    fresh();
+                    CHECK(game::lead() == w && library::lookSlot(w) == (ped ? 1 : 0), "%s", who.c_str());
+                    const std::vector<uint32_t> before = now(), pantsWere = ofCat(kPants), hairWas = ofCat(kHair);
+                    const auto asBefore = [&] { return none(picks) && all(pantsWere) && all(hairWas); };
+                    theirs();
+                    CHECK(all(picks) && none(pantsWere) && none(hairWas), "%s: pants, a coat, hair, lipstick, a tattoo and a piece in none of our lists, picked there: on", who.c_str());
+                    CHECK(written(picks).empty() && written(hairWas) == (written(hairWas).empty() ? "" : " " + hexed(hairWas[0])), "%s: and in none of the menu's files (%s)", who.c_str(), written(picks).c_str());
+                    autosave();
+                    CHECK(all(picks) && none(pantsWere) && written(picks).empty(), "%s: still on after an autosave, still in no file (%s)", who.c_str(), written(picks).c_str());
+                    if (library::lookSlot(w) == 1 || library::pedLookName(w).size()) {
+                        flip();
+                        CHECK(library::lookSlot(w) == (ped ? 0 : 1) && none(picks), "%s: the other look has none of it", who.c_str());
+                        flip();
+                        CHECK(all(picks) && none(pantsWere) && none(hairWas), "%s: and back: as left (%s)", who.c_str(), missing(picks).c_str());
+                        CHECK(written(picks).empty(), "%s: a flip saves none of it (%s)", who.c_str(), written(picks).c_str());
+                    }
+                    {   // the other lead for a while
+                        const std::vector<uint32_t> left = now();
+                        g_leadHash = him ? hash : 0x072B3FF4u, g_leadModel = him ? model : 0xFBF1DAE41545B75Dull;
+                        dressLucia(him ? hers : jasons), run(40);
+                        CHECK(none(picks), "%s: the other lead has none of it", who.c_str());
+                        g_leadHash = him ? 0x072B3FF4u : hash, g_leadModel = him ? 0xFBF1DAE41545B75Dull : model;
+                        dressLucia(left), run(40);
+                        CHECK(all(picks) && none(pantsWere), "%s: back from the other lead: as left", who.c_str());
+                        CHECK(written(picks).empty(), "%s: a switch saves none of it (%s)", who.c_str(), written(picks).c_str());
+                    }
+                    mine(shades);
+                    CHECK(all(picks) && has(shades) && written(picks).empty() && !written({shades}).empty(), "%s: something picked here meanwhile is kept, theirs isn't (%s)", who.c_str(), written(picks).c_str());
+                    std::vector<uint32_t> gameHas = him ? jasons : hers;
+                    restart(gameHas);
+                    CHECK(asBefore() && has(shades), "%s: the game started again: the clothes and hair from before their menu, never bare legs, and what was picked here (%s)", who.c_str(), missing(before).c_str());
+
+                    if (!ped) {  // the game's own save has them (a store's clothes come the same way): the game's word stands, one pair of pants, and nothing written
+                        theirs();
+                        restart(now());
+                        CHECK(has(theirPants) && has(coat) && ofCat(kPants).size() == 1 && ofCat(kHair).size() == 1 && written(picks).empty(), "%s: the game's own save has theirs: as the game has them, no second pants or hair (%s;%s)", who.c_str(), missing(picks).c_str(), written(picks).c_str());
+                        fresh();
+                    }
+                    // saved here: theirs from then on
+                    theirs();
+                    std::string title;
+                    const std::string saved = saveNow(false, "", &title);
+                    run(5);
+                    std::string gone;
+                    for (uint32_t i : picks) if (saved.find(hexed(i)) == std::string::npos) gone += " " + hexed(i);
+                    CHECK(gone.empty(), "%s: saved as a character: every piece is in it (%s)", who.c_str(), gone.c_str());
+                    CHECK(written(picks).size() == picks.size() * 9 && written(pantsWere).empty(), "%s: and it's yours now, in the menu's files too (%s)", who.c_str(), written(picks).c_str());
+                    restart(gameHas);
+                    // (as themselves the game has their tattoos and makeup in its own save, and what it put on stays)
+                    CHECK(ped ? all(picks) && none(pantsWere) && none(hairWas) : all({theirPants, coat, bobHair, noList}), "%s: started again after the save: on (%s)", who.c_str(), missing(picks).c_str());
+
+                    // an outfit keeps the clothes, and what it holds of the rest
+                    fresh(), theirs();
+                    const std::string outfit = saveNow(true, "", &title);
+                    run(5), gone.clear();
+                    for (uint32_t i : {theirPants, coat, noList}) if (outfit.find(hexed(i)) == std::string::npos) gone += " " + hexed(i);
+                    CHECK(gone.empty() && written({theirPants, coat, noList}).size() == 27, "%s: saved as an outfit: the clothes are in it, and yours (%s;%s)", who.c_str(), gone.c_str(), written(picks).c_str());
+
+                    // their pants off again with this menu: nothing of them, and none that were there before
+                    fresh(), theirs();
+                    faces::stopHairWatch(), go(theirPants), wearlook::pieceOff(game::me(), theirPants), run(3), mine(cutoffs);
+                    restart(gameHas);
+                    CHECK(none(picks) && has(cutoffs) && (!ped || g_fakeCat[cutoffs] == kPants || ofCat(kPants).empty()), "%s: others picked here in place of theirs: those stay, after a restart too (%s)", who.c_str(), missing({cutoffs}).c_str());
+                }
+                g_leadHash = hash, g_leadModel = model, metaped::simMark = 0, g_fakeHeld.clear(), wardrobe::simWardrobe = nullptr, wardrobe::simKeeps = false;
+            }

@@ -173,7 +173,7 @@ static void newMenuTests() {
     home();
     // a page opened by something of the old menu is the new one
     ui::push(wardrobe::menuId());
-    CHECK(image() == "clothes_new" && rowOf("Solace Clothing Studio") >= 0 && rowOf("Solace Clothing Studio") <= 4, "whatever opens the Wardrobe opens Clothes, with the studio near the top");
+    CHECK(image() == "clothes_new", "whatever opens the Wardrobe opens Clothes");
     home();
     ui::push(library::outfitsPage());
     {   // something of the player's named like a row that has its own place

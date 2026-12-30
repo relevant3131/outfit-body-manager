@@ -11,7 +11,6 @@
 #include "faces.h"
 #include "library.h"
 #include "newmenu.h"
-#include "studio.h"
 #include "omui.h"
 #include "omversion.h"
 
@@ -1254,14 +1253,6 @@ void hgrad(float x, float y, float w, float h, uint32_t c0, uint32_t c1, int ste
     for (int i = 0; i < steps; ++i) rect(x + sw * float(i), y, sw + 0.6f, h, mix(c0, c1, (float(i) + 0.5f) / float(steps)));
 }
 // 1.3.3: the same for see-through colours: strips that meet on whole pixels and never overlap (an overlap shows as a line)
-void hgradSoft(float x, float y, float w, float h, uint32_t c0, uint32_t c1, int steps = 16) {
-    float prev = std::round(x);
-    for (int i = 0; i < steps; ++i) {
-        const float next = std::round(x + w * float(i + 1) / float(steps));
-        if (next > prev) rect(prev, y, next - prev, h, mix(c0, c1, (float(i) + 0.5f) / float(steps)));
-        prev = next;
-    }
-}
 // A soft shadow: rounded rectangles growing outward, each fainter.
 void softShadow(float x, float y, float w, float h, float r, float s, float alpha) {
     for (int i = 5; i >= 1; --i) {

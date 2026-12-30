@@ -12,10 +12,10 @@
 // What is worn and the body shape are read and put on by the engine (wardrobe::serviceCurrent / serviceWear,
 // bodyshape::serviceGet / serviceSet) in engine/.
 #include "obm_engine.h"
+#include "fornow.h"
 #include "director.h"
 #include "faces.h"
 #include "library.h"
-#include "studio.h"
 #include "walks.h"
 #include "omui.h"
 #include "omversion.h"
@@ -251,6 +251,8 @@ const Entry* byFile(int k, const std::string& file) {
 }
 
 // ---- What the pages do -------------------------------------------------------------------------------------------------
+void keptNowOn(int k, const std::string& data);  // two_looks.inc
+void goesOn(int k, const Entry& e);
 bool zexmPed() { return session::on() && session::ownPed(); }  // the one a ZexM server gave you, not a ped of your own in story mode
 // What the character wears (or their body) now. false: said why.
 // BOTH: the outfit in data and the body shape in shapeOut, on the same character.
@@ -415,6 +417,7 @@ bool saveNew(int k, const std::string& wanted) {
         return false;
     }
     if (k != BODIES) wearlook::savedNow(game::me());  // 1.4.1: what another mod put on is yours now
+    keptNowOn(k, e.data);
     on_::now(k, e.file);
     util::toast("Saved %s \"%s\"", thing(k), name.c_str());
     ui::refresh();
@@ -678,6 +681,7 @@ void putOnNow(int k, const Entry& e) {
             keepWrite();
         }
     }
+    if (!flipping()) goesOn(k, e);
     util::log("library: putting on %s \"%s\" (%s, file %s)", thing(k), e.name.c_str(), whoName(e.who).c_str(), e.file.c_str());
     if (outfits(k) && !fitsNow(e)) return;
     json::Value shape;
@@ -784,6 +788,7 @@ void replaceWithCurrent(int k, const std::string& file) {
     if (outfits(k)) faces::swapIds(&e.faceOf, &e.bodyOf);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
     if (k != BODIES) wearlook::savedNow(game::me());  // 1.4.1
+    keptNowOn(k, e.data);
     on_::now(k, file);
     util::toast(k == BODIES ? "\"%s\" now holds the face and body you have on" : "\"%s\" now holds what you have on", e.name.c_str());
 }
@@ -1393,13 +1398,14 @@ bool lookMoved(int w, bool someoneElse, bool any, bool person) {
     const std::string called = std::exchange(g_nextName, std::string());
     g_watch.changed = true, g_watch.base = 0;
     if (to == on) {
-        if (on && person) T.look[1] = Look{called, "", "", 0}, twoWrite();  // somebody new in the ped's place
+        if (on && person) T.look[1] = Look{called, "", "", 0}, anotherNow(w), twoWrite();  // somebody new in the ped's place
         else if (on && !called.empty()) T.look[1].name = called;
         return false;
     }
     const Look was = T.look[to];
     T.look[to] = Look{to ? called : "", "", "", 0};
     T.on = to;
+    anotherNow(w);
     twoWrite();
     faces::undoSlot(w, to);
     undoTo(w, on, to, was);
@@ -1423,7 +1429,8 @@ void flipLook() {
             json::Value was;
             if (!g_twoFound.empty() && json::parse(g_two[w].look[1].shape, &was) && was.flag("ped_read"))  // read again (beta 25): the one from before is kept
                 util::writeFileSoon(util::stateDir() + L"two_looks.beta24.json", g_twoFound);
-            g_two[w].look[1].shape = json::write(all, false);
+            Look& l = g_two[w].look[1];
+            l.shape = json::write(all, false), l.fileShape = shapeKept(l.marks, l.shape, l.fileShape);
             if (game::lead() == w) goLook(w, 1, nullptr, false);
         });
     goLook(w, to, nullptr, false);
@@ -1452,7 +1459,7 @@ void lookRow(ui::Menu& m) {
     m.items.back().sub = ped ? them : them.empty() ? "" : "Your own look";
 }
 #ifdef OBM_TEST
-void testTwo(bool files) { g_two[0] = g_two[1] = Two{}, g_twoRead = false, g_flip = Flip{}, g_twoNext = nullptr, g_nextName.clear(), g_watch = Watch{}, util::muteToasts(false); if (files) DeleteFileW(twoPath().c_str()); }
+void testTwo(bool files) { fornow::of(0) = fornow::of(1) = fornow::Marks{}, g_hand = Hand{}, g_two[0] = g_two[1] = Two{}, g_twoRead = false, g_flip = Flip{}, g_twoNext = nullptr, g_nextName.clear(), g_watch = Watch{}, util::muteToasts(false); if (files) DeleteFileW(twoPath().c_str()); }
 #endif
 
 // Every frame: while one of our pages is open, the folder is looked at once a second (the app may have imported or
@@ -1539,7 +1546,6 @@ void push(int w, Step st) {
 void tick(double now) {
     if (now < g_next) return;
     g_next = now + 0.75;
-    if (game::lent()) return;  // 2.0.0 beta 8: the studio, as a ped of your own: what it puts on them is one step once it's over
     const Ped me = game::me();
     const int w = whose();
     if (game::lead() >= 0) g_stack[2].clear();  // you're one of them again: what you did as somebody else stays with that one

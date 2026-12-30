@@ -93,10 +93,8 @@ static void checkXY(float x, float y, float w = 0, float h = 0) {
         ++g_bad;
     g_lowest = std::max(g_lowest, y + h);
 }
-float g_fullRect = 0;  // how dark the whole screen was made last (studio_tests.inc)
 void drawRect(float x, float y, float w, float h, uint32_t c) {
     checkXY(x, y, w, h);
-    if (w >= 1.f && h >= 1.f) g_fullRect = float(c & 0xFF) / 255.f;
     if (g_capture) fprintf(g_capture, "{\"k\":\"rect\",\"x\":%g,\"y\":%g,\"w\":%g,\"h\":%g,\"c\":%u}\n", x, y, w, h, c);
 }
 void drawTextFont(const char* s, float x, float y, float size, uint32_t c, int align, int font) {
@@ -191,9 +189,6 @@ static uint64_t g_going = 0;                         // a ped the game is taking
 static int g_goingTouched = 0;
 static std::set<uint64_t> g_unseen;                 // peds that aren't shown
 static int g_otherSpawns = 0;
-// 2.0.0 beta 11: nothing may ask ViceHook for everything in the world: under VISE's bridge that ends the game
-static int g_worldAsked = 0;
-static int fakeWorldPeds(int, Entity*, int) { return ++g_worldAsked, 0; }
 static uint64_t g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull;  // 1.3.9: ped 0x1234 is Lucia, or Jason
 static std::function<void()> g_onTime;  // 1.3.9: what goes on in the game while the clock runs, also in the middle of a job
 static std::map<uint64_t, Vector3> g_where;  // 1.3.9: where each ped is (0, 0, 0 until it's put somewhere)
@@ -216,7 +211,8 @@ static int g_put = 0;                        // times one was put somewhere
 static uint32_t g_saveWaits = 0;             // a save of the game's waits to be let go (holdGameSaves' answer)
 static int g_saveRuns = 0;
 namespace library { void testTwo(bool files); }
-namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model); std::string lastPedName(); void bePedAgain(); void testBack(int k); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
+namespace faces { void pieceTakenOff(const Ped& p, uint32_t item); void testWhole(uint64_t model);
+void testAgain(); std::string lastPedName(); void bePedAgain(); void testBack(int k); void testPart(int k, uint64_t model); void testTake(uint64_t model, const std::string& what, const Ped* live); }
 static bool g_inCar = false, g_inAir = false;  // 1.3.9: driving; falling
 static bool g_fadedOut = false;  // the screen is black: a load, a sleep
 static uint32_t fakeHoldSaves(uint32_t) { return g_saveWaits; }
@@ -1522,55 +1518,6 @@ static void loadTests() {
                 listed = {0x465039C2u};
                 for (uint32_t it : ink) go(it);
                 go(hoodie);
-            }
-            {   // 2.0.0 beta: what was picked in Solace Clothing Studio goes on the ped they wear, whose own face and body stay
-                const uint32_t cap = 0x4DAFC1C6u, trousers = 0xC0A6F1ECu, top = 0xDD11CE7Bu;
-                std::vector<uint32_t> person;
-                for (size_t i = 0; i < simDefs.size(); ++i) if (simLook[i] == kHead || simLook[i] == kUpper || simLook[i] == kLower) person.push_back(uint32_t(simDefs[i]));
-                auto worn = [&] { std::vector<metaped::Worn> v; metaped::worn(lucia, &v, nullptr); return v; };
-                const uint32_t dress = 0xD0E55001u, tankOwn = 0xD0E55002u, shortsOwn = 0xD0E55003u, overTank = 0xD0E55004u, watch = 0xD0E55005u;
-                g_fakeCat[dress] = 0x98647411u, g_fakeCat[tankOwn] = 0x3F50F104u, g_fakeCat[shortsOwn] = 0x917311A8u, g_fakeCat[overTank] = 0x1B3E549Cu, g_fakeCat[watch] = util::joaat("watches");
-                std::vector<std::pair<uint32_t, uint32_t>> clothesWere;  // what the test before left on
-                for (const metaped::Worn& x : worn()) if (metaped::listable(x.cat) && !metaped::hair(x.cat) && !metaped::bodyPart(x.cat)) clothesWere.push_back({x.item, x.cat});
-                for (const auto& x : clothesWere) go(x.first);
-                for (const uint32_t it : {tankOwn, overTank, shortsOwn, watch}) come(it);  // the ped's own: in no list of the game's wardrobe
-                const std::vector<metaped::Worn> wore = worn();
-                auto same = [&](uint32_t with, std::initializer_list<uint32_t> without) {
-                    for (const metaped::Worn& x : wore) if (std::find(without.begin(), without.end(), x.item) == without.end() && !isOn(x.item)) return false;
-                    for (const uint32_t it : without) if (isOn(it)) return false;
-                    return !with || isOn(with);
-                };
-                auto personOn = [&] { return !person.empty() && std::all_of(person.begin(), person.end(), isOn) && wearlook::lookOn(lucia); };
-                // Nate, 27 Dec: "when i came back out of the menu eevrything was remove from my ped minus the hat i changed"
-                come(cap);
-                int left = wardrobe::studioWear(lucia, wore, worn(), {top}, {cap, top});
-                CHECK(left == 0 && same(cap, {}) && personOn() && !isOn(top), "%s: only a hat picked in the studio: everything the ped had on stays (%d didn't go on)", who, left);
-                go(cap);
-                // the game took everything off for a dress, and then it was swapped for a hat
-                for (const uint32_t it : {tankOwn, overTank, shortsOwn}) go(it);
-                come(cap);
-                left = wardrobe::studioWear(lucia, wore, worn(), {top}, {cap});
-                CHECK(left == 0 && same(cap, {}) && personOn(), "%s: a dress put on and swapped away again, then a hat: what it covered is back (%d)", who, left);
-                go(cap);
-                // the dress only looked at, still on them when they leave: the marks say nothing of it
-                for (const uint32_t it : {tankOwn, overTank, shortsOwn}) go(it);
-                come(dress), come(cap);
-                left = wardrobe::studioWear(lucia, wore, worn(), {top}, {cap, top});
-                CHECK(left == 0 && same(cap, {}) && !isOn(dress) && personOn(), "%s: a dress only looked at and a hat picked: the dress is gone, all else is on (%d)", who, left);
-                go(cap);
-                for (const uint32_t it : {tankOwn, overTank, shortsOwn}) go(it);
-                come(dress);
-                left = wardrobe::studioWear(lucia, wore, worn(), {top}, {dress});
-                CHECK(left == 0 && same(dress, {tankOwn, overTank, shortsOwn}) && personOn(), "%s: a dress picked: it takes the place of the tops and shorts, the watch stays (%d)", who, left);
-                go(dress);
-                for (const uint32_t it : {tankOwn, overTank, shortsOwn}) if (!isOn(it)) come(it);
-                left = wardrobe::studioWear(lucia, wore, worn(), {top}, {top});
-                CHECK(left == 0 && same(0, {}) && personOn(), "%s: nothing picked: nothing changes", who);
-                for (const uint32_t it : {tankOwn, overTank, shortsOwn, watch}) go(it);
-                for (const auto& x : clothesWere) come(x.first);
-                left = wardrobe::studioWear(lucia, worn(), worn(), {top}, {cap, trousers, top});
-                CHECK(left == 0 && isOn(cap) && isOn(trousers) && personOn(), "%s: picks from the studio go on the ped they wear, face and body stay (%d didn't go on, %zu parts of the person)", who, left, person.size());
-                go(cap), go(trousers);
             }
             // Wearing Now over a look: what's on them, not what only the game's wardrobe lists
             {
@@ -2958,6 +2905,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
             std::vector<uint32_t> skin;
             for (uint32_t i = 0; i < 14; ++i) g_fakeCat[0xD9300000u + i] = kSpots + i, skin.push_back(0xD9300000u + i), kept.push_back({0u, 0xD9300000u + i});
             kept.push_back({0u, tint}), kept.push_back({0u, stuck}), kept.push_back({hugo[5], oldTee}), kept.push_back({hugo[6], oldPants}), kept.push_back({hugo[7], boots});
+            faces::stopHairWatch();  // (put on with this menu)
             for (const auto& c : kept) {
                 if (c.first) drop(c.first), wearlook::pieceOff(game::me(), c.first);
                 metaped::Worn x;
@@ -3376,16 +3324,13 @@ static void scanTests() {
     metaped::simOn = simWas, looks::simOn = false, g_waitAdvances = advWas, g_fakeGame = g_fakeMe = g_crowd = false, g_peds.clear(), g_pedsMade = 0;
 }
 
-static double g_heldUntil = -1e9;  // the game's saves are held till then
-static size_t g_toastsSeen = 0;
-#include "studio_tests.inc"
+#include "gatehook_tests.inc"
 #include "newmenu_tests.inc"
 #include "wheel_tests.inc"
 int main() {
     const char* r = getenv("OBM_TEST_ROOT");
     g_root = r ? r : "run/";
     if (g_root.back() != '/') g_root += '/';
-    studio::sim.list = studioListFile();  // (in the game it's in the plugin itself: there from the first moment)
     wardrobe::itemLabel(1);
     // a mods folder with one outfit already saved
     const std::string lib = g_root + "mods/OutfitBodyManager/library/outfits/";
@@ -3803,7 +3748,7 @@ int main() {
     capture("4c-default-bodies");
     key(VK_BACK);
     // 1.2.0: Face & Body holds everything about the person, in the order you'd use it
-    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == rowOf("Wardrobe") + 4 && rowOf("Solace Hair Salon") == rowOf("Wardrobe") + 2 && rowOf("Solace Tattoo Parlor") == rowOf("Wardrobe") + 3 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
+    CHECK(rowOf("Body Shape") < 0 && rowOf("Face & Body") == rowOf("Wardrobe") + 1 && rowOf("Restore Character") == rowOf("Undo Last Change") + 1, "home: Face & Body after the Wardrobe, Restore Character with Undo");
     {
         std::string why;
         CHECK(facemesh::selfTest(&why), "the nose, lips and brows shapes%s%s", why.empty() ? "" : ": ", why.c_str());
@@ -5309,7 +5254,7 @@ int main() {
 
     unwornTests();
     scanTests();
-    studioTests();
+    gatehookTests(), pieceNameTests();
     if (!ui::isOpen()) key(VK_F3), frames(3);
     while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
     goTo("Settings"), key(VK_RETURN), frames(2);

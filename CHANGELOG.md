@@ -2,6 +2,19 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 27 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Solace Clothing Studio, Solace Hair Salon and Solace Tattoo Parlor are out**, with everything that ran behind them in the game. This menu's own
+  lists of clothes, hair, makeup and tattoos stay as they are, with every piece. Beta 26 still has the three.
+- **What you pick in another mod's clothing menu goes on whoever you are** (Jason, Lucia, or the ped on either) and stays on through autosaves,
+  switching looks and switching between Jason and Lucia. **This menu doesn't keep it until you save an outfit or a character here.** Then it's yours,
+  as that exact piece. The two looks used to keep such picks by themselves.
+- **After a restart without saving here, a ped has the clothes, hair, makeup and tattoos from before.** Jason and Lucia as themselves have on what the
+  game's own save has, which can be a piece from a store or from another mod.
+- **Nothing you had is lost to such a pick:** the clothes and hair it took the place of are kept, so nobody comes back without pants.
+
 ## 2.0.0 beta 26 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

@@ -17,8 +17,7 @@
 #include "director.h"
 #include "themes.h"
 #include "faces.h"
-#include "studio.h"
-#include "studio_page.h"
+#include "gatehook.h"
 #include "library.h"
 #include "newmenu.h"
 #include "omui.h"
@@ -365,8 +364,6 @@ void buildMenus() {
             .val([] { return util::fmt("%d", library::countMp(true)); });
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
-        studio::row(m);  // 2.0.0 beta (Nate: "just make a feature on the existing menu and when clicked it opens that full wardrobe studio thing")
-        studio::salonRow(m, false), studio::salonRow(m, true);
         m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "
                "and back to your own.")
             .val([] { const std::string p = faces::personNow(); return p; });
@@ -433,7 +430,6 @@ void tickAll(double now, float dt) {
         game::learnRotationUnits();
         vspawn::tickLate(now);  // 1.3.9: a hidden ped the game was too late with is removed when it comes, not left in the world
     });
-    part("studio", [&] { studio::tick(now); });               // 2.0.0 beta: Solace Clothing Studio
     part("wardrobe", [&] { wardrobe::tick(now); });
     part("looks", [&] { wearlook::tick(now); });              // a look you wore put back when the game dresses Jason or Lucia again
     if (!session::on()) part("failsafe", [&] { failsafe::tick(now); });  // each lead's restore point, once a session
@@ -466,7 +462,6 @@ void uiMain() {
     models::load();
     library::init();
     faces::init();
-    studio::swapped = &faces::swappedNow;  // (the picture its menus make of you has to show it too)
     buildMenus();
     instance::heartbeat(util::now());
     WAIT(3000);  // every plugin is loaded by now
@@ -542,11 +537,13 @@ extern "C" __declspec(dllexport) int OBM_HookChainSelfTest(char* out, int len) {
 }
 #endif
 #if defined(_WIN32) && defined(_MSC_VER)
-extern "C" __declspec(dllexport) int OBM_StudioSelfTest(char* out, int len) {  // 2.0.0 beta 17
-    std::string text;
-    const int r = studio::page::selfTest(&text);
-    if (out && len > 0) snprintf(out, size_t(len), "%s", text.c_str());
-    return r;
+extern "C" __declspec(dllexport) int OBM_SnowSelfTest(char* out, int len) {  // our own way in front of the game's snow function (gatehook.h), run
+    auto* const mem = static_cast<uint8_t*>(VirtualAlloc(nullptr, gatehook::kSnowTest, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    std::string why = mem ? "" : "no memory";
+    const bool fine = mem && gatehook::snowTest(mem, &why);
+    if (mem) VirtualFree(mem, 0, MEM_RELEASE);
+    if (out && len > 0) snprintf(out, size_t(len), "%s", fine ? "in front of the function that packs the snow's distances" : why.c_str());
+    return fine ? 0 : 1;
 }
 // 1.3.9: tests/hookchain loads the built plugin twice in one process: 1, this copy runs; 0, it waits for the other
 extern "C" __declspec(dllexport) int OBM_CopyRuns() { return instance::claim() ? 1 : 0; }
