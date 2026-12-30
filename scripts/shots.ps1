@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Continue"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $out = "$PWD\shots"; New-Item -ItemType Directory -Force $out | Out-Null
-function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("$out\$n.png"); Write-Host "$n $($b.Width)x$($b.Height)" }
+function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $s = New-Object IO.MemoryStream; $i.Save($s, [Drawing.Imaging.ImageFormat]::Png); Write-Host "PNG $n $([Convert]::ToBase64String($s.ToArray()))"; $i.Save("$out\$n.png"); Write-Host "$n $($b.Width)x$($b.Height)" }
 Get-Process | Where-Object MainWindowTitle | ForEach-Object { Write-Host $_.Name $_.MainWindowTitle }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 $setup = (Get-ChildItem dist -Filter "SolaceVI-*-Setup.exe").FullName
