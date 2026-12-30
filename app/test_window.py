@@ -166,7 +166,7 @@ def main():
     # the keyboard alone: into My Looks, down the list, Share, open one, and back out to Home
     app.home_to()
     pump(app)
-    key("<Down>", "<Return>")
+    key("<Return>")
     assert app.page == "looks" and app.about == OUTFITS, (app.page, app.st.hot and app.st.hot.key, app.focus_get())
     key("<Down>", "<Down>")
     first = app.st.hot.key
@@ -196,6 +196,9 @@ def main():
         assert app.st.hot in app.st.controls
     key("<BackSpace>") if not isinstance(app.focus_get(), outfit_manager.tk.Entry) else key("<Escape>")
     assert app.page == "home"
+
+    key("<Control-f>")  # and from there to the search box in one go
+    assert app.page == "looks" and app.focus_get() is app.find.entry
 
     # pin, duplicate, a new name, delete (it asks, and Keep It keeps it)
     look(OUTFITS, "Night Out")

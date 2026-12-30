@@ -426,7 +426,7 @@ class App(tk.Tk):
     def home_to(self, *trail):
         """Straight to a page, with the pages on the way to it behind it, so Back makes sense."""
         self.trail = [["home", None, "looks", 0]] + [[p, a, None, 0] for p, a in trail]
-        self.st.show(self.draw_page, 1)
+        self.st.show(self.draw_page, 1, self.trail[-1][2])
 
     def again(self):
         """The same page, with what's new on it."""
@@ -647,6 +647,8 @@ class App(tk.Tk):
         self.again()
 
     def go_find(self):
+        if self.page == "home" and self.st.layer == 0:
+            self.go("looks", OUTFITS)
         if self.page == "looks" and self.about != "more":
             self.find.entry.focus_set()
             self.find.entry.select_range(0, "end")
