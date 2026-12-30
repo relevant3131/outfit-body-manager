@@ -1,0 +1,21 @@
+name: Look bench
+on: push
+jobs:
+  bench:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: menu-look-2.0.0-beta35, path: src }
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python letters.py
+      - shell: cmd
+        if: always()
+        run: |
+          cl /nologo /O2 /EHsc /std:c++17 bench.cpp
+          setlocal enabledelayedexpansion
+          for %%f in (frames\*.txt) do set FILES=!FILES! %%f
+          bench.exe !FILES!
