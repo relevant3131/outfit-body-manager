@@ -90,6 +90,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test_installer_windows.ps1
+      - name: the same with the colors on
+        if: always()
+        shell: pwsh
+        run: |
+          $e = [char]27; $env:SV_LOOK = "1"; $env:CP = "$e[38;2;192;132;252m"; $env:CW = "$e[97m"; $env:CR = "$e[0m"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test_installer_windows.ps1
+          exit $LASTEXITCODE
   test-build:
     name: Test build (Setup.exe and portable zip, not published)
     if: github.ref != 'refs/heads/main'
@@ -122,6 +129,13 @@ jobs:
             if ($asi.Contains($t)) { throw "the release has '$t' in it" }
           }
           if (-not $asi.Contains("Search All Clothing")) { throw "the menu's texts can't be read, so this check says nothing" }
+      - name: shots
+        shell: powershell
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ./scripts/shots.ps1
+      - uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots }
       - name: From 1.4.3 and the last test build with the old name, updated and installed over for real (2.0.0)
         shell: pwsh
         env:
@@ -137,7 +151,7 @@ jobs:
       # The same files as a draft release on the Releases page, easy to find and download. A draft isn't public, isn't
       # "latest" (the app's update banner and update.bat never see it) and makes no tag. One per branch: replaced each push.
       - name: Draft release with the test build (not public)
-        if: github.event_name == 'push'
+        if: false  # a try: no draft
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
