@@ -4,6 +4,15 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 2.0.0 beta 36 (a very early test build, not a release)
 
+- **It's SolaceVI everywhere now.** The mod's old name, Outfit & Body Manager, is gone from the menu, the app, the installer, the files and the help. In your
+  mods folder the menu is `SolaceVI.asi`, and your saves are in the `SolaceVI` folder.
+- **Your saves and settings come with you.** Outfits, bodies, characters, poses, scenes, themes and settings are copied from the old folder the first time you
+  start the menu, the app or the installer. The old folder stays as it is, as a backup. Codes you shared before still work.
+- **Never two menus at once.** The installer takes the old menu file out. If you put the new file in by hand and the old one is still there, the menu tells you
+  which one to delete and waits.
+- Updating from 1.4.3 works from its own Update button and update.bat, and with Setup.exe. The app moves to a folder with the new name the next time you run
+  Setup.exe. Uninstalling removes files of both names, and never your saves.
+- The install windows and Setup.exe have SolaceVI's look.
 - **SolaceVI's desktop app: Export File and Import File.** Save a look as a .json file anywhere you like, and add one a friend sent you. Hold Ctrl to pick
   several and export them together. A file is checked before anything is added, a name you already have gets a number, and nothing is ever replaced. Files
   straight from the menu's library folder work too, from every version. A file has the look and its name in it, not your own folders or pins.
