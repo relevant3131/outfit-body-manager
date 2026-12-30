@@ -1,5 +1,5 @@
 """
-Outfit & Body Manager - pictures for the Discord FAQ: the real desktop app on an example library, captured under a
+SolaceVI - pictures for the Discord FAQ: the real desktop app on an example library, captured under a
 virtual display (like tools/promo/app_shot.py), with numbered steps drawn on by faq_marks.py.
 Run: xvfb-run -a -s "-screen 0 1600x1000x24" python3 tools/faq/faq_shots.py OUT_DIR
 """
@@ -35,16 +35,16 @@ def main():
     game = Path(tmp) / "Grand Theft Auto VI"
     (game / "mods").mkdir(parents=True)
     (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
-    cfg = Path(os.environ["APPDATA"]) / "OutfitBodyManager"
+    cfg = Path(os.environ["APPDATA"]) / "SolaceVI"
     cfg.mkdir(parents=True)
     (cfg / "config.json").write_text(json.dumps({"game_folder": str(game), "tutorial_seen": True}))
 
     from omcore import BODIES, BOTH, OUTFITS, Item, Library, encode
-    import outfit_manager
-    bundled = getattr(outfit_manager, "bundled_menu", None)
-    asi = game / "mods" / "OutfitBodyManager.asi"
+    import solacevi_app
+    bundled = getattr(solacevi_app, "bundled_menu", None)
+    asi = game / "mods" / "SolaceVI.asi"
     asi.write_bytes(b"MZ")
-    lib = Library(game / "mods" / "OutfitBodyManager" / "library")
+    lib = Library(game / "mods" / "SolaceVI" / "library")
     pieces = "12510F45,EB888E63,8806044F,5A0D1E77,live:5FBE6413,=8806044F:2:1"
     for name, who in (("Night Out", "lucia"), ("Beach Day", "lucia"), ("Club Look", "lucia"), ("Heist Black", "jason")):
         lib.add(Item(kind=OUTFITS, name=name, who=who, outfit=pieces))
@@ -52,7 +52,7 @@ def main():
     friend = Item(kind=OUTFITS, name="Gym Fit", who="lucia", outfit="3C1D2B44,9A7E1F02,6D0B5C31,live:4E2A9C17,=6D0B5C31:2:1")
     code = encode(friend)
 
-    app = outfit_manager.App(check_updates=False)
+    app = solacevi_app.App(check_updates=False)
     app.geometry("1200x860+0+0")
     app.folder_field.set(r"C:\Program Files (x86)\Steam\steamapps\common\Grand Theft Auto VI")
     try:  # a clean "Ready in game" pill (the example folder holds a stand-in for the menu file)
@@ -66,7 +66,7 @@ def main():
     app.tree.selection_set(it.file)
     pump(app, 0.8)
     grab(out, "app-selected")
-    d = outfit_manager.ShareDialog(app, it)
+    d = solacevi_app.ShareDialog(app, it)
     d.geometry("+280+170")
     pump(app, 1.0)
     d.copy()

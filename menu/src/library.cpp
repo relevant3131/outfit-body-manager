@@ -1,9 +1,9 @@
-// Outfit & Body Manager - My Outfits, My Characters and its Bodies page: named outfits, whole characters (outfit and body
+// SolaceVI - My Outfits, My Characters and its Bodies page: named outfits, whole characters (outfit and body
 // together) and bodies on their own, saved, worn, renamed, replaced and deleted in game. The desktop app reads and writes
 // the same files, so both always show the same:
-//   mods\OutfitBodyManager\library\outfits\<file>.json
-//   mods\OutfitBodyManager\library\bodies\<file>.json
-//   mods\OutfitBodyManager\library\both\<file>.json
+//   mods\SolaceVI\library\outfits\<file>.json
+//   mods\SolaceVI\library\bodies\<file>.json
+//   mods\SolaceVI\library\both\<file>.json
 // One file per item: {"type":"outfit","format":1,"name":..,"who":"jason"|"lucia","outfit":"<the 1:1 list>",
 // "created":<unix time>}, {"type":"body",...,"shape":{<the Body Shape as JSON>}}, or {"type":"both",...,"outfit":..,
 // "shape":{...}} (an outfit and a body shape saved together, put on together). A file's name never changes after
@@ -11,7 +11,7 @@
 //
 // What is worn and the body shape are read and put on by the engine (wardrobe::serviceCurrent / serviceWear,
 // bodyshape::serviceGet / serviceSet) in engine/.
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "fornow.h"
 #include "director.h"
 #include "faces.h"
@@ -75,7 +75,7 @@ void saveOptions(bool read) {
     }
     done = true;
     set.set("clothes_only", g_clothesOnly ? "1" : "0"), set.set("save_hair", g_saveHair ? "1" : "0");
-    set.save(util::dataDir() + L"save_options.ini", "# Outfit & Body Manager: what SP Outfits saves\n");
+    set.save(util::dataDir() + L"save_options.ini", "# SolaceVI: what SP Outfits saves\n");
 }
 std::string g_open[KINDS];  // the file the item page shows
 std::string g_openFolder[KINDS];  // 1.3.3: the folder the folder page shows
@@ -131,7 +131,7 @@ std::vector<std::pair<std::wstring, unsigned long long>> listJson(const std::wst
     if (h == INVALID_HANDLE_VALUE) return out;
     do {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-#ifndef OBM_COMPILE_CHECK  // (the Linux compile check's stand-in windows.h has no times or sizes)
+#ifndef SVI_COMPILE_CHECK  // (the Linux compile check's stand-in windows.h has no times or sizes)
         const unsigned long long t = (((unsigned long long)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime);
         out.emplace_back(fd.cFileName, t ^ fd.nFileSizeLow);
 #else
@@ -479,7 +479,7 @@ void keepRead() {
 void keepWrite() {  // its own file: the menu's settings.ini is written later from a copy, which would undo this
     util::Ini set;
     for (int l = 0; l < 4; ++l) if (l < 2 || !g_keepOn[l].empty()) set.set(keepKey(l), g_keepOn[l]);
-    set.save(util::stateDir() + L"keep_on.ini", "# Outfit & Body Manager: Keep It On (a saved outfit or character per lead, kind:file)\n");
+    set.save(util::stateDir() + L"keep_on.ini", "# SolaceVI: Keep It On (a saved outfit or character per lead, kind:file)\n");
 }
 std::string keepToken(int k, const std::string& file) { return util::fmt("%d:", k) + file; }
 int leadOfWho(const std::string& who) { return who == "jason" ? 1 : who == "lucia" ? 0 : game::lead(); }
@@ -1187,7 +1187,7 @@ void sayBodiesMoved() {
     set.load(path);
     if (set.geti("bodies_page_told", 0)) return;
     set.seti("bodies_page_told", 1);
-    set.save(path, "# Outfit & Body Manager: what the menu has told you once\n");
+    set.save(path, "# SolaceVI: what the menu has told you once\n");
     util::log("library: %d saved bodies are on SP Characters > Bodies (their files stay in library\\bodies)", n);
     util::toast("Your %s here in SP Characters, on the Bodies page. Nothing was deleted.", n == 1 ? "saved body is" : util::fmt("%d saved bodies are", n).c_str());
 }
@@ -1418,7 +1418,7 @@ void itemPage(ui::Menu& m, int k) {
     m.section("About this save");
     if (!e->who.empty()) m.info("Character", "Who it was saved on.", [who = e->who] { return whoName(who); });
     if (e->created) m.info("Saved", "When it was first saved.", [t = e->created] { return dateText(t); });
-    m.info("File", "Its file in the library folder (mods\\OutfitBodyManager\\library).", [f = e->file] { return f; });
+    m.info("File", "Its file in the library folder (mods\\SolaceVI\\library).", [f = e->file] { return f; });
 }
 // 1.1.0: the Wardrobe's own Outfits page is gone (one outfits list). What its slots held (outfits.ini: jason_N, lucia_N,
 // jason_original, lucia_original) moves into My Outfits once, as "Jason Outfit Slot 2" and so on; the slots stay in the
@@ -1614,7 +1614,7 @@ void lookRow(ui::Menu& m) {
     m.items.back().icon = "swap";
     m.items.back().sub = ped ? them : them.empty() ? "" : "Your own look";
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testForget() { for (int k = 0; k < KINDS; ++k) g_lib[k].clear(), g_seen[k].clear(), g_openFolder[k].clear(), g_openSub[k].clear(), rescan(k, true); }  // the game started again
 void testTwo(bool files) { fornow::of(0) = fornow::of(1) = fornow::Marks{}, g_hand = Hand{}, g_two[0] = g_two[1] = Two{}, g_twoRead = false, g_flip = Flip{}, g_twoNext = nullptr, g_nextName.clear(), g_watch = Watch{}, util::muteToasts(false); if (files) DeleteFileW(twoPath().c_str()); }
 #endif
@@ -1893,7 +1893,7 @@ void write() {
         if (k < 0 || k >= KINDS || !byFile(k, x.first.substr(2))) continue;  // deleted since
         f.set(x.first, util::fmt("%llx %llx %llx %llx", (unsigned long long)x.second.data, (unsigned long long)x.second.clothes, (unsigned long long)x.second.self, (unsigned long long)x.second.look));
     }
-    f.save(path(), "# Outfit & Body Manager: how a saved one looked once it was on (for the ticks in My Looks). Can be deleted any time.\n");
+    f.save(path(), "# SolaceVI: how a saved one looked once it was on (for the ticks in My Looks). Can be deleted any time.\n");
 }
 bool look(Seen* out) {
     std::vector<metaped::Worn> on;

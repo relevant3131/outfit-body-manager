@@ -1,6 +1,6 @@
 """
-render.py - a picture of the menu from the frames menu_test.cpp keeps (OBM_TEST_FRAMES): each drawing call ViceHook
-would get, drawn at 1920x1080 (OBM_TEST_HEIGHT: another height, as the test ran with) over a plain gradient standing in for the game (OBM_SCENE: a picture of your own). A preview only: the fonts are
+render.py - a picture of the menu from the frames menu_test.cpp keeps (SVI_TEST_FRAMES): each drawing call ViceHook
+would get, drawn at 1920x1080 (SVI_TEST_HEIGHT: another height, as the test ran with) over a plain gradient standing in for the game (SVI_SCENE: a picture of your own). A preview only: the fonts are
 stand-ins (DejaVu Sans, not Segoe UI or Bahnschrift), so text widths differ a little from the game's.
 
     python3 tests/menu/render.py <frames folder> [out folder]
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-H = int(os.environ.get("OBM_TEST_HEIGHT", 1080))
+H = int(os.environ.get("SVI_TEST_HEIGHT", 1080))
 W = H * 16 // 9
 ASSETS = Path(__file__).resolve().parents[2] / "menu" / "assets"
 OWN = {100: ASSETS / "Sora-Medium.ttf", 101: ASSETS / "Sora-Bold.ttf"}  # the new menu's own lettering
@@ -36,7 +36,7 @@ def rgba(c):
 
 
 def background():
-    scene = os.environ.get("OBM_SCENE")  # a 1920x1080 picture standing in for the game
+    scene = os.environ.get("SVI_SCENE")  # a 1920x1080 picture standing in for the game
     if scene:
         return Image.open(scene).convert("RGBA").resize((W, H))
     img = Image.new("RGBA", (W, H))

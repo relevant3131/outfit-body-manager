@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 27 - what's on only for now (see fornow.h).
+// SolaceVI 2.0.0 beta 27 - what's on only for now (see fornow.h).
 #include "fornow.h"
 
 #include <algorithm>

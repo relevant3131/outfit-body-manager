@@ -1,7 +1,7 @@
-// Outfit & Body Manager 2.0.0 beta - our answer in front of one of the game's functions (see gatehook.h).
+// SolaceVI 2.0.0 beta - our answer in front of one of the game's functions (see gatehook.h).
 #include "gatehook.h"
 
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <atomic>
 #include <cstdarg>
@@ -94,7 +94,7 @@ std::string ownerOf(uint64_t at, uint64_t base) {
 }
 #else
 using DWORD_ = unsigned;
-#if defined(OBM_TEST) && defined(__linux__)
+#if defined(SVI_TEST) && defined(__linux__)
 bool canRead(uint64_t p, size_t, bool) { return p >= 0x10000; }
 void* pageAt(uint64_t at) {
     void* p = mmap(reinterpret_cast<void*>(at), kPage, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
@@ -229,16 +229,16 @@ void takeOut(Hook& h) {
     }
     h.in = false;
 }
-#if defined(OBM_TEST) || (defined(_WIN32) && defined(_MSC_VER))
+#if defined(SVI_TEST) || (defined(_WIN32) && defined(_MSC_VER))
 #if defined(__linux__)
-#define OBM_GAMECALL __attribute__((ms_abi))
+#define SVI_GAMECALL __attribute__((ms_abi))
 #else
-#define OBM_GAMECALL
+#define SVI_GAMECALL
 #endif
 namespace {
-using Fn = uint64_t(OBM_GAMECALL*)();
+using Fn = uint64_t(SVI_GAMECALL*)();
 Fn g_was = nullptr;
-uint64_t OBM_GAMECALL oursTest() { return g_was() + 1000; }
+uint64_t SVI_GAMECALL oursTest() { return g_was() + 1000; }
 }  // namespace
 bool snowTest(uint8_t* mem, std::string* out) {
     // As the game has it (weather.cpp): it reads what's 39E2C41h on, here in a place of the test, and ends at once when that's null

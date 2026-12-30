@@ -35,7 +35,7 @@
 //    (<lead>_self) and logged. A guard then looks at a lead who has worn a look once a second while they wear none:
 //    a piece of the look back on them (a load of a save made in it, a safe house) comes off again. Every step and every
 //    piece is in ViceHook.log ("way back: ...").
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "fornow.h"
 
 #include <algorithm>
@@ -43,11 +43,11 @@
 
 // 0.14.0: the look written as the outfits the game keeps for the lead (holdInRecord). Checked in game on 19 Dec (Vodka,
 // an early-chapter save): every look held after its second round, and the way back built Jason clean. On in every build;
-// /DOBM_NO_LOOK_RECORD builds without it.
-#ifndef OBM_NO_LOOK_RECORD
-#define OBM_RECORD_ON 1
+// /DSVI_NO_LOOK_RECORD builds without it.
+#ifndef SVI_NO_LOOK_RECORD
+#define SVI_RECORD_ON 1
 #else
-#define OBM_RECORD_ON 0
+#define SVI_RECORD_ON 0
 #endif
 
 namespace wearlook {
@@ -115,7 +115,7 @@ uint64_t lookKey(uint64_t model, int look) { return model ^ (uint64_t(uint32_t(l
 // For ViceHook.log: when the look last went on, and how long it stayed on the last times it came off.
 double g_landedAt[2] = {0, 0};
 std::vector<double> g_lasted[2];
-#ifdef OBM_LAB
+#ifdef SVI_LAB
 // Lab builds: the lead's head / body / hair read every 0.1 s for 12 s after the look goes on (labSample).
 double g_sampleUntil[2] = {0, 0}, g_sampleNext = 0;
 std::vector<metaped::Component> g_sampleLast[2];
@@ -306,11 +306,11 @@ void save() {
         ini.set(k + "_off", list(f.off));
         ini.set(k + "_passing", list(passing));
     }
-    ini.save(path(), "# Outfit & Body Manager: Wear Their Look (Model Changer). Jason and Lucia each wear a character's look and stay themselves.\n");
+    ini.save(path(), "# SolaceVI: Wear Their Look (Model Changer). Jason and Lucia each wear a character's look and stay themselves.\n");
 }
 // 1 Jason, 0 Lucia, -1 neither (a model you became, an NPC you play as).
 int who(const Ped& p) {
-    // Outfit & Body Manager (1.1.0): the record and the ped's model (game::leadOfPed). Lucia was asked first here, so
+    // SolaceVI (1.1.0): the record and the ped's model (game::leadOfPed). Lucia was asked first here, so
     // when the game gave Jason and Lucia one ped after a load, Lucia's look went onto Jason.
     return game::leadOfPed(p);
 }
@@ -414,7 +414,7 @@ bool showing(int w, const Ped& p) {
 // 0.13.1: what came off when the look is found off, for ViceHook.log: the watched pieces gone (by category), and what's in
 // those categories now. Said at most once a minute per lead.
 void sayWhatWent(int w, const Ped& p) {
-#ifndef OBM_LAB  // lab builds: every time
+#ifndef SVI_LAB  // lab builds: every time
     static double last[2] = {-1e9, -1e9};
     if (util::now() - last[w] < 60.0) return;
     last[w] = util::now();
@@ -462,7 +462,7 @@ std::string named(const std::vector<metaped::Worn>& v) {
 // face, hair and clothes; from then on the game refused every piece for her): the look was put on her the same frame the
 // hidden ped of Mandy that brought its files in was deleted, and her build never finished. So the hidden ped of the look
 // she wears stays (the anchor: invisible, frozen, under her) for as long as she wears it, and its files with it.
-// Outfit & Body Manager 1.3.1 (Twizz and Nate: after a load, Lucia only clothes, eyes and mouth, Jason bald, and both
+// SolaceVI 1.3.1 (Twizz and Nate: after a load, Lucia only clothes, eyes and mouth, Jason bald, and both
 // empty in the pictures at the bottom right, until they were played): a lead whose look is written as the outfits the
 // game keeps for them is built from them after a load, the look's head and body with them, and those are another
 // model's, whose files nothing asked for. So each lead in a look has an anchor, whether they're played or not.
@@ -1390,7 +1390,7 @@ void keepLearned(int w, const State& st) {
     g_expect[w] = watch;
     g_expectHead[w] = head;
 }
-#ifdef OBM_LAB
+#ifdef SVI_LAB
 // Lab builds, once per look a session (worker fiber): the look's own head / body / hair pieces, read off a hidden ped of
 // its model, against what was seen landing on the lead. A piece in the record that never showed on them is one the game
 // didn't let on (or put back before the first read).
@@ -1456,7 +1456,7 @@ void labSample(double now) {
         if (!is.count(kv.first)) ch += util::fmt(" %s:-%08X", metaped::name(kv.first).c_str(), uint32_t(kv.second));
     g_sampleLast[w] = cur;
     if (ch.empty()) return;
-    util::log("wear look [lab]: %s +%.2f s after the look went on:%s (an Outfit & Body Manager job running %d, mission %d, screen faded %d, in a vehicle %d)", whoName(w),
+    util::log("wear look [lab]: %s +%.2f s after the look went on:%s (a SolaceVI job running %d, mission %d, screen faded %d, in a vehicle %d)", whoName(w),
               now - g_landedAt[w], ch.c_str(), jobs::busy() ? 1 : 0, weatherfix::missionNow(), CAM::IS_SCREEN_FADED_OUT() ? 1 : 0,
               PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) ? 1 : 0);
 }
@@ -1588,7 +1588,7 @@ bool apply(int w, const Ped& p, bool quiet) {
     ids(p, &before);
     if (own) carryOver(w, p, quiet && g_watching[w]);  // 0.13.1 (#238): what was picked in the game, kept with the look
     wardrobe::askFor(p, g_custom[w].add);  // 1.3.9: in by the time the look is on: nobody stands there undressed for them
-#if OBM_RECORD_ON
+#if SVI_RECORD_ON
     const OwnLook& ownRec = ownLook(w, st);  // 0.14.0: once a session per look (a hidden ped)
 #endif
     passedOff(w, {});  // 1.4.1: the look goes on whole: what was only on for now is over
@@ -1613,12 +1613,12 @@ bool apply(int w, const Ped& p, bool quiet) {
         bool ready = false;
         for (int i = 0; i < 60 && !(ready = vh::invoke<BOOL>(0x273014C35F437051ull, p) != FALSE); ++i) WAIT(50);
         util::log("wear look: %s's build with %s's look %s after %.2f s", whoName(w), modelLabel(st.model).c_str(), ready ? "finished" : "NOT finished", util::now() - r0);
-#if OBM_RECORD_ON
+#if SVI_RECORD_ON
         holdInRecord(w, p, st, ownRec, quiet ? 2 : 3);  // the game's next fill is the look, not the lead's own
 #endif
         remember(w, p, before, old);
         keepLearned(w, st);  // 0.14.0: what's known of this look from earlier landings stays watched
-#if OBM_RECORD_ON
+#if SVI_RECORD_ON
         if (ownRec.read) {  // and by its own record, when it's been read: exact (what landed can hold the last look's pieces)
             g_expect[w].clear();
             for (uint32_t it : ownRec.items)
@@ -1633,7 +1633,7 @@ bool apply(int w, const Ped& p, bool quiet) {
         int changed = wardrobe::dressOverLook(p, c.add, c.off);
         if (!c.add.empty() || !c.off.empty())
             util::log("wear look: %s's changes to the look on again: %zu put on, %zu taken off, %d done", whoName(w), c.add.size(), c.off.size(), changed);
-#if OBM_RECORD_ON
+#if SVI_RECORD_ON
         if (changed && g_record[w] && weatherfix::missionNow() != 1) wardrobe::keepInSave(p, w == 1 ? kJason : kLucia);  // with your changes
 #endif
         if (changed) {
@@ -1679,7 +1679,7 @@ bool apply(int w, const Ped& p, bool quiet) {
         if (coversAny(g_custom[w]) || offToo) {
             std::string bw;
             if (!bakeInner(w, p, &bw)) {
-                // Outfit & Body Manager 1.3.1 (Nate: "i said no restrictions why did it revert my entire outfit ... it
+                // SolaceVI 1.3.1 (Nate: "i said no restrictions why did it revert my entire outfit ... it
                 // literally worked"): the clothes are never dropped. The look goes on again with them, piece by piece.
                 util::log("wear look: %s: the look wouldn't build with your clothes as a whole (%s): they stay on, piece by piece", whoName(w), bw.c_str());
                 lookCall(w, p, st, &why);
@@ -1703,7 +1703,7 @@ bool apply(int w, const Ped& p, bool quiet) {
         g_watching[w] = true;
         g_applying = false;
         g_landedAt[w] = util::now();
-#ifdef OBM_LAB
+#ifdef SVI_LAB
         g_sampleUntil[w] = g_landedAt[w] + 12.0;
         ids(p, &g_sampleLast[w]);
         util::log("wear look [lab]: %s: the head / body / hair read every 0.1 s for 12 s from now", whoName(w));
@@ -1711,7 +1711,7 @@ bool apply(int w, const Ped& p, bool quiet) {
         util::log("wear look: %s in %s's look %d (%zu head/body/hair pieces kept watch on, %s)%s", whoName(w), modelLabel(st.model).c_str(), st.look,
                   g_expect[w].size(), g_expectHead[w] ? util::fmt("its head %08X", uint32_t(g_expectHead[w])).c_str() : "no head of its own",
                   quiet ? ", put back" : "");
-#ifdef OBM_LAB
+#ifdef SVI_LAB
         labCompare(w, st);
 #endif
         return true;
@@ -1766,7 +1766,7 @@ int start(uint64_t model, int index, std::string* why) {
     if (g_match && fits >= 0 && fits != w) {
         std::string sw;
         if (!game::switchLead(fits == 1, &sw)) {
-            util::notify(i18n::tr("%s's look is made for %s's body, and Outfit & Body Manager couldn't switch you to %s: %s. Try again on foot "
+            util::notify(i18n::tr("%s's look is made for %s's body, and SolaceVI couldn't switch you to %s: %s. Try again on foot "
                                   "in free roam, or turn Match Body off (Model Changer > Wear Their Look) to wear it as %s").c_str(),
                          modelLabel(model).c_str(), i18n::tr(whoName(fits)).c_str(), i18n::tr(whoName(fits)).c_str(), sw.c_str(), i18n::tr(whoName(w)).c_str());
             return -1;
@@ -2028,7 +2028,7 @@ bool sameItems(const std::vector<metaped::Worn>& a, const std::vector<metaped::W
 // of the inventory) is only read when a piece of the look is really on them. The same pieces back after kSameAgain fixes
 // are left alone for good (settled: the game, or the lead's own record, keeps them), and more than kGuardMost fixes in
 // five minutes pause it until your own Restore, Revert or the next look (kept in wear_look.ini); both are said.
-bool (*g_guardHold)() = nullptr;  // Outfit & Body Manager 1.2.0 (setGuardHold)
+bool (*g_guardHold)() = nullptr;  // SolaceVI 1.2.0 (setGuardHold)
 void backTick(double now) {
     if (now < g_backNext) return;
     g_backNext = now + kGuardEvery;
@@ -2041,7 +2041,7 @@ void backTick(double now) {
     const Ped me = game::me();
     const int w = who(me);
     if (w < 0 || g_st[w].on || !g_back[w].guard || g_back[w].paused || g_applying || jobs::busy()) return;
-    if (g_guardHold && g_guardHold()) {  // Outfit & Body Manager 1.2.0: a swap is on: its pieces are wanted (setGuardHold)
+    if (g_guardHold && g_guardHold()) {  // SolaceVI 1.2.0: a swap is on: its pieces are wanted (setGuardHold)
         g_back[w].bad = 0;
         return;
     }
@@ -2162,7 +2162,7 @@ void backTick(double now) {
 // UI fiber, every frame (cheap: a look at the character once a second while a look is worn).
 void tick(double now) {
     load();
-#ifdef OBM_LAB
+#ifdef SVI_LAB
     labSample(now);
 #endif
     if (now < g_next) return;
@@ -2366,7 +2366,7 @@ void pieceOn(const Ped& p, const metaped::Worn& x) {
     save();
     util::log("wear look: %s: %08X put on over %s's look (kept with it: %zu on, %zu off)", whoName(w), x.item, modelLabel(g_st[w].model).c_str(), c.add.size(), c.off.size());
 }
-// Outfit & Body Manager 1.3.1: the game's own wardrobe dressed the lead in a whole outfit over their look: of the
+// SolaceVI 1.3.1: the game's own wardrobe dressed the lead in a whole outfit over their look: of the
 // clothes kept with the look, only `clothes` stay (the rest would come back on the next build).
 void keepOnly(const Ped& p, const std::vector<uint32_t>& clothes) {
     load();
@@ -2471,7 +2471,7 @@ bool bake(const Ped& p) {
         return false;
     }
     if (!ok) {
-        // Outfit & Body Manager 1.3.1 (Nate, a Camila Fuentes outfit over Valentina's face: "it literally worked"): the
+        // SolaceVI 1.3.1 (Nate, a Camila Fuentes outfit over Valentina's face: "it literally worked"): the
         // clothes are never dropped and nothing is said. The look goes on again with every change, piece by piece.
         util::log("wear look: %s: the look wouldn't build with that change as a whole (%s): the clothes stay on, piece by piece", whoName(w), why.c_str());
         const State st = g_st[w];
@@ -2552,7 +2552,7 @@ void resetLook() {
 
 // The simulator: forget what was loaded (a new session).
 void testReset() { fornow::of(0) = fornow::of(1) = fornow::Marks{}, g_file[0] = g_file[1] = Custom{}, g_passing[0].clear(), g_passing[1].clear(), g_passRead[0] = g_passRead[1] = -1e9, g_offOn[0].clear(), g_offOn[1].clear(), g_offCheck[0] = g_offCheck[1] = false, g_offRead[0] = g_offRead[1] = g_offFrom = g_offSaving = -1e9; g_seenLooks.clear(); g_seenHeads.clear(); g_instead[0].clear(), g_instead[1].clear(), g_selfSaid[0] = g_selfSaid[1] = false; g_hasAnchor[0] = g_hasAnchor[1] = false; g_ownLooks.clear(); g_anchorTried[0] = g_anchorTried[1] = -1e9; g_custom[0] = g_custom[1] = Custom{}; for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_expectHead[0] = g_expectHead[1] = 0; g_learned.clear(); g_lasted[0].clear(); g_lasted[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
-// Outfit & Body Manager (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
+// SolaceVI (vendored change, 1.1.0): Face & Body Swap reads a model's pieces off a hidden ped, puts a look
 // on quietly (no Match Body, no notices: the caller says what happened) and records its own changes over it.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also) { return hiddenPieces(model, look, out, &also); }
 void selfBefore(const Ped& p, const std::vector<metaped::Worn>& self) {
@@ -2727,7 +2727,7 @@ bool lookHas(uint64_t model, int look, uint32_t item) {
     const auto it = g_seenLooks.find({model, look});
     return it != g_seenLooks.end() && std::any_of(it->second.begin(), it->second.end(), [item](const metaped::Worn& x) { return x.item == item; });
 }
-// Outfit & Body Manager 1.3.1 (Nate's logs, 20:19 to 22:17): Lucia took clothes over Mandy's look only when she had
+// SolaceVI 1.3.1 (Nate's logs, 20:19 to 22:17): Lucia took clothes over Mandy's look only when she had
 // been built by the game with Mandy's look already the outfit it keeps for her (loaded from a save that held it); put on
 // in a session, over her own build, the look showed and every piece after it was refused. So, worker: the lead built
 // afresh from their story record with the look written as the outfits the game keeps for them (the build a load does),

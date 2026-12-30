@@ -27,7 +27,7 @@
 // you were (`as player: flags differ`), so a report from the game says what else to carry over.
 // Copy Flags (EXP, off): also copies those config flags and combat attributes. Off by default: their numbers aren't
 // documented for this game, and some are the game's own state for that ped.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <map>
 

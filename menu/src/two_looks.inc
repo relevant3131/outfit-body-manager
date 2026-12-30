@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 23 - two looks each for Jason and Lucia, part of library.cpp.
+// SolaceVI 2.0.0 beta 23 - two looks each for Jason and Lucia, part of library.cpp.
 //
 // Nate, 29 Dec: "i think as just the 2 protagonist is fine but how can we make it so i my changes to lucia and jason save and my ped
 // changes save and can easily switch between them".

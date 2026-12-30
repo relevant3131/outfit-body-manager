@@ -2,7 +2,7 @@
 //
 // Translations (0.10.0): fmt / notify / toast translate their format text, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include <xinput.h>
 
 #include <algorithm>
@@ -30,7 +30,7 @@ void log(const char* f, ...) {
     va_start(ap, f);
     vsnprintf(buf, sizeof(buf), f, ap);
     va_end(ap);
-    logLine((std::string("[OutfitBodyManager] ") + buf).c_str());
+    logLine((std::string("[SolaceVI] ") + buf).c_str());
 }
 
 void notify(const char* f, ...) {
@@ -40,7 +40,7 @@ void notify(const char* f, ...) {
     va_start(ap, f);
     vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
     va_end(ap);
-    logLine((std::string("[OutfitBodyManager] ") + buf).c_str());
+    logLine((std::string("[SolaceVI] ") + buf).c_str());
     if (!ui::settings.cleanMode) {
         ui::notice(buf, isWarning(f));
         wine::noteToast();
@@ -236,10 +236,10 @@ std::wstring moduleDir() {
 }
 
 std::wstring dataDir() {
-    // Outfit & Body Manager (vendored change): our own folder beside the .asi, never the engine's.
+    // SolaceVI (vendored change): our own folder beside the .asi, never the engine's.
     static std::wstring dir;
     if (dir.empty()) {
-        dir = moduleDir() + L"OutfitBodyManager\\";
+        dir = moduleDir() + L"SolaceVI\\";
         CreateDirectoryW(dir.c_str(), nullptr);
     }
     return dir;
@@ -304,7 +304,7 @@ bool writeNow(const std::wstring& path, const std::string& text) {
 // writeFileSoon hands the text to a short-lived thread; the newest text per file wins, so a change written twice in a
 // row reaches the disk once. Until it's there, readLines and fileExists give the new text, so a module that loads the
 // file meanwhile builds on it. A writeFile of the same file (another module's) supersedes it. The thread holds its own
-// reference to OutfitBodyManager.asi, so an unload or hot reload waits for the write. Not in the simulator: there it's writeFile.
+// reference to SolaceVI.asi, so an unload or hot reload waits for the write. Not in the simulator: there it's writeFile.
 struct Pending {
     std::string text;
     uint64_t gen;
@@ -580,7 +580,7 @@ bool util::padState(Pad* out) {
     }
     if (hid.buttons && !saidHid) {
         saidHid = true;
-        log("pads: menu buttons come from Outfit & Body Manager's own HID reader (%s pad)", hidFamily == 2 ? "Switch Pro" : "PlayStation");
+        log("pads: menu buttons come from SolaceVI's own HID reader (%s pad)", hidFamily == 2 ? "Switch Pro" : "PlayStation");
     }
     if (any) pads::padSeen();
     return any;

@@ -29,7 +29,7 @@
 // idarius: the story conditions of each season), sov87 / maxdoorman (larp-weather-fix: the 1.0.2.1 addresses of the
 // condition set, the mission flags and the overtime patch) and the larp authors (larpcity's weather fix). Written for
 // The engine; no code of theirs is in it. Credits: release/THIRD-PARTY.txt.
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "version.h"
 #include <chrono>
 
@@ -184,9 +184,9 @@ bool ready() {
     memcpy(&pe, g_base + 0x3C, 4);
     if (pe < 0x40 || pe > 0x1000) { g_why = "the game isn't found"; return false; }
     memcpy(&stamp, g_base + pe + 8, 4);
-    if (stamp != OBM_GAME_BUILD) {
-        g_why = "only for " OBM_GAME_BUILD_STR " (Rockstar fixed the weather in 1.0.2.2)";
-        util::log("weather fix: off: game build %u isn't %s", stamp, OBM_GAME_BUILD_STR);
+    if (stamp != SVI_GAME_BUILD) {
+        g_why = "only for " SVI_GAME_BUILD_STR " (Rockstar fixed the weather in 1.0.2.2)";
+        util::log("weather fix: off: game build %u isn't %s", stamp, SVI_GAME_BUILD_STR);
         return false;
     }
     for (const Ref& r : kRefs) {
@@ -213,7 +213,7 @@ bool ready() {
     }
     g_state = 1;
     util::log("weather fix: ready on %s (season %u part %u, forced %d, frozen %u, timed %d, hold %d)",
-              OBM_GAME_BUILD_STR, rd<uint32_t>(kActiveSet), rd<uint32_t>(kActiveCycle), rd<int32_t>(kForced),
+              SVI_GAME_BUILD_STR, rd<uint32_t>(kActiveSet), rd<uint32_t>(kActiveCycle), rd<int32_t>(kForced),
               unsigned(rd<uint8_t>(kFrozen)), rd<int32_t>(kOver), rd<int32_t>(kHold));
     return true;
 }
@@ -383,7 +383,7 @@ std::string lockText() {
     if (!ready()) return "-";
     const int32_t forced = rd<int32_t>(kForced), over = rd<int32_t>(kOverride), timed = rd<int32_t>(kOver);
     const bool frozen = rd<uint8_t>(kFrozen) != 0;
-    if (weather::owned() && (forced >= 0 || frozen)) return i18n::tr("Outfit & Body Manager's weather");
+    if (weather::owned() && (forced >= 0 || frozen)) return i18n::tr("SolaceVI's weather");
     if (forced < 0 && over < 0 && !frozen) return timed != -1 ? i18n::tr("Changing") : i18n::tr("None: following the season");
     if (!g_on || !g_letGo || g_held <= 0) return i18n::tr("Held by a script");
     return util::fmt(i18n::tr("Held by a script for %d s").c_str(), int(g_held));
@@ -599,11 +599,11 @@ void testUseImage(void* base) {
     g_patched = g_patchSeen = g_patchFail = false;
 }
 // 0.13.1: the failsafe's automatic repair waits for free roam (a mission's own outfit isn't a broken look).
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 int simMission = -1;
 #endif
 int missionNow() {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     return simMission;
 #endif
     if (!ready()) return -1;

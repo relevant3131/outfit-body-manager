@@ -1,6 +1,6 @@
 # The engine: wardrobe, Body Shape and Restore Character
 
-The code that reads and changes what Jason and Lucia wear and their body shape, built into `OutfitBodyManager.asi`
+The code that reads and changes what Jason and Lucia wear and their body shape, built into `SolaceVI.asi`
 from the files in this folder. It is MIT licensed: `LICENSE` here (its copyright line must stay with it), and
 `THIRD-PARTY.txt` lists the material it uses. Both ship in the release's `licenses` folder.
 
@@ -13,11 +13,11 @@ from the files in this folder. It is MIT licensed: `LICENSE` here (its copyright
 | `metaped.cpp`, `looks.cpp`, `inventory.cpp` | The game's clothing loader, character looks and inventory, which the wardrobe goes through |
 | `outside.cpp` | Another mod that builds the lead again over a swap: the shared pieces it does that for, a near one instead, and waiting until it's done (`outside.ini`) |
 | `wearlook.cpp`, `failsafe.cpp`, `asplayer.cpp`, `game.cpp`, `models.cpp`, `models_default.inc`, `ped_bodies.inc` | Keeping a look on after the game redresses the character, Restore Character, the player's ped and model handling |
-| `clothes_scan.cpp` | Settings > Clothing Scan, in test builds only (`/DOBM_CLOTHES_SCAN`): which clothes the game's people wear, into `clothes_scan.txt`; who wears each piece the menu looks for by itself; `tools/research/scan_rows.py` makes the menu's rows and wearers out of it. The rows marked `// kits` in `wardrobe_catalog.inc` are from `tools/research/kit_rows.py` |
+| `clothes_scan.cpp` | Settings > Clothing Scan, in test builds only (`/DSVI_CLOTHES_SCAN`): which clothes the game's people wear, into `clothes_scan.txt`; who wears each piece the menu looks for by itself; `tools/research/scan_rows.py` makes the menu's rows and wearers out of it. The rows marked `// kits` in `wardrobe_catalog.inc` are from `tools/research/kit_rows.py` |
 | `engine_vicehook.cpp`, `builds/` | The layer over ViceHook's natives for this game build |
 | `pads.cpp` | Reading Xbox, PlayStation and Switch pads, and keeping the menu's buttons and keys from the game while it's open |
 | `util.cpp`, `json.cpp`, `i18n.cpp`, `jobs.cpp`, `wine.cpp`, `weatherfix.cpp`, `spawn.cpp` | Files, logging, JSON, English text, slow work on a second fiber, Wine / Proton, "is a mission running", spawning |
-| `obm_engine.h`, `core.h`, `engine.h`, `workshop.h`, `version.h`, `../include/obm_api.h` | Declarations |
+| `svi_engine.h`, `core.h`, `engine.h`, `workshop.h`, `version.h`, `../include/svi_api.h` | Declarations |
 
 The menu itself is not here: `menu/src/omui.cpp` implements the page API in `core.h` (`ui::Menu`'s rows, `ui::push`,
 `ui::textInput`, `ui::notice`...) so the engine's pages appear in it. What the engine asks about but the tool doesn't

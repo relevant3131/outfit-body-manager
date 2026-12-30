@@ -1,4 +1,4 @@
-OUTFIT & BODY MANAGER
+SOLACEVI
 =====================
 
 Save, wear and share outfits and body types for Jason and Lucia, in game and on PC.
@@ -24,7 +24,7 @@ No ViceHook yet, or an older one than the menu needs (0.28.1, for Body Part Size
 official ViceHook that comes in this folder (checked against its published SHA-256 when this release was made, with no
 menu of its own), then puts this menu in. Say no and it tells you where to get it.
 
-Rather do it yourself? Copy OutfitBodyManager.asi from this folder into your mods folder (the one with ViceHook.dll).
+Rather do it yourself? Copy SolaceVI.asi from this folder into your mods folder (the one with ViceHook.dll).
 
 Used an early test build? Its installer moved other mods it found into OutfitBodyManager-backup next to the mods folder.
 Run install.bat again: it puts them back.
@@ -50,7 +50,7 @@ Two looks each: Jason and Lucia both have their own look and a ped's, and each s
 pick a person, Everything. That's Jason's Ped (or Lucia's Ped) then; men go on Jason, women on Lucia. To switch, each as you
 left it: My Looks > Characters, then My Jason in the Jason folder, or Jason's Ped in Peds. You're
 still Jason or Lucia to the game, so missions, shops and saving work as always.
-On your own ZexM server: ZexM decides if you're a man or a woman there. tools/zexm/obm_ped on the project's page is a small
+On your own ZexM server: ZexM decides if you're a man or a woman there. tools/zexm/solace_ped on the project's page is a small
 script that changes it with one command.
 
   My Characters ...... in three folders, Jason, Lucia and Peds: a ped goes on without touching your own Jason or Lucia.
@@ -75,7 +75,7 @@ An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. A
 
 ON PC
 -----
-The "Outfit and Body Manager" shortcut opens the app. It shows the same outfits and body types as the game, and
+The "SolaceVI" shortcut opens the app. It shows the same outfits and body types as the game, and
 updates within a second when you save something in game. When a new version is out, a bar at the top says so:
 press "Update now".
 
@@ -95,12 +95,12 @@ needs is offered an update too.
 UNINSTALL
 ---------
 uninstall.bat takes the in-game menu out of your game. ViceHook and your other mods stay. Your outfits and body types stay in
-mods\OutfitBodyManager\library (a reinstall finds them again).
+mods\SolaceVI\library (a reinstall finds them again).
 
 
 IF SOMETHING DOESN'T WORK
 -------------------------
-- Nothing opens: is ViceHook.dll in the same mods folder as OutfitBodyManager.asi? ViceHook.log there says which
+- Nothing opens: is ViceHook.dll in the same mods folder as SolaceVI.asi? ViceHook.log there says which
   plugins it loaded. An old ViceHook? Run install.bat after its own installer, or update ViceHook.
 - F3 does nothing: your emulator or another mod uses F3. Pick another key in Settings > Controls (open the menu with
   R3 + d-pad Left).

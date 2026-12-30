@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 27 - what's on only for now.
+// SolaceVI 2.0.0 beta 27 - what's on only for now.
 //
 // Nate, 25 Dec, on what another mod puts on: "it onyl temporary saves when you exit their menu. unless of course you save it as an out fit
 // or character in our menu". And 29 Dec: their picks "would apply when you leave but not save until you click save in our menu".
@@ -11,7 +11,7 @@
 // How it's told: what's on is looked at twice a second. What comes or goes while something you pressed here is at work is a change of yours.
 // What comes or goes without is only for now, but for a piece that comes back.
 #pragma once
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cstdint>
 #include <functional>

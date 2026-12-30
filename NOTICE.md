@@ -1,9 +1,9 @@
 # Credits and licences
 
-Outfit & Body Manager is MIT licensed ([LICENSE](LICENSE)). It builds on the projects below, each under its own
+SolaceVI is MIT licensed ([LICENSE](LICENSE)). It builds on the projects below, each under its own
 licence; the licence texts are in the `licenses\` folder of every release.
 
-- **Wardrobe, body and weather engine** (`menu/engine/`, built into `OutfitBodyManager.asi`): based on Kerosene by ACDevkit and
+- **Wardrobe, body and weather engine** (`menu/engine/`, built into `SolaceVI.asi`): based on Kerosene by ACDevkit and
   contributors (https://github.com/ACDevkit/Kerosene), MIT License: `menu/engine/LICENSE`, shipped as
   `licenses\Engine-LICENSE.txt`. The material it uses, with its credits (among them the Body Shape method by Modmee,
   KLVS and Z-ROX), is in `menu/engine/THIRD-PARTY.txt` (`licenses\Engine-THIRD-PARTY.txt`). The test's stand-in
@@ -17,12 +17,12 @@ licence; the licence texts are in the `licenses\` folder of every release.
   https://creativecommons.org/licenses/by/4.0/): `licenses\NativeDB-LICENSE.txt`.
 - **Sora** (the lettering of the menu and the app, `menu/assets/`), Copyright 2019 The Sora Project Authors
   (https://github.com/sora-xor/sora-font), SIL Open Font License 1.1: `licenses\Sora-OFL.txt`.
-- **Python** and **Tcl/Tk** (in OutfitBodyManager.exe, made with PyInstaller): PSF License Agreement and the Tcl/Tk
+- **Python** and **Tcl/Tk** (in SolaceVI.exe, made with PyInstaller): PSF License Agreement and the Tcl/Tk
   licence. PyInstaller's bootloader is GPL with an exception that allows shipping programs built with it under any
   licence.
 
 ## Not affiliated
 
-Outfit & Body Manager is an independent, free, fan-made tool. It is not made, endorsed or supported by Rockstar Games,
+SolaceVI is an independent, free, fan-made tool. It is not made, endorsed or supported by Rockstar Games,
 Take-Two Interactive, Microsoft or the makers of any emulator. It contains no game code, game files or emulator, and
 it works only in story mode. All trademarks belong to their owners.

@@ -12,7 +12,7 @@
 // that is ViceHook's own sequence (spawn.cpp): token lookup, create native, pin the task with the engine's
 // strong-handle helper, wait for status 5, read the entity at +0x28, release the pin. Addresses are for
 // build 1.0.2.1 (the only build ViceHook supports).
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #ifdef _WIN32
 #include <intrin.h>

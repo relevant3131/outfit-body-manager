@@ -9,7 +9,7 @@
 //
 // Game build 1.0.2.1 only: the build stamp, the image size and the first bytes of every routine are checked first;
 // every call is under SEH and a fault switches it off for the session. Worker fiber.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cstddef>
 #include <cstring>

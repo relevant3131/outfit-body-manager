@@ -1,4 +1,4 @@
-// Outfit & Body Manager - the Director (director.cpp, 1.3.2): put people in a scene, dress, place and animate them.
+// SolaceVI - the Director (director.cpp, 1.3.2): put people in a scene, dress, place and animate them.
 #pragma once
 #include <cstdint>
 #include <string>

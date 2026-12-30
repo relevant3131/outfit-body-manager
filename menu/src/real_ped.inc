@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 5 - a ped of your own in story mode, part of faces.cpp (included in its own-ped section).
+// SolaceVI 2.0.0 beta 5 - a ped of your own in story mode, part of faces.cpp (included in its own-ped section).
 //
 // Nate, 27 Dec: "is there a clean or reliable way we could make it so we aren't neither jason or lucia ... our jason and lucia edits
 // will be separate without issue", and "if we spawn as a gender we dont need to be prevously a male or female ped it should fully swap".
@@ -11,7 +11,7 @@
 // weapon wheel's own guns, a face or a body by itself.
 struct Before { bool lead = true; json::Value shape; std::string who, list, name; };  // who you were, for Undo and the last ped
 struct Real { bool on = false; Ped ped; uint64_t model = 0; std::string name; } g_real;
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 Before g_last;                      // the last one you were, for the tests
 #endif
 std::function<void()> g_afterBack;  // on the menu's own fiber, once you're Jason or Lucia again
@@ -28,7 +28,7 @@ Before whoBefore() {
     if (!ownToShape(&b.shape) || !wardrobe::serviceCurrent(&b.who, &b.list, &why)) return Before{};
     g_notHeld = held;
     b.lead = false, b.name = pedName();
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     g_last = b;
 #endif
     return b;
@@ -138,9 +138,9 @@ bool askZexm(int its, uint64_t model, const std::string& name) {
     g_pendingPed.its = its, g_pendingPed.name = name, g_pendingPed.model = model, g_pendingPed.until = util::now() + 300.0;  // (as long as ZexM may take, and a while to type it)
     const models::Model* m = models::find(models::PEDS, model);
     if (!m) m = models::find(models::PEDS, game::leadBody(its ? 0 : 1));  // Jason's or Lucia's own body: theirs
-    const std::string cmd = "/obmped" + (m ? " " + m->name : std::string());
+    const std::string cmd = "/solaceped" + (m ? " " + m->name : std::string());
     util::log("zexm: \"%s\" is a %s, the ped ZexM gave you a %s: waiting for one that fits (%s)", name.c_str(), its ? "woman" : "man", sex ? "woman" : "man", cmd.c_str());
-    util::notify("%s is a %s and ZexM has you as a %s. Type %s in the chat (needs our obm_ped script on your server), or change it in ZexM's own /perso. Then walk around: %s goes on by itself.",
+    util::notify("%s is a %s and ZexM has you as a %s. Type %s in the chat (needs our solace_ped script on your server), or change it in ZexM's own /perso. Then walk around: %s goes on by itself.",
                  name.c_str(), its ? "woman" : "man", sex ? "woman" : "man", cmd.c_str(), name.c_str());
     return true;
 }
@@ -204,7 +204,7 @@ void backToLead(std::function<void()> then) {
         else util::toast("You're %s again. Nothing on %s has changed.", name.c_str(), name.c_str());
     });
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 std::string lastPedName() { return session::story() ? pedName() : g_last.lead ? "" : g_last.name; }
 void bePedAgain() {
     if (session::on() || session::story()) return;

@@ -1,6 +1,6 @@
 // Engine - engine: everything a feature needs from the game, in the engine's own words and types.
 //
-// The one rule: a feature that includes "core.h" + "engine.h" (and not "obm_engine.h") cannot see the hook's
+// The one rule: a feature that includes "core.h" + "engine.h" (and not "svi_engine.h") cannot see the hook's
 // natives, ids or types, so it keeps working when the hook or the game build changes. Only an engine adapter
 // (engine_vicehook.cpp today) talks to the hook, and only the build tables (src/builds/) hold numbers that
 // belong to one game build.

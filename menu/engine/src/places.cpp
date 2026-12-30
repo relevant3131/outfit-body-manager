@@ -1,4 +1,4 @@
-// Outfit & Body Manager - what a piece outside the Wardrobe's lists is (1.3.9), from the name of the place it sits in.
+// SolaceVI - what a piece outside the Wardrobe's lists is (1.3.9), from the name of the place it sits in.
 //
 // Nate, 1.3.9 test build: a cloned person's tattoo comes off in Wearing Now, but its row only showed two codes ("9AB1C4DE
 // piece 87327A77"), between ten more like it. A piece's place (its category) is the joaat hash of the place's name, and the
@@ -13,7 +13,7 @@
 // on a person nobody has looked at yet is named too: it finds 98 tattoo places on those people. The tattoos themselves
 // have no name in the game's text (only the catalogue's do), so a row says where on the body it is.
 // Nothing here changes what the engine does with a piece: metaped::name() and bodyPart() don't know these names.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cstring>
 #include <unordered_map>

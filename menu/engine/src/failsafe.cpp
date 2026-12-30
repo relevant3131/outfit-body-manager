@@ -57,7 +57,7 @@
 //    made for the look taken out of what it holds, put back once it's written: the save loads them as themselves, and
 //    the look goes back on after the load. The pause menu's own save isn't held (ViceHook can't): a save made there is
 //    put right by the repair at the next start.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <algorithm>
 #include <ctime>
@@ -102,8 +102,8 @@ bool g_auto = true;
 #else
 bool g_auto = false;  // the simulator: on where a test asks (testAuto), so the other runs' made-up looks are left alone
 #endif
-bool (*g_holdRepair)() = nullptr;  // Outfit & Body Manager 1.2.0 (setHold)
-void (*g_onRestore)(int) = nullptr;  // Outfit & Body Manager 1.2.0 (setOnRestore)
+bool (*g_holdRepair)() = nullptr;  // SolaceVI 1.2.0 (setHold)
+void (*g_onRestore)(int) = nullptr;  // SolaceVI 1.2.0 (setOnRestore)
 bool g_repairHeldSaid = false;
 double g_autoNext = 0, g_autoPedSince = 0;
 Ped g_autoPed;
@@ -243,7 +243,7 @@ Snap decode(const std::string& v) {
     return s;
 }
 std::string text() {
-    std::string out = "# Outfit & Body Manager: restore points for Jason and Lucia (Restore Character).\n"
+    std::string out = "# SolaceVI: restore points for Jason and Lucia (Restore Character).\n"
                       "# latest: the last whole look kept; golden: the first good one, kept until Save Current As Restore Point.\n";
     for (int w : {1, 0}) {
         const std::string k = w ? "jason" : "lucia";
@@ -433,7 +433,7 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
         util::notify("%s", i18n::tr("Restore Character: not while you're down. Try again once you're back on your feet").c_str());
         return false;
     }
-    if (g_onRestore) g_onRestore(w);  // Outfit & Body Manager 1.2.0: a swap is forgotten, not put back over the restore
+    if (g_onRestore) g_onRestore(w);  // SolaceVI 1.2.0: a swap is forgotten, not put back over the restore
     util::log("failsafe: restoring %s from %s (%s)", whoName(w), s.empty() ? "no restore point (their own look only)" : golden ? "the first good point" : "the latest point",
               s.empty() ? "-" : when(s).c_str());
     wardrobe::stayUndressedOff("you restored your character");
@@ -487,10 +487,10 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     }
     if (ok && automatic) {
         if (s.empty())
-            util::notify(i18n::tr("%s had no head or body (a save made in another look): Outfit & Body Manager put their own back.%s").c_str(), i18n::tr(whoName(w)).c_str(),
+            util::notify(i18n::tr("%s had no head or body (a save made in another look): SolaceVI put their own back.%s").c_str(), i18n::tr(whoName(w)).c_str(),
                          (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         else
-            util::notify(i18n::tr("%s had no head or body (a save made in another look): Outfit & Body Manager put them back as at %s.%s").c_str(), i18n::tr(whoName(w)).c_str(),
+            util::notify(i18n::tr("%s had no head or body (a save made in another look): SolaceVI put them back as at %s.%s").c_str(), i18n::tr(whoName(w)).c_str(),
                          dateOf(s).c_str(), (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         return true;
     }
@@ -591,7 +591,7 @@ void autoTick(double now) {
         }
     }
     if (g_brokenSince[w] < 0 || !g_auto || now - g_brokenSince[w] < kAutoAfter) return;
-    if (g_holdRepair && g_holdRepair()) {  // Outfit & Body Manager 1.2.0: not over a face or body swap (Undo is there)
+    if (g_holdRepair && g_holdRepair()) {  // SolaceVI 1.2.0: not over a face or body swap (Undo is there)
         if (!g_repairHeldSaid) util::log("failsafe: %s has %s, but a face or body swap is on: left as it is", whoName(w), g_brokenWhat[w].c_str());
         g_repairHeldSaid = true;
         g_brokenSince[w] = -1;
@@ -605,7 +605,7 @@ void autoTick(double now) {
             g_autoSaid[w] = true;
             util::log("failsafe: %s lost their head or body again after %d repairs in %.0f minutes: not repaired again for now", whoName(w), kAutoMost,
                       kAutoWindow / 60.0);
-            util::notify(i18n::tr("%s keeps losing their head or body: Outfit & Body Manager stopped repairing them for now. Restore Character (ViceHook.log, \"failsafe\")").c_str(),
+            util::notify(i18n::tr("%s keeps losing their head or body: SolaceVI stopped repairing them for now. Restore Character (ViceHook.log, \"failsafe\")").c_str(),
                          i18n::tr(whoName(w)).c_str());
         }
         return;
@@ -1069,7 +1069,7 @@ int buildMenu() {
                  "whole look (head and body) can be kept.",
                  [] { saveCurrent(); });
         m.toggle("Repair Automatically", &g_auto, "When the character you play has no head or no body for a few seconds "
-                 "(a save made in another look), Outfit & Body Manager restores them by itself, and your look from Wear Their Look goes "
+                 "(a save made in another look), SolaceVI restores them by itself, and your look from Wear Their Look goes "
                  "back on. On by default.",
                  [] { write(); })
             .markNew("0.13.1");
@@ -1078,7 +1078,7 @@ int buildMenu() {
                  "the game saves as usual (Repair Automatically still puts a broken character right after a load). On by default.",
                  [] { write(); })
             .markNew("0.13.1");
-        m.info("Good to Know", "Outfit & Body Manager saves a restore point for Jason and Lucia on its own, before your first "
+        m.info("Good to Know", "SolaceVI saves a restore point for Jason and Lucia on its own, before your first "
                "change each session. A restored look is kept for your next save, and the game's autosave waits while "
                "you're not Jason or Lucia (Hold Saves While a Model).", [] { return std::string(); });
     };

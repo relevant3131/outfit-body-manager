@@ -26,7 +26,7 @@ def main():
     icon = Image.open(ROOT / "assets" / "icon.png").convert("RGBA").resize((132, 132), Image.LANCZOS)
     title = mp.ifont("InterDisplay-ExtraBold.otf", 104)
     sub = mp.ifont("Inter-Medium.otf", 38)
-    name = "Outfit & Body Manager"
+    name = "SolaceVI"
     d = ImageDraw.Draw(band)
     tw = d.textlength(name, font=title)
     gap = 34

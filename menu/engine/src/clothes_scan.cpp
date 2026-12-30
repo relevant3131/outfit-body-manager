@@ -1,4 +1,4 @@
-// Outfit & Body Manager - Clothing Scan (test builds only; Nate: "are we able to ... add all the clothing ... to our menu
+// SolaceVI - Clothing Scan (test builds only; Nate: "are we able to ... add all the clothing ... to our menu
 // without duplicating"): which clothes the game's own people wear, read from the game itself into one file he can send.
 //
 // Every grown person model in the ped list, look by look, on a hidden ped (25 m under you, invisible, frozen, deleted again;
@@ -17,9 +17,9 @@
 //      none for most. Also kept in who_wears.txt, so those pieces go on from then on)
 //   W  item, variant, person, look   (up to three more people with it: the game knows such a piece while one of them is loaded)
 // tools/research/scan_rows.py makes the menu's rows out of it.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
-#if OBM_CLOTHES_SCAN
+#if SVI_CLOTHES_SCAN
 #include <algorithm>
 #include <cstring>
 #include <set>
@@ -98,7 +98,7 @@ void load() {
         }
     }
     for (const Person& p : g_people) g_read += p.next;
-    if (!runs) g_out += "# Outfit & Body Manager clothing scan, format 1, game build " + util::fmt("%u", unsigned(OBM_GAME_BUILD)) + "\n";
+    if (!runs) g_out += "# SolaceVI clothing scan, format 1, game build " + util::fmt("%u", unsigned(SVI_GAME_BUILD)) + "\n";
     g_out += util::fmt("N\t%d\n", runs + 1);
     g_nobodys = wardrobe::nobodys();
     g_nobodysWere = g_nobodys.size();
@@ -207,7 +207,7 @@ void slice() {
     if (it == g_people.end()) {
         stop("everyone read");
         if (!flush()) util::notify("The clothing scan is done, but its file couldn't be written");
-        else util::notify("The clothing scan is done. Send mods\\OutfitBodyManager\\clothes_scan.txt");
+        else util::notify("The clothing scan is done. Send mods\\SolaceVI\\clothes_scan.txt");
         ui::refresh();
         return;
     }
@@ -289,11 +289,11 @@ int page() {
         m.info("New Clothes Found", "Clothes in none of this menu's lists yet.", [] { return util::fmt("%d", g_new); });
         m.info("Time Left", "Worked out from how fast it has gone since you started it.", timeLeft);
         m.section("When it's done");
-        m.info("The File", "Send mods\\OutfitBodyManager\\clothes_scan.txt, before the scan is done too if you like. It only holds what the game's people wear.", [] { return std::string("clothes_scan.txt"); });
+        m.info("The File", "Send mods\\SolaceVI\\clothes_scan.txt, before the scan is done too if you like. It only holds what the game's people wear.", [] { return std::string("clothes_scan.txt"); });
     };
     return id;
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReset() {  // the simulator: as after a restart
     g_kits = 0, g_knownOut = false, g_nobodys.clear(), g_people.clear(), g_seen.clear(), g_out.clear(), g_now.clear();
     g_new = g_read = g_readNow = 0, g_spent = 0, g_loaded = g_on = g_counted = false;

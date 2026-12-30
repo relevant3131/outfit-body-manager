@@ -34,7 +34,7 @@ def shot(app, folder, name):
 
 
 def release(version, zip_asset=True):
-    assets = [{"name": f"OutfitBodyManager-{version}-portable.zip", "browser_download_url": "https://example.invalid/x.zip"}] if zip_asset else []
+    assets = [{"name": f"SolaceVI-{version}-portable.zip", "browser_download_url": "https://example.invalid/x.zip"}] if zip_asset else []
     return {"tag_name": "v" + version, "html_url": "https://github.com/x/y/releases/tag/v" + version, "draft": False,
             "prerelease": False, "body": "Fixes", "assets": assets}
 
@@ -49,13 +49,13 @@ def main():
     game = Path(tmp) / "game"
     (game / "mods").mkdir(parents=True)
     (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
-    (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
-    cfg = Path(os.environ["APPDATA"]) / "OutfitBodyManager"
+    (game / "mods" / "SolaceVI.asi").write_bytes(b"MZ")
+    cfg = Path(os.environ["APPDATA"]) / "SolaceVI"
     cfg.mkdir(parents=True)
     (cfg / "config.json").write_text(json.dumps({"game_folder": str(game), "tutorial_seen": True}))
 
     from omcore import BODIES, BOTH, OUTFITS, Item, Library, encode
-    lib = Library(game / "mods" / "OutfitBodyManager" / "library")
+    lib = Library(game / "mods" / "SolaceVI" / "library")
     lib.add(Item(kind=OUTFITS, name="Beach Day", who="lucia", outfit="12510F45,live:5FBE6413,=8806044F:2:1,wear:ABCD1234:3"))
     lib.add(Item(kind=OUTFITS, name="Night Out", who="jason", outfit="8806044F,12510F45"))
     lib.add(Item(kind=BODIES, name="Athletic", who="lucia",
@@ -63,8 +63,8 @@ def main():
     lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit="12510F45,live:5FBE6413",
                  shape={"body": {"belly": 20, "hip_width": 30}, "size": 100}))
 
-    import outfit_manager
-    app = outfit_manager.App(check_updates=False)
+    import solacevi_app
+    app = solacevi_app.App(check_updates=False)
     app.geometry("1400x900+0+0")
     pump(app, 0.8)
     assert app.pill.cget("text").endswith("Ready in game"), app.pill.cget("text")
@@ -138,12 +138,12 @@ def main():
     away = Path(tmp) / "away"
     away.mkdir()
     asked, told = {}, []
-    outfit_manager.filedialog.asksaveasfilename = lambda **k: asked.update(k) or str(away / k["initialfile"])
-    outfit_manager.filedialog.askdirectory = lambda **k: asked.update(k) or str(away)
-    outfit_manager.messagebox.showwarning = lambda title, text, **k: told.append(text)
+    solacevi_app.filedialog.asksaveasfilename = lambda **k: asked.update(k) or str(away / k["initialfile"])
+    solacevi_app.filedialog.askdirectory = lambda **k: asked.update(k) or str(away)
+    solacevi_app.messagebox.showwarning = lambda title, text, **k: told.append(text)
 
     def bring_in(*names):
-        outfit_manager.filedialog.askopenfilenames = lambda **k: asked.update(k) or tuple(str(away / n) for n in names)
+        solacevi_app.filedialog.askopenfilenames = lambda **k: asked.update(k) or tuple(str(away / n) for n in names)
         app.import_files()
         pump(app, 0.3)
 
@@ -202,7 +202,7 @@ def main():
     pump(app, 0.3)
 
     # the update banner: not for the same version, yes for a newer one
-    app.check_update(fetch=lambda: release(outfit_manager.VERSION))
+    app.check_update(fetch=lambda: release(solacevi_app.VERSION))
     pump(app, 1.0)
     assert app.banner_card is None
     app.check_update(fetch=lambda: release("9.9.9", zip_asset=False))  # a release without the app's files is no update
@@ -242,7 +242,7 @@ def main():
     seen = {}
 
     def drive_maker():
-        dlg = [w for w in app.winfo_children() if isinstance(w, outfit_manager.Dialog) and hasattr(w, "theme")][-1]
+        dlg = [w for w in app.winfo_children() if isinstance(w, solacevi_app.Dialog) and hasattr(w, "theme")][-1]
         t = dlg.theme
         t["ready"].set("Sunset Strip")
         t["use_ready"]()
@@ -269,7 +269,7 @@ def main():
     assert seen["drawn"] > 40, "the preview drew nothing"
     assert omcore.decode(omcore.encode(made[0])).data == made[0].data
 
-    q = outfit_manager.QuickStart(app)
+    q = solacevi_app.QuickStart(app)
     pump(app, 0.5)
     shot(app, shots, "quickstart")
     q.destroy()

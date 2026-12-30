@@ -1,4 +1,4 @@
-What the new menu brings along (menu/src/skin.cpp, OutfitBodyManager.rc).
+What the new menu brings along (menu/src/skin.cpp, SolaceVI.rc).
 
 - `banner.jpg`: Hanna's own picture, made smaller (1120 x 630). The whole of it is behind Home's two lines of words; the other pages
   show a strip from under its lettering (solace.inc, solBanner).

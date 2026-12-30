@@ -1,5 +1,5 @@
 """
-Outfit & Body Manager - promo images for the README and mod listings: the real menu's drawing (promo.cpp's frames) and
+SolaceVI - promo images for the README and mod listings: the real menu's drawing (promo.cpp's frames) and
 the real desktop app (app_shot.py), framed on drawn artwork (a sunset, a neon grid and palms: not a game screenshot).
 
     python3 tools/promo/make_promo.py FRAMES_DIR APP_SHOTS_DIR OUT_DIR
@@ -273,7 +273,7 @@ def build(frames, shots, out):
 
     # 1. the hero: Home, and Pose Live's card
     img = artwork(1780, 3)
-    words(img, f"OUTFIT & BODY MANAGER {ver}", "Be anyone.\nWear anything.\nDirect any scene.",
+    words(img, f"SOLACEVI {ver}", "Be anyone.\nWear anything.\nDirect any scene.",
           "Face Swap, Body Swap, every slider, saved looks,\nthe Wardrobe and the Director, in one in-game menu.",
           ["F3", "R3 + d-pad Left", "Free"], FOOT)
     place(img, cut["home"][0], 1150, 150, S)

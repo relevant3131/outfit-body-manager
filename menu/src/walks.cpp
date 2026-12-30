@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 10 - Walking Styles, on Characters under Bodies (Nate, 28 Dec: "i want walking styles. if it exists
+// SolaceVI 2.0.0 beta 10 - Walking Styles, on Characters under Bodies (Nate, 28 Dec: "i want walking styles. if it exists
 // lets move it to the characters tab and under bodies"; it didn't).
 //
 // First your own, then the people of the story the game made a walk for, then kinds of people, by the body of the one you play. Which
@@ -7,7 +7,7 @@
 #include "walks.h"
 
 #include "faces.h"
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "omui.h"
 
 #include <map>

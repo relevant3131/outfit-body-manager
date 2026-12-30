@@ -108,7 +108,7 @@ def build_message(release, repo, role_id=None):
     files = [a.get("name", "") for a in release.get("assets") or []]
     setup = next((n for n in files if n.endswith("-Setup.exe")), "")
     embed = {
-        "title": f"Outfit & Body Manager {version} is out",
+        "title": f"SolaceVI {version} is out",
         "url": url,
         "description": clean_notes(release.get("body", "")),
         "color": COLOR,
@@ -116,7 +116,7 @@ def build_message(release, repo, role_id=None):
     }
     if release.get("published_at"):
         embed["timestamp"] = release["published_at"]
-    content = f"**Outfit & Body Manager {version}** is out: {url}"
+    content = f"**SolaceVI {version}** is out: {url}"
     allowed = {"parse": []}  # nobody but the one role below
     if role_id:
         content = f"<@&{role_id}> " + content
@@ -170,7 +170,7 @@ def main(argv):
     if not re.fullmatch(r"v\d+\.\d+\.\d+", tag) or not re.fullmatch(r"\d{15,22}", channel):
         print(f"::error::Bad tag or channel id: {tag!r} {channel!r}")
         return 1
-    gh = {"Accept": "application/vnd.github+json", "User-Agent": "outfit-body-manager-release"}
+    gh = {"Accept": "application/vnd.github+json", "User-Agent": "solacevi-release"}
     if os.environ.get("GH_TOKEN"):
         gh["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
     parts = post_parts(tag)
@@ -261,14 +261,14 @@ def self_test():
     assert clean_notes("New\n<!-- discord-end -->\nOld") == "New"
     rel = {"tag_name": "v1.2.3", "html_url": "https://github.com/o/r/releases/tag/v1.2.3", "published_at": "2026-12-19T12:00:00Z",
            "body": "<!-- hidden -->\n## What's new\n- @everyone look\n\n\n\n- <@&123> fixed\n" + "x" * 5000,
-           "assets": [{"name": "OutfitBodyManager-1.2.3-Setup.exe"}]}
+           "assets": [{"name": "SolaceVI-1.2.3-Setup.exe"}]}
     m = build_message(rel, "o/r")
     assert m["allowed_mentions"] == {"parse": []}
     e = m["embeds"][0]
-    assert e["title"] == "Outfit & Body Manager 1.2.3 is out" and e["url"] == rel["html_url"]
+    assert e["title"] == "SolaceVI 1.2.3 is out" and e["url"] == rel["html_url"]
     assert "hidden" not in e["description"] and e["description"].startswith("**What's new**")
     assert "\n\n\n" not in e["description"] and len(e["description"]) <= 3802
-    assert "OutfitBodyManager-1.2.3-Setup.exe" in e["footer"]["text"]
+    assert "SolaceVI-1.2.3-Setup.exe" in e["footer"]["text"]
     assert rel["html_url"] in m["content"] and len(m["content"]) < 2000
     m3 = build_message(rel, "o/r", "555")
     assert m3["content"].startswith("<@&555> ") and m3["allowed_mentions"] == {"parse": [], "roles": ["555"]}

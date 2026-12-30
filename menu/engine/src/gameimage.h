@@ -1,4 +1,4 @@
-// Outfit & Body Manager 1.4.3 - which copy of the game is in memory, and whether its code is where the menu knows it.
+// SolaceVI 1.4.3 - which copy of the game is in memory, and whether its code is where the menu knows it.
 //
 // Every address the menu uses is 1.0.2.1's. Until 1.4.3 the game's number and its exact size were asked for, nothing else counted.
 // larp-more-better 0.9 can run the game as a Windows program of its own: the same number, the game's code and data at the same
@@ -37,7 +37,7 @@ bool same(uint64_t rva, const uint8_t* sig, size_t n);  // in the game
 bool known(const View& v, uint32_t build, uint32_t size, std::string* why);
 bool known(uint32_t build, uint32_t size);              // in the game: looked at once, then remembered
 std::string text(uint32_t build, uint32_t size);        // for the log
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 struct TestPlace { uint32_t rva; size_t n; const uint8_t* b; bool start; };
 size_t testPlaces(const TestPlace** out);
 #endif

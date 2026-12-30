@@ -1,8 +1,8 @@
 """
-omcore.py - Outfit & Body Manager: everything but the window.
+omcore.py - SolaceVI: everything but the window.
 
   * Library   the outfits and body types, one JSON file each, in the folder the in-game menu uses
-              (<mods folder>\\OutfitBodyManager\\library\\{outfits,bodies,both}). The game and this app read and write
+              (<mods folder>\\SolaceVI\\library\\{outfits,bodies,both}). The game and this app read and write
               the same files, so both always show the same list. "both" holds an outfit and a body shape saved together.
   * Files     a look as a .json file to keep or send (Export File), and back in (Import File), checked like a code.
   * Codes     share codes: OUTFIT1-..., BODY1-... and BOTH1-... (version byte, zlib JSON, CRC32), checked strictly
@@ -25,8 +25,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DATA_DIR = "OutfitBodyManager"          # <mods>\\OutfitBodyManager: the in-game menu's own folder
-APP_NAME = "Outfit & Body Manager"
+DATA_DIR = "SolaceVI"          # <mods>\\SolaceVI: the in-game menu's own folder
+APP_NAME = "SolaceVI"
 DISCORD_INVITE = "https://discord.gg/kd5SGZCt8M"
 VICEHOOK_URL = "https://github.com/0x000NULL/vicehook/releases/latest"  # the in-game menu needs ViceHook
 REPO = "relevant3131/outfit-body-manager"  # where releases come from (update.cfg next to the app can name another)
@@ -1028,7 +1028,7 @@ def update_offer(release, current):
     if not tag or not have or (tag < have if beta else tag == have):
         return None
     assets = [a.get("name", "") for a in release.get("assets") or [] if isinstance(a, dict)]
-    if not any(re.match(r"^OutfitBodyManager-.*-portable\.zip$", n) for n in assets):
+    if not any(re.match(r"^SolaceVI-.*-portable\.zip$", n) for n in assets):
         return None
     notes = [ln.strip(" -*#") for ln in str(release.get("body") or "").splitlines() if ln.strip(" -*#")]
     url = release.get("html_url", "")
@@ -1050,8 +1050,8 @@ def file_sha256(path: Path):
 
 
 class GameDir:
-    """The game's mods folder (with OutfitBodyManager.asi and ViceHook.dll in it) and the menu's own folder in it,
-    mods\\OutfitBodyManager (the library, outfits.ini, settings.ini)."""
+    """The game's mods folder (with SolaceVI.asi and ViceHook.dll in it) and the menu's own folder in it,
+    mods\\SolaceVI (the library, outfits.ini, settings.ini)."""
 
     def __init__(self, folder):
         self.mods_dir = GameDir.resolve(folder)
@@ -1059,7 +1059,7 @@ class GameDir:
     @staticmethod
     def is_mods(p):
         try:
-            return p.is_dir() and ((p / "OutfitBodyManager.asi").is_file() or (p / DATA_DIR).is_dir()
+            return p.is_dir() and ((p / "SolaceVI.asi").is_file() or (p / DATA_DIR).is_dir()
                                    or ((p / "ViceHook.dll").is_file() and p.name.lower() == "mods"))
         except OSError:
             return False  # a folder Windows won't let us look into
@@ -1067,7 +1067,7 @@ class GameDir:
     @staticmethod
     def resolve(folder):
         """Accepts the folder the emulator runs from (with the mods folder in it), the mods folder, or the menu's own
-        folder in it (mods\\OutfitBodyManager). -> the mods folder or None."""
+        folder in it (mods\\SolaceVI). -> the mods folder or None."""
         if not folder:
             return None
         p = Path(folder)
@@ -1085,7 +1085,7 @@ class GameDir:
         if not base:
             return out
         try:
-            lines = (Path(base) / "OutfitBodyManager" / "installs.txt").read_text("utf-8", errors="replace").splitlines()
+            lines = (Path(base) / "SolaceVI" / "installs.txt").read_text("utf-8", errors="replace").splitlines()
         except OSError:
             return out
         for line in lines:
@@ -1118,7 +1118,7 @@ class GameDir:
         if not self.found():
             return s
         m = self.mods_dir
-        s["menu"] = (m / "OutfitBodyManager.asi").is_file()
+        s["menu"] = (m / "SolaceVI.asi").is_file()
         s["vicehook"] = (m / "ViceHook.dll").is_file() or (m.parent / "ViceHook.dll").is_file() or self.vise_hook()
         return s
 
@@ -1126,7 +1126,7 @@ class GameDir:
         """1.4.4: VISE's own ViceHook runs the menu in this mods folder though it's beside a runner somewhere else
         (Vodka's mods folder in AppData). install.bat wrote down where: vise.txt, mods folder|VISE's folder."""
         try:
-            line = (Path(os.environ.get("LOCALAPPDATA") or "") / "OutfitBodyManager" / "vise.txt").read_text("utf-8-sig").strip()
+            line = (Path(os.environ.get("LOCALAPPDATA") or "") / "SolaceVI" / "vise.txt").read_text("utf-8-sig").strip()
             mods, vise = line.split("|")
             if not vise or os.path.normcase(os.path.abspath(mods)) != os.path.normcase(os.path.abspath(self.mods_dir)):
                 return False
@@ -1138,18 +1138,18 @@ class GameDir:
     def menu_is_current(self, bundled: Path):
         """True when the in-game menu in this mods folder is the same file as `bundled` (the one that came with this app).
         None when there's nothing to compare (no menu in the game, or none next to the app)."""
-        if not self.found() or not bundled.is_file() or not (self.mods_dir / "OutfitBodyManager.asi").is_file():
+        if not self.found() or not bundled.is_file() or not (self.mods_dir / "SolaceVI.asi").is_file():
             return None
-        return file_sha256(self.mods_dir / "OutfitBodyManager.asi") == file_sha256(bundled)
+        return file_sha256(self.mods_dir / "SolaceVI.asi") == file_sha256(bundled)
 
     def install_menu(self, bundled: Path):
-        """Puts `bundled` into the game as OutfitBodyManager.asi and checks it's there. A copy the game still has open
-        can't be overwritten but can be renamed: it's moved aside (OutfitBodyManager-old-*.bak, never loaded, cleared
+        """Puts `bundled` into the game as SolaceVI.asi and checks it's there. A copy the game still has open
+        can't be overwritten but can be renamed: it's moved aside (SolaceVI-old-*.bak, never loaded, cleared
         next time) and the new one goes in, for the next start of the game. -> "" when done, else why not."""
         if not self.found():
             return "the game folder isn't set"
-        dest = self.mods_dir / "OutfitBodyManager.asi"
-        for old in self.mods_dir.glob("OutfitBodyManager-old-*.bak"):
+        dest = self.mods_dir / "SolaceVI.asi"
+        for old in self.mods_dir.glob("SolaceVI-old-*.bak"):
             try:
                 old.unlink()
             except OSError:
@@ -1158,7 +1158,7 @@ class GameDir:
             shutil.copyfile(bundled, dest)
         except OSError:
             try:
-                dest.rename(self.mods_dir / f"OutfitBodyManager-old-{int(time.time())}.bak")
+                dest.rename(self.mods_dir / f"SolaceVI-old-{int(time.time())}.bak")
                 shutil.copyfile(bundled, dest)
             except OSError as e:
                 return f"couldn't write into {self.mods_dir} ({e.strerror or e}). Close the game and try again"
@@ -1476,27 +1476,27 @@ if __name__ == "__main__":
         assert decode(encode(Item(kind=OUTFITS, name="As Vicki", who="lucia", outfit=o.outfit, face_of="cs_vicki"))).face_of == "cs_vicki"
         # updates: another version with the portable zip is offered; the same one, drafts and zip-less ones aren't
         rel = {"tag_name": "v1.2.0", "html_url": "https://github.com/x/y/releases/tag/v1.2.0", "body": "## New\n- Faster menu",
-               "assets": [{"name": "OutfitBodyManager-1.2.0-portable.zip"}, {"name": "OutfitBodyManager-1.2.0-Setup.exe"}]}
+               "assets": [{"name": "SolaceVI-1.2.0-portable.zip"}, {"name": "SolaceVI-1.2.0-Setup.exe"}]}
         assert update_offer(rel, "1.0.0") == {"version": "1.2.0", "url": rel["html_url"], "notes": "New"}
         assert update_offer(rel, "1.2.0") is None and update_offer({**rel, "draft": True}, "1.0.0") is None
         assert update_offer({**rel, "assets": []}, "1.0.0") is None and update_offer({**rel, "tag_name": "nope"}, "1.0.0") is None
         assert update_offer(rel, "1.3.0")["version"] == "1.2.0"  # renumbered releases still reach everyone
-        next_ = {**rel, "tag_name": "v1.4.0", "assets": [{"name": "OutfitBodyManager-1.4.0-portable.zip"}]}
+        next_ = {**rel, "tag_name": "v1.4.0", "assets": [{"name": "SolaceVI-1.4.0-portable.zip"}]}
         assert all(update_offer(next_, v)["version"] == "1.4.0" for v in ("1.3.2", "1.3.8", "1.3.9"))  # 1.3.9: test builds only
         assert update_offer(next_, "1.4.0") is None
-        fix = {**rel, "tag_name": "v1.4.1", "assets": [{"name": "OutfitBodyManager-1.4.1-portable.zip"}]}
+        fix = {**rel, "tag_name": "v1.4.1", "assets": [{"name": "SolaceVI-1.4.1-portable.zip"}]}
         assert all(update_offer(fix, v)["version"] == "1.4.1" for v in ("1.3.2", "1.3.8", "1.4.0")) and update_offer(fix, "1.4.1") is None
-        part2 = {**rel, "tag_name": "v1.4.2", "assets": [{"name": "OutfitBodyManager-1.4.2-portable.zip"}]}
+        part2 = {**rel, "tag_name": "v1.4.2", "assets": [{"name": "SolaceVI-1.4.2-portable.zip"}]}
         assert all(update_offer(part2, v)["version"] == "1.4.2" for v in ("1.3.2", "1.4.0", "1.4.1")) and update_offer(part2, "1.4.2") is None
-        crash = {**rel, "tag_name": "v1.4.3", "assets": [{"name": "OutfitBodyManager-1.4.3-portable.zip"}]}
+        crash = {**rel, "tag_name": "v1.4.3", "assets": [{"name": "SolaceVI-1.4.3-portable.zip"}]}
         assert all(update_offer(crash, v)["version"] == "1.4.3" for v in ("1.3.8", "1.4.0", "1.4.1", "1.4.2")) and update_offer(crash, "1.4.3") is None
         # 2.0.0: from a beta to the real one, and from 1.4.x too; a beta isn't sent back to what came before it
-        two = {**rel, "tag_name": "v2.0.0", "assets": [{"name": "OutfitBodyManager-2.0.0-portable.zip"}]}
+        two = {**rel, "tag_name": "v2.0.0", "assets": [{"name": "SolaceVI-2.0.0-portable.zip"}]}
         assert all(update_offer(two, v)["version"] == "2.0.0" for v in ("1.4.2", "1.4.3", "1.9.0", "2.0.0 beta 1", "2.0.0 beta 12", "2.0.0 beta 4.1", "2.0.0-beta.3"))
         assert update_offer(two, "2.0.0") is None and update_offer(crash, "2.0.0 beta 1") is None and update_offer(next_, "2.0.0-beta.1") is None
-        after = {**rel, "tag_name": "v2.0.1", "assets": [{"name": "OutfitBodyManager-2.0.1-portable.zip"}]}
+        after = {**rel, "tag_name": "v2.0.1", "assets": [{"name": "SolaceVI-2.0.1-portable.zip"}]}
         assert update_offer(after, "2.0.0 beta 1")["version"] == "2.0.1"
-        vise = {**rel, "tag_name": "v1.4.4", "assets": [{"name": "OutfitBodyManager-1.4.4-portable.zip"}]}
+        vise = {**rel, "tag_name": "v1.4.4", "assets": [{"name": "SolaceVI-1.4.4-portable.zip"}]}
         assert all(update_offer(vise, v)["version"] == "1.4.4" for v in ("1.3.8", "1.4.2", "1.4.3")) and update_offer(vise, "1.4.4") is None
         # the old app's FLOCK2 codes still import
         old = {"name": "Old Fit", "char": "jason", "tokens": ["8806044F", "=025F155A:7C50AD43"], "body": {}, "author": "", "created": 0}
@@ -1541,22 +1541,22 @@ if __name__ == "__main__":
             pass
         lib.delete(r)
         assert lib.items(OUTFITS) == []
-        # the game folder: the emulator's folder, mods\\ or mods\\OutfitBodyManager\\ finds the mods folder
+        # the game folder: the emulator's folder, mods\\ or mods\\SolaceVI\\ finds the mods folder
         game = Path(tmp) / "Game"
-        (game / "mods" / "OutfitBodyManager").mkdir(parents=True)
-        (game / "mods" / "OutfitBodyManager" / "outfits.ini").write_text(
+        (game / "mods" / "SolaceVI").mkdir(parents=True)
+        (game / "mods" / "SolaceVI" / "outfits.ini").write_text(
             "# saved outfits\nlucia_original=12510F45,=D4FFD87F:768BC00A\nlucia_1=EB888E63\njason_story=7B8E374A\nbad_1=ZZ\n")
-        for f in (game, game / "mods", game / "mods" / "OutfitBodyManager"):
+        for f in (game, game / "mods", game / "mods" / "SolaceVI"):
             assert GameDir(f).mods == game / "mods", f
         runner = Path(tmp) / "vodka" / "target" / "release"  # a fresh install: the menu and ViceHook, no folder of its own yet
         (runner / "mods").mkdir(parents=True)
-        (runner / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
+        (runner / "mods" / "SolaceVI.asi").write_bytes(b"MZ")
         (runner / "mods" / "ViceHook.dll").write_bytes(b"MZ")
         assert GameDir(runner).mods == runner / "mods" and GameDir(runner / "mods").found()
-        assert GameDir(runner).library_root() == runner / "mods" / "OutfitBodyManager" / "library"
+        assert GameDir(runner).library_root() == runner / "mods" / "SolaceVI" / "library"
         os.environ["LOCALAPPDATA"] = str(Path(tmp) / "local")
-        (Path(tmp) / "local" / "OutfitBodyManager").mkdir(parents=True)
-        (Path(tmp) / "local" / "OutfitBodyManager" / "installs.txt").write_text(f"{runner / 'mods'}\nvodka|larp|{game / 'mods'}\nC:\\nowhere\n")
+        (Path(tmp) / "local" / "SolaceVI").mkdir(parents=True)
+        (Path(tmp) / "local" / "SolaceVI" / "installs.txt").write_text(f"{runner / 'mods'}\nvodka|larp|{game / 'mods'}\nC:\\nowhere\n")
         assert GameDir.recorded() == [runner, game]
         assert GameDir(Path(tmp)).mods is None
         g = GameDir(game)
@@ -1564,7 +1564,7 @@ if __name__ == "__main__":
         st = g.status()
         assert not st["menu"] and not st["vicehook"]
         # 1.4.4: VISE beside a runner somewhere else has the ViceHook for this folder, for as long as it's there
-        vise, note = Path(tmp) / "vodka app", Path(tmp) / "local" / "OutfitBodyManager" / "vise.txt"
+        vise, note = Path(tmp) / "vodka app", Path(tmp) / "local" / "SolaceVI" / "vise.txt"
         (vise / "plugins").mkdir(parents=True)
         note.write_text(f"{game / 'mods'}|{vise}")
         (vise / "vise_core.dll").write_bytes(b"MZ")
@@ -1573,10 +1573,10 @@ if __name__ == "__main__":
         assert g.status()["vicehook"] and not g.status()["menu"]
         note.write_text(f"{runner / 'mods'}|{vise}")
         assert not g.status()["vicehook"]
-        (vise / "plugins" / "OutfitBodyManager.asi").write_bytes(b"MZ")
-        (Path(tmp) / "local" / "OutfitBodyManager" / "installs.txt").write_text(f"{vise / 'plugins'}\n")
+        (vise / "plugins" / "SolaceVI.asi").write_bytes(b"MZ")
+        (Path(tmp) / "local" / "SolaceVI" / "installs.txt").write_text(f"{vise / 'plugins'}\n")
         assert GameDir.recorded() == [vise / "plugins"] and GameDir(GameDir.recorded()[0]).status() == {"menu": True, "vicehook": True}
-        (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
+        (game / "mods" / "SolaceVI.asi").write_bytes(b"MZ")
         (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
         st = g.status()
         assert st["menu"] and st["vicehook"]
@@ -1584,9 +1584,9 @@ if __name__ == "__main__":
         newer = Path(tmp) / "app-menu.asi"
         newer.write_bytes(b"MZ-1.1.1")
         assert g.menu_is_current(newer) is False
-        (game / "mods" / "OutfitBodyManager-old-1.bak").write_bytes(b"old")
+        (game / "mods" / "SolaceVI-old-1.bak").write_bytes(b"old")
         assert g.install_menu(newer) == "" and g.menu_is_current(newer) is True
-        assert not (game / "mods" / "OutfitBodyManager-old-1.bak").exists()
+        assert not (game / "mods" / "SolaceVI-old-1.bak").exists()
         assert g.menu_is_current(Path(tmp) / "nothing.asi") is None
         # the menu on a VI:MP server gets copies of the saves, and nothing in the library changes
         ad, vm = Path(tmp) / "appdata", Path(tmp) / "vimp-larp" / "mods"

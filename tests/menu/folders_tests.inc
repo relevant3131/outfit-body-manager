@@ -1,7 +1,7 @@
 // ---- 2.0.0 beta 28: Jason, Lucia and Peds on both tabs, the player's own folders inside them, and a save moved by hand (library.cpp shelfOf).
 static void foldersTests() {
     printf("== Jason, Lucia and Peds: outfits and characters, own folders in them (2.0.0 beta 28)\n");
-    const std::string lib = g_root + "mods/OutfitBodyManager/library/", outfits = lib + "outfits/", chars = lib + "both/", mpo = lib + "mp/outfits/";
+    const std::string lib = g_root + "mods/SolaceVI/library/", outfits = lib + "outfits/", chars = lib + "both/", mpo = lib + "mp/outfits/";
     std::vector<std::string> made;
     const auto put = [&](const std::string& path, const std::string& text) { FILE* f = fopen(path.c_str(), "wb"); fwrite(text.data(), 1, text.size(), f), fclose(f), made.push_back(path); };
     const auto outfit = [&](const char* file, const char* name, const std::string& more, const char* list = "12510F45,EB888E63") {

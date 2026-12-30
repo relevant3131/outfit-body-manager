@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 2 - the new menu's line icons, drawn for it from scratch: paths in a 24 x 24 box, made into
+// SolaceVI 2.0.0 beta 2 - the new menu's line icons, drawn for it from scratch: paths in a 24 x 24 box, made into
 // straight lines the first time they are drawn. (solace.inc)
 struct SolIcon { const char* name; const char* path; };
 const SolIcon kSolIcons[] = {

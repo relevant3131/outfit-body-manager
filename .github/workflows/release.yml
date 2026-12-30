@@ -46,7 +46,7 @@ jobs:
         run: ./scripts/build_release.ps1 -Version "${{ steps.v.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: OutfitBodyManager-${{ steps.v.outputs.version }}
+          name: SolaceVI-${{ steps.v.outputs.version }}
           path: |
             dist/*.zip
             dist/*.exe
@@ -60,7 +60,7 @@ jobs:
         run: |
           $v = "${{ steps.v.outputs.version }}"
           $files = (Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' }).FullName
-          gh release create "v$v" @files --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Outfit & Body Manager $v" --notes-file docs/RELEASE_NOTES.md
+          gh release create "v$v" @files --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "SolaceVI $v" --notes-file docs/RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "tag=v$v" >> $env:GITHUB_OUTPUT
   discord:

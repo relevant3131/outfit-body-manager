@@ -1,11 +1,11 @@
 """
-outfit_manager.py - Outfit & Body Manager (the desktop app).
+solacevi_app.py - SolaceVI (the desktop app).
 
 The same library as the in-game menu (R3 + d-pad Left, or F3): save an outfit, a body type or both in game and it's
 here; import a code here and it's in the menu straight away. Share codes copy to the clipboard for Discord. When a newer
 version is out, a banner at the top offers to update.
 
-Needs omcore.py next to it.   Run:  python outfit_manager.py
+Needs omcore.py next to it.   Run:  python solacevi_app.py
 """
 import ctypes
 import json
@@ -104,7 +104,7 @@ def semi_font(size):
 
 def app_dir():
     base = os.environ.get("APPDATA") or str(Path.home() / ".local" / "share")
-    return Path(base) / "OutfitBodyManager"
+    return Path(base) / "SolaceVI"
 
 
 def old_app_dir():
@@ -818,7 +818,7 @@ def draw_theme(c, d, x0=10, y0=8, width=330, rows=None):
         for i in range(0, w - 2 * r - 2, 3):
             c.create_rectangle(x0 + r + 1 + i, y0 + 1, x0 + r + 4 + i, y0 + 3,
                                fill=mix(L["accent"], L["accent2"], i / max(1, w - 2 * r)), outline="")
-    c.create_text(x0 + 18, y0 + 30, anchor="w", text="Outfit & Body Manager", fill=L["text"], font=semi(max(8, round(13 * k))))
+    c.create_text(x0 + 18, y0 + 30, anchor="w", text="SolaceVI", fill=L["text"], font=semi(max(8, round(13 * k))))
     c.create_text(x0 + 18, y0 + 52, anchor="w", text="Home", fill=L["subtext"], font=small)
     # rows
     sel = 2
@@ -1126,7 +1126,7 @@ class QuickStart(Dialog):
         self.app = app
         box = tk.Frame(self, bg=BG)
         box.pack(fill="both", expand=True, padx=28, pady=(22, 0))
-        self.heading(box, "Welcome to Outfit & Body Manager", "Three things to know, and you're set.")
+        self.heading(box, "Welcome to SolaceVI", "Three things to know, and you're set.")
         steps = (
             ("Pick your game folder",
              "The folder your runner runs from, the one with the mods folder in it. Usually it's filled in for you: "
@@ -1279,7 +1279,7 @@ class App(tk.Tk):
             update_config(install_fixed_note=False)
             if VERSION.startswith(("1.1.", "1.2.")):
                 self.after(900, lambda: messagebox.showinfo(
-                    APP_NAME, "Outfit & Body Manager is in the right mods folder now.\n\nAn installer bug had put the in-game "
+                    APP_NAME, "SolaceVI is in the right mods folder now.\n\nAn installer bug had put the in-game "
                     "menu in a folder the game didn't load it from, so it never showed up. That's fixed, and any outfits "
                     "saved there were brought over. Sorry about that!"))
         self.after(1000, self.poll)
@@ -1320,7 +1320,7 @@ class App(tk.Tk):
         titles.pack(side="left", padx=(14, 0))
         top = tk.Frame(titles, bg=HEADER)
         top.pack(anchor="w")
-        tk.Label(top, text="Outfit & Body Manager", bg=HEADER, fg=TEXT, font=semi(15)).pack(side="left")
+        tk.Label(top, text="SolaceVI", bg=HEADER, fg=TEXT, font=semi(15)).pack(side="left")
         tk.Label(top, text=f"v{VERSION}", bg=CARD2, fg=TEXT2, font=(FONT, 8), padx=8, pady=1).pack(side="left", padx=(10, 0))
         tk.Label(titles, text="Save, wear and share looks for Jason and Lucia", bg=HEADER, fg=MUTED,
                  font=(FONT, 9)).pack(anchor="w", pady=(2, 0))
@@ -1543,9 +1543,9 @@ class App(tk.Tk):
 
     def menu_current(self):
         """GameDir.menu_is_current for the menu next to this app, worked out again only when either file changes."""
-        ours = scripts_dir() / "OutfitBodyManager.asi"
+        ours = scripts_dir() / "SolaceVI.asi"
         key = []
-        for p in (ours, (self.game.mods or Path(".")) / "OutfitBodyManager.asi"):
+        for p in (ours, (self.game.mods or Path(".")) / "SolaceVI.asi"):
             try:
                 st = p.stat()
                 key.append((str(p), st.st_size, st.st_mtime_ns))
@@ -1559,7 +1559,7 @@ class App(tk.Tk):
         if not self.fix_script:
             return
         if self.fix_script == "outdated":
-            why = self.game.install_menu(scripts_dir() / "OutfitBodyManager.asi")
+            why = self.game.install_menu(scripts_dir() / "SolaceVI.asi")
             self.fix_script = "?"  # the pill is worked out again
             self.update_pill()
             if why:
@@ -1586,7 +1586,7 @@ class App(tk.Tk):
 
         def get():
             req = urllib.request.Request(RELEASES_API.format(repo=release_repo()),
-                                         headers={"User-Agent": "OutfitBodyManager-app", "Accept": "application/vnd.github+json"})
+                                         headers={"User-Agent": "SolaceVI-app", "Accept": "application/vnd.github+json"})
             with urllib.request.urlopen(req, timeout=8) as r:
                 return json.loads(r.read().decode("utf-8"))
 
@@ -2113,7 +2113,7 @@ class App(tk.Tk):
             f"About {APP_NAME}",
             f"{APP_NAME}  {VERSION}\n\n"
             "Save, wear and share outfits and body types for Jason and Lucia.\n\n"
-            "In game it's its own menu (OutfitBodyManager.asi, a ViceHook plugin): hold R3 and press d-pad Left, or F3.\n"
+            "In game it's its own menu (SolaceVI.asi, a ViceHook plugin): hold R3 and press d-pad Left, or F3.\n"
             "This app and the game share one library:\n"
             f"{self.lib.root if self.lib else '(pick your game folder)'}\n\n"
             "Credits: the wardrobe, body shape and weather engine by ACDevkit and contributors (MIT License); Body Shape and "

@@ -13,7 +13,7 @@
 //   (enter base + 0x00004B40, leave base + 0x04D9DAB0); entry +76 the item count, +80 the items (u32 item, u32 variant).
 // Game build 1.0.2.1 only: the build stamp, the image size and the first bytes of the three routines are checked first;
 // the pool read is under SEH and a fault switches this off for the session. Nothing of the game's is written.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cstring>
 

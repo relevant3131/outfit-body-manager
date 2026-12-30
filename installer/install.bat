@@ -1,6 +1,6 @@
 @echo off
 rem =================================================================================================================
-rem  Outfit & Body Manager - installer
+rem  SolaceVI - installer
 rem
 rem  Double-click it with the game closed. It:
 rem   1. asks which mods folder to install into, before anything is installed (choose_mods.ps1): the one the player's
@@ -10,7 +10,7 @@ rem      and the game never loaded the menu when the runner used another folder;
 rem   2. ViceHook is needed: it's the script hook that loads the in-game menu. If it isn't in that folder, it offers to
 rem      download it (get_vicehook.ps1: ViceHook's newest official release, checked against its SHA-256) and puts
 rem      ViceHook.dll into that folder only;
-rem   3. copies OutfitBodyManager.asi (the in-game menu) into that folder, with its own folder (OutfitBodyManager\library).
+rem   3. copies SolaceVI.asi (the in-game menu) into that folder, with its own folder (SolaceVI\library).
 rem      Other mods stay where they are and keep working. A menu an earlier version put in another folder is offered
 rem      for removal, and the saves there are copied over (tidy_installs.ps1);
 rem   4. points the desktop app at that folder and puts its shortcut in the Start menu (it asks about the Desktop).
@@ -27,9 +27,9 @@ rem 1.3.1: run from a PowerShell 7 window, the Windows PowerShell these scripts 
 rem in PowerShell 7's folders (Get-FileHash and Expand-Archive missing): its own folders only.
 set "PSModulePath=%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
 cd /d "%~dp0"
-title Outfit ^& Body Manager - install
+title SolaceVI - install
 set "HERE=%~dp0"
-set "STATE=%LOCALAPPDATA%\OutfitBodyManager"
+set "STATE=%LOCALAPPDATA%\SolaceVI"
 set "VICEHOOK_URL=https://github.com/0x000NULL/vicehook/releases/latest"
 rem 1.3.3: the oldest ViceHook the menu's newest features need (Body Part Sizes: ViceHook's bone transforms, 0.28.1)
 set "VH_NEED=0.28.1"
@@ -53,25 +53,25 @@ goto args
 
 echo.
 echo  ==========================================================
-echo    Outfit ^& Body Manager - install
+echo    SolaceVI - install
 echo  ==========================================================
 echo.
-for %%F in ("OutfitBodyManager.asi" "OutfitBodyManager.exe" "choose_mods.ps1" "tidy_installs.ps1" "get_vicehook.ps1") do (
+for %%F in ("SolaceVI.asi" "SolaceVI.exe" "choose_mods.ps1" "tidy_installs.ps1" "get_vicehook.ps1") do (
   if not exist "%%~F" (
     echo  %%~F is missing from this folder. Extract the whole zip again, then run install.bat.
     goto fail
   )
 )
-tasklist /fi "imagename eq OutfitBodyManager.exe" 2>nul | find /i "OutfitBodyManager.exe" >nul && (
-  echo  Closing the Outfit ^& Body Manager app so its files can be replaced...
-  taskkill /im OutfitBodyManager.exe >nul 2>&1
+tasklist /fi "imagename eq SolaceVI.exe" 2>nul | find /i "SolaceVI.exe" >nul && (
+  echo  Closing the SolaceVI app so its files can be replaced...
+  taskkill /im SolaceVI.exe >nul 2>&1
   timeout /t 2 /nobreak >nul
 )
 if not exist "%STATE%" mkdir "%STATE%"
 if "%MODE%"=="update" goto find
 echo  Close the game before you go on.
 echo.
-echo  Outfit ^& Body Manager needs ViceHook, the script hook that loads the in-game menu into the game.
+echo  SolaceVI needs ViceHook, the script hook that loads the in-game menu into the game.
 echo  Your other mods can stay: it runs beside them.
 echo.
 
@@ -81,7 +81,7 @@ if not defined GIVEN goto given_ok
 if "%GIVEN:~-1%"=="\" set "GIVEN=%GIVEN:~0,-1%"
 :given_ok
 rem 1.1.3: the mods folder first, picked and checked, before anything is installed or downloaded.
-set "PICKED=%TEMP%\obm-pick-%RANDOM%%RANDOM%.txt"
+set "PICKED=%TEMP%\solacevi-pick-%RANDOM%%RANDOM%.txt"
 del /q "%PICKED%" "%PICKED%.vise" "%PICKED%.second" >nul 2>&1
 set "UPD="
 if "%MODE%"=="update" set "UPD=-Update"
@@ -99,7 +99,7 @@ if not defined M (
   goto fail
 )
 set "HADMENU=0"
-if exist "%M%\OutfitBodyManager.asi" set "HADMENU=1"
+if exist "%M%\SolaceVI.asi" set "HADMENU=1"
 rem 1.3.5: VISE beside the runner brings its own ViceHook.dll, and two hooks in one runner crash the game: none of ours goes in
 rem 1.4.4: choose_mods.ps1 finds it beside the runner's program too, for a mods folder that's somewhere else (Vodka's in AppData)
 if defined VISE goto vise_note
@@ -111,7 +111,7 @@ echo  ---- ViceHook ------------------------------------------------------------
 echo.
 echo  ViceHook isn't in that folder. It's the script hook that loads the in-game menu, so the menu can't load
 echo  without it. I can put the official ViceHook that comes with this download (or the newest one from its GitHub
-echo  page, checked^) into "%M%" (with no menu of its own: Outfit ^& Body Manager is your menu^).
+echo  page, checked^) into "%M%" (with no menu of its own: SolaceVI is your menu^).
 echo  If you use VISE, press N: it brings its own ViceHook, and two in one game crash it.
 echo.
 choice /c YN /n /m "  Install ViceHook now? [Y/N] "
@@ -171,14 +171,14 @@ goto app
 echo.
 echo  ---- Step 3 of 3: the desktop app -----------------------------------------------------------
 echo.
-powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:APPDATA 'OutfitBodyManager\config.json'; $c=[ordered]@{}; try { $o=Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; $o.psobject.Properties | ForEach-Object { $c[$_.Name]=$_.Value } } catch {}; $c['game_folder']=$env:FIRST_MODS; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($c | ConvertTo-Json))" >nul 2>&1
+powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:APPDATA 'SolaceVI\config.json'; $c=[ordered]@{}; try { $o=Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; $o.psobject.Properties | ForEach-Object { $c[$_.Name]=$_.Value } } catch {}; $c['game_folder']=$env:FIRST_MODS; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, ($c | ConvertTo-Json))" >nul 2>&1
 if defined FROMSETUP goto app_done
 if "%MODE%"=="update" goto app_done
 echo.
-choice /c YN /n /m "  Put an Outfit & Body Manager shortcut on your Desktop? [Y/N] "
+choice /c YN /n /m "  Put a SolaceVI shortcut on your Desktop? [Y/N] "
 if errorlevel 2 (set "DESK=") else set "DESK=1"
-powershell -NoProfile -NonInteractive -Command "$s=New-Object -ComObject WScript.Shell; $where=@([Environment]::GetFolderPath('Programs')); if ($env:DESK) { $where += [Environment]::GetFolderPath('Desktop') }; foreach ($d in $where) { $l=$s.CreateShortcut((Join-Path $d 'Outfit and Body Manager.lnk')); $l.TargetPath=(Join-Path $env:HERE 'OutfitBodyManager.exe'); $l.WorkingDirectory=$env:HERE; $l.Description='Save, wear and share outfits and body types'; $l.Save() }" >nul 2>&1
-if defined DESK (echo  "Outfit and Body Manager" is on your Desktop and in the Start menu.) else echo  "Outfit and Body Manager" is in your Start menu.
+powershell -NoProfile -NonInteractive -Command "$s=New-Object -ComObject WScript.Shell; $where=@([Environment]::GetFolderPath('Programs')); if ($env:DESK) { $where += [Environment]::GetFolderPath('Desktop') }; foreach ($d in $where) { $l=$s.CreateShortcut((Join-Path $d 'SolaceVI.lnk')); $l.TargetPath=(Join-Path $env:HERE 'SolaceVI.exe'); $l.WorkingDirectory=$env:HERE; $l.Description='Save, wear and share outfits and body types'; $l.Save() }" >nul 2>&1
+if defined DESK (echo  "SolaceVI" is on your Desktop and in the Start menu.) else echo  "SolaceVI" is in your Start menu.
 :app_done
 echo.
 echo  ==========================================================
@@ -188,15 +188,15 @@ if defined BLOCKED echo    !! One mods folder still has the old menu (see above^
 echo.
 echo   In game:  hold R3 (press the right stick in) and press d-pad Left, or press F3 on the keyboard.
 echo             Change either in the menu: Settings ^> Controls.
-echo   On PC:    the "Outfit and Body Manager" shortcut: share and import codes.
+echo   On PC:    the "SolaceVI" shortcut: share and import codes.
 echo   Updates:  update.bat in this folder updates everything.
 echo.
 echo   Outfits and body types other players made, ready to import: https://discord.gg/kd5SGZCt8M
 echo.
 if defined FROMSETUP goto done_wait
 if "%MODE%"=="update" goto done_wait
-choice /c YN /n /m "  Open Outfit & Body Manager now? [Y/N] "
-if not errorlevel 2 start "" "%HERE%OutfitBodyManager.exe"
+choice /c YN /n /m "  Open SolaceVI now? [Y/N] "
+if not errorlevel 2 start "" "%HERE%SolaceVI.exe"
 endlocal & exit /b 0
 :done_wait
 if not defined NOPAUSE if not "%MODE%"=="update" pause
@@ -232,29 +232,29 @@ exit /b 0
 rem ---- %1 a mods folder with ViceHook.dll in it -------------------------------------------------------------------
 :install_into
 set "M=%~1"
-del /q "%M%\OutfitBodyManager-old-*.bak" >nul 2>&1
-copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || call :ii_aside
+del /q "%M%\SolaceVI-old-*.bak" >nul 2>&1
+copy /y "%HERE%SolaceVI.asi" "%M%\SolaceVI.asi" >nul 2>&1 || call :ii_aside
 rem 1.1.1: checked, so an install never says it worked while the game still has the old menu.
-fc /b "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 || goto ii_cant
-rem This tool's own old menu file (before the first release): replaced by OutfitBodyManager.asi.
-if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi" >nul 2>&1 && echo  The old Outfit ^& Body Manager menu file ^(OutfitManager.asi^) was replaced.
+fc /b "%HERE%SolaceVI.asi" "%M%\SolaceVI.asi" >nul 2>&1 || goto ii_cant
+rem This tool's own old menu file (before the first release): replaced by SolaceVI.asi.
+if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi" >nul 2>&1 && echo  The old SolaceVI menu file ^(OutfitManager.asi^) was replaced.
 rem 1.0.0's installer moved other mods it found into OutfitBodyManager-backup beside the mods folder. They go back,
 rem since this menu runs beside them (one already back in the mods folder is left as it is).
 if exist "%M%\..\OutfitBodyManager-backup\*.asi" for %%B in ("%M%\..\OutfitBodyManager-backup\*.asi") do (
   if /i not "%%~nxB"=="OutfitManager.asi" if not exist "%M%\%%~nxB" move /y "%%~fB" "%M%\%%~nxB" >nul 2>&1 && echo  %%~nxB, moved out by an earlier install, is back in the mods folder.
 )
 rem 1.1.3: the menu's own folder, there from the start (the menu fills it the first time the game loads it).
-for %%D in ("outfits" "bodies" "both" "poses" "scenes" "themes") do if not exist "%M%\OutfitBodyManager\library\%%~D" mkdir "%M%\OutfitBodyManager\library\%%~D" >nul 2>&1
+for %%D in ("outfits" "bodies" "both" "poses" "scenes" "themes") do if not exist "%M%\SolaceVI\library\%%~D" mkdir "%M%\SolaceVI\library\%%~D" >nul 2>&1
 echo  Installed into "%M%"
 set /a N+=1
 if %N%==1 set "FIRST_MODS=%M%"
-powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:LOCALAPPDATA 'OutfitBodyManager\installs.txt'; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|')[-1] -ne $env:M) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $env:M))" >nul 2>&1
+powershell -NoProfile -NonInteractive -Command "$f=Join-Path $env:LOCALAPPDATA 'SolaceVI\installs.txt'; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|')[-1] -ne $env:M) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $env:M))" >nul 2>&1
 exit /b 0
 :ii_aside
 rem The game still has the old menu open: it can't be overwritten, but it can be renamed. It's moved aside (never
 rem loaded, deleted by the next install) and the new one goes in, for the next start of the game.
-ren "%M%\OutfitBodyManager.asi" "OutfitBodyManager-old-%RANDOM%%RANDOM%.bak" >nul 2>&1
-copy /y "%HERE%OutfitBodyManager.asi" "%M%\OutfitBodyManager.asi" >nul 2>&1 && echo  The game is running: the new menu is in, and it loads the next time you start the game.
+ren "%M%\SolaceVI.asi" "SolaceVI-old-%RANDOM%%RANDOM%.bak" >nul 2>&1
+copy /y "%HERE%SolaceVI.asi" "%M%\SolaceVI.asi" >nul 2>&1 && echo  The game is running: the new menu is in, and it loads the next time you start the game.
 exit /b 0
 :ii_cant
 echo.

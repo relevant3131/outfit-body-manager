@@ -1,11 +1,11 @@
     // Saves of an older version on this one (Nate, 28 Dec: "this shouldnt break any existing clothing or characters we have right now when we
-    // update"). Part of loadTests, twice: for Jason and Lucia, and with OBM_SAVES_OWN for a ped of your own. It does nothing without
-    // OBM_SAVES_DIR; tests/menu/saves.sh puts this same file into the older versions, has them write their saves there (OBM_SAVES=write), and
-    // then has every version load them (OBM_SAVES=read) and say what's on afterwards, piece by piece.
-    if (const char* svDir = getenv("OBM_SAVES_DIR")) {
-        const std::string dir = std::string(svDir) + "/", libDir = g_root + "mods/OutfitBodyManager/library/";
-        const bool writes = std::string(getenv("OBM_SAVES")) == "write";
-        FILE* out = fopen((dir + (writes ? "written.txt" : std::string("read-by-") + getenv("OBM_SAVES_BY") + ".txt")).c_str(), "ab");
+    // update"). Part of loadTests, twice: for Jason and Lucia, and with SVI_SAVES_OWN for a ped of your own. It does nothing without
+    // SVI_SAVES_DIR; tests/menu/saves.sh puts this same file into the older versions, has them write their saves there (SVI_SAVES=write), and
+    // then has every version load them (SVI_SAVES=read) and say what's on afterwards, piece by piece.
+    if (const char* svDir = getenv("SVI_SAVES_DIR")) {
+        const std::string dir = std::string(svDir) + "/", libDir = g_root + "mods/SolaceVI/library/";
+        const bool writes = std::string(getenv("SVI_SAVES")) == "write";
+        FILE* out = fopen((dir + (writes ? "written.txt" : std::string("read-by-") + getenv("SVI_SAVES_BY") + ".txt")).c_str(), "ab");
         ui::refresh();
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         const bool sp = rowOf("SP Outfits") >= 0;
@@ -59,7 +59,7 @@
                 remove(put.c_str());
             }
         };
-#ifndef OBM_SAVES_OWN
+#ifndef SVI_SAVES_OWN
         for (const char* k : {"outfits", "both", "bodies"}) for (const std::string& f : svNames(k)) if (f.rfind("ld-", 0) != 0) remove((libDir + k + "/" + f).c_str());  // of the tests before: a save of theirs may have the same name
         // both wardrobes, as the game's inventory has them
         const uint64_t svRoot = 0xAC00000000000001ull;

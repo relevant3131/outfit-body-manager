@@ -1,11 +1,11 @@
-BEFORE YOU INSTALL: OUTFIT & BODY MANAGER NEEDS VICEHOOK
+BEFORE YOU INSTALL: SOLACEVI NEEDS VICEHOOK
 
-Outfit & Body Manager's in-game menu is a ViceHook plugin. ViceHook is the free script hook that loads mods into
+SolaceVI's in-game menu is a ViceHook plugin. ViceHook is the free script hook that loads mods into
 GTA VI story mode; without it the menu can't load.
 
 Don't have ViceHook yet? You don't need to do anything now. If it isn't in the mods folder you picked, the install
 offers to download the newest official ViceHook, check it against its published SHA-256 and put ViceHook.dll into that
-same folder (with no menu of its own: Outfit & Body Manager is your menu). ViceHook is MIT licensed:
+same folder (with no menu of its own: SolaceVI is your menu). ViceHook is MIT licensed:
 https://github.com/0x000NULL/vicehook
 
 Everything goes into the mods folder you picked, and nowhere else. Your other mods stay where they are: the menu runs

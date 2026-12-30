@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 29 - a saved character on a friend (friend.cpp), part of faces.cpp.
+// SolaceVI 2.0.0 beta 29 - a saved character on a friend (friend.cpp), part of faces.cpp.
 //
 // The friend is a ped of that person's own model, so their look goes on it the way it goes on people in a Director scene, and what the
 // save has over it the way it goes on you: the same reading of the save (wantOf) and the same calls for each piece. Nothing here knows

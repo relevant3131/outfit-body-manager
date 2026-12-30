@@ -7,7 +7,7 @@ static void wheelTests() {
     const uint64_t modelWas = g_leadModel;
     g_fakeGame = g_fakeMe = g_crowd = g_waitAdvances = true, g_playerNow = 0x1234, g_luciaIn = true, g_inCar = false, g_fadedOut = false;
     g_leadModel = 0x6B13B6B43F959856ull;  // Lucia
-    const std::string file = g_root + "mods/OutfitBodyManager/emote_wheel.txt";
+    const std::string file = g_root + "mods/SolaceVI/emote_wheel.txt";
     const WORD kLeft = 0x0004, kR3 = 0x0080, kB = 0x2000, kRB = 0x0200;
     auto image = [] { return ui::currentMenu() < 0 ? std::string() : page().image; };
     auto home = [&] { if (!ui::isOpen()) key(VK_F3), frames(4); while (image() != "home_new") key(VK_BACK); };
@@ -311,7 +311,7 @@ static void wheelTests() {
     // 2.0.0 beta 34 (Nate: "if someone turns it on it should remember until they want to turn it back off")
     home();
     CHECK(omui::controlsLocked(), "the menu open again: still locked");
-    const auto written = [] { return fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("lock_controls=1") != std::string::npos; };
+    const auto written = [] { return fileText(g_root + "mods/SolaceVI/settings.ini").find("lock_controls=1") != std::string::npos; };
     CHECK(written(), "and written down");
     omui::look().locked = false, omui::loadSettings();
     CHECK(omui::controlsLocked(), "the game started again: still locked");

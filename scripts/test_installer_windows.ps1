@@ -7,9 +7,9 @@
   everything goes there only, never into a runner's folder that was only guessed.
 #>
 $ErrorActionPreference = "Stop"
-$root = Join-Path $env:RUNNER_TEMP "obm test"
+$root = Join-Path $env:RUNNER_TEMP "solacevi test"
 if (Test-Path $root) { Remove-Item -Recurse -Force $root }
-$tool = Join-Path $root "Tool & Stuff (x86)\OutfitBodyManager"
+$tool = Join-Path $root "Tool & Stuff (x86)\SolaceVI"
 $runner = Join-Path $root "Games (x86) & Co\release"
 $mods = Join-Path $runner "mods"
 $bk = Join-Path $runner "OutfitBodyManager-backup"
@@ -19,15 +19,15 @@ New-Item -ItemType Directory -Force -Path $tool, $mods, $decoy, "$fake\Local", "
 $env:LOCALAPPDATA = "$fake\Local"
 $env:APPDATA = "$fake\Roaming"
 $drives = Join-Path $root "drives"
-$env:OBM_TEST_DRIVES = "$drives\D;$drives\F"  # stand-in drives for the search for runners (1.3.5), not the PC's own
+$env:SVI_TEST_DRIVES = "$drives\D;$drives\F"  # stand-in drives for the search for runners (1.3.5), not the PC's own
 New-Item -ItemType Directory -Force -Path "$drives\D", "$drives\F" | Out-Null
-$state = "$fake\Local\OutfitBodyManager"
+$state = "$fake\Local\SolaceVI"
 
 foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "runners.json") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
-[IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu")
-[IO.File]::WriteAllText("$tool\OutfitBodyManager.exe", "not-really-an-exe")
+[IO.File]::WriteAllText("$tool\SolaceVI.asi", "ours-menu")
+[IO.File]::WriteAllText("$tool\SolaceVI.exe", "not-really-an-exe")
 $have = "0.0.0"
-try { $have = ((Invoke-RestMethod -Headers @{ "User-Agent" = "obm-ci" } "https://api.github.com/repos/relevant3131/outfit-body-manager/releases/latest").tag_name) -replace '^v','' } catch { }
+try { $have = ((Invoke-RestMethod -Headers @{ "User-Agent" = "solacevi-ci" } "https://api.github.com/repos/relevant3131/outfit-body-manager/releases/latest").tag_name) -replace '^v','' } catch { }
 [IO.File]::WriteAllText("$tool\version.txt", $have)
 
 $fails = 0
@@ -57,20 +57,20 @@ $out = Run "install.bat /nopause" "q`r`n"
 Check "it asks for the mods folder first" ($out -match "Step 1 of 3: your mods folder")
 Check "it lists the mods folders it found" ($out -match [regex]::Escape($decoy))
 Check "nothing picked: it says nothing was installed" ($out -match "nothing was installed")
-Check "nothing picked: no menu in the real folder" (-not (Test-Path "$mods\OutfitBodyManager.asi"))
-Check "nothing picked: no menu in the decoy folder" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
+Check "nothing picked: no menu in the real folder" (-not (Test-Path "$mods\SolaceVI.asi"))
+Check "nothing picked: no menu in the decoy folder" (-not (Test-Path "$decoy\SolaceVI.asi"))
 
 # 2. A folder that can't be the mods folder (the tool's own) is refused; then the player stops.
 $out = Run "install.bat /nopause /mods `"$tool`"" "q`r`n"
 Check "the tool's own folder is refused" ($out -match "can't be your mods folder")
-Check "refused: nothing installed there" (-not (Test-Path "$tool\OutfitBodyManager\library"))
+Check "refused: nothing installed there" (-not (Test-Path "$tool\SolaceVI\library"))
 
 # 3. Setup.exe's run with the picked folder: there, and only there.
 $out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
 Check "install.bat finished" ($out -match "Done: installed into")
-Check "OutfitBodyManager.asi in the picked folder" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
-Check "nothing in the decoy runner folder" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
-Check "the menu's own folder is made" (Test-Path "$mods\OutfitBodyManager\library\outfits")
+Check "SolaceVI.asi in the picked folder" ((Text "$mods\SolaceVI.asi") -eq "ours-menu")
+Check "nothing in the decoy runner folder" (-not (Test-Path "$decoy\SolaceVI.asi"))
+Check "the menu's own folder is made" (Test-Path "$mods\SolaceVI\library\outfits")
 Check "this tool's old menu file replaced" (-not (Test-Path "$mods\OutfitManager.asi"))
 Check "the other mod left where it is" ((Text "$mods\OtherMenu.asi") -eq "other-mod")
 Check "the mod an earlier install moved out is back" (((Text "$mods\MovedMenu.asi") -eq "moved-mod") -and (-not (Test-Path "$bk\MovedMenu.asi")))
@@ -78,7 +78,7 @@ Check "ViceHook left alone" ((Text "$mods\ViceHook.dll") -eq "vicehook")
 Check "an old ViceHook (no version) is offered an update (1.3.3)" ($out -match "Update ViceHook now")
 $installs = @((Text "$state\installs.txt") -split "`r?`n" | Where-Object { $_ })
 Check "installs.txt records the picked folder only" (($installs.Count -eq 1) -and ($installs[0] -eq $mods))
-$cfg = try { Text "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Json } catch { $null }
+$cfg = try { Text "$fake\Roaming\SolaceVI\config.json" | ConvertFrom-Json } catch { $null }
 Check "app config points at the picked folder" ($cfg.game_folder -eq $mods)
 Check "a first install isn't told about the bug" ((-not (Test-Path "$state\install_fixed.txt")) -and ($out -notmatch "That was a bug"))
 
@@ -108,37 +108,37 @@ Check "the runner's folder means its mods folder" ($out -match ("Your mods folde
 
 # 5. A player an earlier version installed into the wrong folder: the menu and a save there, the real folder without
 #    the menu. It's put right, the saves come over, the wrong copy is taken out on their yes, and they're told.
-Remove-Item -LiteralPath "$mods\OutfitBodyManager.asi"
-[IO.File]::WriteAllText("$decoy\OutfitBodyManager.asi", "ours-menu-old")
-New-Item -ItemType Directory -Force -Path "$decoy\OutfitBodyManager\library\outfits" | Out-Null
-[IO.File]::WriteAllText("$decoy\OutfitBodyManager\library\outfits\Saved There.json", "{}")
+Remove-Item -LiteralPath "$mods\SolaceVI.asi"
+[IO.File]::WriteAllText("$decoy\SolaceVI.asi", "ours-menu-old")
+New-Item -ItemType Directory -Force -Path "$decoy\SolaceVI\library\outfits" | Out-Null
+[IO.File]::WriteAllText("$decoy\SolaceVI\library\outfits\Saved There.json", "{}")
 [IO.File]::WriteAllLines("$state\installs.txt", [string[]]@($decoy))
 $out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" "Y`r`n"
-Check "victim: the menu is in the picked folder" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "victim: the menu is in the picked folder" ((Text "$mods\SolaceVI.asi") -eq "ours-menu")
 Check "victim: told it was a bug and it's fixed" ($out -match "That was a bug in the installer, and it's fixed")
-Check "victim: the wrong copy taken out" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
-Check "victim: the save there came over" (Test-Path "$mods\OutfitBodyManager\library\outfits\Saved There.json")
-Check "victim: the save there stays there too" (Test-Path "$decoy\OutfitBodyManager\library\outfits\Saved There.json")
-Check "victim: the game and the app will say so once" ((Test-Path "$state\install_fixed.txt") -and (((Text "$fake\Roaming\OutfitBodyManager\config.json") | ConvertFrom-Json).install_fixed_note -eq $true))
+Check "victim: the wrong copy taken out" (-not (Test-Path "$decoy\SolaceVI.asi"))
+Check "victim: the save there came over" (Test-Path "$mods\SolaceVI\library\outfits\Saved There.json")
+Check "victim: the save there stays there too" (Test-Path "$decoy\SolaceVI\library\outfits\Saved There.json")
+Check "victim: the game and the app will say so once" ((Test-Path "$state\install_fixed.txt") -and (((Text "$fake\Roaming\SolaceVI\config.json") | ConvertFrom-Json).install_fixed_note -eq $true))
 $installs = @((Text "$state\installs.txt") -split "`r?`n" | Where-Object { $_ })
 Check "victim: updates go to the picked folder only" (($installs.Count -eq 1) -and ($installs[0] -eq $mods))
 Remove-Item -LiteralPath "$state\install_fixed.txt"
 
 # 6. An old menu the running game still has open (it can be renamed, not overwritten): the new one still goes in.
-[IO.File]::WriteAllText("$mods\OutfitBodyManager.asi", "old-menu-1.1.0")
-$lock = [IO.File]::Open("$mods\OutfitBodyManager.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::Read -bor [IO.FileShare]::Delete))
+[IO.File]::WriteAllText("$mods\SolaceVI.asi", "old-menu-1.1.0")
+$lock = [IO.File]::Open("$mods\SolaceVI.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::Read -bor [IO.FileShare]::Delete))
 $out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
 $lock.Close()
-Check "a running game's old menu is replaced (moved aside)" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "a running game's old menu is replaced (moved aside)" ((Text "$mods\SolaceVI.asi") -eq "ours-menu")
 Check "it says the new menu loads next time" ($out -match "loads the next time you start the game")
 Check "a reinstall over the menu isn't told about the bug" (-not (Test-Path "$state\install_fixed.txt"))
 $out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
-Check "the old menu moved aside is cleared by the next install" (-not (Test-Path "$mods\OutfitBodyManager-old-*.bak"))
-$lock = [IO.File]::Open("$mods\OutfitBodyManager.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-[IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu-2")
+Check "the old menu moved aside is cleared by the next install" (-not (Test-Path "$mods\SolaceVI-old-*.bak"))
+$lock = [IO.File]::Open("$mods\SolaceVI.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+[IO.File]::WriteAllText("$tool\SolaceVI.asi", "ours-menu-2")
 $out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
 $lock.Close()
-[IO.File]::WriteAllText("$tool\OutfitBodyManager.asi", "ours-menu")
+[IO.File]::WriteAllText("$tool\SolaceVI.asi", "ours-menu")
 Check "a menu that can't be replaced is reported" ($out -match "Couldn't put the new in-game menu")
 
 # 7. A folder typed at the question (no /mods).
@@ -146,17 +146,17 @@ $out = Run "install.bat /fromsetup /nopause" "$mods`r`n"
 Check "a pasted folder is used" (($out -match "Installing into: ") -and ($out -match "Done: installed"))
 
 # 8. update.bat: the folder the game loaded the menu from, no questions, and the other mods left.
-[IO.File]::WriteAllText("$state\loaded.txt", "$mods\OutfitBodyManager.asi|1.1.2`r`n")
-Remove-Item -LiteralPath "$mods\OutfitBodyManager.asi"
+[IO.File]::WriteAllText("$state\loaded.txt", "$mods\SolaceVI.asi|1.1.2`r`n")
+Remove-Item -LiteralPath "$mods\SolaceVI.asi"
 $out = Run "update.bat" ""
 if ($out -match "Couldn't reach GitHub" -or $out -match "had no release in it") {
   Write-Host "  (GitHub's API gave no release to the runner, so update.bat's repair step is run directly)"
   $out = Run "install.bat /update" ""
 }
-Check "update repaired the loaded folder" ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "update repaired the loaded folder" ((Text "$mods\SolaceVI.asi") -eq "ours-menu")
 Check "update asked nothing" ($out -notmatch "Type a number")
 Check "update left the other mods" (((Text "$mods\OtherMenu.asi") -eq "other-mod") -and ((Text "$mods\MovedMenu.asi") -eq "moved-mod"))
-Check "update put nothing in the decoy folder" (-not (Test-Path "$decoy\OutfitBodyManager.asi"))
+Check "update put nothing in the decoy folder" (-not (Test-Path "$decoy\SolaceVI.asi"))
 
 # 8b. 2.0.0: update.bat's own decision, taken from the file and asked with GitHub answers of ours: a beta gets the release it leads up
 #     to and what comes after, never an older one; everyone else gets any other version, as before.
@@ -176,13 +176,13 @@ Remove-Item Env:HAVE, Env:WORK
 [IO.File]::WriteAllText("$tool\version.txt", "99.0.0 beta 1")
 $out = Run "update.bat" ""
 if ($out -notmatch "Couldn't reach GitHub" -and $out -notmatch "had no release in it") {
-  Check "a beta ahead of the newest release keeps its files and says so" (($out -match "ahead of the newest release") -and ((Text "$mods\OutfitBodyManager.asi") -eq "ours-menu"))
+  Check "a beta ahead of the newest release keeps its files and says so" (($out -match "ahead of the newest release") -and ((Text "$mods\SolaceVI.asi") -eq "ours-menu"))
 }
 [IO.File]::WriteAllText("$tool\version.txt", $have)
 
 # 9. Uninstall.
 $out = Run "uninstall.bat" "Y"
-Check "uninstall removed OutfitBodyManager.asi" (-not (Test-Path "$mods\OutfitBodyManager.asi"))
+Check "uninstall removed SolaceVI.asi" (-not (Test-Path "$mods\SolaceVI.asi"))
 Check "uninstall left ViceHook and the other mods" ((Test-Path "$mods\ViceHook.dll") -and (Test-Path "$mods\OtherMenu.asi"))
 
 # 9b. 1.3.3: -CheckOnly on a ViceHook.dll with no version (too old to have one): older
@@ -227,12 +227,12 @@ Check "found: Kelvaroq's folder in AppData" ($out -match [regex]::Escape("$fake\
 Check "found: ReVive's folder in AppData" ($out -match [regex]::Escape("$fake\Local\VictoryX\mods"))
 $fresh = "$drives\D\New Runner & Co\LarpMoreBetter-0.8.1"; Put "$fresh\larp-launcher.exe"; Put "$fresh\bin\larp.exe"; Put "$fresh\lmb.toml"
 $out = Run "install.bat /fromsetup /nopause /mods `"$fresh`"" ""
-Check "larp-more-better's own folder picked: its mods folder, made" (($out -match ("Your mods folder: " + [regex]::Escape("$fresh\mods"))) -and ((Text "$fresh\mods\OutfitBodyManager.asi") -eq "ours-menu"))
+Check "larp-more-better's own folder picked: its mods folder, made" (($out -match ("Your mods folder: " + [regex]::Escape("$fresh\mods"))) -and ((Text "$fresh\mods\SolaceVI.asi") -eq "ours-menu"))
 $vr = Join-Path $root "vise runner"; Put "$vr\bin\vise_core.dll"; Put "$vr\bin\ViceHook.dll"; Put "$vr\bin\larp.exe"; New-Item -ItemType Directory -Force -Path "$vr\mods" | Out-Null
 $out = Run "install.bat /fromsetup /nopause /mods `"$vr\mods`"" "Y`r`n"
 Check "VISE: it says VISE brings its own ViceHook" ($out -match "VISE is installed for this runner")
 Check "VISE: no second ViceHook put in" (-not (Test-Path "$vr\mods\ViceHook.dll"))
-Check "VISE: the menu went in" ((Text "$vr\mods\OutfitBodyManager.asi") -eq "ours-menu")
+Check "VISE: the menu went in" ((Text "$vr\mods\SolaceVI.asi") -eq "ours-menu")
 
 # 12. 1.4.4: VISE beside the runner's program, the mods folder somewhere else (Vodka's in AppData): VISE's ViceHook is
 #     the one, so ours isn't offered; another ViceHook.dll is only set aside (renamed) on a yes; the menu goes where VISE
@@ -251,7 +251,7 @@ Launcher "$vv\vodka.exe"
 $out = Vodka "Y`r`n"
 Check "Vodka with VISE: VISE is noticed beside vodka.exe" (($out -match "VISE is installed for this runner") -and ($out -match [regex]::Escape($vv)))
 Check "Vodka with VISE: no second ViceHook offered or put in" (($out -notmatch "ViceHook isn't in that folder") -and -not (Test-Path "$vm\ViceHook.dll"))
-Check "Vodka with VISE: the menu went into the mods folder" ((Text "$vm\OutfitBodyManager.asi") -eq "ours-menu")
+Check "Vodka with VISE: the menu went into the mods folder" ((Text "$vm\SolaceVI.asi") -eq "ours-menu")
 Check "Vodka with VISE: the app is told where the ViceHook is" ((Text "$state\vise.txt") -eq "$vm|$vv")
 
 # a second ViceHook.dll already there: asked; left on a no, renamed on a yes, never deleted
@@ -269,36 +269,36 @@ Check "a second ViceHook: one set aside before isn't lost" (((Text "$vm\ViceHook
 Check "a second ViceHook: VISE's own and the other mods are left" (((Text "$vv\ViceHook.dll") -eq "vise-bridge") -and ((Text "$vm\OtherMenu.asi") -eq "other-mod") -and (Test-Path "$vv\plugins\vise-menu.asi"))
 
 # an update of a menu the game loaded from there
-[IO.File]::WriteAllText("$state\loaded.txt", "$vm\OutfitBodyManager.asi|1.4.3`r`n")
+[IO.File]::WriteAllText("$state\loaded.txt", "$vm\SolaceVI.asi|1.4.3`r`n")
 $out = Run "install.bat /update" ""
 Check "an update with VISE: no ViceHook offered" (($out -match "VISE is installed for this runner") -and ($out -notmatch "ViceHook isn't in that folder|Update ViceHook") -and -not (Test-Path "$vm\ViceHook.dll"))
 Remove-Item -LiteralPath "$state\loaded.txt"
 
 # VISE's own plugins folder has the menu (VISE's installer moves it there): that copy is the one replaced
-[IO.File]::WriteAllText("$vv\plugins\OutfitBodyManager.asi", "old-menu")
-[IO.File]::WriteAllText("$vm\OutfitBodyManager.asi", "older-menu")
+[IO.File]::WriteAllText("$vv\plugins\SolaceVI.asi", "old-menu")
+[IO.File]::WriteAllText("$vm\SolaceVI.asi", "older-menu")
 $out = Vodka ""
-Check "the menu in VISE's plugins: it's replaced there" (($out -match "VISE loads the menu from its plugins folder") -and ((Text "$vv\plugins\OutfitBodyManager.asi") -eq "ours-menu"))
+Check "the menu in VISE's plugins: it's replaced there" (($out -match "VISE loads the menu from its plugins folder") -and ((Text "$vv\plugins\SolaceVI.asi") -eq "ours-menu"))
 Check "the menu in VISE's plugins: no ViceHook put in either folder" (-not (Test-Path "$vv\plugins\ViceHook.dll") -and -not (Test-Path "$vm\ViceHook.dll"))
-Check "the menu in VISE's plugins: the other copy isn't taken out without a yes" ((Text "$vm\OutfitBodyManager.asi") -eq "older-menu")
-$cfg = try { Text "$fake\Roaming\OutfitBodyManager\config.json" | ConvertFrom-Json } catch { $null }
+Check "the menu in VISE's plugins: the other copy isn't taken out without a yes" ((Text "$vm\SolaceVI.asi") -eq "older-menu")
+$cfg = try { Text "$fake\Roaming\SolaceVI\config.json" | ConvertFrom-Json } catch { $null }
 Check "the menu in VISE's plugins: the app points there" ($cfg.game_folder -eq "$vv\plugins")
 # VISE's ViceHook can be in that folder itself: it's VISE's, not a second one
 Remove-Item -LiteralPath "$vv\ViceHook.dll"; [IO.File]::WriteAllText("$vv\plugins\ViceHook.dll", "vise-bridge")
 $out = Vodka "Y`r`nY`r`n"
 Check "VISE's ViceHook in its plugins folder is left alone" (($out -notmatch "another ViceHook\.dll in") -and ((Text "$vv\plugins\ViceHook.dll") -eq "vise-bridge"))
-Remove-Item -LiteralPath "$vv\plugins\ViceHook.dll", "$vv\plugins\OutfitBodyManager.asi"; [IO.File]::WriteAllText("$vv\ViceHook.dll", "vise-bridge")
+Remove-Item -LiteralPath "$vv\plugins\ViceHook.dll", "$vv\plugins\SolaceVI.asi"; [IO.File]::WriteAllText("$vv\ViceHook.dll", "vise-bridge")
 
 # no launcher to say which: copies of Vodka with and without VISE are on this PC, so it's asked
 Remove-Item -LiteralPath $lc
-$env:OBM_TEST_DRIVES = "$drives\V;$drives\F"
+$env:SVI_TEST_DRIVES = "$drives\V;$drives\F"
 $out = Vodka "Y`r`n"
 Check "Vodka with and without VISE: it asks which" (($out -match "is on your PC without VISE too") -and ($out -match [regex]::Escape($fv)))
 Check "Vodka with and without VISE: yes means VISE's ViceHook" (($out -match "VISE is installed for this runner") -and ($out -notmatch "ViceHook isn't in that folder"))
 $out = Vodka "N`r`n"
 Check "Vodka with and without VISE: no means ViceHook is offered" (($out -notmatch "VISE is installed for this runner") -and ($out -match "ViceHook isn't in that folder"))
 # only the one with VISE on this PC: found with no question
-$env:OBM_TEST_DRIVES = "$drives\V"
+$env:SVI_TEST_DRIVES = "$drives\V"
 Remove-Item -LiteralPath "$al\vodka.exe"
 $out = Vodka ""
 Check "VISE found beside a Vodka that no launcher names" (($out -match "VISE is installed for this runner") -and ($out -notmatch "without VISE too"))

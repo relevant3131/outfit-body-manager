@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta - our answer in front of one of the game's functions, where no hook of the runner's can be had
+// SolaceVI 2.0.0 beta - our answer in front of one of the game's functions, where no hook of the runner's can be had
 // (Snow at Your Feet beside an older VISE: weather.cpp).
 //
 // The function starts with a jump of five bytes to a gate of ours, a few bytes in memory near the game. The gate leads to our code while

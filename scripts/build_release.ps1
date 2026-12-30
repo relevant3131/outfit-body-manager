@@ -1,13 +1,13 @@
 <#
-  Builds a release of Outfit & Body Manager on Windows (the release workflow runs it; it runs on a PC with Visual
+  Builds a release of SolaceVI on Windows (the release workflow runs it; it runs on a PC with Visual
   Studio 2022's C++ tools, Python 3.12 and, for Setup.exe, Inno Setup 6 too):
 
-    dist\OutfitBodyManager\                         the folder players get (also what Setup.exe installs)
-    dist\OutfitBodyManager-<v>-portable.zip         that folder, zipped (update.bat downloads this one)
-    dist\OutfitBodyManager-<v>-Setup.exe            the setup wizard
-    dist\OutfitBodyManager-<v>-SHA256SUMS.txt       both files' SHA-256 (update.bat checks against it)
+    dist\SolaceVI\                         the folder players get (also what Setup.exe installs)
+    dist\SolaceVI-<v>-portable.zip         that folder, zipped (update.bat downloads this one)
+    dist\SolaceVI-<v>-Setup.exe            the setup wizard
+    dist\SolaceVI-<v>-SHA256SUMS.txt       both files' SHA-256 (update.bat checks against it)
 
-  Steps: OutfitBodyManager.asi (the in-game menu, menu\build.bat's way); the app (PyInstaller); the scripts, docs and
+  Steps: SolaceVI.asi (the in-game menu, menu\build.bat's way); the app (PyInstaller); the scripts, docs and
   licences. Nothing is downloaded here; install.bat offers to download ViceHook on the player's PC
   (get_vicehook.ps1). Run it from a "x64 Native Tools" prompt, or after ilammy/msvc-dev-cmd (cl.exe, lib.exe and rc.exe on PATH).
 #>
@@ -20,14 +20,14 @@ if (-not $Version) { $Version = (Get-Content VERSION -TotalCount 1).Trim() }
 if ($Version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+(\.\d+)?)?$') { throw "VERSION must be x.y.z, x.y.z-beta.n or x.y.z-beta.n.m (got '$Version')" }
 $Shown = $Version -replace '-beta\.', ' beta '
 $Dist = Join-Path $Root "dist"
-$Stage = Join-Path $Dist "OutfitBodyManager"
+$Stage = Join-Path $Dist "SolaceVI"
 $Work = Join-Path $Root "build"
 foreach ($d in @($Dist, $Work)) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
 New-Item -ItemType Directory -Force -Path $Stage, $Work, "$Stage\licenses" | Out-Null
 function Step($t) { Write-Host ""; Write-Host "==== $t" -ForegroundColor Cyan }
 function Run($exe, [string[]]$a) { & $exe @a; if ($LASTEXITCODE -ne 0) { throw "$exe failed ($LASTEXITCODE)" } }
 
-Step "OutfitBodyManager.asi $Shown"
+Step "SolaceVI.asi $Shown"
 $parts = ($Version -split '-')[0].Split('.')
 $verBin = "$($parts[0]),$($parts[1]),$($parts[2]),0"
 $Build = if ($env:GITHUB_SHA) { $env:GITHUB_SHA.Substring(0, 7) } else { "" }  # 1.3.9: the log says which test build it is
@@ -38,10 +38,10 @@ $Build = if ($env:GITHUB_SHA) { $env:GITHUB_SHA.Substring(0, 7) } else { "" }  #
 ) | Set-Content -Encoding ascii menu\src\omversion.h
 Push-Location menu
 cmd /c "build.bat" | Out-Host
-$built = $LASTEXITCODE -eq 0 -and (Test-Path "build\OutfitBodyManager.asi")
+$built = $LASTEXITCODE -eq 0 -and (Test-Path "build\SolaceVI.asi")
 Pop-Location
 if (-not $built) { throw "menu\build.bat failed" }
-Copy-Item "menu\build\OutfitBodyManager.asi" "$Stage\OutfitBodyManager.asi"
+Copy-Item "menu\build\SolaceVI.asi" "$Stage\SolaceVI.asi"
 
 Step "The app $Shown"
 "VERSION = `"$Shown`"" | Set-Content -Encoding ascii app\version.py
@@ -49,21 +49,21 @@ Run python @("app\omcore.py")
 $vfile = Join-Path $Work "version_info.txt"
 @"
 VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[StringFileInfo([StringTable('040904B0', [
-  StringStruct('CompanyName', 'Flock'), StringStruct('FileDescription', 'Outfit & Body Manager'),
-  StringStruct('FileVersion', '$Shown'), StringStruct('InternalName', 'OutfitBodyManager'),
-  StringStruct('LegalCopyright', 'MIT License'), StringStruct('OriginalFilename', 'OutfitBodyManager.exe'),
-  StringStruct('ProductName', 'Outfit & Body Manager'), StringStruct('ProductVersion', '$Shown')])]),
+  StringStruct('CompanyName', 'Flock'), StringStruct('FileDescription', 'SolaceVI'),
+  StringStruct('FileVersion', '$Shown'), StringStruct('InternalName', 'SolaceVI'),
+  StringStruct('LegalCopyright', 'MIT License'), StringStruct('OriginalFilename', 'SolaceVI.exe'),
+  StringStruct('ProductName', 'SolaceVI'), StringStruct('ProductVersion', '$Shown')])]),
   VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 "@ | Set-Content -Encoding utf8 $vfile
 # 1.3.1: one folder (the exe beside its _internal folder), not one self-unpacking exe. Windows Defender took the 1.3.1
 # test build's Setup.exe for a trojan; a one-file app that unpacks itself to a temporary folder and runs from there is
 # what its guesses most often catch.
-Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed", "--name", "OutfitBodyManager",
+Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed", "--name", "SolaceVI",
              "--icon", (Resolve-Path "assets\icon.ico").Path, "--add-data", "$((Resolve-Path "assets\icon.ico").Path);.",
              "--add-data", "$((Resolve-Path "menu\assets\Sora-Medium.ttf").Path);.", "--add-data", "$((Resolve-Path "menu\assets\Sora-Bold.ttf").Path);.",
              "--version-file", $vfile, "--workpath", "$Work\pyi",
-             "--specpath", "$Work\pyi", "--distpath", "$Work\pyidist", "app\outfit_manager.py")
-Copy-Item "$Work\pyidist\OutfitBodyManager\*" $Stage -Recurse -Force
+             "--specpath", "$Work\pyi", "--distpath", "$Work\pyidist", "app\solacevi_app.py")
+Copy-Item "$Work\pyidist\SolaceVI\*" $Stage -Recurse -Force
 
 Step "Scripts, docs and licences"
 foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt", "runners.json", "install.sh")) { Copy-Item "installer\$f" $Stage }
@@ -73,7 +73,7 @@ Copy-Item docs\LINUX.txt "$Stage\LINUX.txt"
 $Shown | Set-Content -Encoding ascii "$Stage\version.txt"
 Copy-Item docs\README.txt "$Stage\README.txt"
 Copy-Item CHANGELOG.md "$Stage\CHANGELOG.md"
-Copy-Item LICENSE "$Stage\licenses\OutfitBodyManager-LICENSE.txt"
+Copy-Item LICENSE "$Stage\licenses\SolaceVI-LICENSE.txt"
 Copy-Item NOTICE.md "$Stage\licenses\NOTICE.md"
 Copy-Item menu\engine\LICENSE "$Stage\licenses\Engine-LICENSE.txt"
 Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Engine-THIRD-PARTY.txt"
@@ -89,16 +89,16 @@ Step "ViceHook, in the download (1.3.3)"
 if ($LASTEXITCODE -ne 0) { Write-Host "  (ViceHook isn't in this package: the installer downloads it)" }
 
 Step "Packages"
-$zip = Join-Path $Dist "OutfitBodyManager-$Version-portable.zip"
+$zip = Join-Path $Dist "SolaceVI-$Version-portable.zip"
 Compress-Archive -Path $Stage -DestinationPath $zip -CompressionLevel Optimal
 $files = @($zip)
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 if (Test-Path $iscc) {
   Run $iscc @("/Q", "/DAppVersion=$Version", "/DSourceDir=$Stage", "installer\setup.iss")
-  $files += (Join-Path $Dist "OutfitBodyManager-$Version-Setup.exe")
+  $files += (Join-Path $Dist "SolaceVI-$Version-Setup.exe")
 } else { Write-Warning "Inno Setup isn't installed: no Setup.exe this time" }
 $sums = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path $f -Leaf) }
-[IO.File]::WriteAllLines((Join-Path $Dist "OutfitBodyManager-$Version-SHA256SUMS.txt"), [string[]]$sums)
+[IO.File]::WriteAllLines((Join-Path $Dist "SolaceVI-$Version-SHA256SUMS.txt"), [string[]]$sums)
 Write-Host ""
 Get-ChildItem $Dist -File | Format-Table Name, Length

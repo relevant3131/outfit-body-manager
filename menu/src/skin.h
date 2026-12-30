@@ -1,10 +1,10 @@
-// Outfit & Body Manager 2.0.0 beta 2 - what the new menu brings along (skin.cpp): its lettering, the banner picture and the
-// keyboard sounds, all inside OutfitBodyManager.asi (menu/assets, OutfitBodyManager.rc).
+// SolaceVI 2.0.0 beta 2 - what the new menu brings along (skin.cpp): its lettering, the banner picture and the
+// keyboard sounds, all inside SolaceVI.asi (menu/assets, SolaceVI.rc).
 #pragma once
 #include <cstdint>
 #include <string>
 namespace skin {
-// Script thread, once: the files put where ViceHook reads them from (<mods>\OutfitBodyManager\look), and the lettering, the
+// Script thread, once: the files put where ViceHook reads them from (<mods>\SolaceVI\look), and the lettering, the
 // picture and the sound calls looked up. Whatever this ViceHook hasn't got is left out: the menu works without all of it.
 void init();
 int font(bool bold);                       // a font number for drawTextFont, -1: none, the standard lettering then
@@ -27,7 +27,7 @@ Blur blurState();
 void blur(float x, float y, float w, float h, float strength);  // nothing unless BLUR_ON
 bool setInFrame(bool on, std::string* why);                     // that line, on or off
 std::string iniWith(const std::string& text, const char* section, const char* key, const char* value, bool* ok);  // an ini file's text with one value changed
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void simStart(int inFrame, bool fades);  // as if the game had started with that line, with or without drawGradient
 #endif
 }  // namespace skin

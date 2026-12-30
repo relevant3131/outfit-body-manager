@@ -1,4 +1,4 @@
-// Outfit & Body Manager 1.3.9: how far the hips and the feet move so that a body of another size than the character's own stands
+// SolaceVI 1.3.9: how far the hips and the feet move so that a body of another size than the character's own stands
 // as it would naturally: feet on the ground, legs as straight as their own. Only the sums, no game in it: bodyshape.cpp's pose hook
 // uses it, and the menu test runs it on a stand-in for the game's legs.
 //

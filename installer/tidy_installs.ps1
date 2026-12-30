@@ -1,5 +1,5 @@
 <#
-  Outfit & Body Manager - after the menu went into the mods folder the player picked (install.bat runs it, 1.1.3).
+  SolaceVI - after the menu went into the mods folder the player picked (install.bat runs it, 1.1.3).
 
   Installers before 1.1.3 put the menu into the mods folders they guessed, before the player picked one: when the
   runner loads mods from another folder, the game never loaded the menu, and the desktop app kept its library in the
@@ -15,7 +15,7 @@
 #>
 param([string]$Keep, [string]$HadMenu = "0")
 $ErrorActionPreference = "SilentlyContinue"
-$state = Join-Path $env:LOCALAPPDATA "OutfitBodyManager"
+$state = Join-Path $env:LOCALAPPDATA "SolaceVI"
 New-Item -ItemType Directory -Force -Path $state | Out-Null
 function Full($p) { if (-not $p) { return $null }; try { return [IO.Path]::GetFullPath($p.Trim().Trim('"')).TrimEnd('\') } catch { return $null } }
 function Same($a, $b) { return $a -and $b -and ($a.ToLowerInvariant() -eq $b.ToLowerInvariant()) }
@@ -27,18 +27,18 @@ $was = New-Object System.Collections.Generic.List[string]
 function Add($p) { $f = Full $p; if ($f -and -not (Same $f $Keep) -and -not ($was | Where-Object { Same $_ $f })) { $was.Add($f) } }
 $inst = Join-Path $state "installs.txt"
 if (Test-Path -LiteralPath $inst) { foreach ($l in [IO.File]::ReadAllLines($inst)) { if ($l.Trim()) { Add ($l.Split('|')[-1]) } } }
-$cfgFile = Join-Path $env:APPDATA "OutfitBodyManager\config.json"
+$cfgFile = Join-Path $env:APPDATA "SolaceVI\config.json"
 try { $cfg = Get-Content -Raw -LiteralPath $cfgFile | ConvertFrom-Json; if ($cfg.game_folder) { Add $cfg.game_folder; Add (Join-Path $cfg.game_folder "mods") } } catch { }
 foreach ($r in @("victory", "darner", "larp", "VODKA")) { Add (Join-Path $env:LOCALAPPDATA "$r\mods") }
 
-$withMenu = @($was | Where-Object { Test-Path -LiteralPath (Join-Path $_ "OutfitBodyManager.asi") })
-$withData = @($was | Where-Object { Test-Path -LiteralPath (Join-Path $_ "OutfitBodyManager\library") -PathType Container })
+$withMenu = @($was | Where-Object { Test-Path -LiteralPath (Join-Path $_ "SolaceVI.asi") })
+$withData = @($was | Where-Object { Test-Path -LiteralPath (Join-Path $_ "SolaceVI\library") -PathType Container })
 
 # Outfits and body types saved in another folder: into the picked folder's library too.
 $copied = 0
-$lib = Join-Path $Keep "OutfitBodyManager\library"
+$lib = Join-Path $Keep "SolaceVI\library"
 foreach ($d in $withData) {
-  $from = Join-Path $d "OutfitBodyManager\library"
+  $from = Join-Path $d "SolaceVI\library"
   foreach ($f in @(Get-ChildItem -LiteralPath $from -Recurse -File)) {
     $rel = $f.FullName.Substring($from.Length).TrimStart('\')
     $to = Join-Path $lib $rel
@@ -65,9 +65,9 @@ if ($withMenu.Count) {
   $yes = Read-Host "  Take the menu out of $(if ($withMenu.Count -eq 1) {'that folder'} else {'those folders'})? Your saves stay. [Y/N]"
   if ($yes -match '^[Yy]') {
     foreach ($d in $withMenu) {
-      Remove-Item -LiteralPath (Join-Path $d "OutfitBodyManager.asi") -Force
-      Get-ChildItem -LiteralPath $d -Filter "OutfitBodyManager-old-*.bak" | Remove-Item -Force
-      if (Test-Path -LiteralPath (Join-Path $d "OutfitBodyManager.asi")) { Write-Host "  Couldn't take it out of $d (close the game first)."; $keepAlso += $d }
+      Remove-Item -LiteralPath (Join-Path $d "SolaceVI.asi") -Force
+      Get-ChildItem -LiteralPath $d -Filter "SolaceVI-old-*.bak" | Remove-Item -Force
+      if (Test-Path -LiteralPath (Join-Path $d "SolaceVI.asi")) { Write-Host "  Couldn't take it out of $d (close the game first)."; $keepAlso += $d }
       else { Write-Host "  Taken out of $d" }
     }
   } else { $keepAlso = $withMenu }

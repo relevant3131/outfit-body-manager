@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/promo/banner.png" alt="Outfit &amp; Body Manager: save, wear and share outfits and body types for Jason and Lucia">
+  <img src="media/promo/banner.png" alt="SolaceVI: save, wear and share outfits and body types for Jason and Lucia">
 </p>
 
 <p align="center">
@@ -141,7 +141,7 @@
 <table>
   <tr>
     <td align="center"><h3>1</h3></td>
-    <td>Download <b><code>OutfitBodyManager-&lt;version&gt;-Setup.exe</code></b> from <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Releases</a></b>.</td>
+    <td>Download <b><code>SolaceVI-&lt;version&gt;-Setup.exe</code></b> from <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Releases</a></b>.</td>
   </tr>
   <tr>
     <td align="center"><h3>2</h3></td>
@@ -165,9 +165,9 @@ load Windows plugins, so use its run.sh way for mods.
 <summary><b>Portable zip, updating and uninstalling</b></summary>
 <br>
 
-- **Portable zip:** extract it anywhere and double-click **`install.bat`**. Or copy `OutfitBodyManager.asi` into the
+- **Portable zip:** extract it anywhere and double-click **`install.bat`**. Or copy `SolaceVI.asi` into the
   mods folder that has `ViceHook.dll` in it.
-- **Updating:** press **Update now** in the app, or run **`update.bat`** (Start menu: *Update Outfit & Body Manager*).
+- **Updating:** press **Update now** in the app, or run **`update.bat`** (Start menu: *Update SolaceVI*).
   It downloads the newest release, checks its SHA-256, and updates the app and the in-game menu in every install.
 - **Uninstalling:** run **`uninstall.bat`**, or uninstall it from Windows Settings. Your library is left in place.
 - **Used an early test build?** Its installer moved other mods into an `OutfitBodyManager-backup` folder beside the
@@ -190,12 +190,12 @@ into the app and it's in your game.
 
 | Part | File | What it is |
 | --- | --- | --- |
-| In-game menu | `OutfitBodyManager.asi` | A ViceHook plugin ([menu/](menu/README.md)): its own menu, with the wardrobe and body shape engine built in ([menu/engine/](menu/engine/README.md)) |
-| Desktop app | `OutfitBodyManager.exe` | Your library, share codes, looks as files, update banner ([app/](app)) |
+| In-game menu | `SolaceVI.asi` | A ViceHook plugin ([menu/](menu/README.md)): its own menu, with the wardrobe and body shape engine built in ([menu/engine/](menu/engine/README.md)) |
+| Desktop app | `SolaceVI.exe` | Your library, share codes, looks as files, update banner ([app/](app)) |
 | Installer | `install.bat`, `update.bat`, `uninstall.bat`, `Setup.exe` | Finds the mods folder with ViceHook in it (or installs ViceHook) and installs the menu ([installer/](installer)) |
 
 The game and the app share one library: a JSON file per outfit, body type or character in
-`mods\OutfitBodyManager\library\` (`outfits`, `bodies`, `both`: characters are kept in `both`). Saving in game shows up in the app within a second,
+`mods\SolaceVI\library\` (`outfits`, `bodies`, `both`: characters are kept in `both`). Saving in game shows up in the app within a second,
 and the other way round.
 
 Share codes are `OUTFIT1-…`, `BODY1-…` and `BOTH1-…`: a version byte, compressed JSON and a CRC32 checksum. Every code
@@ -222,7 +222,7 @@ is checked strictly before anything is saved.
 - Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT). Body Shape and Face
   Shape research by Modmee, KLVS and Z-ROX. Snow on the Ground research from Dynamic Weather & Seasons by lagman-kgierek. [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT). Licences and full credits
   are in [NOTICE.md](NOTICE.md) and in `licenses\` in the release.
-- Outfit & Body Manager is MIT licensed: see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+- SolaceVI is MIT licensed: see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
 
 <p align="center"><sub>Story mode only. It never touches online play.</sub></p>
 

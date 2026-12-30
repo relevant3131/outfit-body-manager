@@ -1,15 +1,15 @@
--- /obmped cs_abel      you're that person, whoever you were before
--- /obmped              says who you are now
+-- /solaceped cs_abel      you're that person, whoever you were before
+-- /solaceped              says who you are now
 -- For a server of your own: anyone on it can use the command.
 local Z = ZexM or SixM  -- the newer name of ZexM's functions, and the older one
 
-local function say(text) print('[obm_ped] ' .. text) end
+local function say(text) print('[solace_ped] ' .. text) end
 
 local busy = false
-RegisterCommand('obmped', function(_, args)
+RegisterCommand('solaceped', function(_, args)
     if not Z or not Z.SetPlayerModel then return say("This ZexM doesn't have the function this needs. Update ZexM and try again.") end
     local model = args and args[1]
-    if not model then return say('You are ' .. tostring(Z.GetPlayerModel and Z.GetPlayerModel() or '?') .. '. Type a name after it, like: obmped cs_abel') end
+    if not model then return say('You are ' .. tostring(Z.GetPlayerModel and Z.GetPlayerModel() or '?') .. '. Type a name after it, like: solaceped cs_abel') end
     if not model:match('^[%w_]+$') or #model > 64 then return say('That is not a model name: ' .. model) end
     if busy then return say('One moment: still changing.') end
     busy = true

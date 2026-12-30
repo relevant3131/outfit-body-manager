@@ -16,7 +16,7 @@
 // way the selected language does it (Turkish i -> I with a dot, accents and Cyrillic kept), after the language list
 // of pull requests #80 (French, urattems), #73 (Brazilian Portuguese, Guilherme) and #51 (Turkish, akarakalp). Polish
 // (0.12.1): An0th3r, pull request #141.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cctype>
 #include <cstring>

@@ -1,4 +1,4 @@
-// Outfit & Body Manager - Face Swap (Wardrobe) and Body Swap (Body Shape), 1.1.0: another character's face, or body, on
+// SolaceVI - Face Swap (Wardrobe) and Body Swap (Body Shape), 1.1.0: another character's face, or body, on
 // Jason or Lucia, picked from every person in the game's ped list, with Undo and a way back to their own. Our own code,
 // on the engine's MetaPed calls.
 //
@@ -25,7 +25,7 @@
 // body of the person you aim at, else the nearest one (25 m), exactly as they are. While a change runs, a card says
 // what's going on (omui::working), so a few seconds' wait never looks like the game hung. The person under the menu's
 // selection is read ahead (once you stay on them for a moment), so picking them is quick.
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "fornow.h"
 #include "faces.h"
 #include "library.h"
@@ -344,7 +344,7 @@ void save() {
         if (d.second.read) ini.set(util::fmt("person.%016llX", (unsigned long long)d.first), d.second.pieces.empty() ? "-" : piecesText(d.second.pieces));
         if (d.second.bodyRead) ini.set(util::fmt("personbody.%016llX", (unsigned long long)d.first), bodyStr(d.second.body));
     }
-    ini.save(path(), "# Outfit & Body Manager: Face Swap and Body Swap. Another person's face or body on Jason and Lucia; their own (own_*);\n"
+    ini.save(path(), "# SolaceVI: Face Swap and Body Swap. Another person's face or body on Jason and Lucia; their own (own_*);\n"
                      "# person.* what's known of each person picked (their keyed face and body pieces, - for none), personbody.* their\n"
                      "# body controls and size.\n");
 }
@@ -4550,7 +4550,7 @@ void ownRows(ui::Menu& m) {
 
 #include "friend_look.inc"
 #include "swap_new.inc"
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone
 void testAgain() { g_lead[0] = g_lead[1] = Lead{}, g_lastPed = Ped{}, load(); }  // the simulator: a new session, with what faces.ini has
 void testPart(int k, uint64_t model) { choose(k ? BODY : FACE, model); }
