@@ -335,7 +335,6 @@ bool pickList(uint32_t id) { const std::string n = personPiece(id) ? listName(id
 void notePick(const Ped& p, uint32_t id, const std::vector<metaped::Worn>& before);
 void unpick(const Ped& p, uint32_t id, bool back);
 double g_peoplesAt = 0;  // when a piece of the game's people last went on or came off
-std::vector<metaped::Worn> g_pickBefore;  // what was on before the preview of the piece being picked (previewCommit)
 // How the game hands a piece out, for its description (catalog_shop / awards / unlocks, decoded for 0.11.0).
 std::string flagNote(const CatItem& c) {
     std::string s;
@@ -512,24 +511,19 @@ bool g_bakeHold = false;  // 0.13.1: a batch of changes to a look from Wear Thei
 // Outfit & Body Manager 1.1.4: Preview While Browsing. Rest on a piece in a Wardrobe list for a moment and it goes on the
 // character for a look; move on and it comes off again, leave the list and what they wore is back. Select it to keep it.
 bool g_preview = false;  // OBM 1.2.0: off until turned on (it took picked pieces back off in a test build)
+void previewRow(ui::Menu& m, const char* more = "");
 std::vector<uint32_t> g_fitTodo;               // 1.3.9: the open list's hair and makeup rows, still to be looked at (fitTick)
-std::vector<uint32_t> g_rowItem;               // the item each row of the category page stands for (0: none, or worn)
-std::vector<uint32_t> g_rowPack;               // 1.4.1, Search All Clothing: and its pack, for an extra piece
+struct RowPiece { uint32_t item = 0, pack = 0; };  // the piece a row of a list stands for (0: none, worn, or not for a look), and an extra piece's pack
+std::vector<RowPiece> g_rowPiece;
+void rowIs(const ui::Menu& m, uint32_t item, uint32_t pack = 0) { g_rowPiece.resize(m.items.size()), g_rowPiece.back() = {item, pack}; }  // the row just made
 int g_prevFor = -1;                            // 1.4.1: the row being put on for a look (-1 none): moved off it, it isn't waited for
 bool previewLeft();
-std::vector<metaped::Worn> g_prevBefore;        // what they wore before the first preview on this page
-uint32_t g_prevItem = 0, g_prevCat = 0;         // the piece on for a look now
-uint32_t g_prevAs = 0;                          // 1.4.1: the item it went on as (an NPC's piece can go on by another of its items)
-bool g_prevActive = false, g_prevBusy = false;
-int g_prevRow = -1;
 int g_moreMenu = -1, g_moreList = -1;           // 1.3.9: the pages of what the game's people wear (peopleRows)
-double g_prevSince = 0;
-void previewCommit(uint32_t id);
-int g_prevCam = -1;                             // the camera that faces the character while a preview is on
-int g_prevPart = 0;                             // where it looks: 0 the whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands
-double g_prevOnAt = 0;                          // 1.2.0: when the piece on for a look went on (the clothing pictures)
-Ped g_prevWho;
-bool g_prevPaused = false;                      // 1.2.0: a clothing picture is being made: no piece changes meanwhile
+void previewCommit();
+// 2.0.0 beta 34: a piece goes on or comes off only for a look (worker). Nothing is kept of it then: not with the look they wear, not as
+// a pick of theirs, not as the hair they have now; and nothing is built for it by itself.
+bool g_trying = false;
+std::vector<metaped::Worn> wearsNow(const Ped& p);  // what they wear, without the piece that's on for a look
 // #75: the outfit's live-look pieces on the story character, checked after the wardrobe's build has landed (dressStoryLive).
 struct LiveResult { int put = 0, off = 0, rounds = 0; std::vector<uint32_t> missing; };
 LiveResult dressStoryLive(const Ped& p, const std::vector<uint32_t>& live, const std::string& who, double builtAt);
@@ -2040,9 +2034,8 @@ void groupCategories(ui::Menu& m, int group, size_t from) {
         {"Jewellery and watches", "", {"Chains*", "Necklaces*", "Watches*", "Bracelets", "Rings"}},
         {"Gloves, bags and armor", "", {"Gloves", "Bags", "Body Armor"}}};
     static const std::vector<ui::Group> kBody = {
-        {"Hair", "", {"Hairstyles", "More Hair Colors", "Hair Color Picker", "Any Hair Colour", "Hair Red", "Hair Green", "Hair Blue"}},
-        {"Beard, brows and chest hair", "", {"Facial Hair", "Facial Hair Color", "Eyebrows", "Brow Gel", "Chest Hair", "Facial Hair & Brow Color Picker", "Any Facial Hair & Brow Colour",
-                                             "Facial Hair Red", "Facial Hair Green", "Facial Hair Blue"}},
+        {"Hair", "", {"Hairstyles", "More Hair Colors", "Hair Color Picker"}},
+        {"Beard, brows and chest hair", "", {"Facial Hair", "Facial Hair Color", "Eyebrows", "Brow Gel", "Chest Hair", "Facial Hair & Brow Color Picker"}},
         {"Makeup and nails", "", {"Makeup", "Lashes", "Nails"}},
         {"Body hair and skin", "", {"Body Hair", "Skin Details"}},
         {"Tattoos, piercings and grillz", "", {"Tattoos", "Piercings*", "Earrings*", "Grillz"}}};
@@ -2064,8 +2057,8 @@ void addCategories(ui::Menu& m, int group) {
     }
     for (int c = 0; c < kCatCount; ++c) {
         if (kCats[c].group != group) continue;
-        // 1.3.2 (Nate: "remove the original hair color menu because it doesnt even work"): the Hair Color Picker and Any
-        // Hair Colour below take its place.
+        // 1.3.2 (Nate: "remove the original hair color menu because it doesnt even work"): the Hair Color Picker
+        // below takes its place.
         if (group == 1 && std::string(kCats[c].name) == "Hair Color") continue;
         const int n = count[size_t(c)], own = have[size_t(c)];
         if (!n || (g_ownedOnly && !own)) continue;
@@ -2702,7 +2695,7 @@ double g_searchSpent = 0;    // and for how long it did, all its pieces together
 // Worker: brings in one likely wearer's kit after another until the game knows the piece. True when it does.
 bool searchKit(uint32_t item, int g, const Ped& p) {
     g_searchCut = g_stopLooking = false;
-    if (g_prevBusy) {
+    if (g_trying) {
         g_searchCut = true, g_kitNote = "select it to look for somebody who wears it";
         return false;
     }
@@ -3174,7 +3167,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     if (!alive(p)) return say(util::fmt(i18n::tr("%s is gone").c_str(), shown.c_str()));
     metaped::PieceKey k;
     const bool byExact = saved && saved->item == id && exactKeyOf(p, *saved, &k);
-    const bool standIns = !saved && (!quiet || g_prevBusy);  // only for a piece picked from a list
+    const bool standIns = !saved && (!quiet || g_trying);  // only for a piece picked from a list
     // OBM 1.2.0: a piece in no table of ours (a copied person's jewellery) by the game's key builder with its own pack
     bool keyed = byExact ? true : pack ? extraKey(p, id, pack, &k) || metaped::pieceKey(p, id, &k, &why, pack)
                       : metaped::pieceKey(p, id, &k, &why) || (catalog(id) == nullptr && extraKey(p, id, 0, &k));
@@ -3589,17 +3582,18 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     util::log("wardrobe: %s on %s: key %016llX %08X gender %d, loaded in %.2f s (%d requests), took off [%s], went into [%s], replaced [%s], look %zu -> %zu components, %s",
               name.c_str(), who.c_str(), (unsigned long long)key.lo, key.hi, key.gender, loadTime, asks, metaped::list(off).c_str(), intoList.c_str(),
               replacedList.c_str(), before.size(), after.size(), shows ? "changed" : "UNCHANGED");
-    g_putOnAt[id] = g_putOnAt[wornId] = util::now();
-    for (uint32_t it : {id, wornId}) g_following ? void(g_followed.insert(it)) : void(g_followed.erase(it));
-    for (uint32_t c : into)  // 1.3.2: a hair change of the player's (faces.cpp's hair watch takes it as the hair now)
+    if (!g_trying) g_putOnAt[id] = g_putOnAt[wornId] = util::now();
+    if (!g_trying) for (uint32_t it : {id, wornId}) g_following ? void(g_followed.insert(it)) : void(g_followed.erase(it));
+    if (!g_trying) for (uint32_t c : into)  // 1.3.2: a hair change of the player's (faces.cpp's hair watch takes it as the hair now)
         if (metaped::hair(c) || metaped::name(c).find("hair") != std::string::npos) g_hairChangedAt = util::now();
     // A hair or brow colour colours the catalog's hairstyles; most peds' own hair isn't one of them.
     const CatItem* ci = catalog(id);
     const std::string catName = ci ? kCats[ci->parts].name : listName(id);
-    if (catName == "Hairstyles" && p == game::me()) haircolour::seenAs(-1, 0, "");  // 1.3.9: another hairstyle has its own colour
+    if (!g_trying && catName == "Hairstyles" && p == game::me()) haircolour::seenAs(-1, 0, "");  // 1.3.9: another hairstyle has its own colour
     // 1.3.8 (Nate: Jet Black and Intense Red "didn't work"): a slider colour kept from before is written on the hair
     // every moment and drew over the list's colour. The last choice wins: the sliders' colour is let go.
-    if ((catName == "Hair Color" || catName == "Facial Hair & Brow Color") && p == game::me())
+    // (2.0.0 beta 34: a brow or a brow colour from the Eyebrows list too: an older save's own beard and brow colour drew over it)
+    if (!g_trying && (catName == "Hair Color" || catName == "Facial Hair & Brow Color" || catName == "Eyebrows") && p == game::me())
         haircolour::pickerChose(game::lead(), catName == "Hair Color" ? 0 : 1);
     bool ownHair = false;
     if (catName == "Hair Color" || catName == "Facial Hair & Brow Color")
@@ -3631,7 +3625,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     // set it replaces comes off whole (the old head too).
     bool withHead = false;
     if (shows && std::find(into.begin(), into.end(), kCostumeCat) != into.end()) withHead = dressCostume(p, who, id, xi);
-    {   // 0.13.1: on a lead in a look from Wear Their Look, a change to the look: kept with it (wearlook.cpp)
+    if (!g_trying) {   // 0.13.1: on a lead in a look from Wear Their Look, a change to the look: kept with it (wearlook.cpp)
         metaped::Worn rec;
         rec.item = wornId;  // 2.0.0 beta 4.1: what's on, never the name of the row it was picked from
         rec.cat = into.empty() ? 0 : into[0];
@@ -3706,10 +3700,9 @@ namespace {
 bool wearOnPed(const Ped p, const std::string who, const uint32_t id, const std::string name, const bool quiet, const uint32_t pack, const metaped::Worn* saved) {
     // 1.3.1: no second try with the other gender's key (Nate's log, 21:05: refused both ways on a body of gender 0; it
     // only made each refusal take twice as long)
-    if (!personPiece(id) || g_prevBusy)
-        return wearOnPedOnce(p, who, id, name, quiet, pack, saved) || (g_lastRefused && !g_prevBusy && takesAgain(p, name) && wearOnPedOnce(game::me(), who, id, name, quiet, pack, saved));
-    const std::vector<metaped::Worn> before = pickList(id) && !g_pickBefore.empty() ? g_pickBefore : everyPiece(p);  // 1.3.9
-    g_pickBefore.clear();
+    if (!personPiece(id) || g_trying)
+        return wearOnPedOnce(p, who, id, name, quiet, pack, saved) || (g_lastRefused && !g_trying && takesAgain(p, name) && wearOnPedOnce(game::me(), who, id, name, quiet, pack, saved));
+    const std::vector<metaped::Worn> before = everyPiece(p);  // 1.3.9
     Ped now = p;
     bool on = wearOnPedOnce(p, who, id, name, quiet, pack, saved);
     if (!on && g_lastRefused && takesAgain(p, name)) on = wearOnPedOnce(now = game::me(), who, id, name, quiet, pack, saved);
@@ -3723,7 +3716,7 @@ void (*g_onPieceOff)(const Ped&, uint32_t) = nullptr;
 bool takeOffPedOnce(const Ped p, const std::string who, const uint32_t item, const uint32_t cat, const std::string name, const bool quiet);
 bool takeOffPed(const Ped p, const std::string who, const uint32_t item, const uint32_t cat, const std::string name, const bool quiet) {
     const bool off = takeOffPedOnce(p, who, item, cat, name, quiet);
-    if (off && !g_prevBusy && personPiece(item)) unpick(p, item, true), g_peoplesAt = util::now();  // 1.3.9: their own back in its place
+    if (off && !g_trying && personPiece(item)) unpick(p, item, true), g_peoplesAt = util::now();  // 1.3.9: their own back in its place
     return off;
 }
 bool takeOffPedOnce(const Ped p, const std::string who, const uint32_t item, const uint32_t cat, const std::string name, const bool quiet) {
@@ -3790,8 +3783,8 @@ bool takeOffPedOnce(const Ped p, const std::string who, const uint32_t item, con
     }
     std::vector<uint32_t>& mine = addedOn(p);
     mine.erase(std::remove(mine.begin(), mine.end(), item), mine.end());
-    if (gone) wearlook::pieceOff(p, item);  // 0.13.1: off a look from Wear Their Look: kept off it
-    if (gone && g_onPieceOff) g_onPieceOff(p, item);  // 1.3.9: off a swap's or clone's pieces too (they'd go back on with it)
+    if (gone && !g_trying) wearlook::pieceOff(p, item);  // 0.13.1: off a look from Wear Their Look: kept off it
+    if (gone && g_onPieceOff && !g_trying) g_onPieceOff(p, item);  // 1.3.9: off a swap's or clone's pieces too (they'd go back on with it)
     if (!g_bakeHold && !g_savingOn && gone && cat && metaped::covers(cat) && wearlook::lookOn(p) && !wearlook::applying() && !wearlook::bake(p)) return false;  // 0.13.1: built again as a whole
     util::log("wardrobe: took %s (%08X) off %s %s: look %zu -> %zu components, %s", name.c_str(), item, who.c_str(), how, before.size(), after.size(),
               gone ? "changed" : "unchanged");
@@ -5277,12 +5270,32 @@ void extraSearchRows(ui::Menu& m, size_t n) {
     m.action(util::fmt("Search in %s", i18n::tr(m.title).c_str()), "Filter by name.", [] { search(ui::currentMenu()); });
     if (!m.filter.empty()) m.action("Clear Search", "Show the whole page.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
 }
+// The Extra Pieces groups a piece is in, as bits: the shops' pieces by kItems row, then the extra ones by kExtras row.
+const std::vector<uint32_t>& groupBits() {
+    static std::vector<uint32_t> v;
+    if (!v.empty()) return v;
+    v.assign(size_t(kItemCount + kExtraCount), 0);
+    for (int i = 0; i < kThemeItemCount + int(namedItems().size()); ++i) {
+        const ThemeItem& t = themeItemAt(i);
+        const CatItem* c = t.extra ? nullptr : catalog(t.item);
+        const ExtraItem* x = t.extra ? extra(t.item, t.pack) : nullptr;
+        if (c || x) v[size_t(c ? c - kItems : kItemCount + (x - kExtras))] |= 1u << t.theme;
+    }
+    return v;
+}
+constexpr uint32_t kCostumeBit = 1u << 3;  // kThemes' Costumes
+// An extra piece's row (kExtras): it can be put on for a look, unless it's a phone case, or a costume: a set with a head of its own.
+void extraRowIs(const ui::Menu& m, int i) {
+    if (kExtras[i].kind != kExtraPhone && !(groupBits()[size_t(kItemCount + i)] & kCostumeBit)) rowIs(m, kExtras[i].item, kExtras[i].pack);
+}
+void extraPreviewRow(ui::Menu& m) { previewRow(m, " Extra pieces take a moment longer, and costumes aren't previewed."); }
 // A group's page: its catalog pieces go on as on their category pages (Jason's / Lucia's wardrobe, or the live look),
 // its extra pieces by key.
 void themeRows(ui::Menu& m, int t, bool male, bool both) {
     m.title = i18n::tr(themeTitle(t));
     const int key = g_extraStory ? g_storyKey : liveBody().key;
     const std::vector<int>& rows = extraLists(g_extraStory, male, both, key).themes[size_t(t)];
+    if (g_extraStory) extraPreviewRow(m);
     extraSearchRows(m, rows.size());
     const std::string f = util::lower(m.filter);
     const std::string put = i18n::tr("Select to put it on. Item 0x%08X, pack 0x%08X."), putCat = i18n::tr("Select to put it on. Item 0x%08X.%s");
@@ -5296,7 +5309,8 @@ void themeRows(ui::Menu& m, int t, bool male, bool both) {
             const int row = int(x - kExtras);
             if (!f.empty() && xname(row, true).find(f) == std::string::npos) continue;
             m.action(xrow(row, both), util::fmt(put.c_str(), id, pack ? pack : 0x44E21C90u),
-                     [row] { wearExtra(kExtras[row].item, kExtras[row].pack, xrow(row, g_extraBoth)); });
+                     [row] { if (g_extraStory) previewCommit(); wearExtra(kExtras[row].item, kExtras[row].pack, xrow(row, g_extraBoth)); });
+            if (g_extraStory) extraRowIs(m, row);
             continue;
         }
         const CatItem* c = catalog(id);
@@ -5304,10 +5318,11 @@ void themeRows(ui::Menu& m, int t, bool male, bool both) {
         if (!f.empty() && util::lower(l).find(f) == std::string::npos) continue;
         m.action(l, catTitle(c->cat, male) + ". " + util::fmt(putCat.c_str(), id, c->gender == 1 ? men.c_str() : c->gender == 2 ? women.c_str() : "") + flagNote(*c),
                  [id, l] {
-                     if (g_extraStory) return setPiece(id, l, true);
+                     if (g_extraStory) return previewCommit(), setPiece(id, l, true);
                      livePut(id, l);
                  });
         if (fitsNot(g_extraStory ? game::me() : liveTarget(), id)) m.na();  // 1.3.9: greyed out
+        else if (g_extraStory) rowIs(m, id);
     }
 }
 
@@ -5363,7 +5378,7 @@ void peopleLinks(ui::Menu& m, std::initializer_list<const char*> names, bool sto
 void morePicked(int row, bool worn, const std::string& l) {
     const ExtraItem& x = kExtras[row];
     const uint32_t id = x.item, pack = x.pack;
-    if (g_extraStory) previewCommit(id);
+    if (g_extraStory) previewCommit();
     if (!worn) return wearExtra(id, pack, l);
     const std::string list = listName(id);
     if (list == "Hairstyles" || list == "Hair Color" || list == "Facial Hair & Brow Color")
@@ -5387,7 +5402,7 @@ void morePicked(int row, bool worn, const std::string& l) {
 void moreListRows(ui::Menu& m, const std::vector<int>& rows, bool both) {
     const std::string f = util::lower(m.filter);
     const Ped p = g_extraStory ? persPed() : liveTarget();
-    const std::vector<metaped::Worn> on = alive(p) ? everyPiece(p) : std::vector<metaped::Worn>{};
+    const std::vector<metaped::Worn> on = wearsNow(p);
     const std::string put = i18n::tr("Select to put it on. Item 0x%08X."), off = i18n::tr("Wearing it now (select to take it off). Item 0x%08X.");
     m.items.reserve(m.items.size() + rows.size() + 1);
     for (int i : rows) {
@@ -5397,9 +5412,8 @@ void moreListRows(ui::Menu& m, const std::vector<int>& rows, bool both) {
         const bool worn = wearsPiece(on, x.item);
         m.action(l, util::fmt((worn ? off : put).c_str(), x.item), [i, worn, l] { morePicked(i, worn, l); })
             .val([worn] { return i18n::tr(worn ? "Wearing" : "Put On"); });
-        g_rowItem.resize(m.items.size(), 0);
         if (!worn && fitsNot(p, x.item)) m.val(nullptr).na();  // tried, and the game has no way to put it on this body
-        else if (!worn) g_rowItem.back() = x.item;
+        else if (!worn) rowIs(m, x.item);
     }
 }
 // A shop piece's row on the live pages (its list's page and, 1.4.1, the search over all of them).
@@ -5422,7 +5436,7 @@ void buildPeopleMenus() {
         const std::vector<int> rows = peopleRows(g_moreCat, male, both);
         m.section("Look through them");
         m.action(util::fmt("Search in %s", i18n::tr(m.title).c_str()), "Filter by name.", [] { search(ui::currentMenu()); });
-        g_rowItem.clear();
+        g_rowPiece.clear();
         if (!m.filter.empty()) {
             m.action("Clear Search", "Show the whole page.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
             return moreListRows(m, rows, both);
@@ -5444,16 +5458,13 @@ void buildPeopleMenus() {
         m.title = i18n::tr(kStr[g_moreGroup]);
         std::vector<int> rows = peopleRows(g_moreCat, male, both);
         rows.erase(std::remove_if(rows.begin(), rows.end(), [](int i) { return kExtras[i].variant != g_moreGroup; }), rows.end());
-        g_rowItem.clear();
+        g_rowPiece.clear();
         if (g_extraStory || rows.size() >= kExtraSearchFrom || !m.filter.empty()) m.section("Look through them");
         if (g_extraStory)
-            m.toggle("Preview While Browsing", &g_preview, "Rest on a piece for a moment and it goes on the character, and the camera "
-                     "turns to show it from the front: move on and it comes off, leave the list and what they wore is back. "
-                     "Select a piece to keep it.");
+            previewRow(m);
         extraSearchRows(m, rows.size());
         m.section(m.title, "select one to put it on");
         moreListRows(m, rows, both);
-        g_rowItem.resize(m.items.size(), 0);
     };
 }
 
@@ -5521,12 +5532,14 @@ void buildLiveMenus() {
         const bool male = g_extraStory ? g_male == 1 : liveBody().male;
         const bool both = g_extraBoth = g_extraStory ? g_allGenders : g_liveAllGenders;
         const int g = g_extraGroup;
+        g_rowPiece.clear();
         if (g <= -100) return themeRows(m, -100 - g, male, both);
         m.title = g == -3 ? i18n::tr("Phone Cases") : g == -2 ? i18n::tr("Story Outfit Pieces") : g == -1 ? i18n::tr("Unsorted Kit Pieces") : catTitle(g, male);
         const ExtraLists& lists = extraLists(g_extraStory, male, both, g_extraStory ? g_storyKey : liveBody().key);
         const auto found = lists.rows.find(g);
         if (found == lists.rows.end()) return;
         const std::vector<int>& rows = found->second;
+        if (g_extraStory && g != -3) extraPreviewRow(m);
         extraSearchRows(m, rows.size());
         const std::string f = util::lower(m.filter);
         const std::string put = i18n::tr("Select to put it on. Item 0x%08X, pack 0x%08X.");
@@ -5539,8 +5552,10 @@ void buildLiveMenus() {
             m.action(xrow(i, both), phone ? util::fmt(phoneDesc.c_str(), x.item) : util::fmt(put.c_str(), x.item, x.pack ? x.pack : 0x44E21C90u), [i] {
                 const ExtraItem& y = kExtras[i];
                 if (y.kind == kExtraPhone) return phoneCase(y.item, xrow(i, g_extraBoth));
+                if (g_extraStory) previewCommit();
                 wearExtra(y.item, y.pack, xrow(i, g_extraBoth));
             });
+            if (g_extraStory) extraRowIs(m, i);
         }
     };
     ui::get(g_liveBody).rebuild = [](ui::Menu& m) {
@@ -6558,6 +6573,7 @@ StoryOn storyOn() {
     s.live = storyLivePieces();
     s.ped = persPed();
     s.known = game::exists(s.ped) && metaped::worn(s.ped, &s.now, nullptr);
+    if (s.known) s.now = wearsNow(s.ped);
     return s;
 }
 bool storyOnLive(const CatItem& c, const StoryOn& s, uint32_t* cat = nullptr) {
@@ -6592,12 +6608,11 @@ void storyRow(ui::Menu& m, const CatItem& c, const StoryOn& s) {
              util::fmt("%s. Item 0x%08X.%s", i18n::tr(worn ? "Wearing it now (select to take it off)" : has ? "Select to put it on"
                                                                                                             : "Not in the wardrobe yet: select to add it and put it on").c_str(),
                        idv, i18n::tr(c.gender == 1 ? " Men's." : c.gender == 2 ? " Women's." : "").c_str()) + flagNote(c),
-             [idv, l, worn] { previewCommit(idv); setPiece(idv, l, !worn); })
+             [idv, l, worn] { previewCommit(); setPiece(idv, l, !worn); })
         .val([worn, has] { return i18n::tr(worn ? "Wearing" : has ? "Owned" : "Add"); })
         .thing("clothing", util::fmt("%08X", idv));  // 1.2.0: its picture beside the menu
-    g_rowItem.resize(m.items.size(), 0);
     if (!worn && fitsNot(s.ped, idv)) m.val(nullptr).na();  // 1.3.9 (Nate: "greying out those options instead of saying that")
-    else if (!worn) g_rowItem.back() = idv;
+    else if (!worn) rowIs(m, idv);
 }
 
 // ---- 1.4.1: Search All Clothing -------------------------------------------------------------------------------------------
@@ -6657,20 +6672,6 @@ int findIn(const std::string& in, const FindWord& w) {
     }
     return best;
 }
-// The Extra Pieces groups a piece is in, as bits: the shops' pieces by kItems row, then the extra ones by kExtras row.
-const std::vector<uint32_t>& groupBits() {
-    static std::vector<uint32_t> v;
-    if (!v.empty()) return v;
-    v.assign(size_t(kItemCount + kExtraCount), 0);
-    for (int i = 0; i < kThemeItemCount + int(namedItems().size()); ++i) {
-        const ThemeItem& t = themeItemAt(i);
-        const CatItem* c = t.extra ? nullptr : catalog(t.item);
-        const ExtraItem* x = t.extra ? extra(t.item, t.pack) : nullptr;
-        if (c || x) v[size_t(c ? c - kItems : kItemCount + (x - kExtras))] |= 1u << t.theme;
-    }
-    return v;
-}
-constexpr uint32_t kCostumeBit = 1u << 3;  // kThemes' Costumes
 std::string extraList(int g, bool male) {
     return g == -3 ? i18n::tr("Phone Cases") : g == -2 ? i18n::tr("Story Outfit Pieces") : g == -1 ? i18n::tr("Unsorted Kit Pieces") : catTitle(g, male);
 }
@@ -6827,8 +6828,8 @@ void findRows(ui::Menu& m) {
     const bool male = story ? g_male == 1 : body.male, both = story ? g_allGenders : g_liveAllGenders;
     const StoryOn now = story ? storyOn() : StoryOn{};
     const Ped p = story ? now.ped : liveTarget();
-    const std::vector<metaped::Worn> on = alive(p) ? everyPiece(p) : std::vector<metaped::Worn>{};
-    g_rowItem.clear(), g_rowPack.clear();
+    const std::vector<metaped::Worn> on = wearsNow(p);
+    g_rowPiece.clear();
     g_findShown.clear();
     g_findTotal = 0;
     const std::vector<FindWord> words = findWords(m.filter);
@@ -6836,7 +6837,6 @@ void findRows(ui::Menu& m) {
         m.action("Type a Search", "A name, a color or a kind of clothing, or several words: black leather jacket.", findType);
         if (!g_findRecent.empty()) m.section("Recent searches");
         for (const std::string& r : g_findRecent) m.action(r, "Search for this again.", [r] { findText(r), findOver(); });
-        g_rowItem.resize(m.items.size(), 0), g_rowPack.resize(m.items.size(), 0);
         return;
     }
     const ExtraLists& lists = extraLists(story, male, both, story ? g_storyKey : body.key);
@@ -6853,9 +6853,7 @@ void findRows(ui::Menu& m) {
     m.action("Search Again", "Extra pieces have numbers for names (Fur Jacket 4), so look for those by kind, not by color.", findType);
     m.action("Clear Search", "Back to the Clothing page.", [] { ui::pop(); });
     if (story)
-        m.toggle("Preview While Browsing", &g_preview, "Rest on a piece for a moment and it goes on the character, and the camera "
-                 "turns to show it from the front: move on and it comes off, leave the list and what they wore is back. "
-                 "Select a piece to keep it. Extra pieces take a moment longer, and costumes aren't previewed.");
+        extraPreviewRow(m);
     auto note = [](size_t n, size_t cap) { return n > cap ? util::fmt(i18n::tr("%zu found, the first %zu shown").c_str(), n, cap) : util::fmt(i18n::tr("%zu found").c_str(), n); };
     auto more = [&m](size_t n, int k) {
         if (n <= g_findCap[k]) return;
@@ -6890,20 +6888,16 @@ void findRows(ui::Menu& m) {
         for (const metaped::Worn& w : on) if (!phone && w.item == id) worn = true, cat = w.cat;
         m.action(l, worn ? util::fmt(off.c_str(), id) : util::fmt(put.c_str(), id, pack ? pack : 0x44E21C90u), [=] {
             if (phone) return phoneCase(id, l);
-            if (story) previewCommit(id);
+            if (story) previewCommit();
             if (worn && story) return wearingOff(id, cat, l, 1);  // as on Wearing Now
             if (worn) return liveOff(id, cat, l);
             g_extraStory = story;
             wearExtra(id, pack, l);
         });
         fromList(m, extraList(phone ? -3 : x.kind == kExtraStory ? -2 : x.cat, male), worn);
-        if (!story || phone || worn || (groupBits()[size_t(kItemCount + i)] & kCostumeBit)) continue;
-        // these are only numbered, so seeing one is the way to know it. A costume is a set with a head: not for a moment only
-        g_rowItem.resize(m.items.size(), 0), g_rowPack.resize(m.items.size(), 0);
-        g_rowItem.back() = id, g_rowPack.back() = pack;
+        if (story && !worn) extraRowIs(m, i);  // these are only numbered, so seeing one is the way to know it
     }
     more(found.extras.size(), 1);
-    g_rowItem.resize(m.items.size(), 0), g_rowPack.resize(m.items.size(), 0);
 }
 }  // namespace
 
@@ -7006,7 +7000,6 @@ int buildMenu() {
         addCategories(m, 1);
         peopleLinks(m, {"Hair Color", "Eyebrows", "Lashes"}, true);  // 1.3.9: no list of the Wardrobe's own to put these on
         hairPickerRows(m);  // 1.3.2
-        haircolour::rows(m);  // 1.3.2: any colour the game has, on any hair
         groupCategories(m, 1, from);
     };
 
@@ -7015,16 +7008,14 @@ int buildMenu() {
         reload();
         m.title = catTitle(g_cat, g_male == 1);
         m.section("Look through them");
-        m.toggle("Preview While Browsing", &g_preview, "Rest on a piece for a moment and it goes on the character, and the camera "
-                 "turns to show it from the front: move on and it comes off, leave the list and what they wore is back. "
-                 "Select a piece to keep it.");
+        previewRow(m);
         m.action(util::fmt("Search in %s", i18n::tr(m.title).c_str()), "Filter by name or colour.", [] { search(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         if (std::string(kCats[g_cat].name) != "Eyebrows") peopleLink(m, g_cat, true);  // 1.3.9
         const std::string f = util::lower(m.filter);
         const std::string catName = kCats[g_cat].name;
         g_fitTodo.clear();
-        g_rowItem.clear();
+        g_rowPiece.clear();
         m.section(m.title, "select one to put it on");
         const StoryOn now = storyOn();
         for (int i = 0; i < kItemCount; ++i) {
@@ -7035,7 +7026,6 @@ int buildMenu() {
             storyRow(m, c, now);
             if (st == 1 && kCats[c.cat].group == 1) g_fitTodo.push_back(c.id);
         }
-        g_rowItem.resize(m.items.size(), 0);
     };
 
     ui::get(g_wearingMenu).rebuild = [](ui::Menu& m) {
@@ -7244,18 +7234,82 @@ int buildMenu() {
 // Stay Undressed: UI fiber, no waiting. A look is a few pointer reads under SEH; a removal is only made when clothes are
 // really on the character, and never while a wardrobe job is running.
 // ---- Preview While Browsing (1.1.4) ---------------------------------------------------------------------------
+// 2.0.0 beta 34 (Nate: "preview while scrolling is not working"): it was off whenever they wore somebody's look, which is nearly always,
+// and forgotten at every start. How it works now, whoever they look like:
+//  * before the first piece goes on, what they wear is read with its keys. Each piece goes on by itself (g_trying: nothing is kept of it,
+//    nothing built), and comes off again before the next one. At the end what they wear is that list again, piece by piece.
+//  * while one is on, jobs::busy() says yes: nothing that looks after them, saves them or takes a change of theirs for yours acts on it.
+//  * a save of the game's, a closed menu, another page, another ped: it ends, and the save waits for that.
+//  * the game only hides and shows the body under clothes, and only draws a hair colour, when it builds them. So a piece like that gets
+//    one build once you've stayed on it for a moment longer, and they get one more after the last of those.
+//  * a pick takes the piece off first and puts it on the usual way, so it's kept exactly as if there had been no preview.
 namespace {  // the same unnamed namespace as their declarations at the top
-// Worker fiber: the piece on for a look comes off, and what it took the place of goes back on.
-void previewUndo(const Ped& p) {
-    if (!g_prevItem || !alive(p)) return;
-    const std::string who = whoLabel();
-    // OBM 1.2.0: never a piece they had on before the preview (selected and put on for real meanwhile): Nate couldn't put
-    // anything on, because the preview took the piece he'd just picked off again when he moved on
-    const uint32_t as = g_prevAs ? g_prevAs : g_prevItem;
-    if (wearsPiece(everyPiece(p), as) && !wearsPiece(g_prevBefore, as))
-        takeOffPed(p, who, as, g_prevCat, pieceName(as, g_prevCat), true);
-    putBackFree(p, g_prevBefore);
-    g_prevItem = g_prevCat = g_prevAs = 0;
+void (*g_previewSaved)() = nullptr;
+void previewRow(ui::Menu& m, const char* more) {
+    m.toggle("Preview While Browsing", &g_preview, i18n::tr("Rest on a piece for a moment and it goes on the character, and the camera "
+             "turns to show it from the front: move on and it comes off, leave the list and what they wore is back. "
+             "Select a piece to keep it.") + more, [] { if (g_previewSaved) g_previewSaved(); });
+}
+struct Preview {
+    bool on = false;      // something was put on, or tried: what they wore has to go back
+    bool busy = false;    // its job waits or runs
+    bool ending = false;  // the job that ends it does
+    bool wants = false, built = false;  // the piece on now needs a build to look right; one was made with one on
+    Ped ped;
+    uint64_t object = 0;  // the ped it is: a build by the game or another mod makes a new one
+    std::vector<metaped::Worn> before;
+    std::vector<uint32_t> added;
+    uint32_t item = 0;    // the piece on now, and since when
+    double at = 0;
+} g_prev;
+struct Owed { bool on = false; Ped ped; uint64_t object = 0; unsigned builds = 0; } g_prevOwed;  // the build after the last one
+int g_prevRow = -1, g_prevHold = -1;  // the row rested on; the one that was selected: not shown again before the selection moves
+double g_prevSince = 0;
+int g_prevCam = -1;                             // the camera that faces the character while a preview is on
+int g_prevPart = 0;                             // where it looks: 0 the whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands
+bool previewSame(const Ped& p, uint64_t object) { return alive(p) && p == persPed() && metaped::pedObject(p) == object; }
+std::vector<metaped::Worn> wearsNow(const Ped& p) {
+    if (!alive(p)) return {};
+    return g_prev.on && g_prev.ped == p ? g_prev.before : everyPiece(p);
+}
+bool previewKey(const Ped& p, metaped::Worn* x) { return (x->keyAt >= 0 && x->key.lo) || (!metaped::buildPart(x->cat) && builtKey(p, x->item, &x->key)); }
+// Worker: p wears these again: what isn't among them comes off, what's gone goes back on. How many still differ.
+int wearsAgain(const Ped& p, const std::vector<metaped::Worn>& want) {
+    int left = 0;
+    for (int pass = 0; pass < 3 && alive(p); ++pass) {
+        const std::vector<metaped::Worn> on = everyPiece(p);
+        if (on.empty()) return -1;  // can't be read now
+        std::vector<metaped::Worn> gone;
+        int off = 0;
+        left = 0;
+        for (const metaped::Worn& x : on)
+            if (!metaped::buildPart(x.cat) && !wearsPiece(want, x.item)) ++left, off += metaped::removeItem(p, x.item, nullptr) ? 1 : 0;
+        for (metaped::Worn x : want)
+            if (!wearsPiece(on, x.item)) if (++left; previewKey(p, &x)) gone.push_back(x);
+        if (!left) return 0;
+        if (off) for (int i = 0; i < 3; ++i) WAIT(0);
+        std::stable_sort(gone.begin(), gone.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return putRank(a.cat) < putRank(b.cat); });  // hair, what sits in it, colours
+        std::vector<metaped::PieceKey> keys;
+        for (const metaped::Worn& x : gone) keys.push_back(x.key);
+        if (!keys.empty()) wearKeys(p, keys, nullptr);
+        WAIT(100);
+    }
+    return left;
+}
+// Worker: the piece on for a look off again.
+void previewUndo() {
+    haircolour::showEnd();
+    g_prev.item = 0, g_prev.wants = false;
+    if (!g_prev.on) return;
+    const Ped p = g_prev.ped;
+    if (!alive(p) || metaped::pedObject(p) != g_prev.object) return util::log("wardrobe: preview: they were built again meanwhile: nothing of it is on them");
+    g_trying = true;
+    const int left = wearsAgain(p, g_prev.before);
+    addedOn(p) = g_prev.added;
+    g_trying = false;
+    if (left <= 0) return;
+    util::log("wardrobe: preview: %d pieces differ from before it", left);
+    if (p == game::me() && wearlook::lookOn(p)) wearlook::putOnAgain();  // the look, and what's kept with it
 }
 // The preview camera (1.1.4): in front of the character, framed on the part the piece is for, as a clothing store
 // shows it, so the piece can be seen with the menu open. It follows the character; gone when the preview ends.
@@ -7264,7 +7318,8 @@ int previewPart(uint32_t item) {
     if (const ExtraItem* x = n.empty() ? extra(item) : nullptr) n = x->cat >= 0 ? kCats[x->cat].name : "";  // 1.4.1
     if (n.empty()) return 0;
     auto is = [&](const char* k) { return n.find(k) != std::string::npos; };
-    if (is("Hat") || is("Helmet") || is("Mask") || is("Glasses") || is("Headphones") || is("Hair") || is("Eyebrows") ||
+    if (is("Tattoos") || is("Body Hair") || is("Skin Details")) return 0;
+    if (is("Hat") || is("Helmet") || is("Mask") || is("Glasses") || is("Headphones") || is("Hair") || is("Eyebrows") || is("Lashes") ||
         is("Makeup") || is("Piercings") || is("Grills"))
         return 1;
     if (is("Shoes") || is("Socks")) return 4;
@@ -7308,106 +7363,149 @@ void previewCamOff() {
 }
 void previewEnd() {
     previewCamOff();
-    if (!g_prevActive || g_prevBusy) return;
-    g_prevBusy = true;
-    jobs::post("Putting your clothes back", [] {
-        previewUndo(persPed());
-        g_prevBefore.clear();
-        g_prevActive = false;
-        g_prevBusy = false;
-        util::log("wardrobe: preview over: back as they were");
+    if (g_prev.ending || !(g_prev.on || g_prev.busy)) return;
+    g_prev.ending = jobs::post("Putting your clothes back", [] {  // (after the one that's putting a piece on, if one is)
+        previewUndo();
+        if (g_prev.built) g_prevOwed = {true, g_prev.ped, g_prev.object, metaped::rebuilds()};
+        if (g_prev.on) util::log("wardrobe: preview over: back as they were");
+        g_prev = Preview{};
+        jobs::hold(false);
     });
 }
-// A row was selected: a piece on for a look that is this one stays (it's theirs now); another one comes off first.
-// OBM 1.2.0: and that row isn't previewed again until the selection moves (it's being put on for real).
-int g_prevHoldRow = -1;
-void previewCommit(uint32_t id) {
-    g_prevHoldRow = ui::selected();
-    if (!g_prevActive) return;
-    if (g_prevItem == id) {
-        g_prevItem = g_prevCat = g_prevAs = 0;
-        if (pickList(id)) g_pickBefore = g_prevBefore;
-        g_prevBefore.clear();
-        g_prevActive = false;
-        return;
-    }
+// A row was selected: what's on for a look comes off first, and the piece goes on for real after it.
+void previewCommit() {
+    g_prevHold = ui::selected();
     previewEnd();
 }
 bool previewPage() {
     if (session::ownPed()) return false;  // 1.4.1
     const int page = ui::currentMenu();
-    return page == g_catMenu || (page == g_moreList && g_extraStory) || (page == g_findMenu && g_findStory);
+    return page == g_catMenu || ((page == g_moreList || page == g_extraCat) && g_extraStory) || (page == g_findMenu && g_findStory);
 }
-bool previewLeft() { return g_prevFor >= 0 && (!ui::isOpen() || !previewPage() || ui::selected() != g_prevFor); }
+bool previewLeft() { return g_prevFor >= 0 && (g_prev.ending || !ui::isOpen() || !previewPage() || ui::selected() != g_prevFor); }
+// Worker: ITEM on for a look, in place of the one before it. False: it didn't go on.
+bool previewOn(uint32_t item, uint32_t pack, int row) {
+    if (g_prev.on) previewUndo();
+    const Ped p = persPed();
+    if (g_prev.on && !previewSame(g_prev.ped, g_prev.object)) return false;  // somebody else by now: the next tick ends it
+    if (!alive(p)) return false;
+    if (!g_prev.on) {
+        g_prev.ped = p, g_prev.object = metaped::pedObject(p), g_prev.before = everyPiece(p), g_prev.added = addedOn(p);
+        keyAll(p, &g_prev.before);
+        if (g_prev.before.empty()) return false;  // they can't be read now
+    }
+    const std::string name = itemName(item);
+    // OBM 1.2.0: a piece they already have on isn't previewed (taking the preview off would take theirs off)
+    if (wearsPiece(g_prev.before, item)) return false;
+    // nor one that takes the place of something that couldn't be put back
+    const std::vector<uint32_t> covers = coveredBy(p, item, true);
+    for (metaped::Worn x : g_prev.before)
+        if (std::find(covers.begin(), covers.end(), x.cat) != covers.end() && !previewKey(p, &x))
+            return util::log("wardrobe: preview: %s isn't shown: %08X (%s) couldn't go back on after it", name.c_str(), x.item, metaped::name(x.cat).c_str()), false;
+    g_prev.on = g_trying = g_bakeHold = true;
+    g_prevFor = row;
+    const bool on = wearOnPed(p, whoLabel(), item, name, true, pack ? pack : personPiece(item) ? extra(item)->pack : 0);
+    g_prevFor = -1;
+    g_trying = g_bakeHold = false;
+    if (!on) return false;
+    const std::string list = listName(item);
+    const bool color = list == "Hair Color", hair = color || list == "Hairstyles" || list == "Facial Hair" || list == "Facial Hair & Brow Color";
+    uint32_t drawn = 0;
+    if (color) {
+        for (const metaped::Worn& x : everyPiece(p)) if (metaped::name(x.cat) == "haircolor" && !wearsPiece(g_prev.before, x.item)) drawn = hairfollow::knownSet(x.item);
+        haircolour::show(p, 0, drawn);  // over a colour of the sliders that's on it
+    } else if (list == "Facial Hair & Brow Color" || list == "Eyebrows") {
+        haircolour::show(p, 1, 0);
+    }
+    bool cloth = false;
+    const std::vector<metaped::Worn> now = everyPiece(p);
+    for (const metaped::Worn& x : now) cloth |= metaped::covers(x.cat) && !wearsPiece(g_prev.before, x.item);
+    for (const metaped::Worn& x : g_prev.before) cloth |= metaped::covers(x.cat) && !wearsPiece(now, x.item);
+    g_prev.item = item, g_prev.at = util::now();
+    g_prev.wants = cloth || (hair && !drawn) || g_prev.built;
+    return true;
+}
+// Worker: they're built with it on, so the body under it and the colour of the hair are right.
+void previewBuild() {
+    g_prev.wants = false;
+    const Ped p = g_prev.ped;
+    if (!previewSame(p, g_prev.object)) return;
+    std::vector<metaped::Worn> with = everyPiece(p);
+    keyAll(p, &with);
+    std::vector<metaped::Component> was, now;
+    std::string why;
+    metaped::look(p, &was, nullptr);
+    if (!metaped::rebuild(p, &why)) return util::log("wardrobe: preview: not built with it on: %s", why.c_str());
+    g_prev.built = true;
+    const double from = util::now();
+    for (int i = 0; i < 15 && util::now() - from < 1.5; ++i) {  // it lands a moment later
+        WAIT(100);
+        if (!alive(p)) return;
+        if (metaped::look(p, &now, nullptr) && metaped::differs(was, now) && util::now() - from > 0.3) break;
+    }
+    WAIT(200);
+    g_trying = true;
+    const int left = previewSame(p, g_prev.object) ? wearsAgain(p, with) : 0;  // what the build filled in or left out
+    g_trying = false;
+    if (left) util::log("wardrobe: preview: built with it on, %d pieces differ", left);
+}
+bool previewPost(std::function<void()> fn) {
+    jobs::hold(true);
+    g_prev.busy = jobs::post("Previewing", [fn] {
+        if (!g_prev.ending) fn();
+        g_prev.busy = false;
+        if (!g_prev.on && !g_prev.ending) g_prev = Preview{}, jobs::hold(false);
+    });
+    if (!g_prev.busy && !g_prev.on) jobs::hold(false);
+    return g_prev.busy;
+}
+// The build after the last preview that had one, unless there was one since (the pick's own).
+void previewOwed() {
+    Owed& o = g_prevOwed;
+    if (!o.on || g_prev.on || g_prev.busy || jobs::busy()) return;
+    if (!previewSame(o.ped, o.object) || metaped::rebuilds() != o.builds) { o.on = false; return; }
+    if (!failsafe::mayBuild(o.ped)) return;
+    o.on = false;
+    jobs::post("Putting your clothes back", [p = o.ped] { if (alive(p)) rebuildKeeping(p, "after the previews"); });
+}
 void previewTick(double now) {
-    const bool here = g_preview && ui::isOpen() && previewPage() && !ui::textInputActive() && !wearlook::active();
+    previewOwed();
+    static uint32_t failed = 0;  // 1.3.2: a piece that didn't go on isn't tried again while the cursor stays on it
+    const bool here = g_preview && ui::isOpen() && previewPage() && !ui::textInputActive() && !failsafe::saveComing() && (!g_prev.on || previewSame(g_prev.ped, g_prev.object));
     if (!here) {
         g_prevRow = -1;
-        if (g_prevActive) previewEnd();
-        return;
+        return previewEnd();
     }
     const int row = ui::selected();
     static double camAt = 0;
-    if (g_prevCam >= 0 && now - camAt > 0.2) camAt = now, previewCamPlace(persPed());  // it follows them
-    // 1.3.2: a piece that didn't go on isn't tried again while the cursor stays on it (it was, as soon as the last try
-    // ended: a makeup the game has no key for, once a second, each try a heavy search)
-    static uint32_t failed = 0;
-    if (row != g_prevRow) { g_prevRow = row, g_prevSince = now, g_prevHoldRow = -1, failed = 0; return; }
-    if (now - g_prevSince < 0.7 || g_prevBusy || jobs::busy() || g_prevPaused || row == g_prevHoldRow) return;
-    const uint32_t item = row >= 0 && row < int(g_rowItem.size()) ? g_rowItem[size_t(row)] : 0;
-    if (item == g_prevItem || (item && item == failed)) return;
-    if (!item && !g_prevActive) return;
-    const uint32_t pack = ui::currentMenu() == g_findMenu && row < int(g_rowPack.size()) ? g_rowPack[size_t(row)] : 0;
-    g_prevBusy = true;
-    jobs::post("Previewing", [item, pack, row] {
-        const Ped p = persPed();
-        if (!alive(p)) { g_prevBusy = false; return; }
-        if (g_prevActive) previewUndo(p);
-        // OBM 1.2.0: a piece they already have on isn't previewed (taking the preview off would take theirs off)
-        if (item && wearsPiece(everyPiece(p), item)) {
-            g_prevBefore.clear();
-            g_prevActive = false;
-            previewCamOff();
-            g_prevBusy = false;
-            return;
-        }
-        if (!g_prevActive) g_prevBefore = everyPiece(p), g_prevActive = true;
-        if (item) {
-            uint32_t cat = 0;
-            const std::string name = itemName(item);
-            const bool ofPeople = !catalog(item) && !personPiece(item);
-            g_prevFor = ofPeople ? row : -1;
-            const bool on = wearOnPed(p, whoLabel(), item, name, true, pack ? pack : personPiece(item) ? extra(item)->pack : 0);
-            g_prevFor = -1;
-            if (on) {
-                uint32_t as = 0;
-                const std::vector<metaped::Worn> wears = everyPiece(p);
-                for (const metaped::Worn& x : wears) if (x.item == item) as = item, cat = x.cat;
-                if (!as && ofPeople)
-                    for (const metaped::Worn& x : wears)
-                        if (x.item && !wearsPiece(g_prevBefore, x.item) && !metaped::bodyPart(x.cat)) { as = x.item, cat = x.cat; break; }
-                g_prevItem = item, g_prevCat = cat, g_prevAs = as;
-                previewCamOn(p, previewPart(item));
-                g_prevOnAt = util::now(), g_prevWho = p;
-            } else failed = item;
-        }
-        g_prevBusy = false;
+    if (g_prevCam >= 0 && now - camAt > 0.2) camAt = now, previewCamPlace(g_prev.ped);  // it follows them
+    if (row != g_prevRow) { g_prevRow = row, g_prevSince = now, g_prevHold = -1, failed = 0; return; }
+    if (now - g_prevSince < 0.7 || g_prev.busy || g_prev.ending || jobs::working() || row == g_prevHold) return;
+    const RowPiece piece = row >= 0 && row < int(g_rowPiece.size()) ? g_rowPiece[size_t(row)] : RowPiece{};
+    const uint32_t item = piece.item;
+    if (item && item == g_prev.item) {
+        if (g_prev.wants && now - g_prev.at > 0.8 && failsafe::mayBuild(g_prev.ped)) previewPost(previewBuild);
+        return;
+    }
+    if (!item) return previewEnd();
+    if (item == failed) return;
+    // a piece another mod builds them again for (outside.cpp) isn't put on just for a look
+    if (outside::minds(game::lead(), item, util::joaat("haircolor"))) return failed = item, previewEnd();
+    failsafe::beforeChange("a preview");  // the restore point, before the first change of the session
+    previewPost([item, pack = piece.pack, row] {
+        if (!previewOn(item, pack, row)) { if (g_prevRow == row) failed = item; }
+        else if (!g_prev.ending) previewCamOn(g_prev.ped, previewPart(item));
     });
 }
 }  // namespace
 
-bool previewNow(uint32_t* item, Ped* who, int* part, double* since) {
-    if (!g_prevActive || g_prevBusy || !g_prevItem || g_prevCam < 0 || jobs::busy() || !ui::isOpen() || !previewPage())
-        return false;
-    const int row = ui::selected();
-    if (row < 0 || row >= int(g_rowItem.size()) || g_rowItem[size_t(row)] != g_prevItem) return false;  // they've moved on
-    *item = g_prevItem, *who = g_prevWho, *part = g_prevPart, *since = g_prevOnAt;
-    return alive(g_prevWho);
-}
-void previewPause(bool on) { g_prevPaused = on; }
+bool previewing() { return g_prev.on || g_prev.busy; }
+void previewStop() { g_prevHold = ui::selected(), previewEnd(); }
+bool* previewWanted() { return &g_preview; }
+void setPreviewSaved(void (*saved)()) { g_previewSaved = saved; }
 // UI fiber: see fitLook.
 void fitTick() {
-    if (g_fitTodo.empty() || !ui::isOpen() || jobs::busy()) return;
+    if (g_fitTodo.empty() || !ui::isOpen() || jobs::working()) return;
     const int page = ui::currentMenu();
     if (page != g_catMenu && page != g_liveCat) return;
     const Ped p = page == g_catMenu ? persPed() : liveTarget();
@@ -8882,7 +8980,7 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
 // registered (what the hidden ped that read it registered), the piece tried again every quarter second for 2 s.
 // True when the piece went on. Logged either way.
 bool unjamLook(const Ped& p, const metaped::PieceKey* key, const std::string& name) {
-    if (!alive(p) || !wearlook::lookOn(p) || g_unjamFailed) return false;
+    if (!alive(p) || !wearlook::lookOn(p) || g_unjamFailed || g_trying) return false;
     const uint64_t model = wearlook::model();
     const int look = wearlook::look();
     if (!model) return false;

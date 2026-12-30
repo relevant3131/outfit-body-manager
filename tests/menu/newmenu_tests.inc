@@ -67,7 +67,7 @@ static void newMenuTests() {
     {
         Tree now, was;
         walk(&now);
-        for (int p : {library::bothPage(), library::mpBothPage(), faces::swapMinePage(), library::friendOutfits(), library::friendCharacters()}) {  // the pages behind a tab: one press from Home, as the first one is
+        for (int p : {library::bothPage(), faces::swapMinePage(), library::friendOutfits(), library::friendCharacters()}) {  // the pages behind a tab: one press from Home, as the first one is
             ui::push(p);
             Tree tab;
             walk(&tab);
@@ -82,7 +82,7 @@ static void newMenuTests() {
         // rows that are one with another now, or a page's name that went: where what they did is
         static const std::map<std::string, std::string> kMoved = {
             {"home: SP Characters", "my_both"}, {"home: SP Outfits", "my_outfits"}, {"home: Wardrobe", "clothes_new"}, {"home: Face & Body", "body_shape"}, {"home: Restore Character", "restore_failsafe"},
-            {"home: MP Characters", "mp_both"}, {"friend: SP Characters", "friend_both"}, {"friend: SP Outfits", "friend_outfits"}, {"home: MP Outfits", "mp_outfits"}, {"my_outfits: Convert All to MP", "saving_new: Copy All Outfits to ZexM"}, {"my_both: Convert All to MP", "saving_new: Copy All Characters to ZexM"},
+            {"friend: SP Characters", "friend_both"}, {"friend: SP Outfits", "friend_outfits"},
             {"my_outfits: Save My Outfit to the Game's Wardrobe", "saving_new"},
             {"wardrobe: Clothing", "clothes_new"}, {"wardrobe: Hair & Body", "hair_new"}, {"wardrobe: More Options", "clothes_options"},
             {"wardrobe: Copy Someone's Outfit", "swap_new: Nearest Person"}, {"copy_outfit: Copy Nearest Person", "swap_new: Nearest Person"}, {"wardrobe: Ready-Made Outfits", "swap_new_person: Outfit"},
@@ -128,6 +128,27 @@ static void newMenuTests() {
         omui::look().side = 0, omui::look().scale = 100, frames(2);
         CHECK(!g_bad && g_lowest <= 1.001f, "every page fits on the screen, small and large, left and right (%d bad, lowest %.3f)", g_bad, g_lowest);
     }
+
+    // ---- 2.0.0 beta 34, Hair & Makeup (Nate: "remove your own color for hair and beard remove category beard and brows. and put eyebrows and
+    // brow gel with hair category")
+    for (const bool him : {false, true}) {
+        const auto hashWas = g_leadHash;
+        const auto modelWas2 = g_leadModel;
+        if (him) g_leadHash = 0x072B3FF4u, g_leadModel = 0xFBF1DAE41545B75Dull;
+        home(), pick("Hair & Makeup");
+        std::string rows, under;
+        for (const ui::Item& it : page().items) under = it.section.empty() ? under : it.section, rows += (it.section.empty() ? "" : "[" + it.section + "]") + it.label + ",";
+        printf("        %s\n", rows.c_str());
+        const auto in = [&](const char* row) { std::string t, at = "-"; for (const ui::Item& it : page().items) { t = it.section.empty() ? t : it.section; if (it.label == row) at = t; } return at; };
+        CHECK(in("Eyebrows") == "Hair" && in("Hairstyles") == "Hair" && in("Hair Color") == "Hair" && in("Lashes") == "Makeup and nails", "%s: brows are with the hair", him ? "Jason" : "Lucia");
+        CHECK(in("Facial Hair") == (him ? "Hair" : "-") && in("Facial Hair Color") == (him ? "Hair" : "-"), "%s: %s", him ? "Jason" : "Lucia", him ? "beards and their color, one row each" : "no beards");
+        CHECK(rows.find("Your Own") == std::string::npos && rows.find("Red,") == std::string::npos && rows.find("Beard") == std::string::npos && rows.find("Picker") == std::string::npos && rows.find("[More]") == std::string::npos, "%s: no colors of your own, and nothing left over", him ? "Jason" : "Lucia");
+        capture(him ? "n16-hair-jason" : "n16-hair-lucia"), home();
+        g_leadHash = hashWas, g_leadModel = modelWas2;
+    }
+    pick("Body & Face");
+    { const int r = rowOf("Stand Straight"); CHECK(r >= 0 && !(page().items[size_t(r)].badge == ui::Badge::Exp), "Stand Straight has no beta mark"); }
+    home();
 
     // ---- getting around
     home(), key(VK_HOME);

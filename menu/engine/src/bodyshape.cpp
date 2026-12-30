@@ -2887,7 +2887,7 @@ int buildMenu() {
                "How big the whole body is. 100% is the normal size of who you have on: Jason's or Lucia's own, or that person's with a ped's body on.",
                [] { cur().size = g_sizeRow * g_sizeUsual / 100.f; g_bodyDirty = true; touch(); }).exp();
         m.toggle("Stand Straight When Taller", &s.stand, "A taller body stands on bent knees in this game, and a shorter one "
-                 "off the ground. This moves the hips and straightens the legs so the feet stay on the ground.", [] { g_bodyDirty = true; touch(); }).exp();
+                 "off the ground. This moves the hips and straightens the legs so the feet stay on the ground.", [] { g_bodyDirty = true; touch(); });
         const std::set<uint32_t> have = presentControls();
         for (int g = 0; g < G_COUNT; ++g) {
             if (g == G_ANATOMY && !have.empty() && !have.count(0x3CE12C84u)) continue;  // only on a body that has them

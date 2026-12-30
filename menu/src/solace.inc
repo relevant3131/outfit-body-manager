@@ -1012,7 +1012,7 @@ void solHandle(float dt) {
             if (fr.sel == g_hoverRow) return solActivate(g_hoverRow);
             fr.sel = g_hoverRow;
         }
-        if (click && my >= P.lockY && my < P.lockY + P.lockH) return setLocked(!g_locked), sfx(skin::S_SELECT);
+        if (click && my >= P.lockY && my < P.lockY + P.lockH) return setLocked(!g_look.locked), sfx(skin::S_SELECT);
         if (click && tabs && my >= P.tabsY && my < P.tabsY + kSolTabs * s) {
             const size_t i = std::min(tabs->pages.size() - 1, size_t(std::max(0.f, (mx - g_l.x) / g_l.w) * float(tabs->pages.size())));
             if (tabs->pages[i].first != fr.id) solPage(tabs->pages[i].first), sfx(skin::S_CLICK);

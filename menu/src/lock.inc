@@ -2,17 +2,18 @@
 // the controls ... the only controls that I want to work when the controls are locked is looking around and walking").
 //
 // Part of omui.cpp (included there, inside its namespace). Only while the menu is open: the menu's own buttons and keys work as ever,
-// and the game gets the two sticks, W A S D and the mouse's moves. Closing the menu unlocks. Its button (R3, C) counts when it's
+// and the game gets the two sticks, W A S D and the mouse's moves. With the menu closed the game has all of its controls, and the next
+// time the menu opens it's locked again, after a restart too, until it's switched off (2.0.0 beta 34, Nate: "if someone turns it on it
+// should remember until they want to turn it back off"). Its button (R3, C) counts when it's
 // pressed and let go with no other one down in between, since R3 with the D-pad opens this menu and is Undo; the sticks and
 // W A S D may be in use. Both are kept from the game while the menu is open (there they look behind you).
 
-bool g_locked = false;
 struct Lone { bool down = false, alone = false; } g_lonePad, g_loneKey;  // the button while it's down: nothing else pressed with it yet?
 
 bool lockHere() { return ui::g_open && g_look.newMenu; }
 void setLocked(bool on) {
-    if (g_locked == on) return;
-    g_locked = on;
+    if (g_look.locked == on) return;
+    g_look.locked = on, saveSettings();
     static bool said = false;
     if (!said) said = true, util::log("menu: controls locked for the first time");
 }
@@ -28,7 +29,7 @@ bool lockedKey(int vk) {
 }
 void lockTick(bool justOpened) {
     if (!lockHere()) {
-        g_locked = false, g_lonePad = g_loneKey = Lone{};
+        g_lonePad = g_loneKey = Lone{};
         return;
     }
     const bool may = g_modal == Modal::None && !justOpened;
@@ -39,7 +40,7 @@ void lockTick(bool justOpened) {
     if (down && !was) g_lonePad = {true, may && !others};
     if (g_lonePad.down && (others || !may)) g_lonePad.alone = false;
     if (g_lonePad.down && !down) {
-        if (g_lonePad.alone) setLocked(!g_locked), sfx(skin::S_SELECT);
+        if (g_lonePad.alone) setLocked(!g_look.locked), sfx(skin::S_SELECT);
         g_lonePad = Lone{};
     }
     // ---- its key
@@ -54,12 +55,12 @@ void lockTick(bool justOpened) {
         }
         if (g_loneKey.down && (other || !may)) g_loneKey.alone = false;
         if (g_loneKey.down && !ui::keyDown(k)) {
-            if (g_loneKey.alone) setLocked(!g_locked), sfx(skin::S_SELECT);
+            if (g_loneKey.alone) setLocked(!g_look.locked), sfx(skin::S_SELECT);
             g_loneKey = Lone{};
         }
         pads::blockKey(k);
     }
-    if (!g_locked) return;
+    if (!g_look.locked) return;
     pads::keepWalkPad();
     blockGameInput(VH_BLOCK_MOUSE);  // clicks and the wheel; moving it still looks around
     for (int vk = 1; vk < 0xFF; ++vk) if (vk < 7 ? vk != 3 : lockedKey(vk)) pads::blockKey(vk);  // 1 to 6: the mouse's buttons, its side ones too
@@ -72,10 +73,10 @@ void lockDraw(float x, float y, float w, float h, float side, float s, float alp
     const int i = lockButtonIndex();
     const std::string key = g_usingPad ? (!g_keys.lockPad ? "" : i >= 0 ? lockButtons()[size_t(i)].name : "Pad") : g_keys.lockKey ? keyName(g_keys.lockKey) : "";
     if (!key.empty()) at = solKey(at, cy, pads::connectedFamily() == 1 && key == "View" ? "Create" : key, "", s, alpha) + 6 * s;
-    solIcon(g_locked ? "lock" : "unlock", at + 12 * s, cy, 24 * s, withAlpha(K.ink, alpha), 1.7f), at += 32 * s;
-    solSwitch(&g_locked, x + w - side, cy, false, s, alpha);
+    solIcon(g_look.locked ? "lock" : "unlock", at + 12 * s, cy, 24 * s, withAlpha(K.ink, alpha), 1.7f), at += 32 * s;
+    solSwitch(&g_look.locked, x + w - side, cy, false, s, alpha);
     const float bx = x + w - side - 54 * s;
-    const std::string name = "Lock Controls", note = g_locked ? "Only walk and look" : "";
+    const std::string name = "Lock Controls", note = g_look.locked ? "Only walk and look" : "";
     text(name, at, cy, 21.f * s, withAlpha(K.ink, alpha), 0, F_HEAD), at += textW(name, 21.f * s, F_HEAD) + 14 * s;
     if (!note.empty()) text(fit(note, bx - 52 * s - at, 17.f * s), at, cy, 17.f * s, withAlpha(K.soft, alpha));
 }

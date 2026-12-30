@@ -78,6 +78,7 @@ void* simNamedMemory(const wchar_t* name, size_t size) {
 static int g_draws = 0, g_bad = 0;
 static float g_lowest = 0;  // how far down the screen anything was drawn
 
+static bool g_oneEach = false;  // a piece put on takes the place of the one of its kind
 static FILE* g_capture = nullptr;  // OBM_TEST_FRAMES: this frame's drawing, one JSON line a call (tests/menu/render.py)
 static std::string jsonText(const char* s) {
     std::string o = "\"";
@@ -364,6 +365,9 @@ uint64_t* nativeCall() {
                 if (c->second == 0x83BC550Au)  // one hair colour: a new one takes the old one's place (the same log, 03:27:51: 30 -> 30)
                     for (size_t i = metaped::simLook.size(); i-- > 0;)
                         if (metaped::simLook[i] == c->second && metaped::simDefs[i] != item) metaped::simLook.erase(metaped::simLook.begin() + i), metaped::simDefs.erase(metaped::simDefs.begin() + i);
+                if (g_oneEach && c->second != 0x0D1F1B4Du)  // as the game has it: one piece of a kind (preview_tests.inc)
+                    for (size_t i = metaped::simLook.size(); i-- > 0;)
+                        if (metaped::simLook[i] == c->second && metaped::simDefs[i] != item) metaped::simLook.erase(metaped::simLook.begin() + i), metaped::simDefs.erase(metaped::simDefs.begin() + i);
                 bool there = false;
                 for (uint64_t d : metaped::simDefs) there |= uint32_t(d) == item;
                 if (!there) metaped::simLook.push_back(c->second), metaped::simDefs.push_back(item);
@@ -415,6 +419,15 @@ static void frame() {
     library::tick(g_simTime);
 }
 static void frames(int n) { for (int i = 0; i < n; ++i) frame(); }
+// As if ZexM ran the game, with its own page or row to try there (2.0.0 beta 34: its rows are only there).
+static void inZexm(const std::function<void()>& fn) {
+    session::Link game, server;
+    game.lp = server.rp = 50123, game.rp = server.lp = 30120, game.pid = 1, server.pid = 77;
+    session::testReset(), session::testEngine(true, {game, server}), session::start(), session::tick(g_simTime);
+    CHECK(session::on(), "in ZexM");
+    fn();
+    session::testReset(), session::start();
+}
 // OBM_TEST_FRAMES=<folder>: the next frame's drawing kept as <folder>/<name>.jsonl (render.py makes a picture of it).
 static void capture(const char* name) {
     const char* dir = getenv("OBM_TEST_FRAMES");
@@ -3064,7 +3077,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         g_logged.clear();
         goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(2);
         const size_t mpNow = files("mp/characters").size();
-        CHECK(mpNow == spWas - 2 && logged("converted to MP Characters. Need story mode first (put on, then save in MP Characters): Beach Look, Beach Look (2).") >= 1, "Convert All to MP: every one but the two old saves that don't say whose face it is, which are named (%zu of %zu)", mpNow, spWas);
+        CHECK(mpNow == spWas - 2 && logged("converted to MP Characters. Need story mode first (put on, then save again): Beach Look, Beach Look (2).") >= 1, "Convert All to MP: every one but the two old saves that don't say whose face it is, which are named (%zu of %zu)", mpNow, spWas);
         goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(2);
         CHECK(files("mp/characters").size() == mpNow && logged("0 converted to MP Characters"), "once more: no doubles");
         CHECK(text(both + "ld-anna.json") == annaWas && files("both").size() == spWas, "the SP ones are as they were, byte for byte");
@@ -3119,12 +3132,16 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         settle(400);
         CHECK(game::lead() == 0 && !session::ownPed(), "story mode again: Lucia");
         g_logged.clear();
+        // 2.0.0 beta 34 (Nate: "remove copy to zexm and looks from zexm features from the menu for now"): in story mode there's no way to them; the saves stay
         const std::vector<uint64_t> hersNow = simDefs;
-        load("MP Characters", "Load Anna");
-        CHECK(simDefs == hersNow && logged("MP saves go on in ZexM") == 1, "an MP one in story mode: says where it goes on, changes nothing");
-        at("MP Characters");
-        CHECK(rowOf("They Go On in ZexM") == 0 && rowOf("Choose a Ped") < 0 && rowOf("Save My Character") > 0, "its page says so too");
-        capture("4j-story-mp-characters");
+        const size_t mpSaved = files("mp/characters").size() + files("mp/outfits").size();
+        while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
+        bool any = rowOf("MP Characters") >= 0 || rowOf("MP Outfits") >= 0;
+        for (const char* list : {"SP Characters", "SP Outfits"}) at(list), any = any || rowOf("Convert All to MP") >= 0;
+        at("SP Characters"), goTo(mine), key(VK_RIGHT), frames(2), any = any || rowOf("Convert to MP") >= 0, key(VK_BACK);
+        CHECK(!any && mpSaved > 2 && files("mp/characters").size() + files("mp/outfits").size() == mpSaved, "story mode has no rows for ZexM, and every look saved for it is kept (%zu)", mpSaved);
+        ui::push(library::mpBothPage()), frames(3), goTo("Load Anna"), key(VK_RETURN), jobs::runPosted(), frames(2);
+        CHECK(simDefs == hersNow && logged("MP saves go on in ZexM") == 1, "and one of those would change nothing here");
         load("SP Characters", mine);
         CHECK(on(aHead) && on(jeans) && on(tank), "one saved in ZexM and converted goes on Lucia in story mode");
         for (const char* d : {"mp/characters/", "mp/outfits/"}) for (const std::string& f : files(std::string(d))) remove((lib + d + f).c_str());
@@ -5064,10 +5081,10 @@ int main() {
         ui::arrange(g, {{"All", "", {"Zeta", "Beta", "Alpha *", "Stray"}}}, "The rest");
         CHECK(g.items.size() == 6 && g.items[0].section.empty(), "a page with one group has no bar");
         // Home: the bars are drawn, and moving, the mouse and coming back go past them
-        CHECK(page().title == "Home" && page().items[0].section == "Story mode (SP)" && page().items[2].section == "ZexM multiplayer (MP)" && rowOf("MP Characters") == 2 && rowOf("MP Outfits") == 3, "home has its bars");
+        CHECK(page().title == "Home" && page().items[0].section == "Story mode (SP)" && page().items[2].section == "Change your look" && rowOf("MP Characters") < 0 && rowOf("MP Outfits") < 0, "home has its bars");
         frames(2);
         goTo("SP Characters"), frames(8);
-        const bool upper = drawn("Story mode (SP)") && drawn("ZexM multiplayer (MP)") && drawn("Change your look");
+        const bool upper = drawn("Story mode (SP)") && !drawn("ZexM multiplayer (MP)") && drawn("Change your look");
         goTo("Settings"), frames(8);
         CHECK(upper && drawn("Undo and fix") && drawn("This menu"), "and draws them");
         goTo("SP Characters"), frames(2);

@@ -81,7 +81,8 @@ static void foldersTests() {
     options({"SP Outfits", "Lucia"}, "Fo Half"), typeFolder(longName), turn(1);
     CHECK(folder(outfits + "fo-half.json").size() == 32 && folder(outfits + "fo-half.json").rfind("Peds/xxx", 0) == 0, "a long folder's name is cut where the app cuts it");
     // the MP list has no such three: a copy there is in the folder alone
-    options({"SP Outfits", "Peds"}, "Fo Ped"), turn(-1), turn(1), typeFolder("fo mp"), ui::select(rowOf("Convert to MP")), key(VK_RETURN), frames(3);
+    options({"SP Outfits", "Peds"}, "Fo Ped"), turn(-1), turn(1), typeFolder("fo mp");
+    inZexm([] { ui::refresh(), frames(2), ui::select(rowOf("Convert to MP")), key(VK_RETURN), frames(3); });
     std::string copy;
     for (const auto& e : std::filesystem::directory_iterator(mpo)) if (fileText(e.path().string()).find("\"Fo Ped\"") != std::string::npos) copy = e.path().string();
     CHECK(!copy.empty() && folder(outfits + "fo-p.json") == "Peds/fo mp" && folder(copy) == "fo mp", "a copy for MP: its folder by its own name (%s)", copy.empty() ? "no copy" : folder(copy).c_str());

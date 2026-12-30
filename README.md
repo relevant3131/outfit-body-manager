@@ -102,7 +102,7 @@
     <td width="56%"><img src="media/promo/10-hair-makeup.png" alt="Hair colour and makeup"></td>
     <td>
       <h3>Hair and makeup</h3>
-      Any hair colour, anyone's hairstyle, makeup or body hair from someone else.
+      Every hair colour in the game, anyone's hairstyle, makeup or body hair from someone else.
     </td>
   </tr>
   <tr>
@@ -123,7 +123,7 @@
 - **Director:** add anyone in the game to a scene, dress them, play the game's animations on them, pose every body
   part live with the pad or keyboard, size their limbs, set the weather, and save the scene to load in front of you or
   where it was made. Scenes and poses share as codes.
-- **Hair & Makeup:** any hair colour on any hairstyle, beards and brows too; anyone's makeup or body hair; Remove My
+- **Hair & Makeup:** every hairstyle and hair colour in the game, beards and brows too; anyone's makeup or body hair; Remove My
   Makeup.
 - **Themes:** Settings > Appearance > Theme: your own background, text and accent colours, see-through and corners.
 - **Swaps stay on:** your last face and body swaps go back on when the game loads, for Jason and Lucia separately.

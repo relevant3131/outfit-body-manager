@@ -189,13 +189,9 @@ void handTick(int w, double now) {
     if (busy && (pressed || faces::pressedAt() >= H.busyFrom)) H.mine = true;
     H.busy = busy;
     if (busy) H.busyAt = now;
-    uint32_t item = 0;
-    Ped who;
-    int part = 0;
-    double since = 0;
-    const bool shown = wardrobe::previewNow(&item, &who, &part, &since);
-    if (pressed || (busy && H.mine) || shown) H.ours = true;
-    if (shown || now < H.next || (H.ours && (busy || now - H.busyAt < 1.0))) return;
+    if (wardrobe::previewing()) return;  // a piece shown while browsing isn't a change
+    if (pressed || (busy && H.mine)) H.ours = true;
+    if (now < H.next || (H.ours && (busy || now - H.busyAt < 1.0))) return;
     H.next = now + 0.5;
     if (seeNow(w, H.ours)) H.ours = false;
 }
@@ -409,11 +405,6 @@ void twoTick(double now) {
         util::log("two looks: %s: %s was cut off while going on: once more", leadIs(w), T.on ? "the ped" : "their own look");
         return goLook(w, T.on, nullptr, false);
     }
-    uint32_t item = 0;
-    Ped who;
-    int part = 0;
-    double since = 0;
-    if (wardrobe::previewNow(&item, &who, &part, &since)) return;  // a piece shown while browsing isn't a change yet
     const uint64_t sig = lookSig();
     if (!sig) return;
     if (sig != W.sig) { W.sig = sig, W.since = now; return; }

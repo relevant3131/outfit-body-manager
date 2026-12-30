@@ -31,6 +31,7 @@ struct Look {
     bool myTheme = false;  // your own theme's colours in place of the purple
     bool sounds = true;    // soft keyboard sounds in the menu
     int soundVol = 50;     // 0..100; 50: as they were made
+    bool locked = false;   // Lock Controls (lock.inc): on until it's switched off; the game is only held while the menu is open
 };
 Look& look();
 // 1.3.3: a theme (Settings > Appearance > Theme; shared as THEME1- codes by the desktop app). Colours 0xRRGGBBFF.

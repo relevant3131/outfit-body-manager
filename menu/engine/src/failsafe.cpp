@@ -967,6 +967,8 @@ std::string goldenWhen(int w) { load(); return w == 0 || w == 1 ? when(g_golden[
 bool* repairAuto() { load(); return &g_auto; }
 bool savesHeld() { return g_holding || g_saveStep == 1; }
 bool saveGoing() { return g_saveStep == 1; }
+bool saveComing() { return g_waitSince >= 0 || g_saveStep == 1 || (g_runningFn && g_runningFn() == 1); }
+bool mayBuild(const Ped& p) { return buildFits(p); }
 namespace {
 using HoldPauseFn = BOOL (*)(DWORD, const char*);  // since ViceHook 0.32.0
 HoldPauseFn holdPauseFn() {
