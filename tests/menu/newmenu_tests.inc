@@ -394,7 +394,7 @@ static void newMenuTests() {
         float was = first;
         bool onward = true;
         while (took < 60 && drawn("Weather")) step(), ++took, onward = onward && at("Settings") <= was, was = at("Settings");
-        while (film.size() && shot < 12) step(), was = at("Settings");
+        for (int i = took; i < 12; ++i) step(), was = at("Settings");
         const float rest = (film.clear(), frames(10), at("Settings"));
         CHECK(there && both && first > rest && onward && was == rest, "the page is there from the press on; it slides in from the right over the one that leaves (%.0f pixels)", (first - rest) * 1920);
         CHECK(took <= 9, "in %d frames of 60 a second", took);
