@@ -107,6 +107,19 @@ def main():
     tidy(app, "looks-empty")
     app.destroy()
 
+    # the mod had another name up to 1.4.4: the settings and the saves from then come over the first time
+    app_dir = config.parent
+    app_dir.rename(app_dir.with_name("OutfitBodyManager"))
+    old = Library(mods / "OutfitBodyManager" / "library")
+    kept = old.add(Item(kind=OUTFITS, name="From Before", who="lucia", outfit="12510F45", created=1))
+    app = solacevi_app.App(check_updates=False)
+    app.geometry("1000x780+0+0")
+    assert pump(app, 3, until=lambda: app.st.message) and app.st.message[0].startswith("Brought "), app.st.message
+    assert app.page == "home" and [i.name for i in app.saves[OUTFITS]] == ["From Before"] and config.is_file() and (old.root / OUTFITS / kept.file).is_file()
+    tidy(app, "brought-over")
+    app.lib.delete(app.saves[OUTFITS][0])
+    app.destroy()
+
     lib = Library(mods / "SolaceVI" / "library")
     pieces = "12510F45,live:5FBE6413,=8806044F:2:1,wear:ABCD1234:3"
     beach = lib.add(Item(kind=OUTFITS, name="Beach Day", who="lucia", outfit=pieces))

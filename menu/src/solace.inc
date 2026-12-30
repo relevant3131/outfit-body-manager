@@ -335,11 +335,11 @@ void solLayout(const ui::Menu& m, ui::Frame& fr) {
 // ---- Drawing --------------------------------------------------------------------------------------------------------------
 constexpr float kSolRound = 12.f, kSolRoundRow = 9.f, kSolRoundBit = 6.f;  // corners: the panes, the rows and fields, the small boxes
 // A rounded fade from one colour to another (each with its own see-through), or only its outline. ViceHook's own where it has one
-// (0.24.0), else a polygon, or strips that follow the corners.
+// (0.24.0), else strips that follow the corners. One colour: a polygon, quicker to paint.
 void solFade(float x, float y, float w, float h, uint32_t from, uint32_t to, float r = 0.f, float line = 0.f, bool across = false) {
     if (w <= 0 || h <= 0 || !((from | to) & 0xFF)) return;
     r = std::min(r, std::min(w, h) / 2);
-    if (skin::fades()) return ink({Ink::FADE, {x / g_winW, y / g_winH, w / g_winW, h / g_winH, r / g_winH, line / g_winH}, from, to, across, 0, 0});
+    if (skin::fades() && from != to) return ink({Ink::FADE, {x / g_winW, y / g_winH, w / g_winW, h / g_winH, r / g_winH, line / g_winH}, from, to, across, 0, 0});
     const uint32_t mid = mix(from, to, 0.5f);
     if (line > 0) {  // out along the edge and back along its inside
         std::vector<float> p;
@@ -354,7 +354,7 @@ void solFade(float x, float y, float w, float h, uint32_t from, uint32_t to, flo
         }
         return polyP(p, mid);
     }
-    if ((from & 0xFF) > 180 && (to & 0xFF) > 180) return rrect(x, y, w, h, r, mid);
+    if (from == to || ((from & 0xFF) > 180 && (to & 0xFF) > 180)) return rrect(x, y, w, h, r, mid);
     const float len = across ? w : h;
     const int steps = std::max(2, std::min(20, int(len / 3)));
     float prev = std::round(across ? x : y);
@@ -382,10 +382,11 @@ std::vector<float> solCut(const std::vector<float>& in, float a, float b, float 
 }
 constexpr float kSolLean = 0.55f;  // how far a band of shine leans: to the left by this much of the way down
 // The glass itself: the game behind it (blurred when that's on), the purple, a little lighter on top, and two slanted bands of shine.
+constexpr float kSolLight = 100.f;  // how far down the light from the top reaches: a low pane has it in its own colour
 void solBody(float x, float y, float w, float h, float s, float solid, float alpha) {
     const float r = std::min(kSolRound * s, std::min(w, h) / 2), in = r * 0.3f;  // the blur has no round corners: kept inside them
     if (g_look.solBlur) ink({Ink::BLUR, {(x + in) / g_winW, (y + in) / g_winH, (w - 2 * in) / g_winW, (h - 2 * in) / g_winH, 0.045f}, 0xFF, 0, 0, 0, 0});
-    solFade(x, y, w, h, withAlpha(solSee(mixRgb(K.tint, K.light, 0.07f), solid), alpha), withAlpha(solSee(mixRgb(K.tint, 0x000000FF, 0.10f), solid), alpha), r);
+    solFade(x, y, w, h, withAlpha(solSee(mixRgb(K.tint, K.light, h > kSolLight * s ? 0.07f : 0.14f), solid), alpha), withAlpha(solSee(mixRgb(K.tint, 0x000000FF, 0.10f), solid), alpha), r);
     const float t = 2 * s, c = r * 0.6f;  // inside the edge, the corners cut
     const std::vector<float> shape = {x + c, y + t, x + w - c, y + t, x + w - t, y + c, x + w - t, y + h - c, x + w - c, y + h - t, x + c, y + h - t, x + t, y + h - c, x + t, y + c};
     for (const auto& b : {std::pair<float, float>{0.06f, 0.34f}, {0.40f, 0.46f}})
@@ -395,7 +396,7 @@ void solBody(float x, float y, float w, float h, float s, float solid, float alp
 void solShine(float x, float y, float w, float h, float s, float alpha, bool lit = false, float light = 1.f) {  // light: how much falls in
     const float r = std::min(kSolRound * s, std::min(w, h) / 2), deep = std::min(2 * r, h), q = light * std::min(1.f, 0.4f + h / (150.f * s)), line = std::max(1.f, 2.2f * s);
     const uint32_t glow = lit ? mixRgb(K.acc, 0xFFFFFFFF, 0.42f) : K.light, rim = lit ? mixRgb(K.acc, 0xFFFFFFFF, 0.72f) : K.rim;
-    if (!lit) solFade(x, y, w, std::min(86.f * s, h), withAlpha(solSee(K.light, 0.13f * q), alpha), K.light & 0xFFFFFF00u, r);
+    if (!lit && h > kSolLight * s) solFade(x, y, w, kSolLight * s, withAlpha(solSee(K.light, 0.13f * q), alpha), K.light & 0xFFFFFF00u, r);
     solFade(x, y, w, deep, withAlpha(solSee(glow, lit ? 0.62f : 0.27f * q), alpha), glow & 0xFFFFFF00u, r);
     solFade(x, y + h - deep, w, deep, glow & 0xFFFFFF00u, withAlpha(solSee(lit ? glow : K.rim, lit ? 0.45f : 0.26f * q), alpha), r);
     solRing(x + line, y + line, w - 2 * line, h - 2 * line, line, r - line, withAlpha(solSee(glow, lit ? 0.55f : 0.13f), alpha));  // the edge's own thickness
@@ -1011,7 +1012,7 @@ void solHandle(float dt) {
             if (fr.sel == g_hoverRow) return solActivate(g_hoverRow);
             fr.sel = g_hoverRow;
         }
-        if (click && my >= P.lockY && my < P.lockY + P.lockH) return setLocked(!g_locked), sfx(skin::S_SELECT);
+        if (click && my >= P.lockY && my < P.lockY + P.lockH) return setLocked(!g_look.locked), sfx(skin::S_SELECT);
         if (click && tabs && my >= P.tabsY && my < P.tabsY + kSolTabs * s) {
             const size_t i = std::min(tabs->pages.size() - 1, size_t(std::max(0.f, (mx - g_l.x) / g_l.w) * float(tabs->pages.size())));
             if (tabs->pages[i].first != fr.id) solPage(tabs->pages[i].first), sfx(skin::S_CLICK);

@@ -24,6 +24,7 @@
 //
 // Translations (0.10.0): weather names in the selected language, by xuanwoa (github.com/xuanwoa, pull request #15).
 #include "svi_engine.h"
+#include "carry.h"
 #include "gatehook.h"
 #include "version.h"
 #include <algorithm>
@@ -863,7 +864,7 @@ DWORD WINAPI feetHookMain(LPVOID) {
     // once the game has run for 20 s (bootReport). Found at the next start, that start never got that far (the game
     // closed while starting), so it's turned off and the player is told once.
     const std::wstring dir = util::dataDir();
-    if (GetFileAttributesW((dir + L"snow_feet.off").c_str()) != INVALID_FILE_ATTRIBUTES) {
+    if (GetFileAttributesW(((carry::waiting() ? carry::oldDir() : dir) + L"snow_feet.off").c_str()) != INVALID_FILE_ATTRIBUTES) {
         snprintf(g_feet.why, sizeof g_feet.why, "off (Snow Settings > Snow at Your Feet)");
         g_feet.hook = -1;
         return 0;

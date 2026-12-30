@@ -19,6 +19,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import colorchooser, filedialog
 
+import carry
 import stage as ui
 from glass import ASSETS
 from omcore import (BODIES, BOTH, DISCORD_INVITE, EXTRAS, FONTS, HEADER_STYLES, ICON_STYLES, OUTFITS, POSES, READY_THEMES,
@@ -338,6 +339,7 @@ class App(tk.Tk):
         self.st = Stage(self, self.s)
         self.st.pack(fill="both", expand=True)
         self.st.on_back = self.back
+        carry.own_folders()  # its settings, from under the mod's old name
         self.cfg = load_config()
         self.game = GameDir(self.cfg.get("game_folder"))
         if not self.game.found():
@@ -1630,6 +1632,11 @@ class App(tk.Tk):
     def open_library(self, first=False):
         self.lib = None
         if self.game.found():
+            brought, left = self.game.bring_over()
+            if left:
+                self.after(800, lambda: self.say(f"{left} of your old saves and settings couldn't be copied yet. Restart the app to try again.", "warn"))
+            elif brought:
+                self.after(800, lambda: self.say(f"Brought {brought} of your saves and settings over. The old folder stays as a backup.", "ok"))
             try:
                 self.lib = Library(self.game.library_root())
             except OSError as e:

@@ -741,6 +741,8 @@ bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why) {
 }
 
 // 0.13.1: p's look built again as a whole from what it wears now (see guardedRebuild); asynchronous.
+unsigned g_rebuilds = 0;
+unsigned rebuilds() { return g_rebuilds; }
 bool rebuild(const Ped& p, std::string* why) {
     if (!canDress(why)) return false;
     uint64_t ped = 0, meta = 0;
@@ -759,6 +761,7 @@ bool rebuild(const Ped& p, std::string* why) {
         util::log("metaped: rebuild: %s", kStep[step]);
         return false;
     }
+    ++g_rebuilds;
     return true;
 }
 
@@ -953,6 +956,7 @@ extern std::map<uint32_t, int> simLods;
 extern int simBuildLods;
 int simRebuilds = 0;
 std::function<bool(const Ped&)> simRebuild;  // what the game's rebuild does in the simulator (a test can refuse or change the look)
+unsigned rebuilds() { return unsigned(simRebuilds); }
 bool rebuild(const Ped& p, std::string* why) {
     if (!supported(why)) return false;
     ++simRebuilds;

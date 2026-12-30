@@ -421,6 +421,7 @@
             }
 #include "fornow_tests.inc"
 #include "shared_tests.inc"
+#include "preview_tests.inc"
             g_onRespawn = respawnWas;
             faces::forgetSwaps(0), wearlook::testReset(), library::testTwo(true), dressLucia(hers), run(2);
             bodyshape::setBodyText("size=100;hip_width=20", "lucia"), run(4);

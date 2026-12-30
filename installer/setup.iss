@@ -23,6 +23,7 @@ AppUpdatesURL=https://github.com/relevant3131/outfit-body-manager/releases
 DefaultDirName={localappdata}\Programs\SolaceVI
 UsePreviousAppDir=no
 DefaultGroupName=SolaceVI
+UsePreviousGroup=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
@@ -32,16 +33,64 @@ UninstallDisplayIcon={app}\SolaceVI.exe
 UninstallDisplayName=SolaceVI
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+; 2.0.0: the app's look, with Inno Setup's own means (6.7 and newer). Only the paint: pages, choices and what's installed are as before.
+WizardStyle=modern dark hidebevels
+WizardBackColor=#1b0d3b
+WizardBackImageFile=look\back-596.png,look\back-994.png
+; The lettering on the last page and the icon (tools/promo/make_setup_pictures.py), a few sizes for Windows' scalings.
+WizardImageFile=look\tall-202.png,look\tall-269.png,look\tall-336.png,look\tall-430.png,look\tall-551.png
+WizardSmallImageFile=look\small-58.png,look\small-77.png,look\small-97.png,look\small-116.png,look\small-124.png,look\small-143.png,look\small-159.png
 LicenseFile=..\LICENSE
 ; The page after the mods folder: ViceHook is needed, and the install offers to get it.
 InfoBeforeFile=BEFORE-YOU-INSTALL.txt
 CloseApplications=yes
 
+; Sora, for this program alone (InitializeSetup). Where it isn't there, as in the uninstaller, Inno Setup takes Segoe UI.
+[LangOptions]
+DialogFontName=Sora Medium
+WelcomeFontName=Sora
+WelcomeFontSize=14
+
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
 
+; 2.0.0: up to 1.4.4 the tool had another name, and its folder too. The same AppId makes this the same program to Windows; what that
+; folder held is taken out here (nothing in it is the player's: saves are in the mods folder), and anything unknown in it is left.
+[InstallDelete]
+Type: filesandordirs; Name: "{code:OldDir}\_internal"
+Type: filesandordirs; Name: "{code:OldDir}\licenses"
+Type: filesandordirs; Name: "{code:OldDir}\vicehook"
+Type: files; Name: "{code:OldDir}\OutfitBodyManager.exe"
+Type: files; Name: "{code:OldDir}\OutfitBodyManager.asi"
+Type: files; Name: "{code:OldDir}\SolaceVI.exe"
+Type: files; Name: "{code:OldDir}\SolaceVI.asi"
+Type: files; Name: "{code:OldDir}\unins000.exe"
+Type: files; Name: "{code:OldDir}\unins000.dat"
+Type: files; Name: "{code:OldDir}\unins000.msg"
+Type: files; Name: "{code:OldDir}\install.bat"
+Type: files; Name: "{code:OldDir}\update.bat"
+Type: files; Name: "{code:OldDir}\uninstall.bat"
+Type: files; Name: "{code:OldDir}\install.sh"
+Type: files; Name: "{userdesktop}\Outfit & Body Manager.lnk"; Tasks: desktopicon
+Type: files; Name: "{code:OldDir}\choose_mods.ps1"
+Type: files; Name: "{code:OldDir}\tidy_installs.ps1"
+Type: files; Name: "{code:OldDir}\carry_over.ps1"
+Type: files; Name: "{code:OldDir}\get_vicehook.ps1"
+Type: files; Name: "{code:OldDir}\runners.py"
+Type: files; Name: "{code:OldDir}\runners.json"
+Type: files; Name: "{code:OldDir}\update.cfg"
+Type: files; Name: "{code:OldDir}\version.txt"
+Type: files; Name: "{code:OldDir}\README.txt"
+Type: files; Name: "{code:OldDir}\LINUX.txt"
+Type: files; Name: "{code:OldDir}\BEFORE-YOU-INSTALL.txt"
+Type: files; Name: "{code:OldDir}\CHANGELOG.md"
+Type: dirifempty; Name: "{code:OldDir}"
+Type: files; Name: "{userprograms}\Outfit & Body Manager\*.lnk"
+Type: dirifempty; Name: "{userprograms}\Outfit & Body Manager"
+
 [Files]
+Source: "..\menu\assets\Sora-Medium.ttf"; Flags: dontcopy
+Source: "..\menu\assets\Sora-Bold.ttf"; Flags: dontcopy
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -60,8 +109,42 @@ Filename: "{app}\SolaceVI.exe"; Description: "Open SolaceVI"; Flags: postinstall
 Filename: "{cmd}"; Parameters: "/c ""{app}\uninstall.bat"""; WorkingDir: "{app}"; RunOnceId: "RemoveFromGame"; Flags: waituntilterminated
 
 [Code]
+function AddFontResourceEx(Name: String; Flags, Reserved: Cardinal): Integer; external 'AddFontResourceExW@gdi32.dll stdcall';
+function DwmSetWindowAttribute(Wnd: HWND; What: Cardinal; var Value: Cardinal; Size: Cardinal): Integer; external 'DwmSetWindowAttribute@dwmapi.dll stdcall delayload';
+
+// Sora for Setup's own windows: nothing is installed. Setup goes on without it when it can't be loaded.
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  try
+    ExtractTemporaryFile('Sora-Medium.ttf');
+    ExtractTemporaryFile('Sora-Bold.ttf');
+    AddFontResourceEx(ExpandConstant('{tmp}\Sora-Medium.ttf'), $10, 0);
+    AddFontResourceEx(ExpandConstant('{tmp}\Sora-Bold.ttf'), $10, 0);
+  except
+    Log('Sora could not be loaded');
+  end;
+end;
+
+// The title bar in the app's purple (Windows 11; older ones keep their dark one).
+procedure PaintBar(What, Colour: Cardinal);
+begin
+  DwmSetWindowAttribute(WizardForm.Handle, What, Colour, 4);
+end;
+
 var
   ModsPage: TInputDirWizardPage;
+
+// The folder a version with the old name is in: the one Windows' list has for it, else where Setup.exe used to put it. Never this one.
+function OldDir(Param: String): String;
+begin
+  if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C1E9B52-3F0A-4C1B-9E55-0B8F0D6A2E31}_is1', 'InstallLocation', Result) or
+     not FileExists(AddBackslash(Result) + 'install.bat') or not FileExists(AddBackslash(Result) + 'update.cfg') then
+    Result := ExpandConstant('{localappdata}\Programs\OutfitBodyManager');
+  Result := RemoveBackslashUnlessRoot(Result);
+  if CompareText(Result, RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) = 0 then
+    Result := ExpandConstant('{tmp}\none');
+end;
 
 // Signs that DIR is the mods folder a runner loads: ViceHook.dll, this menu, or other .asi mods in it.
 function LooksLikeMods(Dir: String): Boolean;
@@ -69,7 +152,7 @@ var
   R: TFindRec;
 begin
   Dir := AddBackslash(Dir);
-  Result := FileExists(Dir + 'ViceHook.dll') or FileExists(Dir + 'SolaceVI.asi');
+  Result := FileExists(Dir + 'ViceHook.dll') or FileExists(Dir + 'SolaceVI.asi') or FileExists(Dir + 'OutfitBodyManager.asi');
   if not Result and FindFirst(Dir + '*.asi', R) then begin
     Result := True;
     FindClose(R);
@@ -85,7 +168,8 @@ var
   Runners: array[0..3] of String;
 begin
   Result := '';
-  if LoadStringsFromFile(ExpandConstant('{localappdata}\SolaceVI\loaded.txt'), Lines) and (GetArrayLength(Lines) > 0) then begin
+  if (LoadStringsFromFile(ExpandConstant('{localappdata}\SolaceVI\loaded.txt'), Lines) or
+      LoadStringsFromFile(ExpandConstant('{localappdata}\OutfitBodyManager\loaded.txt'), Lines)) and (GetArrayLength(Lines) > 0) then begin
     Line := Lines[0];
     P := Pos('|', Line);
     if P > 0 then Line := Copy(Line, 1, P - 1);
@@ -114,6 +198,9 @@ end;
 
 procedure InitializeWizard();
 begin
+  PaintBar(35, $2A0612);
+  PaintBar(36, $F6C3D3);
+  PaintBar(34, $9A4C6E);
   ModsPage := CreateInputDirPage(wpWelcome, 'Your mods folder', 'Where does your runner load mods from?',
     'Pick the mods folder your runner (VIctory, Darner, LARP, VODKA...) loads your mods from: the one with ViceHook.dll ' +
     'and your other .asi mods in it.' + #13#10#13#10 +
@@ -149,7 +236,7 @@ begin
      SameDir(D, ExpandConstant('{localappdata}')) or SameDir(D, ExpandConstant('{userappdata}')) or
      SameDir(D, ExpandConstant('{commonpf}')) or SameDir(D, ExpandConstant('{win}')) or SameDir(D, GetEnv('USERPROFILE')) or
      SameDir(D, AddBackslash(GetEnv('USERPROFILE')) + 'Downloads') or
-     (FileExists(AddBackslash(D) + 'install.bat') and FileExists(AddBackslash(D) + 'SolaceVI.exe')) then begin
+     (FileExists(AddBackslash(D) + 'install.bat') and (FileExists(AddBackslash(D) + 'SolaceVI.exe') or FileExists(AddBackslash(D) + 'OutfitBodyManager.exe'))) then begin
     MsgBox('That can''t be your mods folder. Pick the mods folder your runner loads your mods from.', mbError, MB_OK);
     Result := False;
     exit;

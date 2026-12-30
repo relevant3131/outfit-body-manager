@@ -31,14 +31,15 @@ $cfgFile = Join-Path $env:APPDATA "SolaceVI\config.json"
 try { $cfg = Get-Content -Raw -LiteralPath $cfgFile | ConvertFrom-Json; if ($cfg.game_folder) { Add $cfg.game_folder; Add (Join-Path $cfg.game_folder "mods") } } catch { }
 foreach ($r in @("victory", "darner", "larp", "VODKA")) { Add (Join-Path $env:LOCALAPPDATA "$r\mods") }
 
-$withMenu = @($was | Where-Object { Test-Path -LiteralPath (Join-Path $_ "SolaceVI.asi") })
-$withData = @($was | Where-Object { Test-Path -LiteralPath (Join-Path $_ "SolaceVI\library") -PathType Container })
+$ourNames = @("SolaceVI", "OutfitBodyManager")  # the menu's own name, and the one it had before 2.0.0
+function MenuIn($d) { return @($ourNames | ForEach-Object { Join-Path $d "$_.asi" } | Where-Object { Test-Path -LiteralPath $_ }) }
+$withMenu = @($was | Where-Object { (MenuIn $_).Count })
+$libs = @($was | ForEach-Object { $d = $_; $ourNames | ForEach-Object { Join-Path $d "$_\library" } } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
 
 # Outfits and body types saved in another folder: into the picked folder's library too.
 $copied = 0
 $lib = Join-Path $Keep "SolaceVI\library"
-foreach ($d in $withData) {
-  $from = Join-Path $d "SolaceVI\library"
+foreach ($from in $libs) {
   foreach ($f in @(Get-ChildItem -LiteralPath $from -Recurse -File)) {
     $rel = $f.FullName.Substring($from.Length).TrimStart('\')
     $to = Join-Path $lib $rel
@@ -65,9 +66,11 @@ if ($withMenu.Count) {
   $yes = Read-Host "  Take the menu out of $(if ($withMenu.Count -eq 1) {'that folder'} else {'those folders'})? Your saves stay. [Y/N]"
   if ($yes -match '^[Yy]') {
     foreach ($d in $withMenu) {
-      Remove-Item -LiteralPath (Join-Path $d "SolaceVI.asi") -Force
-      Get-ChildItem -LiteralPath $d -Filter "SolaceVI-old-*.bak" | Remove-Item -Force
-      if (Test-Path -LiteralPath (Join-Path $d "SolaceVI.asi")) { Write-Host "  Couldn't take it out of $d (close the game first)."; $keepAlso += $d }
+      foreach ($n in $ourNames) {
+        Remove-Item -LiteralPath (Join-Path $d "$n.asi") -Force
+        Get-ChildItem -LiteralPath $d -Filter "$n-old-*.bak" | Remove-Item -Force
+      }
+      if ((MenuIn $d).Count) { Write-Host "  Couldn't take it out of $d (close the game first)."; $keepAlso += $d }
       else { Write-Host "  Taken out of $d" }
     }
   } else { $keepAlso = $withMenu }

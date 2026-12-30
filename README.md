@@ -102,7 +102,7 @@
     <td width="56%"><img src="media/promo/10-hair-makeup.png" alt="Hair colour and makeup"></td>
     <td>
       <h3>Hair and makeup</h3>
-      Any hair colour, anyone's hairstyle, makeup or body hair from someone else.
+      Every hair colour in the game, anyone's hairstyle, makeup or body hair from someone else.
     </td>
   </tr>
   <tr>
@@ -123,7 +123,7 @@
 - **Director:** add anyone in the game to a scene, dress them, play the game's animations on them, pose every body
   part live with the pad or keyboard, size their limbs, set the weather, and save the scene to load in front of you or
   where it was made. Scenes and poses share as codes.
-- **Hair & Makeup:** any hair colour on any hairstyle, beards and brows too; anyone's makeup or body hair; Remove My
+- **Hair & Makeup:** every hairstyle and hair colour in the game, beards and brows too; anyone's makeup or body hair; Remove My
   Makeup.
 - **Themes:** Settings > Appearance > Theme: your own background, text and accent colours, see-through and corners.
 - **Swaps stay on:** your last face and body swaps go back on when the game loads, for Jason and Lucia separately.
@@ -170,8 +170,9 @@ load Windows plugins, so use its run.sh way for mods.
 - **Updating:** press **Update Now** in the app, or run **`update.bat`** (Start menu: *Update SolaceVI*).
   It downloads the newest release, checks its SHA-256, and updates the app and the in-game menu in every install.
 - **Uninstalling:** run **`uninstall.bat`**, or uninstall it from Windows Settings. Your library is left in place.
-- **Used an early test build?** Its installer moved other mods into an `OutfitBodyManager-backup` folder beside the
-  mods folder. Run `install.bat` again and it puts them back.
+- **Coming from 1.4.4 or older?** The mod had another name then. Update or install as usual: your saves and settings are copied
+  into the `SolaceVI` folder, the old folder stays in your mods folder as a backup, and the old menu file is taken out. If you copy
+  the `.asi` in by hand, delete the old one, so you don't have two menus.
 
 </details>
 

@@ -300,15 +300,28 @@ static void wheelTests() {
     g_padNow.lx = 32000, g_padNow.rx = -32000, click(kR3), up();
     CHECK(omui::controlsLocked(), "while walking and looking: yes");
     g_padNow.buttons = kR3, frames(2), g_padNow.buttons = kR3 | kLeft, frames(3);
-    CHECK(!ui::isOpen() && !omui::controlsLocked(), "R3 + D-pad Left closes the menu, and that unlocks");
+    CHECK(!ui::isOpen() && !omui::controlsLocked(), "R3 + D-pad Left closes the menu: nothing is held then");
     pads::g_simWalkKeep = 0, up(), frames(10);
     CHECK(!omui::controlsLocked() && !pads::g_simWalkKeep, "the game has its buttons back");
     click(kR3), frames(2);
-    CHECK(!omui::controlsLocked(), "R3 with the menu closed: nothing of ours");
+    CHECK(!omui::controlsLocked() && omui::look().locked, "R3 with the menu closed: nothing of ours");
     g_padNow.buttons = kR3, frames(2), g_padNow.buttons = kR3 | 0x0002, frames(2), up(), frames(3);
     CHECK(!omui::controlsLocked() && !ui::isOpen(), "R3 + D-pad Down is still Undo");
     // the key
+    // 2.0.0 beta 34 (Nate: "if someone turns it on it should remember until they want to turn it back off")
+    home();
+    CHECK(omui::controlsLocked(), "the menu open again: still locked");
+    const auto written = [] { return fileText(g_root + "mods/SolaceVI/settings.ini").find("lock_controls=1") != std::string::npos; };
+    CHECK(written(), "and written down");
+    omui::look().locked = false, omui::loadSettings();
+    CHECK(omui::controlsLocked(), "the game started again: still locked");
+    shut(), pads::g_simWalkKeep = 0, frames(10);
+    CHECK(!omui::controlsLocked() && !pads::g_simWalkKeep, "with the menu closed the game has all of its controls, as ever");
     home(), key('C'), frames(1);
+    CHECK(!omui::controlsLocked() && !written(), "switched off: off");
+    shut(), home();
+    CHECK(!omui::controlsLocked(), "and it stays off");
+    key('C'), frames(1);
     CHECK(omui::controlsLocked(), "C locks");
     down('W'), frames(2), key('C'), upKey('W'), frames(1);
     CHECK(!omui::controlsLocked(), "and unlocks, walking or not");
@@ -330,8 +343,11 @@ static void wheelTests() {
         g_mouse = VhMouse{}, frames(1);
     }
     shut(), home();
-    CHECK(!omui::controlsLocked(), "closed and opened again: unlocked");
+    CHECK(omui::controlsLocked(), "closed and opened again: locked, until it's switched off");
+    click(kR3), up();
+    CHECK(!omui::controlsLocked(), "which its button does");
     capture("k3-unlocked"), g_padNow.buttons = 0x0002, frames(1), up(), capture("k4-unlocked-pad"), click(kR3), capture("k5-locked-pad"), pick("Settings"), g_padNow.buttons = 0x0002, frames(1), up(), capture("k6-settings-pad");
+    omui::look().locked = false, omui::saveSettings();
     CHECK(g_bad == 0, "nothing drawn off the screen or with a broken number (%d)", g_bad);
     (void)plays;
     shut();

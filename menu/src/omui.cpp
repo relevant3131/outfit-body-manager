@@ -585,7 +585,6 @@ void solModal(float alpha);  // ... and its cards
 void lockPad();  // lock.inc: Lock Controls' button
 void lockDraw(float x, float y, float w, float h, float side, float s, float alpha);  // ... and its bar
 void setLocked(bool on);
-extern bool g_locked;
 void wheelPad();  // wheel.inc: the emote wheel's button
 // ---- 2.0.0 beta 2: the new menu beside the old one ----
 int g_homes[2] = {-1, -1};  // the old one's, the new one's
@@ -889,6 +888,8 @@ void loadSettings() {
     g_look.myTheme = ini.geti("new_theme", g_look.myTheme ? 1 : 0) != 0;
     g_look.sounds = ini.geti("menu_sounds", g_look.sounds ? 1 : 0) != 0;
     g_look.soundVol = std::max(0, std::min(100, ini.geti("menu_sound_volume", g_look.soundVol)));
+    g_look.locked = ini.geti("lock_controls", 0) != 0;
+    *wardrobe::previewWanted() = ini.geti("browse_preview", 0) != 0;
     ui::settings.warnings = g_look.warnings;
     ui::settings.experimental = true;
     loadTheme();
@@ -921,6 +922,8 @@ void saveSettings() {
     ini.seti("new_theme", g_look.myTheme ? 1 : 0);
     ini.seti("menu_sounds", g_look.sounds ? 1 : 0);
     ini.seti("menu_sound_volume", g_look.soundVol);
+    ini.seti("browse_preview", *wardrobe::previewWanted() ? 1 : 0);
+    ini.seti("lock_controls", g_look.locked ? 1 : 0);
     ui::settings.warnings = g_look.warnings;
     ini.saveSoon(util::dataDir() + L"settings.ini", "# SolaceVI settings (the menu: Settings)\n");
 }
@@ -2395,7 +2398,7 @@ void tick(double now, float dt) {
     }
     const bool wheelWas = W.on;
     wheelTick(dt);  // 2.0.0 beta 4: the emote wheel, with the menu closed
-    if (!ui::g_open) lockTick(false);  // closed: unlocked
+    if (!ui::g_open) lockTick(false);  // closed: nothing is held
     keysAfterMenu();
     g_keyEvents.clear();
     if (!typing()) g_typed.clear();
@@ -2420,7 +2423,7 @@ void tick(double now, float dt) {
     drawToasts();
 }
 bool wheelOpen() { return W.on; }
-bool controlsLocked() { return g_locked; }
+bool controlsLocked() { return lockHere() && g_look.locked; }
 bool drewThisFrame() { return g_drew; }
 void windowSize(float* w, float* h) { *w = g_winW, *h = g_winH; }
 bool screenUsed(float* x0, float* x1) {

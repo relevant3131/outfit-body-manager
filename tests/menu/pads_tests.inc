@@ -156,7 +156,8 @@ static void padsTests() {
     hold(RB, 0.1), hold(L3, 0.1), hold(0, 0.4);
     CHECK(!pads::g_simGuardPass, "locked: nothing handed on");
     key(VK_F3), clean(), hold(RB, 0.1), hold(0, 0.4);
-    CHECK(!omui::controlsLocked() && got(RB) == 1, "closed: unlocked, and RB is the game's");
+    CHECK(!omui::controlsLocked() && got(RB) == 1, "closed: nothing held, and RB is the game's");
+    omui::look().locked = false, omui::saveSettings();
     if (hadNone) emotes::toggle(1, 0, emote);
     g_fakeGame = gameWas, g_fakeMe = meWas;
     omui::setUndo(nullptr), omui::keys() = keysWas, clean();

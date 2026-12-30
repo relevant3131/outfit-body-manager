@@ -5,6 +5,7 @@
 *.ps1 text eol=crlf
 *.rc text eol=crlf
 *.ico binary
+*.bmp binary
 *.png binary
 *.jpg binary
 *.ttf binary

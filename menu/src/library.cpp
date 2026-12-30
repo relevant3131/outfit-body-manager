@@ -566,7 +566,7 @@ void putOnOwn(int k, const Entry& e) {
         util::log("%s: \"%s\": %d of %d pieces didn't go on", session::on() ? "zexm" : "real ped", name.c_str(), left, asked);
         if (left == -2) util::notify("\"%s\" has no clothes to put on.", name.c_str());
         else if (left >= asked) util::notify("\"%s\" didn't go on: it was saved on %s, and the game has too few of its pieces for this body.", name.c_str(), who.c_str());
-        else if (people(k)) util::notify("\"%s\": only the clothes and hair are on. It's an old save that doesn't say whose face and body it has: put it on in story mode, then save it in MP Characters.", name.c_str());
+        else if (people(k)) util::notify("\"%s\": only the clothes and hair are on. It's an old save that doesn't say whose face and body it has: put it on in story mode and save it again there.", name.c_str());
         else if (left > 0) util::notify("\"%s\": %d of its %d pieces are on. The rest wouldn't go on this body.", name.c_str(), asked - left, asked);
         else util::toast("\"%s\" is on.", name.c_str());
         ui::refresh();
@@ -611,7 +611,7 @@ void convertOne(int k, const std::string& file) {
         case Copied::There: util::toast("\"%s\" is in %s already.", from.name.c_str(), to); break;
         case Copied::Unknown:
             if (mp(k)) util::notify("\"%s\" can't be converted: its exact face isn't in the save.", from.name.c_str());
-            else util::notify("\"%s\" is an old save that doesn't say whose face and body it has. In story mode, put it on, check the face and body, then use Save My Character in MP Characters.", from.name.c_str());
+            else util::notify("\"%s\" is an old save that doesn't say whose face and body it has. In story mode, put it on, check the face and body, and save it again. Then copy that one here.", from.name.c_str());
             break;
         case Copied::Failed: util::notify("Couldn't write to the library folder"); break;
     }
@@ -637,7 +637,7 @@ void convertAll(int k) {
         std::string names;
         for (size_t i = 0; i < unknown.size() && i < 4; ++i) names += (i ? ", " : "") + unknown[i];
         if (unknown.size() > 4) names += util::fmt(" and %zu more", unknown.size() - 4);
-        said += mp(k) ? " Not converted, their exact face isn't in the save: " + names + "." : " Need story mode first (put on, then save in MP Characters): " + names + ".";
+        said += mp(k) ? " Not converted, their exact face isn't in the save: " + names + "." : " Need story mode first (put on, then save again): " + names + ".";
     }
     util::log("library: convert all: %s", said.c_str());
     if (unknown.empty() && !failed) util::toast("%s", said.c_str());
@@ -757,7 +757,7 @@ void putOnNow(int k, const Entry& e) {
     if (!outfits(k) && !shape.get("face_of") && !shape.get("body_of") && !shape.get("style")) faces::partsFromName(e.name, &shape);
     if (people(k) && faces::listHasHair(e.data)) {
         shape.set("hair_of", json::Value::string(""));  // its own hair, as saved, goes on with the clothes
-        haircolour::gameOwn(game::lead());              // 1.3.3: and its own hair colour, not one picked in Any Hair Colour
+        haircolour::gameOwn(game::lead());              // 1.3.3: and its own hair colour, not one of yours
     }
     const bool saveSwapped = outfits(k) ? !e.faceOf.empty() || !e.bodyOf.empty() : !shape.s("face_of").empty() || !shape.s("body_of").empty();
     const bool over = saveSwapped || faces::swappedNow();
@@ -1245,7 +1245,7 @@ void listPage(ui::Menu& m, int k) {
     if (k == OUTFITS && !session::ownPed())
         m.link("Save My Outfit to the Game's Wardrobe", g_slotPage, "Saves what the character wears now as one of their own "
                "saved outfits in the game: a new one, or over the game-saved outfit they have on.").markNew("1.3.2");
-    if (k != BODIES && !g_lib[k].empty()) {  // 1.4.1
+    if (k != BODIES && !g_lib[k].empty() && session::on()) {  // 1.4.1; 2.0.0 beta 34 (Nate: "remove copy to zexm ... for now"): only in ZexM itself
         m.section(mp(k) ? "Story mode" : "ZexM", "copies: these stay");
         m.action(mp(k) ? "Convert All to SP" : "Convert All to MP", util::fmt("Makes a copy of each one here in %s. The ones that have a copy there are passed by, so you can do it again any time.", listName(otherKind(k))),
                  [k] { convertAll(k); }).markNew("1.4.1");
@@ -1256,7 +1256,7 @@ void listPage(ui::Menu& m, int k) {
         m.toggle("Clothes Only", &g_clothesOnly, "Off: an outfit is saved with everything the Wardrobe has on you: clothes, accessories, hair, facial hair, "
                  "makeup, nails and tattoos, exactly as worn. On: only the clothes and accessories.", [] { saveOptions(false); ui::refresh(); }).markNew("1.3.2");
     if (o && saves && g_clothesOnly)
-        m.toggle("Save Hair", &g_saveHair, "On: the hairstyle and hair colour you have (from the lists or the sliders) are saved with the outfit, and "
+        m.toggle("Save Hair", &g_saveHair, "On: the hairstyle and hair colour you have are saved with the outfit, and "
                  "change with it when you put it on. Off: your hair stays as it is.", [] { saveOptions(false); }).markNew("1.4.0");
     // 1.3.3 (Hanna: "folders we can put them in like Vmenu"): the folders first, then what's in none
     if (k == BOTH) {
@@ -1352,7 +1352,7 @@ void itemPage(ui::Menu& m, int k) {
             if (theirs && wardrobe::menuId() >= 0) ui::push(wardrobe::menuId());
         });
     keepRow();
-    if (k != BODIES)  // 1.4.1
+    if (k != BODIES && session::on())  // 1.4.1
         m.action(mp(k) ? "Convert to SP" : "Convert to MP", o ? (mp(k) ? "Makes a copy in SP Outfits, for story mode. This one stays as it is." : "Makes a copy in MP Outfits, for ZexM. This one stays as it is.")
                  : mp(k) ? "Makes a copy in SP Characters, for story mode: face, body, hair and clothes. This one stays as it is."
                          : "Makes a copy in MP Characters, to be them in ZexM: face, body, hair and clothes. Body sliders only work in story mode. This one stays as it is.",
@@ -1648,6 +1648,7 @@ std::vector<metaped::Worn> g_clothes;  // what's on now (the last steady read)
 std::string g_shape;
 uint64_t g_clothesSig = 0, g_shapeSig = 0, g_sig = 0;
 bool g_have = false, g_rebase = false;
+bool g_afterLook = false;  // 2.0.0 beta 34: Undo was pressed with a piece on only for a look: once that's off
 double g_sigSince = 0, g_next = 0;
 Ped g_ped;
 int g_lead = -2;
@@ -1682,12 +1683,7 @@ bool quiet() {  // not now: nothing to read, or something is still changing them
     if (whose() < 0 || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return true;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return true;
     if (game::lead() >= 0 && outside::waiting(game::lead())) return g_rebase = true;  // 1.3.9: another mod is changing them, and what you picked goes back on after: no steps of yours
-    if (jobs::busy() || omui::workingShown() || wearlook::applying()) return true;
-    uint32_t item = 0;
-    Ped who;
-    int part = 0;
-    double since = 0;
-    return wardrobe::previewNow(&item, &who, &part, &since);  // a piece shown while browsing isn't a change yet
+    return jobs::busy() || omui::workingShown() || wearlook::applying();  // (busy too while a piece is on only for a look)
 }
 Step g_layersWas;  // 1.3.9: goes with the first step the character going on makes
 double g_layersUntil = 0;
@@ -1810,6 +1806,7 @@ void undoLast() {
     const int w = whose();
     if (w < 0) return util::toast("Undo works as Jason or Lucia.");
     if (g_stack[cell(w)].empty()) return util::toast("Nothing to undo yet.");
+    if (wardrobe::previewing()) return g_afterLook = true, wardrobe::previewStop();  // what's on for a look comes off first
     if (jobs::busy() || omui::workingShown()) return util::toast("Still changing: press Undo again in a moment.");
     const Step st = g_stack[cell(w)].back();
     g_stack[cell(w)].pop_back();
@@ -2039,6 +2036,7 @@ void keepTick(double now) {
 }
 void tick(double now) {
     twoTick(now);
+    if (undo_::g_afterLook && !jobs::busy()) undo_::g_afterLook = false, undoLast();
     undo_::tick(now);
     if (!session::on()) keepTick(now);  // 1.4.1
     on_::tick(now);

@@ -17,10 +17,51 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 2.0.0 beta 36 (a very early test build, not a release)
 
-- **SolaceVI's desktop app: Export File and Import File.** Save a look as a .json file anywhere you like, and add one a friend sent you. A file is checked before anything is added, a name you already have gets a number, and nothing is ever replaced. Files
+- **It's SolaceVI everywhere now.** The mod's old name, Outfit & Body Manager, is gone from the menu, the app, the installer, the files and the help. In your
+  mods folder the menu is `SolaceVI.asi`, and your saves are in the `SolaceVI` folder.
+- **Your saves and settings come with you.** Outfits, bodies, characters, poses, scenes, themes and settings are copied from the old folder the first time you
+  start the menu, the app or the installer. The old folder stays as it is, as a backup. Codes you shared before still work.
+- **Never two menus at once.** The installer takes the old menu file out. If you put the new file in by hand and the old one is still there, the menu tells you
+  which one to delete and waits.
+- Updating from 1.4.3 works from its own Update button and update.bat, and with Setup.exe. The app moves to a folder with the new name the next time you run
+  Setup.exe. Uninstalling removes files of both names, and never your saves.
+- The install windows and Setup.exe have SolaceVI's look.
+- **SolaceVI's desktop app: Export File and Import File.** Save a look as a .json file anywhere you like, and add one a friend sent you. Hold Ctrl to pick
+  several and export them together. A file is checked before anything is added, a name you already have gets a number, and nothing is ever replaced. Files
   straight from the menu's library folder work too, from every version. A file has the look and its name in it, not your own folders or pins.
 - Share codes keep which of someone's looks a swapped face or body was read in. Before, their first one came out.
 - Two outfits that differ only in hair or makeup aren't taken for the same one any more when you import.
+
+## 2.0.0 beta 35 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass. No feature is changed: everything is where it was in beta 34, and does the same.
+
+- **A new look: rounder, and like glass.** Every pane, tile, row, card and message, the search, the letters to type with, the emote wheel. Your
+  own theme's colors and see-through work as before.
+- **The new banner**, whole and not stretched, with "EST 2026" over it and "Designed by HannaMalviaFX" under it.
+- **Switches are round and slide** between off and on, Lock Controls too.
+- **Pages slide in**, from the right going deeper and from the left going back, and the menu slides in and out too. It takes about 0.15 seconds, and a
+  press in the middle of it counts at once.
+- **New lettering, Sora**, in the menu and the app. Long names get a bit smaller before anything is cut.
+- **The new icon** for the app, its windows and the installer.
+- The menu takes fewer drawing steps than before.
+
+## 2.0.0 beta 34 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Preview While Browsing works again.** It was switched off whenever you had somebody's look on, and forgotten at every start. Now it works as Lucia,
+  as Jason and as either one's ped, in the lists of clothes, hair, hair colors, makeup, nails and tattoos, in Extra Pieces and in the search. Rest on a
+  piece and it goes on, move on and it comes off, leave and you're exactly as you were. Nothing of it is saved, by you or by the game: an autosave
+  waits for it to be off. Stay on a piece a moment longer and the body under it, or the hair's color, is drawn right too.
+- The switch is on top of each list. It's still off until you turn it on, and now it's remembered after a restart.
+- Costumes aren't previewed, and neither is a piece another mod has to build you again for.
+- **Lock Controls stays on until you turn it off**, after closing the menu and after a restart too. With the menu closed the game has all of its controls.
+- **Hair & Makeup is shorter.** The sliders for a hair and beard color of your own are out, and so is the Beard and brows group. Eyebrows and Brow Gel are
+  under Hair now. Jason has Facial Hair and Facial Hair Color there too. A look you saved with a color of its own still loads in that color.
+- **The ZexM rows are out of story mode for now**: copying your looks to ZexM, and Looks for ZexM. The looks you saved for it are kept, and in ZexM itself the
+  menu is as it was.
+- Stand Straight has no beta mark anymore.
 
 ## 2.0.0 beta 33 (a very early test build, not a release)
 

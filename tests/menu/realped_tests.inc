@@ -348,7 +348,8 @@
             { metaped::removeItem(game::me(), pink, nullptr); load("SP Outfits", "Load Outfit"), run(6); }
         }
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
-        goTo("SP Characters"), key(VK_RETURN), frames(3), goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(3);
+        inZexm([] { ui::push(library::bothPage()), frames(3), goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(3); });
+        while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         const std::string mpCopy = file(g_root + "mods/SolaceVI/library/mp/characters/" + mine);
         CHECK(mpCopy.find("\"mp\": true") != std::string::npos && mpCopy.find("\"ped\":") == std::string::npos && mpCopy.find("\"parts\"") != std::string::npos, "converted for ZexM: all of him, the way ZexM's saves are");
 

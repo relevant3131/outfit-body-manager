@@ -191,7 +191,9 @@ std::string nameHash(const char* domain, uint32_t id, std::string_view fallback)
 // ============================================================================================
 namespace jobs {
 bool post(const char* label, std::function<void()> fn);  // false: the queue is full (the user was told)
-bool busy();
+bool busy();             // one runs or waits, or something of ours is on only for a moment (hold)
+bool working();          // one runs or waits
+void hold(bool on);      // 2.0.0 beta 34: a piece is on for a look (Preview While Browsing): whatever waits for a job waits for that too
 size_t queued();  // jobs waiting (not the one running)
 const char* current();
 unsigned ran();   // which job runs now (1.4.1): counts up with each one

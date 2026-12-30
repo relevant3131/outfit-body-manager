@@ -1,5 +1,6 @@
-// Engine - Any Hair Colour (1.3.2): every hair colour the game has, on any hairstyle, the characters' own story hair
-// included, and the nearest one to a colour mixed with Red, Green and Blue sliders. Wardrobe > Hair & Body.
+// Engine - a colour of their own on any hair (1.3.2): one of the game's hair colours drawn on whatever hairstyle Jason or Lucia has.
+// The rows that picked and mixed one are out since 2.0.0 beta 34 (Nate: "remove your own color for hair and beard"). Saves that hold
+// one still show it, and a color picked from a list lets go of it.
 //
 // How the game colours hair (game build 1.0.2.1), from the research published with the Modmee Character Editor (GPL-3.0;
 // this file is written here from those facts, none of its code is used): each strand-hair object of a person names its
@@ -52,17 +53,12 @@ int targetOf(uint32_t place) {
 struct Colour { uint32_t name; uint8_t r, g, b; };
 uint64_t g_base = 0;
 int g_state = 0;  // 0 not checked, 1 ready, -1 off
-std::vector<Colour> g_sets;   // every set, in colour order
+std::vector<Colour> g_sets;   // every set
 int g_pick[2][2] = {{-1, -1}, {-1, -1}};  // [lead: 0 Lucia, 1 Jason][target]: index into g_sets, -1 the game's own
-float g_rgb[2][2][3] = {};
 std::unordered_map<uint32_t, uint32_t> g_orig;  // a hair handle: the set the game gave it
 uint32_t g_wrote = 0;  // the set written on the head's hair last
 bool g_loaded = false;
 double g_next = 0;
-// 1.3.2 (Nate: it "applys more then it should"): Left/Right and the sliders only choose; the colour goes on when you
-// select the row, or once you've stayed on it for a second and a half. g_want: the choice waiting (-2 none).
-int g_want[2][2] = {{-2, -2}, {-2, -2}};
-double g_wantAt = 0;
 
 #if defined(_WIN32) && defined(_MSC_VER)
 bool readable(uint64_t p, size_t n) {
@@ -171,7 +167,7 @@ void fault(const char* what) {
     g_state = -1;
     util::log("hair colour: %s faulted: off for this session", what);
 }
-// Every set the game has, in colour order: dark to light, then by hue.
+// Every set the game has.
 void loadSets() {
 #if defined(_WIN32) && defined(_MSC_VER)
     if (!g_sets.empty() || !check()) return;
@@ -179,15 +175,6 @@ void loadSets() {
     const int n = guardedSets(g_base + kSetsRva, v.data(), int(v.size()));
     if (n < 0) return fault("reading the colour sets");
     v.resize(size_t(n));
-    auto light = [](const Colour& c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; };
-    auto sat = [](const Colour& c) { return std::max({c.r, c.g, c.b}) - std::min({c.r, c.g, c.b}); };
-    std::stable_sort(v.begin(), v.end(), [&](const Colour& a, const Colour& b) {
-        const bool ga = sat(a) < 60, gb = sat(b) < 60 || (b.r >= b.g && b.g >= b.b);  // natural tones first
-        (void)ga;
-        return light(a) < light(b) || (light(a) == light(b) && a.name < b.name);
-    });
-    // natural hair colours (red over green over blue) first, the bright ones after
-    std::stable_partition(v.begin(), v.end(), [](const Colour& c) { return c.r >= c.g && c.g + 8 >= c.b; });
     g_sets = v;
     util::log("hair colour: %zu colour sets in the game", g_sets.size());
 #endif
@@ -216,8 +203,7 @@ void save() {
         }
     ini.saveSoon(iniPath(), "# SolaceVI: Any Hair Colour (the game's colour set on Jason's and Lucia's hair)");
 }
-// 1.3.2 (Nate: "blue doesnt work at all"): the match weighed blue at a ninth of red and green, so the Blue slider barely
-// moved it. Now the nearest colour as the eye sees it (CIE Lab), where blue counts as much as the others.
+// A colour as the eye sees it (CIE Lab), for how far two are apart.
 void toLab(double r, double g, double b, double lab[3]) {
     auto lin = [](double c) { c /= 255.0; return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
     r = lin(r), g = lin(g), b = lin(b);
@@ -227,81 +213,13 @@ void toLab(double r, double g, double b, double lab[3]) {
     x = f(x), y = f(y), z = f(z);
     lab[0] = 116 * y - 16, lab[1] = 500 * (x - y), lab[2] = 200 * (y - z);
 }
-int nearest(const float rgb[3]) {
-    int best = -1;
-    double bd = 1e18, want[3];
-    toLab(rgb[0], rgb[1], rgb[2], want);
-    for (size_t i = 0; i < g_sets.size(); ++i) {
-        double c[3];
-        toLab(g_sets[i].r, g_sets[i].g, g_sets[i].b, c);
-        const double d = (c[0] - want[0]) * (c[0] - want[0]) + (c[1] - want[1]) * (c[1] - want[1]) + (c[2] - want[2]) * (c[2] - want[2]);
-        if (d < bd) bd = d, best = int(i);
-    }
-    return best;
-}
-// The choice waiting goes on (from select, or after the pause).
-void commit() {
-    for (int w = 0; w < 2; ++w)
-        for (int t = 0; t < 2; ++t)
-            if (g_want[w][t] != -2) {
-                g_pick[w][t] = g_want[w][t], g_want[w][t] = -2;
-                if (g_pick[w][t] >= 0) util::log("hair colour: %s's %s: colour set %08X", w ? "Jason" : "Lucia", t ? "facial hair" : "hair", g_sets[size_t(g_pick[w][t])].name);
-            }
-    g_next = 0;
+bool g_report = false;  // after a colour is chosen: what hair it found, once (Nate: facial hair colour "doesnt look like it does")
+void choose(int w, int t, int i) {
+    g_pick[w][t] = i, g_next = 0, g_report = true;
+    if (i >= 0) util::log("hair colour: %s's %s: colour set %08X", w ? "Jason" : "Lucia", t ? "facial hair" : "hair", g_sets[size_t(i)].name);
     save();
 }
 }  // namespace
-void seenAs(int lead, uint32_t set, const char* why);  // below
-namespace {
-void choose(int w, int t, int i, bool now) {
-    g_want[w][t] = i;
-    g_wantAt = util::now();
-    if (t == 0) seenAs(-1, 0, "");
-    if (now) commit();
-}
-// 1.3.9 (Nate: "the hair color sliders still suck"; his log on 1.3.8: Red 45 to 190 all gave EA420001, 195 to 255 all
-// F345C68C, Green 90 to 255 all CB3BD4AF): the game draws hair only in its own colour sets, so the nearest set to a mixed
-// colour stayed the same over most of a slider. A slider now steps from the colour on to the next set with more (or
-// less) of that colour and the closest of the other two, and shows that set's own red, green and blue. Every step
-// changes the colour until there's no set further that way.
-float g_last[2][2][3] = {};
-bool g_lastSet[2][2] = {};
-int stepTo(int w, int t, int c) {
-    const float* now = g_rgb[w][t];
-    float before[3] = {g_last[w][t][0], g_last[w][t][1], g_last[w][t][2]};
-    const int dir = now[c] > before[c] ? 1 : now[c] < before[c] ? -1 : 0;
-    int cur = g_want[w][t] != -2 ? g_want[w][t] : g_pick[w][t];
-    if (cur < 0 || cur >= int(g_sets.size())) cur = nearest(before);
-    if (cur < 0) return -1;
-    const Colour& from = g_sets[size_t(cur)];
-    const int fc[3] = {from.r, from.g, from.b};
-    int best = -1;
-    double bd = 1e18;
-    if (dir)
-        for (size_t i = 0; i < g_sets.size(); ++i) {
-            const Colour& x = g_sets[i];
-            const int xc[3] = {x.r, x.g, x.b};
-            const int d = xc[c] - fc[c];
-            if (d * dir <= 0) continue;
-            double other = 0;
-            for (int k = 0; k < 3; ++k)
-                if (k != c) other += double(xc[k] - fc[k]) * (xc[k] - fc[k]);
-            const double score = double(d) * d + 4.0 * other;
-            if (score < bd) bd = score, best = int(i);
-        }
-    const int to = best >= 0 ? best : cur;
-    const Colour& x = g_sets[size_t(to)];
-    g_rgb[w][t][0] = x.r, g_rgb[w][t][1] = x.g, g_rgb[w][t][2] = x.b;
-    std::memcpy(g_last[w][t], g_rgb[w][t], sizeof g_last[w][t]);
-    g_lastSet[w][t] = true;
-    static const char* const kName[3] = {"red", "green", "blue"};
-    util::log("hair colour: %s slider %s: colour set %08X -> %08X (#%02X%02X%02X)%s", kName[c], dir > 0 ? "up" : dir < 0 ? "down" : "still",
-              from.name, x.name, x.r, x.g, x.b, best < 0 && dir ? ": no set further that way" : "");
-    return to;
-}
-}  // namespace
-
-bool supported() { return check(); }
 
 // 1.3.8 (Nate: "revert it to when it was fixed ... which was 1.3.2"): this file is 1.3.2's again, the colour written on the
 // hair and nothing built after a pick (the 1.3.4 build after each pick put the list's colour back over the sliders). The
@@ -312,10 +230,11 @@ bool gameOwn(int lead) {
     load();
     bool any = false;
     for (int t = 0; t < 2; ++t) {
-        const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
-        if (cur >= 0) any = true, choose(lead, t, -1, true);
+        if (g_pick[lead][t] < 0) continue;
+        any = true, choose(lead, t, -1);
+        if (t == 0) seenAs(-1, 0, "");
     }
-    if (any) util::log("hair colour: %s's Any Hair Colour back to the game's own (an outfit + body with its own hair went on)", lead ? "Jason" : "Lucia");
+    if (any) util::log("hair colour: %s's own hair colour back to the game's (an outfit + body with its own hair went on)", lead ? "Jason" : "Lucia");
     return any;
 }
 void seenAs(int lead, uint32_t set, const char* why);
@@ -323,9 +242,8 @@ bool pickerChose(int lead, int t) {
     if ((lead != 0 && lead != 1) || (t != 0 && t != 1)) return false;
     if (t == 0) seenAs(-1, 0, "");  // 1.3.9: a colour picked now is the one
     load();
-    const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
-    if (cur < 0) return false;
-    choose(lead, t, -1, true);
+    if (g_pick[lead][t] < 0) return false;
+    choose(lead, t, -1);
     util::log("hair colour: %s's %s slider colour let go: the Wardrobe list's colour is the one now", lead ? "Jason" : "Lucia", t ? "facial hair" : "hair");
     return true;
 }
@@ -344,6 +262,11 @@ void follow(const Ped& p, uint32_t set) {
     g_followPed = p, g_follow = set;
 }
 uint32_t following(const Ped& p) { return p == g_followPed ? g_follow : 0; }
+namespace {
+struct Shown { Ped ped; int place = -1; uint32_t set = 0; } g_shown;
+}  // namespace
+void show(const Ped& p, int place, uint32_t set) { g_shown = Shown{p, place, set}, g_next = 0; }
+void showEnd() { g_shown = Shown{}, g_next = 0; }
 // The colour sets the game itself gave the head's hair of p (never one written here), each once. false: they can't be read now.
 bool gameSets(const Ped& p, std::vector<uint32_t>* out) {
     out->clear();
@@ -462,8 +385,7 @@ void seenTick(double now) {
     for (size_t i = 0; i < g_sets.size(); ++i)
         if (g_sets[i].name == s.set) {
             util::log("hair colour: %s was saved with its hair drawn in %08X, the game draws it in %08X now: %08X put on it", s.why.c_str(), s.set, is, s.set);
-            g_want[s.lead][0] = int(i), g_wantAt = now, g_lastSet[s.lead][0] = false;
-            return commit();
+            return choose(s.lead, 0, int(i));
         }
 }
 }  // namespace
@@ -479,7 +401,7 @@ void chosen(int lead, uint32_t* hair, uint32_t* facial) {
     if (lead != 0 && lead != 1) return;
     load();
     for (int t = 0; t < 2; ++t) {
-        const int i = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
+        const int i = g_pick[lead][t];
         if (i >= 0 && i < int(g_sets.size())) *(t ? facial : hair) = g_sets[size_t(i)].name;
     }
 }
@@ -493,33 +415,24 @@ void choosePair(int lead, uint32_t hair, uint32_t facial, const char* why) {
             if (g_sets[i].name == name) to = int(i);
         if (name && to < 0) util::log("hair colour: %s: colour set %08X isn't in this game (%zu sets): %s left as it is", why, name, g_sets.size(), t ? "facial hair" : "hair");
         if (name && to < 0) continue;
-        const int cur = g_want[lead][t] != -2 ? g_want[lead][t] : g_pick[lead][t];
-        if (cur == to) continue;
-        g_want[lead][t] = to;
-        g_lastSet[lead][t] = false;  // the sliders show it
+        if (g_pick[lead][t] == to) continue;
         util::log("hair colour: %s: %s's %s: %s", why, lead ? "Jason" : "Lucia", t ? "facial hair" : "hair",
-                  to < 0 ? "no slider colour, as saved" : util::fmt("the slider colour it was saved with, %08X", name).c_str());
+                  to < 0 ? "no colour of its own, as saved" : util::fmt("the own colour it was saved with, %08X", name).c_str());
+        choose(lead, t, to);
     }
-    g_wantAt = util::now();
-    commit();
 }
 #ifdef SVI_TEST
 void testSets(const std::vector<uint32_t>& names) {  // the menu test: a game with these colour sets
     g_sets.clear();
     for (uint32_t n : names) g_sets.push_back(Colour{n, uint8_t(n >> 16), uint8_t(n >> 8), uint8_t(n)});
     for (int w = 0; w < 2; ++w)
-        for (int t = 0; t < 2; ++t) g_pick[w][t] = -1, g_want[w][t] = -2;
+        for (int t = 0; t < 2; ++t) g_pick[w][t] = -1;
 }
 #endif
 
 // UI fiber, every frame: the colour picked written on the played lead's hair (again when the game puts its own back).
 void tick(double now) {
-    bool waiting = false;
-    for (int w = 0; w < 2; ++w) waiting |= g_want[w][0] != -2 || g_want[w][1] != -2;
-    if (waiting && now - g_wantAt >= 1.5) commit();
     seenTick(now);
-    static bool s_report = false;  // after a colour is chosen: what hair it found, once (Nate: facial hair colour "doesnt look like it does")
-    if (waiting) s_report = true;
 #if defined(_WIN32) && defined(_MSC_VER)
     if (now < g_next) return;
     g_next = now + 0.25;
@@ -530,7 +443,8 @@ void tick(double now) {
     const uint32_t list = following(me);  // beta 10: a colour of the Wardrobe's list on hair that wouldn't take it by itself
     if (!lead && !list && g_orig.empty()) return;
     load();
-    const bool any = (lead && (g_pick[w][0] >= 0 || g_pick[w][1] >= 0)) || list;
+    const int shown = g_shown.ped == me ? g_shown.place : -1;
+    const bool any = (lead && (g_pick[w][0] >= 0 || g_pick[w][1] >= 0)) || list || shown >= 0;
     if (!any && g_orig.empty()) return;
     if (!check()) return;
     const uint64_t ped = metaped::pedObject(me);
@@ -538,8 +452,8 @@ void tick(double now) {
     Hair hair[128];
     const int n = guardedHair(ped, hair, 128);
     if (n < 0) return fault("reading the hair");
-    if (lead && s_report && !waiting) {
-        s_report = false;
+    if (lead && g_report) {
+        g_report = false;
         int on[2] = {0, 0};
         for (int i = 0; i < n; ++i) ++on[hair[i].target];
         util::log("hair colour: %s has %d head hair and %d facial hair, brow or chest hair pieces it can colour", w ? "Jason" : "Lucia", on[0], on[1]);
@@ -548,7 +462,7 @@ void tick(double now) {
     for (int i = 0; i < n; ++i) {
         const int p = lead ? g_pick[w][hair[i].target] : -1;
         const bool head = hair[i].target == 0;
-        const uint32_t set = p >= 0 && p < int(g_sets.size()) ? g_sets[size_t(p)].name : head ? list : 0;
+        const uint32_t set = shown == hair[i].target ? g_shown.set : p >= 0 && p < int(g_sets.size()) ? g_sets[size_t(p)].name : head ? list : 0;
         uint32_t cur = 0;
         if (!guardedName(hair[i].obj, &cur, 0)) return fault("reading a hair's colour");
         if (set) {
@@ -570,62 +484,6 @@ void tick(double now) {
 #else
     (void)now;
 #endif
-}
-
-// Wardrobe > Hair & Body: the rows.
-void rows(ui::Menu& m) {
-    load();
-    if (g_sets.empty()) return;
-    const int w = game::lead() == 1 ? 1 : 0;
-    for (int t = 0; t < 2; ++t) {
-        if (!g_lastSet[w][t]) {  // the sliders start from the colour on (or where they are)
-            const int cur = g_want[w][t] != -2 ? g_want[w][t] : g_pick[w][t];
-            if (cur >= 0 && cur < int(g_sets.size()))
-                g_rgb[w][t][0] = g_sets[size_t(cur)].r, g_rgb[w][t][1] = g_sets[size_t(cur)].g, g_rgb[w][t][2] = g_sets[size_t(cur)].b;
-            std::memcpy(g_last[w][t], g_rgb[w][t], sizeof g_last[w][t]);
-            g_lastSet[w][t] = true;
-        }
-        static std::vector<std::string> opts;
-        opts.clear();
-        opts.push_back("The Game's Own");
-        for (size_t i = 0; i < g_sets.size(); ++i)
-            opts.push_back(util::fmt("Colour %zu (#%02X%02X%02X)", i + 1, g_sets[i].r, g_sets[i].g, g_sets[i].b));
-        static int idx[2];
-        idx[t] = (g_want[w][t] != -2 ? g_want[w][t] : g_pick[w][t]) + 1;
-        m.list(t ? "Any Facial Hair & Brow Colour" : "Any Hair Colour", &idx[t], opts,
-               t ? "Every hair colour the game has, on the beard, brows and chest hair, whatever they are. Left and Right choose; select to "
-                   "put it on (or stay on it for a second and a half). The Game's Own puts theirs back."
-                 : "Every hair colour the game has, on any hairstyle, Lucia's and Jason's own hair included. Left and Right choose; select to "
-                   "put it on (or stay on it for a second and a half). The Game's Own puts its colour back. Stays on through clothes changes and loads.",
-               [w, t] {
-                   const int i = idx[t] - 1;
-                   if (i >= 0 && i < int(g_sets.size())) {
-                       const Colour& c = g_sets[size_t(i)];
-                       g_rgb[w][t][0] = c.r, g_rgb[w][t][1] = c.g, g_rgb[w][t][2] = c.b;
-                       std::memcpy(g_last[w][t], g_rgb[w][t], sizeof g_last[w][t]);
-                       g_lastSet[w][t] = true;
-                   }
-                   choose(w, t, i, false);
-               })
-            .onEnter([w, t] { choose(w, t, idx[t] - 1, true); })
-            .noSave()
-            .markNew("1.3.2");
-        m.items.back().rawOpts = true;
-        static const char* const kName[3] = {"Red", "Green", "Blue"};
-        for (int c = 0; c < 3; ++c)
-            m.real(util::fmt("%s %s", t ? "Facial Hair" : "Hair", kName[c]).c_str(), &g_rgb[w][t][c], 0.f, 255.f, 5.f, "%.0f",
-                   "Steps to the game's next hair colour with more or less of this colour, so every step changes it. It goes on when "
-                   "you select the row, or a second and a half after you stop (the game draws hair only in its own colours).",
-                   [w, t, c] {
-                       const int i = stepTo(w, t, c);
-                       if (i >= 0) choose(w, t, i, false);
-                   })
-                .onEnter([w, t] {
-                    const int cur = g_want[w][t] != -2 ? g_want[w][t] : g_pick[w][t];
-                    choose(w, t, cur >= 0 ? cur : nearest(g_rgb[w][t]), true);
-                })
-                .noSave();
-    }
 }
 
 }  // namespace haircolour

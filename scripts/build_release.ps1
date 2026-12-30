@@ -6,6 +6,7 @@
     dist\SolaceVI-<v>-portable.zip         that folder, zipped (update.bat downloads this one)
     dist\SolaceVI-<v>-Setup.exe            the setup wizard
     dist\SolaceVI-<v>-SHA256SUMS.txt       both files' SHA-256 (update.bat checks against it)
+    dist\for-older-versions\                       the zip and its SHA-256 by the mod's old name, for the updater of 1.4.3 and before
 
   Steps: SolaceVI.asi (the in-game menu, menu\build.bat's way); the app (PyInstaller); the scripts, docs and
   licences. Nothing is downloaded here; install.bat offers to download ViceHook on the player's PC
@@ -68,7 +69,7 @@ Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windo
 Copy-Item "$Work\pyidist\SolaceVI\*" $Stage -Recurse -Force
 
 Step "Scripts, docs and licences"
-foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt", "runners.json", "install.sh")) { Copy-Item "installer\$f" $Stage }
+foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "carry_over.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt", "runners.json", "install.sh")) { Copy-Item "installer\$f" $Stage }
 # 1.3.5: the Linux installer (install.sh runs runners.py with the system's python3) and its steps
 Copy-Item app\runners.py "$Stage\runners.py"
 Copy-Item docs\LINUX.txt "$Stage\LINUX.txt"
@@ -103,5 +104,11 @@ if (Test-Path $iscc) {
 } else { Write-Warning "Inno Setup isn't installed: no Setup.exe this time" }
 $sums = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path $f -Leaf) }
 [IO.File]::WriteAllLines((Join-Path $Dist "SolaceVI-$Version-SHA256SUMS.txt"), [string[]]$sums)
+# 2.0.0: the app and update.bat of 1.4.3 and before only know the download by the mod's old name. The same zip once more, called that, and
+# its SHA-256: with these two on a release's page they can still update, without them they never hear of it.
+$Older = Join-Path $Dist "for-older-versions"
+New-Item -ItemType Directory -Force -Path $Older | Out-Null
+Copy-Item $zip (Join-Path $Older "OutfitBodyManager-$Version-portable.zip")
+[IO.File]::WriteAllText((Join-Path $Older "OutfitBodyManager-$Version-SHA256SUMS.txt"), ("{0}  {1}`r`n" -f ($sums[0] -split ' ')[0], "OutfitBodyManager-$Version-portable.zip"))
 Write-Host ""
 Get-ChildItem $Dist -File | Format-Table Name, Length

@@ -23,7 +23,7 @@ $env:SVI_TEST_DRIVES = "$drives\D;$drives\F"  # stand-in drives for the search f
 New-Item -ItemType Directory -Force -Path "$drives\D", "$drives\F" | Out-Null
 $state = "$fake\Local\SolaceVI"
 
-foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "runners.json") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
+foreach ($f in "install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "carry_over.ps1", "get_vicehook.ps1", "runners.json") { Copy-Item -LiteralPath "installer\$f" -Destination (Join-Path $tool $f) }
 [IO.File]::WriteAllText("$tool\SolaceVI.asi", "ours-menu")
 [IO.File]::WriteAllText("$tool\SolaceVI.exe", "not-really-an-exe")
 $have = "0.0.0"
@@ -159,14 +159,14 @@ Check "update left the other mods" (((Text "$mods\OtherMenu.asi") -eq "other-mod
 Check "update put nothing in the decoy folder" (-not (Test-Path "$decoy\SolaceVI.asi"))
 
 # 8b. 2.0.0: update.bat's own decision, taken from the file and asked with GitHub answers of ours: a beta gets the release it leads up
-#     to and what comes after, never an older one; everyone else gets any other version, as before.
+#     to and what comes after, never an older one; everyone else gets any other version, as before, but none from before the mod's new name (no files of that name in it).
 $bat = [IO.File]::ReadAllText("$tool\update.bat")
 $decide = [regex]::Match($bat, '(?m)-Command "(\$r=Get-Content.*?)"`\)').Groups[1].Value
 Check "update.bat's decision can be read" ($decide -match "REL_VER=")
 $env:WORK = Join-Path $root "decide"
 New-Item -ItemType Directory -Force -Path $env:WORK | Out-Null
 foreach ($c in @(@("1.4.3", "v2.0.0", "NEWER=1"), @("1.4.3", "v1.4.3", ""), @("2.0.0 beta 1", "v2.0.0", "NEWER=1"), @("2.0.0 beta 1", "v2.0.1", "NEWER=1"),
-                 @("2.0.0 beta 1", "v1.4.3", "AHEAD=1"), @("2.0.0", "v2.0.0", ""), @("1.9.0", "v2.0.0", "NEWER=1"), @("2.0.0", "v1.4.3", "NEWER=1"))) {
+                 @("2.0.0 beta 1", "v1.4.3", "AHEAD=1"), @("2.0.0", "v2.0.0", ""), @("1.9.0", "v2.0.0", "NEWER=1"), @("2.0.0", "v1.4.3", "AHEAD=1"))) {
   [IO.File]::WriteAllText("$env:WORK\release.json", '{"tag_name":"' + $c[1] + '","assets":[]}')
   $env:HAVE = $c[0]
   $said = (& powershell -NoProfile -NonInteractive -Command $decide | Where-Object { $_ -match "^(NEWER|AHEAD)=" }) -join ","
@@ -314,6 +314,58 @@ Check "no VISE: the app isn't told of one" (-not (Test-Path "$state\vise.txt"))
 Copy-Item -LiteralPath $sysDll -Destination "$vm\ViceHook.dll"
 $out = Vodka "Y`r`n"
 Check "no VISE: the ViceHook there stays, with no question" (($out -notmatch "another ViceHook\.dll in") -and ((Get-Item "$vm\ViceHook.dll").Length -eq (Get-Item $sysDll).Length))
+
+# 13. 2.0.0: from a version with the mod's old name (OutfitBodyManager): its update.bat has put the new files beside the old ones in the
+#     tool's folder and runs install.bat /update.
+$om = Join-Path $root "Old (x86) & Name\mods"; New-Item -ItemType Directory -Force -Path "$om\OutfitBodyManager\library\outfits" | Out-Null
+Copy-Item -LiteralPath $sysDll -Destination "$om\ViceHook.dll"
+[IO.File]::WriteAllText("$om\OtherMenu.asi", "other-mod")
+[IO.File]::WriteAllText("$om\OutfitBodyManager.asi", "menu-1.4.3")
+[IO.File]::WriteAllText("$om\OutfitBodyManager\library\outfits\beach.json", "beach")
+$sun = [string][char]0x2600
+[IO.File]::WriteAllText("$om\OutfitBodyManager\library\outfits\sun $sun.json", "sun")
+[IO.File]::WriteAllText("$om\OutfitBodyManager\settings.ini", "menu_side=1")
+[IO.File]::WriteAllText("$om\OutfitBodyManager\two_looks.json", "{}")
+$os = "$fake\Local\OutfitBodyManager"; $oc = "$fake\Roaming\OutfitBodyManager"
+Remove-Item -Recurse -Force -LiteralPath $state, "$fake\Roaming\SolaceVI"
+New-Item -ItemType Directory -Force -Path $os, $oc | Out-Null
+[IO.File]::WriteAllText("$os\loaded.txt", "$om\OutfitBodyManager.asi|1.4.3`r`n")
+[IO.File]::WriteAllText("$os\installs.txt", "$om`r`n")
+[IO.File]::WriteAllText("$oc\config.json", '{"tutorial_seen": true, "game_folder": "x"}')
+foreach ($e in "exe", "asi") { [IO.File]::WriteAllText("$tool\OutfitBodyManager.$e", "old") }
+$lock = [IO.File]::Open("$om\OutfitBodyManager.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::Read -bor [IO.FileShare]::Delete))  # the game runs
+$out = Run "install.bat /update" ""
+$lock.Close()
+Check "old name: the new menu is in the folder the game loaded the old one from" ((Text "$om\SolaceVI.asi") -eq "ours-menu")
+Check "old name: the old menu can't load any more, also with the game running" (-not (Test-Path "$om\OutfitBodyManager.asi") -and (@(Get-ChildItem $om -Filter *.asi).Count -eq 2))
+Check "old name: the saves and settings came over" (((Text "$om\SolaceVI\library\outfits\beach.json") -eq "beach") -and ((Text "$om\SolaceVI\library\outfits\sun $sun.json") -eq "sun") -and ((Text "$om\SolaceVI\settings.ini") -eq "menu_side=1") -and (Test-Path "$om\SolaceVI\two_looks.json"))
+Check "old name: the old folder is still there, whole" (((Text "$om\OutfitBodyManager\library\outfits\beach.json") -eq "beach") -and ((Text "$om\OutfitBodyManager\settings.ini") -eq "menu_side=1"))
+$cfg = try { Text "$fake\Roaming\SolaceVI\config.json" | ConvertFrom-Json } catch { $null }
+Check "old name: the app's settings came over, and it points at the folder" (($cfg.tutorial_seen -eq $true) -and ($cfg.game_folder -eq $om))
+Check "old name: the tool's old app and menu files are gone" (-not (Test-Path "$tool\OutfitBodyManager.*"))
+Check "old name: it's not taken for the wrong-folder bug" (-not (Test-Path "$state\install_fixed.txt"))
+Remove-Item -LiteralPath "$om\SolaceVI\library\outfits\beach.json"; [IO.File]::WriteAllText("$om\SolaceVI\settings.ini", "menu_side=0")
+[IO.File]::WriteAllText("$om\OutfitBodyManager\library\outfits\later.json", "later")
+$out = Run "install.bat /update" ""
+Check "old name, again: a save deleted since stays deleted, a changed setting stays, a save made since comes over" (-not (Test-Path "$om\SolaceVI\library\outfits\beach.json") -and ((Text "$om\SolaceVI\settings.ini") -eq "menu_side=0") -and ((Text "$om\SolaceVI\library\outfits\later.json") -eq "later"))
+Check "old name, again: the file set aside is cleared, and nothing is there twice" (-not (Test-Path "$om\*.bak") -and (@(Get-ChildItem "$om\SolaceVI\library\outfits" | Where-Object { $_.Name -match "^(beach|sun|later)" }).Count -eq 2))
+# the menu, the app and the installer read each other's list of what's been brought
+$py = (Get-Command python -ErrorAction SilentlyContinue).Source
+if ($py) {
+  Push-Location app; $n = (& $py -c "import carry,sys; print(carry.folder(sys.argv[1], sys.argv[2]))" "$om\OutfitBodyManager" "$om\SolaceVI" | Out-String).Trim(); Pop-Location
+  Check "old name: the app finds nothing left to bring after the installer" ($n -eq "(0, 0)")
+}
+# VISE's plugins folder has the old menu
+Put "$vv\vise_core.dll"; [IO.File]::WriteAllText("$vv\ViceHook.dll", "vise-bridge"); Launcher "$vv\vodka.exe"
+[IO.File]::WriteAllText("$vv\plugins\OutfitBodyManager.asi", "menu-1.4.3"); New-Item -ItemType Directory -Force -Path "$vv\plugins\OutfitBodyManager\library\both" | Out-Null
+[IO.File]::WriteAllText("$vv\plugins\OutfitBodyManager\library\both\me.json", "me")
+$out = Vodka "N`r`n"
+Check "old name in VISE's plugins: the new menu goes there, with the saves, and the old one is out" (((Text "$vv\plugins\SolaceVI.asi") -eq "ours-menu") -and ((Text "$vv\plugins\SolaceVI\library\both\me.json") -eq "me") -and -not (Test-Path "$vv\plugins\OutfitBodyManager.asi"))
+# uninstall: both names, everywhere either was installed
+[IO.File]::WriteAllText("$state\installs.txt", "$om`r`n"); [IO.File]::WriteAllText("$om\OutfitBodyManager.asi", "back again")
+$out = Run "uninstall.bat" "Y"
+Check "old name: uninstall takes out both" (-not (Test-Path "$om\SolaceVI.asi") -and -not (Test-Path "$om\OutfitBodyManager.asi") -and (Test-Path "$om\OtherMenu.asi"))
+Check "old name: uninstall keeps the saves" ((Test-Path "$om\SolaceVI\library\outfits\later.json") -and (Test-Path "$om\OutfitBodyManager\library\outfits\beach.json"))
 
 if ($fails) { Write-Host "$fails check(s) failed"; exit 1 }
 Write-Host "all installer checks passed"

@@ -17,6 +17,7 @@
 //    23:32:11 to 23:32:42, "why is he spawning constantly": every 9 s). They stay as they are then, it's said once, and it's tried
 //    again when something is picked.
 #include "svi_engine.h"
+#include "carry.h"
 #include "core.h"
 
 #include <algorithm>
@@ -107,7 +108,7 @@ void read(bool now) {
     bool record[2] = {false, false}, armed[2] = {false, false};
     do {
         const std::wstring n = fd.cFileName;
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || n == L"." || n == L".." || n == own) continue;
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || n == L"." || n == L".." || n == own || carry::isOld(n)) continue;  // (our own saves under the old name are a backup)
         util::Ini ini;
         if (!ini.load(mods + n + L"\\wear_look.ini")) continue;
         for (int w = 0; w < 2; ++w) {

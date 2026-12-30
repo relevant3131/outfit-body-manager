@@ -26,8 +26,9 @@ menu of its own), then puts this menu in. Say no and it tells you where to get i
 
 Rather do it yourself? Copy SolaceVI.asi from this folder into your mods folder (the one with ViceHook.dll).
 
-Used an early test build? Its installer moved other mods it found into OutfitBodyManager-backup next to the mods folder.
-Run install.bat again: it puts them back.
+Coming from 1.4.4 or older? The mod had another name then. Your saves and settings are copied into the SolaceVI folder by
+themselves, and the old folder stays in your mods folder as a backup. install.bat takes the old menu file out. If you copy
+SolaceVI.asi in by hand, delete the old .asi, so you don't have two menus.
 
 
 IN GAME

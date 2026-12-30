@@ -483,7 +483,7 @@
                 friendPage(), ui::push(library::friendOutfits()), ui::refresh(), frames(2);
                 ui::select(rowOf("Their Own Clothes")), key(VK_RETURN), jobs::runPosted();
                 CHECK(his(cTee) && his(cPants) && his(shades) && !his(hat) && pal::wears(""), "Their Own Clothes: as he was saved (%d %d %d %d)", int(his(cTee)), int(his(cPants)), int(his(shades)), int(his(hat)));
-                CHECK(!W.onHer && sorted(now()) == sorted(herWas) && library::undoSteps() == stepsWas && files3() == filesWas, "Lucia, her clothes, her Undo and the saved ped are as they were");
+                CHECK(!W.onHer && sorted(now()) == sorted(herWas) && library::undoSteps() == stepsWas && files3() == filesWas, "Lucia, her clothes, her Undo and the saved ped are as they were (%d %d %zu %zu %d)", W.onHer, int(sorted(now()) == sorted(herWas)), library::undoSteps(), stepsWas, int(files3() == filesWas));
                 remove((outs + "pal-his.json").c_str()), remove((outs + "pal-hers.json").c_str());
             }
             W.ownWay = false, g_where[kMe] = Vector3{60, 0, 0, 0}, live(3.5);
