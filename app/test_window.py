@@ -1,8 +1,9 @@
 """
-A smoke test of the desktop app's windows (needs a display: on Linux CI, xvfb-run). It opens the real main window on a
-test library with an outfit, a body type and a character (outfit + body) set, shows each, imports a code, exports and imports files, shows the update banner
-for a newer release (and not for the same one), and opens the share and quick start windows.
-Run: xvfb-run python app/test_window.py            (add --shots DIR to save screenshots with ImageMagick's import)
+A test of the desktop app's window (needs a display: on Linux CI, xvfb-run, and Pillow). It opens the real window on a test
+library and goes through it as a player would, with the mouse's presses and with the keyboard: looks, codes, files, names,
+pins, themes, updates, what's missing in the game, and first starts. On every page, at several window sizes, it checks that
+no words run into each other or out of the window.
+Run: xvfb-run python app/test_window.py            (add --shots DIR to save pictures with ImageMagick's import)
 """
 import json
 import os
@@ -14,23 +15,47 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "app"))
+SHOTS = Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
+LONG = "Valentina's Very Long Weekend Downtown Look W W"
 
 
-def pump(app, seconds=0.5, until=None):
+def pump(app, seconds=0.1, until=None):
     end = time.time() + seconds
     while time.time() < end:
         app.update()
         if until and until():
             return True
-        time.sleep(0.02)
+        time.sleep(0.01)
+    app.st.settle()
     return bool(until and until())
 
 
-def shot(app, folder, name):
-    if not folder:
-        return
-    pump(app, 0.6)
-    subprocess.run(["import", "-window", "root", str(Path(folder) / f"{name}.png")], check=False)
+def tidy(app, name):
+    """No words over other words, none past the window's sides, and a picture of the page when they're asked for."""
+    pump(app)
+    st = app.st
+    top, bottom = (st.area.top * st.s, st.area.bottom * st.s) if st.area else (0, 0)
+    boxes = []
+    for i in st.find_all():
+        if st.type(i) != "text" or not st.itemcget(i, "text") or st.itemcget(i, "state") == "hidden":
+            continue
+        tags = st.gettags(i)
+        if "prev" in tags or (st.question and "md" not in tags):
+            continue
+        x0, y0, x1, y1 = st.bbox(i)
+        if "sc" in tags and (y1 < top or y0 > bottom):
+            continue
+        if "msg" not in tags and app.st.message and y1 > st.size[1] - 80 * st.s:
+            continue  # the message lies over these
+        text = st.itemcget(i, "text")
+        assert x0 >= 0 and x1 <= st.size[0], (name, "runs out of the window", text)
+        edge = (y1 - y0) * 0.2  # a line's box is taller than its letters
+        for a, b, c, d, other in boxes:
+            assert x1 <= a + 1 or c <= x0 + 1 or y1 - edge <= b + edge or d - edge <= y0 + edge, (name, "on top of each other", text, other)
+        boxes.append((x0, y0, x1, y1, text))
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["import", "-window", "root", "-crop", f"{st.size[0]}x{st.size[1]}+{app.winfo_rootx()}+{app.winfo_rooty()}", "+repage", str(SHOTS / f"{name}.png")], check=False)
 
 
 def release(version, zip_asset=True):
@@ -40,240 +65,375 @@ def release(version, zip_asset=True):
 
 
 def main():
-    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
-    if shots:
-        Path(shots).mkdir(parents=True, exist_ok=True)
     tmp = tempfile.mkdtemp()
     os.environ["APPDATA"] = os.path.join(tmp, "roaming")
     os.environ["LOCALAPPDATA"] = os.path.join(tmp, "local")
     game = Path(tmp) / "game"
-    (game / "mods").mkdir(parents=True)
-    (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
-    (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
-    cfg = Path(os.environ["APPDATA"]) / "OutfitBodyManager"
-    cfg.mkdir(parents=True)
-    (cfg / "config.json").write_text(json.dumps({"game_folder": str(game), "tutorial_seen": True}))
+    mods = game / "mods"
+    mods.mkdir(parents=True)
+    (mods / "ViceHook.dll").write_bytes(b"MZ")
+    (mods / "OutfitBodyManager.asi").write_bytes(b"MZ")
 
-    from omcore import BODIES, BOTH, OUTFITS, Item, Library, encode
-    lib = Library(game / "mods" / "OutfitBodyManager" / "library")
-    lib.add(Item(kind=OUTFITS, name="Beach Day", who="lucia", outfit="12510F45,live:5FBE6413,=8806044F:2:1,wear:ABCD1234:3"))
-    lib.add(Item(kind=OUTFITS, name="Night Out", who="jason", outfit="8806044F,12510F45"))
-    lib.add(Item(kind=BODIES, name="Athletic", who="lucia",
-                 shape={"body": {"hip_width": -40, "shoulders": 25, "belly": -15}, "face": {"jaw": 10}, "size": 105}))
-    lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit="12510F45,live:5FBE6413",
-                 shape={"body": {"belly": 20, "hip_width": 30}, "size": 100}))
-
+    import omcore
     import outfit_manager
+    from omcore import BODIES, BOTH, OUTFITS, POSES, SCENES, THEMES, Item, Library, encode
+    config = Path(os.environ["APPDATA"]) / "OutfitBodyManager" / "config.json"
+    opened, scripts = [], []
+    outfit_manager.webbrowser.open = opened.append
+    outfit_manager.run_script = scripts.append
+    outfit_manager.find_game_folders = lambda: []
+
+    # the very first start: no game folder, so it says what to do first
     app = outfit_manager.App(check_updates=False)
-    app.geometry("1400x900+0+0")
-    pump(app, 0.8)
-    assert app.pill.cget("text").endswith("Ready in game"), app.pill.cget("text")
-    assert app.seg.counts == {OUTFITS: 2, BODIES: 1, BOTH: 1}, app.seg.counts
-    for k, name in ((OUTFITS, "Beach Day"), (BODIES, "Athletic"), (BOTH, "Beach Look")):
-        app.set_kind(k)
-        pump(app, 0.4)
-        it = next(i for i in app.items.values() if i.name == name)
-        app.tree.selection_set(it.file)
+    app.geometry("1000x780+0+0")
+    assert app.page == "how" and app.trouble["what"] == "folder"
+    tidy(app, "first-start")
+    app.back()
+    tidy(app, "home-no-folder")
+    app.go("looks", OUTFITS)
+    tidy(app, "looks-no-folder")
+    app.go("fixes")
+    tidy(app, "fixes-no-folder")
+    outfit_manager.filedialog.askdirectory = lambda **k: tmp
+    app.pick_folder()
+    assert "no mods folder" in app.st.message[0] and not app.lib
+    outfit_manager.filedialog.askdirectory = lambda **k: str(game)
+    app.pick_folder()
+    pump(app)
+    assert app.lib and app.trouble is None and json.loads(config.read_text("utf-8"))["game_folder"] == str(game)
+    tidy(app, "fixes-fine")
+    app.home_to()
+    app.go("looks", BOTH)
+    tidy(app, "looks-empty")
+    app.destroy()
+
+    lib = Library(mods / "OutfitBodyManager" / "library")
+    pieces = "12510F45,live:5FBE6413,=8806044F:2:1,wear:ABCD1234:3"
+    beach = lib.add(Item(kind=OUTFITS, name="Beach Day", who="lucia", outfit=pieces))
+    lib.add(Item(kind=OUTFITS, name="Night Out", who="jason", outfit="8806044F,12510F45"))
+    lib.add(Item(kind=OUTFITS, name=LONG, who="lucia", outfit="8806044F"))
+    lib.add(Item(kind=BODIES, name="Athletic", who="lucia", shape={"body": {"hip_width": -40, "shoulders": 25, "belly": -15}, "face": {"jaw": 10}, "size": 105}))
+    lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit="12510F45,live:5FBE6413", shape={"body": {"belly": 20, "hip_width": 30}, "size": 100, "face_of": "cs_valentina"}))
+    codes = {POSES: "POSE1-AXjaq1ZKSSxJVLKqVirIL05VslLySU0rUQjJyEzPsNK1MNAz0IFia7CEd15qqpWFKUJYSUepTMnKsFZHKS8xF6Q_OLOkJDMvXSGxRKEkI1XBKbFIqRYAvdwc8UeDXps",
+             SCENES: "SCENE1-AXjaPY7NasMwEIRfReypAUVIll2nusVxS--BXkopSyywqSwZWemf8bt3ZUIPyy4z3zC7QIcJwSww2TA5C-Z1AfTDCAbUsWj0qWyBb8q7x5F8OA-J3TUY2TmF4Hbk9mC0UCWHMXTWESJVocvqvj48HJtT-_hEzC38gs76NHgkaQpzlp4tdkZJIfltyJotJtuBSfFqOXyDUaLg8ANGiorDb95yfSNuCik_32eiqjd0r6SuMkb4vqj1FqWI0uKwcviki8MXFfQ2Uv3FWYyw_n_YxsF_zAwTI4A12fsDGaBRVNFlDwo",
+             THEMES: "THEME1-AXjaLcuxCoMwFEbhV5HfNUO0WCRbh5vZyf0S7xBqr1JSUYLv3giu5-NkTJwYLoNDEE1wqL1_0KuDwbJyiOmA6zuDlVXmixuyvn0W_i4_neCa1hok2e-XLFHBrcBpoPyR0scYpBqivnH-AUzwIDpDfXFV"}
+
+    def names(kind):
+        return sorted(i.name for i in Library(lib.root).items(kind))
+
+    app = outfit_manager.App(check_updates=False)
+    app.geometry("1000x780+0+0")
+    app.update_state = "ok"
+    pump(app, 0.3)
+    assert app.page == "home" and app.trouble is None and {k: len(v) for k, v in app.saves.items() if v} == {OUTFITS: 3, BODIES: 1, BOTH: 1}
+
+    def said():
+        return app.st.message[0] if app.st.message else ""
+
+    def press(key):
+        """What a click on it does. It has to be on the page."""
+        c = next((c for c in app.st.controls if c.key == key and c.layer == app.st.layer), None)
+        assert c, (key, [c.key for c in app.st.controls])
+        app.st.press(c)
+        pump(app)
+
+    def key(*keys):
+        for k in keys:
+            app.st.focus_force() if not isinstance(app.focus_get(), outfit_manager.tk.Entry) else None
+            app.focus_get().event_generate(k)
+            pump(app, 0.03)
+
+    def look(kind, name):
+        app.home_to(("looks", kind) if kind in (OUTFITS, BOTH) else ("list", kind), ("look", (kind, next(i.file for i in app.saves[kind] if i.name == name))))
+        pump(app)
+
+    # every page, at the smallest window, a tall one and a wide one, with a long name on it
+    for size in ("860x560", "1000x780", "1500x900"):
+        app.geometry(size + "+0+0")
         pump(app, 0.3)
-        assert app.cur and app.cur.name == name, (k, app.cur)
-        assert app.pv_name.cget("text") == name
-        shot(app, shots, f"main-{k}")
+        for trail in ((), (("looks", OUTFITS),), (("looks", BOTH),), (("looks", "more"),), (("list", BODIES),), (("list", THEMES),), (("code", None),), (("fixes", None),),
+                      (("settings", None),), (("settings", None), ("how", None)), (("settings", None), ("about", None))):
+            app.home_to(*trail)
+            tidy(app, size + "-" + "-".join(str(p) + (f"-{a}" if a else "") for p, a in trail or [("home", None)]))
+        for kind, name in ((OUTFITS, LONG), (BODIES, "Athletic"), (BOTH, "Beach Look")):
+            look(kind, name)
+            tidy(app, f"{size}-look-{kind}")
+            press("parts")
+            tidy(app, f"{size}-parts-{kind}")
+    app.geometry("1000x780+0+0")
+    pump(app, 0.3)
 
-    # pin and duplicate
-    app.set_kind(OUTFITS)
-    pump(app, 0.3)
-    night = next(i for i in app.items.values() if i.name == "Night Out")
-    app.tree.selection_set(night.file)
-    pump(app, 0.3)
-    app.toggle_pin()
-    pump(app, 0.3)
-    assert [i.name for i in Library(lib.root).items(OUTFITS)][0] == "Night Out" and app.pin_btn.text == "Unpin"
-    app.duplicate()
-    pump(app, 0.3)
-    assert app.cur.name == "Night Out (2)" and len(Library(lib.root).items(OUTFITS)) == 3
-    shot(app, shots, "pinned")
-    lib.delete(app.cur)
-    app.tree.selection_set(night.file)
-    pump(app, 0.3)
-    app.toggle_pin()
-    pump(app, 1.2)
+    # the keyboard alone: into My Looks, down the list, Share, open one, and back out to Home
+    app.home_to()
+    pump(app)
+    key("<Down>", "<Return>")
+    assert app.page == "looks" and app.about == OUTFITS, (app.page, app.st.hot and app.st.hot.key, app.focus_get())
+    key("<Down>", "<Down>")
+    first = app.st.hot.key
+    key("<Down>", "<Right>")
+    assert first[0] == "row" and app.st.hot.key[0] == "share" and app.st.hot.also.key != first
+    key("<space>")
+    assert "Copied the code" in said() and app.clipboard_get().startswith("OUTFIT1-")
+    key("<Left>", "<Return>")
+    assert app.page == "look"
+    key("<Escape>")
+    assert app.page == "looks" and app.st.hot.key[0] == "row"
+    key("<Control-f>")
+    assert app.focus_get() is app.find.entry
+    app.find.entry.insert("end", "night")
+    app.find.entry.event_generate("<KeyRelease-t>")
+    pump(app)
+    assert [c.key for c in app.st.controls if c.key[0] == "row"] == [("row", "night-out.json")] and app.focus_get() is app.find.entry
+    key("<Down>", "<Down>")
+    assert app.st.hot.key == ("row", "night-out.json"), app.st.hot.key
+    app.find.set("nothing like it")
+    app.search("")
+    tidy(app, "nothing-found")
+    press("do0")
+    assert app.find.value() == "" and sum(c.key[0] == "row" for c in app.st.controls) == 3
+    for n in range(40):  # Tab goes round the whole page and never gets lost
+        key("<Tab>")
+        assert app.st.hot in app.st.controls
+    key("<BackSpace>") if not isinstance(app.focus_get(), outfit_manager.tk.Entry) else key("<Escape>")
+    assert app.page == "home"
 
-    # search narrows the list
-    app.set_kind(OUTFITS)
-    app.search.entry.event_generate("<FocusIn>")
-    app.search.set("night")
-    app.refresh()
-    assert [i.name for i in app.items.values()] == ["Night Out"], [i.name for i in app.items.values()]
-    app.search.set("")
-    app.refresh()
+    # pin, duplicate, a new name, delete (it asks, and Keep It keeps it)
+    look(OUTFITS, "Night Out")
+    press("pin")
+    assert Library(lib.root).items(OUTFITS)[0].name == "Night Out" and app.saves[OUTFITS][0].pinned
+    press("twice")
+    assert app.item(app.about).name == "Night Out (2)" and names(OUTFITS).count("Night Out (2)") == 1
+    press("name")
+    tidy(app, "sheet-name")
+    app.name.set("Heist")
+    key("<Return>")
+    assert app.item(app.about).name == "Heist" and "Heist" in names(OUTFITS) and "Night Out (2)" not in names(OUTFITS)
+    press("delete")
+    tidy(app, "sheet-delete")
+    key("<Escape>")
+    assert "Heist" in names(OUTFITS) and app.page == "look"
+    press("delete")
+    press("sheet-yes")
+    assert "Heist" not in names(OUTFITS) and app.page == "looks"
 
-    # import a code: it lands in the library and is selected
-    code = encode(Item(kind=BODIES, name="Tall", who="", shape={"size": 115}))
-    item = app.import_code(code)
-    pump(app, 0.3)
-    assert item and app.kind == BODIES and app.cur and app.cur.name == "Tall", app.cur
-    assert len(Library(lib.root).items(BODIES)) == 2
-    app.import_code(code)  # the same again: nothing added twice
-    pump(app, 0.3)
-    assert len(Library(lib.root).items(BODIES)) == 2
-    assert "already have" in app.toast.text, app.toast.text
+    # a code: seen for what it is, added, and not added twice
+    tall = encode(Item(kind=BODIES, name="Tall", who="", shape={"size": 115}))
+    app.home_to(("code", None))
+    app.clipboard_clear()
+    app.clipboard_append(tall)
+    press("paste")
+    assert app.read[0].name == "Tall" and names(BODIES) == ["Athletic"]
+    tidy(app, "code-works")
+    press("add")
+    assert app.page == "look" and app.item(app.about).name == "Tall" and names(BODIES) == ["Athletic", "Tall"]
+    app.home_to(("code", None))
+    press("paste")
+    tidy(app, "code-have-it")
+    app.import_code(tall)
+    assert "already have" in said() and names(BODIES) == ["Athletic", "Tall"]
+    app.home_to(("code", None))
+    app.code.set("OUTFIT1-nope")
+    app.read_code("OUTFIT1-nope")
+    tidy(app, "code-broken")
+    app.import_code("OUTFIT1-nope")
+    assert "doesn't work" in said()
+    app.code.set("")
+    app.read_code("")
+    for kind, code in codes.items():
+        it = app.import_code(code)
+        assert it and it.kind == kind and app.about == (kind, it.file) and len(names(kind)) == 1
+        tidy(app, f"look-{kind}")
+        press("parts")
+        tidy(app, f"parts-{kind}")
 
-    # every look in one code: copied from here, and the ones that aren't here yet come back from it
-    app.copy_all()
-    pump(app, 0.3)
+    # every look in one code: copied from here, and the ones that aren't here come back from it
+    app.home_to(("looks", "more"))
+    press("all")
     everything = app.clipboard_get()
-    counts = {k: len(Library(lib.root).items(k)) for k in (OUTFITS, BODIES, BOTH)}
-    assert everything.startswith("ALL1-") and str(sum(counts.values())) in app.toast.text, app.toast.text
-    app.import_code(everything)
-    pump(app, 0.3)
-    assert "0 looks added" in app.toast.text and {k: len(Library(lib.root).items(k)) for k in counts} == counts, app.toast.text
-    gone = next(i for i in Library(lib.root).items(OUTFITS) if i.name == "Beach Day")
-    lib.delete(gone)
-    app.import_code(everything)
-    pump(app, 0.3)
-    assert "1 look added" in app.toast.text and "Beach Day" in [i.name for i in Library(lib.root).items(OUTFITS)], app.toast.text
-    shot(app, shots, "all-looks")
+    assert everything.startswith("ALL1-") and "all 6 looks" in said(), said()
+    lib.delete(beach)
+    app.home_to(("code", None))
+    press("paste")
+    tidy(app, "code-many")
+    press("add")
+    assert said().startswith("1 look added, 5 you already had") and "Beach Day" in names(OUTFITS), said()
 
-    # a look as a file: out, gone, and in again; several into a folder; and a file that isn't one changes nothing
+    # a code copied somewhere else is offered when you come back; your own, one you have and anything else isn't
+    def came_back(text):
+        app.clipboard_clear()
+        app.clipboard_append(text)
+        app.look_at_clipboard()
+        pump(app)
+        return app.offer is not None
+    app.home_to()
+    app.share(app.saves[OUTFITS][0])
+    app.look_at_clipboard()
+    assert app.offer is None and not came_back("hello") and not came_back(tall)
+    disco = encode(Item(kind=OUTFITS, name="Disco", who="lucia", outfit="AAAA0001"))
+    assert came_back(disco) and "Disco" not in names(OUTFITS)
+    tidy(app, "offer")
+    press("offer-no")
+    app.look_at_clipboard()
+    assert app.offer is None  # asked once
+    app.clip = None
+    app.look_at_clipboard()
+    pump(app)
+    press("offer-yes")
+    assert "Disco" in names(OUTFITS) and app.page == "look"
+    app.home_to(("settings", None))
+    press("notice")
+    pump(app, 0.3)
+    assert json.loads(config.read_text("utf-8"))["notice_codes"] is False and not came_back(encode(Item(kind=OUTFITS, name="Later", who="lucia", outfit="AAAA0002")))
+    press("notice")
+    pump(app, 0.3)
+    assert json.loads(config.read_text("utf-8"))["notice_codes"] is True
+
+    # a look as a file: out, gone, and in again; all of them into a folder; and a file that isn't one changes nothing
     away = Path(tmp) / "away"
     away.mkdir()
-    asked, told = {}, []
+    asked = {}
     outfit_manager.filedialog.asksaveasfilename = lambda **k: asked.update(k) or str(away / k["initialfile"])
     outfit_manager.filedialog.askdirectory = lambda **k: asked.update(k) or str(away)
-    outfit_manager.messagebox.showwarning = lambda title, text, **k: told.append(text)
 
-    def bring_in(*names):
-        outfit_manager.filedialog.askopenfilenames = lambda **k: asked.update(k) or tuple(str(away / n) for n in names)
-        app.import_files()
-        pump(app, 0.3)
-
-    app.set_kind(OUTFITS)
-    pump(app, 0.3)
-    app.export()
-    assert "first" in app.toast.text and not asked, app.toast.text  # nothing picked
-    beach, night = (next(i for i in app.items.values() if i.name == n) for n in ("Beach Day", "Night Out"))
-    app.tree.selection_set(beach.file)
-    pump(app, 0.3)
-    app.export()
-    pump(app, 0.3)
-    assert (away / "Beach Day.json").is_file() and asked["initialfile"] == "Beach Day.json" and "Exported" in app.toast.text, app.toast.text
-    shot(app, shots, "export")
-    lib.delete(beach)
-    app.refresh()
-    app.set_kind(BODIES)
+    def bring_in(*files):
+        outfit_manager.filedialog.askopenfilenames = lambda **k: asked.update(k) or tuple(str(away / n) for n in files)
+        app.home_to(("code", None))
+        press("file")
+    look(OUTFITS, "Beach Day")
+    press("file")
+    assert (away / "Beach Day.json").is_file() and asked["initialfile"] == "Beach Day.json" and "Exported" in said(), said()
+    app.delete(app.item(app.about))
     bring_in("Beach Day.json")
-    assert app.kind == OUTFITS and app.cur and app.cur.name == "Beach Day" and asked["initialdir"] == str(away), app.toast.text
-    shot(app, shots, "import")
+    assert app.item(app.about).name == "Beach Day" and asked["initialdir"] == str(away) and "Added" in said(), said()
     bring_in("Beach Day.json")
-    assert "already have" in app.toast.text and len(Library(lib.root).items(OUTFITS)) == 2, app.toast.text
-    app.tree.selection_set([app.cur.file, night.file])
-    pump(app, 0.3)
-    assert app.cur is None and app.empty_title.cget("text") == "2 picked"
-    app.refresh()  # as when the game saves: they stay picked
-    pump(app, 0.3)
-    assert len(app.picked()) == 2 and app.empty_title.cget("text") == "2 picked"
-    app.export()
-    pump(app, 0.3)
-    assert {p.name for p in away.iterdir()} == {"Beach Day.json", "Beach Day (2).json", "Night Out.json"}, list(away.iterdir())
-    shot(app, shots, "export-several")
+    assert "already have" in said() and names(OUTFITS).count("Beach Day") == 1, said()
+    app.home_to(("looks", "more"))
+    press("files")
+    assert "Exported 7 looks" in said() and {"Beach Day.json", "Beach Day (2).json", "Night Out.json", "Tall.json"} <= {p.name for p in away.iterdir()}, said()
     (away / "broken.json").write_text("{", "utf-8")
     bring_in("broken.json")
-    assert "broken.json" in app.toast.text and "damaged" in app.toast.text and not told, app.toast.text
-    lib.delete(night)
+    assert "broken.json" in said() and "damaged" in said(), said()
+    app.lib.delete(next(i for i in app.saves[OUTFITS] if i.name == "Night Out"))
     bring_in("broken.json", "Night Out.json", "Beach Day.json")
-    assert app.toast.text.startswith("1 look added, 1 you already had") and len(told) == 1 and "broken.json" in told[0], app.toast.text
-    app.tree.selection_set(night.file)
+    assert said().startswith("1 look added, 1 you already had") and app.st.layer == 1, said()
+    tidy(app, "files-not-added")
+    press("sheet-yes")
+
+    # an outfit on someone's face and body, saved as a new character
+    app.home_to(("looks", "more"))
+    press("join")
+    tidy(app, "pick-outfit")
+    press(("pick", OUTFITS, next(i.file for i in app.saves[OUTFITS] if i.name == "Night Out")))
+    press(("pick", BOTH, app.saves[BOTH][0].file))
+    app.name.set("Night Look")
+    key("<Return>")
+    made = app.item(app.about)
+    assert made.name == "Night Look" and made.who == "jason" and made.outfit == "8806044F,12510F45" and made.shape["face_of"] == "cs_valentina"
+
+    # the theme maker: a ready-made start, every style, a colour picked and put back, saved; then changed again
+    app.home_to(("looks", "more"), ("list", THEMES))
+    press("make")
+    tidy(app, "theme-maker")
+    drawn = len(app.st.find_withtag("prev"))
+    press("next-ready")
+    assert drawn > 40 and app.theme["vals"]["accent"] == "#FF7A59"
+    for k, n in (("select_style", 2), ("header_style", 1), ("icons", 1), ("font", 2), ("top_line", 1)):
+        for _ in range(n):
+            press("next-" + k)
+    outfit_manager.colorchooser.askcolor = lambda **k: ((1, 2, 3), "#c9b8a0")
+    press("colour-subtext")
+    press("colour-header")
+    app.reset_colour("header")
+    size = next(c for c in app.st.controls if c.key == "size-text_size")
+    for _ in range(4):
+        size.more["turn"](1)
+    app.theme_name.set("Mine")
+    press("save")
+    mine = next(i for i in Library(lib.root).items(THEMES) if i.name == "Mine")
+    want = {"select_style": 3, "header_style": 0, "icons": 1, "font": 2, "top_line": 0, "text_size": 108, "subtext": "#C9B8A0", "accent": "#FF7A59"}
+    assert {k: mine.data.get(k) for k in want} == want and "header" not in mine.data and omcore.decode(encode(mine)).data == mine.data, mine.data
+    press("edit")
+    app.theme_name.set("Mine 2")
+    press("save")
+    assert names(THEMES).count("Mine 2") == 1 and "Mine" not in names(THEMES) and app.item(app.about).file == mine.file
+
+    # saved in the game while it's open: it's here within a second
+    app.home_to(("looks", OUTFITS))
+    lib.add(Item(kind=OUTFITS, name="AAA From the Game", who="lucia", outfit="BBBB0001"))
+    assert pump(app, 3, until=lambda: any(c.key == ("row", "aaa-from-the-game.json") for c in app.st.controls)), "a new save didn't show up"
+
+    # updates: not for the same version, not for one without the app's files, not when offline; yes for a newer one
+    app.home_to()
+
+    def check(fetch):
+        app.check_update(fetch=fetch)
+        assert pump(app, 3, until=lambda: app.update_state != "looking")
+        return app.update_info
+    assert check(lambda: release(outfit_manager.VERSION)) is None and check(lambda: release("9.9.9", zip_asset=False)) is None and app.update_state == "ok"
+    assert check(lambda: (_ for _ in ()).throw(OSError("offline"))) is None and app.update_state == "failed"
+    app.home_to(("fixes", None))
+    tidy(app, "fixes-offline")
+    app.home_to()
+    assert check(lambda: release("9.9.9"))["version"] == "9.9.9"
+    tidy(app, "home-update")
+    press("strip")
+    assert scripts.pop().name == "update.bat"
+    press("later")
+    assert not any(c.key == "strip" for c in app.st.controls)
+    press("fixes")
+    tidy(app, "fixes-update")
+    press("news")
+    assert opened.pop().endswith("v9.9.9")
+    app.home_to(("settings", None))
+    press("news")
+    assert app.update_info is None and json.loads(config.read_text("utf-8"))["update_check"] is False
     pump(app, 0.3)
-    assert app.cur.name == "Night Out"
 
-    # 1.3.3: a pose, a scene and a theme code: each in its own tab, shown with its summary
-    import omcore
-    golden = {"POSE1-": omcore.POSES, "SCENE1-": omcore.SCENES, "THEME1-": omcore.THEMES}
-    for code in ("POSE1-AXjaq1ZKSSxJVLKqVirIL05VslLySU0rUQjJyEzPsNK1MNAz0IFia7CEd15qqpWFKUJYSUepTMnKsFZHKS8xF6Q_OLOkJDMvXSGxRKEkI1XBKbFIqRYAvdwc8UeDXps",
-                 "SCENE1-AXjaPY7NasMwEIRfReypAUVIll2nusVxS--BXkopSyywqSwZWemf8bt3ZUIPyy4z3zC7QIcJwSww2TA5C-Z1AfTDCAbUsWj0qWyBb8q7x5F8OA-J3TUY2TmF4Hbk9mC0UCWHMXTWESJVocvqvj48HJtT-_hEzC38gs76NHgkaQpzlp4tdkZJIfltyJotJtuBSfFqOXyDUaLg8ANGiorDb95yfSNuCik_32eiqjd0r6SuMkb4vqj1FqWI0uKwcviki8MXFfQ2Uv3FWYyw_n_YxsF_zAwTI4A12fsDGaBRVNFlDwo",
-                 "THEME1-AXjaLcuxCoMwFEbhV5HfNUO0WCRbh5vZyf0S7xBqr1JSUYLv3giu5-NkTJwYLoNDEE1wqL1_0KuDwbJyiOmA6zuDlVXmixuyvn0W_i4_neCa1hok2e-XLFHBrcBpoPyR0scYpBqivnH-AUzwIDpDfXFV"):
-        kind = golden[code[:code.index("-") + 1]]
-        it = app.import_code(code)
-        pump(app, 0.4)
-        assert it and app.kind == kind and app.cur and app.cur.kind == kind, (kind, app.cur)
-        assert len(Library(lib.root).items(kind)) == 1
-        shot(app, shots, f"main-{kind}")
-    app.set_kind(BOTH)
-    pump(app, 0.3)
+    # what's missing in the game, one thing at a time
+    app.home_to()
+    (mods / "ViceHook.dll").rename(mods / "x.dll")
+    assert pump(app, 3, until=lambda: app.trouble and app.trouble["what"] == "vicehook")
+    tidy(app, "home-no-vicehook")
+    press("strip")
+    assert scripts.pop().name == "install.bat"
+    press("fixes")
+    tidy(app, "fixes-no-vicehook")
+    (mods / "x.dll").rename(mods / "ViceHook.dll")
+    app.scripts, ours = None, Path(tmp) / "ours"
+    ours.mkdir()
+    (ours / "OutfitBodyManager.asi").write_bytes(b"MZ newer")
+    outfit_manager.scripts_dir = lambda: ours
+    assert pump(app, 3, until=lambda: app.trouble and app.trouble["what"] == "old")
+    tidy(app, "fixes-old-menu")
+    press("fix")
+    assert app.trouble is None and (mods / "OutfitBodyManager.asi").read_bytes() == b"MZ newer", said()
 
-    # the update banner: not for the same version, yes for a newer one
-    app.check_update(fetch=lambda: release(outfit_manager.VERSION))
-    pump(app, 1.0)
-    assert app.banner_card is None
-    app.check_update(fetch=lambda: release("9.9.9", zip_asset=False))  # a release without the app's files is no update
-    pump(app, 1.0)
-    assert app.banner_card is None
-    app.check_update(fetch=lambda: (_ for _ in ()).throw(OSError("offline")))
-    pump(app, 1.0)
-    assert app.banner_card is None
-    app.check_update(fetch=lambda: release("9.9.9"))
-    assert pump(app, 3.0, until=lambda: app.banner_card is not None), "no update banner"
-    pump(app, 0.5)
-    assert app.update_info["version"] == "9.9.9"
-    shot(app, shots, "banner")
-    app.hide_banner()
-    assert app.banner_card is None
-
-    # share window
-    app.set_kind(OUTFITS)
-    pump(app, 0.3)
-    app.tree.selection_set(next(iter(app.items)))
-    pump(app, 0.3)
-    d = app.share()
-    pump(app, 0.4)
-    assert d.code.startswith("OUTFIT1-"), d.code[:12]
-    shot(app, shots, "share")
-    d.destroy()
-
-    # the empty state
-    app.set_kind(BOTH)
-    for it in list(Library(lib.root).items(BOTH)):
-        lib.delete(it)
-    pump(app, 1.5)
-    assert app.empty_lib.winfo_ismapped(), "no empty state"
-    shot(app, shots, "empty")
-
-    # 1.3.3: the theme maker: a ready-made start, every style, the live preview, saved; then changed again
-    seen = {}
-
-    def drive_maker():
-        dlg = [w for w in app.winfo_children() if isinstance(w, outfit_manager.Dialog) and hasattr(w, "theme")][-1]
-        t = dlg.theme
-        t["ready"].set("Sunset Strip")
-        t["use_ready"]()
-        pump(app, 0.3)
-        assert t["vals"]["accent"] == "#FF7A59"
-        drawn = len(t["preview"].find_all())
-        for key, n in (("select_style", 3), ("header_style", 2), ("icons", 1), ("font", 2), ("text_size", 115)):
-            t["vals"][key] = n
-            t["sync"]()
-            pump(app, 0.05)
-        t["vals"]["subtext"] = "#C9B8A0"
-        t["sync"]()
-        pump(app, 0.3)
-        shot(app, shots, "theme_maker")
-        seen["drawn"] = drawn
-        t["ok"]()
-    app.set_kind(omcore.THEMES)
-    pump(app, 0.3)
-    app.after(500, drive_maker)
-    app.make_theme()
-    pump(app, 0.5)
-    made = [i for i in Library(lib.root).items(omcore.THEMES) if i.data.get("select_style") == 3]
-    assert made and made[0].data["text_size"] == 115 and made[0].data["subtext"] == "#C9B8A0", "the theme maker didn't save"
-    assert seen["drawn"] > 40, "the preview drew nothing"
-    assert omcore.decode(omcore.encode(made[0])).data == made[0].data
-
-    q = outfit_manager.QuickStart(app)
-    pump(app, 0.5)
-    shot(app, shots, "quickstart")
-    q.destroy()
+    # hundreds of saves: only the rows in sight are drawn, and it's quick from end to end
+    for n in range(300):
+        lib.write(Item(kind=OUTFITS, name=f"Outfit {n:03}", who="lucia", outfit=f"{n:08X}", created=1))
+    app.load()
+    began = time.time()
+    app.home_to(("looks", OUTFITS))
+    app.update()
+    took = time.time() - began
+    pump(app)
+    rows = sum(c.key[0] == "row" for c in app.st.controls)
+    key("<End>")
+    app.st.settle(4)
+    assert rows < 25 and took < 1.5 and app.st.area.off == round(app.st.area.most() * app.s), (rows, took)
+    tidy(app, "many-end")
     app.destroy()
+
+    # 150 % scaling, and a screen too small for the window: smaller, never cut off
+    for scale, most in ((1.5, 1.5), (4, 1.6)):
+        app = outfit_manager.App(check_updates=False, scale=scale)
+        app.geometry("+0+0")
+        pump(app, 0.2)
+        assert app.s <= most and app.st.w >= 859 and app.st.h >= 559 and app.winfo_height() <= app.winfo_screenheight(), (app.s, app.st.w, app.st.h)
+        tidy(app, f"scale-{scale}-home")
+        app.home_to(("looks", OUTFITS))
+        tidy(app, f"scale-{scale}-looks")
+        app.destroy()
     print("window test passed")
 
 
