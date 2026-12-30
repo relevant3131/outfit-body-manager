@@ -337,7 +337,7 @@ $found = @($cands | ForEach-Object { Inspect $_ } | Where-Object { (Split-Path $
   Sort-Object -Property @{ Expression = { Score $_ }; Descending = $true })
 
 Write-Host ""
-Write-Host "  ---- Step 1 of 3: your mods folder -------------------------------------------------------"
+Write-Host "$($env:CP)  Step 1 of 3: your mods folder$($env:CR)"  # (install.bat sets the colors, or none)
 Write-Host ""
 if ($Update) {
   Write-Host "  Before updating, check which mods folder the menu goes in."
@@ -351,7 +351,7 @@ if ($found.Count) {
   for ($n = 0; $n -lt $found.Count; $n++) {
     $s = Signs $found[$n]
     $what = if ($s.Count) { ($s -join ", ") } else { "empty: no ViceHook.dll and no mods in it" }
-    Write-Host ("   {0}. {1}" -f ($n + 1), $found[$n].Dir)
+    Write-Host ("   {2}{0}.{3} {1}" -f ($n + 1), $found[$n].Dir, $env:CP, $env:CR)
     Write-Host ("      {0}" -f $what)
   }
   Write-Host ""

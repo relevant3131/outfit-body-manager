@@ -13,6 +13,11 @@ rem in PowerShell 7's folders (Get-FileHash and Expand-Archive missing): its own
 set "PSModulePath=%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
 title SolaceVI - uninstall
 set "STATE=%LOCALAPPDATA%\SolaceVI"
+call :look
+echo.
+echo %CP%  SolaceVI%CR%
+echo %CW%  Uninstall%CR%
+echo %CP%  ----------------------------------------%CR%
 echo.
 echo  This takes SolaceVI out of your game. Your saved outfits and body types are kept.
 echo  Close the game first.
@@ -40,4 +45,20 @@ for %%F in ("SolaceVI.asi" "OutfitBodyManager.asi") do if exist "%M%\%%~F" del /
 del /q "%M%\SolaceVI-old-*.bak" "%M%\OutfitBodyManager-old-*.bak" >nul 2>&1
 if exist "%M%\OutfitManager.asi" del /q "%M%\OutfitManager.asi"
 if exist "%M%\..\OutfitBodyManager-backup\*.asi" echo  Files an earlier install moved out are in "%M%\..\OutfitBodyManager-backup": copy back what you want.
+exit /b 0
+
+rem ---- the look (2.0.0): purple and white words, only where a console shows them; plain text everywhere else. The window's own colors, font
+rem      and settings are never changed: each line puts its color back.
+:look
+if defined SV_LOOK exit /b 0
+set "SV_LOOK=1" & set "CP=" & set "CW=" & set "CR=" & set "ESC=" & set "WB=0"
+if defined NO_COLOR exit /b 0
+for /f "tokens=4,6 delims=[]. " %%V in ('ver') do if "%%V"=="10" set "WB=%%W"
+if %WB% LSS 15063 exit /b 0
+reg query HKCU\Console /v ForceV2 2>nul | find "0x0" >nul && exit /b 0
+powershell -NoProfile -NonInteractive -Command "exit [int][Console]::IsOutputRedirected" <nul
+if errorlevel 1 exit /b 0
+for /f %%E in ('echo prompt $E ^| cmd') do set "ESC=%%E"
+if not defined ESC exit /b 0
+set "CP=%ESC%[38;2;192;132;252m" & set "CW=%ESC%[97m" & set "CR=%ESC%[0m"
 exit /b 0

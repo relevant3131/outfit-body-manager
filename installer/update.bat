@@ -28,10 +28,11 @@ if /i not "%~1"=="/from" (
 )
 set "DEST=%~2"
 title SolaceVI - update
+call :look
 echo.
-echo  ==========================================================
-echo    SolaceVI - update
-echo  ==========================================================
+echo %CP%  SolaceVI%CR%
+echo %CW%  Update%CR%
+echo %CP%  ----------------------------------------%CR%
 echo.
 if exist "%DEST%update.cfg" goto have_cfg
 echo  update.cfg is missing from "%DEST%". Extract the whole zip again.
@@ -68,7 +69,7 @@ if not defined NEWER (
 if not defined ZIP_URL (echo  Release %REL_VER% has no download yet. Nothing was changed. Try again in a few minutes. & goto fail)
 if not defined SUMS_URL (echo  Release %REL_VER% has no SHA-256 list, so it can't be checked. Nothing was changed. & goto fail)
 
-echo  Version %REL_VER% is out. Downloading...
+echo %CW%  Version %REL_VER% is out. Downloading...%CR%
 "%CURL%" -fL --retry 2 -o "%WORK%\%ZIP_NAME%" "%ZIP_URL%" || (echo  The download failed. Nothing was changed. & goto fail)
 "%CURL%" -fsSL --retry 2 -o "%WORK%\sums.txt" "%SUMS_URL%" || (echo  The SHA-256 list didn't download. Nothing was changed. & goto fail)
 powershell -NoProfile -NonInteractive -Command "$z=Join-Path $env:WORK $env:ZIP_NAME; $want=$null; foreach ($l in [IO.File]::ReadAllLines((Join-Path $env:WORK 'sums.txt'))) { $p=$l.Trim() -split '\s+',2; if ($p.Count -eq 2 -and $p[1].TrimStart('*') -eq $env:ZIP_NAME) { $want=$p[0] } }; if (-not $want) { exit 2 }; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $want.ToUpperInvariant()) { exit 1 }" >nul 2>&1
@@ -98,7 +99,7 @@ if errorlevel 1 (
   echo  Double-click install.bat to install into your game.
 )
 echo.
-echo  All done.
+echo %CW%  All done.%CR%
 rmdir /s /q "%WORK%" >nul 2>&1
 pause
 endlocal & exit /b 0
@@ -108,3 +109,19 @@ if defined WORK rmdir /s /q "%WORK%" >nul 2>&1
 echo.
 pause
 endlocal & exit /b 1
+
+rem ---- the look (2.0.0): purple and white words, only where a console shows them; plain text everywhere else. The window's own colors, font
+rem      and settings are never changed: each line puts its color back.
+:look
+if defined SV_LOOK exit /b 0
+set "SV_LOOK=1" & set "CP=" & set "CW=" & set "CR=" & set "ESC=" & set "WB=0"
+if defined NO_COLOR exit /b 0
+for /f "tokens=4,6 delims=[]. " %%V in ('ver') do if "%%V"=="10" set "WB=%%W"
+if %WB% LSS 15063 exit /b 0
+reg query HKCU\Console /v ForceV2 2>nul | find "0x0" >nul && exit /b 0
+powershell -NoProfile -NonInteractive -Command "exit [int][Console]::IsOutputRedirected" <nul
+if errorlevel 1 exit /b 0
+for /f %%E in ('echo prompt $E ^| cmd') do set "ESC=%%E"
+if not defined ESC exit /b 0
+set "CP=%ESC%[38;2;192;132;252m" & set "CW=%ESC%[97m" & set "CR=%ESC%[0m"
+exit /b 0
