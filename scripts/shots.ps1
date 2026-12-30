@@ -5,10 +5,13 @@ function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-
 Get-Process | Where-Object MainWindowTitle | ForEach-Object { Write-Host $_.Name $_.MainWindowTitle }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 $setup = (Get-ChildItem dist -Filter "SolaceVI-*-Setup.exe").FullName
+$m0 = "$env:RUNNER_TEMP\shot0\Games\vodka\target\release\mods"; New-Item -ItemType Directory -Force $m0 | Out-Null; Copy-Item dist\SolaceVI\vicehook\ViceHook.dll $m0
 $p = Start-Process $setup -PassThru; Start-Sleep 6
 $sh = New-Object -ComObject WScript.Shell
-Shot "setup-1"
-foreach ($i in 2..6) { $sh.AppActivate("Setup") | Out-Null; if ($i -eq 2) { $sh.SendKeys("%a") ; Start-Sleep 1 }; $sh.SendKeys("%n"); Start-Sleep 2; Shot "setup-$i" }
+$sh.AppActivate("Setup - SolaceVI") | Out-Null; $sh.SendKeys("^a$m0"); Start-Sleep 1
+foreach ($i in 1..7) { Shot "setup-$i"; $sh.AppActivate("Setup - SolaceVI") | Out-Null; $sh.SendKeys("%a"); Start-Sleep 1; $sh.SendKeys("%n"); $sh.SendKeys("%i"); Start-Sleep 3 }
+Start-Sleep 30; Shot "setup-8"
+$sh.SendKeys(" "); Start-Sleep 8; Shot "setup-9"
 Get-Process | Where-Object { $_.Path -like "*SolaceVI*Setup*" -or $_.Name -like "SolaceVI*Setup*" } | Stop-Process -Force
 Start-Sleep 2
 $m = "$env:RUNNER_TEMP\shot\Games\vodka\target\release\mods"; New-Item -ItemType Directory -Force "$m" | Out-Null
