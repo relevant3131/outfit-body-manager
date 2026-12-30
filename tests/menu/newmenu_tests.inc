@@ -379,7 +379,8 @@ static void newMenuTests() {
         std::string film;
         int shot = 0;
         auto step = [&](float dt = 1.f / 60.f) {
-            if (dir && !film.empty()) g_capture = fopen(util::fmt("%s/%s-%02d.jsonl", dir, film.c_str(), shot++).c_str(), "wb");
+            if (dir && !film.empty()) g_capture = fopen(util::fmt("%s/%s-%02d.jsonl", dir, film.c_str(), shot).c_str(), "wb");
+            shot += !film.empty();
             g_texts.clear(), g_textX.clear(), g_simTime += dt, omui::tick(g_simTime, dt);
             if (g_capture) fclose(g_capture), g_capture = nullptr;
         };

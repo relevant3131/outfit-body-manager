@@ -54,7 +54,7 @@ static void carryTests() {
     d = carry::folder(f, t);
     CHECK(d.first && d.copied == 1 && !d.failed && text(now / "two_looks.json") == "{\"a\":1}" && !fs::exists(now / "library/outfits/beach.json"), "it comes over the next time, and a save deleted meanwhile stays deleted");
     fs::remove_all(root);
-    CHECK(carry::isOld(L"OutfitBodyManager") && carry::isOld(L"outfitbodymanager") && !carry::isOld(L"SolaceVI") && !carry::isOld(L"Kerosene"), "the old folder isn't taken for another mod's");
+    CHECK(carry::isOld(L"OutfitBodyManager") && carry::isOld(L"outfitbodymanager") && !carry::isOld(L"SolaceVI") && !carry::isOld(L"SomeOtherMod"), "the old folder isn't taken for another mod's");
     // the old menu file still loaded
     const auto was = simVhExports();
     CHECK(!carry::oldMenuLoaded(), "no old menu in the game");
