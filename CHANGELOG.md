@@ -18,6 +18,10 @@ Not tried in the game yet; the checks outside it pass.
 - To lie on a bed, a sofa or a lounger, get on it first. Else it's the ground.
 - **After sitting, the next animation starts where you stood**, not on the seat.
 - Play Where They Stand puts a chair animation at a chair's height right where they are, ready to be moved onto one. Moving people and saved scenes are as before.
+- **New, an early beta: Friend > Give.** Take out a drink, a snack or a cigarette, stand next to your friend and pick What You're Holding: it's handed over
+  with the game's own call, the one Jason and Lucia use for each other. The thing itself goes to them, so it's gone from your hand. The game's story only
+  ever does this between the two of them, so whether anybody else takes it is what this build is for. The log says what the game answered and who held it.
+- **Give, with nothing in your hand:** a drink, a sandwich or a cigarette they get out themselves. They come along again after a while. Nothing of yours is used up.
 
 ## 2.0.0 beta 32 (a very early test build, not a release)
 
