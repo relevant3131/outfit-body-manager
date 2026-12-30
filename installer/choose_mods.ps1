@@ -22,6 +22,8 @@ param([string]$Out = "", [string]$Extra = "", [string]$Given = "", [switch]$Upda
 $ErrorActionPreference = "SilentlyContinue"
 $la = $env:LOCALAPPDATA
 $state = Join-Path $la "SolaceVI"
+$ourNames = @("SolaceVI", "OutfitBodyManager")  # the menu's own name, and the one it had before 2.0.0
+function HasMenu($dir) { return [bool]@($ourNames | Where-Object { Test-Path -LiteralPath (Join-Path $dir "$_.asi") }).Count }
 
 function Full($p) {
   if (-not $p) { return $null }
@@ -217,8 +219,8 @@ if (Test-Path -LiteralPath $lf) {
 function Inspect($dir) {
   $i = [ordered]@{ Dir = $dir; VH = $false; Asi = 0; Ours = $false; Runner = ""; Loaded = $false; Exe = $false; Vise = $false }
   $i.VH = Test-Path -LiteralPath (Join-Path $dir "ViceHook.dll")
-  $i.Ours = Test-Path -LiteralPath (Join-Path $dir "SolaceVI.asi")
-  $i.Asi = @(Get-ChildItem -LiteralPath $dir -Filter "*.asi" -File | Where-Object { $_.Name -notlike "SolaceVI*" -and $_.Name -ne "OutfitManager.asi" }).Count
+  $i.Ours = HasMenu $dir
+  $i.Asi = @(Get-ChildItem -LiteralPath $dir -Filter "*.asi" -File | Where-Object { $_.Name -notlike "SolaceVI*" -and $_.Name -notlike "OutfitBodyManager*" -and $_.Name -ne "OutfitManager.asi" }).Count
   foreach ($k in $runners.Keys) { if (Same $k $dir) { $i.Runner = $runners[$k] } }
   $i.Loaded = Same $loaded $dir
   $parent = Split-Path $dir -Parent
@@ -248,12 +250,12 @@ function Wrong($dir) {
     "AppData\Local" = $la; "AppData\Roaming" = $env:APPDATA; "the temp folder" = $env:TEMP
   }
   foreach ($k in $no.Keys) { if (Same (Full $no[$k]) $dir) { return "that's $k" } }
-  if ((Test-Path -LiteralPath (Join-Path $dir "install.bat")) -and (Test-Path -LiteralPath (Join-Path $dir "SolaceVI.exe"))) {
+  if ((Test-Path -LiteralPath (Join-Path $dir "install.bat")) -and @($ourNames | Where-Object { Test-Path -LiteralPath (Join-Path $dir "$_.exe") }).Count) {
     return "that's where SolaceVI itself is, not your game's mods folder"
   }
-  if (Same (Split-Path $dir -Leaf) "SolaceVI") {
+  if ($ourNames -contains (Split-Path $dir -Leaf)) {
     $up = Split-Path $dir -Parent
-    if ((Test-Path -LiteralPath (Join-Path $up "SolaceVI.asi")) -or (Test-Path -LiteralPath (Join-Path $up "ViceHook.dll"))) {
+    if ((HasMenu $up) -or (Test-Path -LiteralPath (Join-Path $up "ViceHook.dll"))) {
       return "that's the menu's own folder inside the mods folder: pick the mods folder around it"
     }
   }
@@ -268,7 +270,7 @@ function Done($dir) {
     # VISE's installer moves the menu into VISE's plugins folder and loads it from there: a second copy in the mods
     # folder would leave the old one running.
     $pl = Full (Join-Path $vise "plugins")
-    if (-not (Same $pl $dir) -and (Test-Path -LiteralPath (Join-Path $pl "SolaceVI.asi"))) {
+    if (-not (Same $pl $dir) -and (HasMenu $pl)) {
       Write-Host "  VISE loads the menu from its plugins folder, so that's where it goes: $pl"
       $dir = $pl
     }

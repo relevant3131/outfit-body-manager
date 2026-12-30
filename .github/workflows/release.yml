@@ -59,7 +59,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = "${{ steps.v.outputs.version }}"
-          $files = (Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' }).FullName
+          $files = @((Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' }).FullName)
+          # the two files 1.4.3 and before update from, by a name of their own on the page (build_release.ps1)
+          $files += @(Get-ChildItem dist/for-older-versions -File | ForEach-Object { "$($_.FullName)#Only for updating from 1.4.3 or older$(if ($_.Extension -eq '.txt') { ' (its SHA-256)' })" })
           gh release create "v$v" @files --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "SolaceVI $v" --notes-file docs/RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "tag=v$v" >> $env:GITHUB_OUTPUT

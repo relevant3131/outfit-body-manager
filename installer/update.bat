@@ -12,6 +12,7 @@ rem      body types aren't here (they're in the game's mods folder), so they sta
 rem   3. runs install.bat /update: the new SolaceVI.asi into every mods folder installed into before (ViceHook
 rem      itself is offered an update when it is older than the menu needs: install.bat, 1.3.3).
 rem  2.0.0: a beta ("2.0.0 beta 1" in version.txt) gets the release it leads up to and anything after it, never an older one.
+rem  Nor does a version since then go back to one from before it: those have the menu under another file name.
 rem  Already up to date? It still does step 3, so every install matches this folder (a repair).
 rem  Downloads go to %TEMP% through curl.exe (part of Windows 10 1803 and newer). No admin rights.
 rem =================================================================================================================
@@ -54,10 +55,10 @@ if errorlevel 1 (
   goto fail
 )
 set "AHEAD=" & set "REL_VER=" & set "ZIP_URL=" & set "ZIP_NAME=" & set "SUMS_URL=" & set "NEWER="
-for /f "usebackq tokens=1,* delims==" %%A in (`powershell -NoProfile -NonInteractive -Command "$r=Get-Content -Raw -LiteralPath (Join-Path $env:WORK 'release.json') | ConvertFrom-Json; $v=([string]$r.tag_name) -replace '^v',''; 'REL_VER='+$v; foreach ($a in @($r.assets)) { if ($a.name -like 'SolaceVI-*-portable.zip') { 'ZIP_URL='+$a.browser_download_url; 'ZIP_NAME='+$a.name }; if ($a.name -like 'SolaceVI-*-SHA256SUMS.txt') { 'SUMS_URL='+$a.browser_download_url } }; $h=([string]$env:HAVE).Trim(); try { $r1=[version](($v -split '[- ]')[0]); $h1=[version](($h -split '[- ]')[0]); if ($h -like '*beta*') { if ($r1 -ge $h1) { 'NEWER=1' } else { 'AHEAD=1' } } elseif ($r1 -ne $h1) { 'NEWER=1' } } catch { 'NEWER=1' }"`) do set "%%A=%%B"
+for /f "usebackq tokens=1,* delims==" %%A in (`powershell -NoProfile -NonInteractive -Command "$r=Get-Content -Raw -LiteralPath (Join-Path $env:WORK 'release.json') | ConvertFrom-Json; $v=([string]$r.tag_name) -replace '^v',''; 'REL_VER='+$v; foreach ($a in @($r.assets)) { if ($a.name -like 'SolaceVI-*-portable.zip') { 'ZIP_URL='+$a.browser_download_url; 'ZIP_NAME='+$a.name }; if ($a.name -like 'SolaceVI-*-SHA256SUMS.txt') { 'SUMS_URL='+$a.browser_download_url } }; $h=([string]$env:HAVE).Trim(); try { $r1=[version](($v -split '[- ]')[0]); $h1=[version](($h -split '[- ]')[0]); if ($h -like '*beta*') { if ($r1 -ge $h1) { 'NEWER=1' } else { 'AHEAD=1' } } elseif ($r1 -lt $h1 -and -not @($r.assets | Where-Object { $_.name -like 'SolaceVI-*-portable.zip' }).Count) { 'AHEAD=1' } elseif ($r1 -ne $h1) { 'NEWER=1' } } catch { 'NEWER=1' }"`) do set "%%A=%%B"
 if not defined REL_VER (echo  GitHub's answer had no release in it. Nothing was changed. & goto fail)
 if defined AHEAD (
-  echo  You have a test version ^(%HAVE%^), ahead of the newest release ^(%REL_VER%^). The next release is offered here.
+  echo  You have %HAVE%, ahead of the newest release ^(%REL_VER%^). The next release is offered here.
   goto repair
 )
 if not defined NEWER (

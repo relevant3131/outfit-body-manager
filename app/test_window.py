@@ -50,7 +50,7 @@ def main():
     (game / "mods").mkdir(parents=True)
     (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
     (game / "mods" / "SolaceVI.asi").write_bytes(b"MZ")
-    cfg = Path(os.environ["APPDATA"]) / "SolaceVI"
+    cfg = Path(os.environ["APPDATA"]) / "OutfitBodyManager"  # as 1.4.3 left it: it comes over (2.0.0)
     cfg.mkdir(parents=True)
     (cfg / "config.json").write_text(json.dumps({"game_folder": str(game), "tutorial_seen": True}))
 
@@ -68,6 +68,7 @@ def main():
     app.geometry("1400x900+0+0")
     pump(app, 0.8)
     assert app.pill.cget("text").endswith("Ready in game"), app.pill.cget("text")
+    assert (Path(os.environ["APPDATA"]) / "SolaceVI" / "config.json").is_file() and app.cfg.get("tutorial_seen") is True
     assert app.seg.counts == {OUTFITS: 2, BODIES: 1, BOTH: 1}, app.seg.counts
     for k, name in ((OUTFITS, "Beach Day"), (BODIES, "Athletic"), (BOTH, "Beach Look")):
         app.set_kind(k)

@@ -10,8 +10,10 @@ os.makedirs(work)  # a new one each time: nothing is ever removed
 
 def build(source, name):  # with saves_tests.inc in it
     d = source + '/tests/menu'
+    before = os.path.exists(source + '/menu/engine/src/obm_engine.h')  # from before the mod's new name (2.0.0 beta 36)
+    words = (lambda t: t.replace('SolaceVI', 'OutfitBodyManager').replace('SVI_', 'OBM_')) if before else (lambda t: t)
     if source != ROOT:
-        open(d + '/saves_tests.inc', 'w').write(open(ROOT + '/tests/menu/saves_tests.inc').read())
+        open(d + '/saves_tests.inc', 'w').write(words(open(ROOT + '/tests/menu/saves_tests.inc').read()))
     m = open(d + '/menu_test.cpp').read()
     if 'saves_tests.inc' not in m:
         at = '#include "realped_tests.inc"\n'
@@ -27,7 +29,7 @@ def build(source, name):  # with saves_tests.inc in it
         t = open(r).read()
         at = '        *faces::realOn() = false;\n        weatherfix::simMission = -1;\n'
         assert t.count(at) == 1
-        open(r, 'w').write(t.replace(at, '#define SVI_SAVES_OWN\n#include "saves_tests.inc"\n#undef SVI_SAVES_OWN\n' + at))
+        open(r, 'w').write(t.replace(at, words('#define SVI_SAVES_OWN\n#include "saves_tests.inc"\n#undef SVI_SAVES_OWN\n') + at))
     with open(f'{work}/{name}.log', 'w') as log:
         subprocess.run(['sh', d + '/run.sh', f'{work}/{name}'], stdout=log, stderr=log)
     assert os.path.exists(f'{work}/{name}/menu_test'), open(f'{work}/{name}.log').read()[-2000:]
@@ -37,6 +39,7 @@ def go(name, what, saves):
     run = f'{saves}/{what}-{name}'
     os.makedirs(run + '/root/mods'), os.makedirs(run + '/frames')
     env = dict(os.environ, SVI_SAVES=what, SVI_SAVES_BY=name, SVI_SAVES_DIR=saves, SVI_TEST_FRAMES=run + '/frames', SVI_TEST_ROOT=run + '/root/')
+    env.update({k.replace('SVI_', 'OBM_'): v for k, v in env.items() if k.startswith('SVI_')})  # as versions before the new name ask for them
     with open(run + '.log', 'w') as log:
         subprocess.run([f'{work}/{name}/menu_test'], stdout=log, stderr=log, env=env)
 

@@ -11,6 +11,7 @@
 #include "svi_engine.h"
 #include "cost.h"
 #include "library.h"
+#include "carry.h"
 #include "faces.h"
 #include "omui.h"
 #include "emotes.h"
@@ -3363,6 +3364,7 @@ static void scanTests() {
 #include "sit_tests.inc"
 #include "pads_tests.inc"
 #include "folders_tests.inc"
+#include "carry_tests.inc"
 int main() {
     const char* r = getenv("SVI_TEST_ROOT");
     g_root = r ? r : "run/";
@@ -3418,6 +3420,7 @@ int main() {
         weather::testSnowImage(nullptr);
         free(img);
     }
+    carryTests();
     printf("== start\n");
     lookStandIns();  // 2.0.0: letterings, pictures and sounds
     omui::loadSettings();

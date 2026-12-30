@@ -13,6 +13,7 @@
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
 #include "svi_engine.h"
+#include "carry.h"
 #include "cost.h"
 #include "director.h"
 #include "themes.h"
@@ -453,9 +454,11 @@ void tickAll(double now, float dt) {
 void uiMain() {
     if (g_started) return;  // a host that starts the script twice gets one menu
     g_started = true;
+    carry::waitForOldMenu();  // 2.0.0 beta 36: never beside the menu under its old file name
     instance::waitForTurn();  // 1.3.9: a second copy in the same game waits here, doing nothing
     if (!g_booted) g_booted = true, weather::bootWatch();
     srand(GetTickCount());
+    carry::everything();  // 2.0.0 beta 36: saves and settings from the folder under the old name
     session::start();  // 1.4.1: before anything reads what the menu remembers of a character
     skin::init();  // 2.0.0: the new menu's lettering, banner and sounds
     omui::loadSettings();

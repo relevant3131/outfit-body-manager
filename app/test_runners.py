@@ -139,9 +139,11 @@ def main():
         (pkg / "runners.json").write_text((Path(__file__).resolve().parent.parent / "installer/runners.json").read_text())
         touch(pkg / "SolaceVI.asi", "menu")
         touch(pkg / "vicehook/ViceHook.dll", "vh")
+        touch(pv / "OutfitBodyManager.asi", "old menu")
         out = subprocess.run([sys.executable, str(pkg / "runners.py"), "--home", str(lh), "--mods-folder", str(pv), "--vicehook"],
                              capture_output=True, text=True)
         check("Linux installer: the menu went into the folder named", (pv / "SolaceVI.asi").read_text() == "menu")
+        check("Linux installer: the menu under its old name is set aside", not (pv / "OutfitBodyManager.asi").exists() and len(list(pv.glob("SolaceVI-old-*.bak"))) == 1)
         check("Linux installer: ViceHook put in with --vicehook", (pv / "ViceHook.dll").read_text() == "vh")
         check("Linux installer: the menu's library folders made", (pv / "SolaceVI/library/outfits").is_dir())
         out = subprocess.run([sys.executable, str(pkg / "runners.py"), "--home", str(lh)], input="2\n", capture_output=True, text=True)
