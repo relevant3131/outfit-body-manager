@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 4 - Lock Controls (Nate: "a toggle button at the bottom that is always shown that locks and unlocks
+// SolaceVI 2.0.0 beta 4 - Lock Controls (Nate: "a toggle button at the bottom that is always shown that locks and unlocks
 // the controls ... the only controls that I want to work when the controls are locked is looking around and walking").
 //
 // Part of omui.cpp (included there, inside its namespace). Only while the menu is open: the menu's own buttons and keys work as ever,

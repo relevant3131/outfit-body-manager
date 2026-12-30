@@ -1,5 +1,5 @@
 ; ViceHook exports, from sdk/inc/main.h of ViceHook 0.20.0 (the official release, https://github.com/0x000NULL/vicehook),
-; for building OutfitBodyManager.asi without a ViceHook build of your own. menu/build.bat (lib.exe) turns this into
+; for building SolaceVI.asi without a ViceHook build of your own. menu/build.bat (lib.exe) turns this into
 ; ViceHook.lib.
 LIBRARY ViceHook.dll
 EXPORTS

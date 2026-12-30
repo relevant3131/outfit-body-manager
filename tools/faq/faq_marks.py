@@ -1,5 +1,5 @@
 """
-Outfit & Body Manager - the Discord FAQ's step pictures: crops of the real menu (media/promo) and the real app
+SolaceVI - the Discord FAQ's step pictures: crops of the real menu (media/promo) and the real app
 (faq_shots.py), each on a plain card with a big step title and the button to press outlined.
 
     python3 tools/faq/faq_marks.py SHOTS_DIR OUT_DIR
@@ -72,7 +72,7 @@ def place(im, shot, box, at, width, marks=()):
     return s
 
 
-def foot(im, text="Outfit & Body Manager's own menu and app"):
+def foot(im, text="SolaceVI's own menu and app"):
     ImageDraw.Draw(im).text((W - 30, H - 22), text, font=font("Inter-Regular.otf", 20), fill=(150, 145, 180), anchor="rs")
 
 

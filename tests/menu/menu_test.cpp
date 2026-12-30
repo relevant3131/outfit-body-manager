@@ -1,4 +1,4 @@
-// Outfit & Body Manager - the in-game menu run on Linux against a stand-in ViceHook and game (no game, no Windows).
+// SolaceVI - the in-game menu run on Linux against a stand-in ViceHook and game (no game, no Windows).
 //
 // What it checks: the menu builds (home, SP Characters, SP Outfits, the engine's Wardrobe, Body Shape and Restore
 // Character pages, Settings); every page reachable from home opens and draws without a crash or a bad coordinate,
@@ -8,7 +8,7 @@
 // What it can't check: anything the real game does (outfits put on, body shapes held, what the menu looks like).
 //
 // Build and run: tests/menu/run.sh
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "cost.h"
 #include "library.h"
 #include "faces.h"
@@ -30,7 +30,7 @@ namespace pal { extern std::function<std::vector<Ped>()> simNear; }
 #include <sys/stat.h>
 #include <dirent.h>
 
-void obmTestBuildMenus();  // main.cpp (OBM_TEST)
+void sviTestBuildMenus();  // main.cpp (SVI_TEST)
 
 // ---- The stand-in game's clock, files and module (what the stand-in windows.h asks for) --------------------------------
 double g_simTime = 100.0;
@@ -41,7 +41,7 @@ std::string simPath(const wchar_t* w) {
     return s;
 }
 DWORD GetModuleFileNameW(HMODULE, wchar_t* b, DWORD) {
-    const std::string p = g_root + "mods/OutfitBodyManager.asi";
+    const std::string p = g_root + "mods/SolaceVI.asi";
     for (size_t i = 0; i <= p.size(); ++i) b[i] = wchar_t(i < p.size() ? p[i] : 0);
     return DWORD(p.size());
 }
@@ -78,7 +78,7 @@ void* simNamedMemory(const wchar_t* name, size_t size) {
 static int g_draws = 0, g_bad = 0;
 static float g_lowest = 0;  // how far down the screen anything was drawn
 
-static FILE* g_capture = nullptr;  // OBM_TEST_FRAMES: this frame's drawing, one JSON line a call (tests/menu/render.py)
+static FILE* g_capture = nullptr;  // SVI_TEST_FRAMES: this frame's drawing, one JSON line a call (tests/menu/render.py)
 static std::string jsonText(const char* s) {
     std::string o = "\"";
     for (; s && *s; ++s) {
@@ -147,7 +147,7 @@ void* getGameBase() { return nullptr; }
 uint32_t getGameVersion() { return 1794606036u; }
 uint32_t getHookVersion() { return 0x001400; }
 int getPluginCount() { return 1; }
-int getPluginInfo(int, char* name, int cap, uint32_t*) { snprintf(name, size_t(cap), "OutfitBodyManager.asi"); return 21; }
+int getPluginInfo(int, char* name, int cap, uint32_t*) { snprintf(name, size_t(cap), "SolaceVI.asi"); return 21; }
 void keyboardHandlerRegister(KeyboardHandler) {}
 void keyboardHandlerUnregister(KeyboardHandler) {}
 static std::vector<std::string> g_log;
@@ -158,7 +158,7 @@ void logLine(const char* s) {
     g_logged.push_back(s);
     if (g_onLog) g_onLog(s);
     g_log.push_back(s);
-    if (getenv("OBM_TEST_LOG")) printf("    log: %s\n", s);
+    if (getenv("SVI_TEST_LOG")) printf("    log: %s\n", s);
 }
 static uint64_t g_ret[16];
 // 1.3.8: a stand-in for the parts of the game the held-outfit lock needs (Nate's setup with only our mod). Off unless a test
@@ -415,12 +415,12 @@ static void frame() {
     library::tick(g_simTime);
 }
 static void frames(int n) { for (int i = 0; i < n; ++i) frame(); }
-// OBM_TEST_FRAMES=<folder>: the next frame's drawing kept as <folder>/<name>.jsonl (render.py makes a picture of it).
+// SVI_TEST_FRAMES=<folder>: the next frame's drawing kept as <folder>/<name>.jsonl (render.py makes a picture of it).
 static void capture(const char* name) {
-    const char* dir = getenv("OBM_TEST_FRAMES");
+    const char* dir = getenv("SVI_TEST_FRAMES");
     if (!dir) return;
     const int scaleWas = omui::look().scale;
-    if (const char* size = getenv("OBM_TEST_SCALE")) omui::look().scale = atoi(size);  // the pictures with another Menu Size
+    if (const char* size = getenv("SVI_TEST_SCALE")) omui::look().scale = atoi(size);  // the pictures with another Menu Size
     frames(8);  // the opening fade done
     g_capture = fopen((std::string(dir) + "/" + name + ".jsonl").c_str(), "wb");
     frame();
@@ -566,7 +566,7 @@ static void loadTests() {
         return true;
     };
     g_onRespawn = [&] { dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes}); };
-    const std::string both = g_root + "mods/OutfitBodyManager/library/both/", outfits = g_root + "mods/OutfitBodyManager/library/outfits/", bodies = g_root + "mods/OutfitBodyManager/library/bodies/";
+    const std::string both = g_root + "mods/SolaceVI/library/both/", outfits = g_root + "mods/SolaceVI/library/outfits/", bodies = g_root + "mods/SolaceVI/library/bodies/";
     auto tokens = [&](const std::vector<uint32_t>& items) {  // as Save My Character writes what's worn; no key where the game gave none
         std::string s;
         for (uint32_t i : items) {
@@ -964,7 +964,7 @@ static void loadTests() {
         list = wardrobe::asWorn(faces::cleanOutfit(wardrobe::simCurrent), false, false, &missed);
         CHECK(missed.empty(), "the save's own list lacks none");
         wearlook::testReset();
-        remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
+        remove((g_root + "mods/SolaceVI/wear_look.ini").c_str());
         simLook = {kHead, kUpper, kTee}, simDefs = {lHead, lUp, odd};
         asGame("");
         wardrobe::asWorn(wardrobe::simCurrent, false, false, &missed);
@@ -1190,7 +1190,7 @@ static void loadTests() {
         CHECK(isOn(cHead) && clean(), "the look going on again at game start: still off");
         {   // 1.4.1 (session.cpp): the same start, in a game ZexM runs: her story look stays out of it, and its file as it is
             auto text = [](const std::string& p) { std::string t; if (FILE* f = fopen(p.c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, f)) > 0) t.append(b, k); fclose(f); } return t; };
-            const std::string ini = g_root + "mods/OutfitBodyManager/wear_look.ini", was = text(ini);
+            const std::string ini = g_root + "mods/SolaceVI/wear_look.ini", was = text(ini);
             session::Link game, server;
             game.lp = server.rp = 50123, game.rp = server.lp = 30120, game.pid = 1, server.pid = 77;
             session::testEngine(true, {game, server}), session::start();
@@ -1202,7 +1202,7 @@ static void loadTests() {
             CHECK(isOn(cHead) && clean(), "a saved character still goes on when it's picked");
             settle(300);
             CHECK(!was.empty() && text(ini) == was, "story mode's record of her look isn't touched");
-            CHECK(text(g_root + "mods/OutfitBodyManager/zexm/wear_look.ini").empty(), "and nothing of what's picked there is kept to put back");
+            CHECK(text(g_root + "mods/SolaceVI/zexm/wear_look.ini").empty(), "and nothing of what's picked there is kept to put back");
             dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});  // the server dresses her
             for (int i = 0; i < 900; ++i) frame(), session::tick(g_simTime), faces::tick(g_simTime), wearlook::tick(g_simTime), wardrobe::tick(g_simTime), jobs::runPosted();
             CHECK(isOn(lHead) && isOn(lTee) && !isOn(cHead), "the server dressing her again is left alone");
@@ -1842,7 +1842,7 @@ static void loadTests() {
         // Preview While Browsing works on these pages too: on while the cursor rests on one, off again after it
         {
             faces::forgetSwaps(0);
-            remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
+            remove((g_root + "mods/SolaceVI/wear_look.ini").c_str());
             wearlook::testReset();
             dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});  // (it isn't for a character in someone's look)
             const auto v = two("Tattoos", false)[0];
@@ -2145,7 +2145,7 @@ static void loadTests() {
             CHECK(at1 == at0 + 1 && at2 > at1 + 4 && padOn && padBack && asks && erased && padEnds && padDone, "with a controller: d-pad, LB and RB, A puts on, B goes back, and the letters beside the menu type (%d %d %d %d %d %d %d %d)", at1 - at0, at2 - at1, padOn, padBack,
                   asks, erased, padEnds, padDone);
             faces::forgetSwaps(0);
-            remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
+            remove((g_root + "mods/SolaceVI/wear_look.ini").c_str());
             wearlook::testReset();
             dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
             // Preview While Browsing works on the results too
@@ -2233,7 +2233,7 @@ static void loadTests() {
                 key(VK_RETURN), jobs::runPosted(), frames(2), jobs::runPosted();
                 return true;
             };
-            faces::forgetSwaps(0), remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str()), wearlook::testReset();
+            faces::forgetSwaps(0), remove((g_root + "mods/SolaceVI/wear_look.ini").c_str()), wearlook::testReset();
             herself(), letGo(), metaped::simUnregistered.erase(own);
             std::string oNone, cNone, oWith, cWith;
             const std::string o0 = saveNow(true, "", &oNone), c0 = saveNow(false, "", &cNone);
@@ -2307,7 +2307,7 @@ static void loadTests() {
                 const uint32_t it = itemOf(r);
                 std::vector<std::string> way = r[0] == "Body Hair" ? std::vector<std::string>{"Face & Body", "Body Hair", r[1]} : std::vector<std::string>{"Wardrobe", "Hair & Body", r[0], "More " + r[0], r[1]};
                 for (int how = 0; how < 3; ++how) {  // the kit comes in by itself; only with somebody who wears it; not at all
-                    faces::forgetSwaps(0), remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str()), wearlook::testReset(), wardrobe::testForgetKits();
+                    faces::forgetSwaps(0), remove((g_root + "mods/SolaceVI/wear_look.ini").c_str()), wearlook::testReset(), wardrobe::testForgetKits();
                     dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
                     if (how) load("SP Characters", "Load Cleo Clean"), settle(200);  // as someone else
                     letGo();
@@ -2349,7 +2349,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
                 auto spoilt = [&] { return std::count_if(metaped::simFailed.begin(), metaped::simFailed.end(), [&](const auto& k) { return uint32_t(k.first) == it; }); };
                 const std::vector<std::string> way = {"Wardrobe", "Hair & Body", "Hairstyles", "More Hairstyles", r[1]};
                 auto pick = [&] { openPage(way), goTo(rowName(r, true)), key(VK_RETURN), jobs::runPosted(), frames(2); };
-                faces::forgetSwaps(0), remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str()), wearlook::testReset(), wardrobe::testForgetKits();
+                faces::forgetSwaps(0), remove((g_root + "mods/SolaceVI/wear_look.ini").c_str()), wearlook::testReset(), wardrobe::testForgetKits();
                 dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes});
                 load("SP Characters", "Load Cleo Clean"), settle(200);
                 letGo(), looks::simPin = wasPin;
@@ -2974,7 +2974,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
         live(20);
         g_onTime = nullptr;
         faces::forgetSwaps(1), wearlook::testReset(), outside::testReset();
-        remove((g_root + "mods/OutfitBodyManager/outside.ini").c_str());
+        remove((g_root + "mods/SolaceVI/outside.ini").c_str());
         looks::simDress = dressWas, metaped::simLookOf = lookWas, g_onRespawn = respawnWas;
         looks::simIn.clear(), g_peds.erase(0x7000), on.erase(0x7000), g_street = 0;
         g_leadHash = 0xD058819Fu, g_leadModel = 0x6B13B6B43F959856ull, metaped::simObject = 0;
@@ -3038,9 +3038,9 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
             if (p.a == kMine) dressLucia(lookOfPerson(looks::simLastDonor, look));  // the game's look call takes the place of all that's on
             else dressWas(p, look);
         };
-        auto files = [&](const std::string& dir) { std::vector<std::string> v; if (DIR* d = opendir((g_root + "mods/OutfitBodyManager/library/" + dir).c_str())) { while (dirent* e = readdir(d)) if (std::string(e->d_name).find(".json") != std::string::npos) v.push_back(e->d_name); closedir(d); } std::sort(v.begin(), v.end()); return v; };
+        auto files = [&](const std::string& dir) { std::vector<std::string> v; if (DIR* d = opendir((g_root + "mods/SolaceVI/library/" + dir).c_str())) { while (dirent* e = readdir(d)) if (std::string(e->d_name).find(".json") != std::string::npos) v.push_back(e->d_name); closedir(d); } std::sort(v.begin(), v.end()); return v; };
         auto text = [](const std::string& p) { std::string t; if (FILE* f = fopen(p.c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, f)) > 0) t.append(b, k); fclose(f); } return t; };
-        const std::string lib = g_root + "mods/OutfitBodyManager/library/", annaWas = text(both + "ld-anna.json");
+        const std::string lib = g_root + "mods/SolaceVI/library/", annaWas = text(both + "ld-anna.json");
         const size_t spWas = files("both").size(), spOutfitsWas = files("outfits").size();
 
         g_logged.clear();
@@ -3103,7 +3103,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
             const std::vector<uint64_t> hers2 = simDefs;
             g_men = {man}, looks::simLooks[man] = 2, g_logged.clear();
             faces::testWhole(man), jobs::runPosted(), own(2);
-            CHECK(simDefs == hers2 && game::modelOf(game::me()) == kBea && logged("Type /obmped") == 1 && logged(("/obmped " + name).c_str()) >= 1, "a man while ZexM has you as a woman: nothing half done, it says what to type (/obmped %s)", name.c_str());
+            CHECK(simDefs == hers2 && game::modelOf(game::me()) == kBea && logged("Type /solaceped") == 1 && logged(("/solaceped " + name).c_str()) >= 1, "a man while ZexM has you as a woman: nothing half done, it says what to type (/solaceped %s)", name.c_str());
             g_peds[kMine] = man, dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShoes});  // ZexM's own function made you another ped
             session::testWalks(false), own(8);
             CHECK(!session::allowed() && faces::ownName().empty(), "ZexM is at work on the new one: the menu keeps its hands off");
@@ -3137,7 +3137,7 @@ if (how < 2) CHECK(isOn(it) && took < (how && *m[1] == 0 && r[0] != "Tattoos" ? 
     for (const char* f : {"ld-anna.json", "ld-anna-old.json", "ld-bea.json", "ld-pants.json"}) remove((both + f).c_str());
     remove((outfits + "ld-outfit.json").c_str()), remove((bodies + "ld-body.json").c_str());
     faces::forgetSwaps(0);
-    remove((g_root + "mods/OutfitBodyManager/wear_look.ini").c_str());
+    remove((g_root + "mods/SolaceVI/wear_look.ini").c_str());
     wearlook::testReset();
     bodyshape::setBodyText(wasText);
     bodyshape::simSet(false, 1);
@@ -3156,7 +3156,7 @@ namespace clothesscan { void testReset(); void testOnly(const std::set<uint64_t>
 // 1.4.1: the pieces from the game's own list of what its people wear: nobody is known to wear them, so somebody who may is looked for
 static void unwornTests() {
     printf("== pieces nobody is known to wear (1.4.1)\n");
-    const std::string file = g_root + "mods/OutfitBodyManager/who_wears.txt";
+    const std::string file = g_root + "mods/SolaceVI/who_wears.txt";
     remove(file.c_str());
     wardrobe::testForget();
     std::vector<uint32_t> in(12);
@@ -3262,7 +3262,7 @@ static void scanTests() {
         for (uint32_t i : on[p.a]) out->push_back({g_fakeCat[i], i});
         return true;
     };
-    const std::string file = g_root + "mods/OutfitBodyManager/clothes_scan.txt";
+    const std::string file = g_root + "mods/SolaceVI/clothes_scan.txt";
     remove(file.c_str());
     auto lines = [&](char kind) {
         std::vector<std::string> v;
@@ -3347,24 +3347,24 @@ static void scanTests() {
 #include "pads_tests.inc"
 #include "folders_tests.inc"
 int main() {
-    const char* r = getenv("OBM_TEST_ROOT");
+    const char* r = getenv("SVI_TEST_ROOT");
     g_root = r ? r : "run/";
     if (g_root.back() != '/') g_root += '/';
     wardrobe::itemLabel(1);
     // a mods folder with one outfit already saved
-    const std::string lib = g_root + "mods/OutfitBodyManager/library/outfits/";
-    if (system(("mkdir -p '" + lib + "' '" + g_root + "mods/OutfitBodyManager/library/bodies'").c_str())) return 2;
+    const std::string lib = g_root + "mods/SolaceVI/library/outfits/";
+    if (system(("mkdir -p '" + lib + "' '" + g_root + "mods/SolaceVI/library/bodies'").c_str())) return 2;
     FILE* f = fopen((lib + "beach-day.json").c_str(), "wb");
     fputs("{\"type\":\"outfit\",\"format\":1,\"name\":\"Beach Day\",\"who\":\"lucia\",\"outfit\":\"12510F45,EB888E63\",\"created\":1766000000}\n", f);
     fclose(f);
-    const std::string both = g_root + "mods/OutfitBodyManager/library/both/";
+    const std::string both = g_root + "mods/SolaceVI/library/both/";
     if (system(("mkdir -p '" + both + "'").c_str())) return 2;
     f = fopen((both + "beach-look.json").c_str(), "wb");
     fputs("{\"type\":\"both\",\"format\":1,\"name\":\"Beach Look\",\"who\":\"lucia\",\"outfit\":\"12510F45\","
           "\"shape\":{\"body\":{\"belly\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n", f);
     fclose(f);
     // 1.1.0: the Wardrobe's old Outfits slots move into SP Outfits once; one already there isn't added twice
-    f = fopen((g_root + "mods/OutfitBodyManager/outfits.ini").c_str(), "wb");
+    f = fopen((g_root + "mods/SolaceVI/outfits.ini").c_str(), "wb");
     fputs("lucia_2=12510F45,EB888E63\n", f);
     fclose(f);
     simGetPadState() = reinterpret_cast<FARPROC>(&fakePadState);
@@ -3410,13 +3410,13 @@ int main() {
     i18n::load();
     models::load();
     library::init();
-    obmTestBuildMenus();
+    sviTestBuildMenus();
     CHECK(library::count(true) == 1 && library::count(false) == 0, "one outfit, no body types");
     CHECK(library::countBoth() == 1, "one character (outfit + body) set");
-    CHECK(fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("slots_moved=1") != std::string::npos,
+    CHECK(fileText(g_root + "mods/SolaceVI/settings.ini").find("slots_moved=1") != std::string::npos,
           "the old Outfits slots were looked at once (the one that's already in SP Outfits not added twice)");
     CHECK(omui::look().side == 0, "the menu is on the left by default");
-    if (getenv("OBM_NEW_ONLY")) {
+    if (getenv("SVI_NEW_ONLY")) {
         newMenuTests();
         printf("%d passed, %d failed\n", g_pass, g_fail);
         return g_fail ? 1 : 0;
@@ -3430,7 +3430,7 @@ int main() {
     goTo("SP Characters");
     capture("1-home");
     frames(6);
-    CHECK(drawn("OUTFIT & BODY MANAGER") && drawn("SP Outfits") && drawn("Wardrobe"), "home is drawn: brand, SP Outfits, Wardrobe");
+    CHECK(drawn("SOLACEVI") && drawn("SP Outfits") && drawn("Wardrobe"), "home is drawn: brand, SP Outfits, Wardrobe");
     goTo("Settings"), frames(6);
     CHECK(drawn("Settings"), "and further down, Settings");
     goTo("SP Characters"), frames(6);
@@ -3507,12 +3507,12 @@ int main() {
         goTo("Keep It On");
         key(VK_RETURN);
         frames(3);
-        CHECK(rowOf("Stop Keeping It On") >= 0 && fileText(g_root + "mods/OutfitBodyManager/keep_on.ini").find("keep_on_lucia=0:beach-day.json") != std::string::npos,
+        CHECK(rowOf("Stop Keeping It On") >= 0 && fileText(g_root + "mods/SolaceVI/keep_on.ini").find("keep_on_lucia=0:beach-day.json") != std::string::npos,
               "Keep It On keeps Beach Day for Lucia (keep_on.ini), and the row says Stop Keeping It On");
         goTo("Stop Keeping It On");
         key(VK_RETURN);
         frames(3);
-        CHECK(rowOf("Keep It On") >= 0 && fileText(g_root + "mods/OutfitBodyManager/keep_on.ini").find("keep_on_lucia=0:") == std::string::npos,
+        CHECK(rowOf("Keep It On") >= 0 && fileText(g_root + "mods/SolaceVI/keep_on.ini").find("keep_on_lucia=0:") == std::string::npos,
               "and Stop Keeping It On ends it");
         metaped::Worn a, b, hair;
         a.item = 0x11111111u, a.cat = 0x768BC00Au;  // undies (a listable place)
@@ -4230,7 +4230,7 @@ int main() {
     {
         // Nate: "body edits not saving on some peds", "breasts and butt are changing and i didn't change them". A person's
         // body on Lucia (matched: their shape on the sliders), as a 1.3.8 save has it: "body" is Lucia's from before the swap.
-        const std::string bodies = g_root + "mods/OutfitBodyManager/library/bodies/";
+        const std::string bodies = g_root + "mods/SolaceVI/library/bodies/";
         const uint32_t kBodyCat = 0x3817131Du;
         g_fakeGame = g_fakeMe = true, g_fakeLock = false, g_waitAdvances = true;
         g_fakeHeld.clear(), g_fakeWorn.clear(), g_fakeCat.clear();
@@ -4429,7 +4429,7 @@ int main() {
             metaped::simLook = {kHead, kBodyCat, kHair, kHairColour}, metaped::simDefs = {0, 0, hair, oldColour};
             metaped::simRebuilds = 0;
         };
-        const std::string lookIni = g_root + "mods/OutfitBodyManager/wear_look.ini";
+        const std::string lookIni = g_root + "mods/SolaceVI/wear_look.ini";
         for (const bool look : {true, false}) {
             FILE* o = fopen(lookIni.c_str(), "wb");
             if (look) fputs("lucia_model=1122334455667788\nlucia_look=12\nlucia_on=1\n", o);
@@ -4542,7 +4542,7 @@ int main() {
         g_fakeCat = {{copper, kHairColour}, {bleach, kHairColour}, {hair, kHair}, {hair2, kHair}, {hair0, kHair}, {band, kPin}, {shirt, kShirt}, {tee, kTee}, {skirt, kShirt}};
         haircolour::testSets({setA, setB, setF});
         auto wears = [&](uint32_t it) { return std::any_of(metaped::simDefs.begin(), metaped::simDefs.end(), [it](uint64_t d) { return uint32_t(d) == it; }); };
-        const std::string outfits = g_root + "mods/OutfitBodyManager/library/outfits/", bodies = g_root + "mods/OutfitBodyManager/library/bodies/";
+        const std::string outfits = g_root + "mods/SolaceVI/library/outfits/", bodies = g_root + "mods/SolaceVI/library/bodies/";
         auto file = [&](const char* name, const char* title, const std::string& list) {
             FILE* o = fopen((outfits + name).c_str(), "wb");
             fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"%s\",\"who\":\"lucia\",\"outfit\":\"%s\",\"body_of\":\"0x1122334455667788\",\"created\":1766000000}\n", title, list.c_str());
@@ -4607,7 +4607,7 @@ int main() {
         g_fakeNever.clear();
         // a character, with its own hair: its own colour, the sliders' too
         bodyshape::simSet(true, 1);
-        const std::string wasText = bodyshape::bodyText(), both = g_root + "mods/OutfitBodyManager/library/both/";
+        const std::string wasText = bodyshape::bodyText(), both = g_root + "mods/SolaceVI/library/both/";
         // Undo after an outfit: the hair from before it too
         auto settle = [&](int n) { for (int i = 0; i < n; ++i) frame(), faces::tick(g_simTime), jobs::runPosted(); };
         settle(2000);  // past the time the hair is held after a change
@@ -4739,7 +4739,7 @@ int main() {
             for (uint32_t i : items) { char b[90]; snprintf(b, sizeof b, "%s=%08X:%08X:44E21C90%08X:FF0F0411:1", s.empty() ? "" : ",", i, g_fakeCat[i], i); s += b; }
             return s + ",hairset:00000000:00000000";
         };
-        const std::string lib = g_root + "mods/OutfitBodyManager/library/", outfits = lib + "outfits/", bodies = lib + "bodies/";
+        const std::string lib = g_root + "mods/SolaceVI/library/", outfits = lib + "outfits/", bodies = lib + "bodies/";
         auto file = [&](const char* name, const char* title, const std::string& list) {
             FILE* o = fopen((outfits + name).c_str(), "wb");
             fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"%s\",\"who\":\"lucia\",\"outfit\":\"%s\",\"body_of\":\"0x1122334455667788\",\"created\":1766000000}\n", title, list.c_str());
@@ -4907,7 +4907,7 @@ int main() {
         // Nate's account: "add back the body feature that only saves the body. but put it in the mycharacter category just in its
         // own sub category ... i dont think it should be on the main page". Files as 1.3.8 left them: one with a character's name,
         // one pinned, one in a folder; and one the test builds in between had taken off their list ("in_character").
-        const std::string lib = g_root + "mods/OutfitBodyManager/library/", bodies = lib + "bodies/", chars = lib + "both/";
+        const std::string lib = g_root + "mods/SolaceVI/library/", bodies = lib + "bodies/", chars = lib + "both/";
         auto put = [](const std::string& path, const std::string& text) { FILE* o = fopen(path.c_str(), "wb"); fputs(text.c_str(), o), fclose(o); };
         const std::string shape = "\"shape\":{\"who\":\"lucia\",\"body\":{\"belly_fat\":20},\"size\":100,\"stand\":true},\"created\":1766000000";
         const std::string same = "{\"type\":\"body\",\"format\":1,\"name\":\"Beach Look\",\"who\":\"lucia\"," + shape + "}\n",
@@ -4945,7 +4945,7 @@ int main() {
         CHECK(fileText(bodies + "beach-look.json") == same && fileText(bodies + "curvy.json") == curvy && fileText(bodies + "gym.json") == filed && fileText(bodies + "was-hidden.json") == within &&
                   fileText(chars + "beach-look.json") == character && !fileExists(chars + "curvy.json") && !fileExists(chars + "gym.json"),
               "every file is exactly as it was, where 1.3.8 looks for it: nothing moved, nothing copied");
-        CHECK(fileText(g_root + "mods/OutfitBodyManager/moved.ini").find("bodies_page_told=1") != std::string::npos, "where they are was said once");
+        CHECK(fileText(g_root + "mods/SolaceVI/moved.ini").find("bodies_page_told=1") != std::string::npos, "where they are was said once");
         capture("2c-bodies");
         goTo("Shapes");
         key(VK_RETURN);
@@ -5178,7 +5178,7 @@ int main() {
     goTo("Keep My Swaps on Load");
     key(VK_RETURN);
     frames(1);
-    CHECK(!*faces::keepOnLoad() && fileText(g_root + "mods/OutfitBodyManager/faces.ini").find("keep_on_load=0") != std::string::npos,
+    CHECK(!*faces::keepOnLoad() && fileText(g_root + "mods/SolaceVI/faces.ini").find("keep_on_load=0") != std::string::npos,
           "turning it off loads the default characters (kept in faces.ini)");
     key(VK_RETURN);
     frames(1);
@@ -5193,8 +5193,8 @@ int main() {
     CHECK(omui::look().side == 1, "the menu moves to the right");
     goTo("Menu Size");
     capture("5-appearance");
-    for (int i = 0; i < 40 && fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("menu_side=1") == std::string::npos; ++i) usleep(50000);
-    const std::string ini = fileText(g_root + "mods/OutfitBodyManager/settings.ini");
+    for (int i = 0; i < 40 && fileText(g_root + "mods/SolaceVI/settings.ini").find("menu_side=1") == std::string::npos; ++i) usleep(50000);
+    const std::string ini = fileText(g_root + "mods/SolaceVI/settings.ini");
     CHECK(ini.find("accent=1") != std::string::npos && ini.find("menu_side=1") != std::string::npos && ini.find("open_pad_hold=128") != std::string::npos,
           "settings.ini keeps them (and the pad combo: R3 + d-pad Left)");
     frames(6);

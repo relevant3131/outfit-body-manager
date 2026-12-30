@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 2 - the new menu's pages (Hanna: "keep everything in a neat fashion and everywhere that makes
+// SolaceVI 2.0.0 beta 2 - the new menu's pages (Hanna: "keep everything in a neat fashion and everywhere that makes
 // sense and not too many sub menus", "dummy proof").
 //
 // CHANGE NAMES, ORDER AND GROUPS HERE: kHome is Home, kPages is every other page. A row is found by the name it has in the old
@@ -7,7 +7,7 @@
 // menu's own, so what they do and save is the same code. The old menu stays (Settings > Use the Old Menu; groups.cpp).
 #include "newmenu.h"
 
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "director.h"
 #include "faces.h"
 #include "friend.h"

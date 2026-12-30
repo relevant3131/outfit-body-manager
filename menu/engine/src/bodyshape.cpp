@@ -47,7 +47,7 @@
 //   - every read and write of game memory and every game call is under SEH; a fault switches that part off for the
 //     session and says so;
 //   - nothing is written while every slider is at its start; Unload the engine puts the character's own body back.
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "standing.h"
 
 #include <atomic>
@@ -374,7 +374,7 @@ void save() {
         for (uint32_t id : s.lent) { char k[16]; snprintf(k, sizeof k, "%08X", id); ini.seti(p + "lent." + k, 1); }
         for (const auto& b : s.base) { char k[16]; snprintf(k, sizeof k, "%08X", b.first); ini.set(p + "base." + k, num(b.second)); }
     }
-    if (!ini.save(iniPath(), "# Outfit & Body Manager Body Shape (Wardrobe > Body Shape): what you set for Jason and Lucia.\n"
+    if (!ini.save(iniPath(), "# SolaceVI Body Shape (Wardrobe > Body Shape): what you set for Jason and Lucia.\n"
                              "# base.* are the character's own body values, read before anything was changed: delete this file to start over.\n"))
         util::log("bodyshape: could not write bodyshape.ini");
 }
@@ -671,10 +671,10 @@ struct Hook {
 };
 struct HookSite { const char* what; const char* env; uint64_t magic; const Sig* sig; Hook* h; };
 HookSite g_sites[4] = {
-    {"pose", "OBM_POSE_HOOK", kPoseMagic, &kPoseRoutine, nullptr},
-    {"copy job", "OBM_COPY_HOOK", kCopyMagic, &kCopyRoutine, nullptr},
-    {"pose job", "OBM_POSEJOB_HOOK", kPoseJobMagic, &kPoseJobRoutine, nullptr},
-    {"self-test", "OBM_SELFTEST_HOOK", 0x54534C4553424F4Full, &kPoseRoutine, nullptr},  // 1.3.3: hookChainSelfTest only
+    {"pose", "SVI_POSE_HOOK", kPoseMagic, &kPoseRoutine, nullptr},
+    {"copy job", "SVI_COPY_HOOK", kCopyMagic, &kCopyRoutine, nullptr},
+    {"pose job", "SVI_POSEJOB_HOOK", kPoseJobMagic, &kPoseJobRoutine, nullptr},
+    {"self-test", "SVI_SELFTEST_HOOK", 0x54534C4553424F4Full, &kPoseRoutine, nullptr},  // 1.3.3: hookChainSelfTest only
 };
 enum { H_POSE, H_COPY, H_POSEJOB, H_TEST };
 
@@ -1041,7 +1041,7 @@ template <class T> struct Ring {
     T* fresh() { T* s = &sets[next]; next = (next + 1) % 3; *s = T{}; return s; }
 };
 
-// Outfit & Body Manager 1.1.4: is the bone's value still the one we wrote? Within a hair, not to the last bit: the game
+// SolaceVI 1.1.4: is the bone's value still the one we wrote? Within a hair, not to the last bit: the game
 // can hand back what we wrote rounded (or nudged by its own pass over the pose), and an exact compare then took our
 // value for the game's own and added the offset on top of it again, frame after frame. Walking, a player's thighs (the
 // clothes fit around them) kept growing. A value the game really wrote anew is far from ours.
@@ -2009,7 +2009,7 @@ uint64_t pedObject() { return metaped::pedObject(game::me()); }
 // Which story character a ped is. VI_GET_PERSCHAR_CHARACTER_HASH answers 0 for the live ped in most of the game (it
 // wants the persistent record), so, as game.cpp does, Jason's and Lucia's records are also asked which ped is theirs.
 int whoOf(const Ped& p) {
-    // Outfit & Body Manager (1.1.0): the ped's own model has the last word (game::leadOfModel), so one lead's sliders
+    // SolaceVI (1.1.0): the ped's own model has the last word (game::leadOfModel), so one lead's sliders
     // never go on the other when the game hands both the same ped (after a load).
     const int byModel = game::leadOfModel(game::modelOf(p));
     const uint32_t ch = uint32_t(PERSCHAR::VI_GET_PERSCHAR_CHARACTER_HASH(p));
@@ -2427,7 +2427,7 @@ float testHold(float want, double seconds, const std::function<float(double)>& t
     }
     return v;
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 // The menu test: Jason's sliders on a stand-in body. A script of steps; what's on the body after it, per control asked for.
 void testBody(const std::function<void(BodyStand&)>& script, bool ped) {  // ped: a ped of your own, not Jason
     const int W = ped ? OTHER : JASON;
@@ -2942,7 +2942,7 @@ void resetAll() {
 }
 
 
-// ---- Services for addons (0.14.1): obm.bodyshape.get and obm.bodyshape.set (addons.cpp) --------------------
+// ---- Services for addons (0.14.1): svi.bodyshape.get and svi.bodyshape.set (addons.cpp) --------------------
 // A character's whole shape as JSON: what the Body Shape pages set (body, size, face, fit, bounce, standing), never the
 // character's own values (base.*, own_size). Setting one replaces the whole shape, as a preset does; what's left out is
 // the default. who: "jason", "lucia", or "" for the character played. UI fiber.
@@ -2958,7 +2958,7 @@ int serviceWho(const std::string& who) {
 #endif
 }
 }  // namespace
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 std::string testEvery(int w, float add) {  // every slider of the pages moved (add 0: only read), as text
     Shape& s = g_s[w];
     std::string out;
@@ -3030,7 +3030,7 @@ bool serviceSet(const std::string& whoName, const json::Value& in, std::string* 
     return true;
 }
 
-// Outfit & Body Manager (vendored change, 1.1.0): Body Swap's match. Another ped's body controls and size are read, and
+// SolaceVI (vendored change, 1.1.0): Body Swap's match. Another ped's body controls and size are read, and
 // the played character's sliders set to come as close to them as the body controls allow (a body that only comes with
 // someone's whole look, matched on your own body). bodyText / setBodyText keep the sliders from before, for the way back.
 std::function<bool(const Ped&, PedBody*)> simBody;  // the menu test: the body of a stand-in ped

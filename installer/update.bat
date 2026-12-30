@@ -1,15 +1,15 @@
 @echo off
 rem =================================================================================================================
-rem  Outfit & Body Manager - updater
+rem  SolaceVI - updater
 rem
 rem  Double-click it (the game closed). It updates EVERYTHING:
 rem   1. asks GitHub for the newest release of the tool (update.cfg says where). If its version is not the one this folder
 rem      has (higher or lower: the releases were renumbered once, so a lower number can be the newer build), it
 rem      downloads it and checks it against the release's SHA-256 list before using it (nothing is installed that
 rem      doesn't match);
-rem   2. replaces this folder's files with the new ones (the app, OutfitBodyManager.asi, the scripts). Your outfits and
+rem   2. replaces this folder's files with the new ones (the app, SolaceVI.asi, the scripts). Your outfits and
 rem      body types aren't here (they're in the game's mods folder), so they stay;
-rem   3. runs install.bat /update: the new OutfitBodyManager.asi into every mods folder installed into before (ViceHook
+rem   3. runs install.bat /update: the new SolaceVI.asi into every mods folder installed into before (ViceHook
 rem      itself is offered an update when it is older than the menu needs: install.bat, 1.3.3).
 rem  2.0.0: a beta ("2.0.0 beta 1" in version.txt) gets the release it leads up to and anything after it, never an older one.
 rem  Already up to date? It still does step 3, so every install matches this folder (a repair).
@@ -21,15 +21,15 @@ rem in PowerShell 7's folders (Get-FileHash and Expand-Archive missing): its own
 set "PSModulePath=%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
 rem It replaces itself, so it runs from a copy in %TEMP%: a batch file changed while it runs goes wrong.
 if /i not "%~1"=="/from" (
-  copy /y "%~f0" "%TEMP%\obm-update.bat" >nul || (echo Couldn't copy the updater to "%TEMP%". & pause & exit /b 1)
-  call "%TEMP%\obm-update.bat" /from "%~dp0"
+  copy /y "%~f0" "%TEMP%\solacevi-update.bat" >nul || (echo Couldn't copy the updater to "%TEMP%". & pause & exit /b 1)
+  call "%TEMP%\solacevi-update.bat" /from "%~dp0"
   exit /b
 )
 set "DEST=%~2"
-title Outfit ^& Body Manager - update
+title SolaceVI - update
 echo.
 echo  ==========================================================
-echo    Outfit ^& Body Manager - update
+echo    SolaceVI - update
 echo  ==========================================================
 echo.
 if exist "%DEST%update.cfg" goto have_cfg
@@ -43,18 +43,18 @@ set "CURL="
 for %%C in (curl.exe) do set "CURL=%%~$PATH:C"
 if not defined CURL if exist "%SystemRoot%\System32\curl.exe" set "CURL=%SystemRoot%\System32\curl.exe"
 if not defined CURL (echo  curl.exe isn't on this PC ^(Windows 10 1803 and newer have it^). & goto fail)
-set "WORK=%TEMP%\obm-update"
+set "WORK=%TEMP%\solacevi-update"
 if exist "%WORK%" rmdir /s /q "%WORK%"
 mkdir "%WORK%"
 
 echo  You have version %HAVE%. Asking GitHub for the newest...
-"%CURL%" -fsSL --retry 2 -H "Accept: application/vnd.github+json" -H "User-Agent: OutfitBodyManager-updater" -o "%WORK%\release.json" "https://api.github.com/repos/%REPO%/releases/latest"
+"%CURL%" -fsSL --retry 2 -H "Accept: application/vnd.github+json" -H "User-Agent: SolaceVI-updater" -o "%WORK%\release.json" "https://api.github.com/repos/%REPO%/releases/latest"
 if errorlevel 1 (
   echo  Couldn't reach GitHub: no internet, or GitHub is down. Nothing was changed. Try again later.
   goto fail
 )
 set "AHEAD=" & set "REL_VER=" & set "ZIP_URL=" & set "ZIP_NAME=" & set "SUMS_URL=" & set "NEWER="
-for /f "usebackq tokens=1,* delims==" %%A in (`powershell -NoProfile -NonInteractive -Command "$r=Get-Content -Raw -LiteralPath (Join-Path $env:WORK 'release.json') | ConvertFrom-Json; $v=([string]$r.tag_name) -replace '^v',''; 'REL_VER='+$v; foreach ($a in @($r.assets)) { if ($a.name -like 'OutfitBodyManager-*-portable.zip') { 'ZIP_URL='+$a.browser_download_url; 'ZIP_NAME='+$a.name }; if ($a.name -like 'OutfitBodyManager-*-SHA256SUMS.txt') { 'SUMS_URL='+$a.browser_download_url } }; $h=([string]$env:HAVE).Trim(); try { $r1=[version](($v -split '[- ]')[0]); $h1=[version](($h -split '[- ]')[0]); if ($h -like '*beta*') { if ($r1 -ge $h1) { 'NEWER=1' } else { 'AHEAD=1' } } elseif ($r1 -ne $h1) { 'NEWER=1' } } catch { 'NEWER=1' }"`) do set "%%A=%%B"
+for /f "usebackq tokens=1,* delims==" %%A in (`powershell -NoProfile -NonInteractive -Command "$r=Get-Content -Raw -LiteralPath (Join-Path $env:WORK 'release.json') | ConvertFrom-Json; $v=([string]$r.tag_name) -replace '^v',''; 'REL_VER='+$v; foreach ($a in @($r.assets)) { if ($a.name -like 'SolaceVI-*-portable.zip') { 'ZIP_URL='+$a.browser_download_url; 'ZIP_NAME='+$a.name }; if ($a.name -like 'SolaceVI-*-SHA256SUMS.txt') { 'SUMS_URL='+$a.browser_download_url } }; $h=([string]$env:HAVE).Trim(); try { $r1=[version](($v -split '[- ]')[0]); $h1=[version](($h -split '[- ]')[0]); if ($h -like '*beta*') { if ($r1 -ge $h1) { 'NEWER=1' } else { 'AHEAD=1' } } elseif ($r1 -ne $h1) { 'NEWER=1' } } catch { 'NEWER=1' }"`) do set "%%A=%%B"
 if not defined REL_VER (echo  GitHub's answer had no release in it. Nothing was changed. & goto fail)
 if defined AHEAD (
   echo  You have a test version ^(%HAVE%^), ahead of the newest release ^(%REL_VER%^). The next release is offered here.
@@ -79,9 +79,9 @@ set "NEWDIR=%WORK%\new"
 for /d %%D in ("%WORK%\new\*") do if exist "%%~D\install.bat" set "NEWDIR=%%~D"
 if not exist "%NEWDIR%\install.bat" (echo  The download has no install.bat in it. Nothing was changed. & goto fail)
 
-tasklist /fi "imagename eq OutfitBodyManager.exe" 2>nul | find /i "OutfitBodyManager.exe" >nul && (
+tasklist /fi "imagename eq SolaceVI.exe" 2>nul | find /i "SolaceVI.exe" >nul && (
   echo  Closing the app so it can be updated...
-  taskkill /im OutfitBodyManager.exe >nul 2>&1
+  taskkill /im SolaceVI.exe >nul 2>&1
   timeout /t 2 /nobreak >nul
 )
 echo  Updating this folder...

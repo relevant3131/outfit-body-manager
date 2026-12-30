@@ -1,6 +1,6 @@
 // Engine - Linux: Wine, Proton and Gamescope (0.12.1).
 //
-// The engine runs under Wine and Proton just as it does on Windows: the same OutfitBodyManager.asi and ViceHook.dll, loaded by the
+// The engine runs under Wine and Proton just as it does on Windows: the same SolaceVI.asi and ViceHook.dll, loaded by the
 // same layers. This file only notices Wine and helps where Linux differs; on Windows ntdll has no wine_get_version, so
 // nothing here does anything there.
 //  - One log line with what a Linux bug report needs: Wine's version, the host, the session (X11 or Wayland), the
@@ -13,7 +13,7 @@
 //    or a notification seems to stay on screen (#38). A pixel with an alpha of 1 (not visible) for a moment after
 //    the engine's last drawing and its last notification lets Gamescope show the empty overlay first.
 //  - Wayland without Proton's Wayland driver: the menu can be black, invisible or flicker (#22, #87). One tip, once.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cstdio>
 #include <cstring>
@@ -93,7 +93,7 @@ void takeFocus() {
     }
     util::log("Linux: Gamescope: set UseTakeFocus=N in HKCU\\%s (it wasn't set), so Wine hands the game the keyboard "
               "from the next start on (#38)", kKey);
-    util::notify("Gamescope: Outfit & Body Manager turned off Wine's UseTakeFocus so the menu gets your keys. Restart the game once");
+    util::notify("Gamescope: SolaceVI turned off Wine's UseTakeFocus so the menu gets your keys. Restart the game once");
 }
 }  // namespace
 

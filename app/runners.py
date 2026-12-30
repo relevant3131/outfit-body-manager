@@ -1,5 +1,5 @@
 """
-Outfit & Body Manager - where the runners load mods from (1.3.5).
+SolaceVI - where the runners load mods from (1.3.5).
 
 Reads installer/runners.json, the one list that install.bat (choose_mods.ps1 reads the same file), update.bat, the app
 and the Linux installer share, and finds the mods folders on this computer: the runners' own folders under
@@ -299,15 +299,15 @@ def _walk_limited(root, depth, spec):
 
 
 def install_into(mods, package, with_vicehook=False):
-    """OutfitBodyManager.asi (and the menu's folders) into mods; ViceHook.dll too when asked and there's none.
+    """SolaceVI.asi (and the menu's folders) into mods; ViceHook.dll too when asked and there's none.
     -> [what was done]."""
     mods, package = Path(mods), Path(package)
     mods.mkdir(parents=True, exist_ok=True)
     done = []
-    shutil.copyfile(package / "OutfitBodyManager.asi", mods / "OutfitBodyManager.asi")
-    done.append(f"OutfitBodyManager.asi -> {mods}")
+    shutil.copyfile(package / "SolaceVI.asi", mods / "SolaceVI.asi")
+    done.append(f"SolaceVI.asi -> {mods}")
     for d in ("outfits", "bodies", "both", "poses", "scenes", "themes"):
-        (mods / "OutfitBodyManager" / "library" / d).mkdir(parents=True, exist_ok=True)
+        (mods / "SolaceVI" / "library" / d).mkdir(parents=True, exist_ok=True)
     vh = package / "vicehook" / "ViceHook.dll"
     if with_vicehook and vh.is_file() and not (mods / "ViceHook.dll").exists():
         shutil.copyfile(vh, mods / "ViceHook.dll")
@@ -333,7 +333,7 @@ def _ask(q):
 
 def main(argv):
     import argparse
-    ap = argparse.ArgumentParser(prog="install.sh", description="Outfit & Body Manager for runners on Linux (Wine or "
+    ap = argparse.ArgumentParser(prog="install.sh", description="SolaceVI for runners on Linux (Wine or "
                                  "Proton). Finds the mods folders and puts the in-game menu in the one you pick.")
     ap.add_argument("--mods-folder", help="put it in this folder, with no questions")
     ap.add_argument("--list", action="store_true", help="only list the mods folders found")
@@ -342,8 +342,8 @@ def main(argv):
     ap.add_argument("--home", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     package = HERE
-    if not (package / "OutfitBodyManager.asi").is_file():
-        print("OutfitBodyManager.asi isn't beside this script. Extract the whole zip, then run ./install.sh again.")
+    if not (package / "SolaceVI.asi").is_file():
+        print("SolaceVI.asi isn't beside this script. Extract the whole zip, then run ./install.sh again.")
         return 1
     found, cant = linux_candidates(home=a.home)
     for exe, why in cant:

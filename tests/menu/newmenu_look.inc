@@ -83,7 +83,7 @@ static int fakeAudio(const wchar_t* path, float volume, BOOL) {
 }
 static BOOL fakeAudioStop(int) { return TRUE; }
 static void lookStandIns() {
-    setenv("OBM_ASSETS", assetsDir().c_str(), 1);
+    setenv("SVI_ASSETS", assetsDir().c_str(), 1);
     auto& e = simVhExports();
     e["createFont"] = reinterpret_cast<FARPROC>(&fakeFont), e["createTexture"] = reinterpret_cast<FARPROC>(&fakeTexture), e["getImageInfo"] = reinterpret_cast<FARPROC>(&fakeImageInfo);
     e["drawImagePart"] = reinterpret_cast<FARPROC>(&fakeImagePart), e["audioPlay"] = reinterpret_cast<FARPROC>(&fakeAudio), e["audioStop"] = reinterpret_cast<FARPROC>(&fakeAudioStop);

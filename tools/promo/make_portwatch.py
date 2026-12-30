@@ -1,5 +1,5 @@
 """
-Outfit & Body Manager - images for the PortWatch Mods listing: a banner, an icon and 8 gallery images, drawn on a dark
+SolaceVI - images for the PortWatch Mods listing: a banner, an icon and 8 gallery images, drawn on a dark
 navy and purple background to sit with the site's own panels. The menus are the real menu's drawing (promo.cpp's
 frames) and the real desktop app (app_shot.py), the same inputs as make_promo.py. No game art.
 
@@ -83,7 +83,7 @@ def words(img, label, title, sub, chips, foot=True):
     for c in chips:
         cx = pill(img, cx, y, c, 22) + 14
     if foot:
-        d.text((x, H - 76), "Outfit & Body Manager  ·  free mod for GTA VI story mode  ·  runs on ViceHook",
+        d.text((x, H - 76), "SolaceVI  ·  free mod for GTA VI story mode  ·  runs on ViceHook",
                font=ifont("Inter-Medium.otf", 20), fill=DIM)
 
 
@@ -238,7 +238,7 @@ def build(frames, shots, out):
     d = ImageDraw.Draw(img)
     ic = icon(out).resize((150, 150), Image.LANCZOS)
     img.alpha_composite(ic, (W // 2 - 75, 250))
-    d.text((W / 2, 470), "Outfit & Body Manager", font=ifont("InterDisplay-ExtraBold.otf", 92), fill=(255, 255, 255), anchor="mm")
+    d.text((W / 2, 470), "SolaceVI", font=ifont("InterDisplay-ExtraBold.otf", 92), fill=(255, 255, 255), anchor="mm")
     d.text((W / 2, 562), "Face Swap  ·  Body Shape  ·  Wardrobe  ·  Director  ·  Share Codes",
            font=ifont("Inter-SemiBold.otf", 30), fill=SOFT, anchor="mm")
     d.text((W / 2, 622), "One in-game menu for GTA VI story mode, plus a desktop app to share your looks.",

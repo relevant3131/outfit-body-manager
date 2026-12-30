@@ -36,7 +36,7 @@ static void newMenuTests() {
     if (ui::isOpen()) key(VK_F3), frames(8);
     omui::useNewMenu(true);
     frames(2), key(VK_F3), frames(8);
-    if (getenv("OBM_DUMP")) {
+    if (getenv("SVI_DUMP")) {
         std::set<int> seen;
         std::function<void(int, int)> go = [&](int id, int d) {
             const ui::Menu& m = ui::get(id);
@@ -61,7 +61,7 @@ static void newMenuTests() {
     auto pad = [](WORD b) { g_padNow.buttons = b, frames(1), g_padNow.buttons = 0, frames(2); };
     auto image = [] { return ui::currentMenu() < 0 ? std::string() : page().image; };
     CHECK(image() == "home_new" && drawn("EST 2026") && drawn("Designed by HannaMalviaFX") && drawn("My Looks") && drawn("Undo & Fix"), "F3 opens the new Home: since when, who designed it, its tiles");
-    CHECK(g_pictures > 0 && !drawn("SolaceVI") && !drawn("Outfit & Body Manager"), "with the banner picture, which has the name in it");
+    CHECK(g_pictures > 0 && !drawn("SolaceVI") && !drawn("SolaceVI"), "with the banner picture, which has the name in it");
 
     // ---- nothing lost
     {
@@ -76,7 +76,7 @@ static void newMenuTests() {
             ui::pop();
         }
         omui::useNewMenu(false), frames(2);
-        CHECK(image() == "home" && drawn("OUTFIT & BODY MANAGER"), "the old menu is one switch away, as it was");
+        CHECK(image() == "home" && drawn("SOLACEVI"), "the old menu is one switch away, as it was");
         walk(&was);
         omui::useNewMenu(true), frames(2);
         // rows that are one with another now, or a page's name that went: where what they did is
@@ -240,7 +240,7 @@ static void newMenuTests() {
 
     // ---- saves are the same whichever menu made them
     {
-        const std::string dir = g_root + "mods/OutfitBodyManager/library/outfits/";
+        const std::string dir = g_root + "mods/SolaceVI/library/outfits/";
         auto names = [&] { std::set<std::string> v; if (DIR* d = opendir(dir.c_str())) { while (dirent* e = readdir(d)) v.insert(e->d_name); closedir(d); } return v; };
         auto bare = [](std::string t) {  // without its name and when it was made
             for (const char* k : {"\"name\":", "\"created\":"}) { const size_t a = t.find(k); if (a == std::string::npos) continue; const size_t e = t.find_first_of(",}", a); t.erase(a, e - a); }
@@ -283,7 +283,7 @@ static void newMenuTests() {
         bodyshape::simSet(true, 2), frames(300);
         if (bodyshape::bodyText() != shape) CHECK(!ticked(who) && strip().find("/ Lucia") != std::string::npos && strip().find("Look") == std::string::npos, "another body: no tick (%s)", strip().c_str());
         bodyshape::simSet(true, 1), frames(300);
-        const std::string file = fileText(g_root + "mods/OutfitBodyManager/on_you.ini");
+        const std::string file = fileText(g_root + "mods/SolaceVI/on_you.ini");
         CHECK(file.find("0:") != std::string::npos && file.find("2:") != std::string::npos, "both are remembered for the next start, beside the saves and not in them");
         home();
         CHECK(says(library::count(true) == 1 ? "outfit" : "outfits") && says(library::countBoth() == 1 ? "character" : "characters"), "Home counts them");
@@ -330,9 +330,9 @@ static void newMenuTests() {
     pick("Settings");
     CHECK(rowOf("Menu Sounds") >= 0 && rowOf("Open (Controller)") >= 0 && rowOf("Color") >= 0 && rowOf("Themes") >= 0, "Settings is one page");
     pick("Use the Old Menu");
-    CHECK(image() == "home" && drawn("SP Characters") && fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("new_menu=0") != std::string::npos, "Use the Old Menu: there it is, and it stays that way");
+    CHECK(image() == "home" && drawn("SP Characters") && fileText(g_root + "mods/SolaceVI/settings.ini").find("new_menu=0") != std::string::npos, "Use the Old Menu: there it is, and it stays that way");
     pick("Settings"), pick("Use the New Menu");
-    CHECK(image() == "home_new" && fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("new_menu=1") != std::string::npos, "Use the New Menu: back again");
+    CHECK(image() == "home_new" && fileText(g_root + "mods/SolaceVI/settings.ini").find("new_menu=1") != std::string::npos, "Use the New Menu: back again");
     for (const auto& names : {std::string("Kerosene"), std::string("kerosene")}) {
         bool found = false;
         for (int i = 0; i < ui::menuCount(); ++i) for (const ui::Item& it : ui::get(i).items) found = found || (it.label + it.desc).find(names) != std::string::npos;
@@ -354,7 +354,7 @@ static void newMenuTests() {
         omui::useNewMenu(true), frames(2);
     }
     {   // 2.0.0 beta 35: pages slide in and out, quickly, and nothing waits for it
-        const char* dir = getenv("OBM_TEST_FRAMES");
+        const char* dir = getenv("SVI_TEST_FRAMES");
         std::string film;
         int shot = 0;
         auto step = [&](float dt = 1.f / 60.f) {
@@ -416,7 +416,7 @@ static void newMenuTests() {
             home();
         }
     }
-    // pictures of every page (OBM_TEST_FRAMES)
+    // pictures of every page (SVI_TEST_FRAMES)
     home(), key(VK_HOME), capture("n01-home");
     pick("Director"), capture("n29-director"), pick("Friend"), capture("n29-friend"), home();
     pick("My Looks"), capture("n02-outfits"), key(VK_TAB), capture("n03-characters"), key(VK_TAB);
@@ -446,7 +446,7 @@ static void newMenuTests() {
         omui::theme() = was, omui::look().myTheme = false, omui::applyTheme();
     }
     {   // the same pages as the drawings (menu-trial/squared), with the same things on them
-        const std::string dir = g_root + "mods/OutfitBodyManager/library/";
+        const std::string dir = g_root + "mods/SolaceVI/library/";
         auto put = [&](const char* kind, const std::string& name, const std::string& body) {
             if (FILE* f = fopen((dir + kind + "/m-" + name + ".json").c_str(), "wb")) fprintf(f, "{\"type\":\"%s\",\"format\":1,\"name\":\"%s\",\"who\":\"lucia\",%s\"created\":1766800000}", strcmp(kind, "both") ? "outfit" : "both", name.c_str(), body.c_str()), fclose(f);
         };

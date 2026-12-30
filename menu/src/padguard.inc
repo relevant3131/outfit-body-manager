@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 28 - which of the pad's buttons the game doesn't get, and what is handed on to it (Hanna, 29 Dec: "my
+// SolaceVI 2.0.0 beta 28 - which of the pad's buttons the game doesn't get, and what is handed on to it (Hanna, 29 Dec: "my
 // RB doesnt register in the wardrobe and some other areas unless i mash it", "check all controlls").
 //
 // Part of omui.cpp (included there, inside its namespace). A button that may be the start of something of ours is kept from the game

@@ -45,7 +45,7 @@
 //
 // The look goes on once. When the game dresses the ped again on its own (a cutscene, a respawn, a model change), it
 // picks a look itself: choose the look again then.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cstring>
 #include <map>

@@ -1,4 +1,4 @@
-// Outfit & Body Manager - one running copy per game (1.3.9).
+// SolaceVI - one running copy per game (1.3.9).
 //
 // Nate's log of Dec 23, 22:09 to 22:45: the launcher and ViceHook both loaded the mods folder, so the game held two
 // copies of this menu. Each had its own memory, and both drew the menu, took every key and pad press, held their own body
@@ -8,7 +8,7 @@
 // So the copies of one game process share a small board (a named piece of memory with the process's id in its name).
 // The copy whose id is on it runs; any other waits before it does anything at all: no menu, no keys, no files, nothing
 // on the character. It takes over when the running copy is unloaded, or stops for good.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 namespace instance {
 namespace {
@@ -30,7 +30,7 @@ LONG64 me() { return LONG64(reinterpret_cast<intptr_t>(&g_here)); }
 Board* board() {
     if (g_board) return g_board;
     wchar_t name[64];
-    swprintf(name, 64, L"Local\\OutfitBodyManager.running.%lu", static_cast<unsigned long>(GetCurrentProcessId()));
+    swprintf(name, 64, L"Local\\SolaceVI.running.%lu", static_cast<unsigned long>(GetCurrentProcessId()));
     const HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Board), name);  // zeroed when new
     if (map) g_board = static_cast<Board*>(MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Board)));
     if (!g_board) g_board = &g_alone;
@@ -56,7 +56,7 @@ bool heartbeat(double) {
 }
 bool waitForTurn() {
     if (claim()) return heartbeat(0), true;
-    util::log("loaded twice: another copy of Outfit & Body Manager already runs in this game, so this one waits and does nothing");
+    util::log("loaded twice: another copy of SolaceVI already runs in this game, so this one waits and does nothing");
     LONG64 beat = -1, was = 0;
     double since = 0;
     int frames = 0;
@@ -69,7 +69,7 @@ bool waitForTurn() {
         ++frames;
         if (o == 0 ? now - since < kFreeFor : (now - since < kDeadFor || frames < kDeadFrames)) continue;
         if (InterlockedCompareExchange64(&board()->owner, me(), o) != o) continue;
-        util::log("the other copy of Outfit & Body Manager %s: this one runs from now on", o == 0 ? "is gone" : "stopped");
+        util::log("the other copy of SolaceVI %s: this one runs from now on", o == 0 ? "is gone" : "stopped");
         heartbeat(now);
         return false;
     }

@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 4 - the emote wheel (Nate: "left on the D-pad, like holding it, will open the menu and you can use
+// SolaceVI 2.0.0 beta 4 - the emote wheel (Nate: "left on the D-pad, like holding it, will open the menu and you can use
 // your right stick to move around, and whatever one you're highlighted over, it'll do ... make sure you have like an X ... so if
 // someone accidentally clicks it open or something, they can just hover over the X and it just won't do anything").
 //

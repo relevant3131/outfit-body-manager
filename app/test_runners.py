@@ -137,19 +137,19 @@ def main():
         for n in ("runners.py",):
             (pkg / n).write_text((Path(__file__).resolve().parent / n).read_text())
         (pkg / "runners.json").write_text((Path(__file__).resolve().parent.parent / "installer/runners.json").read_text())
-        touch(pkg / "OutfitBodyManager.asi", "menu")
+        touch(pkg / "SolaceVI.asi", "menu")
         touch(pkg / "vicehook/ViceHook.dll", "vh")
         out = subprocess.run([sys.executable, str(pkg / "runners.py"), "--home", str(lh), "--mods-folder", str(pv), "--vicehook"],
                              capture_output=True, text=True)
-        check("Linux installer: the menu went into the folder named", (pv / "OutfitBodyManager.asi").read_text() == "menu")
+        check("Linux installer: the menu went into the folder named", (pv / "SolaceVI.asi").read_text() == "menu")
         check("Linux installer: ViceHook put in with --vicehook", (pv / "ViceHook.dll").read_text() == "vh")
-        check("Linux installer: the menu's library folders made", (pv / "OutfitBodyManager/library/outfits").is_dir())
+        check("Linux installer: the menu's library folders made", (pv / "SolaceVI/library/outfits").is_dir())
         out = subprocess.run([sys.executable, str(pkg / "runners.py"), "--home", str(lh)], input="2\n", capture_output=True, text=True)
         check("Linux installer: a number from the list", out.returncode == 0 and "Done." in out.stdout)
         out = subprocess.run([sys.executable, str(pkg / "runners.py"), "--home", str(lh), "--mods-folder",
                               str(lh / "Games/PengVIn/plugins"), "--vicehook"], capture_output=True, text=True)
         check("Linux installer: no second ViceHook in VISE's plugins folder",
-              not (lh / "Games/PengVIn/plugins/ViceHook.dll").exists() and (lh / "Games/PengVIn/plugins/OutfitBodyManager.asi").exists())
+              not (lh / "Games/PengVIn/plugins/ViceHook.dll").exists() and (lh / "Games/PengVIn/plugins/SolaceVI.asi").exists())
         vv = lh / "Games/Vodka"  # 1.4.4: VISE beside the program, the mods folder beside it too
         for n in ("vodka.exe", "vise_core.dll", "mods/other.asi"):
             touch(vv / n)
@@ -157,7 +157,7 @@ def main():
         touch(vv / "ViceHook.dll", "vise's")
         out = subprocess.run(cmd, capture_output=True, text=True)
         check("Linux installer: no second ViceHook in the mods folder beside VISE", not (vv / "mods/ViceHook.dll").exists()
-              and (vv / "mods/OutfitBodyManager.asi").exists() and "brings its own ViceHook" in out.stdout)
+              and (vv / "mods/SolaceVI.asi").exists() and "brings its own ViceHook" in out.stdout)
         (vv / "ViceHook.dll").unlink()
         subprocess.run(cmd, capture_output=True, text=True)
         check("Linux installer: a VISE with no ViceHook of its own: ours goes in", (vv / "mods/ViceHook.dll").read_text() == "vh")

@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 10 - walking styles: the way you walk is somebody else's (Nate, 28 Dec: "i want walking styles").
+// SolaceVI 2.0.0 beta 10 - walking styles: the way you walk is somebody else's (Nate, 28 Dec: "i want walking styles").
 //
 // How the game picks a walk (game build 1.0.2.1), from the research published with the Modmee Character Editor (GPL-3.0; this file is
 // written here from those facts, none of its code is used): the walk, stand and run animations of a person are one named set. A ped's
@@ -13,7 +13,7 @@
 // somebody in the street has no animations for those.
 // Kept for Jason, for Lucia and for each ped of your own apart (walks.ini). Saved outfits and characters know nothing about it.
 // Not tried in the game yet.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cstring>
 #include <map>
@@ -36,7 +36,7 @@ double g_next = 0, g_quiet = 0;
 std::set<uint32_t> g_refused;  // sets the game didn't change over to, this session
 
 // ---- the game
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 }  // namespace
 std::function<uint32_t(uint64_t, uint32_t*)> simSet;  // a model's set, and its pace
 uint32_t simWant = 0, simUse = 0;                      // on the one you play
@@ -174,7 +174,7 @@ void read() {
 void write() {
     util::Ini f;
     for (const auto& x : g_picks) f.set(x.first, util::fmt("%016llX|%s", (unsigned long long)x.second.model, x.second.name.c_str()));
-    f.saveSoon(path(), "# Outfit & Body Manager: whose walk Jason, Lucia and each ped of your own has");
+    f.saveSoon(path(), "# SolaceVI: whose walk Jason, Lucia and each ped of your own has");
 }
 bool (*g_pedOn)(int) = nullptr;
 std::string whose() {
@@ -184,13 +184,13 @@ std::string whose() {
 }
 // Why your own walk is on for now (nullptr: nothing in the way).
 const char* busy(const Ped& me) {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     if (simBusy) return "a weapon in hand";
 #endif
     if (weatherfix::missionNow() == 1) return "a mission";
     if (ENTITY::IS_ENTITY_DEAD(me)) return "down";
     if (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) || PED::IS_PED_GETTING_INTO_A_VEHICLE(me)) return "a vehicle";
-#ifndef OBM_TEST
+#ifndef SVI_TEST
     if (WEAPON::IS_PED_ARMED(me, 7) || vh::invoke<BOOL>(0x4A3021953243129Dull, me) || PED::IS_PED_SHOOTING(me)) return "a weapon in hand";  // (the call: IS_PED_AIMING)
     if (PED::IS_PED_IN_MELEE_COMBAT(me) || PED::IS_PED_GOING_INTO_COVER(me)) return "a fight";
     if (PED::IS_PED_SWIMMING(me) || PED::IS_PED_SWIMMING_UNDER_WATER(me)) return "swimming";
@@ -284,7 +284,7 @@ void tick(double t) {
         util::notify("The game didn't take that walk. Yours is back.");
     }
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReset(bool files) { g_live = Live{}, g_next = g_quiet = 0, g_refused.clear(), g_read = false, g_picks.clear(); if (files) g_read = true; }
 #endif
 }  // namespace walkstyle

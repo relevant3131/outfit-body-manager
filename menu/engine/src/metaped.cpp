@@ -47,7 +47,7 @@
 // piece's 12-byte key; the engine only takes a key from it after checking it (the piece's item at +0, 0xFF at +11), so
 // an outfit can be saved and put back exactly, NPC pieces from the game's own packs included. Key byte 8 is
 // (gender << 4) | 1 (0x01A67930), byte 9 gets 0x04 from 0x007A0E70, byte 10 the LOD mask.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -324,7 +324,7 @@ bool sameOrDetoured(const char* name, uint64_t rva, const uint8_t* sig, size_t n
     return sameLogged(name, rva, sig, n);
 }
 
-// Outfit & Body Manager 1.2.0: another mod or layer that hooks a routine (a jmp written over its first bytes) is fine: the
+// SolaceVI 1.2.0: another mod or layer that hooks a routine (a jmp written over its first bytes) is fine: the
 // game's own callers go through the hook too, and so do we. A player's Take Off / Wardrobe said "the game's dressing
 // routines aren't where 1.0.2.1 has them" with another mod hooking them. Accepted: E9 rel32, FF 25 [rip] (with its 8-byte
 // address after it), or mov rax, imm64 / jmp rax; then any NOPs or INT3s; the rest of the signature must still match.

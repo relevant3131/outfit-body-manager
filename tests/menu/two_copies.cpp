@@ -1,4 +1,4 @@
-// Outfit & Body Manager - the menu loaded twice in one game (1.3.9), as Nate's launcher and ViceHook did it (his log,
+// SolaceVI - the menu loaded twice in one game (1.3.9), as Nate's launcher and ViceHook did it (his log,
 // 23 Dec 22:09): both copies drew the menu, took every press and put their own idea of the clothes on.
 //
 // The whole menu is built as a shared library and loaded twice from two files, so each copy has its own memory, as two
@@ -61,7 +61,7 @@ static void load(int i, const char* file) {
     c = Copy{};
     c.lib = dlopen(file, RTLD_NOW | RTLD_LOCAL);
     if (!c.lib) { printf("FAIL: %s\n", dlerror()); exit(2); }
-    c.dllMain = reinterpret_cast<int (*)(void*, int)>(dlsym(c.lib, "obmTestDllMain"));
+    c.dllMain = reinterpret_cast<int (*)(void*, int)>(dlsym(c.lib, "sviTestDllMain"));
     if (!c.dllMain) { printf("FAIL: %s\n", dlerror()); exit(2); }
     g_now = i;
     c.dllMain(c.lib, 1);
@@ -94,7 +94,7 @@ std::string simPath(const wchar_t* w) {
     return s;
 }
 DWORD GetModuleFileNameW(HMODULE, wchar_t* b, DWORD) {
-    const std::string p = g_root + "mods/OutfitBodyManager.asi";
+    const std::string p = g_root + "mods/SolaceVI.asi";
     for (size_t i = 0; i <= p.size(); ++i) b[i] = wchar_t(i < p.size() ? p[i] : 0);
     return DWORD(p.size());
 }
@@ -121,12 +121,12 @@ void* getGameBase() { return nullptr; }
 uint32_t getGameVersion() { return 1794606036u; }
 uint32_t getHookVersion() { return 0x001400; }
 int getPluginCount() { return 1; }
-int getPluginInfo(int, char* name, int cap, uint32_t*) { snprintf(name, size_t(cap), "OutfitBodyManager.asi"); return 21; }
+int getPluginInfo(int, char* name, int cap, uint32_t*) { snprintf(name, size_t(cap), "SolaceVI.asi"); return 21; }
 void keyboardHandlerRegister(KeyboardHandler h) { cur().keys = h; }
 void keyboardHandlerUnregister(KeyboardHandler) { cur().keys = nullptr; }
 void logLine(const char* s) {
     cur().log.push_back(s);
-    if (getenv("OBM_TEST_LOG")) printf("    log %d: %s\n", g_now, s);
+    if (getenv("SVI_TEST_LOG")) printf("    log %d: %s\n", g_now, s);
 }
 static uint64_t g_ret[16];
 void nativeInit(uint64_t) { memset(g_ret, 0, sizeof g_ret); ++cur().natives; }
@@ -155,7 +155,7 @@ static bool idle(const Copy& c) { return !c.draws && !c.natives && !c.files; }
 
 int main(int argc, char** argv) {
     if (argc < 5) return 2;
-    if (const char* r = getenv("OBM_TEST_ROOT")) g_root = r;
+    if (const char* r = getenv("SVI_TEST_ROOT")) g_root = r;
     if (system(("mkdir -p '" + g_root + "mods'").c_str())) return 2;
     Copy &a = g_copy[0], &b = g_copy[1], &c = g_copy[2];
     printf("== the mod loaded twice in one game\n");

@@ -1,11 +1,11 @@
-// Outfit & Body Manager - the menu: this tool's own implementation of the ui:: page API (engine/src/core.h).
+// SolaceVI - the menu: this tool's own implementation of the ui:: page API (engine/src/core.h).
 //
 // The engine's pages (wardrobe, Body Shape, Restore Character) add rows to pages with ui::Menu's builder calls, push and
 // pop pages, ask for a typed name and post notifications. Everything else is ours: the panel's look (a dark glass card
 // with one accent colour), the input (keyboard, mouse, Xbox and PlayStation pads), the open key (F3) and pad combo
 // (R3 + d-pad Left), the text box, the yes / no card and the notifications. Drawn with ViceHook's overlay; no
-// OutfitBodyManager.asi involved.
-#include "obm_engine.h"
+// SolaceVI.asi involved.
+#include "svi_engine.h"
 #include "director.h"
 #include "emotes.h"
 #include "faces.h"
@@ -238,7 +238,7 @@ Keys g_keys;
 void (*g_onAction)() = nullptr;  // 1.2.0 (setOnAction)
 void (*g_undo)() = nullptr;  // 1.2.0: what Undo's key, combo and X do (setUndo)
 int g_home = 0;
-std::string g_brand = "OUTFIT & BODY MANAGER";
+std::string g_brand = "SOLACEVI";
 
 // ---- The window ------------------------------------------------------------------------------------------------------
 float g_winW = 1920.f, g_winH = 1080.f;
@@ -731,7 +731,7 @@ void saveTheme() {
         ini.set(c.first, (c.second & 0xFFFFFF00u) ? util::fmt("%06X", c.second >> 8) : std::string());
     ini.seti("outline", t.outline), ini.seti("glow", t.glow), ini.seti("select_style", t.selStyle), ini.seti("header_style", t.headerStyle);
     ini.seti("icons", t.iconStyle), ini.seti("top_line", t.topLine), ini.seti("text_size", t.textSize), ini.seti("font", t.font);
-    ini.saveSoon(util::dataDir() + L"theme.ini", "; Outfit & Body Manager: the menu's theme");
+    ini.saveSoon(util::dataDir() + L"theme.ini", "; SolaceVI: the menu's theme");
 }
 void loadTheme() {
     util::Ini ini;
@@ -922,7 +922,7 @@ void saveSettings() {
     ini.seti("menu_sounds", g_look.sounds ? 1 : 0);
     ini.seti("menu_sound_volume", g_look.soundVol);
     ui::settings.warnings = g_look.warnings;
-    ini.saveSoon(util::dataDir() + L"settings.ini", "# Outfit & Body Manager settings (the menu: Settings)\n");
+    ini.saveSoon(util::dataDir() + L"settings.ini", "# SolaceVI settings (the menu: Settings)\n");
 }
 
 void setHome(int menuId) { g_home = menuId; }

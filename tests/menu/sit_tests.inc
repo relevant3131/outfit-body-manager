@@ -222,9 +222,9 @@ static void sitTests() {
     play("Arms Crossed (Female, Male) #1");
     CHECK(near_(me().at.z, 10.95f), "and standing up from there is on her feet (%.2f)", me().at.z);
     {   // a scene: everybody exactly where they were, whatever is there now
-        std::filesystem::create_directories(g_root + "mods/OutfitBodyManager/library/scenes");
+        std::filesystem::create_directories(g_root + "mods/SolaceVI/library/scenes");
         auto scene = [&](const char* anim, bool seated, float z) {
-            if (FILE* o = fopen((g_root + "mods/OutfitBodyManager/library/scenes/sit-test.json").c_str(), "wb"))
+            if (FILE* o = fopen((g_root + "mods/SolaceVI/library/scenes/sit-test.json").c_str(), "wb"))
                 fprintf(o, "{\"type\":\"scene\",\"format\":1,\"name\":\"Sit Test\",\"data\":{\"v\":1,\"spot\":{\"x\":5,\"y\":5,\"z\":10.95,\"h\":0},\"people\":[{\"model\":\"0000000000000055\",\"name\":\"Bob\",\"x\":2,\"y\":2,\"z\":%.2f,\"h\":1,\"anim\":\"%08X\",\"anim_name\":\"%s\",\"seated\":%s}]}}", z, set(anim), anim, seated ? "true" : "false"), fclose(o);
             stand(5, 5, 10, 0), director_("My Scenes");
             press("Sit Test"), press("Go There"), jobs::runPosted(), jobs::runPosted();
@@ -240,7 +240,7 @@ static void sitTests() {
         const Body c = scene("Sit Chair Drink (Female, Male) #1", false, 0);
         CHECK(c.plays && c.inPlace && near_(c.at.z, 10.95f), "one saved before beta 33 plays the way it did then");
         director_("Remove Everyone");
-        std::filesystem::remove(g_root + "mods/OutfitBodyManager/library/scenes/sit-test.json");
+        std::filesystem::remove(g_root + "mods/SolaceVI/library/scenes/sit-test.json");
     }
     if (ui::isOpen()) key(VK_F3), frames(6);
     #undef SPOT

@@ -17,7 +17,7 @@
 // Windows.
 //
 // A thread of its own reads them, so a pad that stalls (a Bluetooth drop) can never hold up the game's frame. It holds a
-// reference to OutfitBodyManager.asi and ends by itself 3 s after the engine stops asking for pads (unloaded, a hot reload, the
+// reference to SolaceVI.asi and ends by itself 3 s after the engine stops asking for pads (unloaded, a hot reload, the
 // pause menu), so the engine is never unmapped under it; the next read starts it again.
 //
 // The game: while the menu is open ViceHook hides the d-pad, A and B from XInput and SDL. A pad the layer reads from HID
@@ -25,14 +25,14 @@
 // through the Xbox GameInput interface the game imports (GameInputCreate, gameinput.dll): the engine asks that object for a
 // reading and filters IGameInputReading::GetGamepadState for the game while the menu is open (d-pad, A, B), which
 // covers every pad and every way a layer reads it. The filter is a small stub in memory of its own, never freed (no
-// pointer into OutfitBodyManager.asi, so unloading or reloading the engine can't leave the game calling into nothing); it hides
+// pointer into SolaceVI.asi, so unloading or reloading the engine can't leave the game calling into nothing); it hides
 // the buttons only until a time the engine renews every frame, so they come back by themselves 0.4 s after the engine stops.
 // GameInput layout (GDK GameInput.h, v0; as larp's gameinput.rs implements it; VISE-PORT.md step 5):
 //   IGameInput          slot 2 Release, 4 GetCurrentReading(kind, device, IGameInputReading**)
 //   IGameInputReading   slot 2 Release, 22 GetGamepadState(GameInputGamepadState*) -> bool
 //   GameInputGamepadState.buttons (first field): A 0x4, B 0x8, d-pad up 0x40, down 0x80, left 0x100, right 0x200
 // settings.ini: pad_game_filter=0 turns the GameInput filter off (ViceHook's own XInput and SDL blocking stay).
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "pad_lock_stub.h"
 
 #if defined(_WIN32)
@@ -367,7 +367,7 @@ bool scan(std::vector<Dev>& devs) {
         d.ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         const bool bt = icontains(path, L"00001124-0000-1000-8000-00805f9b34fb") || icontains(path, L"bthledevice");
         if (firstTime(L"o" + path))
-            logLater(util::fmt("pads: %s (%s) read for the menu by Outfit & Body Manager itself (HID, read only)", kindName(kind),
+            logLater(util::fmt("pads: %s (%s) read for the menu by SolaceVI itself (HID, read only)", kindName(kind),
                                bt ? "Bluetooth" : "USB"));
         devs.push_back(std::move(d));
     }
@@ -471,7 +471,7 @@ DWORD WINAPI threadMain(void* self) {
         g_latest.clear();
     }
     g_running.store(false);
-    // Lets OutfitBodyManager.asi go: if it was unloaded meanwhile, it unloads now, from this thread.
+    // Lets SolaceVI.asi go: if it was unloaded meanwhile, it unloads now, from this thread.
     FreeLibraryAndExitThread(static_cast<HMODULE>(self), 0);
     return 0;
 }
@@ -480,7 +480,7 @@ std::atomic<bool> g_failedStart{false};
 void ensureThread() {
     g_wanted.store(GetTickCount64());
     if (g_running.load() || g_stop.load() || g_failedStart.load()) return;
-    // The thread's own reference to OutfitBodyManager.asi, so it is never unmapped while the thread runs.
+    // The thread's own reference to SolaceVI.asi, so it is never unmapped while the thread runs.
     HMODULE self = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&threadMain), &self)) {
         g_failedStart = true;
@@ -618,7 +618,7 @@ ULONGLONG g_lastKeep = 0;        // the last frame keepFromGame was asked for (t
 ULONGLONG g_camKeepAt = 0;                      // the last frame keepCameraPad was asked for (script thread)
 std::atomic<ULONGLONG> g_camEmuUntil{0};        // the emulated pad's buttons, triggers and left stick read 0 until then
 std::atomic<bool> g_camEmuRight{false};         // ... and its right stick
-// Outfit & Body Manager 2.0.0 beta 4: Lock Controls (keepWalkPad): every button and the triggers kept, both sticks left in.
+// SolaceVI 2.0.0 beta 4: Lock Controls (keepWalkPad): every button and the triggers kept, both sticks left in.
 ULONGLONG g_lockAt = 0;                         // the last frame it was asked for (script thread)
 std::atomic<ULONGLONG> g_lockEmuUntil{0};       // the emulated pad's buttons and triggers read 0 until then
 std::vector<void**> g_padSlots;                 // the readings' GetGamepadState slots with the pad filter
@@ -1123,7 +1123,7 @@ void readSettings() {
         util::log("pads: pad_emulation=0: a pad the layer doesn't read isn't shown to it as an Xbox pad");
     if (g_emuForce.load())
         util::log("pads: pad_emulation=2: a pad is shown to the layer as an Xbox pad even when the layer's program says it "
-                  "reads that kind of pad itself (for a layer whose own reader is switched off in a way Outfit & Body Manager can't see)");
+                  "reads that kind of pad itself (for a layer whose own reader is switched off in a way SolaceVI can't see)");
 }
 
 // Script thread, every frame: the layer's input object (once a pad is there, or at once for the keyboard filter), then
@@ -1151,7 +1151,7 @@ void giInstall() {
         if (r != 0) {
             g_giKeysDone = true;
             if (r > 0 && g_giKeyTables > 0)
-                util::log("keyboard: the game's own keyboard input (GameInput) leaves out the keys Outfit & Body Manager keeps from it");
+                util::log("keyboard: the game's own keyboard input (GameInput) leaves out the keys SolaceVI keeps from it");
             else if (r < 0)
                 util::log("keyboard: a fault while filtering the game's GameInput keyboard: left alone");
         }
@@ -1180,7 +1180,7 @@ void giInstall() {
 // Switch pad does nothing in the game there unless DS4Windows or Steam Input shows it as one.
 // The engine already reads those pads (above), so it can answer the layer's XInput calls with that pad itself, in an
 // empty slot, inside the game's process: no driver, nothing to install. Like the GameInput filter, through stubs in
-// memory of their own (never freed, no pointer into OutfitBodyManager.asi) put in the layer's import table:
+// memory of their own (never freed, no pointer into SolaceVI.asi) put in the layer's import table:
 //   XInputGetState / XInputGetStateEx (ordinal 100)  the original first; only if it says "not connected", for the
 //                                     emulated slot, while the pad is fresh: the pad's state (d-pad, A, B left out while
 //                                     the menu is open)
@@ -1720,7 +1720,7 @@ int ownReaders() {
         for (int i = 0; i < kOwnReaderCount; ++i) {
             const int r = programHasGuarded(kOwnReaders[i].text);
             if (r < 0) {
-                util::log("pads: a fault reading the layer's program: Outfit & Body Manager decides from what the game gets alone");
+                util::log("pads: a fault reading the layer's program: SolaceVI decides from what the game gets alone");
                 break;
             }
             if (r > 0) g_readersFound |= 1 << i;
@@ -1763,7 +1763,7 @@ void layerLook(ULONGLONG now) {
     for (Kind k : {kDs4, kDualSense, kSwitchPro})
         if (own & kindBit(k)) kinds += std::string(kinds.empty() ? "" : ", ") + kindName(k);
     if (!kinds.empty())
-        util::log("pads: %s. It reads these itself, so Outfit & Body Manager never shows them to it as an Xbox pad: %s%s", why.c_str(),
+        util::log("pads: %s. It reads these itself, so SolaceVI never shows them to it as an Xbox pad: %s%s", why.c_str(),
                   kinds.c_str(), g_emuForce.load() ? " (pad_emulation=2 shows them anyway)" : "");
     if (own != kPadBits)
         util::log("pads: %s pads the layer doesn't read are shown to it as an Xbox pad", kinds.empty() ? "PlayStation and Switch Pro" : "the other");
@@ -1908,7 +1908,7 @@ void emuTick() {
     if (!g_giInput) {
         if (g_giUnreachable) {
             g_emuMode = kEmuOff;
-            util::log("pads: without the game's GameInput Outfit & Body Manager can't tell whether the layer reads your %s: no Xbox pad "
+            util::log("pads: without the game's GameInput SolaceVI can't tell whether the layer reads your %s: no Xbox pad "
                       "emulation (DS4Windows or Steam Input for the game)", kindName(g_hidKind));
         }
         return;  // not yet made (giInstall, every 3 s)
@@ -1996,7 +1996,7 @@ void driveStep(bool w, bool s, ULONGLONG now) {
         if ((g_driveNeedRT || g_driveNeedLT) && g_driveSaid != 1) {
             g_driveSaid = 1;
             util::log("keyboard: in the driver's seat the layer doesn't make %s the %s (its pad: LT %.2f, RT %.2f, left stick "
-                      "Y %.2f): Outfit & Body Manager adds it while the key is held (settings.ini keyboard_driving=0 turns this off)",
+                      "Y %.2f): SolaceVI adds it while the key is held (settings.ini keyboard_driving=0 turns this off)",
                       w ? "W" : "S", w ? "throttle" : "brake", lt, rt, ly);
         } else if (!g_driveNeedRT && !g_driveNeedLT && !g_driveSaid) {
             g_driveSaid = 2;
@@ -2190,7 +2190,7 @@ void keepCameraPad(bool rightStick) {
 
 bool cameraPadKept() { return g_filterEnabled && !g_stubs.empty(); }
 
-// Outfit & Body Manager 2.0.0 beta 4, Lock Controls: the game gets the two sticks and nothing else of the pad. Three ways, each for the
+// SolaceVI 2.0.0 beta 4, Lock Controls: the game gets the two sticks and nothing else of the pad. Three ways, each for the
 // pads the others miss: the pad filter (buttons), a stub of its own in front of it (the triggers: put in the first time the
 // controls are locked, so a game where nobody locks them runs as before), and ViceHook's holdGamePad (0.31.0).
 void keepWalkPad() {
@@ -2280,7 +2280,7 @@ void tick() {
         HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
         const bool padApi = vh && GetProcAddress(vh, "getPadState");
         util::log("pads: Xbox pads (and Steam Input / DS4Windows) through %s%s; PlayStation (DualShock 4, DualSense, Edge) "
-                  "and Switch Pro pads read by Outfit & Body Manager itself (HID, USB and Bluetooth, read only)",
+                  "and Switch Pro pads read by SolaceVI itself (HID, USB and Bluetooth, read only)",
                   padApi ? "ViceHook" : "XInput", GetModuleHandleW(L"SDL3.dll") ? ", and the layer's SDL3 pads through ViceHook" : "");
     }
     std::vector<std::string> lines;
@@ -2351,7 +2351,7 @@ bool blockKey(int vk) {
 }
 
 void shutdown() {
-    g_stop.store(true);  // the reader ends at its next wake-up (it holds its own reference to OutfitBodyManager.asi)
+    g_stop.store(true);  // the reader ends at its next wake-up (it holds its own reference to SolaceVI.asi)
     for (StubData* d : g_stubs) d->until = 0, d->injUntil = 0, d->zeroUntil = 0, d->zeroRUntil = 0, d->gUntil = 0, d->gkeep = ~0u, d->orUntil = 0;  // the game's own buttons and triggers again at once; the
                                                                    // stubs stay, passing through
     for (LockData* d : g_lockStubs) d->until = 0;

@@ -1,4 +1,4 @@
-// Outfit & Body Manager 1.3.9 - what the menu costs in the game, for ViceHook.log (Nate, Dec 24: "my game has lowered fps a
+// SolaceVI 1.3.9 - what the menu costs in the game, for ViceHook.log (Nate, Dec 24: "my game has lowered fps a
 // little and stuff around the map like everything is loading very slowly"; no log could say what each part took, or whether
 // the PC was busy with something else).
 //
@@ -12,12 +12,12 @@
 // the cause (no log), but it's only for the log: test builds alone ask now, guarded, with a line before it.
 #include "cost.h"
 
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <algorithm>
 #include <cstring>
 #if defined(_WIN32) && defined(_MSC_VER)
-#if OBM_CLOTHES_SCAN  // a test build
+#if SVI_CLOTHES_SCAN  // a test build
 #include <dxgi1_4.h>
 #endif
 #include <psapi.h>
@@ -103,7 +103,7 @@ void pluginsLine() {
     for (size_t i = 0; i < all.size() && i < 8; ++i) s += util::fmt("%s%s %.2f (%.1f)", i ? ", " : "", all[i].name.c_str(), all[i].ms, all[i].most);
     if (!s.empty()) util::log("speed: all plugins, ms a frame just now (the most in 2 s): %s%s", s.c_str(), all.size() > 8 ? ", the rest less" : "");
 }
-#if OBM_CLOTHES_SCAN
+#if SVI_CLOTHES_SCAN
 // The graphics card's memory: what the game has of it, and what Windows lets it have. False: can't be asked.
 bool videoMemory(double* used, double* budget) {
     static IDXGIAdapter3* card = nullptr;
@@ -152,7 +152,7 @@ void worldLine() {
     // line, and a log from Vodka 0.9.2 with VISE's bridge ends right here, a minute in ("the game crashes after a few minutes";
     // 1.3.8, without these lines, is fine there): the bridge asks the game for a script handle of every single thing in the world
     // in the way that makes one for each that has none. Nothing here may do more than read Windows' own counters.
-#if OBM_CLOTHES_SCAN
+#if SVI_CLOTHES_SCAN
     double used = 0, budget = 0;
     static bool said = false;
     if (!said) said = true, util::log("speed: asking Windows for the video memory (a crash right after this line is about that)");
@@ -211,7 +211,7 @@ void frame(double now, bool menuOpen) {
     worldLine();
     clear(now);
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReset() { g_from = -1, g_parts.clear(); }
 std::vector<std::string> testLines(double now) { return {framesLine(now), oursLine()}; }
 #endif

@@ -1,4 +1,4 @@
-// Outfit & Body Manager 1.4.1: a game that ZexM runs (its multiplayer, beta 0.4.2 of 25 December 2026).
+// SolaceVI 1.4.1: a game that ZexM runs (its multiplayer, beta 0.4.2 of 25 December 2026).
 //
 // Nate, 26 Dec: "multiplayer mod just released would like to fix so menu can be capable with it", and "i think it only works if the
 // server allows it or its in a self hosted server which is what im expecting".
@@ -15,7 +15,7 @@
 //    ZexM gives them no way to say yes yet.
 //  * nothing goes back on by itself there (a look after a load, a repair, Keep It On, Stay Undressed, waiting saves): the
 //    server dresses the player, and the two would undress each other.
-//  * what the menu remembers of a character is kept apart from story mode (OutfitBodyManager\zexm, empty at each start), so
+//  * what the menu remembers of a character is kept apart from story mode (SolaceVI\zexm, empty at each start), so
 //    a story look doesn't land on the character of a server, nor theirs on Jason or Lucia. Outfits, characters and settings
 //    are the same ones.
 //  * it stays off until ZexM is done with your arrival (Nate, 26 Dec: "i cant load in now i think zexm is getting confused why my ped
@@ -23,7 +23,7 @@
 //    looks at them for some seconds more. Nothing of ours runs in that time. It's over when you walk or drive by yourself and
 //    the same person has had the same things on for kCalm seconds. Another ped or model (its character screen, a new join): again.
 // Without 6m.dll nothing here does anything.
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "core.h"
 
 #ifdef _WIN32
@@ -47,13 +47,13 @@ uint64_t g_model = 0;
 double g_calmAt = -1;
 std::vector<uint32_t> g_worn;
 std::string g_said;
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 bool g_testEngine = false, g_testWalks = true;
 std::vector<Link> g_testLinks;
 #endif
 
 bool engineHere(std::string* where) {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     if (where) *where = "6m.dll";
     return g_testEngine;
 #elif defined(_WIN32)
@@ -69,7 +69,7 @@ bool engineHere(std::string* where) {
 #endif
 }
 
-#if defined(_WIN32) && !defined(OBM_TEST)
+#if defined(_WIN32) && !defined(SVI_TEST)
 // iphlpapi.dll's tables, laid out as Windows documents them (its header needs winsock2.h before windows.h)
 struct Row4 { DWORD state, la, lp, ra, rp, pid; };
 struct Row6 { BYTE la[16]; DWORD ls, lp; BYTE ra[16]; DWORD rs, rp, state, pid; };
@@ -131,7 +131,7 @@ std::string programOf(uint32_t pid) {
     return name;
 }
 uint32_t self() { return GetCurrentProcessId(); }
-#elif defined(OBM_TEST)
+#elif defined(SVI_TEST)
 std::vector<Link> links() { return g_testLinks; }
 std::string programOf(uint32_t pid) { return pid == 77 ? "6m-serveur.exe" : pid == 78 ? "6M.exe" : ""; }
 uint32_t self() { return 1; }
@@ -162,7 +162,7 @@ bool ownServer() {
 
 namespace {
 bool walks(const Ped& p) {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     (void)p;
     return g_testWalks;
 #else
@@ -259,7 +259,7 @@ bool tick(double now) {
     return allowed();
 }
 
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testEngine(bool here, const std::vector<Link>& l) { g_testEngine = here, g_testLinks = l, g_next = 0; }
 void testWalks(bool on) { g_testWalks = on; }
 void testReset() { arrivalAgain(), g_testWalks = true, g_on = g_late = g_mine = g_testEngine = false, g_testLinks.clear(), g_next = 0, g_mineAt = -1e9, g_said.clear(); }

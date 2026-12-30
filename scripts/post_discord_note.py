@@ -1,5 +1,5 @@
 """
-Outfit & Body Manager - posts one plain note (no release, no embed, no pings) in the Discord changelog channel with the
+SolaceVI - posts one plain note (no release, no embed, no pings) in the Discord changelog channel with the
 mod's bot. Run by hand only (Actions > Post a note in Discord > Run workflow), with the note's exact text.
 
 Env: DISCORD_BOT_TOKEN, DISCORD_CHANNEL_ID (a channel in the server), DISCORD_PREFER_CHANNEL (a word in the channel's

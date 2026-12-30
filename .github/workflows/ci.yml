@@ -15,7 +15,7 @@ jobs:
       - run: python app/omcore.py
       - name: Where the runners load mods from (1.3.5)
         run: python app/test_runners.py
-      - run: python -m py_compile app/outfit_manager.py app/stage.py app/glass.py scripts/announce_discord.py
+      - run: python -m py_compile app/solacevi_app.py app/stage.py app/glass.py scripts/announce_discord.py
       - name: The Discord release post (no network)
         run: python scripts/announce_discord.py --test
       # Which channel, role and name the bot would use for this version's post. It only looks: nothing is posted.
@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y python3-pil fonts-dejavu-core >/dev/null
-      - run: mkdir -p "$RUNNER_TEMP/frames" && OBM_TEST_FRAMES="$RUNNER_TEMP/frames" tests/menu/run.sh "$RUNNER_TEMP/menu"
+      - run: mkdir -p "$RUNNER_TEMP/frames" && SVI_TEST_FRAMES="$RUNNER_TEMP/frames" tests/menu/run.sh "$RUNNER_TEMP/menu"
       - if: always()
         run: python3 tests/menu/render.py "$RUNNER_TEMP/frames" "$RUNNER_TEMP/pictures"
       - if: always()
@@ -48,7 +48,7 @@ jobs:
           name: menu-preview
           path: ${{ runner.temp }}/pictures/*.png
   menu-windows:
-    name: OutfitBodyManager.asi built with Visual Studio (Windows)
+    name: SolaceVI.asi built with Visual Studio (Windows)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -59,12 +59,12 @@ jobs:
       - name: Build
         shell: cmd
         env:
-          CL: /DOBM_CLOTHES_SCAN
+          CL: /DSVI_CLOTHES_SCAN
         run: cd menu && build.bat
       - name: Check its imports
         shell: pwsh
         run: |
-          $imports = (dumpbin /nologo /imports menu\build\OutfitBodyManager.asi | Out-String)
+          $imports = (dumpbin /nologo /imports menu\build\SolaceVI.asi | Out-String)
           Write-Host $imports
           foreach ($dll in @("ViceHook.dll")) { if ($imports -notmatch [regex]::Escape($dll)) { throw "no $dll import" } }
           $dlls = [regex]::Matches($imports, '(?m)^\s+(\S+\.dll)\s*$') | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() } | Sort-Object -Unique
@@ -72,7 +72,7 @@ jobs:
           if ($other) { throw "it imports more than ViceHook and Windows: $($other -join ', ')" }
           if ($imports -match "(?i)VCRUNTIME|MSVCP") { throw "it needs the Visual C++ runtime (it should be linked in, /MT)" }
           # 1.4.3: counting the world for a line in the log closed the game under VISE's bridge; it's not to come back
-          $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/menu/build/OutfitBodyManager.asi"))
+          $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/menu/build/SolaceVI.asi"))
           if ($asi.Contains("worldGetAll")) { throw "it asks for everything in the world again (worldGetAll, see menu/src/cost.cpp)" }
           if (-not $asi.Contains("getPluginTime")) { throw "the plugin's texts can't be read, so this check says nothing" }
       - name: The pose hook chained with another mod's hook (both orders, run for real)
@@ -80,8 +80,8 @@ jobs:
         run: tests/hookchain/run.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: OutfitBodyManager-asi-test-build
-          path: menu/build/OutfitBodyManager.asi
+          name: SolaceVI-asi-test-build
+          path: menu/build/SolaceVI.asi
   installer:
     name: install.bat, update.bat and uninstall.bat on Windows (awkward folder names)
     runs-on: windows-2022
@@ -109,21 +109,21 @@ jobs:
       - name: Build
         shell: pwsh
         env:
-          CL: ${{ !startsWith(github.ref_name, 'release-') && '/DOBM_CLOTHES_SCAN' || '' }}
+          CL: ${{ !startsWith(github.ref_name, 'release-') && '/DSVI_CLOTHES_SCAN' || '' }}
         run: ./scripts/build_release.ps1 -Version (Get-Content VERSION -TotalCount 1).Trim()
       # 1.4.1: read from the built file itself, as a wrong #ifdef had the video memory question in every build
       - name: Nothing of the test builds in a release branch's menu
         if: startsWith(github.ref_name, 'release-')
         shell: pwsh
         run: |
-          $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/dist/OutfitBodyManager/OutfitBodyManager.asi"))
+          $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/dist/SolaceVI/SolaceVI.asi"))
           foreach ($t in @("asking Windows for the video memory", "The clothing scan", "CreateDXGIFactory1", "ZexM")) {
             if ($asi.Contains($t)) { throw "the release has '$t' in it" }
           }
           if (-not $asi.Contains("Search All Clothing")) { throw "the menu's texts can't be read, so this check says nothing" }
       - uses: actions/upload-artifact@v4
         with:
-          name: OutfitBodyManager-test-build
+          name: SolaceVI-test-build
           path: |
             dist/*.zip
             dist/*.exe
@@ -151,7 +151,7 @@ jobs:
           $files = @(Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' } | ForEach-Object { $_.FullName })
           $notes = "Test build $($v -replace '-beta\.', ' beta ') from branch $env:BRANCH ($env:GITHUB_SHA). A draft: only people with access to this repo see it. Not released."
           if ($page) {
-            $title = "Outfit & Body Manager $v"
+            $title = "SolaceVI $v"
             if ($v -eq "1.4.2") { $title += " (1.4.1 part 2)" }  # as Nate calls it
             gh release create $tag @files --repo $repo --draft --target $env:GITHUB_SHA --title $title --notes-file docs/RELEASE_NOTES.md
             exit $LASTEXITCODE

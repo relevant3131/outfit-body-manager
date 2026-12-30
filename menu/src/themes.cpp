@@ -1,4 +1,4 @@
-// Outfit & Body Manager 1.3.3 - menu themes (Nate: "add theme share codes aswell where people can make themes out of code";
+// SolaceVI 1.3.3 - menu themes (Nate: "add theme share codes aswell where people can make themes out of code";
 // "make sure the theme and ui sharing are phenomenal so players can redo the entire look of the menu").
 // Settings > Appearance > Theme: ready-made themes, every colour of the menu, and its styles (the selection, the header,
 // the icons, the edge, the corners, see-through, the size and weight of the words). Save This Theme puts it in the
@@ -7,7 +7,7 @@
 #include "themes.h"
 
 #include "omui.h"
-#include "../engine/src/obm_engine.h"
+#include "../engine/src/svi_engine.h"
 
 #include <algorithm>
 #include <cstdlib>

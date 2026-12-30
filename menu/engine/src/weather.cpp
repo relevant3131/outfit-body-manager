@@ -23,7 +23,7 @@
 // game's snow level (below). One script modifier at a time, so Rain and Snow take turns.
 //
 // Translations (0.10.0): weather names in the selected language, by xuanwoa (github.com/xuanwoa, pull request #15).
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "gatehook.h"
 #include "version.h"
 #include <algorithm>
@@ -56,11 +56,11 @@ const char* const kWindNames[] = {"Weather Decides", "Calm", "Breeze", "Windy", 
 const float kWind[] = {-1.0f, 0.0f, 3.0f, 6.0f, 9.0f, 12.0f};
 
 // Snow on the Ground (0.13.0: the rows Snow on the Ground, White Christmas and Snow Cover Settings, Snow's Whiteout,
-// and ground snow under Snow and Snow Day) is built into lab builds only (build.bat lab, which defines OBM_LAB),
+// and ground snow under Snow and Snow Day) is built into lab builds only (build.bat lab, which defines SVI_LAB),
 // until it's seen working in game: in Vodka and in darner (15 Dec) every setting was right and nothing lay on the
 // ground, even with the coverage texture white. A release build has Snow as 0.12.1 had it: falling snow and the snow
-// level (snow on cars, specks on the grass). OBM_SNOW_GROUND builds it in without the lab (the simulator).
-#if defined(OBM_LAB) || defined(OBM_SNOW_GROUND)
+// level (snow on cars, specks on the grass). SVI_SNOW_GROUND builds it in without the lab (the simulator).
+#if defined(SVI_LAB) || defined(SVI_SNOW_GROUND)
 constexpr bool kGroundBuiltIn = true;
 #else
 constexpr bool kGroundBuiltIn = false;
@@ -173,7 +173,7 @@ bool snowOk() {
     memcpy(&pe, base + 0x3C, 4);
     if (pe < 0x40 || pe > 0x1000) return false;
     memcpy(&stamp, base + pe + 8, 4);
-    if (stamp != OBM_GAME_BUILD) { util::log("weather: snow level off: game build %u isn't 1.0.2.1", stamp); return false; }
+    if (stamp != SVI_GAME_BUILD) { util::log("weather: snow level off: game build %u isn't 1.0.2.1", stamp); return false; }
     if (!VirtualQuery(base + kSnowReaderRva, &mi, sizeof mi) || mi.State != MEM_COMMIT ||
         memcmp(base + kSnowReaderRva, kSnowReader, sizeof kSnowReader) != 0) {
         util::log("weather: snow level off: the snow code isn't where 1.0.2.1 has it");

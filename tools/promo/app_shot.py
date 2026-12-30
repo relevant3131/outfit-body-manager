@@ -1,5 +1,5 @@
 """
-Outfit & Body Manager - promo pictures of the desktop app (tools/promo/make_promo.sh): the real app window on an example
+SolaceVI - promo pictures of the desktop app (tools/promo/make_promo.sh): the real app window on an example
 library, captured with ImageMagick's import under a virtual display.
 Run: xvfb-run -a -s "-screen 0 1600x1000x24" python3 tools/promo/app_shot.py OUT_DIR
 """
@@ -31,13 +31,13 @@ def main():
     game = Path(tmp) / "Grand Theft Auto VI"
     (game / "mods").mkdir(parents=True)
     (game / "mods" / "ViceHook.dll").write_bytes(b"MZ")
-    (game / "mods" / "OutfitBodyManager.asi").write_bytes(b"MZ")
-    cfg = Path(os.environ["APPDATA"]) / "OutfitBodyManager"
+    (game / "mods" / "SolaceVI.asi").write_bytes(b"MZ")
+    cfg = Path(os.environ["APPDATA"]) / "SolaceVI"
     cfg.mkdir(parents=True)
     (cfg / "config.json").write_text(json.dumps({"game_folder": str(game), "tutorial_seen": True}))
 
     from omcore import BODIES, BOTH, OUTFITS, Item, Library
-    lib = Library(game / "mods" / "OutfitBodyManager" / "library")
+    lib = Library(game / "mods" / "SolaceVI" / "library")
     pieces = "12510F45,EB888E63,8806044F,5A0D1E77,live:5FBE6413,=8806044F:2:1"
     for name, who in (("Vice City Nights", "lucia"), ("Beach Day", "lucia"), ("Club Look", "lucia"), ("Gym Fit", "lucia"),
                       ("Heist Black", "jason"), ("Sunday Drive", "jason")):
@@ -56,8 +56,8 @@ def main():
     pinned = next(i for i in lib.items(OUTFITS) if i.name == "Vice City Nights")
     lib.set_pinned(pinned, True)
 
-    import outfit_manager
-    app = outfit_manager.App(check_updates=False)
+    import solacevi_app
+    app = solacevi_app.App(check_updates=False)
     app.geometry("1200x860+0+0")
     for name, trail in (("app-home", ()), ("app-outfits", (("looks", OUTFITS),)),
                         ("app-both", (("looks", BOTH), ("look", (BOTH, lib.items(BOTH)[0].file))))):

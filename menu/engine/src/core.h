@@ -59,7 +59,7 @@ void notify(const char* f, ...);  // corner notification (skipped in clean recor
 void muteToasts(bool on);           // 2.0.0 beta 23
 void toast(const char* f, ...);   // corner notification only: for when the same event already has its own log line
 bool isWarning(const char* english);  // 0.13.1: a warning or error notice, by its English wording (Couldn't, can't, ...)
-void log(const char* f, ...);     // ViceHook.log, prefixed "[OutfitBodyManager]"
+void log(const char* f, ...);     // ViceHook.log, prefixed "[SolaceVI]"
 std::string upper(std::string s);
 std::string lower(std::string s);
 std::string trim(const std::string& s);
@@ -71,7 +71,7 @@ uint64_t modelKey(const std::string& name);   // the game's 64-bit model key: Mu
 std::string toUtf8(const std::wstring& w);
 std::wstring toWide(const std::string& s);
 bool fileExists(const std::wstring& p);
-std::wstring moduleDir();                      // folder of OutfitBodyManager.asi (the mods folder)
+std::wstring moduleDir();                      // folder of SolaceVI.asi (the mods folder)
 std::wstring dataDir();                        // <mods>\the engine\  (created on first use)
 std::wstring stateDir();                       // 1.4.1: what the menu remembers of the character: dataDir(), or its zexm folder in a game ZexM runs
 std::vector<std::string> readLines(const std::wstring& path);
@@ -140,7 +140,7 @@ void keepFromGame();    // this frame: the game's GameInput reading leaves out t
 // triggers and no left stick, and with rightStick no right stick either, so a frozen character doesn't walk on the spot;
 // The engine still reads them all (util::padState). Lapses 0.4 s after the last frame it's asked for.
 void keepCameraPad(bool rightStick);
-// Outfit & Body Manager 2.0.0 beta 4, this frame (Lock Controls): the game gets the pad's two sticks and nothing else of it.
+// SolaceVI 2.0.0 beta 4, this frame (Lock Controls): the game gets the pad's two sticks and nothing else of it.
 void keepWalkPad();
 bool cameraPadKept();   // keepCameraPad reaches the game's pad reading (its stub is in): else the game still turns its camera
 // 0.13.0, the pad combo guard (ui.cpp, every frame): the game's pad reading leaves out `hide` (XInput bits) until the
@@ -283,9 +283,9 @@ struct Item {
     std::shared_ptr<const RowRef> ref;
     std::shared_ptr<const Thing> thing;  // 0.13.0: the thing this row stands for (Menu::thing), if any
     std::function<uint32_t()> swatch;    // 0.13.5: a colour drawn as a small chip before its value (the Theme Studio)
-    std::string section, sectionNote;    // Outfit & Body Manager: a title bar over this row, and a few words beside it. Drawn only: it's
+    std::string section, sectionNote;    // SolaceVI: a title bar over this row, and a few words beside it. Drawn only: it's
                                          // no row of its own, so nothing that counts, selects or remembers rows knows about it
-    // Outfit & Body Manager 2.0.0: the new menu's look (menu/src/solace.inc). span: how many twelfths of a tile page's width (0: all
+    // SolaceVI 2.0.0: the new menu's look (menu/src/solace.inc). span: how many twelfths of a tile page's width (0: all
     // of it); tall: a tile's height at 1080p (0: the standard one); icon: its line icon by name; sub: small words under its name;
     // strong: a tile with a frame (Put On).
     int span = 0;
@@ -316,13 +316,13 @@ struct Menu {
     // reorder: Shift+Up / Shift+Down on row `from` asks to move it one place (to `to`); true if it moved (Favorites).
     // copies: its rows are copies of rows of other pages (Item::ref): never searched, favorited or remembered as its own.
     const std::string* search = nullptr;
-    std::string searchHint;              // Outfit & Body Manager 1.4.1: what the empty field says, and a click on it
+    std::string searchHint;              // SolaceVI 1.4.1: what the empty field says, and a click on it
     std::function<void()> searchOpen;
     std::function<bool(int from, int to)> reorder;
     bool copies = false;
     bool noSearch = false;  // 0.13.1: Search All doesn't index this page's rows (About: credits and versions, not options)
     std::string nextSection, nextNote;   // section(): waiting for the next row added
-    // Outfit & Body Manager 2.0.0, the new menu: grid: its rows are tiles; hero: Home, with the tall banner and these words on it
+    // SolaceVI 2.0.0, the new menu: grid: its rows are tiles; hero: Home, with the tall banner and these words on it
     bool grid = false, hero = false;
     std::string subtitle, credit;
 
@@ -352,9 +352,9 @@ struct Menu {
     Menu& thing(const char* kind, std::string id);  // 0.13.0: the last item stands for this thing (favorites::addKind)
     Menu& swatch(std::function<uint32_t()> colour);  // 0.13.5: a chip of this colour before the last item's value
     Menu& tile(int span, float tall, const char* icon, std::string sub = "");  // 2.0.0: how the last item is drawn on a tile page
-    Menu& section(std::string title, std::string note = "");  // Outfit & Body Manager: a title bar over the next row added (none added: no bar)
+    Menu& section(std::string title, std::string note = "");  // SolaceVI: a title bar over the next row added (none added: no bar)
 };
-// Outfit & Body Manager: a page's rows put in groups, in this order, each under its title bar. Rows are named by their key
+// SolaceVI: a page's rows put in groups, in this order, each under its title bar. Rows are named by their key
 // (their English label); a name ending in * is the start of one. Rows no group names go last, under `rest`, in the order
 // they had. A group with no rows on the page has no bar, and a page with a single group has none at all. from: rows before it stay.
 struct Group { std::string title, note; std::vector<std::string> rows; };
@@ -682,7 +682,7 @@ void testSet(int mode, int part, int filter, int fov, int maxDist, int damage, b
 uint64_t testLocked();   // the locked ped's reference (first half), 0 for none
 int testInFlight();
 }  // namespace aimassist
-// Whether these hook-side features have the camera or the player now (their whole API is in obm_engine.h).
+// Whether these hook-side features have the camera or the player now (their whole API is in svi_engine.h).
 namespace freecam { bool active(); }
 namespace noclip { bool active(); }
 namespace spooner { bool active(); }

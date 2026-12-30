@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 33 - give a friend what's in your hand (part of friend.cpp; Hanna, 30 Dec 2026: "can you also add feature to give
+// SolaceVI 2.0.0 beta 33 - give a friend what's in your hand (part of friend.cpp; Hanna, 30 Dec 2026: "can you also add feature to give
 // drinks or items? vanilla way if possible", "see if we can do vanilla way tho like jason and lucia"). Nothing here runs until a row of Give is picked.
 // Jason and Lucia share a drink or a snack by handing over what they hold (hold it, aim at the other, press the button). The game's story script does
 // that with three calls: may these two hand things over now, is there something to hand over, and the handing over itself. Each takes two people, so

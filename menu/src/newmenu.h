@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 2 - the new menu's pages (newmenu.cpp): what's where, and what it's called.
+// SolaceVI 2.0.0 beta 2 - the new menu's pages (newmenu.cpp): what's where, and what it's called.
 #pragma once
 #include <functional>
 #include <string>

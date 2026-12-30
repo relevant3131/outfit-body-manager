@@ -45,7 +45,7 @@
 #include <set>
 #include <unordered_map>
 #include "natives.h"  // ViceHook SDK: includes main.h, types.h, nativecaller.h
-#include "../include/obm_api.h"
+#include "../include/svi_api.h"
 
 // Between the hook's types and the engine's: the same bytes, so a straight copy.
 static_assert(sizeof(engine::Handle) == sizeof(Entity), "engine::Handle mirrors the hook's entity reference");
@@ -513,7 +513,7 @@ void testReset();
 // The restore failsafe's side (failsafe.cpp, 0.12.0).
 int lookLeft(const Ped& p);                           // 1: a look (or a piece of the last one) is on p, 0 none, -1 not Jason or Lucia
 void standDown(int only = -1);                                // both leads' looks off and the guard's pause and counts cleared (a restore runs)
-// Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), the way-back guard leaves them alone: it
+// SolaceVI 1.2.0: while this says yes (a face or body swap is on), the way-back guard leaves them alone: it
 // took a swapped body for a look's leftovers and rebuilt the lead, and the swap went back on, over and over (Nate).
 void setGuardHold(bool (*hold)());
 bool looksOwn(const Ped& p, uint32_t item);           // 1.4.2: a piece of the look they wear, as it came
@@ -525,7 +525,7 @@ void resume(int mask);                                // 0.13.1: those looks on 
 void adopt(int w, const std::vector<metaped::Worn>& pieces);  // lead w (1 Jason, 0 Lucia) is this now: their clean state (_before, _self)
 // 0.13.1: the Wardrobe changes a look (worker fiber): kept with it and put back on whenever it goes on again.
 void pieceOn(const Ped& p, const metaped::Worn& piece);       // a piece put on p over their look (item: the one picked; key: as it went on)
-void keepOnly(const Ped& p, const std::vector<uint32_t>& clothes);  // OBM 1.3.1: only these clothes stay kept with the look
+void keepOnly(const Ped& p, const std::vector<uint32_t>& clothes);  // SolaceVI 1.3.1: only these clothes stay kept with the look
 void pieceOff(const Ped& p, uint32_t item);                   // a piece taken off p (one put on over the look, or the look's own)
 void beforeSave(const Ped& p);                               // 1.3.9: a save of the game's is let go: what's on now of what was taken off is on by choice
 void afterSave();                                            // and it's written
@@ -533,7 +533,7 @@ int stayOff(const Ped& p, const char* when, bool* cover);    // 1.3.9: pieces ta
 bool customized();                                            // the lead you are wears a look you changed
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
 bool shown(const Ped& p);                                     // and it's really on them now (beta 25)
-// Outfit & Body Manager (1.1.0): every piece a hidden ped of `model` wears in look `look` (-1: as the game builds it), with
+// SolaceVI (1.1.0): every piece a hidden ped of `model` wears in look `look` (-1: as the game builds it), with
 // their keys; the ped is made 25 m under you, invisible, and deleted again. Worker fiber.
 bool piecesOfModel(uint64_t model, int look, std::vector<metaped::Worn>* out, std::function<void(const Ped&)> also = {});  // also: the hidden ped, once built
 int wearQuiet(uint64_t model, int index, std::string* why);  // worker: look `index` of model on you, no notices; 1 on, 0 not (why)
@@ -816,7 +816,7 @@ namespace facemesh {
 // 1.3.3: the nose, lips and brows sliders, on the played character's own head model in the game's memory
 void tick(double now);  // UI fiber, every frame (nothing while those sliders are all 0)
 int searches();         // 1.3.9: how often the game's memory was searched for the lead's own head this session
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 bool selfTest(std::string* why);
 double testSearchGap(int missed);
 #endif
@@ -862,11 +862,11 @@ void built(const Ped& p, const std::vector<metaped::Worn>& on);  // worker: p wa
 uint32_t knownSet(uint32_t colour);  // beta 30: the set the game was seen drawing that colour in (0 not known)
 }  // namespace hairfollow
 // Clothing Scan (clothes_scan.cpp): what the game's people wear, into a file to send. Only in test builds: the build says so
-// (/DOBM_CLOTHES_SCAN, .github/workflows/ci.yml), so a release never has it.
-#ifndef OBM_CLOTHES_SCAN
-#define OBM_CLOTHES_SCAN 0
+// (/DSVI_CLOTHES_SCAN, .github/workflows/ci.yml), so a release never has it.
+#ifndef SVI_CLOTHES_SCAN
+#define SVI_CLOTHES_SCAN 0
 #endif
-#if OBM_CLOTHES_SCAN
+#if SVI_CLOTHES_SCAN
 namespace clothesscan { int page(); bool on(); void set(bool want); void tick(double now); }
 #endif
 namespace research {
@@ -993,7 +993,7 @@ void testWear(uint32_t id);  // lab: the menu's wear path
 void stopLooking();                            // 1.4.1: the search for somebody who wears a picked piece ends now (you save, say); nothing has changed by then
 int scanKind(const metaped::Worn& x);         // 1.4.1: 1 a garment or accessory, 0 in a place nothing is known of, -1 the body, hair, colours, makeup, tattoos, skin
 int listed(uint32_t item, uint32_t pack);     // 1.4.1: 2 in our lists (its other items too), 1 only in another variant, 0 not at all
-#if OBM_CLOTHES_SCAN
+#if SVI_CLOTHES_SCAN
 std::set<uint32_t> nobodys();                 // the pieces of our lists nobody is known to wear
 int whoWears(uint64_t model, std::set<uint32_t>* left, std::vector<uint32_t>* found);  // worker: those of `left` the game knows while model's kit is in; -1 its kit can't be asked for
 #endif
@@ -1145,10 +1145,10 @@ bool hooked();  // 1.3.8: it's read through another module's hook (changes to th
 // and a restore from it that works when the character is invisible and nothing else brings them back.
 // Reset the engine (reset.cpp, 0.12.0, issue #101 by tomycrosound): Settings > Reset the engine: every setting back to its
 // default (the settings files moved to the engine\backup, the engine reloaded) and Jason and Lucia back as they were.
-namespace resetobm {
+namespace resetours {
 int buildMenu();
 void testArmReset();  // the simulator: forget a first press and a running reset
-}  // namespace resetobm
+}  // namespace resetours
 namespace failsafe {
 void tick(double now);                    // UI fiber, every frame: a look every few seconds until each lead's point is taken, then nothing
 void beforeChange(const char* what);      // any fiber: a change to the lead you play is about to happen (the first one is kept before)
@@ -1170,7 +1170,7 @@ void testHoldModel(bool on);              // the simulator: Hold Saves While a M
 void saveCurrent();                       // Save Current As Restore Point
 int buildMenu();                          // the page (made once; Model Changer and the Wardrobe link to it)
 void testReset();                         // the simulator: a new session
-// Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), Repair Automatically leaves the
+// SolaceVI 1.2.0: while this says yes (a face or body swap is on), Repair Automatically leaves the
 // character as it is (a swapped body read as "no body" and the restore point went on over it, mid try-on).
 void setHold(bool (*holdRepair)());
 // 1.2.0: called at the start of every restore (w: the lead restored), so a face or body swap is forgotten, not put back
@@ -1243,16 +1243,16 @@ extern std::function<void(uint64_t)> simPin;
 }  // namespace looks
 // One the engine per game (instance.cpp): copies of the engine in the same game elect one that runs; the others wait.
 // Addons (addons.cpp, 0.10.0, pull request #30 by NaVAWU): other plugins that add pages to the menu through
-// include\obm_api.h.
+// include\svi_api.h.
 namespace addons {
 struct Module {
-    ObmAddonInfoFn info;
-    ObmAddonInitFn init;
-    ObmAddonShutdownFn shutdown;  // may be null
+    SviAddonInfoFn info;
+    SviAddonInitFn init;
+    SviAddonShutdownFn shutdown;  // may be null
     uint64_t base;                     // module base address: one addon per module
     std::string file;
-    const ObmAddonManifestV1* manifest = nullptr;  // (API 1.3) its static manifest, if it exports one
-    const char (*reqs)[OBM_MAX_REQUIRE] = nullptr;  // (API 1.3) its OBM_ADDON_REQUIRES lines, if it exports them
+    const SviAddonManifestV1* manifest = nullptr;  // (API 1.3) its static manifest, if it exports one
+    const char (*reqs)[SVI_MAX_REQUIRE] = nullptr;  // (API 1.3) its SVI_ADDON_REQUIRES lines, if it exports them
 };
 int buildMenu();                         // the Addons page
 int settingsMenu();                      // Settings > Advanced > Addon Settings (after buildMenu)
@@ -1263,14 +1263,14 @@ void reap(const std::vector<uint64_t>& present);  // addons whose module is no l
 void scanBegin();                        // (API 1.3) the module scan starts: addons it finds start together at its end
 void scanEnd();                          // ... it ended: they start, what they require first (dependencies)
 #ifdef _WIN32
-void found(HMODULE m, const std::wstring& path);  // the module scan: loads m if it exports obm_api_init
+void found(HMODULE m, const std::wstring& path);  // the module scan: loads m if it exports svi_api_init
 #endif
 void shutdown();                         // The engine is unloading: call every addon's shutdown
-void entitySpawned(int kind, uint64_t model, const Entity& e);  // a ped (OBM_ENTITY_PED) or vehicle the engine created; any fiber
+void entitySpawned(int kind, uint64_t model, const Entity& e);  // a ped (SVI_ENTITY_PED) or vehicle the engine created; any fiber
 void playerModelChanged(uint64_t from, uint64_t to);          // any fiber
 std::vector<std::string> dataLines(int kind);                  // lines of active addons: 0 vehicles, 1 peds, 2 scenarios, 3 locations
 std::vector<std::pair<std::string, std::string>> themeSources();  // active addons: {id, name}
-void event(uint32_t type);                                       // an event without data (OBM_EVENT_*); any fiber
+void event(uint32_t type);                                       // an event without data (SVI_EVENT_*); any fiber
 void teleported(Vector3 at, bool water);                         // any fiber
 void readSettings(const util::Ini& ini);   // settings.ini: addons_enabled, addon_job_cap, addon_disabled
 void writeSettings(util::Ini& ini);
@@ -1283,7 +1283,7 @@ std::vector<Loaded> loaded();
 void switchOff(const std::string& id, const std::string& why);  // a version taken off the Workshop: off, and saved as off
 void forgetSwitch(const std::string& id);                       // a fresh Workshop install starts switched on
 void stopForRemoval(const std::string& id);                     // its shutdown runs and it stops (not saved as off)
-void updateReady(const std::string& id, const std::string& version);  // OBM_EVENT_ADDON_UPDATE_READY
+void updateReady(const std::string& id, const std::string& version);  // SVI_EVENT_ADDON_UPDATE_READY
 }  // namespace addons
 // 1.4.1 (session.cpp): a game that ZexM, the multiplayer, runs. All of it says "story mode" when its engine isn't there.
 namespace session {
@@ -1297,14 +1297,14 @@ bool arriving();        // your own server, and ZexM isn't done loading you: not
 bool ownPed();          // you control a ped that's neither Jason nor Lucia: the one of your ZexM server, or story()
 bool story();           // 2.0.0 beta 5: story mode, and you became somebody else (game::setPlayerModel): the leads are left as they are
 bool late();            // its engine came after the menu had started
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testEngine(bool here, const std::vector<Link>& links);
 void testWalks(bool on);
 void testReset();
 #endif
 }  // namespace session
 namespace instance {
-bool claim();                // OBM 1.3.9, any thread (DllMain too): this copy runs the game when no other does
+bool claim();                // SolaceVI 1.3.9, any thread (DllMain too): this copy runs the game when no other does
 bool waitForTurn();          // UI fiber, before anything else: returns once this copy runs the game (WAITs meanwhile); false: it had to wait
 bool heartbeat(double now);  // UI fiber, every frame: false when another copy took the game over (then wait again)
 bool owner();                // this copy runs the game
@@ -1318,7 +1318,7 @@ namespace stall {
 void frame();                    // UI fiber, every frame
 void at(const char* what);       // any fiber: what is being done now (a literal; "" nothing)
 void shutdown();                 // DllMain too
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 const char* testAt();
 #endif
 }  // namespace stall
@@ -1368,13 +1368,13 @@ using Handle = uint32_t;
 struct Desc {
     std::string id, name, desc;
     float w = 100, h = 100;   // units: 1 = a pixel of a 1080-pixel-tall window at 100%
-    int anchor = 0;           // OBM_ANCHOR_*
+    int anchor = 0;           // SVI_ANCHOR_*
     float x = 0, y = 0;       // offset from the anchor, units
     float scale = 1, hz = 0;  // first size; draws a second (0: every frame)
-    uint32_t flags = 0;       // OBM_HUD_*
+    uint32_t flags = 0;       // SVI_HUD_*
 };
 // Calls the addon's draw function for one frame; false if it faulted (its drawing is dropped).
-using DrawFn = std::function<bool(const ObmHudFrameV1&)>;
+using DrawFn = std::function<bool(const SviHudFrameV1&)>;
 Handle create(void* owner, const std::string& ownerId, const std::string& ownerName, const Desc& d, DrawFn draw);  // 0: the id is taken
 bool remove(void* owner, Handle h);
 void removeAll(void* owner);          // the addon stopped: its widgets, pictures and fonts go
@@ -1382,19 +1382,19 @@ int count(void* owner);
 bool setVisible(void* owner, Handle h, bool visible);
 bool setSize(void* owner, Handle h, float w, float hgt);
 bool redraw(void* owner, Handle h);
-bool info(void* owner, Handle h, ObmHudInfoV1* out);
+bool info(void* owner, Handle h, SviHudInfoV1* out);
 // Drawing, in units: only while one of owner's widgets draws (recording(owner)); elsewhere they do nothing.
 bool recording(void* owner);
 void rect(float x, float y, float w, float h, uint32_t color);
-void boxStyled(float x, float y, float w, float h, const ObmBoxStyleV1* style);
+void boxStyled(float x, float y, float w, float h, const SviBoxStyleV1* style);
 void line(float x0, float y0, float x1, float y1, float width, uint32_t color);
 void lines(const float* xy, uint32_t n, float width, uint32_t color, bool closed);
 void poly(const float* xy, uint32_t n, uint32_t color);
 void circle(float cx, float cy, float r, float width, uint32_t color);
 void arc(float cx, float cy, float r, float width, float startDeg, float endDeg, uint32_t color);
 void textSimple(float x, float y, const char* utf8, float size, uint32_t color, uint32_t flags);
-void textStyled(float x, float y, const char* utf8, const ObmTextStyleV1* style);
-float measure(const char* utf8, const ObmTextStyleV1* style, float* outHeight);  // anywhere
+void textStyled(float x, float y, const char* utf8, const SviTextStyleV1* style);
+float measure(const char* utf8, const SviTextStyleV1* style, float* outHeight);  // anywhere
 void image(uint32_t tex, float x, float y, float w, float h, float opacity, uint32_t glow);  // glow 0: a plain picture
 void clipBegin(float x, float y, float w, float h, float radius);
 void clipEnd();
@@ -1433,13 +1433,13 @@ struct HotkeyDesc {
     int key = 0, mods = 0, pad = 0;
     uint32_t flags = 0;
 };
-using HotkeyFn = std::function<void(uint32_t hotkey, uint32_t event)>;  // OBM_HOTKEY_DOWN / UP / REPEATED
+using HotkeyFn = std::function<void(uint32_t hotkey, uint32_t event)>;  // SVI_HOTKEY_DOWN / UP / REPEATED
 uint32_t hotkeyAdd(void* owner, const std::string& ownerId, const std::string& ownerName, const HotkeyDesc& d, HotkeyFn fn);
 bool hotkeyRemove(void* owner, uint32_t h);
 void removeAll(void* owner);         // its hotkeys, and any input it was keeping from the game
 int hotkeyCount(void* owner);
 bool hotkeyMine(void* owner, uint32_t h);
-uint32_t hotkeyState(void* owner, uint32_t h);  // OBM_INPUT_* this frame
+uint32_t hotkeyState(void* owner, uint32_t h);  // SVI_INPUT_* this frame
 bool hotkeySetEnabled(void* owner, uint32_t h, bool on);
 struct HotkeyNow { int key = 0, mods = 0, pad = 0; bool enabled = true; std::string keyText, padText; };
 bool hotkeyInfo(void* owner, uint32_t h, HotkeyNow* out);
@@ -1456,9 +1456,9 @@ int padCombos(int* out, int max);
 uint32_t keyState(int vk);
 int modifiers();
 std::string typed();                 // starts collecting on the first call
-bool pad(ObmPadStateV1* out);
-bool mouse(ObmMouseStateV1* out);
-uint32_t capture(void* owner, uint32_t what);  // OBM_CAPTURE_*: those that took
+bool pad(SviPadStateV1* out);
+bool mouse(SviMouseStateV1* out);
+uint32_t capture(void* owner, uint32_t what);  // SVI_CAPTURE_*: those that took
 bool blockKey(int vk);
 bool keyboardCaptured();             // an addon keeps the keyboard this frame (Key Bindings pause)
 std::string inputName(int key, int mods, int pad);
@@ -1470,9 +1470,9 @@ void writeSettings(util::Ini& ini);
 
 #include "workshop.h"  // the Workshop (0.13.5): wcrypto, json, net and workshop
 // Services for addons (0.14.1, answered in addons.cpp): what Jason or Lucia wears and their body shape, read and set by
-// other plugins (obm.wardrobe.current / .wear, obm.bodyshape.get / .set). UI fiber.
+// other plugins (svi.wardrobe.current / .wear, svi.bodyshape.get / .set). UI fiber.
 namespace wardrobe {
-// Outfit & Body Manager 1.2.0: while this says yes (a face or body swap is on), a Wardrobe pick goes on (or off) the
+// SolaceVI 1.2.0: while this says yes (a face or body swap is on), a Wardrobe pick goes on (or off) the
 // character as they are, with no build of their look from the wardrobe (a build put their own head back over the swap).
 void setLiveWhen(bool (*liveOnly)());
 void setShownName(std::string (*fn)());  // 1.3.9: who the lead you are looks like now ("": themselves), for what is said on screen
@@ -1599,15 +1599,15 @@ bool isClothesOnly(const std::string& list);
 // one put on by its index there (the Hair Color Picker row).
 std::vector<std::pair<uint32_t, std::string>> hairColours(bool facial);
 void wearHairColour(uint32_t item, const std::string& name);
-// Outfit & Body Manager 1.2.0, Undo: the clothes and accessories in `was` back on me, one by one, with no build. What
+// SolaceVI 1.2.0, Undo: the clothes and accessories in `was` back on me, one by one, with no build. What
 // isn't in `was` only comes off once every piece of it is back on (so a piece that won't go back never leaves them bare);
 // never the person, hair or beards. Worker. How many pieces didn't go back on.
 int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was);
-// Outfit & Body Manager 1.2.1: the game's own wardrobe (at a safehouse) changed what the lead wears while they wear a look
+// SolaceVI 1.2.1: the game's own wardrobe (at a safehouse) changed what the lead wears while they wear a look
 // (a face or body swap that comes with someone's whole look): `on` goes onto the look, `off` comes off it, both kept with
 // the look, and the look built again once, so the outfit the game holds for them is the new one. Worker.
 void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off, const std::vector<uint32_t>& all = {});
-int makeupPage();  // Outfit & Body Manager 1.3.0: Face & Body > Makeup (makeup, brows, facial hair, their colours)
+int makeupPage();  // SolaceVI 1.3.0: Face & Body > Makeup (makeup, brows, facial hair, their colours)
 void bodyRows(ui::Menu& m);  // 1.3.9: Face & Body > Body Hair, Skin Details: what the game's people wear, sorted into groups
 bool isClothingCat(uint32_t cat);  // what clothesBack puts back and takes off: clothes and accessories (not hair or the body)
 // 1.3.9 (Nate: "it should have the black shorts ... but i have no pants"): the game files a few of the Wardrobe's clothes with
@@ -1640,7 +1640,7 @@ int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved 
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
 std::vector<metaped::Worn> clothesOf(const Ped& from);  // 1.3.9: those clothes, read now
 int copyOutfit(const std::vector<metaped::Worn>& pieces, const std::string& whose);  // 1.3.9, worker: and put on you, as copyOutfitOf does
-// Outfit & Body Manager 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on
+// SolaceVI 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on
 // whom, the part its camera is on (0 whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands) and when it went on; false
 // when none is on, its camera isn't, or one is being changed. previewPause(true): no new piece goes on until false.
 bool previewNow(uint32_t* item, Ped* who, int* part, double* since);
@@ -1649,7 +1649,7 @@ void previewPause(bool on);
 namespace bodyshape {
 bool serviceGet(const std::string& who, json::Value* out, std::string* why);   // who: "jason", "lucia", "" the played one
 bool serviceSet(const std::string& who, const json::Value& shape, std::string* why);
-// Outfit & Body Manager (1.1.0): Body Swap's match. A ped's body controls (id -> value) and size, read off any ped; the
+// SolaceVI (1.1.0): Body Swap's match. A ped's body controls (id -> value) and size, read off any ped; the
 // played character's sliders set to come as close to them as they allow (how many values changed, -1 not Jason or Lucia);
 // the sliders as text and back (for the way back).
 struct PedBody { std::map<uint32_t, float> controls; float size = 0.f; };
@@ -1657,7 +1657,7 @@ bool readPedBody(const Ped& p, PedBody* out);
 float testOldSize(float was, float theirs);
 bool sizeOfSwap(float size, const std::string& who);  // 1.3.9: a height an older version stopped short of a swap's: theirs instead, once
 int matchBody(const PedBody& donor, const std::string& who = "");  // who: "jason", "lucia", "" the played one
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 // The menu test: a stand-in body for Jason's sliders (testBody)
 extern std::function<bool(const Ped&, PedBody*)> simBody;  // the body of a stand-in ped
 void testOwnBody(int who, const std::map<uint32_t, float>& values);  // 1 Lucia, 0 Jason: their own values, as read off them

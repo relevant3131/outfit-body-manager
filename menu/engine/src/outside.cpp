@@ -1,4 +1,4 @@
-// Outfit & Body Manager 1.3.9: another mod that looks after the lead too.
+// SolaceVI 1.3.9: another mod that looks after the lead too.
 //
 // Nate (25 Dec): "the male full swap and full swap with someone near you is sorta broken i see different peds". His log,
 // 22:00:47 to 22:01:09 and 22:07:37 to 22:07:43: the swap was on, and a second later another mod built Jason afresh and dressed
@@ -16,7 +16,7 @@
 //  * once. When the lead is built again after that too, trying the same thing again would only do the same again (his log, 25 Dec
 //    23:32:11 to 23:32:42, "why is he spawning constantly": every 9 s). They stay as they are then, it's said once, and it's tried
 //    again when something is picked.
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "core.h"
 
 #include <algorithm>
@@ -79,7 +79,7 @@ void save() {
         for (uint32_t i : g_learned[w]) s += (s.empty() ? "" : ",") + util::fmt("%08X", i);
         ini.set(w ? "jason_avoid" : "lucia_avoid", s);
     }
-    ini.save(path(), "# Outfit & Body Manager: small pieces many people share that made another mod turn Jason or Lucia back. A near one goes on instead.\n");
+    ini.save(path(), "# SolaceVI: small pieces many people share that made another mod turn Jason or Lucia back. A near one goes on instead.\n");
 }
 bool onLead(int w) { return w == 0 || w == 1; }
 }  // namespace
@@ -352,7 +352,7 @@ bool settledNow(int w) {
 void picked(int w) {
     if (onLead(w)) g_w[w].settled = g_w[w].tell = false, g_w[w].triedAt = g_w[w].triedFrom = -1e9, g_w[w].tries = 0;
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReset() {
     for (int w = 0; w < 2; ++w) g_w[w] = Watch{}, g_learned[w].clear(), g_theirs[w].clear(), g_kept[w].clear(), g_record[w] = g_armed[w] = false, g_own[w].clear(), g_late[w].clear();
     g_readAt = g_gameAt = -1e9, g_leadWas = -1, g_loaded = true;

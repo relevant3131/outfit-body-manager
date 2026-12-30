@@ -1,5 +1,5 @@
 """
-post_faq.py - posts the Outfit & Body Manager FAQ in the Discord FAQ channel: one embed with the questions, and the
+post_faq.py - posts the SolaceVI FAQ in the Discord FAQ channel: one embed with the questions, and the
 four step pictures (media/faq) shown in it as a gallery (Discord shows up to four pictures in one embed when the
 message's embeds share one link). It pings nobody.
 
@@ -51,7 +51,7 @@ FAQ = [
      "**Save As...** lets you type a name."),
     ("How do I export (share) a look?",
      "1. Save it in game (picture 1).\n"
-     "2. Open the **Outfit & Body Manager** app on your PC, pick it in **Your library** and press **Share**.\n"
+     "2. Open the **SolaceVI** app on your PC, pick it in **Your library** and press **Share**.\n"
      "3. Press **Copy code** and paste it here or send it to a friend (picture 2)."),
     ("How do I import a look?",
      "1. Copy the whole code. It starts with **OUTFIT1-**, **BODY1-** or **BOTH1-**.\n"
@@ -82,13 +82,13 @@ FAQ = [
     ("Do I have to turn off my other mods?",
      "No. It runs beside them, and nothing has to be switched off or moved."),
 ]
-FOOTER = "Outfit & Body Manager  \u00b7  free, for GTA VI story mode"
+FOOTER = "SolaceVI  \u00b7  free, for GTA VI story mode"
 
 
 def build_message():
     """The message: one embed with the questions, then three that only carry pictures (shown inside the first)."""
     first = {
-        "title": "Outfit & Body Manager: FAQ",
+        "title": "SolaceVI: FAQ",
         "url": LINK,
         "description": DESCRIPTION,
         "color": COLOR,
@@ -138,7 +138,7 @@ def check(msg):
 
 
 def as_text():
-    lines = ["Outfit & Body Manager: FAQ", "", DESCRIPTION, ""]
+    lines = ["SolaceVI: FAQ", "", DESCRIPTION, ""]
     for q, a in FAQ:
         lines += [f"**{q}**", a, ""]
     lines.append(FOOTER)

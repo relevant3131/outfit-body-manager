@@ -1,4 +1,4 @@
-// Outfit & Body Manager - the Director (1.3.2, Jamie Cross: "menus can spawn NPCs but they suck at dressing them, playing
+// SolaceVI - the Director (1.3.2, Jamie Cross: "menus can spawn NPCs but they suck at dressing them, playing
 // animations and placing them. If I want Jason and another character to drink at the bar, it's almost impossible to set
 // up the scene"). Home > Director: add people to a scene, dress them in any saved outfit or one of their own looks, put
 // them exactly where they go (a step at a time, turned, brought in front of you, frozen in place), and play one of the
@@ -14,7 +14,7 @@
 #include "library.h"
 #include "omui.h"
 #include "../engine/src/engine.h"
-#include "../engine/src/obm_engine.h"
+#include "../engine/src/svi_engine.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -390,7 +390,7 @@ void applyPart() {
     const Ped p = poseTarget();
     if (!game::exists(p) || g_part < 0 || g_part >= kPartCount) return;
     if (!boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
-                                         "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
+                                         "SolaceVI folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
                                          (getHookVersion() >> 8) & 255, getHookVersion() & 255);
     if (cantPose(p)) return;
     const int tag = kParts[g_part].tag, alt = kParts[g_part].alt;
@@ -550,7 +550,7 @@ void saveSpeeds() {
     ini.load(iniPath());
     ini.setf("pose_speed", g_poseSpeed);
     ini.setf("move_speed", g_moveSpeed);
-    ini.saveSoon(iniPath(), "; Outfit & Body Manager: the Director's Pose Live and Move Live speeds");
+    ini.saveSoon(iniPath(), "; SolaceVI: the Director's Pose Live and Move Live speeds");
 }
 
 // ---- 1.3.3: My Poses and My Scenes, files of the library (library\poses, library\scenes) like the outfits, so the
@@ -734,7 +734,7 @@ void applySize() {
             return util::notify("Body Part Sizes needs VISE 1.0.0 or newer. Update VISE with its own installer, then start the game again.");
 #endif
         return util::notify("Body Part Sizes needs ViceHook 0.28.1 or newer (yours is %u.%u.%u). Close the game and run update.bat "
-                            "in the Outfit & Body Manager folder: it puts in a new ViceHook.", (v >> 16) & 255, (v >> 8) & 255, v & 255);
+                            "in the SolaceVI folder: it puts in a new ViceHook.", (v >> 16) & 255, (v >> 8) & 255, v & 255);
     }
     const SizePart& sp = kSizeParts[g_sizePart];
     g_len = std::max(sp.lenLo, std::min(sp.lenHi, g_len));
@@ -844,7 +844,7 @@ void posesPage(ui::Menu& m) {
         m.action(e.name, "Puts this pose on who you picked (Right: delete it).", [text = e.data.s("pose"), name = e.name] {
             if (many()) return util::notify("Pick one person in Who first.");
             if (!boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
-                                         "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
+                                         "SolaceVI folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
                                          (getHookVersion() >> 8) & 255, getHookVersion() & 255);
             if (friendGone() || cantPose(poseTarget())) return;
             putPose(poseTarget(), poseOf(text));
@@ -1009,7 +1009,7 @@ void leadSizesKeep(const Ped& p) {
     util::Ini ini;
     ini.load(iniPath());
     ini.set(leadSizeKey(w), sizesText(g_leadSize[w]));
-    ini.saveSoon(iniPath(), "; Outfit & Body Manager: the Director's Pose Live and Move Live speeds, and Jason's and Lucia's Body Part Sizes");
+    ini.saveSoon(iniPath(), "; SolaceVI: the Director's Pose Live and Move Live speeds, and Jason's and Lucia's Body Part Sizes");
 }
 std::string leadSizesTextNow() {
     const int w = game::lead();
@@ -1280,7 +1280,7 @@ void liveStart(bool move) {
     if (many()) return util::notify("Pick one person in Who first: live posing works on one at a time.");
     if (friendGone() || cantPose(selected())) return;
     if (!move && !boneSet()) return util::notify("Posing needs ViceHook 0.20.0 or newer (yours is %u.%u.%u). Close the game and run update.bat in the "
-                                         "Outfit & Body Manager folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
+                                         "SolaceVI folder: it puts in a new ViceHook.", (getHookVersion() >> 16) & 255,
                                          (getHookVersion() >> 8) & 255, getHookVersion() & 255);
     g_live = true, g_liveMove = move, g_liveLast = util::now(), g_livePrev = 0xFFFF;
     for (int vk = 1; vk < 256; ++vk) g_keyWas[vk] = keyDown(vk);  // the Enter that chose this row isn't a press in live mode

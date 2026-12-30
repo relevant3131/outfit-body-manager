@@ -1,4 +1,4 @@
-// Outfit & Body Manager 1.3.9 - what the menu costs in the game, for ViceHook.log (cost.cpp).
+// SolaceVI 1.3.9 - what the menu costs in the game, for ViceHook.log (cost.cpp).
 #pragma once
 #include <string>
 #include <vector>
@@ -17,7 +17,7 @@ private:
 };
 // UI fiber, once a frame after the work: a few lines in the log a minute after the start, then every 5 minutes.
 void frame(double now, bool menuOpen);
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReset();
 std::vector<std::string> testLines(double now);  // the first two lines, as they would be written now
 #endif

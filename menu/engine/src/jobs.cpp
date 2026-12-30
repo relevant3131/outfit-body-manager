@@ -5,7 +5,7 @@
 // for the game's async task, model loading, ground probing) is posted here and runs on the worker
 // fiber, so the menu keeps drawing and responding meanwhile. Both fibers run on the same thread and
 // only switch at WAIT, so the queue needs no locking.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 namespace jobs {
 namespace {
@@ -32,7 +32,7 @@ bool busy() { return !g_current.empty() || !g_queue.empty(); }
 const char* current() { return g_current.c_str(); }
 unsigned ran() { return g_ran; }
 
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 // The menu test: the jobs posted so far (and those they post), run one after another where they are.
 int runPosted() {
     int n = 0;

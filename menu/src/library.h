@@ -1,4 +1,4 @@
-// Outfit & Body Manager - My Outfits, My Characters and its Bodies page (library.cpp).
+// SolaceVI - My Outfits, My Characters and its Bodies page (library.cpp).
 #pragma once
 #include <cstddef>
 #include <functional>

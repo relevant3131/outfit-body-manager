@@ -1,4 +1,4 @@
-// Outfit & Body Manager - the menu (our own; omui.cpp).
+// SolaceVI - the menu (our own; omui.cpp).
 //
 // The engine's pages (the engine's wardrobe, Body Shape and Restore Character code) build their rows through the engine's
 // ui:: page API, declared in engine/src/core.h. omui.cpp is this tool's own implementation of that API: its own look,
@@ -15,7 +15,7 @@
 
 namespace ui { struct Menu; }
 namespace omui {
-// ---- Settings (OutfitBodyManager\settings.ini) ------------------------------------------------------------------------
+// ---- Settings (SolaceVI\settings.ini) ------------------------------------------------------------------------
 struct Look {
     int accent = 0;        // index into accentNames()
     int side = 0;          // 0 left (the default since 1.1.0), 1 right

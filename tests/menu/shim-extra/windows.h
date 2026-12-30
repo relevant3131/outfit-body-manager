@@ -1,8 +1,8 @@
 // The menu test only: what the tool uses beyond the engine's simulator windows.h (tests/menu/shim).
 #pragma once
 #include_next <windows.h>
-#ifndef OBM_SHIM2
-#define OBM_SHIM2
+#ifndef SVI_SHIM2
+#define SVI_SHIM2
 inline unsigned long long GetTickCount64() { return (unsigned long long)(g_simTime * 1000); }
 #define VK_F24 0x87
 #define VK_LWIN 0x5B

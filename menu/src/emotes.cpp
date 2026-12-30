@@ -1,13 +1,13 @@
-// Outfit & Body Manager 2.0.0 beta 4 - the emote wheel's favorites (Nate: "an emote wheel, sort of like Fortnite ... you can go to
+// SolaceVI 2.0.0 beta 4 - the emote wheel's favorites (Nate: "an emote wheel, sort of like Fortnite ... you can go to
 // anyone you want and you can click to favorite and it'll add to that wheel").
 //
-// Kept in a file of their own, OutfitBodyManager\emote_wheel.txt, one a line: the animation's number, its group and its name. Nothing
+// Kept in a file of their own, SolaceVI\emote_wheel.txt, one a line: the animation's number, its group and its name. Nothing
 // else is in it, and saved outfits and characters know nothing about it. A line that can't be read is left out of the wheel, and
 // stays in the file (a later version may know what to do with it).
 #include "emotes.h"
 
 #include "director.h"
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "omui.h"
 
 #include <algorithm>
@@ -104,7 +104,7 @@ std::string shortName(const std::string& name) {
 char madeFor(const std::string& name) {
     return name.find("(Female)") != std::string::npos ? 'f' : name.find("(Male)") != std::string::npos ? 'm' : 0;
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReload() { g_read = false; }
 #endif
 }  // namespace emotes

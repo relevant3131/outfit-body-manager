@@ -1,4 +1,4 @@
-// Outfit & Body Manager - promo pictures of the in-game menu (tools/promo/make_promo.sh).
+// SolaceVI - promo pictures of the in-game menu (tools/promo/make_promo.sh).
 //
 // The real menu code (omui.cpp and the library pages) draws pages on the stand-in game of tests/menu, the way
 // tests/menu/menu_test.cpp runs it, and each frame's drawing is kept as a .jsonl file for make_promo.py. Pages the
@@ -41,10 +41,10 @@ static void shot(std::vector<int> path, int sel, const char* name) {
 }
 
 int main() {
-    const char* r = getenv("OBM_TEST_ROOT");
+    const char* r = getenv("SVI_TEST_ROOT");
     g_root = r ? r : "promo-run/";
     if (g_root.back() != '/') g_root += '/';
-    const std::string base = g_root + "mods/OutfitBodyManager/library/";
+    const std::string base = g_root + "mods/SolaceVI/library/";
     if (system(("mkdir -p '" + base + "outfits' '" + base + "bodies' '" + base + "both'").c_str())) return 2;
     outfit(base + "outfits/", "vice-city-nights.json", "Vice City Nights", true);
     outfit(base + "outfits/", "beach-day.json", "Beach Day");
@@ -63,7 +63,7 @@ int main() {
         saveFile(base + "both/" + f + ".json", std::string("{\"type\":\"both\",\"format\":1,\"name\":\"") + ch + "\",\"who\":\"lucia\",\"outfit\":\"12510F45\","
                  "\"shape\":{\"body\":{\"belly_fat\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n");
     }
-    saveFile(g_root + "mods/OutfitBodyManager/settings.ini", "layout=2\nslots_moved=1\n");
+    saveFile(g_root + "mods/SolaceVI/settings.ini", "layout=2\nslots_moved=1\n");
     // 1.3.3: a few saved scenes and themes for My Scenes and My Themes
     if (system(("mkdir -p '" + base + "scenes' '" + base + "themes'").c_str())) return 2;
     for (const char* sc : {"Drinks at the Bar", "Beach Party", "Rooftop Shoot", "Car Meet"})
@@ -78,7 +78,7 @@ int main() {
     i18n::load();
     models::load();
     library::init();
-    obmTestBuildMenus();
+    sviTestBuildMenus();
     frames(2);
 
     // Face Swap, as the game shows it for Lucia with Vicki's face on

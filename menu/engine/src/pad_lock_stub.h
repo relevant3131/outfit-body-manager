@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 4 - Lock Controls: the menu's own small stub that keeps a pad's two triggers from the game
+// SolaceVI 2.0.0 beta 4 - Lock Controls: the menu's own small stub that keeps a pad's two triggers from the game
 // (pads.cpp puts it in front of the pad filter the first time the controls are locked, never before). A header of its own, so
 // tests/menu/lock_stub_test.cpp can run these very bytes with Windows' calling convention.
 //

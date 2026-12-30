@@ -1,5 +1,5 @@
 # Builds a stand-in ViceHook.dll from menu\sdk\vicehook\ViceHook.def (stubs), the test program, and runs it on the built
-# menu\build\OutfitBodyManager.asi. Needs the MSVC tools on PATH (a VS developer prompt).
+# menu\build\SolaceVI.asi. Needs the MSVC tools on PATH (a VS developer prompt).
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $work = Join-Path $env:RUNNER_TEMP "hookchain"
@@ -13,12 +13,12 @@ cl /nologo /LD vicehook_stub.c /Fe:ViceHook.dll | Out-Host
 if ($LASTEXITCODE) { throw "stub ViceHook.dll didn't build" }
 cl /nologo /EHsc /O2 "$root\tests\hookchain\hookchain.cpp" /Fe:hookchain.exe | Out-Host
 if ($LASTEXITCODE) { throw "hookchain.exe didn't build" }
-Copy-Item "$root\menu\build\OutfitBodyManager.asi" . -Force
-Copy-Item OutfitBodyManager.asi SecondCopy.asi -Force
+Copy-Item "$root\menu\build\SolaceVI.asi" . -Force
+Copy-Item SolaceVI.asi SecondCopy.asi -Force
 # Snow at Your Feet off, as a player would: its thread waits for the game, and the test unloads the first copy under it
-New-Item -ItemType Directory -Force OutfitBodyManager | Out-Null
-Set-Content -Encoding ascii OutfitBodyManager\snow_feet.off ""
-.\hookchain.exe OutfitBodyManager.asi SecondCopy.asi
+New-Item -ItemType Directory -Force SolaceVI | Out-Null
+Set-Content -Encoding ascii SolaceVI\snow_feet.off ""
+.\hookchain.exe SolaceVI.asi SecondCopy.asi
 $r = $LASTEXITCODE
 Pop-Location
 if ($r) { throw "the hook chain test failed" }

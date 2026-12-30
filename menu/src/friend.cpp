@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 29 - a friend (Hanna, 30 Dec: "create a ped then make them our friend", "just needs to get in cars w
+// SolaceVI 2.0.0 beta 29 - a friend (Hanna, 30 Dec: "create a ped then make them our friend", "just needs to get in cars w
 // us attack if we get attacked sorta keep that jason or lucia depending who you are behavior", "just freeroam lets not overcomplicate it").
 //
 // One of your saved peds comes along: a ped of that person's own model wearing the save (faces::dressFriend). What makes them a
@@ -27,14 +27,14 @@
 #include "director.h"
 #include "library.h"
 #include "omui.h"
-#include "../engine/src/obm_engine.h"
+#include "../engine/src/svi_engine.h"
 
 #include <algorithm>
 #include <cmath>
 #include <map>
 
 namespace pal {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 std::function<std::vector<Ped>()> simNear;  // the simulator: who's around you
 #endif
 namespace {
@@ -106,7 +106,7 @@ void keepLast(const std::string& file) {
     g_last = file, g_lastRead = true;
     util::Ini ini;
     ini.set("last", file);
-    ini.save(util::stateDir() + L"friend.ini", "# Outfit & Body Manager: who came along last (Friend > Bring Back)\n");
+    ini.save(util::stateDir() + L"friend.ini", "# SolaceVI: who came along last (Friend > Bring Back)\n");
 }
 std::wstring personPath() { return util::stateDir() + L"friend_person.json"; }
 void keepPerson(const library::PedSave& s) {
@@ -401,7 +401,7 @@ void wear(const std::string& file, const std::string& outfit, const std::string&
 
 // ---- somebody in the street ------------------------------------------------------------------------------------------------------------
 std::vector<Ped> around(const Ped& me) {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     return simNear ? simNear() : std::vector<Ped>{};
 #endif
     return game::pedsNear(me, 24);
@@ -865,7 +865,7 @@ void shutdown() {
     g_f.street && g_f.stage == WITH ? letGo(g_f.ped) : removePed(g_f.ped);
     g_f = Friend{};
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReset() { ++g_run, g_f = Friend{}, g_w = Watch{}, g_hands = Hands{}, g_give = Give{}, g_said.clear(), g_leaving.clear(), g_walked = Ped{}, g_near = Near{}, g_nearAt = -1e9, g_person = {}, g_last.clear(), g_lastRead = false, g_gone = false; }
 void testForgetSaid() { g_said.clear(); }
 Peek peek() { return {g_f.ped.valid(), g_f.ped.a, int(g_f.stage)}; }

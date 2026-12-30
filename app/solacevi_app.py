@@ -1,12 +1,12 @@
 """
-outfit_manager.py - SolaceVI (the desktop app), its window: the in-game menu's Home as a program.
+solacevi_app.py - SolaceVI (the desktop app), its window: the in-game menu's Home as a program.
 
 The same library as the in-game menu (R3 + d-pad Left, or F3): save an outfit, a body or both in game and it's here; add
 a code here and it's in the menu straight away. Every page is a function (p_home, p_looks, ...) that draws itself on the
 stage (stage.py) in the menu's glass (glass.py); go() opens one, back() goes back. What the library, the codes and the
 game folder do is in omcore.py.
 
-Run:  python outfit_manager.py        (needs Pillow)
+Run:  python solacevi_app.py        (needs Pillow)
 """
 import json
 import os
@@ -49,7 +49,7 @@ IN_GAME = {OUTFITS: "My Looks", BODIES: "My Looks, Characters, Bodies", BOTH: "M
 
 def app_dir():
     base = os.environ.get("APPDATA") or str(Path.home() / ".local" / "share")
-    return Path(base) / "OutfitBodyManager"
+    return Path(base) / "SolaceVI"
 
 
 def old_app_dir():
@@ -1307,9 +1307,9 @@ class App(tk.Tk):
 
     def menu_current(self):
         """GameDir.menu_is_current for the menu next to this app, worked out again only when either file changes."""
-        ours = scripts_dir() / "OutfitBodyManager.asi"
+        ours = scripts_dir() / "SolaceVI.asi"
         key = []
-        for p in (ours, (self.game.mods or Path(".")) / "OutfitBodyManager.asi"):
+        for p in (ours, (self.game.mods or Path(".")) / "SolaceVI.asi"):
             try:
                 st = p.stat()
                 key.append((str(p), st.st_size, st.st_mtime_ns))
@@ -1320,7 +1320,7 @@ class App(tk.Tk):
         return self._menu_now
 
     def renew_menu(self):
-        why = self.game.install_menu(scripts_dir() / "OutfitBodyManager.asi")
+        why = self.game.install_menu(scripts_dir() / "SolaceVI.asi")
         self.trouble = self.find_trouble()
         self.again()
         if why:
@@ -1349,7 +1349,7 @@ class App(tk.Tk):
 
         def get():
             req = urllib.request.Request(RELEASES_API.format(repo=release_repo()),
-                                         headers={"User-Agent": "OutfitBodyManager-app", "Accept": "application/vnd.github+json"})
+                                         headers={"User-Agent": "SolaceVI-app", "Accept": "application/vnd.github+json"})
             with urllib.request.urlopen(req, timeout=8) as r:
                 return json.loads(r.read().decode("utf-8"))
 

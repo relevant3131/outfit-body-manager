@@ -15,7 +15,7 @@
 // Translations (0.10.0): item, category and notification text in the selected language, by xuanwoa
 // (github.com/xuanwoa, pull request #15).
 #include <functional>
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <algorithm>
 #include <iterator>
@@ -360,7 +360,7 @@ int whoMale() {
     if (session::story()) return PED::IS_PED_MALE(game::me()) != 0;  // 2.0.0 beta 5: whose clothes fit the person you became
     // The story character whose ped you are (or were before a model change).
     const Ped base = game::basePed();
-    {  // Outfit & Body Manager (1.1.0): the record and the ped's model together, so Jason is never taken for Lucia when
+    {  // SolaceVI (1.1.0): the record and the ped's model together, so Jason is never taken for Lucia when
        // the game gives both the same ped (game::leadOfPed)
         const int l = game::leadOfPed(base);
         if (l >= 0) return l;
@@ -468,7 +468,7 @@ void saveOutfits(const util::Ini& ini) {
             k.find(' ') == std::string::npos && !kv.second.empty())
             clean.set(k, kv.second);
     }
-    clean.save(outfitsPath(), "# Outfit & Body Manager saved outfits: jason_N / lucia_N: the item ids each story character wears (Wardrobe > Outfits);\n"
+    clean.save(outfitsPath(), "# SolaceVI saved outfits: jason_N / lucia_N: the item ids each story character wears (Wardrobe > Outfits);\n"
                               "# slot.N = model|outfit: an outfit of any ped, with its model (0.10.0; see docs/DEVELOPING.md);\n"
                               "# =item:category[:key] every piece worn when it was saved (0.11.0, put back 1:1); count.* how many slots\n");
 }
@@ -509,9 +509,9 @@ void fitsAfterAll(const Ped& p, uint32_t id);  // 1.3.9: not greyed out after al
 bool showsOn(const std::vector<uint32_t>& on, uint32_t id);  // 1.3.9: on itself, or by the parts it's made of
 void drawnAnew(const Ped& p, uint32_t id, const std::string& name, bool cloth);  // 1.3.9, worker: see there
 bool g_bakeHold = false;  // 0.13.1: a batch of changes to a look from Wear Their Look: one build of the look at the end, not one per piece
-// Outfit & Body Manager 1.1.4: Preview While Browsing. Rest on a piece in a Wardrobe list for a moment and it goes on the
+// SolaceVI 1.1.4: Preview While Browsing. Rest on a piece in a Wardrobe list for a moment and it goes on the
 // character for a look; move on and it comes off again, leave the list and what they wore is back. Select it to keep it.
-bool g_preview = false;  // OBM 1.2.0: off until turned on (it took picked pieces back off in a test build)
+bool g_preview = false;  // SolaceVI 1.2.0: off until turned on (it took picked pieces back off in a test build)
 std::vector<uint32_t> g_fitTodo;               // 1.3.9: the open list's hair and makeup rows, still to be looked at (fitTick)
 std::vector<uint32_t> g_rowItem;               // the item each row of the category page stands for (0: none, or worn)
 std::vector<uint32_t> g_rowPack;               // 1.4.1, Search All Clothing: and its pack, for an extra piece
@@ -1253,7 +1253,7 @@ bool anyCovers(const std::vector<uint32_t>& cats) {
     return std::any_of(cats.begin(), cats.end(), [](uint32_t c) { return metaped::covers(c); });
 }
 bool (*g_liveWhen)() = nullptr;
-std::vector<metaped::Worn> g_lookStripped;  // OBM 1.2.0: what Take Off Everything took off a look (Put Clothes Back)
+std::vector<metaped::Worn> g_lookStripped;  // SolaceVI 1.2.0: what Take Off Everything took off a look (Put Clothes Back)
 Ped g_lookStrippedPed;
 // The Wardrobe's own way: the piece in Jason's or Lucia's wardrobe, and the look built from it (worker fiber).
 uint32_t g_lastHairstyle[2] = {0, 0};  // 1.3.8: the last hairstyle that went on the wardrobe's way (0 Lucia, 1 Jason)
@@ -1277,7 +1277,7 @@ void savePicks() {
     for (const SkinPick& k : g_skinPicks)
         ini.set(util::fmt("%016llX.%08X", (unsigned long long)k.model, k.item),
                 util::fmt("%08X %08X %08X %016llX %08X %d %d", k.cat, k.was.item, k.was.cat, (unsigned long long)k.was.key.lo, k.was.key.hi, k.was.key.gender, k.was.keyAt >= 0 ? 1 : 0));
-    if (!ini.save(picksPath(), "# Outfit & Body Manager: brows, lashes, body hair and skin details picked for Lucia and Jason, and their own in that place\n"))
+    if (!ini.save(picksPath(), "# SolaceVI: brows, lashes, body hair and skin details picked for Lucia and Jason, and their own in that place\n"))
         util::log("wardrobe: couldn't write picks.ini");
 }
 void loadPicks() {
@@ -1579,7 +1579,7 @@ void setPiece(uint32_t id, std::string name, bool on) {
     // 0.13.1: Jason or Lucia in a look from Wear Their Look: the piece goes on (or off) the look itself, as on any ped,
     // and stays with the look (wearlook.cpp keeps it and puts it back whenever the look goes on). Their wardrobe isn't
     // changed: a wardrobe change builds them from it, and the build would take the look off.
-    // Outfit & Body Manager 1.2.0: the same over a face or body swap (setLiveWhen): a wardrobe build gave Lucia her own head
+    // SolaceVI 1.2.0: the same over a face or body swap (setLiveWhen): a wardrobe build gave Lucia her own head
     // back over the swapped face, and the swap went back on over the build, piece by piece (Nate: Valentina's face, then
     // nothing went on and the character broke). Over the swap, like an outfit from My Outfits (faces::wearOutfitOver).
     if (wearlook::active() || (g_liveWhen && g_liveWhen())) {
@@ -1587,7 +1587,7 @@ void setPiece(uint32_t id, std::string name, bool on) {
         const std::string who = whoLabel();
         if (on) {
             keepOff("you put something on");
-            // Outfit & Body Manager 1.3.0: makeup, brow gel, nails and tattoos over a face or body swap (not a look): when the
+            // SolaceVI 1.3.0: makeup, brow gel, nails and tattoos over a face or body swap (not a look): when the
             // game has no key for one on this body (Nate: "80s Pop Shimmer ... no such piece for this body"), it goes on the
             // Wardrobe's own way, and the swap is put back over the build (faces.cpp's watch).
             const CatItem* c = catalog(id);
@@ -1683,7 +1683,7 @@ void takeAll() {
     jobs::post(i18n::tr("Taking clothes off").c_str(), [target, model, who] {
         if (game::me() != target || game::modelOf(target) != model) return util::notify(i18n::tr("You changed character before the clothes came off").c_str());
         if (wearlook::lookOn(target)) {
-            // On a look (Wear Their Look, or a face or body from someone's whole look): Outfit & Body Manager 1.2.0, no
+            // On a look (Wear Their Look, or a face or body from someone's whole look): SolaceVI 1.2.0, no
             // limits: the clothes come off too, not only the accessories (Nate: Take Off Everything did nothing as Vicki,
             // Mandy or Valentina). Kept off the look, and the look built again once with them off, as an outfit over a
             // look is (copyClothes), so no part of the body goes missing. Undo puts them back.
@@ -1698,7 +1698,7 @@ void takeAll() {
             WAIT(300);
             const std::vector<metaped::Worn> now = everyPiece(target);
             int off = 0;
-            // OBM 1.2.0: what came off, kept for Put Clothes Back (it put the look's own clothes on, Nate: "completely
+            // SolaceVI 1.2.0: what came off, kept for Put Clothes Back (it put the look's own clothes on, Nate: "completely
             // reset the outfit back to the original character and their default clothes")
             if (!(g_lookStrippedPed == target)) g_lookStripped.clear();
             g_lookStrippedPed = target;
@@ -1832,7 +1832,7 @@ bool wearingLook() {
 void ownBack();
 void putBack() {
     if (session::ownPed()) return ownBack();  // 1.4.1
-    // OBM 1.2.0: on a look (a swap's, or Wear Their Look's) after Take Off Everything: exactly what came off goes back on
+    // SolaceVI 1.2.0: on a look (a swap's, or Wear Their Look's) after Take Off Everything: exactly what came off goes back on
     const Ped me0 = game::me();
     if (wearlook::lookOn(me0) && !g_lookStripped.empty() && g_lookStrippedPed == me0) {
         const std::vector<metaped::Worn> back = g_lookStripped;
@@ -1847,7 +1847,7 @@ void putBack() {
             util::notify(i18n::tr("%s: the clothes from before Take Off Everything").c_str(), shownLabel().c_str());
         }));
     }
-    // OBM 1.2.0: over a face or body swap, nothing to put back: never the look's own clothes (that reset the outfit)
+    // SolaceVI 1.2.0: over a face or body swap, nothing to put back: never the look's own clothes (that reset the outfit)
     if (g_liveWhen && g_liveWhen() && wearlook::lookOn(me0))
         return util::notify(i18n::tr("Nothing was taken off to put back. Undo steps back through your changes").c_str());
     // 0.13.1: in a look from Wear Their Look, the clothes to put back are the look's own: your changes to it dropped
@@ -1866,7 +1866,7 @@ void putBack() {
         // wouldn't put back keeps the set for another press.
         Dressing& d = dressing(forWho);
         if (!d.undressed.empty() && alive(persPed()) && g_liveWhen && g_liveWhen()) {
-            // OBM 1.2.0: over a face or body swap, piece by piece, with no build (a build put their own head back)
+            // SolaceVI 1.2.0: over a face or body swap, piece by piece, with no build (a build put their own head back)
             const Ped sp = persPed();
             std::vector<metaped::Worn> all = everyPiece(sp);
             all.insert(all.end(), d.set.begin(), d.set.end());
@@ -2028,7 +2028,7 @@ void header(ui::Menu& m) {
     }
 }
 
-// Outfit & Body Manager: the categories' rows under title bars, by where on the body they go (men's and women's names both).
+// SolaceVI: the categories' rows under title bars, by where on the body they go (men's and women's names both).
 void groupCategories(ui::Menu& m, int group, size_t from) {
     static const std::vector<ui::Group> kClothes = {
         {"Tops and jackets", "", {"T-Shirts*", "Shirts*", "Sweatshirts*", "Hoodies", "Jackets*", "Gilets"}},
@@ -2125,7 +2125,7 @@ void hairPickerTick(double now) {
     wearHairColour(item, g_hcName);
 }
 
-// Outfit & Body Manager 1.3.0: Face & Body > Makeup: the Wardrobe's face pages (makeup, brows, facial hair and its
+// SolaceVI 1.3.0: Face & Body > Makeup: the Wardrobe's face pages (makeup, brows, facial hair and its
 // colour) in one place, each the Wardrobe's own category page.
 void peopleLinks(ui::Menu& m, std::initializer_list<const char*> names, bool story);  // below
 int makeupPageOf() {
@@ -2662,13 +2662,13 @@ const Likely& likely() {
 }
 // Whether model's kit is in: every piece it's known to have can be asked for (1), not yet (0), nothing known of it (-1).
 bool knownNow(uint32_t item) { return metaped::itemFits(item, 0) != 0 || metaped::itemFits(item, 1) != 0; }  // for either body
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 }  // namespace
 bool simKitsSlow = false;  // the simulator: no kit is in before its time is up
 namespace {
 #endif
 int kitIn(uint64_t model) {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     if (simKitsSlow) return 0;
 #endif
     const auto s = likely().sure.find(model);
@@ -3014,7 +3014,7 @@ bool extraKey(const Ped& p, uint32_t id, uint32_t pack, metaped::PieceKey* k) {
     k->gender = g;
     return true;
 }
-// Outfit & Body Manager 1.3.1 (Nate's and Twizz's logs): over some characters' looks (Mandy on Lucia, Dwnply on Jason)
+// SolaceVI 1.3.1 (Nate's and Twizz's logs): over some characters' looks (Mandy on Lucia, Dwnply on Jason)
 // the game refused every piece, Lucia's and Jason's own clothes too, while over others (Valentina, Raymond) all went on.
 // A key carries a body's gender (byte 8: (gender << 4) | 1, from the lead's own model); the look on them may be one built
 // for the other value. When the game refuses a piece, the same piece is tried with the other value (wearOnPed, below).
@@ -3160,7 +3160,7 @@ bool wornNow(const Ped& p, const std::vector<metaped::Worn>& on, const metaped::
     const uint32_t by = uint32_t(x.key.lo);
     return x.keyAt >= 0 && by && by != x.item && !standsInFor(by, x.item) && wearsPiece(on, by);
 }
-// Why a piece didn't go on, as it's said on screen (NotOn in obm_engine.h).
+// Why a piece didn't go on, as it's said on screen (NotOn in svi_engine.h).
 std::map<uint32_t, int> g_whyNot;
 bool notOn(uint32_t item, NotOn why) { g_whyNot[item] = int(why); return false; }
 std::set<uint32_t> g_standInSaid;    // previews: said once a session each
@@ -3175,7 +3175,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
     metaped::PieceKey k;
     const bool byExact = saved && saved->item == id && exactKeyOf(p, *saved, &k);
     const bool standIns = !saved && (!quiet || g_prevBusy);  // only for a piece picked from a list
-    // OBM 1.2.0: a piece in no table of ours (a copied person's jewellery) by the game's key builder with its own pack
+    // SolaceVI 1.2.0: a piece in no table of ours (a copied person's jewellery) by the game's key builder with its own pack
     bool keyed = byExact ? true : pack ? extraKey(p, id, pack, &k) || metaped::pieceKey(p, id, &k, &why, pack)
                       : metaped::pieceKey(p, id, &k, &why) || (catalog(id) == nullptr && extraKey(p, id, 0, &k));
     // 1.3.0 (Nate: makeup "can't go on: the game has no such piece for this body"): a catalog piece the game has no key for
@@ -3435,7 +3435,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
             }
             if (!offDone) {
                 off = coveredBy(p, id, storyPedNow(p));
-                if (!off.empty()) metaped::worn(p, &offWorn, nullptr);  // OBM 1.2.0: to put them back if nothing goes on
+                if (!off.empty()) metaped::worn(p, &offWorn, nullptr);  // SolaceVI 1.2.0: to put them back if nothing goes on
                 if (oldVersion) metaped::removeItem(p, id, nullptr);
                 if ((!off.empty() && metaped::remove(p, off, &why)) || oldVersion)
                     for (int i = 0; i < 3; ++i) WAIT(0);
@@ -3507,7 +3507,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         return say(util::fmt(i18n::tr("%s: the game didn't load %s").c_str(), shown.c_str(), name.c_str()));
     }
     if (!anyTaken) {
-        // Outfit & Body Manager 1.2.0: the game said no, but on a swapped body it can say no and put it on anyway (Nate: "the
+        // SolaceVI 1.2.0: the game said no, but on a swapped body it can say no and put it on anyway (Nate: "the
         // clothing piece fit on the body and it said it didnt"). Looked for a moment: on is on.
         std::vector<metaped::Worn> nowOn;
         for (int i = 0; i < (g_unjamFailed ? 2 : 10) && !anyTaken; ++i) {
@@ -3542,7 +3542,7 @@ bool wearOnPedOnce(const Ped p, const std::string who, const uint32_t id, const 
         util::log("wardrobe: %s on %s: none of its %zu loaded items changed anything on screen", name.c_str(), who.c_str(), tried);
         oldBack();
         notOn(id, NotOn::Nothing);
-        return false;  // Outfit & Body Manager 1.2.0: nothing said (no limits: try anything)
+        return false;  // SolaceVI 1.2.0: nothing said (no limits: try anything)
     }
     const uint32_t wornId = uint32_t(key.lo);  // the item it went on by (an NPC kit piece's other item, maybe)
     g_whyNot.erase(id);
@@ -3827,7 +3827,7 @@ bool builtKey(const Ped& p, uint32_t item, metaped::PieceKey* k, uint32_t pack);
 void restorePed(const Ped p, const std::string who) {
     if (!alive(p)) return util::notify(i18n::tr("%s is gone").c_str(), who.c_str());
     PedState& st = stateOf(p);
-    if (!st.snapped) return util::notify(i18n::tr("%s is in its own clothes: Outfit & Body Manager hasn't changed them").c_str(), who.c_str());
+    if (!st.snapped) return util::notify(i18n::tr("%s is in its own clothes: SolaceVI hasn't changed them").c_str(), who.c_str());
     std::vector<Saved> original = st.original;
     const uint64_t model = st.model;
     // 2.0.0 beta 10 (Nate's log, 28 Dec 20:17:21: Put Clothes Back on a ped of his own, and the pigtails he had just picked were the
@@ -4657,7 +4657,7 @@ std::vector<metaped::Worn> theirClothes(const Ped& from) {
     std::vector<metaped::Worn> out;
     for (const metaped::Worn& x : everyPiece(from)) {
         if (!x.item || bodyPiece(x.item, x.cat)) continue;
-        // Outfit & Body Manager 1.2.0: every piece of jewellery and anything else they wear on top, also in a category the
+        // SolaceVI 1.2.0: every piece of jewellery and anything else they wear on top, also in a category the
         // tables don't name (Nate: the jewellery didn't come with a copied outfit), as long as it carries its own key
         if (!(metaped::listable(x.cat) || catalog(x.item) || (x.keyAt >= 0 && x.key.lo && !metaped::hair(x.cat)))) continue;
         out.push_back(x);
@@ -4848,7 +4848,7 @@ void liveOff(uint32_t item, uint32_t cat, std::string name) {
 
 // Character Looks: one of the ped's own model's looks (the menu side; the job is lookOnPed).
 void liveLook(int index) {
-    // Outfit & Body Manager 1.3.1 (Twizz, as Jason with Dwnply's face: "Revert it first"): no limits. Over a face or look,
+    // SolaceVI 1.3.1 (Twizz, as Jason with Dwnply's face: "Revert it first"): no limits. Over a face or look,
     // the character look's clothes go on over it, the face and body staying.
     if (g_liveMode == Live::Story && wearlook::active()) {
         const Ped me = game::me();
@@ -5086,7 +5086,7 @@ void liveRows(ui::Menu& m) {
                  }).exp()
             .noSave();  // this ped's own state, not a choice to keep
     }
-    m.action(i18n::tr("Put Clothes Back"), i18n::tr("Puts this ped back in the clothes they wore before Outfit & Body Manager "
+    m.action(i18n::tr("Put Clothes Back"), i18n::tr("Puts this ped back in the clothes they wore before SolaceVI "
              "changed them."),
              [] {
                  Ped q;
@@ -5174,7 +5174,7 @@ void wearExtra(uint32_t id, uint32_t pack, std::string l) {
 }
 // Whether a group piece (kThemeItems) is listed for this body: an extra piece by its gender, a catalog piece as its
 // category pages list it (key: the body's key gender, for untagged pieces).
-// Outfit & Body Manager 1.3.0: a few more groups across categories, found by name (crop tops, towels, belts and
+// SolaceVI 1.3.0: a few more groups across categories, found by name (crop tops, towels, belts and
 // holsters, badges and patches), listed with the groups above. Clothing only: tattoos and facial hair named "patch" stay out.
 const char* const kNamed[] = {"Crop Tops", "Towels", "Belts & Holsters", "Badges & Patches"};
 const int kNamedCount = int(sizeof(kNamed) / sizeof(kNamed[0]));
@@ -5667,7 +5667,7 @@ void buildLiveMenus() {
         util::Ini ini;
         ini.load(outfitsPath());
         if (migrateOutfits(ini)) saveOutfits(ini);
-        m.action(i18n::tr("Original Look"), i18n::tr("Put Clothes Back: what this ped wore before Outfit & Body Manager's first change."), [] {
+        m.action(i18n::tr("Original Look"), i18n::tr("Put Clothes Back: what this ped wore before SolaceVI's first change."), [] {
             Ped q;
             std::string who;
             if (liveReady(&q, &who)) jobs::post(i18n::tr("Putting clothes back").c_str(), [q, who] { restorePed(q, who); });
@@ -6282,7 +6282,7 @@ void saveLayers() {
     for (const LayerOff& o : g_layersOff)
         ini.set(util::fmt("%016llX.%08X", (unsigned long long)o.model, o.item),
                 util::fmt("%08X %016llX %08X %d %d", o.cat, (unsigned long long)o.key.lo, o.key.hi, o.key.gender, o.keyed ? 1 : 0));
-    if (!ini.save(layersPath(), "# Outfit & Body Manager Body Layers: the layers of Jason's and Lucia's body taken off in Wardrobe > Body Layers, kept off\n"
+    if (!ini.save(layersPath(), "# SolaceVI Body Layers: the layers of Jason's and Lucia's body taken off in Wardrobe > Body Layers, kept off\n"
                                 "# model.item = category key-lo key-hi key-gender keyed (hex; delete a line, or the file, to stop)\n"))
         util::log("wardrobe: couldn't write body_layers.ini");
 }
@@ -6355,7 +6355,7 @@ void layerToggle(const Layer l) {
     // 0.13.1 (in game, 16 Dec: Lucia's face back on Sexyy Red's look after a load): a layer taken off a look from Wear
     // Their Look leaves its place empty, and the game fills the face from the lead's own record, so their own head came
     // back with it. Body Layers are for Jason's and Lucia's own body; on a look, the Wardrobe changes it.
-    // Outfit & Body Manager 1.3.1: no limits (Nate): a layer comes off a look too. Undo puts it back.
+    // SolaceVI 1.3.1: no limits (Nate): a layer comes off a look too. Undo puts it back.
     if (l.on && isPicked(l.item))  // 1.3.9: one put on from a list just comes off: there's nothing of theirs to keep off
         return void(jobs::post((i18n::tr("Taking off") + " " + name).c_str(), [p, who, l, name] { takeOffPed(p, who, l.item, l.cat, name); ui::refresh(); }));
     if (l.on) return void(jobs::post((i18n::tr("Taking off") + " " + name).c_str(), [p, who, l, name] { layerOff(p, who, l, name); }));
@@ -6401,7 +6401,7 @@ void buildLayersMenu() {
             const std::string name = layerName(l.item, l.cat);
             const std::string desc = l.on ? util::fmt(i18n::tr("%s. Select to take it off; select again to put it back. Item 0x%08X.").c_str(),
                                                       metaped::name(l.cat).c_str(), l.item)
-                                          : util::fmt(i18n::tr("Taken off by Outfit & Body Manager and kept off. Select to put it back. Item 0x%08X.").c_str(), l.item);
+                                          : util::fmt(i18n::tr("Taken off by SolaceVI and kept off. Select to put it back. Item 0x%08X.").c_str(), l.item);
             m.action(name, desc, [l] { layerToggle(l); }).val([on = l.on] { return i18n::tr(on ? "On" : "Off"); });
         }
         m.section("Put back");
@@ -6545,7 +6545,7 @@ void liveTick(double now) {
 // Jason's / Lucia's lists: a shop piece's row, on its own list's page and (1.4.1) in the search over all of them.
 struct StoryOn {
     std::vector<std::pair<uint32_t, uint32_t>> live;  // on the live look, not in the wardrobe (0.10.0)
-    // Outfit & Body Manager 1.1.4: "Wearing" is what's on the character right now, read off them once for the page.
+    // SolaceVI 1.1.4: "Wearing" is what's on the character right now, read off them once for the page.
     // Before, it was the game's wardrobe record (and the pieces the engine remembered putting on), which a swap, a
     // look or an outfit put on piece by piece leaves behind: a player saw "Wearing" on clothes and hair she didn't
     // have on. The record is the fallback only when the character can't be read.
@@ -6580,7 +6580,7 @@ void storyRow(ui::Menu& m, const CatItem& c, const StoryOn& s) {
     const uint32_t idv = c.id;
     uint32_t liveCat = 0;
     if (storyOnLive(c, s, &liveCat)) {
-        m.action(l, util::fmt(i18n::tr("Put on by Outfit & Body Manager, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X.").c_str(), idv),
+        m.action(l, util::fmt(i18n::tr("Put on by SolaceVI, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X.").c_str(), idv),
                  [idv, liveCat, l] { storyLiveOff(idv, liveCat, l, true); })
             .val([] { return i18n::tr("Wearing"); })
             .thing("clothing", util::fmt("%08X", idv));  // 1.2.0: its picture beside the menu
@@ -6978,7 +6978,7 @@ int buildMenu() {
                 return n < 0 ? std::string("-") : util::fmt("%d", n);
             })
             .markNew("0.11.0");
-        // Outfit & Body Manager (vendored change, 1.1.0): Body Shape and Restore Character are on the home page, and the
+        // SolaceVI (vendored change, 1.1.0): Body Shape and Restore Character are on the home page, and the
         // Wardrobe's own Outfits slots are gone (My Outfits is the one outfits list; the slots moved into it once).
         m.action("Restore Story Outfit", "Put back the mission outfit that was on before the first wardrobe change (the prison jumpsuit, for example).",
                  [] { restoreStoryOutfit(); });
@@ -6997,7 +6997,7 @@ int buildMenu() {
                "costumes, story outfit pieces and phone cases (those go on the phone)."), [] { g_extraStory = true; })
             .markNew("0.12.0");  // 0.12.0: the NPC gear, novelty masks, costumes and the groups are in it
         groupCategories(m, 0, from);
-        // Outfit & Body Manager (vendored change): the engine's "Wear by Hash" link (its Spawn by Hash page) left out.
+        // SolaceVI (vendored change): the engine's "Wear by Hash" link (its Spawn by Hash page) left out.
     };
     ui::get(body).rebuild = [](ui::Menu& m) {
         reload();
@@ -7133,7 +7133,7 @@ int buildMenu() {
 
             } else {
                 const std::string l = ln.label;  // a catalog piece or an extra piece (0.11.0)
-                m.action(l, util::fmt(i18n::tr(r.kind == 1 ? "Put on by Outfit & Body Manager, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X."
+                m.action(l, util::fmt(i18n::tr(r.kind == 1 ? "Put on by SolaceVI, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X."
                                                            : "On them now (their own, a look's, or put on by the game). Select to take it off. Item 0x%08X.").c_str(), item),
                          [item, cat, l] { wearingOff(item, cat, l, 1); })
                     .val([k = r.kind] { return i18n::tr(k == 1 ? "Put On" : "Own"); });
@@ -7249,7 +7249,7 @@ namespace {  // the same unnamed namespace as their declarations at the top
 void previewUndo(const Ped& p) {
     if (!g_prevItem || !alive(p)) return;
     const std::string who = whoLabel();
-    // OBM 1.2.0: never a piece they had on before the preview (selected and put on for real meanwhile): Nate couldn't put
+    // SolaceVI 1.2.0: never a piece they had on before the preview (selected and put on for real meanwhile): Nate couldn't put
     // anything on, because the preview took the piece he'd just picked off again when he moved on
     const uint32_t as = g_prevAs ? g_prevAs : g_prevItem;
     if (wearsPiece(everyPiece(p), as) && !wearsPiece(g_prevBefore, as))
@@ -7319,7 +7319,7 @@ void previewEnd() {
     });
 }
 // A row was selected: a piece on for a look that is this one stays (it's theirs now); another one comes off first.
-// OBM 1.2.0: and that row isn't previewed again until the selection moves (it's being put on for real).
+// SolaceVI 1.2.0: and that row isn't previewed again until the selection moves (it's being put on for real).
 int g_prevHoldRow = -1;
 void previewCommit(uint32_t id) {
     g_prevHoldRow = ui::selected();
@@ -7363,7 +7363,7 @@ void previewTick(double now) {
         const Ped p = persPed();
         if (!alive(p)) { g_prevBusy = false; return; }
         if (g_prevActive) previewUndo(p);
-        // OBM 1.2.0: a piece they already have on isn't previewed (taking the preview off would take theirs off)
+        // SolaceVI 1.2.0: a piece they already have on isn't previewed (taking the preview off would take theirs off)
         if (item && wearsPiece(everyPiece(p), item)) {
             g_prevBefore.clear();
             g_prevActive = false;
@@ -7473,12 +7473,12 @@ void tick(double now) {
 }
 
 // Wear Their Look's way back: what the wardrobe of the lead you are says they wear (items; none when you aren't one).
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 std::function<std::vector<uint32_t>()> simWardrobe;  // the menu test: what the game's wardrobe says they wear
 #endif
 std::vector<uint32_t> wornItems(bool* ok) {
     std::vector<uint32_t> v;
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     if (simWardrobe) { if (ok) *ok = true; return simWardrobe(); }
 #endif
     if (ok) *ok = false;
@@ -7589,7 +7589,7 @@ void guardedLookSave(const Ped* ped, LookSave* s) { lookSaveSteps(ped, s); }
 #endif
 bool g_lookSaveOff = false;  // a fault: not asked again this session
 }  // namespace
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 bool simKeeps = false;  // the simulator: the game takes the outfit written for them
 #endif
 std::vector<uint32_t> g_keptItems[2];  // 1.4.2: by lead (1 Jason, 0 Lucia): all that was on when it was last written, so what the game can fill in from it
@@ -7603,7 +7603,7 @@ bool keepInSave(const Ped& p, uint32_t character, std::string* why) {
     if (g_lookSaveOff) { if (why) *why = "the game's outfit calls faulted earlier"; return false; }
     if (!alive(p)) { if (why) *why = "the character isn't here"; return false; }
     wearlook::notePassing(p);  // 1.4.1: all they wear is written, also what you never saved
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     if (simKeeps) return keptNow(p, character), true;
 #endif
     LookSave s;
@@ -7776,7 +7776,7 @@ void rememberOurSlot(uint32_t ch, uint32_t key, bool on) {
     const std::string k = util::fmt("%08X_%08X", ch, key);
     if (on) ini.seti(k, 1);
     else ini.seti(k, 0);
-    ini.saveSoon(ourSlotsPath(), "; Outfit & Body Manager: the game's saved-outfit slots this menu wrote");
+    ini.saveSoon(ourSlotsPath(), "; SolaceVI: the game's saved-outfit slots this menu wrote");
 }
 bool ourSlot(uint32_t ch, uint32_t key) {
     util::Ini ini;
@@ -8256,7 +8256,7 @@ void writeLookFile(uint64_t model) {
         for (uint32_t it : items) v += (v.empty() ? "" : ",") + util::fmt("%08X", it);
         ini.set(util::fmt("%016llX.%d", (unsigned long long)model, look), v);
     }
-    ini.save(lookItemsPath(), "# Outfit & Body Manager: the pieces of each look of a model (Model Changer > Saved NPCs learns them once): <model key>.<look> = items\n");
+    ini.save(lookItemsPath(), "# SolaceVI: the pieces of each look of a model (Model Changer > Saved NPCs learns them once): <model key>.<look> = items\n");
 }
 // The look of `model` whose pieces hold all of `loose`; else the one sharing the most of them (*exact false), at least
 // half. -1: none.
@@ -8409,7 +8409,7 @@ bool saveNpc(const Ped& p, int slot, std::string* what) {
     ini.load(savedNpcsPath());
     ini.set(util::fmt("npc.%d", slot), modelId(p) + "|" + encode(o));
     g_npcIniAt = -1;
-    if (!ini.save(savedNpcsPath(), "# Outfit & Body Manager saved NPCs (Model Changer > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n")) {
+    if (!ini.save(savedNpcsPath(), "# SolaceVI saved NPCs (Model Changer > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n")) {
         *what = i18n::tr("Couldn't write saved_npcs.ini");
         return false;
     }
@@ -8438,7 +8438,7 @@ void addSavedNpcSlots() {
     const int n = g_npcSlots = std::min(200, savedNpcSlots() + 10);
     ini.seti("count", n);
     g_npcIniAt = -1;
-    ini.save(savedNpcsPath(), "# Outfit & Body Manager saved NPCs (Model Changer > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n");
+    ini.save(savedNpcsPath(), "# SolaceVI saved NPCs (Model Changer > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n");
     util::notify(i18n::tr("%d Saved NPC slots").c_str(), n);
 }
 bool clearSavedNpc(int slot) {
@@ -8447,7 +8447,7 @@ bool clearSavedNpc(int slot) {
     ini.load(savedNpcsPath());
     ini.set(util::fmt("npc.%d", slot), "");
     g_npcIniAt = -1;
-    return ini.save(savedNpcsPath(), "# Outfit & Body Manager saved NPCs (Model Changer > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n");
+    return ini.save(savedNpcsPath(), "# SolaceVI saved NPCs (Model Changer > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n");
 }
 std::string savedNpcLabel(int slot) {
     const SavedNpc s = readSavedNpc(slot);
@@ -8523,7 +8523,7 @@ int listed(uint32_t item, uint32_t pack) {
     return extra(item) ? 1 : 0;
 }
 
-#if OBM_CLOTHES_SCAN
+#if SVI_CLOTHES_SCAN
 // The pieces nobody is known to wear yet.
 std::set<uint32_t> nobodys() {
     std::set<uint32_t> v;
@@ -8821,16 +8821,16 @@ bool wearExactly(const Ped& p, const std::vector<metaped::Worn>& want, const std
     return exactly(p, want, who, left);
 }
 
-// ---- Services for addons (0.14.1): obm.wardrobe.current and obm.wardrobe.wear (addons.cpp) ------------------
+// ---- Services for addons (0.14.1): svi.wardrobe.current and svi.wardrobe.wear (addons.cpp) ------------------
 // The outfit is the same list Save Current As writes to outfits.ini (every piece, 1:1), so an addon can keep outfits under
 // its own names and put them back exactly as Wear Outfit N does. UI fiber.
 void setLiveWhen(bool (*liveOnly)()) { g_liveWhen = liveOnly; }
 void setShownName(std::string (*fn)()) { g_shownName = fn; }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 std::string simCurrent;  // the simulator: what Lucia "wears", for a save made there ("": read as in the game)
 #endif
 bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     if (!simCurrent.empty()) return *who = game::lead() == 1 ? "jason" : "lucia", *outfit = simCurrent, true;
     if (!session::ownPed() && !reload()) {  // no wardrobe data in the stand-in: what's on them
         std::vector<metaped::Worn> on = everyPiece(game::me());
@@ -8865,9 +8865,9 @@ bool serviceCurrent(std::string* who, std::string* outfit, std::string* why) {
     }
     return true;
 }
-// Outfit & Body Manager (1.1.0, Face & Skin): these pieces on the character you control and what they don't have off
+// SolaceVI (1.1.0, Face & Skin): these pieces on the character you control and what they don't have off
 // (never the person, hair or beards), recorded over a worn look and the look built again once (copyClothes). Worker.
-// Outfit & Body Manager 1.3.1 (Nate's three logs and Twizz's): over some people's looks (Mandy's face on Lucia, Dwnply's
+// SolaceVI 1.3.1 (Nate's three logs and Twizz's): over some people's looks (Mandy's face on Lucia, Dwnply's
 // on Jason) the game refuses every piece put on by the engine, the lead's own clothes too, while over others (Valentina,
 // Raymond) all of them go on; the other body gender's key doesn't help either (42c667f). But clothes the lead already wore
 // when the look went on stay on under it (Nate's log: Lucia's own top and shorts under Mandy's look). So when the game
@@ -10407,7 +10407,7 @@ bool serviceWear(const std::string& who, const std::string& outfit, const std::s
     applyList(outfit, name.empty() ? i18n::tr("an outfit") : name);
     return true;
 }
-// Outfit & Body Manager (vendored change, 1.1.0): Copy Someone's Outfit. Their clothes and accessories (not their hair)
+// SolaceVI (vendored change, 1.1.0): Copy Someone's Outfit. Their clothes and accessories (not their hair)
 // on the character you control, the way Wear Their Clothes does it. Worker fiber. How many pieces the game wouldn't put
 // on; -1 the look wouldn't build with them; -2 they have nothing to copy.
 std::vector<uint32_t> nearPieces(uint32_t item, int gender) {

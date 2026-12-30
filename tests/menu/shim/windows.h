@@ -90,7 +90,7 @@ inline int& simOtherInFront() { static int v = 0; return v; }
 inline HWND GetForegroundWindow(){ return (HWND)(intptr_t)(simOtherInFront() ? 2 : 1); }
 inline DWORD GetCurrentProcessId(){ return 42; }
 inline DWORD GetWindowThreadProcessId(HWND h, DWORD* p){ if(p)*p = h == (HWND)2 ? 7 : 42; return 1; }
-inline BOOL GetClientRect(HWND, RECT* r){ static const int h = getenv("OBM_TEST_HEIGHT") ? atoi(getenv("OBM_TEST_HEIGHT")) : 1080; r->left=0;r->top=0;r->right=h*16/9;r->bottom=h; return 1; }  // OBM_TEST_HEIGHT: another screen
+inline BOOL GetClientRect(HWND, RECT* r){ static const int h = getenv("SVI_TEST_HEIGHT") ? atoi(getenv("SVI_TEST_HEIGHT")) : 1080; r->left=0;r->top=0;r->right=h*16/9;r->bottom=h; return 1; }  // SVI_TEST_HEIGHT: another screen
 // Window checks of the full-screen watch (0.9.2): one game window, no ViceHook overlay window in the simulator.
 typedef intptr_t LPARAM; typedef void* HMONITOR;
 typedef BOOL (*WNDENUMPROC)(HWND, LPARAM);
@@ -141,23 +141,23 @@ inline int WideCharToMultiByte(unsigned, DWORD, const wchar_t* w, int n, char* o
 inline int MultiByteToWideChar(unsigned, DWORD, const char* s, int n, wchar_t* out, int){ if(out) for(int i=0;i<n;i++) out[i]=(unsigned char)s[i]; return n; }
 inline DWORD GetTickCount(){ return (DWORD)(g_simTime*1000); }
 inline BOOL DisableThreadLibraryCalls(HMODULE){ return 1; }
-// ViceHook.dll's getPadState, when a test hands one in (sim.cpp, OBM_SIM_PAD); else no module is found.
+// ViceHook.dll's getPadState, when a test hands one in (sim.cpp, SVI_SIM_PAD); else no module is found.
 inline FARPROC& simGetPadState() { static FARPROC f = nullptr; return f; }
 // ViceHook.dll's gameInView (0.11.0), when a test hands one in.
 inline FARPROC& simGameInView() { static FARPROC f = nullptr; return f; }
 // ViceHook.dll's other exports a test hands in by name (0.11.0: getHookKey, setHookKey, requestPluginReload).
 inline std::map<std::string, FARPROC>& simVhExports() { static std::map<std::string, FARPROC> m; return m; }
-// Wine (0.12.1, wine.cpp): OBM_SIM_WINE=<version> makes ntdll.dll Wine's, with wine_get_version and
-// wine_get_host_version; OBM_SIM_WINE_WAYLAND=1 loads winewayland.drv (Proton's Wayland driver).
+// Wine (0.12.1, wine.cpp): SVI_SIM_WINE=<version> makes ntdll.dll Wine's, with wine_get_version and
+// wine_get_host_version; SVI_SIM_WINE_WAYLAND=1 loads winewayland.drv (Proton's Wayland driver).
 inline bool simWideIs(const wchar_t* n, const wchar_t* w) { int i = 0; while (n[i] && w[i] && (n[i] | 32) == (w[i] | 32)) ++i; return !n[i] && !w[i]; }
-inline const char* simWineVersion() { const char* v = getenv("OBM_SIM_WINE"); return v && *v ? v : nullptr; }
+inline const char* simWineVersion() { const char* v = getenv("SVI_SIM_WINE"); return v && *v ? v : nullptr; }
 inline const char* simWineGetVersion() { return simWineVersion(); }
 inline void simWineHost(const char** sys, const char** rel) { *sys = "Linux"; *rel = "6.12.0-sim"; }
 inline HMODULE GetModuleHandleW(const wchar_t* n){
     static const wchar_t kVh[] = L"ViceHook.dll";
     if (n && (simGetPadState() || !simVhExports().empty())) { int i = 0; while (n[i] && n[i] == kVh[i]) ++i; if (!n[i] && !kVh[i]) return (HMODULE)0x7000; }
     if (n && simWineVersion() && simWideIs(n, L"ntdll.dll")) return (HMODULE)0x7100;
-    if (n && simWineVersion() && simWideIs(n, L"winewayland.drv") && getenv("OBM_SIM_WINE_WAYLAND")) return (HMODULE)0x7200;
+    if (n && simWineVersion() && simWideIs(n, L"winewayland.drv") && getenv("SVI_SIM_WINE_WAYLAND")) return (HMODULE)0x7200;
     return nullptr; }
 inline HMODULE LoadLibraryW(const wchar_t*){ return nullptr; }
 inline FARPROC GetProcAddress(HMODULE m, const char* f){
@@ -293,7 +293,7 @@ inline LONG RegOpenKeyExA(HKEY, const char* key, DWORD, REGSAM, HKEY* out) {
     return ERROR_FILE_NOT_FOUND;
 }
 inline LONG RegCreateKeyExA(HKEY, const char* key, DWORD, char*, DWORD, REGSAM, void*, HKEY* out, DWORD*) {
-    if (getenv("OBM_SIM_REG_FAIL")) return 5;
+    if (getenv("SVI_SIM_REG_FAIL")) return 5;
     simRegKey() = key; *out = (HKEY)0x7300; return ERROR_SUCCESS;
 }
 inline LONG RegQueryValueExA(HKEY, const char* name, DWORD*, DWORD* type, BYTE* data, DWORD* size) {

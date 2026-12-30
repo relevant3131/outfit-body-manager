@@ -50,8 +50,8 @@
         auto meIs = [&](uint64_t model) { return game::modelOf(game::me()) == model && session::story() && game::lead() < 0; };
         auto herself = [&] { return game::lead() == 0 && !session::story() && sorted(now()) == sorted(hers); };
         auto file = [](const std::string& p) { std::string t; if (FILE* f = fopen(p.c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, f)) > 0) t.append(b, k); fclose(f); } return t; };
-        auto files = [&](const std::string& dir) { std::vector<std::string> v; if (DIR* d = opendir((g_root + "mods/OutfitBodyManager/library/" + dir).c_str())) { while (dirent* e = readdir(d)) if (std::string(e->d_name).find(".json") != std::string::npos) v.push_back(e->d_name); closedir(d); } return v; };
-        const std::string state = g_root + "mods/OutfitBodyManager/";
+        auto files = [&](const std::string& dir) { std::vector<std::string> v; if (DIR* d = opendir((g_root + "mods/SolaceVI/library/" + dir).c_str())) { while (dirent* e = readdir(d)) if (std::string(e->d_name).find(".json") != std::string::npos) v.push_back(e->d_name); closedir(d); } return v; };
+        const std::string state = g_root + "mods/SolaceVI/";
         g_onRespawn(), faces::forgetSwaps(0), wearlook::testReset(), dressLucia(hers), settle(300);
         bodyshape::setBodyText("size=100;hip_width=20", "lucia");
         const std::string shapeWas = bodyshape::bodyText("lucia");
@@ -122,7 +122,7 @@
         // beta 10 (Nate, 28 Dec: "tattoos on my outfit are gone again"; his log, 20:26:12: "Hanna - Tattoos" on a ped of their own, "0 of 6
         // pieces didn't go on", and nothing said of the tattoos): what an outfit has besides clothes and hair goes on a ped of yours too
         {
-            const std::string outs = g_root + "mods/OutfitBodyManager/library/outfits/";
+            const std::string outs = g_root + "mods/SolaceVI/library/outfits/";
             auto self = [&](uint32_t it) { return util::fmt(",self:%08X:%08X:44E21C90%08X:FF0F0411:1", it, g_fakeCat[it], it); };
             outfitFile("rp-tat.json", "Ped Tattoos", "only:clothes,self:worn,under:worn," + tokens({tank, hat, cutoffs}) + self(cTat) + self(aLips) + ",hairset:00000000:00000000");
             outfitFile("rp-bare.json", "Ped Bare Skin", "only:clothes,self:worn,under:worn," + tokens({tank, cutoffs}) + ",hairset:00000000:00000000");
@@ -255,8 +255,8 @@
             CHECK(drawn() == pinkSet && written(), "known from then on, also after a restart");
             {   // beta 10's wrong marks are gone
                 look(2);
-                const std::string f = file(g_root + "mods/OutfitBodyManager/hair_follow.ini");
-                if (FILE* o = fopen((g_root + "mods/OutfitBodyManager/hair_follow.ini").c_str(), "wb")) fputs((f + "\nkeeps_A226AE63 = 1\nset_CAB3FBD3 = 00101010\n").c_str(), o), fclose(o);
+                const std::string f = file(g_root + "mods/SolaceVI/hair_follow.ini");
+                if (FILE* o = fopen((g_root + "mods/SolaceVI/hair_follow.ini").c_str(), "wb")) fputs((f + "\nkeeps_A226AE63 = 1\nset_CAB3FBD3 = 00101010\n").c_str(), o), fclose(o);
                 hairfollow::testReset(false), look(4);
                 CHECK(!f.empty() && !hairfollow::testKeeps(pigtails) && hairfollow::testSetOf(green) == greenSet, "what beta 10 had written down about the pigtails isn't believed any more");
             }
@@ -290,7 +290,7 @@
                 press("SP Outfits", "Save My Outfit"), jobs::runPosted(), run(3);
                 std::string fresh, name;
                 for (const std::string& f : files("outfits")) if (std::find(had.begin(), had.end(), f) == had.end()) fresh = f;
-                const std::string kept1 = file(g_root + "mods/OutfitBodyManager/library/outfits/" + fresh);
+                const std::string kept1 = file(g_root + "mods/SolaceVI/library/outfits/" + fresh);
                 if (const size_t t0 = kept1.find("\"name\": \""); t0 != std::string::npos) name = kept1.substr(t0 + 9, kept1.find('"', t0 + 9) - t0 - 9);
                 CHECK(kept1.find("A226AE63") != std::string::npos && kept1.find("88F3B695") != std::string::npos, "an outfit saved with the pigtails and pink");
                 put(shop, "Shop Hair"), put(green, "Green");
@@ -300,7 +300,7 @@
                 CHECK(has(green) && has(shop) && drawn() == greenSet && builds == 1, "Undo: the hair and the color from before, drawn (%d)", builds);
                 builds = 0, load("SP Outfits", name), look(4), builds = 0, load("SP Outfits", name), look(4);
                 CHECK(drawn() == pinkSet && builds == 0, "the same one again: nothing to build (%d)", builds);
-                remove((g_root + "mods/OutfitBodyManager/library/outfits/" + fresh).c_str());
+                remove((g_root + "mods/SolaceVI/library/outfits/" + fresh).c_str());
             }
             {   // whatever hair is on, the next one takes its place: the shops' and the ones the game's people wear, Andy's pigtails among them
                 std::vector<std::vector<std::string>> people;
@@ -349,7 +349,7 @@
         }
         while (ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK);
         goTo("SP Characters"), key(VK_RETURN), frames(3), goTo("Convert All to MP"), key(VK_RETURN), jobs::runPosted(), frames(3);
-        const std::string mpCopy = file(g_root + "mods/OutfitBodyManager/library/mp/characters/" + mine);
+        const std::string mpCopy = file(g_root + "mods/SolaceVI/library/mp/characters/" + mine);
         CHECK(mpCopy.find("\"mp\": true") != std::string::npos && mpCopy.find("\"ped\":") == std::string::npos && mpCopy.find("\"parts\"") != std::string::npos, "converted for ZexM: all of him, the way ZexM's saves are");
 
         // ---- one of Lucia's own while you're somebody else
@@ -675,16 +675,16 @@
         CHECK(!g_onOthers, "in all of it nothing went on anybody you weren't (%d)", g_onOthers);
         omui::useNewMenu(false), frames(2);
 
-#define OBM_SAVES_OWN
+#define SVI_SAVES_OWN
 #include "saves_tests.inc"
-#undef OBM_SAVES_OWN
+#undef SVI_SAVES_OWN
         *faces::realOn() = false;
         weatherfix::simMission = 0;
 #include "twolooks_tests.inc"
 #include "friend_tests.inc"
         weatherfix::simMission = -1;
         remove((both + mine).c_str());
-        for (const std::string& f : files("mp/characters")) remove((g_root + "mods/OutfitBodyManager/library/mp/characters/" + f).c_str());
+        for (const std::string& f : files("mp/characters")) remove((g_root + "mods/SolaceVI/library/mp/characters/" + f).c_str());
         g_onSwitch = nullptr, g_men.clear(), g_wearer = 0, metaped::simLookOf = lookWas, looks::simDress = dressWas;
         dressLucia({lHead, lEyes, lUp, lLow, lHair, lTee, lShorts, lShoes}), settle(300);
     }

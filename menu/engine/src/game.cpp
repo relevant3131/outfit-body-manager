@@ -8,7 +8,7 @@
 //    by comparing the gameplay camera's rotation with the direction from the camera to the player.
 //  * Every native call is guarded by ViceHook (a fault is caught and returns zeros), so probing a native
 //    whose layout is unknown cannot crash the game, but results are always validated before use.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <memory>
 
@@ -158,7 +158,7 @@ static void saveOriginal() {
     for (uint64_t m : g_becameModels) became += (became.empty() ? "" : ",") + util::fmt("%016llX", (unsigned long long)m);
     ini.set("became_models", became);
     ini.set("swapped_from", g_swappedFrom < 0 ? "" : g_swappedFrom ? "1" : "0");
-    ini.save(util::stateDir() + L"state.ini", "# Outfit & Body Manager runtime state (used to get you back to your story character after a hot reload or a restart)\n");
+    ini.save(util::stateDir() + L"state.ini", "# SolaceVI runtime state (used to get you back to your story character after a hot reload or a restart)\n");
 }
 // The persistent-character hash of a ped (0: none, not a story character).
 static uint32_t charOf(const Ped& p) {
@@ -665,7 +665,7 @@ constexpr uint32_t kLeadJason = 0x072B3FF4u, kLeadLucia = 0xD058819Fu;  // joaat
 Ped leadPed(uint32_t pers) { return PERSCHAR::_GET_PERSCHAR_PED_INDEX(PERSCHAR::VI_GET_PERSISTENT_CHARACTER(pers)); }
 }  // namespace
 
-// Outfit & Body Manager (vendored change, 1.1.0): which lead a ped is, by the game's record AND the ped's own model. The
+// SolaceVI (vendored change, 1.1.0): which lead a ped is, by the game's record AND the ped's own model. The
 // game can hand Jason and Lucia the same ped (a load, a switch): both records then name it, and the first one asked won
 // (game::lead asked Jason first, wear-their-look Lucia first), so Lucia's changes went onto Jason after a load. The
 // model settles it: Jason's own body is Jason. 1 Jason, 0 Lucia, -1 neither (or the record and the model disagree).
@@ -742,7 +742,7 @@ bool switchLead(bool toJason, std::string* why) {
     util::log("lead switch: now %s (character 0x%08X)%s", name.c_str(), uint32_t(PLAYER::VI_GET_PLAYER_CHARACTER_HASH(0)),
               brought ? ", brought into the world for it" : "");
     if (brought)
-        util::notify(i18n::tr("%s wasn't out in the world, so Outfit & Body Manager brought them in for the swap. If this part of the story "
+        util::notify(i18n::tr("%s wasn't out in the world, so SolaceVI brought them in for the swap. If this part of the story "
                               "is the other one's, swap back before starting a mission or saving").c_str(), i18n::tr(name).c_str());
     return true;
 }
@@ -1326,7 +1326,7 @@ bool createVehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out) {
     }
     show(*out);
     remember(*out);
-    addons::entitySpawned(OBM_ENTITY_VEHICLE, key, *out);
+    addons::entitySpawned(SVI_ENTITY_VEHICLE, key, *out);
     return true;
 }
 // An object (a prop, Spawn by Hash, 0.12.0; the same create as Kyuhl's Spooner, #106): the engine's own slot first, then
@@ -1367,7 +1367,7 @@ bool createPed(uint64_t key, Vector3 pos, float heading, Ped* out) {
     }
     show(*out);
     remember(*out);
-    if (!g_quietSpawns) addons::entitySpawned(OBM_ENTITY_PED, key, *out);
+    if (!g_quietSpawns) addons::entitySpawned(SVI_ENTITY_PED, key, *out);
     return true;
 }
 

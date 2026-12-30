@@ -1,12 +1,12 @@
-// Outfit & Body Manager - stand-ins for the parts of the engine that this tool doesn't carry.
+// SolaceVI - stand-ins for the parts of the engine that this tool doesn't carry.
 //
 // The engine (menu/engine/) is the engine's own wardrobe, Body Shape, Character Looks, Wear Their Look and Restore
 // Character code. Here and there it asks other parts of the engine about things this tool has no use for (bodyguards,
 // the freecam, animals, weapons kept when you become another ped, addons, Spawn by Hash). Those parts aren't in the
 // tool, so each question gets the answer it would get with that feature switched off.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
-HMODULE g_module = nullptr;  // OutfitBodyManager.asi (util::moduleDir: the mods folder)
+HMODULE g_module = nullptr;  // SolaceVI.asi (util::moduleDir: the mods folder)
 
 namespace perflog {
 bool on() { return false; }
@@ -49,7 +49,7 @@ int buildMenu() {
     static int id = -1;
     if (id < 0) {
         id = ui::create("Wear by Hash");
-        ui::get(id).info("Not in this tool", "Wearing a piece by its hash isn't part of Outfit & Body Manager.");
+        ui::get(id).info("Not in this tool", "Wearing a piece by its hash isn't part of SolaceVI.");
     }
     return id;
 }

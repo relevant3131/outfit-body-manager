@@ -1,5 +1,5 @@
 <#
-  Outfit & Body Manager - downloads and installs ViceHook (install.bat runs it when ViceHook isn't installed and the
+  SolaceVI - downloads and installs ViceHook (install.bat runs it when ViceHook isn't installed and the
   player says yes).
 
   ViceHook (https://github.com/0x000NULL/vicehook, MIT, by Ethan Aldrich) is the script hook that loads the in-game
@@ -7,7 +7,7 @@
   beside it. The zip is checked against that SHA-256 before anything is taken from it; a zip that doesn't match is
   deleted and nothing is installed. Then ViceHook.dll goes into the mods folder the player picked, and only there
   (1.1.3: ViceHook's own installer put it into every runner's mods folder it found, which could be the wrong one). Its
-  menu (ViceMenu.asi) isn't installed, since Outfit & Body Manager is the menu. Other mods are left as they are.
+  menu (ViceMenu.asi) isn't installed, since SolaceVI is the menu. Other mods are left as they are.
   ViceHook's licence goes beside it, and it's in this tool's licenses folder.
 
   -ModsFolder <folder>   the mods folder to put ViceHook.dll in (the one the player picked)
@@ -68,11 +68,11 @@ if (-not $DownloadTo -and (Test-Path -LiteralPath (Join-Path $bundle "ViceHook.d
   Write-Host "  ViceHook $($vi.FileMajorPart).$($vi.FileMinorPart).$($vi.FileBuildPart) (it comes with this download) is installed in $ModsFolder."
   exit 0
 }
-$work = Join-Path $env:TEMP ("obm-vicehook-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+$work = Join-Path $env:TEMP ("solacevi-vicehook-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
 try {
   New-Item -ItemType Directory -Force -Path $work | Out-Null
   Write-Host "  Asking GitHub for the newest ViceHook..."
-  $rel = Invoke-RestMethod -Uri $api -Headers @{ "User-Agent" = "OutfitBodyManager-installer"; "Accept" = "application/vnd.github+json" }
+  $rel = Invoke-RestMethod -Uri $api -Headers @{ "User-Agent" = "SolaceVI-installer"; "Accept" = "application/vnd.github+json" }
   $zipA = @($rel.assets | Where-Object { $_.name -match '^ViceHook-[0-9][0-9.]*-windows-x64\.zip$' }) | Select-Object -First 1
   if (-not $zipA) { Write-Host "  ViceHook's newest release ($($rel.tag_name)) has no Windows zip. Nothing was installed."; exit 1 }
   $sumA = @($rel.assets | Where-Object { $_.name -eq ($zipA.name + ".sha256") }) | Select-Object -First 1
@@ -84,8 +84,8 @@ try {
   }
   $zip = Join-Path $work $zipA.name
   Write-Host "  Downloading $($zipA.name)..."
-  Invoke-WebRequest -Uri $zipA.browser_download_url -OutFile $zip -UseBasicParsing -Headers @{ "User-Agent" = "OutfitBodyManager-installer" }
-  $sumText = (Invoke-WebRequest -Uri $sumA.browser_download_url -UseBasicParsing -Headers @{ "User-Agent" = "OutfitBodyManager-installer" }).Content
+  Invoke-WebRequest -Uri $zipA.browser_download_url -OutFile $zip -UseBasicParsing -Headers @{ "User-Agent" = "SolaceVI-installer" }
+  $sumText = (Invoke-WebRequest -Uri $sumA.browser_download_url -UseBasicParsing -Headers @{ "User-Agent" = "SolaceVI-installer" }).Content
   if ($sumText -is [byte[]]) { $sumText = [Text.Encoding]::ASCII.GetString($sumText) }
   $want = (([string]$sumText).Trim() -split '\s+')[0].ToLowerInvariant()
   $have = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()

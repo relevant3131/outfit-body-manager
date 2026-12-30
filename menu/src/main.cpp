@@ -1,4 +1,4 @@
-// Outfit & Body Manager - the in-game menu, a ViceHook plugin (OutfitBodyManager.asi). Needs ViceHook.dll beside it,
+// SolaceVI - the in-game menu, a ViceHook plugin (SolaceVI.asi). Needs ViceHook.dll beside it,
 // nothing else.
 //
 // Opens with R3 + d-pad Left on a pad (hold R3, press Left) or F3 on the keyboard; both can be changed in Settings.
@@ -12,7 +12,7 @@
 //
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "cost.h"
 #include "director.h"
 #include "themes.h"
@@ -176,15 +176,15 @@ SettingsPages buildSettings() {
                  [] { omui::confirm("Put every setting back to how it came?", "Reset", onResetYes, nullptr); });
     };
     ui::get(about).rebuild = [](ui::Menu& m) {
-        m.info("Version", "Outfit & Body Manager.", [] { return std::string(OM_VERSION); });
-        m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads OutfitBodyManager.asi).",
+        m.info("Version", "SolaceVI.", [] { return std::string(OM_VERSION); });
+        m.info("ViceHook", "The script hook this menu runs on (needed: it's what loads SolaceVI.asi).",
                [] { const uint32_t v = getHookVersion(); return util::fmt("%u.%u.%u", (v >> 16) & 255, (v >> 8) & 255, v & 255); });  // 1.3.4: was hex (001C01)
         m.info("Discord", "Shared outfits, body types and creations: discord.gg/kd5SGZCt8M");
         m.info("Credits", "Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT License). "
                "Body Shape, Face Shape and Anatomy research: the Modmee Character Editor, KLVS and Z-ROX. Snow on the Ground "
                "research: Dynamic Weather & Seasons by lagman-kgierek. "
                "ViceHook by Ethan Aldrich (MIT). Lettering: Sora (SIL Open Font License). Licences in the tool's licenses folder.");
-        m.info("Files", "Outfits, body types and settings: mods\\OutfitBodyManager. The log: ViceHook.log in the mods folder.");
+        m.info("Files", "Outfits, body types and settings: mods\\SolaceVI. The log: ViceHook.log in the mods folder.");
     };
     ui::get(page).rebuild = [=](ui::Menu& m) {
         m.toggle("Keep My Swaps on Load", faces::keepOnLoad(), "On: the face and body you swapped, and the clothes, hair, hair "
@@ -198,7 +198,7 @@ SettingsPages buildSettings() {
                  "own scripts do is recorded (a wardrobe save, a barber's chair, a makeup pick). Do the thing, then switch this "
                  "off: the record goes into ViceHook.log. Press Insert (or restart the game) afterwards: the recorder stays "
                  "hooked in until then and can cost a little speed.");
-#if OBM_CLOTHES_SCAN
+#if SVI_CLOTHES_SCAN
         m.link("Clothing Scan (Test Builds Only)", clothesscan::page(), "For finding the clothes this menu doesn't have yet: looks through what "
                "everyone in the game wears and writes one file to send.").val([] { return std::string(clothesscan::on() ? "On" : "Off"); });
 #endif
@@ -435,7 +435,7 @@ void tickAll(double now, float dt) {
     part("other", [&] { game::transformTick(now); });
     part("body shape", [&] { bodyshape::tick(now); });        // holds the body shape you set (nothing when nothing is set)
     part("other", [&] { research::tick(now); });              // Settings > Record the Game's Natives (1.3.2)
-#if OBM_CLOTHES_SCAN
+#if SVI_CLOTHES_SCAN
     part("other", [&] { clothesscan::tick(now); });           // Settings > Clothing Scan: test builds only
 #endif
     static bool weatherHooked = false;
@@ -468,13 +468,13 @@ void uiMain() {
     util::log("v%s ready (game %u, ViceHook %06X%s): %s opens the menu", OM_VERSION, getGameVersion(), getHookVersion(),
               std::string(OM_BUILD).empty() ? "" : ", build " OM_BUILD, omui::openKeysText().c_str());  // 1.3.9: which test build it is
     util::log("%s", vspawn::imageText().c_str());  // 1.4.1: a runner's own copy of the game is told by this line
-    util::toast("Outfit & Body Manager %s: %s opens the menu", OM_VERSION, omui::openKeysText().c_str());
+    util::toast("SolaceVI %s: %s opens the menu", OM_VERSION, omui::openKeysText().c_str());
 #ifdef _WIN32
     {  // 1.1.1: where the game loaded this menu from, so install.bat and update.bat replace this very file next time
         wchar_t me[MAX_PATH] = {}, base[MAX_PATH] = {};
         const DWORD n = GetModuleFileNameW(g_module, me, MAX_PATH), b = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
         if (n && n < MAX_PATH && b && b < MAX_PATH) {
-            const std::wstring dir = std::wstring(base) + L"\\OutfitBodyManager";
+            const std::wstring dir = std::wstring(base) + L"\\SolaceVI";
             CreateDirectoryW(dir.c_str(), nullptr);
             const std::string line = util::toUtf8(std::wstring(me, n)) + "|" + OM_VERSION + "\r\n";
             const HANDLE h = CreateFileW((dir + L"\\loaded.txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -489,7 +489,7 @@ void uiMain() {
             const std::wstring fixed = dir + L"\\install_fixed.txt";
             if (GetFileAttributesW(fixed.c_str()) != INVALID_FILE_ATTRIBUTES) {
                 if ((std::string(OM_VERSION).rfind("1.1.", 0) == 0 || std::string(OM_VERSION).rfind("1.2.", 0) == 0))
-                    util::notify("Outfit & Body Manager is in the right mods folder now. An installer bug had put it somewhere the game "
+                    util::notify("SolaceVI is in the right mods folder now. An installer bug had put it somewhere the game "
                                  "didn't load it from: that's fixed. Sorry about that!");
                 DeleteFileW(fixed.c_str());
             }
@@ -502,7 +502,7 @@ void uiMain() {
     for (;;) {
         const double now = util::now();
         if (!instance::heartbeat(now)) {  // 1.3.9: another copy took over while this one stood still: hands off
-            util::log("another copy of Outfit & Body Manager runs now: this one stops");
+            util::log("another copy of SolaceVI runs now: this one stops");
             pads::shutdown();
             bodyshape::shutdown(false);
             pal::shutdown();
@@ -524,13 +524,13 @@ void onKey(DWORD key, WORD repeats, BYTE scan, BOOL ext, BOOL alt, BOOL wasDown,
 }
 }  // namespace
 
-#ifdef OBM_TEST
-void obmTestBuildMenus() { buildMenus(); }  // tests/menu: the real menu tree, without the script loop
+#ifdef SVI_TEST
+void sviTestBuildMenus() { buildMenus(); }  // tests/menu: the real menu tree, without the script loop
 #endif
 
 #if defined(_WIN32) && defined(_MSC_VER)
 // 1.3.3: tests/hookchain (CI on Windows) runs the pose hook's chaining with another mod's hook for real
-extern "C" __declspec(dllexport) int OBM_HookChainSelfTest(char* out, int len) {
+extern "C" __declspec(dllexport) int SVI_HookChainSelfTest(char* out, int len) {
     std::string why;
     const int r = bodyshape::hookChainSelfTest(&why);
     if (out && len > 0) snprintf(out, size_t(len), "%s", why.c_str());
@@ -538,7 +538,7 @@ extern "C" __declspec(dllexport) int OBM_HookChainSelfTest(char* out, int len) {
 }
 #endif
 #if defined(_WIN32) && defined(_MSC_VER)
-extern "C" __declspec(dllexport) int OBM_SnowSelfTest(char* out, int len) {  // our own way in front of the game's snow function (gatehook.h), run
+extern "C" __declspec(dllexport) int SVI_SnowSelfTest(char* out, int len) {  // our own way in front of the game's snow function (gatehook.h), run
     auto* const mem = static_cast<uint8_t*>(VirtualAlloc(nullptr, gatehook::kSnowTest, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     std::string why = mem ? "" : "no memory";
     const bool fine = mem && gatehook::snowTest(mem, &why);
@@ -547,7 +547,7 @@ extern "C" __declspec(dllexport) int OBM_SnowSelfTest(char* out, int len) {  // 
     return fine ? 0 : 1;
 }
 // 1.3.9: tests/hookchain loads the built plugin twice in one process: 1, this copy runs; 0, it waits for the other
-extern "C" __declspec(dllexport) int OBM_CopyRuns() { return instance::claim() ? 1 : 0; }
+extern "C" __declspec(dllexport) int SVI_CopyRuns() { return instance::claim() ? 1 : 0; }
 #endif
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     switch (reason) {
@@ -570,6 +570,6 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     }
     return TRUE;
 }
-#ifdef OBM_TEST
-extern "C" int obmTestDllMain(void* module, int reason) { return DllMain(HMODULE(module), DWORD(reason), nullptr); }  // tests/menu/two_copies.cpp
+#ifdef SVI_TEST
+extern "C" int sviTestDllMain(void* module, int reason) { return DllMain(HMODULE(module), DWORD(reason), nullptr); }  // tests/menu/two_copies.cpp
 #endif

@@ -1,4 +1,4 @@
-**Download `OutfitBodyManager-<version>-Setup.exe`**, close the game and run it. Its first page asks for the mods folder
+**Download `SolaceVI-<version>-Setup.exe`**, close the game and run it. Its first page asks for the mods folder
 your runner loads mods from: everything goes in there. If you don't have [ViceHook](https://github.com/0x000NULL/vicehook)
 yet, it offers to download it and put it in that folder for you. In game hold **R3** and press **d-pad Left** (or press **F3**).
 (Portable: the `-portable.zip`, then `install.bat`. Already installed? Run `update.bat`. Linux and Steam Deck: the
@@ -398,4 +398,4 @@ Also in it:
 yours: https://discord.gg/kd5SGZCt8M
 
 See [CHANGELOG.md](https://github.com/relevant3131/outfit-body-manager/blob/main/CHANGELOG.md) for everything.
-Check a download: its SHA-256 is in `OutfitBodyManager-<version>-SHA256SUMS.txt`.
+Check a download: its SHA-256 is in `SolaceVI-<version>-SHA256SUMS.txt`.

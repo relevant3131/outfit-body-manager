@@ -59,7 +59,7 @@ def tidy(app, name):
 
 
 def release(version, zip_asset=True):
-    assets = [{"name": f"OutfitBodyManager-{version}-portable.zip", "browser_download_url": "https://example.invalid/x.zip"}] if zip_asset else []
+    assets = [{"name": f"SolaceVI-{version}-portable.zip", "browser_download_url": "https://example.invalid/x.zip"}] if zip_asset else []
     return {"tag_name": "v" + version, "html_url": "https://github.com/x/y/releases/tag/v" + version, "draft": False,
             "prerelease": False, "body": "Fixes", "assets": assets}
 
@@ -72,19 +72,19 @@ def main():
     mods = game / "mods"
     mods.mkdir(parents=True)
     (mods / "ViceHook.dll").write_bytes(b"MZ")
-    (mods / "OutfitBodyManager.asi").write_bytes(b"MZ")
+    (mods / "SolaceVI.asi").write_bytes(b"MZ")
 
     import omcore
-    import outfit_manager
+    import solacevi_app
     from omcore import BODIES, BOTH, OUTFITS, POSES, SCENES, THEMES, Item, Library, encode
-    config = Path(os.environ["APPDATA"]) / "OutfitBodyManager" / "config.json"
+    config = Path(os.environ["APPDATA"]) / "SolaceVI" / "config.json"
     opened, scripts = [], []
-    outfit_manager.webbrowser.open = opened.append
-    outfit_manager.run_script = scripts.append
-    outfit_manager.find_game_folders = lambda: []
+    solacevi_app.webbrowser.open = opened.append
+    solacevi_app.run_script = scripts.append
+    solacevi_app.find_game_folders = lambda: []
 
     # the very first start: no game folder, so it says what to do first
-    app = outfit_manager.App(check_updates=False)
+    app = solacevi_app.App(check_updates=False)
     app.geometry("1000x780+0+0")
     assert app.page == "how" and app.trouble["what"] == "folder"
     tidy(app, "first-start")
@@ -94,10 +94,10 @@ def main():
     tidy(app, "looks-no-folder")
     app.go("fixes")
     tidy(app, "fixes-no-folder")
-    outfit_manager.filedialog.askdirectory = lambda **k: tmp
+    solacevi_app.filedialog.askdirectory = lambda **k: tmp
     app.pick_folder()
     assert "no mods folder" in app.st.message[0] and not app.lib
-    outfit_manager.filedialog.askdirectory = lambda **k: str(game)
+    solacevi_app.filedialog.askdirectory = lambda **k: str(game)
     app.pick_folder()
     pump(app)
     assert app.lib and app.trouble is None and json.loads(config.read_text("utf-8"))["game_folder"] == str(game)
@@ -107,7 +107,7 @@ def main():
     tidy(app, "looks-empty")
     app.destroy()
 
-    lib = Library(mods / "OutfitBodyManager" / "library")
+    lib = Library(mods / "SolaceVI" / "library")
     pieces = "12510F45,live:5FBE6413,=8806044F:2:1,wear:ABCD1234:3"
     beach = lib.add(Item(kind=OUTFITS, name="Beach Day", who="lucia", outfit=pieces))
     lib.add(Item(kind=OUTFITS, name="Night Out", who="jason", outfit="8806044F,12510F45"))
@@ -121,7 +121,7 @@ def main():
     def names(kind):
         return sorted(i.name for i in Library(lib.root).items(kind))
 
-    app = outfit_manager.App(check_updates=False)
+    app = solacevi_app.App(check_updates=False)
     app.geometry("1000x780+0+0")
     app.update_state = "ok"
     pump(app, 0.3)
@@ -139,7 +139,7 @@ def main():
 
     def key(*keys):
         for k in keys:
-            app.st.focus_force() if not isinstance(app.focus_get(), outfit_manager.tk.Entry) else None
+            app.st.focus_force() if not isinstance(app.focus_get(), solacevi_app.tk.Entry) else None
             app.focus_get().event_generate(k)
             pump(app, 0.03)
 
@@ -194,7 +194,7 @@ def main():
     for n in range(40):  # Tab goes round the whole page and never gets lost
         key("<Tab>")
         assert app.st.hot in app.st.controls
-    key("<BackSpace>") if not isinstance(app.focus_get(), outfit_manager.tk.Entry) else key("<Escape>")
+    key("<BackSpace>") if not isinstance(app.focus_get(), solacevi_app.tk.Entry) else key("<Escape>")
     assert app.page == "home"
 
     key("<Control-f>")  # and from there to the search box in one go
@@ -301,11 +301,11 @@ def main():
     away = Path(tmp) / "away"
     away.mkdir()
     asked = {}
-    outfit_manager.filedialog.asksaveasfilename = lambda **k: asked.update(k) or str(away / k["initialfile"])
-    outfit_manager.filedialog.askdirectory = lambda **k: asked.update(k) or str(away)
+    solacevi_app.filedialog.asksaveasfilename = lambda **k: asked.update(k) or str(away / k["initialfile"])
+    solacevi_app.filedialog.askdirectory = lambda **k: asked.update(k) or str(away)
 
     def bring_in(*files):
-        outfit_manager.filedialog.askopenfilenames = lambda **k: asked.update(k) or tuple(str(away / n) for n in files)
+        solacevi_app.filedialog.askopenfilenames = lambda **k: asked.update(k) or tuple(str(away / n) for n in files)
         app.home_to(("code", None))
         press("file")
     look(OUTFITS, "Beach Day")
@@ -349,7 +349,7 @@ def main():
     for k, n in (("select_style", 2), ("header_style", 1), ("icons", 1), ("font", 2), ("top_line", 1)):
         for _ in range(n):
             press("next-" + k)
-    outfit_manager.colorchooser.askcolor = lambda **k: ((1, 2, 3), "#c9b8a0")
+    solacevi_app.colorchooser.askcolor = lambda **k: ((1, 2, 3), "#c9b8a0")
     press("colour-subtext")
     press("colour-header")
     app.reset_colour("header")
@@ -378,7 +378,7 @@ def main():
         app.check_update(fetch=fetch)
         assert pump(app, 3, until=lambda: app.update_state != "looking")
         return app.update_info
-    assert check(lambda: release(outfit_manager.VERSION)) is None and check(lambda: release("9.9.9", zip_asset=False)) is None and app.update_state == "ok"
+    assert check(lambda: release(solacevi_app.VERSION)) is None and check(lambda: release("9.9.9", zip_asset=False)) is None and app.update_state == "ok"
     assert check(lambda: (_ for _ in ()).throw(OSError("offline"))) is None and app.update_state == "failed"
     app.home_to(("fixes", None))
     tidy(app, "fixes-offline")
@@ -410,12 +410,12 @@ def main():
     (mods / "x.dll").rename(mods / "ViceHook.dll")
     app.scripts, ours = None, Path(tmp) / "ours"
     ours.mkdir()
-    (ours / "OutfitBodyManager.asi").write_bytes(b"MZ newer")
-    outfit_manager.scripts_dir = lambda: ours
+    (ours / "SolaceVI.asi").write_bytes(b"MZ newer")
+    solacevi_app.scripts_dir = lambda: ours
     assert pump(app, 3, until=lambda: app.trouble and app.trouble["what"] == "old")
     tidy(app, "fixes-old-menu")
     press("fix")
-    assert app.trouble is None and (mods / "OutfitBodyManager.asi").read_bytes() == b"MZ newer", said()
+    assert app.trouble is None and (mods / "SolaceVI.asi").read_bytes() == b"MZ newer", said()
 
     # hundreds of saves: only the rows in sight are drawn, and it's quick from end to end
     for n in range(300):
@@ -435,7 +435,7 @@ def main():
 
     # 150 % scaling, and a screen too small for the window: smaller, never cut off
     for scale, most in ((1.5, 1.5), (4, 1.6)):
-        app = outfit_manager.App(check_updates=False, scale=scale)
+        app = solacevi_app.App(check_updates=False, scale=scale)
         app.geometry("+0+0")
         pump(app, 0.2)
         assert app.s <= most and app.st.w >= 859 and app.st.h >= 559 and app.winfo_height() <= app.winfo_screenheight(), (app.s, app.st.w, app.st.h)

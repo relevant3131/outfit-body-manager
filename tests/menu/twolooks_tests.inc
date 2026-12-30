@@ -3,7 +3,7 @@
         // somebody's model, `both` the characters' folder, `state` the menu's own files
         {
             printf("== two looks each for Jason and Lucia (2.0.0 beta 23)\n");
-            const std::string twoFile = state + "two_looks.json", lastFile = g_root + "mods/OutfitBodyManager/last_ped.json";
+            const std::string twoFile = state + "two_looks.json", lastFile = g_root + "mods/SolaceVI/last_ped.json";
             auto body = [&] { return bodyshape::bodyText("lucia"); };
             auto lucia = [&](const std::vector<uint32_t>& look, const std::string& shape) { return game::lead() == 0 && !session::story() && sorted(now()) == sorted(look) && body() == shape; };
             auto top = [&] { while (ui::isOpen() && ui::currentMenu() >= 0 && page().title != "Home") key(VK_BACK); ui::refresh(), frames(3); };

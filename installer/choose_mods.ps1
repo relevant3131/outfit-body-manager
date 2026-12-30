@@ -1,5 +1,5 @@
 <#
-  Outfit & Body Manager - asks which mods folder to install into, before anything is installed (install.bat runs it).
+  SolaceVI - asks which mods folder to install into, before anything is installed (install.bat runs it).
 
   1.1.3: the folder is the player's choice, checked. Before, install.bat put the menu (and ViceHook's installer put
   ViceHook) into whatever mods folders it guessed, before asking anything: players whose runner loads mods from another
@@ -21,7 +21,7 @@
 param([string]$Out = "", [string]$Extra = "", [string]$Given = "", [switch]$Update)
 $ErrorActionPreference = "SilentlyContinue"
 $la = $env:LOCALAPPDATA
-$state = Join-Path $la "OutfitBodyManager"
+$state = Join-Path $la "SolaceVI"
 
 function Full($p) {
   if (-not $p) { return $null }
@@ -100,7 +100,7 @@ function FindRunners {
   $roots = @()
   foreach ($f in @($spec.find_in)) {
     if ($f.dir -eq "drives") {
-      if ($env:OBM_TEST_DRIVES) { foreach ($d in $env:OBM_TEST_DRIVES.Split(';')) { $roots += ,@($d, [int]$f.depth) } }  # the tests' stand-in drives
+      if ($env:SVI_TEST_DRIVES) { foreach ($d in $env:SVI_TEST_DRIVES.Split(';')) { $roots += ,@($d, [int]$f.depth) } }  # the tests' stand-in drives
       else { foreach ($d in [IO.DriveInfo]::GetDrives()) { if ($d.DriveType -eq 'Fixed' -and $d.IsReady) { $roots += ,@($d.RootDirectory.FullName, [int]$f.depth) } } }
     } else { $p = Expand-T $f.dir; if ($p -and (Test-Path -LiteralPath $p -PathType Container)) { $roots += ,@($p, [int]$f.depth) } }
   }
@@ -215,10 +215,10 @@ if (Test-Path -LiteralPath $lf) {
 }
 
 function Inspect($dir) {
-  $i = [ordered]@{ Dir = $dir; VH = $false; Asi = 0; Obm = $false; Runner = ""; Loaded = $false; Exe = $false; Vise = $false }
+  $i = [ordered]@{ Dir = $dir; VH = $false; Asi = 0; Ours = $false; Runner = ""; Loaded = $false; Exe = $false; Vise = $false }
   $i.VH = Test-Path -LiteralPath (Join-Path $dir "ViceHook.dll")
-  $i.Obm = Test-Path -LiteralPath (Join-Path $dir "OutfitBodyManager.asi")
-  $i.Asi = @(Get-ChildItem -LiteralPath $dir -Filter "*.asi" -File | Where-Object { $_.Name -notlike "OutfitBodyManager*" -and $_.Name -ne "OutfitManager.asi" }).Count
+  $i.Ours = Test-Path -LiteralPath (Join-Path $dir "SolaceVI.asi")
+  $i.Asi = @(Get-ChildItem -LiteralPath $dir -Filter "*.asi" -File | Where-Object { $_.Name -notlike "SolaceVI*" -and $_.Name -ne "OutfitManager.asi" }).Count
   foreach ($k in $runners.Keys) { if (Same $k $dir) { $i.Runner = $runners[$k] } }
   $i.Loaded = Same $loaded $dir
   $parent = Split-Path $dir -Parent
@@ -235,7 +235,7 @@ function Signs($i) {
   if ($i.Vise) { $s += "VISE is installed for this runner (it has its own ViceHook)" }
   return $s
 }
-function Score($i) { return ([int]$i.Loaded * 100) + ([int]($i.VH -or $i.Vise) * 20) + [math]::Min($i.Asi, 9) + ([int]($i.Runner -ne "") * 1) + [int]$i.Obm }
+function Score($i) { return ([int]$i.Loaded * 100) + ([int]($i.VH -or $i.Vise) * 20) + [math]::Min($i.Asi, 9) + ([int]($i.Runner -ne "") * 1) + [int]$i.Ours }
 
 # A folder that can't be the mods folder: why, or "" when it can be.
 function Wrong($dir) {
@@ -248,12 +248,12 @@ function Wrong($dir) {
     "AppData\Local" = $la; "AppData\Roaming" = $env:APPDATA; "the temp folder" = $env:TEMP
   }
   foreach ($k in $no.Keys) { if (Same (Full $no[$k]) $dir) { return "that's $k" } }
-  if ((Test-Path -LiteralPath (Join-Path $dir "install.bat")) -and (Test-Path -LiteralPath (Join-Path $dir "OutfitBodyManager.exe"))) {
-    return "that's where Outfit & Body Manager itself is, not your game's mods folder"
+  if ((Test-Path -LiteralPath (Join-Path $dir "install.bat")) -and (Test-Path -LiteralPath (Join-Path $dir "SolaceVI.exe"))) {
+    return "that's where SolaceVI itself is, not your game's mods folder"
   }
-  if (Same (Split-Path $dir -Leaf) "OutfitBodyManager") {
+  if (Same (Split-Path $dir -Leaf) "SolaceVI") {
     $up = Split-Path $dir -Parent
-    if ((Test-Path -LiteralPath (Join-Path $up "OutfitBodyManager.asi")) -or (Test-Path -LiteralPath (Join-Path $up "ViceHook.dll"))) {
+    if ((Test-Path -LiteralPath (Join-Path $up "SolaceVI.asi")) -or (Test-Path -LiteralPath (Join-Path $up "ViceHook.dll"))) {
       return "that's the menu's own folder inside the mods folder: pick the mods folder around it"
     }
   }
@@ -268,7 +268,7 @@ function Done($dir) {
     # VISE's installer moves the menu into VISE's plugins folder and loads it from there: a second copy in the mods
     # folder would leave the old one running.
     $pl = Full (Join-Path $vise "plugins")
-    if (-not (Same $pl $dir) -and (Test-Path -LiteralPath (Join-Path $pl "OutfitBodyManager.asi"))) {
+    if (-not (Same $pl $dir) -and (Test-Path -LiteralPath (Join-Path $pl "SolaceVI.asi"))) {
       Write-Host "  VISE loads the menu from its plugins folder, so that's where it goes: $pl"
       $dir = $pl
     }
@@ -293,7 +293,7 @@ if ($Given) {
   $g = Full $Given
   if ($g -and (Test-Path -LiteralPath $g -PathType Container)) {
     $i = Inspect $g
-    if (-not (Signs $i).Count -and -not $i.Obm) {
+    if (-not (Signs $i).Count -and -not $i.Ours) {
       $rm = RunnerModsOf $g
       if ($rm) {
         if (-not (Test-Path -LiteralPath $rm[0])) { New-Item -ItemType Directory -Force -Path $rm[0] | Out-Null }
@@ -304,7 +304,7 @@ if ($Given) {
     $why = Wrong $g
     if ($why) {
       Write-Host "  $g can't be your mods folder: $why."
-    } elseif ((Signs $i).Count -or $i.Obm) {
+    } elseif ((Signs $i).Count -or $i.Ours) {
       Write-Host ""
       Write-Host "  Your mods folder: $g"
       Done $g
@@ -327,11 +327,11 @@ if ($Extra) { Add (Join-Path $Extra "mods"); if (Test-Path -LiteralPath (Join-Pa
 $inst = Join-Path $state "installs.txt"
 if (Test-Path -LiteralPath $inst) { foreach ($l in [IO.File]::ReadAllLines($inst)) { if ($l.Trim()) { Add ($l.Split('|')[-1]) } } }
 try {
-  $cfg = Get-Content -Raw -LiteralPath (Join-Path $env:APPDATA "OutfitBodyManager\config.json") | ConvertFrom-Json
+  $cfg = Get-Content -Raw -LiteralPath (Join-Path $env:APPDATA "SolaceVI\config.json") | ConvertFrom-Json
   if ($cfg.game_folder) { Add $cfg.game_folder; Add (Join-Path $cfg.game_folder "mods") }
 } catch { }
 foreach ($k in $runners.Keys) { Add $k }
-$found = @($cands | ForEach-Object { Inspect $_ } | Where-Object { (Split-Path $_.Dir -Leaf) -eq "mods" -or $_.VH -or $_.Loaded -or $_.Obm } |
+$found = @($cands | ForEach-Object { Inspect $_ } | Where-Object { (Split-Path $_.Dir -Leaf) -eq "mods" -or $_.VH -or $_.Loaded -or $_.Ours } |
   Sort-Object -Property @{ Expression = { Score $_ }; Descending = $true })
 
 Write-Host ""
@@ -386,7 +386,7 @@ while ($true) {
   if (-not $pick -or -not (Test-Path -LiteralPath $pick -PathType Container)) { Write-Host "  That folder doesn't exist. Try again."; Write-Host ""; continue }
   # The runner's own folder picked: its mods folder is the one.
   $i = Inspect $pick
-  $rm = if (-not (Signs $i).Count -and -not $i.Obm) { RunnerModsOf $pick } else { $null }
+  $rm = if (-not (Signs $i).Count -and -not $i.Ours) { RunnerModsOf $pick } else { $null }
   if ($rm) {
     if (-not (Test-Path -LiteralPath $rm[0])) { New-Item -ItemType Directory -Force -Path $rm[0] | Out-Null }
     AddRunner $rm[0] $rm[1]

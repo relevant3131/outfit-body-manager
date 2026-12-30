@@ -1,9 +1,9 @@
-// Outfit & Body Manager 2.0.0 beta 2 - the new menu's own lettering, picture and sounds.
+// SolaceVI 2.0.0 beta 2 - the new menu's own lettering, picture and sounds.
 //
-// They are inside the .asi (OutfitBodyManager.rc) and written once to <mods>\OutfitBodyManager\look, because ViceHook reads
+// They are inside the .asi (SolaceVI.rc) and written once to <mods>\SolaceVI\look, because ViceHook reads
 // fonts, pictures and sounds from files. Every ViceHook call here is looked up by name: a ViceHook or a runner that hasn't
 // got one leaves the menu with the standard lettering, a plain banner, or silent, and says so in the log once.
-#include "obm_engine.h"
+#include "svi_engine.h"
 #include "skin.h"
 
 #include <cmath>
@@ -12,11 +12,11 @@ namespace skin {
 namespace {
 const char* const kSounds[] = {"move1", "move2", "move3", "move4", "click", "select", "back", "saved", "nope", "open"};
 constexpr int kSoundCount = int(sizeof kSounds / sizeof kSounds[0]);
-constexpr int kResText = 401, kResBold = 402, kResBanner = 403, kResSounds = 500;  // OutfitBodyManager.rc
+constexpr int kResText = 401, kResBold = 402, kResBanner = 403, kResSounds = 500;  // SolaceVI.rc
 
 std::string asset(int res, const char* file) {
     std::string out;
-#if defined(_WIN32) && !defined(OBM_TEST)
+#if defined(_WIN32) && !defined(SVI_TEST)
     (void)file;
     HMODULE me = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&init), &me);
@@ -25,7 +25,7 @@ std::string asset(int res, const char* file) {
             if (const void* p = LockResource(h)) out.assign(static_cast<const char*>(p), SizeofResource(me, r));
 #else  // the menu's test: from menu/assets
     (void)res;
-    if (const char* dir = getenv("OBM_ASSETS"))
+    if (const char* dir = getenv("SVI_ASSETS"))
         if (FILE* f = fopen((std::string(dir) + "/" + file).c_str(), "rb")) {
             char buf[4096];
             for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) out.append(buf, n);
@@ -162,7 +162,7 @@ bool setInFrame(bool on, std::string* why) {
     if (!ok) return *why = "ViceHook.ini is saved in a way the menu won't touch", false;
     if (now == text) return true;
     // written beside it and put in its place in one go, so a half-written file is never there
-    const std::wstring tmp = path + L".obm.tmp";
+    const std::wstring tmp = path + L".new.tmp";
     HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     DWORD wrote = 0;
     ok = h != INVALID_HANDLE_VALUE && WriteFile(h, now.data(), DWORD(now.size()), &wrote, nullptr) && wrote == now.size();
@@ -253,7 +253,7 @@ void play(Sound s, int volume, bool held) {
     else if (++g_fails == 3) util::log("skin: the sounds don't start here: none are tried again this time");
     if (s == S_MOVE) g_moveId = id;
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void simStart(int inFrame, bool fades) {
     static const GradientFn own = g_fade;
     g_inFrame = inFrame, g_fade = fades ? own : nullptr;

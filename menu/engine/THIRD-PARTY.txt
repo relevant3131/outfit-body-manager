@@ -5,7 +5,7 @@ The engine in menu/engine (wardrobe, Body Shape, Character Looks, Wear Their Loo
 licensed: see LICENSE beside this file. It also uses the material below.
 
 GTA VI NativeDB from ScriptHook VI (CC BY 4.0) - https://github.com/modpapi/scripthook-vi
-  Native names and signatures, through ViceHook's natives.h, compiled into OutfitBodyManager.asi.
+  Native names and signatures, through ViceHook's natives.h, compiled into SolaceVI.asi.
   https://creativecommons.org/licenses/by/4.0/ (licence text: menu/sdk/vicehook/LICENSE-nativedb)
 
 Character Looks method (GPL-3.0-or-later; research only) - Sweet-Victory/protagonist-swap-mod
@@ -103,5 +103,5 @@ Fix Game Weather (research only) - lowbit/ps5-gta6-weather (GPL-3.0), VI-Patch b
   sov87 / maxdoorman larp-weather-fix (GPL-3.0-or-later) and larp. Each address was found again in the game and is
   checked in the running game before use. No code of theirs is included.
 
-GTA VI, Grand Theft Auto and Vice City are trademarks of Take-Two Interactive. Outfit & Body Manager is not
+GTA VI, Grand Theft Auto and Vice City are trademarks of Take-Two Interactive. SolaceVI is not
 affiliated with or endorsed by Rockstar Games or Take-Two. No game code, data or assets are included.

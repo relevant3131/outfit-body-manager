@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 2 - the new menu's Swap, part of faces.cpp (included at its end): one place for what used to be
+// SolaceVI 2.0.0 beta 2 - the new menu's Swap, part of faces.cpp (included at its end): one place for what used to be
 // Face Swap, Body Swap, Full Swap, Makeup From Someone, Body Hair From Someone, Ready-Made Outfits and Copy Someone's Outfit.
 // You pick a person first, then tick what to take from them. What goes on is the same code as before.
 namespace {

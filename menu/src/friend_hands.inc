@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 33 - hand in hand with a friend (part of friend.cpp). Nothing here runs until Hold Hands is picked.
+// SolaceVI 2.0.0 beta 33 - hand in hand with a friend (part of friend.cpp). Nothing here runs until Hold Hands is picked.
 // You lead the way and the pace, as with Jason and Lucia: the friend gets the game's own task for following somebody at their side (it calls it
 // follow and converse) in the style it has for holding hands, and keeps it until you let go. Beta 32 asked for the same task through the game's
 // "wander and converse", where the friend is the one who picks the way and the pace: "too fast for walking and too slow for speed walking" (Hanna,

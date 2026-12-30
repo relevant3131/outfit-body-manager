@@ -1,7 +1,7 @@
-// Outfit & Body Manager 1.4.3 - see gameimage.h.
+// SolaceVI 1.4.3 - see gameimage.h.
 #include "gameimage.h"
 
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <cstring>
 
@@ -174,7 +174,7 @@ std::string text(uint32_t build, uint32_t size) {
     if (a.known) return head + util::fmt("a runner's own copy of 1.0.2.1, %u bytes larger, with everything where the menu knows it (%s)", size - kSize, a.why.c_str());
     return head + util::fmt("NOT the 1.0.2.1 the menu knows (%s): body sliders and clothes are off, the rest goes by the game's own commands", a.why.c_str());
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 size_t testPlaces(const TestPlace** out) {
     static std::vector<TestPlace> all;
     if (all.empty())

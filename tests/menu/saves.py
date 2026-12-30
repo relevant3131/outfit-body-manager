@@ -27,7 +27,7 @@ def build(source, name):  # with saves_tests.inc in it
         t = open(r).read()
         at = '        *faces::realOn() = false;\n        weatherfix::simMission = -1;\n'
         assert t.count(at) == 1
-        open(r, 'w').write(t.replace(at, '#define OBM_SAVES_OWN\n#include "saves_tests.inc"\n#undef OBM_SAVES_OWN\n' + at))
+        open(r, 'w').write(t.replace(at, '#define SVI_SAVES_OWN\n#include "saves_tests.inc"\n#undef SVI_SAVES_OWN\n' + at))
     with open(f'{work}/{name}.log', 'w') as log:
         subprocess.run(['sh', d + '/run.sh', f'{work}/{name}'], stdout=log, stderr=log)
     assert os.path.exists(f'{work}/{name}/menu_test'), open(f'{work}/{name}.log').read()[-2000:]
@@ -36,7 +36,7 @@ def build(source, name):  # with saves_tests.inc in it
 def go(name, what, saves):
     run = f'{saves}/{what}-{name}'
     os.makedirs(run + '/root/mods'), os.makedirs(run + '/frames')
-    env = dict(os.environ, OBM_SAVES=what, OBM_SAVES_BY=name, OBM_SAVES_DIR=saves, OBM_TEST_FRAMES=run + '/frames', OBM_TEST_ROOT=run + '/root/')
+    env = dict(os.environ, SVI_SAVES=what, SVI_SAVES_BY=name, SVI_SAVES_DIR=saves, SVI_TEST_FRAMES=run + '/frames', SVI_TEST_ROOT=run + '/root/')
     with open(run + '.log', 'w') as log:
         subprocess.run([f'{work}/{name}/menu_test'], stdout=log, stderr=log, env=env)
 

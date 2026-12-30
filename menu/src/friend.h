@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 29 - a friend: one of your saved peds at your side in free roam (friend.cpp).
+// SolaceVI 2.0.0 beta 29 - a friend: one of your saved peds at your side in free roam (friend.cpp).
 #pragma once
 #include <string>
 #include <utility>
@@ -23,7 +23,7 @@ bool stay();             // they stand still and nothing else is asked of them u
 void comeAlong();
 std::string who();       // the friend's name, "" nobody
 std::string says();      // how they're doing, in a few words
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReset();        // a new session
 void testForgetSaid();   // what the log says once is said again
 struct Peek { bool out = false; unsigned long long ped = 0; int stage = 0; };

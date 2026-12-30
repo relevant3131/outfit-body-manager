@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 beta 25 - when the game stands still, where it stands.
+// SolaceVI 2.0.0 beta 25 - when the game stands still, where it stands.
 //
 // Hanna's log, 29 Dec 00:29:37.977: the ped's face and body went on for the second time, and no line of anybody's after it; 46 s later
 // Windows had its "not responding" window over the game. A log ends where the game stops, so it can't say what it stopped in.
@@ -7,7 +7,7 @@
 // says the game's window doesn't answer (a loading screen and the pause menu do), it's written down: what the menu was doing, and the
 // calls the script thread and the window's thread are in, as module+offset. Each of the two is held for as long as it takes to copy a
 // piece of its stack and goes on; nothing is changed. At most kMost times a session; when the game comes back, that's said too.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <atomic>
 
@@ -161,7 +161,7 @@ void shutdown() { g_stop = true; }
 void frame() {}
 void shutdown() {}
 #endif
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 const char* testAt() { return g_at.load(); }
 #endif
 }  // namespace stall

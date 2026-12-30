@@ -1,4 +1,4 @@
-// Outfit & Body Manager 1.3.3 - the nose, lips and brows sliders (NYZADAYZ's request for face sliders like an RPG
+// SolaceVI 1.3.3 - the nose, lips and brows sliders (NYZADAYZ's request for face sliders like an RPG
 // creator; Nate: "specific stuff like the nose"). Our own code.
 //
 // What it rests on (facts about the game, learnt from the Modmee Character Editor's notes, GPL-3.0, no code taken):
@@ -19,7 +19,7 @@
 // (the game's own, or ours from last time): a head the game freed or reloaded is let go, never written. The game's own
 // words are put back when the sliders return to 0, on another character, and before the plugins reload. Small, adult
 // changes only: a few millimetres at most.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <algorithm>
 #include <atomic>
@@ -540,7 +540,7 @@ int searches() { return g_searches; }
 #else
 int searches() { return 0; }
 #endif
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 double testSearchGap(int missed) { return searchGap(missed); }
 // The shapes on a made-up head (tests/menu): the marks found, and each slider moving only its own part.
 bool selfTest(std::string* why) {

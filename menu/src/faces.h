@@ -1,4 +1,4 @@
-// Outfit & Body Manager - Face Swap and Body Swap (faces.cpp): another character's face, or body, on Jason or Lucia.
+// SolaceVI - Face Swap and Body Swap (faces.cpp): another character's face, or body, on Jason or Lucia.
 #pragma once
 #include <cstdint>
 #include <functional>

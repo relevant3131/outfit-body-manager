@@ -1,4 +1,4 @@
-// Outfit & Body Manager 2.0.0 - a colour of the Wardrobe's Hair Color list shows on every hairstyle.
+// SolaceVI 2.0.0 - a colour of the Wardrobe's Hair Color list shows on every hairstyle.
 //
 // Beta 10 (Nate, 28 Dec: "hair stops switching again i noticed on andys pig tails"): a colour was worn and not drawn. Beta 10 took that for
 // hair that doesn't take the list's colours and wrote the nearest colour set on it.
@@ -9,7 +9,7 @@
 // hair or a colour went on (a pick, an outfit, Undo): once things are still, a hairstyle or colour that has had no build gets one.
 // Only when the hair is the same after that build too is it hair that keeps its own: then the set the game draws that colour in on other
 // hair is written on it, if it was seen (kept in hair_follow.ini), and never a guess. A slider colour is never touched.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <algorithm>
 #include <map>
@@ -48,7 +48,7 @@ void write() {
     util::Ini f;
     for (const auto& x : g_setOf) f.set(util::fmt("drawn_%08X", x.first), util::fmt("%08X", x.second));
     for (uint32_t x : g_keeps) f.set(util::fmt("own_%08X", x), "1");
-    f.saveSoon(path(), "# Outfit & Body Manager: which of the game's hair colour sets a colour is drawn in, and hairstyles that keep their own colour");
+    f.saveSoon(path(), "# SolaceVI: which of the game's hair colour sets a colour is drawn in, and hairstyles that keep their own colour");
 }
 std::string text(const std::vector<uint32_t>& v) {
     std::string t;
@@ -135,7 +135,7 @@ void tick(double now) {
     g_done = true;
     judge(me);
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testReset(bool files) { g_on = g_built = g_last = Pair{}, g_sets.clear(), g_lastSets.clear(), g_done = g_tried = g_ours = g_lastBuilt = false, g_ped = g_builtPed = Ped{}, g_next = g_since = 0; g_setOf.clear(), g_keeps.clear(), g_read = files; }
 bool testKeeps(uint32_t style) { return g_keeps.count(style) > 0; }
 uint32_t testSetOf(uint32_t colour) { return setFor(colour); }

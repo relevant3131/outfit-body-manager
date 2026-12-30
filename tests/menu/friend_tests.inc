@@ -452,7 +452,7 @@
             }
             // ---- a saved outfit on him (beta 32: "like put on x outfit on friend")
             {
-                const std::string outs = g_root + "mods/OutfitBodyManager/library/outfits/";
+                const std::string outs = g_root + "mods/SolaceVI/library/outfits/";
                 auto outfit = [&](const char* f, const char* n, const char* who, const std::string& list) {
                     if (FILE* o = fopen((outs + f).c_str(), "wb")) fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"%s\",\"who\":\"%s\",\"outfit\":\"%s\",\"created\":1766000000}\n", n, who, list.c_str()), fclose(o);
                 };
@@ -640,7 +640,7 @@
                 CHECK(logged("friend: Hair Friend's hair: ") == 1 && logged("built with it") == 1 && logged("0 not on") == 1, "the log says what hair it is and what it's drawn in");
                 CHECK(his(cHead) && his(cTee) && his(shades), "and the rest is as saved");
                 {   // beta 32: an outfit with hair, makeup and a tattoo of its own, and one of only clothes
-                    const std::string outs = g_root + "mods/OutfitBodyManager/library/outfits/";
+                    const std::string outs = g_root + "mods/SolaceVI/library/outfits/";
                     auto outfit = [&](const char* f, const char* n, const std::string& list) {
                         if (FILE* o = fopen((outs + f).c_str(), "wb")) fprintf(o, "{\"type\":\"outfit\",\"format\":1,\"name\":\"%s\",\"who\":\"jason\",\"outfit\":\"%s\",\"created\":1766000000}\n", n, list.c_str()), fclose(o);
                     };

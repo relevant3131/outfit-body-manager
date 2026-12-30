@@ -17,7 +17,7 @@
 // Safety: the build stamp, the image size and the bytes of the game's own routines that use these places are checked
 // first; every read is under SEH and checked for range; a fault switches this off for the session. Only a 4-byte name is
 // ever written, and only into hair objects found the game's way.
-#include "obm_engine.h"
+#include "svi_engine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -214,7 +214,7 @@ void save() {
             const int i = g_pick[w][t];
             ini.set(util::fmt("%s_%s", w ? "jason" : "lucia", t ? "facial" : "hair"), i >= 0 && i < int(g_sets.size()) ? util::fmt("%08X", g_sets[size_t(i)].name) : "");
         }
-    ini.saveSoon(iniPath(), "# Outfit & Body Manager: Any Hair Colour (the game's colour set on Jason's and Lucia's hair)");
+    ini.saveSoon(iniPath(), "# SolaceVI: Any Hair Colour (the game's colour set on Jason's and Lucia's hair)");
 }
 // 1.3.2 (Nate: "blue doesnt work at all"): the match weighed blue at a ninth of red and green, so the Blue slider barely
 // moved it. Now the nearest colour as the eye sees it (CIE Lab), where blue counts as much as the others.
@@ -330,7 +330,7 @@ bool pickerChose(int lead, int t) {
     return true;
 }
 int placeKind(uint32_t place) { return targetOf(place); }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 uint32_t simDrawn = 0;  // the menu test: the colour set the game draws on the head's hair
 std::function<bool(std::vector<uint32_t>*)> simGameSets;  // and the ones it gave the hair itself
 #endif
@@ -347,7 +347,7 @@ uint32_t following(const Ped& p) { return p == g_followPed ? g_follow : 0; }
 // The colour sets the game itself gave the head's hair of p (never one written here), each once. false: they can't be read now.
 bool gameSets(const Ped& p, std::vector<uint32_t>* out) {
     out->clear();
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     (void)p;
     return simGameSets && simGameSets(out);
 #elif defined(_WIN32) && defined(_MSC_VER)
@@ -374,12 +374,12 @@ bool gameSets(const Ped& p, std::vector<uint32_t>* out) {
     return false;
 #endif
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 std::function<bool(const Ped&, std::vector<uint32_t>*, uint32_t)> simFriendSets;
 #endif
 bool friendSets(const Ped& p, std::vector<uint32_t>* out, uint32_t write) {
     out->clear();
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     return simFriendSets && simFriendSets(p, out, write);
 #elif defined(_WIN32) && defined(_MSC_VER)
     static bool off = false;
@@ -422,7 +422,7 @@ double setsApart(uint32_t a, uint32_t b) {
 // Blonde): a colour from the Wardrobe's list can be worn and not drawn (the game draws it when it builds the hair), so the
 // name of the set on the hair itself is what's seen. 0: it can't be read, or the strands differ.
 uint32_t drawn(int lead) {
-#ifdef OBM_TEST
+#ifdef SVI_TEST
     (void)lead;
     return simDrawn;
 #elif defined(_WIN32) && defined(_MSC_VER)
@@ -503,7 +503,7 @@ void choosePair(int lead, uint32_t hair, uint32_t facial, const char* why) {
     g_wantAt = util::now();
     commit();
 }
-#ifdef OBM_TEST
+#ifdef SVI_TEST
 void testSets(const std::vector<uint32_t>& names) {  // the menu test: a game with these colour sets
     g_sets.clear();
     for (uint32_t n : names) g_sets.push_back(Colour{n, uint8_t(n >> 16), uint8_t(n >> 8), uint8_t(n)});
