@@ -2,9 +2,21 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 2.0.0 beta 29 (a very early test build, not a release)
+## 2.0.0 beta 30 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
+
+- **A friend's hair is the hair you saved.** Some saves name a hairstyle and a color first and hold the ones that were really on after them, and a
+  friend got the first kind. They're dressed the same way as you are now, and built once as a whole, which is when the game chooses the color hair is
+  drawn in. Hair colors mixed with the sliders show on a friend too.
+- **New: Make Nearest Person a Friend.** The person next to you in the street, just as they are, no save needed. Send them home and they walk off,
+  back to their own day. Bring Back brings them back looking the same, also after a mission or a restart. It skips people in cars or in a fight,
+  police on duty, and anyone a mission or another mod needs.
+- **Friend is in Director now**, under Who's in the scene. It's off Home.
+
+## 2.0.0 beta 29 (a very early test build, not a release)
+
+Tried in the game: walking, riding and fists work. A friend's hair could have the wrong style and color (fixed in beta 30).
 
 - **New, an early beta: Friend.** One of your saved peds comes along in free roam. On Home, **Friend**, pick one: they come as you saved them, walk with
   you, get in the car with you when there's a seat, and help when you're attacked, with fists against fists and a gun against guns. Men and women, in

@@ -2,7 +2,7 @@
 #pragma once
 #include <string>
 namespace pal {
-int page();              // Home > Friend (made once)
+int page();              // Director > Who's in the scene > Friend (made once; on Home in beta 29)
 void tick(double now);   // UI fiber, every frame
 void shutdown();         // the plugin is being unloaded: they leave with it
 std::string who();       // the friend's name, "" nobody

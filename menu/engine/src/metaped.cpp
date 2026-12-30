@@ -762,6 +762,21 @@ bool rebuild(const Ped& p, std::string* why) {
     return true;
 }
 
+// 2.0.0 beta 30: a friend's. A fault in it is theirs: what's done to the one you play goes on working.
+bool rebuildOther(const Ped& p, std::string* why) {
+    static bool off = false;
+    if (off) { if (why) *why = "it faulted earlier, so it's off for this session"; return false; }
+    if (!canDress(why)) return false;
+    uint64_t ped = 0, meta = 0;
+    if (!objects(p, &ped, &meta, why)) return false;
+    int step = 0;
+    const bool was = g_faulted;
+    const int r = guardedRebuild(ped, &p, &step);
+    if (r > 0) return true;
+    if (r < 0) g_faulted = was, off = true;
+    if (why) *why = util::fmt("the game's build %s at step %d", r < 0 ? "faulted (off for this session)" : "said no", step);
+    return false;
+}
 bool look(const Ped& p, std::vector<Component>* out, std::string* why) {
     out->clear();
     uint64_t ped = 0, meta = 0;
@@ -943,6 +958,14 @@ bool rebuild(const Ped& p, std::string* why) {
     ++simRebuilds;
     if (simRebuild && !simRebuild(p)) { if (why) *why = "the game didn't start the build"; return false; }
     if (simBuildLods != 0x0F) for (uint64_t d : simDefs) simLods[uint32_t(d)] = simBuildLods;
+    return true;
+}
+int simOtherRebuilds = 0;
+std::function<bool(const Ped&)> simRebuildOther;
+bool rebuildOther(const Ped& p, std::string* why) {
+    if (!supported(why)) return false;
+    ++simOtherRebuilds;
+    if (simRebuildOther && !simRebuildOther(p)) { if (why) *why = "the game's build said no"; return false; }
     return true;
 }
 // A ped other than the one simLook stands for (a hidden ped the engine makes to read a look): its look, when a test gives one.

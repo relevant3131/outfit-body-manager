@@ -226,7 +226,7 @@ namespace pads { extern uint32_t g_simGuardHide; }
 namespace director { void putLeadSizes(const std::string& text); std::string leadSizesText(); }
 namespace hairfollow { void testReset(bool files); bool testKeeps(uint32_t style); uint32_t testSetOf(uint32_t colour); }
 namespace walkstyle { extern std::function<uint32_t(uint64_t, uint32_t*)> simSet; extern uint32_t simWant, simUse; extern bool simAgain, simBusy; void testReset(bool files); }
-namespace haircolour { extern std::function<bool(std::vector<uint32_t>*)> simGameSets; extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
+namespace haircolour { extern std::function<bool(const Ped&, std::vector<uint32_t>*, uint32_t)> simFriendSets; extern std::function<bool(std::vector<uint32_t>*)> simGameSets; extern uint32_t simDrawn; void testSets(const std::vector<uint32_t>& names); }
 namespace bodyshape { void testOwnSize(int who, float own); std::string testEvery(int w, float add); std::vector<uint32_t> testControls(const std::vector<std::string>& keys); float testHold(float want, double seconds, const std::function<float(double)>& theirs, int* writes, std::string* said); }
 namespace kits { extern std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> simKits; extern std::map<uint32_t, uint32_t> simWorn; }
 namespace wearlook { void testReset(); }
@@ -245,7 +245,7 @@ void testForgetWorked();
 namespace metaped { extern std::set<uint32_t> simNoLoad; extern std::set<std::pair<uint64_t, uint32_t>> simFailed; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
-namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild; }
+namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild, simRebuildOther; }
 namespace metaped { struct SimBody { std::vector<uint32_t> cats; std::vector<uint64_t> defs; }; extern std::map<uint64_t, SimBody> simBodies; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;

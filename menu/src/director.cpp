@@ -10,6 +10,7 @@
 
 #include "emotes.h"
 #include "faces.h"
+#include "friend.h"
 #include "library.h"
 #include "omui.h"
 #include "../engine/src/obm_engine.h"
@@ -1322,6 +1323,10 @@ void rootPage(ui::Menu& m) {
     m.link("Add a Person", g_people, "Anyone in the game: pick a group, then a person. They appear in front of you, facing you.");
     m.list("Who", &g_sel, who, "Who the rows below work on: you, someone in the scene, everyone in the scene, or everyone and you.").noSave();
     m.items.back().rawOpts = true;
+    if (!session::on()) {  // 2.0.0 beta 30 (Hanna, 30 Dec: "move friend to whos in the scene"); it was on Home in beta 29
+        m.link("Friend", pal::page(), "Someone at your side: one of your saved peds, or the person next to you. They follow you, ride with you and help in a fight.").val([] { return pal::who(); });
+        m.items.back().badge = ui::Badge::Early;
+    }
     // 1.3.3 (Nate: "make it way easier to use"): the main things first, each a page of its own; the step-by-step moving
     // rows went to Place Them, behind Move Live
     m.link("Animation", g_anims, "Play one of the game's animations on them: sit, lean, drink, smoke, dance, work, talk on the phone...");

@@ -373,10 +373,6 @@ void buildMenus() {
         // 1.3.3 (Nate: "weather should also be a tab outside of director tab"): the same page, on Home too
         m.link("Weather", director::weatherPage(), "Every weather the game has, kept as long as you like: sun, clouds, fog, rain, "
                "storms, falling snow and lightning.").markNew("1.3.3");
-        if (!session::on()) {  // 2.0.0 beta 29
-            m.link("Friend", pal::page(), "One of your saved peds comes along: follows you, rides with you and helps in a fight.").val([] { const std::string n = pal::who(); return n; });
-            m.items.back().badge = ui::Badge::Early;
-        }
         faces::undoRow(m);  // 1.2.0: Undo everywhere
         restoreRow(m);
         m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");

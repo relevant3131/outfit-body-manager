@@ -10,7 +10,6 @@
 #include "obm_engine.h"
 #include "director.h"
 #include "faces.h"
-#include "friend.h"
 #include "library.h"
 #include "omui.h"
 #include "themes.h"
@@ -32,7 +31,7 @@ constexpr const char* kOutfits = "Outfits";
 constexpr const char* kCharacters = "Characters";
 
 // ---- Home ------------------------------------------------------------------------------------------------------------------
-enum Where { LOOKS, SWAP, CLOTHES, HAIR, BODY, FRIEND, DIRECTOR, WEATHER, UNDO, SETTINGS };
+enum Where { LOOKS, SWAP, CLOTHES, HAIR, BODY, DIRECTOR, WEATHER, UNDO, SETTINGS };
 struct Tile { const char* group; const char* name; Where to; const char* icon; int width; float tall; const char* help; };
 const Tile kHome[] = {  // width: in twelfths of the menu
     {"Saved", kMyLooks, LOOKS, "hanger", 12, 96, "Your saved outfits and characters."},
@@ -40,7 +39,6 @@ const Tile kHome[] = {  // width: in twelfths of the menu
     {"", "Clothes", CLOTHES, "shirt", 3, 0, "Every piece of clothing in the game, for free."},
     {"", "Hair & Makeup", HAIR, "hair", 3, 0, "Hairstyles, hair color, beard, brows, makeup and nails."},
     {"", "Body & Face", BODY, "body", 3, 0, "Sliders for your body and face, tattoos, body hair and skin."},
-    {"With you", "Friend", FRIEND, "group", 12, 60, "One of your saved peds comes along: walks, rides and fights with you."},
     {"World", "Director", DIRECTOR, "clap", 3, 0, "Add people, pose them and play animations. Save the scene."},
     {"", "Weather", WEATHER, "sun", 3, 0, "Sun, rain, storms or snow, for as long as you like."},
     {"Help", "Undo & Fix", UNDO, "undo", 3, 0, "Go back a step, or fix a character that looks wrong."},
@@ -131,7 +129,8 @@ const std::map<std::string, Page>& pages() {
                          {"Start over", {{"Random Body", nullptr, "A surprise body. Again for another one."}, {"Reset Body", nullptr, "Every body slider back to your own."},
                                          {"Reset Everything", nullptr, "Body, face, clothes fit and bounce back to your own."}, {"@more"}, {"Character"}}}}, {}}},
         // ---- World
-        {"director", {{{"Who's in the scene", {{"Add a Person", nullptr, "Anyone in the game. They show up in front of you."}, {"Who", "Working On", "Who the rows below change.", "person"}, {"Scene", "People in It", "They stay until you remove them or leave the area."}}},
+        {"director", {{{"Who's in the scene", {{"Add a Person", nullptr, "Anyone in the game. They show up in front of you."}, {"Who", "Working On", "Who the rows below change.", "person"}, {"Scene", "People in It", "They stay until you remove them or leave the area."},
+                                               {"Friend", nullptr, "Someone who walks, rides and fights with you.", "group"}}},
                        {"What they do", {{"Animation", nullptr, "Sit, lean, drink, smoke, dance, work and many more."}, {"Pose", nullptr, "Turn their head, back, arms, hands and legs."},
                                          {"Place Them", nullptr, "Walk them into place, turn them, or hold them still."}}},
                        {"How they look", {{"Dress Them", nullptr, "Any clothes, or one of your saved outfits."}, {"Body Part Sizes", "Longer or Shorter Parts", "Make their arms, legs, head or hands longer, shorter, thicker or slimmer."}}},
@@ -241,7 +240,6 @@ void homePage(ui::Menu& m) {
     library::lookRow(m);  // beta 23: first of all, which look is on, and one press for the other
     if (!m.items.empty()) m.tile(12, 72, "swap", m.items.back().sub.empty() ? "Your own look" : m.items.back().sub);
     for (const Tile& t : kHome) {
-        if (t.to == FRIEND && mp) continue;  // story mode only
         if (*t.group) m.section(t.group);
         m.link(t.name, mp && t.to == LOOKS ? library::mpOutfitsPage() : g_at[t.to], t.help, [to = t.to] { if (to == SWAP) faces::swapFor(""); }).tile(t.width, t.tall, t.icon);
         if (t.to == LOOKS) {
@@ -249,7 +247,6 @@ void homePage(ui::Menu& m) {
             m.items.back().icon2 = "person";
             m.items.back().counts = {{util::fmt("%d", o), o == 1 ? "outfit" : "outfits"}, {util::fmt("%d", c), c == 1 ? "character" : "characters"}};
         }
-        if (t.to == FRIEND) m.items.back().badge = ui::Badge::Early, m.val([] { return pal::who(); });
         if (t.to == UNDO) m.val([] { const size_t n = library::undoSteps(); return n ? util::fmt("%zu step%s", n, n == 1 ? "" : "s") : std::string(); });
     }
 }
@@ -442,7 +439,7 @@ int build(const Old& old) {
     g_at[HAIR] = ui::create("Hair & Makeup", "hair_new");
     g_at[WEATHER] = ui::create("Weather", "weather_new");
     g_saving = ui::create("Saving Options", "saving_new");
-    g_at[LOOKS] = library::outfitsPage(), g_at[SWAP] = faces::swapPage(), g_at[DIRECTOR] = director::page(), g_at[FRIEND] = pal::page(), g_at[UNDO] = old.failsafe;
+    g_at[LOOKS] = library::outfitsPage(), g_at[SWAP] = faces::swapPage(), g_at[DIRECTOR] = director::page(), g_at[UNDO] = old.failsafe;
     for (int i = 0; i < ui::menuCount(); ++i) if (ui::get(i).image == "body_shape") g_at[BODY] = i;
     ui::get(g_home).rebuild = [](ui::Menu& m) { homePage(m); };
     ui::get(g_at[CLOTHES]).rebuild = [](ui::Menu& m) { clothesPage(m); };

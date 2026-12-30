@@ -212,7 +212,7 @@
             CHECK(pal::peek().out, "and back after it");
 
             // ---- the game takes him, or somebody does
-            bodiesFor(kMan2), g_peds.erase(pal_()), live(8);
+            bodiesFor(kMan2), g_peds.erase(pal_()), live(12);
             CHECK(pal::peek().out && logged("the game took") == 1, "the game clears him away: he comes back");
             g_deadPed = pal_(), live(1);
             CHECK(!pal::peek().out && pal::peek().stage == 4 && pal::says().find("is down") != std::string::npos && !W.blip, "killed: he's down, and stays down");
@@ -248,6 +248,139 @@
             pal::testReset();
             CHECK(!W.onHer && game::lead() == 0 && sorted(now()) == sorted(herWas) && bodyshape::bodyText("lucia") == bodyWas && library::undoSteps() == stepsWas && files3() == filesWas, "and through all of it Lucia, her files and her Undo weren't touched (%d, %d, %d, %d)", W.onHer, sorted(now()) == sorted(herWas) ? 1 : 0, int(library::undoSteps() == stepsWas), int(files3() == filesWas));
 
+            // ---- beta 30 (Hanna: "charlottes hair was brown idk if that was right"): a save whose list names a hairstyle and a colour of the
+            // Wardrobe's first and has the ones really worn after them. The game only draws a colour once it builds the person as a whole
+            {
+                const uint32_t shop = wardrobe::testShopHair()[0], pigtails = 0xA226AE63u, green = 0xCAB3FBD3u, pink = 0x88F3B695u, own = 0x3A2A20u, pinkSet = 0x8A2A50u;
+                g_fakeCat[shop] = g_fakeCat[pigtails] = kHair, g_fakeCat[green] = g_fakeCat[pink] = kHairColour;
+                auto exact = [&](uint32_t it) {
+                    metaped::PieceKey k;
+                    metaped::pieceKey(game::me(), it, &k, nullptr);
+                    return util::fmt("=%08X:%08X:%016llX:%08X:%d", it, g_fakeCat[it], (unsigned long long)k.lo, k.hi, k.gender);
+                };
+                std::string text = file(both + mine);
+                const size_t n0 = text.find("\"name\": \"") + 9, o0 = text.find("\"outfit\": \"") + 11;
+                text.insert(text.find('"', o0), "," + exact(pigtails) + "," + exact(pink));
+                text.insert(o0, util::fmt("%08X,%08X,", green, shop));
+                text.replace(n0, text.find('"', n0) - n0, "Hair Friend");
+                std::string hairFile = both + "rp-hairfriend.json";
+                if (FILE* o = fopen(hairFile.c_str(), "wb")) fputs(text.c_str(), o), fclose(o);
+                uint32_t shown = own, held = 0;
+                int builds = 0, mineBuilt = metaped::simRebuilds;
+                bool works = true;
+                metaped::simRebuildOther = [&](const Ped& p) { if (!works) return false; const auto& d = metaped::simBodies[p.a].defs; return ++builds, shown = std::count(d.begin(), d.end(), uint64_t(pink)) ? pinkSet : own, true; };
+                haircolour::simFriendSets = [&](const Ped&, std::vector<uint32_t>* out, uint32_t write) { if (write) held = shown = write; return *out = {shown}, true; };
+                bodiesFor(kMan2), W = World{}, g_logged.clear();
+                CHECK(pickRow("Hair Friend"), "a save with two kinds of hair in its list"); jobs::runPosted(), live(3);
+                CHECK(pal::peek().out && his(pigtails) && his(pink) && !his(shop) && !his(green) && !his(cHair), "the hairstyle and color that were really on, not the ones named first (%d %d %d %d %d)", int(his(pigtails)), int(his(pink)), int(his(shop)), int(his(green)), int(his(cHair)));
+                CHECK(builds == 1 && shown == pinkSet && !held && metaped::simRebuilds == mineBuilt, "built once as a whole, so it's drawn (%d); your own builds weren't used", builds);
+                CHECK(logged("friend: Hair Friend's hair: ") == 1 && logged("built with it") == 1 && logged("0 not on") == 1, "the log says what hair it is and what it's drawn in");
+                CHECK(his(cHead) && his(cTee) && his(shades), "and the rest is as saved");
+                pickRow("Send Them Home"), live(1);
+                // the game won't build them: the colour the save was seen in is held on the hair instead
+                text.insert(text.find("\"outfit\": \"") + 11, "hairdrawn:008A2A50,");
+                remove(hairFile.c_str()), hairFile = both + "rp-hairfriend2.json";
+                if (FILE* o = fopen(hairFile.c_str(), "wb")) fputs(text.c_str(), o), fclose(o);
+                works = false, shown = own, builds = 0, bodiesFor(kMan2), W = World{}, g_logged.clear();
+                pickRow("Hair Friend"), jobs::runPosted(), live(3);
+                CHECK(pal::peek().out && his(pigtails) && his(pink) && builds == 0 && held == pinkSet, "no build to be had: the color it was saved in is put on the hair (%08X)", held);
+                shown = own, live(1);
+                CHECK(shown == pinkSet, "and again when the game puts its own back");
+                pickRow("Send Them Home"), live(1), pal::testReset();
+                metaped::simRebuildOther = nullptr, haircolour::simFriendSets = nullptr;
+                remove(hairFile.c_str());
+                CHECK(sorted(now()) == sorted(herWas) && !W.onHer && metaped::simRebuilds == mineBuilt, "and nothing of it is Lucia's");
+            }
+            // ---- beta 30 ("can we add make nearest person a friend?"): somebody in the street
+            {
+                constexpr uint64_t kBy = 0x7010, kCop = 0x7011, kActor = 0x7012, kDriver = 0x7013;
+                std::map<uint64_t, uint32_t> kind = {{kBy, 4}, {kCop, 4}, {kActor, 7}, {kDriver, 4}};
+                std::vector<Ped> street;
+                const auto before = g_answer;
+                const auto near2 = pal::simNear;
+                int wander = 0, letgo = 0;
+                uint32_t side = util::joaat("CIVFEMALE");
+                g_answer = [&](uint64_t n, const std::vector<uint64_t>& a, uint64_t* r) {
+                    const uint64_t who = a.empty() ? 0 : a[0];
+                    if (n == 0x492847A4521D779Dull) return r[0] = kind.count(who) ? kind[who] : 7, true;
+                    if (n == 0x566D8862467FF9E2ull) return r[0] = 1, true;
+                    if (n == 0xC2AFEF69CD5E1C47ull) return r[0] = 0, true;
+                    if (n == 0x9D26A0FB82422FB7ull) return r[0] = who == kCop ? util::joaat("COP") : who == kMe ? util::joaat("PLAYER") : who == kBy ? side : util::joaat("CIVMALE"), true;
+                    if (n == 0x7D62226D37F58B53ull && who == kBy) side = uint32_t(a[2]);
+                    if (n == 0xE2DA35F466854298ull && who == kDriver) return r[0] = 1, true;
+                    if (n == 0xD8B095E444631F88ull) return ++wander, true;
+                    if (n == 0xE9D4698BB68E2D07ull) return ++letgo, true;
+                    return before(n, a, r);
+                };
+                pal::simNear = [&] { std::vector<Ped> v = near2(); v.insert(v.end(), street.begin(), street.end()); return v; };
+                for (uint64_t k : {kBy, kCop, kActor, kDriver}) g_peds[k] = kWoman, g_where[k] = Vector3{g_where[kMe].x + 3.f, g_where[kMe].y, 0, 0};
+                const std::string kRow = "Make Nearest Person a Friend";
+                W = World{}, pal::testReset(), g_logged.clear();
+                const int made0 = g_pedsMade;
+                friendPage(), frames(40);
+                CHECK(rowOf(kRow) > 0 && drawn("Nobody close"), "nobody there: the row says so");
+                pickRow(kRow), live(1);
+                CHECK(pal::who().empty() && logged("nobody near to ask") == 1, "and nothing happens");
+                for (uint64_t k : {kCop, kActor, kDriver}) {
+                    street = {Ped{k, 0}}, live(1), pickRow(kRow), live(1);
+                    CHECK(pal::who().empty(), "not a policeman on duty, not somebody a script needs, not a driver (%llX)", (unsigned long long)k);
+                }
+                street.push_back(Ped{kBy, 0}), g_where[kBy].x += 40.f, live(1), pickRow(kRow), live(1);
+                CHECK(pal::who().empty(), "nor somebody across the street");
+                g_where[kBy].x -= 38.f;
+                {
+                    metaped::SimBody b;
+                    for (uint32_t i : lookOfAny(kWoman, 0)) b.cats.push_back(g_fakeCat[i]), b.defs.push_back(i);
+                    b.cats.push_back(g_fakeCat[hat]), b.defs.push_back(hat);  // with a hat of her own on
+                    metaped::simBodies[kBy] = b;
+                }
+                weatherfix::simMission = 1, pickRow(kRow), live(1);
+                CHECK(pal::who().empty(), "not on a mission");
+                weatherfix::simMission = 0, live(1), pickRow(kRow);
+                CHECK(pal::peek().out && pal_() == kBy && pal::peek().stage == 2 && g_pedsMade == made0 && W.buddy && W.joinedTo == kMe && W.groupIn && side == util::joaat("PLAYER"), "a woman next to you: she's your friend on the spot, the very same person");
+                CHECK(!pal::who().empty() && !W.onHer, "with a name (\"%s\"), and you're as you were", pal::who().c_str());
+                const std::string her = pal::who();
+                live(4), jobs::runPosted(), live(6);
+                CHECK(his(aHead) && his(hat) && !file(state + "friend_person.json").empty() && logged("read as they are") == 1, "she's read, for later, and wears what she wore");
+                g_where[kMe].x += 25.f, live(12);
+                CHECK(dist() < 7.f, "she walks with you");
+                friendPage();
+                CHECK(rowOf(kRow) > 0 && rowOf("Send Them Home") > 0, "the rows");
+                // sent home: she walks off, nobody vanishes
+                pickRow("Send Them Home"), live(1);
+                CHECK(pal::who().empty() && g_peds.count(kBy) && wander == 1 && letgo == 1 && side == util::joaat("CIVFEMALE") && !W.buddy, "sent home: she walks off, out of the group, on her own side again");
+                friendPage();
+                CHECK(rowOf("Bring " + her + " Back") > 0, "Bring Back has her");
+                pickRow("Bring " + her + " Back"), live(1);
+                CHECK(pal_() == kBy && g_pedsMade <= made0 + 60 && std::count_if(g_peds.begin(), g_peds.end(), [&](const auto& x) { return x.second == kWoman && x.first == pal_(); }) == 1, "still near: the same person, not a second one of her");
+                live(2);
+                // a mission: away, and back as herself
+                bodiesFor(kWoman), weatherfix::simMission = 1, live(1);
+                CHECK(!pal::peek().out && pal::says().find("the mission") != std::string::npos, "a mission: she's away");
+                weatherfix::simMission = 0, bodiesFor(kWoman), live(12);
+                CHECK(pal::peek().out && pal_() != kBy && g_peds[pal_()] == kWoman && his(aHead) && his(hat), "after it she's back, looking the same, hat and all");
+                // sent home from a car that's moving: she gets out when it stops
+                wander = letgo = 0, W.meIn = true, live(3);
+                CHECK(W.palIn, "she rides along");
+                pickRow("Send Them Home"), live(2);
+                CHECK(pal::who().empty(), "sent home in the car");
+                W.meIn = W.palIn = false, live(2);
+                CHECK(wander == 1 && letgo == 1, "out of it, she walks off (%d %d)", wander, letgo);
+                // the game started again
+                g_peds.erase(kBy), pal::testReset(), friendPage();
+                CHECK(rowOf("Bring " + her + " Back") > 0, "after a restart Bring Back still has her");
+                bodiesFor(kWoman), pickRow("Bring " + her + " Back"), jobs::runPosted(), live(2);
+                CHECK(pal::peek().out && his(aHead) && his(hat), "and brings her, as she looked");
+                // a saved ped after her: she walks off, he comes; and Bring Back is his
+                wander = 0, bodiesFor(kMan2), pickRow(title), jobs::runPosted(), live(2);
+                CHECK(pal::who() == title && his(cHead) && wander == 1, "a saved ped takes her place");
+                pickRow("Send Them Home"), live(1), friendPage();
+                CHECK(rowOf("Bring " + title + " Back") > 0 && rowOf("Bring " + her + " Back") < 0 && !g_peds.count(pal_()), "and he's the one to bring back");
+                CHECK(!W.onHer && sorted(now()) == sorted(herWas) && library::undoSteps() == stepsWas, "Lucia wasn't touched");
+                pal::testReset(), remove((state + "friend_person.json").c_str()), remove((state + "friend.ini").c_str());
+                g_answer = before, pal::simNear = near2;
+                for (uint64_t k : {kBy, kCop, kActor, kDriver}) g_peds.erase(k), metaped::simBodies.erase(k);
+            }
             CHECK(file(state + "two_looks.json").find(util::fmt("%08X", cHead)) == std::string::npos, "what's kept of Lucia's own look has nothing of his in it");
             // ---- a woman with Lucia, saved the usual way: as Lucia's ped, with a hat on and a slider moved
             {

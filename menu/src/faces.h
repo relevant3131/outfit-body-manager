@@ -99,6 +99,9 @@ void pedComplete(const json::Value& shape, int lead, const std::string& name, st
 void realTick(double now);
 // 2.0.0 beta 29, a friend (friend_look.inc)
 uint64_t friendModel(const json::Value& saved);  // whose model a save's ped has (grown up, and not Jason or Lucia); 0: it can't be a friend
-int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, const std::string& name, const std::string& list, std::map<uint32_t, float>* body,
+struct FriendLook { std::map<uint32_t, float> body; uint32_t hair = 0; };  // what's held on them: body sliders, the set their hair is drawn in (0: as the game has it)
+int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, const std::string& name, const std::string& list, FriendLook* out,
                 const std::function<void(const char*)>& say);  // worker
+// beta 30: somebody in the street as they are, in a save's own words (worker; false: they can't be read)
+bool readPerson(const Ped& p, std::string* who, std::string* list, std::string* shape);
 }  // namespace faces

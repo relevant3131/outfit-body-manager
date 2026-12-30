@@ -374,6 +374,38 @@ bool gameSets(const Ped& p, std::vector<uint32_t>* out) {
     return false;
 #endif
 }
+#ifdef OBM_TEST
+std::function<bool(const Ped&, std::vector<uint32_t>*, uint32_t)> simFriendSets;
+#endif
+bool friendSets(const Ped& p, std::vector<uint32_t>* out, uint32_t write) {
+    out->clear();
+#ifdef OBM_TEST
+    return simFriendSets && simFriendSets(p, out, write);
+#elif defined(_WIN32) && defined(_MSC_VER)
+    static bool off = false;
+    if (off || g_state < 0 || p == game::me()) return false;
+    load();
+    if (g_sets.empty() || !check()) return false;
+    if (write && std::none_of(g_sets.begin(), g_sets.end(), [write](const Colour& c) { return c.name == write; })) write = 0;  // not a set of this game
+    const uint64_t ped = metaped::pedObject(p);
+    if (!ped) return false;
+    Hair hair[128];
+    const int n = guardedHair(ped, hair, 128);
+    bool bad = n < 0;
+    for (int i = 0; i < n && !bad; ++i) {
+        if (hair[i].target != 0) continue;
+        uint32_t cur = 0;
+        bad = !guardedName(hair[i].obj, &cur, 0) || (write && cur != write && !guardedName(hair[i].obj, &cur, write));
+        if (!bad && cur && std::find(out->begin(), out->end(), cur) == out->end()) out->push_back(cur);
+    }
+    if (bad) return off = true, util::log("hair colour: a friend's hair faulted: left alone for this session"), false;
+    std::sort(out->begin(), out->end());
+    return !out->empty();
+#else
+    (void)p, (void)write;
+    return false;
+#endif
+}
 double setsApart(uint32_t a, uint32_t b) {
     load();
     const Colour *x = nullptr, *y = nullptr;

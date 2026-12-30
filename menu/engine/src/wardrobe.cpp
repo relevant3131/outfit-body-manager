@@ -10452,6 +10452,14 @@ int copyOutfitOf(const Ped& from, std::string* who) {
 // Worker fiber. How many didn't go on (-2 nothing to put on).
 int dressIn(const Ped& p, const std::string& list, const std::string& what, bool own, int* asked);
 int dressPed(const Ped& p, const std::string& list) { return dressIn(p, list, "the outfit", false, nullptr); }
+// 2.0.0 beta 30, a friend (menu/src/friend_look.inc): a save's clothes, hair and hair colour on them exactly as dressMe puts them on you.
+int dressFriend(const Ped& p, const std::string& list, const std::string& name) {
+    if (!alive(p) || p == game::me()) return -2;
+    const double hairWas = g_hairChangedAt;  // (that's about your hair)
+    const int left = dressIn(p, list, name, true, nullptr);
+    g_hairChangedAt = hairWas;
+    return left;
+}
 void watchOwn(const std::string& what, const std::vector<uint32_t>& want) { ownWatch(game::me(), what, want); }
 // 1.4.1: the same on yourself as a ZexM server's own ped, with the hair it was saved with. asked: how many pieces that is.
 int dressMe(const std::string& list, const std::string& name, int* asked) {
@@ -10500,6 +10508,7 @@ int wearSelf(const Ped& p, const std::string& list, const std::string& what, int
     return left;
 }
 int dressIn(const Ped& p, const std::string& list, const std::string& what, bool own, int* asked) {
+    const bool you = p == game::me();  // beta 30: else a friend: nothing that's kept for the one you play (picks, layers, the watch in the log)
     std::vector<metaped::Worn> all, pieces;
     for (const std::string& raw : util::split(list, ',')) {
         const std::string t = util::trim(raw);
@@ -10539,10 +10548,41 @@ int dressIn(const Ped& p, const std::string& list, const std::string& what, bool
     if (pieces.empty() || left < int(pieces.size())) {
         if (!colours.empty()) wearColours(p, colours, what);
         wearUnder(p, list, what);
-        left = std::max(left, 0) + wearSelf(p, list, what, asked);
+        left = std::max(left, 0) + (you ? wearSelf(p, list, what, asked) : 0);
         if (self) for (const metaped::Worn& x : savedSelf(list)) want.push_back(x.item);  // watched like the clothes: a log says if one comes off
     }
-    if (alive(p)) ownWatch(p, what, want);
+    if (you && alive(p)) ownWatch(p, what, want);
     return left;
+}
+// 2.0.0 beta 30, worker: a friend built again as a whole in what they wear now. The game only chooses the colour hair is drawn in when it
+// builds the whole person (hairfollow.cpp, beta 11), so without this a friend's hair stayed in the colour of the look under it. As
+// rebuildKeeping, without what's about the one you play; the build's own switch, so a fault here takes nothing from you. 1 built, 0 not.
+int builtFriend(const Ped& p, const char* what) {
+    if (!alive(p) || p == game::me()) return 0;
+    for (int i = 0; i < 3; ++i) WAIT(0);
+    std::vector<metaped::Worn> before = everyPiece(p);
+    std::string why, dropped, filled;
+    if (before.empty() || !metaped::rebuildOther(p, &why)) return util::log("friend: %s wasn't built as a whole: %s", what, why.empty() ? "they can't be read" : why.c_str()), 0;
+    for (int i = 0; i < 12 && alive(p); ++i) WAIT(100);
+    if (!alive(p)) return 0;
+    const std::vector<metaped::Worn> after = everyPiece(p);
+    std::stable_sort(before.begin(), before.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return putRank(a.cat) < putRank(b.cat); });
+    int back = 0, gone = 0;
+    for (const metaped::Worn& x : before) {
+        if (!x.item || metaped::buildPart(x.cat) || wearsPiece(after, x.item) || !alive(p)) continue;
+        metaped::PieceKey k = x.key;
+        if ((x.keyAt < 0 || !k.lo) && !metaped::pieceKey(p, x.item, &k, nullptr)) continue;
+        ++gone, dropped += util::fmt(" %08X", x.item);
+        back += wearKeys(p, {k}, nullptr) > 0;
+    }
+    if (alive(p))
+        for (const metaped::Worn& x : everyPiece(p)) {  // what the build put on by itself
+            if (!x.item || bodyPiece(x.item, x.cat) || metaped::hair(x.cat) || haircolour::placeKind(x.cat) >= 0 || wearsPiece(before, x.item)) continue;
+            if (metaped::removeItem(p, x.item, nullptr)) filled += util::fmt(" %08X", x.item);
+        }
+    if (alive(p)) redrawHairColour(p);
+    util::log("friend: %s built as a whole: %zu pieces before, %zu after; dropped%s (%d of %d back); filled in%s", what, before.size(), after.size(), dropped.empty() ? " none" : dropped.c_str(), back, gone,
+              filled.empty() ? " none" : (filled + ", off again").c_str());
+    return 1;
 }
 }  // namespace wardrobe

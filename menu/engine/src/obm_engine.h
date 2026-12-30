@@ -843,6 +843,8 @@ void follow(const Ped& p, uint32_t set);
 uint32_t following(const Ped& p);
 bool gameSets(const Ped& p, std::vector<uint32_t>* out);
 double setsApart(uint32_t a, uint32_t b);
+// 2.0.0 beta 30, a friend: the sets their head's hair is drawn in, and `write` (not 0) put on it. false: they can't be read. Its own fault switch.
+bool friendSets(const Ped& p, std::vector<uint32_t>* out, uint32_t write);
 }  // namespace haircolour
 // 2.0.0 beta 10: somebody else's way of walking on the one you play (walkstyle.cpp), kept for Jason, Lucia and each ped of your own apart
 namespace walkstyle {
@@ -857,6 +859,7 @@ void tick(double now);
 namespace hairfollow {  // 2.0.0 beta 10: a colour of the Wardrobe's list shows on every hairstyle
 void tick(double now);
 void built(const Ped& p, const std::vector<metaped::Worn>& on);  // worker: p was just built as a whole with these on
+uint32_t knownSet(uint32_t colour);  // beta 30: the set the game was seen drawing that colour in (0 not known)
 }  // namespace hairfollow
 // Clothing Scan (clothes_scan.cpp): what the game's people wear, into a file to send. Only in test builds: the build says so
 // (/DOBM_CLOTHES_SCAN, .github/workflows/ci.yml), so a release never has it.
@@ -1070,6 +1073,7 @@ bool canDress(std::string* why = nullptr);
 bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why = nullptr);
 // 0.13.1: the look p wears now built again as a whole, so the game hides the body under the clothes it wears now; asynchronous.
 bool rebuild(const Ped& p, std::string* why = nullptr);
+bool rebuildOther(const Ped& p, std::string* why = nullptr);  // 2.0.0 beta 30: the same for somebody who isn't the one you play; a fault switches only this off
 bool remove(const Ped& p, const std::vector<uint32_t>& categories, std::string* why = nullptr);
 StripResult plan(const std::vector<uint32_t>& categories, bool bodyKnown = false);  // what would come off (requested, base, leftOn): no game calls
 StripResult strip(const Ped& p, bool bodyKnown = false);              // worker fiber (waits ~4 s): every clothing category off, then checked
@@ -1514,6 +1518,8 @@ void countRefusal();  // 1.3.1: a piece the game refused (faces.cpp wearBatch)
 bool mayAskPiece(const metaped::PieceKey& k);  // not such a one
 bool askPiece(const metaped::PieceKey& k);     // asked for, unless it's such a one
 std::vector<char> kitsFirst(const Ped& p, const std::vector<metaped::PieceKey>& keys, double limit);  // worker: those kits brought in; which may be asked for
+int dressFriend(const Ped& p, const std::string& list, const std::string& name);  // 2.0.0 beta 30, worker: as dressMe, on a friend (how many didn't go on; -2 nothing in it)
+int builtFriend(const Ped& p, const char* what);                                  // and built as a whole, so their hair is drawn in its colour (1 built)
 void builtWhole(const Ped& p, const std::string& name);  // 2.0.0 beta 11, worker: the one you play built as a whole, so hair and colours are drawn
 std::vector<uint32_t> hairWorn(const Ped& p);            // the hair, beard and colours p has on
 int rebuildKeeping(const Ped& p, const char* what, bool redrawColours = true);  // 1.3.4, worker: built again as a whole, every piece kept (-1 not built)

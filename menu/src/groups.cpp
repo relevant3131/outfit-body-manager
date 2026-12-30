@@ -24,7 +24,7 @@ const std::map<std::string, Page>& pages() {
                    {"Story mode (SP)", "save looks, put them on", {"SP Characters", "SP Outfits"}},
                    {"ZexM multiplayer (MP)", "on your own server", {"MP Characters", "MP Outfits"}},
                    {"Change your look", "clothes, hair, face, body", {"Wardrobe", "Face & Body"}},
-                   {"The world around you", "", {"Friend", "Director", "Weather"}},
+                   {"The world around you", "", {"Director", "Weather"}},
                    kUndo}, "This menu"}},
         // ---- Wardrobe
         {"wardrobe", {{{"Piece by piece", "pick, wear, take off", {"Clothing", "Hair & Body", "Wearing Now"}},
@@ -75,7 +75,7 @@ const std::map<std::string, Page>& pages() {
                                {"Back to the first good look", "the oldest one kept", {"Restore Lucia (First Good Point)", "Restore Jason (First Good Point)"}},
                                {"Does it by itself", "", {"Repair Automatically", "Hold Saves While a Model"}}}, "Good to know"}},
         // ---- Director and Weather
-        {"director", {{{"Who's in the scene", "", {"Scene", "Add a Person", "Who"}},
+        {"director", {{{"Who's in the scene", "", {"Scene", "Add a Person", "Who", "Friend"}},
                        {"What they do", "", {"Animation", "Pose", "Place Them"}},
                        {"How they look", "", {"Dress Them", "Body Part Sizes"}},
                        {"The scene", "", {"Weather", "My Scenes"}},

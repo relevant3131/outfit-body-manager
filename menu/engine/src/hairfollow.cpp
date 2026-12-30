@@ -103,6 +103,7 @@ void judge(const Ped& me) {
 }
 }  // namespace
 
+uint32_t knownSet(uint32_t colour) { return read(), setFor(colour); }
 // Worker: p was just built again as a whole with these on.
 void built(const Ped& p, const std::vector<metaped::Worn>& on) {
     if (!(p == game::me())) return;
