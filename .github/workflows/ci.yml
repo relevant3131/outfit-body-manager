@@ -124,12 +124,13 @@ jobs:
           CL: ${{ !startsWith(github.ref_name, 'release-') && '/DSVI_CLOTHES_SCAN' || '' }}
         run: ./scripts/build_release.ps1 -Version (Get-Content VERSION -TotalCount 1).Trim()
       # 1.4.1: read from the built file itself, as a wrong #ifdef had the video memory question in every build
+      # 2.0.0: by lines for the log, as the translations in every build have the scan's own messages too
       - name: Nothing of the test builds in a release branch's menu
         if: startsWith(github.ref_name, 'release-')
         shell: pwsh
         run: |
           $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/dist/SolaceVI/SolaceVI.asi"))
-          foreach ($t in @("asking Windows for the video memory", "The clothing scan", "CreateDXGIFactory1")) {
+          foreach ($t in @("asking Windows for the video memory", "clothes scan: started", "CreateDXGIFactory1")) {
             if ($asi.Contains($t)) { throw "the release has '$t' in it" }
           }
           if (-not $asi.Contains("Search All Clothing")) { throw "the menu's texts can't be read, so this check says nothing" }
