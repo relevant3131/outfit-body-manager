@@ -22,7 +22,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from omcore import (APP_NAME, BODIES, BOTH, DISCORD_INVITE, EXTRAS, OUTFITS, POSES, RELEASES_API, REPO, SCENES, THEMES, CodeError,
                     FONTS, HEADER_STYLES, ICON_STYLES, READY_THEMES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, GameDir, Item,
-                    Library, decode, decode_all, encode, encode_all, is_all_code, migrate_old_library, person_name, shown_size, story_to_vimp, theme_look, update_offer)
+                    Library, decode, decode_all, encode, encode_all, file_name, is_all_code, migrate_old_library, person_name, shown_size, story_to_vimp, theme_look, update_offer)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Edit this to change the example shown in the game folder box and the quick start. It's only a hint.
@@ -1413,9 +1413,10 @@ class App(tk.Tk):
         foot.pack(side="bottom", fill="x", pady=(12, 0))
         self.more_btn = Button(foot, "Combine an outfit and a body", self.more_action, "secondary", size="sm", icon="+")
         self.more_btn.pack(side="left")
+        Button(foot, "Export File", self.export, "secondary", size="sm").pack(side="right")
         holder = tk.Frame(li, bg=CARD)
         holder.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(holder, style="List.Treeview", columns=("who", "by"), show="tree", selectmode="browse")
+        self.tree = ttk.Treeview(holder, style="List.Treeview", columns=("who", "by"), show="tree", selectmode="extended")
         self.tree.column("#0", width=240, anchor="w")
         self.tree.column("who", width=70, anchor="w", stretch=False)
         self.tree.column("by", width=74, anchor="e", stretch=False)
@@ -1437,9 +1438,10 @@ class App(tk.Tk):
         round_rect(mark, 0, 0, 63, 63, 20, fill=CARD2, outline="")
         mark.create_text(32, 33, text="\u2726", fill=ACCENT_HI, font=(FONT, 22))
         mark.pack()
-        tk.Label(self.empty, text="Pick something from your library", bg=CARD, fg=TEXT, font=semi(13)).pack(pady=(14, 0))
-        tk.Label(self.empty, text="Its pieces or body sliders show here, ready to share.", bg=CARD, fg=MUTED,
-                 font=(FONT, 10)).pack(pady=(4, 0))
+        self.empty_title = tk.Label(self.empty, bg=CARD, fg=TEXT, font=semi(13))
+        self.empty_title.pack(pady=(14, 0))
+        self.empty_text = tk.Label(self.empty, bg=CARD, fg=MUTED, font=(FONT, 10))
+        self.empty_text.pack(pady=(4, 0))
         self.detail = tk.Frame(self.pv, bg=CARD)
         head = tk.Frame(self.detail, bg=CARD)
         head.pack(fill="x")
@@ -1485,8 +1487,8 @@ class App(tk.Tk):
         imp = Card(row, pad=18, height=200)
         imp.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         ii = imp.inner
-        tk.Label(ii, text="Import a code", bg=CARD, fg=TEXT, font=semi(13), anchor="w").pack(fill="x")
-        tk.Label(ii, text="Paste a code from a friend or the Discord: an outfit, body, character, pose, scene or theme.", bg=CARD, fg=MUTED,
+        tk.Label(ii, text="Import a code or a file", bg=CARD, fg=TEXT, font=semi(13), anchor="w").pack(fill="x")
+        tk.Label(ii, text="From a friend or the Discord: an outfit, body, character, pose, scene or theme.", bg=CARD, fg=MUTED,
                  font=(FONT, 9), anchor="w").pack(fill="x", pady=(4, 14))
         line = tk.Frame(ii, bg=CARD)
         line.pack(fill="x")
@@ -1497,9 +1499,10 @@ class App(tk.Tk):
         Button(line, "Import", self.import_code, "primary").pack(side="left", padx=(6, 0))
         foot = tk.Frame(ii, bg=CARD)
         foot.pack(fill="x", pady=(10, 0))
-        tk.Label(foot, text="It shows up in the game's menu right away, even while you play.", bg=CARD, fg=FAINT, font=(FONT, 9),
+        tk.Label(foot, text="It shows up in the game's menu right away.", bg=CARD, fg=FAINT, font=(FONT, 9),
                  anchor="w").pack(side="left")
         Button(foot, "Copy all my looks", self.copy_all, "secondary", size="sm").pack(side="right")
+        Button(foot, "Import File", self.import_files, "secondary", size="sm").pack(side="right", padx=(0, 6))
         discord_card(row, self).grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
     def show_view(self, name):
@@ -1689,6 +1692,7 @@ class App(tk.Tk):
 
     def refresh(self, select_file=None):
         keep = select_file or (self.cur.file if self.cur and self.cur.kind == self.kind else None)
+        many = [] if keep else [i.file for i in self.picked() if i.kind == self.kind]
         self._stamp = self.lib.stamp() if self.lib else None
         self.tree.delete(*self.tree.get_children())
         every = self.lib.items(self.kind) if self.lib else []
@@ -1735,18 +1739,26 @@ class App(tk.Tk):
             self.tree.see(keep)
             self.show(self.items[keep])
         else:
+            self.tree.selection_set([f for f in many if f in self.items])
             self.show(None)
 
+    def picked(self):
+        return [self.items[f] for f in self.tree.selection() if f in self.items]
+
     def on_select(self):
-        sel = self.tree.selection()
-        item = self.items.get(sel[0]) if sel else None
-        if item is not self.cur:
+        sel = self.picked()
+        item = sel[0] if len(sel) == 1 else None
+        if item is None or item is not self.cur:
             self.show(item)
 
     def show(self, item):
         self.cur = item
         if not item:
             self.detail.pack_forget()
+            n = len(self.picked())
+            self.empty_title.configure(text=f"{n} picked" if n > 1 else "Pick something from your library")
+            self.empty_text.configure(text="Press Export File to save each one as a file of its own." if n > 1 else
+                                      "Its pieces or body sliders show here, ready to share.\nHold Ctrl to pick several and export them together.")
             self.empty.place(relx=0.5, rely=0.45, anchor="center")
             return
         self.empty.place_forget()
@@ -1865,6 +1877,67 @@ class App(tk.Tk):
                 return ShareDialog(self, self.cur)
             except CodeError as e:
                 self.say(f"Can't make a code: {e}", "err")
+
+    def files_folder(self):
+        """Where Export File and Import File open: the folder used last."""
+        last = load_config().get("files_folder", "")
+        return last if os.path.isdir(last) else None
+
+    def export(self):
+        """The selected look as a .json file, or several into a folder."""
+        items = self.picked()
+        if not self.need_lib():
+            return
+        if not items:
+            return self.say("Pick a look in your library first.", "warn")
+        if len(items) == 1:
+            to = filedialog.asksaveasfilename(parent=self, title="Export File", initialdir=self.files_folder(), initialfile=file_name(items[0].name),
+                                              defaultextension=".json", filetypes=[("Saved look", "*.json")])
+        else:
+            to = filedialog.askdirectory(parent=self, title=f"Where to put the {len(items)} files", initialdir=self.files_folder())
+        if not to:
+            return
+        try:
+            if len(items) == 1:
+                self.lib.export_file(items[0], to)
+            else:
+                self.lib.export_files(items, to)
+        except (CodeError, OSError) as e:
+            return self.say(f"Couldn't export: {e}", "err")
+        update_config(files_folder=os.path.dirname(to) if len(items) == 1 else to)
+        what = f"\u201c{items[0].name}\u201d as {os.path.basename(to)}" if len(items) == 1 else f"{len(items)} looks to {os.path.basename(to) or to}"
+        self.say(f"Exported {what}. Anyone can add {'it' if len(items) == 1 else 'them'} with Import File in the app.", "ok")
+
+    def import_files(self):
+        if not self.need_lib():
+            return
+        paths = filedialog.askopenfilenames(parent=self, title="Import File", initialdir=self.files_folder(), filetypes=[("Saved look", "*.json")])
+        if not paths:
+            return
+        update_config(files_folder=os.path.dirname(paths[0]))
+        added, had, bad = [], [], []
+        for p in paths:
+            try:
+                item, new = self.lib.import_file(p)
+                (added if new else had).append(item)
+            except (CodeError, OSError) as e:
+                bad.append(f"{os.path.basename(p)}: {e}")
+        if added or had:
+            item = (added or had)[-1]
+            self.kind = item.kind
+            self.search.set("")
+            self.refresh(select_file=item.file)
+        if len(paths) > 1:
+            text = f"{len(added)} look{'' if len(added) == 1 else 's'} added" + (f", {len(had)} you already had" if had else "")
+            self.say(text + (". They're in your game's menu straight away." if added else "."), "ok" if added else "warn")
+            if bad:
+                messagebox.showwarning("Import File", "Not added:\n\n" + "\n\n".join(bad[:8]) + (f"\n\nand {len(bad) - 8} more" if len(bad) > 8 else ""), parent=self)
+        elif bad:
+            self.say(f"Couldn't import {bad[0]}.", "err")
+        elif had:
+            self.say(f"You already have this as \u201c{had[0].name}\u201d. Nothing was added twice.", "warn")
+        else:
+            self.say(f"Imported \u201c{added[0].name}\u201d. It's in your game's menu straight away.", "ok")
 
     def rename(self):
         if not self.cur or not self.need_lib():

@@ -1,6 +1,6 @@
 """
 A smoke test of the desktop app's windows (needs a display: on Linux CI, xvfb-run). It opens the real main window on a
-test library with an outfit, a body type and a character (outfit + body) set, shows each, imports a code, shows the update banner
+test library with an outfit, a body type and a character (outfit + body) set, shows each, imports a code, exports and imports files, shows the update banner
 for a newer release (and not for the same one), and opens the share and quick start windows.
 Run: xvfb-run python app/test_window.py            (add --shots DIR to save screenshots with ImageMagick's import)
 """
@@ -133,6 +133,58 @@ def main():
     pump(app, 0.3)
     assert "1 look added" in app.toast.text and "Beach Day" in [i.name for i in Library(lib.root).items(OUTFITS)], app.toast.text
     shot(app, shots, "all-looks")
+
+    # a look as a file: out, gone, and in again; several into a folder; and a file that isn't one changes nothing
+    away = Path(tmp) / "away"
+    away.mkdir()
+    asked, told = {}, []
+    outfit_manager.filedialog.asksaveasfilename = lambda **k: asked.update(k) or str(away / k["initialfile"])
+    outfit_manager.filedialog.askdirectory = lambda **k: asked.update(k) or str(away)
+    outfit_manager.messagebox.showwarning = lambda title, text, **k: told.append(text)
+
+    def bring_in(*names):
+        outfit_manager.filedialog.askopenfilenames = lambda **k: asked.update(k) or tuple(str(away / n) for n in names)
+        app.import_files()
+        pump(app, 0.3)
+
+    app.set_kind(OUTFITS)
+    pump(app, 0.3)
+    app.export()
+    assert "first" in app.toast.text and not asked, app.toast.text  # nothing picked
+    beach, night = (next(i for i in app.items.values() if i.name == n) for n in ("Beach Day", "Night Out"))
+    app.tree.selection_set(beach.file)
+    pump(app, 0.3)
+    app.export()
+    pump(app, 0.3)
+    assert (away / "Beach Day.json").is_file() and asked["initialfile"] == "Beach Day.json" and "Exported" in app.toast.text, app.toast.text
+    shot(app, shots, "export")
+    lib.delete(beach)
+    app.refresh()
+    app.set_kind(BODIES)
+    bring_in("Beach Day.json")
+    assert app.kind == OUTFITS and app.cur and app.cur.name == "Beach Day" and asked["initialdir"] == str(away), app.toast.text
+    shot(app, shots, "import")
+    bring_in("Beach Day.json")
+    assert "already have" in app.toast.text and len(Library(lib.root).items(OUTFITS)) == 2, app.toast.text
+    app.tree.selection_set([app.cur.file, night.file])
+    pump(app, 0.3)
+    assert app.cur is None and app.empty_title.cget("text") == "2 picked"
+    app.refresh()  # as when the game saves: they stay picked
+    pump(app, 0.3)
+    assert len(app.picked()) == 2 and app.empty_title.cget("text") == "2 picked"
+    app.export()
+    pump(app, 0.3)
+    assert {p.name for p in away.iterdir()} == {"Beach Day.json", "Beach Day (2).json", "Night Out.json"}, list(away.iterdir())
+    shot(app, shots, "export-several")
+    (away / "broken.json").write_text("{", "utf-8")
+    bring_in("broken.json")
+    assert "broken.json" in app.toast.text and "damaged" in app.toast.text and not told, app.toast.text
+    lib.delete(night)
+    bring_in("broken.json", "Night Out.json", "Beach Day.json")
+    assert app.toast.text.startswith("1 look added, 1 you already had") and len(told) == 1 and "broken.json" in told[0], app.toast.text
+    app.tree.selection_set(night.file)
+    pump(app, 0.3)
+    assert app.cur.name == "Night Out"
 
     # 1.3.3: a pose, a scene and a theme code: each in its own tab, shown with its summary
     import omcore

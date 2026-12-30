@@ -4,6 +4,7 @@ omcore.py - Outfit & Body Manager: everything but the window.
   * Library   the outfits and body types, one JSON file each, in the folder the in-game menu uses
               (<mods folder>\\OutfitBodyManager\\library\\{outfits,bodies,both}). The game and this app read and write
               the same files, so both always show the same list. "both" holds an outfit and a body shape saved together.
+  * Files     a look as a .json file to keep or send (Export File), and back in (Import File), checked like a code.
   * Codes     share codes: OUTFIT1-..., BODY1-... and BOTH1-... (version byte, zlib JSON, CRC32), checked strictly
               before anything is saved. FLOCK2- codes from the old app still import.
   * GameDir   finds the game's mods folder, checks the in-game menu and ViceHook are installed, and imports the
@@ -186,6 +187,9 @@ def clean_part(part):
     for k in ("bylook", "matched"):
         if part.get(k) is True:
             out[k] = True
+    look = part.get("look")  # 1.3.1: which of the person's looks; without it the game takes their first
+    if out.get("bylook") and isinstance(look, int) and not isinstance(look, bool) and 0 < look <= 255:
+        out["look"] = look
     if not out.get("pieces") and not out.get("bylook") and not out.get("matched"):
         return None
     return out
@@ -281,9 +285,9 @@ class Item:
             return self.kind, json.dumps(self.data, sort_keys=True)
         shape = json.dumps({k: v for k, v in self.shape.items() if k != "who"}, sort_keys=True)
         if self.kind == OUTFITS:
-            return OUTFITS, self.who, tuple(sorted(self.pieces()))
+            return OUTFITS, self.who, tuple(sorted(self.outfit.split(",")))  # hair and makeup too, not only pieces()
         if self.kind == BOTH:
-            return BOTH, self.who, tuple(sorted(self.pieces())), shape
+            return BOTH, self.who, tuple(sorted(self.outfit.split(","))), shape
         return BODIES, shape
 
 
@@ -459,9 +463,19 @@ def validate(item: Item) -> Item:
     return item
 
 
+WINDOWS_KEEPS = {"con", "prn", "aux", "nul"} | {f"{p}{n}" for p in ("com", "lpt") for n in range(1, 10)}  # no file can be called these
+
+
 def slug(name):
     s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-")
-    return s or "item"
+    return s + "-1" if s in WINDOWS_KEEPS else s or "item"
+
+
+def file_name(name):
+    """A look's name as a file name Windows takes: "Night: Out?" -> "Night Out.json"."""
+    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", name)
+    s = re.sub(r" +", " ", s).strip(" .")
+    return (s + " look" if s.split(".")[0].strip().lower() in WINDOWS_KEEPS else s or "look") + ".json"
 
 
 def clean_folder(name) -> str:
@@ -509,6 +523,10 @@ class Library:
             raise CodeError(f"can't read {file}: {e}")
         if not isinstance(d, dict) or d.get("type") != TYPE_OF[kind]:
             raise CodeError(f"{file} isn't {TYPE_OF[kind]}")
+        return self.from_json(kind, d, file)
+
+    @staticmethod
+    def from_json(kind, d, file="") -> Item:
         created = d.get("created", 0)
         if kind in EXTRAS:
             return validate(Item(kind=kind, name=d.get("name", ""), data=d.get("data", {}), created=created if isinstance(created, int) else 0,
@@ -563,6 +581,11 @@ class Library:
             item.file = f
         if not item.created:
             item.created = int(time.time())
+        write_atomic(self.folder(item.kind) / item.file, self.to_json(item))
+        return item
+
+    @staticmethod
+    def to_json(item: Item) -> str:
         d = {"type": TYPE_OF[item.kind], "format": 1, "name": item.name}
         if item.kind in EXTRAS:
             d["data"] = item.data
@@ -582,8 +605,7 @@ class Library:
             d["face_of"] = item.face_of
         if item.body_of:
             d["body_of"] = item.body_of
-        write_atomic(self.folder(item.kind) / item.file, json.dumps(d, indent=2) + "\n")
-        return item
+        return json.dumps(d, indent=2) + "\n"
 
     def add(self, item: Item) -> Item:
         """A new item under a name no other item of its kind has."""
@@ -618,6 +640,80 @@ class Library:
 
     def delete(self, item: Item):
         (self.folder(item.kind) / item.file).unlink(missing_ok=True)
+
+    # A look as a file of its own: the same .json as in the library, so a file taken from there works too. What only says how
+    # it's sorted in someone's own menu (pinned, their own folder) stays out, both ways: it comes in where everyone looks for it.
+    def export_file(self, item: Item, path):
+        """The look as it's saved now, in a file at path (one that's there is replaced: the save window asked)."""
+        path = Path(path)
+        if self.root.resolve() in path.resolve().parents:
+            raise CodeError("that's the folder the game keeps your looks in. Pick another one, like your Desktop")
+        write_atomic(path, self.to_json(sorted_by_menu(self.read(item.kind, item.file))))
+
+    def export_files(self, items, folder):
+        """A file each into folder; nothing in there is replaced. -> how many."""
+        for item in items:
+            path = free = Path(folder) / file_name(item.name)
+            n = 2
+            while free.exists():
+                free = path.with_name(f"{path.stem} ({n}).json")
+                n += 1
+            self.export_file(item, free)
+        return len(items)
+
+    def import_file(self, path):
+        """The look in a .json file, added under a free name. -> (the Item, True), or (the one you have, False) when it's the
+        same look. CodeError says why a file isn't taken; nothing is written then."""
+        item = read_file(path)
+        same = self.find_same(item)
+        return (same, False) if same else (self.add(item), True)
+
+
+def sorted_by_menu(item: Item) -> Item:
+    """Not pinned and in none of the player's own folders. Jason, Lucia or Peds picked by hand stays: "Peds/Beach" -> "Peds"."""
+    top = item.folder.split("/")[0].strip()
+    item.pinned, item.folder = False, top if top.lower() in ("jason", "lucia", "peds") else ""
+    return item
+
+
+MAX_FILE = 1024 * 1024  # the in-game menu reads no more of a file
+
+
+def read_file(path) -> Item:
+    """The look in an exported file, one from the library folder of any version, or one of the old app's. Checked like a code."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(MAX_FILE + 1)
+    except OSError as e:
+        raise CodeError(f"it can't be opened ({e.strerror or e})")
+    if len(raw) > MAX_FILE:
+        raise CodeError("it's too big to be a saved look")
+    try:
+        d = json.loads(raw.decode("utf-8-sig"))
+        json.dumps(d, allow_nan=False)  # NaN and the like: Python reads them, the menu doesn't
+    except (ValueError, RecursionError):
+        raise CodeError("the file is damaged, or it isn't a saved look")
+    if isinstance(d, dict) and "type" not in d and isinstance(d.get("tokens"), list):
+        return old_app_item(d)
+    kind = next((k for k in KINDS if isinstance(d, dict) and d.get("type") == TYPE_OF[k]), None)
+    if not kind:
+        raise CodeError("it isn't a saved look")
+    if d.get("format", 1) != 1:
+        raise CodeError("it's from a newer version. Update the app first")
+    item = Library.from_json(kind, d)
+    if len(json.dumps(item.payload())) > MAX_DECODED:
+        raise CodeError("it's too big to be a saved look")
+    if kind == BODIES and not item.who:
+        item.who = item.shape.get("who", "")
+    item.saved_by = "app"
+    return sorted_by_menu(item)
+
+
+def old_app_item(d) -> Item:
+    """An outfit file of the old app (format v2/v3)."""
+    created = d.get("created", 0)
+    return validate(Item(kind=OUTFITS, name=d.get("name", "Outfit"), who=d.get("char", ""), outfit=",".join(str(t) for t in d.get("tokens", [])),
+                         created=int(created) if isinstance(created, (int, float)) else 0))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1144,9 +1240,7 @@ def migrate_old_library(old_folder, lib: Library):
     for p in sorted(old.glob("*.json")):
         try:
             d = json.loads(p.read_text("utf-8"))
-            item = Item(kind=OUTFITS, name=d.get("name", "Outfit"), who=d.get("char", ""),
-                        outfit=",".join(str(t) for t in d.get("tokens", [])), created=int(d.get("created", 0) or 0))
-            item = validate(item)
+            item = old_app_item(d)
         except (OSError, ValueError, CodeError, TypeError):
             continue
         if not lib.find_same(item):
@@ -1203,6 +1297,81 @@ if __name__ == "__main__":
         assert [i.name for i in lib.items(BODIES)] == ["Athletic", "athletic (2)", "Beach Look"] and [i.name for i in lib.items(BOTH)] == ["Beach Look"]
         assert lib.unique_name(BOTH, "Athletic") == "Athletic" and lib.unique_name(BODIES, "Beach Look") == "Beach Look (2)"
         (lib.folder(BODIES) / "beach-look.json").unlink()
+        # a look as a file: out, and in on another PC, exactly as it was, but not how it was sorted here
+        away = Path(tmp) / "away"
+        away.mkdir()
+        them = Library(Path(tmp) / "theirs")
+
+        def text_of(item, root):
+            return json.loads((root.folder(item.kind) / item.file).read_text("utf-8"))
+
+        def refused(name, text, why):
+            path = away / name
+            path.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+            before = them.stamp()
+            try:
+                them.import_file(path)
+                raise AssertionError(name + " was taken")
+            except CodeError as e:
+                assert why in str(e), (name, str(e))
+            assert them.stamp() == before, name
+
+        posed = lib.add(Item(kind=POSES, name="Wave", data={"v": 1, "pose": "SKEL_Head:1,2,3"}))
+        for it in (o, b, bo, posed):
+            lib.export_file(it, away / file_name(it.name))
+            got, new = them.import_file(away / file_name(it.name))
+            assert new and text_of(got, them) == {**text_of(it, lib), "saved_by": "app"}, it.name
+            again, new = them.import_file(away / file_name(it.name))
+            assert not new and again.file == got.file and len(them.items(it.kind)) == 1  # the same look isn't there twice
+        hairdo = lib.add(Item(kind=OUTFITS, name="beach day", who="lucia", outfit=o.outfit + ",hair:C0000001"))
+        lib.export_file(hairdo, away / "hair.json")
+        got, new = them.import_file(away / "hair.json")  # another look under a taken name gets a number, and nothing is replaced
+        assert new and got.name == "beach day (2)" and got.file == "beach-day-2.json" and [i.name for i in them.items(OUTFITS)] == ["Beach Day", "beach day (2)"]
+        # a file from the library folder itself: pinned and the owner's own folders stay behind, Jason, Lucia or Peds picked by hand comes along
+        for n, (folder, lands) in enumerate((("Hanna's", ""), ("Peds", "Peds"), ("peds/Beach", "peds"), ("Pedsy/x", ""))):
+            it = lib.write(Item(kind=BOTH, name=f"Sorted {n}", who="lucia", outfit=f"1251{n:04}", shape={}, folder=folder, pinned=True))
+            lib.export_file(it, away / "sorted.json")
+            for path in (away / "sorted.json", lib.folder(BOTH) / it.file):
+                got, _ = them.import_file(path)
+                assert got.folder == lands and not got.pinned and "pinned" not in text_of(got, them), folder
+            assert "Hanna" not in (away / "sorted.json").read_text("utf-8") and lib.read(BOTH, it.file).folder == folder
+            lib.delete(it)
+        # several at once: a file each, none replaced; never into the library itself
+        assert lib.export_files([o, hairdo, o], away) == 3
+        assert {"Beach Day.json", "Beach Day (2).json", "Beach Day (3).json"} <= {p.name for p in away.iterdir()}
+        for inside in (lib.folder(OUTFITS), lib.root):
+            try:
+                lib.export_files([o], inside)
+                raise AssertionError("exported into the library")
+            except CodeError:
+                pass
+        assert [file_name(n) for n in ("Night: Out?", "../../x", "CON", "nul.txt", " a. ", "???", "Beach v1.5", "Été 🌴")] == [
+            "Night Out.json", "x.json", "CON look.json", "nul.txt look.json", "a.json", "look.json", "Beach v1.5.json", "Été 🌴.json"]
+        assert slug("Con") == "con-1" and slug("Connor") == "connor"
+        # files of older versions: 1.0.0's body without its "who", a body a 1.3.9 test build marked, the old app's outfit, Notepad's mark in front
+        old = {"type": "body", "format": 1, "name": "Gym", "who": "", "shape": {"who": "lucia", "body": {"hip_width": -40}, "size": 100}, "created": 5}
+        for n, (d, mark) in enumerate(((old, b""), ({**old, "name": "Marked", "in_character": "x.json", "shape": {**old["shape"], "size": 101}}, b"\xef\xbb\xbf"),
+                                       ({"name": "Neon Night", "char": "lucia", "tokens": ["12510F45", "look:3"], "body": {}, "created": 5}, b""))):
+            (away / "old.json").write_bytes(mark + json.dumps(d).encode("utf-8"))
+            got, new = them.import_file(away / "old.json")
+            assert new and got.name == d["name"] and got.who == "lucia" and got.created == 5, d["name"]
+        # a file that isn't right changes nothing and says why
+        good = text_of(o, lib)
+        for name, d, why in (("kind.json", {**good, "type": "car"}, "isn't a saved look"), ("list.json", [good], "isn't a saved look"), ("typed.json", {**good, "type": ["outfit"]}, "isn't a saved look"),
+                             ("newer.json", {**good, "format": 2}, "newer version"), ("noname.json", {**good, "name": "  "}, "name is empty"), ("who.json", {**good, "who": "trevor"}, "jason or lucia"),
+                             ("path.json", {**good, "outfit": "12510F45,..\\..\\x"}, "piece 2"), ("shape.json", {**text_of(b, lib), "shape": {"size": 9000}}, "bad size"),
+                             ("noshape.json", {**text_of(b, lib), "shape": None}, "body shape"), ("nan.json", {**text_of(posed, lib), "extra": math.nan}, "damaged"),
+                             ("big.json", {**text_of(b, lib), "shape": {f"k{n}": "x" * 15000 for n in range(20)}}, "too big"), ("token.json", {"tokens": [{}], "char": "lucia"}, "piece 1")):
+            refused(name, json.dumps(d), why)
+        for name, text, why in (("cut.json", json.dumps(good)[:-9], "damaged"), ("empty.json", "", "damaged"), ("photo.json", b"\x89PNG\r\n\xff\xfe", "damaged"), ("code.json", encode(o), "damaged"),
+                                ("deep.json", "[" * 200000, "damaged"), ("huge.json", " " * (MAX_FILE + 1), "too big")):
+            refused(name, text, why)
+        (away / "evil.json").write_text(json.dumps({**good, "name": "..\\..\\Startup/x.bat", "outfit": "12510F46", "file": "../../x.json"}), "utf-8")
+        assert (them.folder(OUTFITS) / them.import_file(away / "evil.json")[0].file).parent == them.folder(OUTFITS)
+        lib.delete(hairdo), lib.delete(posed)
+        # the look a swapped face was read in goes along (it was dropped, so the first of theirs came out)
+        byLook = {"model": "cs_vicki", "id": "cs_vicki", "name": "Vicki", "pieces": "", "bylook": True, "look": 3}
+        assert clean_part(byLook) == byLook and "look" not in clean_part({**byLook, "look": 999})
         # codes round-trip, and a copy of a code is the same item
         for it in (o, b, bo):
             code = encode(it)

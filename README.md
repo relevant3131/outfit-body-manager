@@ -191,7 +191,7 @@ into the app and it's in your game.
 | Part | File | What it is |
 | --- | --- | --- |
 | In-game menu | `OutfitBodyManager.asi` | A ViceHook plugin ([menu/](menu/README.md)): its own menu, with the wardrobe and body shape engine built in ([menu/engine/](menu/engine/README.md)) |
-| Desktop app | `OutfitBodyManager.exe` | Your library, share codes, import, update banner ([app/](app)) |
+| Desktop app | `OutfitBodyManager.exe` | Your library, share codes, looks as files, update banner ([app/](app)) |
 | Installer | `install.bat`, `update.bat`, `uninstall.bat`, `Setup.exe` | Finds the mods folder with ViceHook in it (or installs ViceHook) and installs the menu ([installer/](installer)) |
 
 The game and the app share one library: a JSON file per outfit, body type or character in
