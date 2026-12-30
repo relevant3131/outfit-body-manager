@@ -138,7 +138,7 @@ jobs:
       # The same files as a draft release on the Releases page, easy to find and download. A draft isn't public, isn't
       # "latest" (the app's update banner and update.bat never see it) and makes no tag. One per branch: replaced each push.
       - name: Draft release with the test build (not public)
-        if: github.event_name == 'push'
+        if: false  # a try: no draft
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
