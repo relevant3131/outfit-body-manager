@@ -3333,6 +3333,7 @@ static void scanTests() {
 #include "gatehook_tests.inc"
 #include "newmenu_tests.inc"
 #include "wheel_tests.inc"
+#include "sit_tests.inc"
 #include "pads_tests.inc"
 #include "folders_tests.inc"
 int main() {
@@ -5348,6 +5349,7 @@ int main() {
 
     newMenuTests();
     wheelTests();
+    sitTests();
     padsTests();
     foldersTests();
 
