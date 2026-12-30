@@ -7,6 +7,7 @@ version is out, a banner at the top offers to update.
 
 Needs omcore.py next to it.   Run:  python outfit_manager.py
 """
+import ctypes
 import json
 import os
 import sys
@@ -59,15 +60,29 @@ DISCORD_PERKS = ("Outfits, body types and full looks from other players",
                  "Setup help, and update news first")
 
 
+def carried(path):
+    """A file that comes with the app: beside the exe's own files, or at PATH in the source."""
+    base = getattr(sys, "_MEIPASS", None)
+    return str(Path(base) / Path(path).name if base else Path(__file__).resolve().parent.parent / path)
+
+
+def load_letters():
+    """2.0.0: Sora, the menu's lettering, for this app alone: nothing is installed. Before the first window."""
+    if sys.platform == "win32":
+        for name in ("Sora-Medium.ttf", "Sora-Bold.ttf"):
+            ctypes.windll.gdi32.AddFontResourceExW(carried("menu/assets/" + name), 0x10, 0)  # FR_PRIVATE
+
+
 def pick_fonts(root):
-    """Segoe UI on Windows; on other systems the closest font there is (the look stays the same)."""
+    """Sora (load_letters); without it Segoe UI, or the closest font there is (the look stays the same)."""
     global FONT, FONT_SEMI, MONO
     fams = set(tkfont.families(root))
-    for f in ("Segoe UI", "Inter", "Helvetica Neue", "DejaVu Sans"):
+    for f in ("Sora Medium", "Sora", "Segoe UI", "Inter", "Helvetica Neue", "DejaVu Sans"):
         if f in fams:
             FONT = f
             break
-    FONT_SEMI = "Segoe UI Semibold" if "Segoe UI Semibold" in fams else FONT
+    bolder = {"Sora Medium": "Sora", "Segoe UI": "Segoe UI Semibold"}.get(FONT)
+    FONT_SEMI = bolder if bolder in fams else FONT
     for f in ("Consolas", "Cascadia Mono", "DejaVu Sans Mono"):
         if f in fams:
             MONO = f
@@ -622,7 +637,7 @@ def logo(parent, size=38):
         inset = i * 0.6
         round_rect(c, inset, inset, size - 1 - inset * 0.2, size - 1 - inset * 0.2, size * 0.3 - inset * 0.3,
                    fill=mix(VIOLET, ACCENT, t), outline="")
-    c.create_text(size / 2, size / 2 + 1, text="OB", fill="#ffffff", font=(FONT, int(size * 0.3), "bold"))
+    c.create_text(size / 2, size / 2 + 1, text="OB", fill="#ffffff", font=semi(int(size * 0.3)))
     return c
 
 
@@ -803,7 +818,7 @@ def draw_theme(c, d, x0=10, y0=8, width=330, rows=None):
         for i in range(0, w - 2 * r - 2, 3):
             c.create_rectangle(x0 + r + 1 + i, y0 + 1, x0 + r + 4 + i, y0 + 3,
                                fill=mix(L["accent"], L["accent2"], i / max(1, w - 2 * r)), outline="")
-    c.create_text(x0 + 18, y0 + 30, anchor="w", text="Outfit & Body Manager", fill=L["text"], font=(FONT, max(8, round(13 * k)), "bold"))
+    c.create_text(x0 + 18, y0 + 30, anchor="w", text="Outfit & Body Manager", fill=L["text"], font=semi(max(8, round(13 * k))))
     c.create_text(x0 + 18, y0 + 52, anchor="w", text="Home", fill=L["subtext"], font=small)
     # rows
     sel = 2
@@ -1201,8 +1216,11 @@ class ShareDialog(Dialog):
 
 class App(tk.Tk):
     def __init__(self, check_updates=True):
+        load_letters()
         super().__init__()
         pick_fonts(self)
+        if sys.platform == "win32":
+            self.iconbitmap(default=carried("assets/icon.ico"))  # this window's icon and every other one's
         self.cfg = load_config()
         self.game = GameDir(self.cfg.get("game_folder"))
         if not self.game.found():
@@ -2061,7 +2079,7 @@ def draw_icon(c, name, cx, cy, s, color, bg):
         c.create_oval(cx + 0.08 * s, cy - 0.04 * s, cx + 0.22 * s, cy + 0.1 * s, fill=bg, outline="")
     elif name == "help":
         c.create_oval(cx - 0.42 * s, cy - 0.42 * s, cx + 0.42 * s, cy + 0.42 * s, outline=color, width=w)
-        c.create_text(cx, cy + 1, text="?", fill=color, font=(FONT, max(7, int(s * 0.42)), "bold"))
+        c.create_text(cx, cy + 1, text="?", fill=color, font=semi(max(7, int(s * 0.42))))
     elif name == "about":
         c.create_oval(cx - 0.42 * s, cy - 0.42 * s, cx + 0.42 * s, cy + 0.42 * s, outline=color, width=w)
         c.create_line(cx, cy - 0.04 * s, cx, cy + 0.24 * s, fill=color, width=w)

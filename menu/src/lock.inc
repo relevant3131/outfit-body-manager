@@ -73,10 +73,8 @@ void lockDraw(float x, float y, float w, float h, float side, float s, float alp
     const std::string key = g_usingPad ? (!g_keys.lockPad ? "" : i >= 0 ? lockButtons()[size_t(i)].name : "Pad") : g_keys.lockKey ? keyName(g_keys.lockKey) : "";
     if (!key.empty()) at = solKey(at, cy, pads::connectedFamily() == 1 && key == "View" ? "Create" : key, "", s, alpha) + 6 * s;
     solIcon(g_locked ? "lock" : "unlock", at + 12 * s, cy, 24 * s, withAlpha(K.ink, alpha), 1.7f), at += 32 * s;
-    const float bw = 52 * s, bh = 26 * s, bx = x + w - side - bw;  // the same switch as a row's
-    if (g_locked) rect(bx, cy - bh / 2, bw, bh, withAlpha(K.acc, alpha)), rect(bx + bw - 23 * s, cy - 9 * s, 19 * s, 18 * s, withAlpha(K.on, alpha));
-    else solBox(bx, cy - bh / 2, bw, bh, 2 * s, withAlpha(K.soft, alpha)), rect(bx + 5 * s, cy - 8 * s, 18 * s, 16 * s, withAlpha(K.soft, alpha));
-    text(g_locked ? "On" : "Off", bx - 10 * s, cy, 17.f * s, withAlpha(K.soft, alpha), 2);
+    solSwitch(&g_locked, x + w - side, cy, false, s, alpha);
+    const float bx = x + w - side - 54 * s;
     const std::string name = "Lock Controls", note = g_locked ? "Only walk and look" : "";
     text(name, at, cy, 21.f * s, withAlpha(K.ink, alpha), 0, F_HEAD), at += textW(name, 21.f * s, F_HEAD) + 14 * s;
     if (!note.empty()) text(fit(note, bx - 52 * s - at, 17.f * s), at, cy, 17.f * s, withAlpha(K.soft, alpha));

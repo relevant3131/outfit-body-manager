@@ -88,6 +88,7 @@ static std::string jsonText(const char* s) {
     return o + "\"";
 }
 static std::vector<std::string> g_texts;  // every text drawn this frame
+static std::map<std::string, float> g_textX;  // and where each was drawn last, across
 static void checkXY(float x, float y, float w = 0, float h = 0) {
     ++g_draws;
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) || x < -0.05f || y < -0.05f ||
@@ -105,7 +106,7 @@ void drawTextFont(const char* s, float x, float y, float size, uint32_t c, int a
         fprintf(g_capture, "{\"k\":\"text\",\"x\":%g,\"y\":%g,\"s\":%g,\"c\":%u,\"a\":%d,\"f\":%d,\"t\":%s}\n", x, y, size, c, align, font,
                 jsonText(s).c_str());
     if (!(size > 0.f && size < 0.2f)) ++g_bad;
-    g_texts.push_back(s ? s : "");
+    g_texts.push_back(s ? s : ""), g_textX[g_texts.back()] = x;
 }
 void drawText(const char* s, float x, float y, float size, uint32_t c, int a) { drawTextFont(s, x, y, size, c, a, 0); }
 void drawPoly(const float* xy, int n, uint32_t c) {
@@ -418,11 +419,14 @@ static void frames(int n) { for (int i = 0; i < n; ++i) frame(); }
 static void capture(const char* name) {
     const char* dir = getenv("OBM_TEST_FRAMES");
     if (!dir) return;
+    const int scaleWas = omui::look().scale;
+    if (const char* size = getenv("OBM_TEST_SCALE")) omui::look().scale = atoi(size);  // the pictures with another Menu Size
     frames(8);  // the opening fade done
     g_capture = fopen((std::string(dir) + "/" + name + ".jsonl").c_str(), "wb");
     frame();
     if (g_capture) fclose(g_capture);
     g_capture = nullptr;
+    omui::look().scale = scaleWas;
 }
 static void key(int vk) {
     ui::onKeyboard(DWORD(vk), 1, 0, FALSE, FALSE, FALSE, FALSE);
@@ -432,6 +436,11 @@ static void key(int vk) {
 }
 static void type(const char* s) {
     for (; *s; ++s) key(*s >= 'a' && *s <= 'z' ? *s - 'a' + 'A' : *s == ' ' ? VK_SPACE : *s == '-' ? 0xBD : *s);
+}
+static bool drawnAcross(const std::string& t) {  // also over the end of a line
+    std::string all;
+    for (const std::string& s : g_texts) all += (all.empty() ? "" : " ") + s;
+    return all.find(t) != std::string::npos;
 }
 static bool drawn(const std::string& t) {
     for (const std::string& s : g_texts)

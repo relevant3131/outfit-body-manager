@@ -31,8 +31,8 @@ BEGIN
 END
 
 // 2.0.0 beta 2: the new menu's lettering, picture and keyboard sounds (skin.cpp writes them where ViceHook reads files).
-401 RCDATA "../assets/FamiljenGrotesk-Medium.ttf"
-402 RCDATA "../assets/FamiljenGrotesk-Bold.ttf"
+401 RCDATA "../assets/Sora-Medium.ttf"
+402 RCDATA "../assets/Sora-Bold.ttf"
 403 RCDATA "../assets/banner.jpg"
 500 RCDATA "../assets/sounds/move1.wav"
 501 RCDATA "../assets/sounds/move2.wav"

@@ -289,15 +289,60 @@ uint32_t withAlpha(uint32_t c, float a) {
     const uint32_t al = uint32_t(std::max(0.f, std::min(1.f, a)) * float(c & 0xFFu) + 0.5f);
     return (c & 0xFFFFFF00u) | al;
 }
+// 2.0.0 beta 35: every shape goes through ink(), so the new menu can draw a page a little to the side while it slides in, and
+// draw the page it takes the place of once more, from memory, while that one slides out (solace.inc).
+struct Ink {
+    enum Kind { RECT, FADE, LINE, POLY, WORDS, PICTURE, BLUR } kind;
+    float v[8];        // in 0..1 of the window; PICTURE: the place, then the part of the picture; FADE: radius and line after the place
+    uint32_t c, c2;    // FADE: from, to
+    int a, font;       // WORDS: the side they start from, the lettering. FADE: a: left to right. POLY: how many points
+    size_t at;         // where its points or words are kept
+};
+struct Inks {
+    std::vector<Ink> all;
+    std::vector<float> pts;
+    std::string words;
+    size_t from = 0, to = 0;  // the rows, without what's over and under them
+    void clear() { all.clear(), pts.clear(), words.clear(), from = to = 0; }
+};
+Inks* g_keep = nullptr;             // the page being drawn is kept here
+float g_shift = 0.f, g_seen = 1.f;  // how far to the side (pixels) and how visible
+void inkPaint(const Ink& k, const float* pts, const char* words, float shift, float seen) {
+    const uint32_t c = withAlpha(k.c, seen);
+    const float *v = k.v, x = v[0] + shift;
+    if (!(c & 0xFF) && k.kind != Ink::FADE && k.kind != Ink::BLUR) return;
+    switch (k.kind) {
+    case Ink::RECT: return drawRect(x, v[1], v[2], v[3], c);
+    case Ink::LINE: return drawLine(x, v[1], v[2] + shift, v[3], v[4], c);
+    case Ink::WORDS: return drawTextFont(words, x, v[1], v[2], c, k.a, k.font);
+    case Ink::PICTURE: return skin::drawBanner(v[4], v[5], v[6], v[7], x, v[1], v[2], v[3], float(c & 0xFF) / 255.f);
+    case Ink::BLUR: return skin::blur(x, v[1], v[2], v[3], v[4]);
+    case Ink::FADE: return skin::fade(x, v[1], v[2], v[3], c, withAlpha(k.c2, seen), k.a != 0, v[4], v[5]);
+    case Ink::POLY: {
+        float moved[128];
+        for (int i = 0; i < k.a; ++i) moved[i * 2] = pts[i * 2] + shift, moved[i * 2 + 1] = pts[i * 2 + 1];
+        return drawPoly(moved, k.a, c);
+    }
+    }
+}
+void ink(Ink k, const float* pts = nullptr, const char* words = nullptr) {
+    if (g_keep) {
+        k.at = pts ? g_keep->pts.size() : g_keep->words.size();
+        if (pts) g_keep->pts.insert(g_keep->pts.end(), pts, pts + k.a * 2);
+        if (words) g_keep->words.append(words, std::strlen(words) + 1);
+        g_keep->all.push_back(k);
+    }
+    inkPaint(k, pts, words, g_shift / g_winW, g_seen);
+}
 void rect(float x, float y, float w, float h, uint32_t c) {
     if (w <= 0 || h <= 0 || !(c & 0xFF)) return;
-    drawRect(x / g_winW, y / g_winH, w / g_winW, h / g_winH, c);
+    ink({Ink::RECT, {x / g_winW, y / g_winH, w / g_winW, h / g_winH}, c, 0, 0, 0, 0});
 }
 // A rounded rectangle (ViceHook draws polygons of up to 64 points: 4 corners of 7 points each).
 void rrect(float x, float y, float w, float h, float r, uint32_t c) {
     if (w <= 0 || h <= 0 || !(c & 0xFF)) return;
     r = std::min(r, std::min(w, h) * 0.5f);
-    if (r < 1.f || g_look.newMenu) return rect(x, y, w, h, c);  // 2.0.0: the new menu is squared, its cards too
+    if (r < 1.f) return rect(x, y, w, h, c);
     float pts[56];
     int n = 0;
     const float cx[4] = {x + w - r, x + w - r, x + r, x + r}, cy[4] = {y + r, y + h - r, y + h - r, y + r};
@@ -308,7 +353,7 @@ void rrect(float x, float y, float w, float h, float r, uint32_t c) {
             pts[n++] = (cx[c4] + std::cos(a) * r) / g_winW;
             pts[n++] = (cy[c4] + std::sin(a) * r) / g_winH;
         }
-    drawPoly(pts, n / 2, c);
+    ink({Ink::POLY, {}, c, 0, n / 2, 0, 0}, pts);
 }
 void circle(float x, float y, float r, uint32_t c) {
     float pts[40];
@@ -317,7 +362,7 @@ void circle(float x, float y, float r, uint32_t c) {
         pts[i * 2] = (x + std::cos(a) * r) / g_winW;
         pts[i * 2 + 1] = (y + std::sin(a) * r) / g_winH;
     }
-    drawPoly(pts, 20, c);
+    ink({Ink::POLY, {}, c, 0, 20, 0, 0}, pts);
 }
 // 1.3.3: the rest of a theme (applyTheme): the second accent (0: worked out from the accent), the selection's colour and
 // words, the panel's edge, the styles, the header's light, the top line, the size and weight of the words
@@ -336,9 +381,11 @@ int bodyFont(int font) {
     }
     return font == F_BODY ? g_bodyFont : font;
 }
+// 2.0.0 beta 35: Sora's letters are taller and wider than the standard ones, so at 0.89 of the size they look as large
+float letterSize(float size, int font) { return size * g_textScale * (font > 5 ? 0.89f : 1.f); }
 float textW(const std::string& s, float size, int font = F_BODY) {
     if (s.empty()) return 0.f;
-    size *= g_textScale, font = bodyFont(font);
+    font = bodyFont(font), size = letterSize(size, font);
     if (g_widthsFor != g_winW * 10000.f + g_winH) g_widths.clear(), g_widthsFor = g_winW * 10000.f + g_winH;
     std::string key = s;
     key += '\x01';
@@ -355,10 +402,9 @@ float textW(const std::string& s, float size, int font = F_BODY) {
 // Text with its capital letters centred on cy (as the overlay's Segoe UI sits: 0.74 of the size above the centre).
 void text(const std::string& s, float x, float cy, float size, uint32_t c, int align = 0, int font = F_BODY) {
     if (s.empty() || !(c & 0xFF)) return;
-    size *= g_textScale, font = bodyFont(font);
-    // 2.0.0: the new menu's lettering stands a little lower in its line than the standard one
-    const float up = font > 5 ? size * 0.66f - g_winH * 0.00065f : size * 0.74f;
-    drawTextFont(s.c_str(), x / g_winW, (cy - up) / g_winH, size / g_winH, c, align, font);
+    font = bodyFont(font), size = letterSize(size, font);
+    const float up = size * (font > 5 ? 0.59f : 0.74f);  // Sora: its ascent less half a capital, less a little for the small letters
+    ink({Ink::WORDS, {x / g_winW, (cy - up) / g_winH, size / g_winH}, c, 0, align, font, 0}, nullptr, s.c_str());
 }
 std::string fit(const std::string& s, float maxW, float size, int font = F_BODY) {
     if (textW(s, size, font) <= maxW) return s;
@@ -1194,14 +1240,14 @@ void drawChevron(float x, float cy, float s, uint32_t c, bool left = false) {
 // ---- 1.2.0's look: vector icons, gradients and soft shadows, all drawn with ViceHook's shapes (no pictures needed) -----
 void lineP(float x1, float y1, float x2, float y2, float w, uint32_t c) {
     if (!(c & 0xFF)) return;
-    drawLine(x1 / g_winW, y1 / g_winH, x2 / g_winW, y2 / g_winH, w / g_winH, c);
+    ink({Ink::LINE, {x1 / g_winW, y1 / g_winH, x2 / g_winW, y2 / g_winH, w / g_winH}, c, 0, 0, 0, 0});
 }
 void polyP(const std::vector<float>& xy, uint32_t c) {  // pixel points, up to 64
     if (!(c & 0xFF) || xy.size() < 6) return;
     float pts[128];
     const int n = int(std::min<size_t>(64, xy.size() / 2));
     for (int i = 0; i < n; ++i) pts[i * 2] = xy[size_t(i) * 2] / g_winW, pts[i * 2 + 1] = xy[size_t(i) * 2 + 1] / g_winH;
-    drawPoly(pts, n, c);
+    ink({Ink::POLY, {}, c, 0, n, 0, 0}, pts);
 }
 void ring(float cx, float cy, float r, float w, uint32_t c, float a0 = 0.f, float a1 = 6.2831853f, int seg = 20) {
     float px = cx + std::cos(a0) * r, py = cy + std::sin(a0) * r;
@@ -1233,10 +1279,6 @@ void softShadow(float x, float y, float w, float h, float r, float s, float alph
         const float g = float(i) * 4.f * s;
         rrect(x - g, y - g + 8 * s, w + 2 * g, h + 2 * g, r + g, withAlpha(0x00000016, alpha));
     }
-}
-// A glow: circles growing outward, each fainter (an accent light in the header).
-void glow(float cx, float cy, float r, uint32_t c, float alpha) {
-    for (int i = 8; i >= 1; --i) circle(cx, cy, r * float(i) / 8.f, withAlpha((c & 0xFFFFFF00u) | 0x07, alpha));
 }
 uint32_t violetOf(uint32_t accent) {  // the second colour of the gradients: the accent turned toward violet (a theme's own)
     return g_acc2 ? g_acc2 : mix(accent, 0xA06BFFFF, 0.55f);
@@ -1933,6 +1975,10 @@ void cardBox(float* x, float* y, float* w, float* h) {
     *x = g_look.side == 0 ? l.x + l.w + 14 * s : l.x - 14 * s - *w;
     *y = l.y + l.totalH - *h;
 }
+void solGlass(float x, float y, float w, float h, float alpha, float s = 0.f, float solid = 0.f);
+void cardBack(float x, float y, float w, float h, float r, float s, float alpha) {  // under a card beside the menu: glass in the new menu
+    g_look.newMenu ? solGlass(x, y, w, h, alpha, s, 0.9f) : rrect(x, y, w, h, r, withAlpha(C_PANEL_SOLID, alpha));
+}
 void drawCard(float alpha) {
     float x, y, w, h;
     cardBox(&x, &y, &w, &h);
@@ -2020,7 +2066,7 @@ void drawLetters(float alpha) {
     const uint32_t accent = accentColour();
     const float x = std::max(0.f, std::min(g_winW - w, g_look.side == 0 ? l.x + l.w + 14 * s : l.x - 14 * s - w)), y = l.y;
     softShadow(x, y, w, h, 16.f * s, s, alpha);
-    rrect(x, y, w, h, 16.f * s * g_round, withAlpha(C_PANEL_SOLID, alpha));
+    cardBack(x, y, w, h, 16.f * s * g_round, s, alpha);
     auto cell = [&](float kx, float ky, float kw, const std::string& t, bool sel, bool lit, float size) {
         rrect(kx, ky, kw, key, 8 * s * std::max(0.25f, g_round), withAlpha(sel ? accent : lit ? (accent & 0xFFFFFF00u) | 0x40 : (C_TEXT & 0xFFFFFF00u) | 0x12, alpha));
         text(t, kx + kw / 2, ky + key / 2, size * s, withAlpha(sel ? C_SELTEXT : C_TEXT, alpha), 1);
@@ -2060,7 +2106,7 @@ void drawToasts() {
         const double age = g_now - g_work.since;
         const float a = float(std::min(1.0, age / 0.15));
         const float h = 92 * s;
-        rrect(x, y, w, h, 12 * s, withAlpha(C_PANEL_SOLID, a));
+        cardBack(x, y, w, h, 12 * s, s, a);
         const float cx = x + 34 * s, cy = y + h / 2;
         for (int i = 0; i < 8; ++i) {  // eight dots, the bright one going round
             const float ang = float(i) * 0.785398f;
@@ -2080,8 +2126,8 @@ void drawToasts() {
     }
     if (g_hint.on) {
         const float h = (34.f + 20.f * float(g_hint.lines.size())) * s;
-        rrect(x, y, w, h, 12 * s, C_PANEL_SOLID);
-        rrect(x, y, 5 * s, h, 2.5f * s, accent);
+        cardBack(x, y, w, h, 12 * s, s, 1.f);
+        if (!g_look.newMenu) rrect(x, y, 5 * s, h, 2.5f * s, accent);
         text(fit(g_hint.title, w - 36 * s, 16.f * s, F_HEAD), x + 20 * s, y + 24 * s, 16.f * s, C_TEXT, 0, F_HEAD);
         float ly = y + 46 * s;
         for (const std::string& l : g_hint.lines) {
@@ -2100,9 +2146,8 @@ void drawToasts() {
         const float h = 26 * s + float(lines.size()) * step * s;
         // 1.2.0: a card with an icon: a tick in the accent, or ! in amber for a warning
         const uint32_t ic = it->warn ? C_WARN : accent;
-        rrect(x, y + 4 * s, w, h, 14 * s, withAlpha(0x00000040, a));
-        rrect(x - 1, y - 1, w + 2, h + 2, 15 * s, withAlpha(0xFFFFFF14, a));
-        rrect(x, y, w, h, 14 * s, withAlpha(C_PANEL_SOLID, a));
+        if (!g_look.newMenu) rrect(x, y + 4 * s, w, h, 14 * s, withAlpha(0x00000040, a)), rrect(x - 1, y - 1, w + 2, h + 2, 15 * s, withAlpha(0xFFFFFF14, a));
+        cardBack(x, y, w, h, 14 * s, s, a);
         const float icx = x + 24 * s, icy = y + 23 * s;
         circle(icx, icy, 11 * s, withAlpha((ic & 0xFFFFFF00u) | 0x30, a));
         if (it->warn) {
@@ -2358,10 +2403,10 @@ void tick(double now, float dt) {
     if (g_look.newMenu && g_look.sounds && (wasOpen || ui::g_open || wheelWas || W.on)) skin::play(g_sfx, g_look.soundVol, g_sfxHeld);  // never while it's closed
 
     // drawn last, after anything above changed the page
-    g_openAnim = std::max(0.f, std::min(1.f, g_openAnim + (ui::g_open ? dt : -dt) / 0.12f));
+    g_openAnim = std::max(0.f, std::min(1.f, g_openAnim + (ui::g_open ? dt / (g_look.newMenu ? kSolOpen : 0.12f) : -dt / 0.12f)));
     if (g_openAnim > 0.f && !ui::g_stack.empty()) {
         const float a = g_openAnim * g_openAnim * (3.f - 2.f * g_openAnim);
-        g_look.newMenu ? solDraw(a) : drawPanel(a);
+        g_look.newMenu ? solDraw(dt) : drawPanel(a);
         drawCard(a);
         drawModal(a);
         drawLetters(a);

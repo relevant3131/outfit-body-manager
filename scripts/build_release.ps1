@@ -59,7 +59,9 @@ VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[S
 # test build's Setup.exe for a trojan; a one-file app that unpacks itself to a temporary folder and runs from there is
 # what its guesses most often catch.
 Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed", "--name", "OutfitBodyManager",
-             "--icon", (Resolve-Path "assets\icon.ico").Path, "--version-file", $vfile, "--workpath", "$Work\pyi",
+             "--icon", (Resolve-Path "assets\icon.ico").Path, "--add-data", "$((Resolve-Path "assets\icon.ico").Path);.",
+             "--add-data", "$((Resolve-Path "menu\assets\Sora-Medium.ttf").Path);.", "--add-data", "$((Resolve-Path "menu\assets\Sora-Bold.ttf").Path);.",
+             "--version-file", $vfile, "--workpath", "$Work\pyi",
              "--specpath", "$Work\pyi", "--distpath", "$Work\pyidist", "app\outfit_manager.py")
 Copy-Item "$Work\pyidist\OutfitBodyManager\*" $Stage -Recurse -Force
 
@@ -77,7 +79,7 @@ Copy-Item menu\engine\LICENSE "$Stage\licenses\Engine-LICENSE.txt"
 Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Engine-THIRD-PARTY.txt"
 Copy-Item menu\sdk\vicehook\LICENSE "$Stage\licenses\ViceHook-LICENSE.txt"
 Copy-Item menu\sdk\vicehook\LICENSE-nativedb "$Stage\licenses\NativeDB-LICENSE.txt"
-Copy-Item menu\assets\FamiljenGrotesk-OFL.txt "$Stage\licenses\FamiljenGrotesk-OFL.txt"
+Copy-Item menu\assets\Sora-OFL.txt "$Stage\licenses\Sora-OFL.txt"
 
 Step "ViceHook, in the download (1.3.3)"
 # Nate: "add an updated version of vicehook to our install/update". The newest official ViceHook, checked against its

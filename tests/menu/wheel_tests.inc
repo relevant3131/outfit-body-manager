@@ -47,7 +47,7 @@ static void wheelTests() {
     const std::string twerk = "Stand Dance Twerk (Female)", hiphop = "Stand Dance Hiphop High (Female, Male) #1", cringe = "Stand Dance Techno Cringe Max (Male)";
     CHECK(rowOf(twerk) >= 0 && rowOf(cringe) >= 0, "the dances are there");
     ui::select(rowOf(hiphop)), key(VK_RIGHT), frames(3);
-    CHECK(emotes::all().size() == 1 && emotes::all()[0].name == hiphop && drawn("Dance Hiphop High 1 is on your emote wheel") && drawn("D-pad Left held"), "Right puts it on the wheel, and the first time it says how to open it");
+    CHECK(emotes::all().size() == 1 && emotes::all()[0].name == hiphop && drawnAcross("Dance Hiphop High 1 is on your emote wheel") && drawnAcross("D-pad Left held"), "Right puts it on the wheel, and the first time it says how to open it");
     CHECK(page().items[size_t(rowOf(hiphop))].star() && drawn("Off the Wheel"), "it has its star, and Right now takes it off");
     key(VK_RIGHT), frames(2);
     CHECK(emotes::all().empty() && !page().items[size_t(rowOf(hiphop))].star(), "Right again: off");
@@ -102,7 +102,7 @@ static void wheelTests() {
     asked.clear(), openPad(), stick(0.8f, 0.8f), frames(2);
     CHECK(drawn("Men only"), "a man's animation says so while you're Lucia");
     letGo();
-    CHECK(asked.empty() && drawn("only made for a man"), "and doesn't play, with a word why");
+    CHECK(asked.empty() && drawnAcross("only made for a man"), "and doesn't play, with a word why");
     asked.clear(), openPad(), stick(1, 0), frames(2), stick(0, 0), g_padNow.buttons = 0, frames(1), run();
     CHECK(!asked.empty() && asked[0] == emotes::all()[2].hash, "the stick let go in the same moment still counts");
     frames(12), asked.clear(), openPad(), stick(1, 0), frames(2), stick(0, 0), frames(12), letGo();

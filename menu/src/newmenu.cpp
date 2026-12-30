@@ -25,8 +25,8 @@ namespace newmenu {
 namespace {
 // ---- Names ---------------------------------------------------------------------------------------------------------------
 constexpr const char* kName = "SolaceVI";
-constexpr const char* kUnder = "Outfit & Body Manager";
-constexpr const char* kCredit = "Designed by malviafx";
+constexpr const char* kSince = "EST 2026";                         // over the banner's lettering
+constexpr const char* kCredit = "Designed by HannaMalviaFX";       // under it
 constexpr const char* kMyLooks = "My Looks";  // the saved outfits and characters together ("Personas" was the other idea)
 constexpr const char* kOutfits = "Outfits";
 constexpr const char* kCharacters = "Characters";
@@ -230,7 +230,7 @@ int g_home = -1;
 int g_at[SETTINGS + 1], g_clothesMore = -1, g_bugs = -1, g_saving = -1;
 
 void homePage(ui::Menu& m) {
-    m.title = kName, m.subtitle = kUnder, m.credit = kCredit;
+    m.title = kName, m.subtitle = kSince, m.credit = kCredit;
     if (session::arriving()) return void(m.info("Waiting for ZexM to Load You", "The menu does nothing until ZexM is done. Once you're in, walk around for about 15 seconds and it's ready."));
     if (!session::allowed())
         return void(m.info(session::late() ? "Off Until You Restart the Game" : "Off on This Server",

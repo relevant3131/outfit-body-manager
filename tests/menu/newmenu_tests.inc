@@ -60,8 +60,8 @@ static void newMenuTests() {
     auto pick = [](const std::string& row) { const int r = rowOf(row); if (r >= 0) ui::select(r), key(VK_RETURN), frames(4), jobs::runPosted(), frames(2); return r >= 0; };
     auto pad = [](WORD b) { g_padNow.buttons = b, frames(1), g_padNow.buttons = 0, frames(2); };
     auto image = [] { return ui::currentMenu() < 0 ? std::string() : page().image; };
-    CHECK(image() == "home_new" && drawn("SolaceVI") && drawn("Designed by malviafx") && drawn("My Looks") && drawn("Undo & Fix"), "F3 opens the new Home: the name, who designed it, its tiles");
-    CHECK(g_pictures > 0, "with the banner picture");
+    CHECK(image() == "home_new" && drawn("EST 2026") && drawn("Designed by HannaMalviaFX") && drawn("My Looks") && drawn("Undo & Fix"), "F3 opens the new Home: since when, who designed it, its tiles");
+    CHECK(g_pictures > 0 && !drawn("SolaceVI") && !drawn("Outfit & Body Manager"), "with the banner picture, which has the name in it");
 
     // ---- nothing lost
     {
@@ -353,6 +353,69 @@ static void newMenuTests() {
         printf("        the old Clothing: %.2f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20);
         omui::useNewMenu(true), frames(2);
     }
+    {   // 2.0.0 beta 35: pages slide in and out, quickly, and nothing waits for it
+        const char* dir = getenv("OBM_TEST_FRAMES");
+        std::string film;
+        int shot = 0;
+        auto step = [&](float dt = 1.f / 60.f) {
+            if (dir && !film.empty()) g_capture = fopen(util::fmt("%s/%s-%02d.jsonl", dir, film.c_str(), shot++).c_str(), "wb");
+            g_texts.clear(), g_textX.clear(), g_simTime += dt, omui::tick(g_simTime, dt);
+            if (g_capture) fclose(g_capture), g_capture = nullptr;
+        };
+        auto down = [&](int vk) { ui::onKeyboard(DWORD(vk), 1, 0, FALSE, FALSE, FALSE, FALSE), step(), ui::onKeyboard(DWORD(vk), 1, 0, FALSE, FALSE, TRUE, TRUE); };
+        auto at = [](const char* what) { const auto f = g_textX.find(what); return f == g_textX.end() ? -1.f : f->second; };
+        home(), ui::select(rowOf("Settings")), frames(8);
+        const float homeAt = at("Weather");
+        film = "slide-in", down(VK_RETURN);
+        const float first = at("Settings");
+        const bool both = drawn("Weather") && drawn("Open (Controller)"), there = image() != "home_new";
+        int took = 1;
+        float was = first;
+        bool onward = true;
+        while (took < 60 && drawn("Weather")) step(), ++took, onward = onward && at("Settings") <= was, was = at("Settings");
+        while (film.size() && shot < 12) step(), was = at("Settings");
+        const float rest = (film.clear(), frames(10), at("Settings"));
+        CHECK(there && both && first > rest && onward && was == rest, "the page is there from the press on; it slides in from the right over the one that leaves (%.0f pixels)", (first - rest) * 1920);
+        CHECK(took <= 9, "in %d frames of 60 a second", took);
+        film = "slide-back", shot = 0, down(VK_BACK), step(), step();
+        const float back = at("Weather");
+        for (int i = 0; i < 9; ++i) step();
+        film.clear(), frames(10);
+        CHECK(back >= 0 && back < homeAt && at("Weather") == homeAt, "going back it comes from the left (%.4f, then %.4f)", back, homeAt);
+        ui::select(rowOf("Settings")), down(VK_RETURN), step(), down(VK_BACK);
+        CHECK(image() == "home_new", "a press while it slides counts at once");
+        ui::select(rowOf("Clothes")), step(), down(VK_RETURN);
+        CHECK(image() == "clothes_new" || image() != "home_new", "and so does the next");
+        home(), pick("My Looks"), key(VK_TAB), frames(8);
+        const float tab = at("Outfits"), row = at("Jason");
+        key(VK_TAB), frames(8);
+        film = "slide-tab", shot = 0, down(VK_TAB), step(), step();
+        CHECK(at("Outfits") == tab && at("Jason") > row, "behind LB and RB only the rows slide, the tabs stay (%.4f %.4f, %.4f %.4f)", tab, at("Outfits"), row, at("Jason"));
+        for (int i = 0; i < 9; ++i) step();
+        film.clear(), home(), pick("Settings"), ui::select(rowOf("Show Warnings")), frames(8);
+        const bool* told = page().items[size_t(rowOf("Show Warnings"))].b;
+        const bool was2 = *told;
+        film = "switch", shot = 0, down(VK_RETURN);
+        CHECK(*told != was2, "a switch is over from the press on, while its knob slides over");
+        for (int i = 0; i < 11; ++i) step();
+        film.clear(), down(VK_RETURN), frames(8), home();
+        film = "close", shot = 0, down(VK_F3);
+        CHECK(!ui::isOpen() && drawn("Weather"), "closed from the press on, while it slides away");
+        for (int i = 0; i < 9; ++i) step();
+        CHECK(!omui::drewThisFrame() || !drawn("Weather"), "and gone");
+        film = "open", shot = 0, down(VK_F3);
+        CHECK(ui::isOpen() && at("Weather") < homeAt, "it opens from its own side");
+        for (int i = 0; i < 12; ++i) step();
+        film.clear(), frames(8);
+        CHECK(at("Weather") == homeAt, "and stands where it belongs");
+        for (const char* t : {"", "Settings", "My Looks"}) {
+            if (*t) pick(t), frames(8);
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < 300; ++i) step();
+            printf("        %s: %.3f ms a frame\n", *t ? t : "Home", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 300);
+            home();
+        }
+    }
     // pictures of every page (OBM_TEST_FRAMES)
     home(), key(VK_HOME), capture("n01-home");
     pick("Director"), capture("n29-director"), pick("Friend"), capture("n29-friend"), home();
@@ -373,6 +436,15 @@ static void newMenuTests() {
     pick("Settings"), capture("n23-settings"), key(VK_END), capture("n24-settings-end"), home();
     pick("Clothes"), pick("Search All Clothing"), type("hoodie"), capture("n25-search"), key(VK_ESCAPE), home();
     pad(0x0002), capture("n26-home-pad"), pad(0x0001);
+    {   // people's own themes in this look
+        const omui::Theme was = omui::theme();
+        int i = 0;
+        for (const auto& r : omui::readyThemes()) {
+            omui::theme() = r.second, omui::theme().custom = true, omui::look().myTheme = true, omui::applyTheme();
+            capture(util::fmt("t-%02d", i++).c_str());
+        }
+        omui::theme() = was, omui::look().myTheme = false, omui::applyTheme();
+    }
     {   // the same pages as the drawings (menu-trial/squared), with the same things on them
         const std::string dir = g_root + "mods/OutfitBodyManager/library/";
         auto put = [&](const char* kind, const std::string& name, const std::string& body) {

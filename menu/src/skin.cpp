@@ -177,17 +177,16 @@ bool setInFrame(bool on, std::string* why) {
 void blur(float x, float y, float w, float h, float strength) {
     if (g_blur && g_inFrame > 0) g_blur(x, y, w, h, strength, 0);
 }
-bool fade(float x, float y, float w, float h, uint32_t from, uint32_t to, bool across) {
-    if (!g_fade) return false;
-    g_fade(x, y, w, h, from, to, across ? 1 : 0, 0.f, 0.f);
-    return true;
+bool fades() { return g_fade != nullptr; }
+void fade(float x, float y, float w, float h, uint32_t from, uint32_t to, bool across, float radius, float line) {
+    if (g_fade) g_fade(x, y, w, h, from, to, across ? 1 : 0, radius, line);
 }
 
 void init() {
     if (g_done) return;
     g_done = true;
     if (const auto make = find<CreateFontFn>("createFont")) {
-        const std::wstring a = put(kResText, "FamiljenGrotesk-Medium.ttf", L"FamiljenGrotesk-Medium.ttf"), b = put(kResBold, "FamiljenGrotesk-Bold.ttf", L"FamiljenGrotesk-Bold.ttf");
+        const std::wstring a = put(kResText, "Sora-Medium.ttf", L"Sora-Medium.ttf"), b = put(kResBold, "Sora-Bold.ttf", L"Sora-Bold.ttf");
         if (!a.empty()) g_font[0] = make(util::toUtf8(a).c_str(), 0, FALSE);
         if (!b.empty()) g_font[1] = make(util::toUtf8(b).c_str(), 0, FALSE);
         if (g_font[0] < 0 || g_font[1] < 0) g_font[0] = g_font[1] = -1;  // both or neither
