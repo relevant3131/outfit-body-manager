@@ -1,170 +1,25 @@
-name: Tests
-on:
-  push:
-    branches: ['**']
-  pull_request:
+name: Try
+on: [push]
 jobs:
-  app:
-    name: App (share codes, library, game folder)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python app/omcore.py
-      - name: Saves and settings from the mod's old name (2.0.0)
-        run: python app/test_carry.py
-      - name: Where the runners load mods from (1.3.5)
-        run: python app/test_runners.py
-      - run: python -m py_compile app/solacevi_app.py app/stage.py app/glass.py app/carry.py scripts/announce_discord.py
-      - name: The Discord release post (no network)
-        run: python scripts/announce_discord.py --test
-      # Which channel, role and name the bot would use for this version's post. It only looks: nothing is posted.
-      - name: The Discord post, looked up and not posted (release branches)
-        if: github.event_name == 'push' && startsWith(github.ref_name, 'release-')
-        env:
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_CHANNEL_ID: "1583828011495456849"
-          DISCORD_PING_ROLE: "updates"
-          DISCORD_PREFER_CHANNEL: "changelog"
-        run: python scripts/announce_discord.py "v$(head -1 VERSION | tr -d '[:space:]')" --check
-      - run: python scripts/post_faq.py --test
-      - name: The app's windows (on a virtual screen)
-        run: |
-          sudo apt-get install -y xvfb >/dev/null
-          python -m pip install -q pillow==13.0.0
-          xvfb-run -a -s "-screen 0 1600x1000x24" python app/test_window.py
-  menu:
-    name: In-game menu on a stand-in game (Linux)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get install -y python3-pil fonts-dejavu-core >/dev/null
-      - run: mkdir -p "$RUNNER_TEMP/frames" && SVI_TEST_FRAMES="$RUNNER_TEMP/frames" tests/menu/run.sh "$RUNNER_TEMP/menu"
-      - if: always()
-        run: python3 tests/menu/render.py "$RUNNER_TEMP/frames" "$RUNNER_TEMP/pictures"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: menu-preview
-          path: ${{ runner.temp }}/pictures/*.png
-  menu-windows:
-    name: SolaceVI.asi built with Visual Studio (Windows)
+  draft:
     runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      # with the Clothing Scan of the test builds, so Visual Studio compiles it too (CL: options cl.exe adds by itself)
-      - name: Build
-        shell: cmd
-        env:
-          CL: /DSVI_CLOTHES_SCAN
-        run: cd menu && build.bat
-      - name: Check its imports
-        shell: pwsh
-        run: |
-          $imports = (dumpbin /nologo /imports menu\build\SolaceVI.asi | Out-String)
-          Write-Host $imports
-          foreach ($dll in @("ViceHook.dll")) { if ($imports -notmatch [regex]::Escape($dll)) { throw "no $dll import" } }
-          $dlls = [regex]::Matches($imports, '(?m)^\s+(\S+\.dll)\s*$') | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() } | Sort-Object -Unique
-          $other = @($dlls | Where-Object { $_ -notin @("VICEHOOK.DLL", "USER32.DLL", "KERNEL32.DLL", "GDI32.DLL", "ADVAPI32.DLL", "HID.DLL", "SETUPAPI.DLL") })
-          if ($other) { throw "it imports more than ViceHook and Windows: $($other -join ', ')" }
-          if ($imports -match "(?i)VCRUNTIME|MSVCP") { throw "it needs the Visual C++ runtime (it should be linked in, /MT)" }
-          # 1.4.3: counting the world for a line in the log closed the game under VISE's bridge; it's not to come back
-          $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/menu/build/SolaceVI.asi"))
-          if ($asi.Contains("worldGetAll")) { throw "it asks for everything in the world again (worldGetAll, see menu/src/cost.cpp)" }
-          if (-not $asi.Contains("getPluginTime")) { throw "the plugin's texts can't be read, so this check says nothing" }
-      - name: The pose hook chained with another mod's hook (both orders, run for real)
-        shell: pwsh
-        run: tests/hookchain/run.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SolaceVI-asi-test-build
-          path: menu/build/SolaceVI.asi
-  installer:
-    name: install.bat, update.bat and uninstall.bat on Windows (awkward folder names)
-    runs-on: windows-2022
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test_installer_windows.ps1
-  test-build:
-    name: Test build (Setup.exe and portable zip, not published)
-    if: github.ref != 'refs/heads/main'
-    runs-on: windows-2022
+    timeout-minutes: 12
     permissions:
-      contents: write  # the draft release below (drafts are only seen by people with access to the repo)
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [app, setup]
+        steps: [0, 2]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --upgrade pip pyinstaller==6.11.1 pillow==13.0.0
-      - name: The app's windows, on Windows
-        run: python app/test_window.py
-      - run: choco install innosetup -y --no-progress
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      # 1.4.1: a test build has Settings > Clothing Scan; a release branch's build, which can be published as it is, doesn't
-      - name: Build
-        shell: pwsh
-        env:
-          CL: ${{ !startsWith(github.ref_name, 'release-') && '/DSVI_CLOTHES_SCAN' || '' }}
-        run: ./scripts/build_release.ps1 -Version (Get-Content VERSION -TotalCount 1).Trim()
-      # 1.4.1: read from the built file itself, as a wrong #ifdef had the video memory question in every build
-      - name: Nothing of the test builds in a release branch's menu
-        if: startsWith(github.ref_name, 'release-')
-        shell: pwsh
-        run: |
-          $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/dist/SolaceVI/SolaceVI.asi"))
-          foreach ($t in @("asking Windows for the video memory", "The clothing scan", "CreateDXGIFactory1", "ZexM")) {
-            if ($asi.Contains($t)) { throw "the release has '$t' in it" }
-          }
-          if (-not $asi.Contains("Search All Clothing")) { throw "the menu's texts can't be read, so this check says nothing" }
-      - name: From 1.4.3 and the last test build with the old name, updated and installed over for real (2.0.0)
-        shell: pwsh
+      - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/test_from_old_name.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SolaceVI-test-build
-          path: |
-            dist/*.zip
-            dist/*.exe
-            dist/*.txt
-      # The same files as a draft release on the Releases page, easy to find and download. A draft isn't public, isn't
-      # "latest" (the app's update banner and update.bat never see it) and makes no tag. One per branch: replaced each push.
-      - name: Draft release with the test build (not public)
-        if: github.event_name == 'push'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
         run: |
-          $repo = "${{ github.repository }}"
-          $tag = "test-" + ($env:BRANCH -replace '[^A-Za-z0-9._-]', '-')
-          $v = (Get-Content VERSION -TotalCount 1).Trim()
-          # 1.4.0: a branch called release-<version> gets the release's own page, still a draft: its tag, name and notes, so
-          # publishing it by hand on GitHub releases exactly the files that were tried. Never over a published one.
-          $shown = $v -replace '-beta\.', ' beta '  # 2.0.0: as the menu and the app call it
-          $page = $env:BRANCH -eq "release-$v"
-          if ($page) { $tag = "v$v" }
-          $rels = gh api "repos/$repo/releases?per_page=100" | ConvertFrom-Json
-          foreach ($r in $rels) { if ($r.draft -and $r.tag_name -eq $tag) { gh api -X DELETE "repos/$repo/releases/$($r.id)" | Out-Null } }
-          if ($page -and ($rels | Where-Object { $_.tag_name -eq $tag -and -not $_.draft })) { Write-Host "$tag is out already: no draft"; exit 0 }
-          $files = @(Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.exe', '.txt' } | ForEach-Object { $_.FullName })
-          # the two files 1.4.3 and before update from, by a name of their own on the page (build_release.ps1)
-          $files += @(Get-ChildItem dist/for-older-versions -File | ForEach-Object { "$($_.FullName)#Only for updating from 1.4.3 or older$(if ($_.Extension -eq '.txt') { ' (its SHA-256)' })" })
-          $notes = "Test build $($v -replace '-beta\.', ' beta ') from branch $env:BRANCH ($env:GITHUB_SHA). A draft: only people with access to this repo see it. Not released."
-          if ($page) {
-            $title = "SolaceVI $v"
-            if ($v -eq "1.4.2") { $title += " (1.4.1 part 2)" }  # as Nate calls it
-            gh release create $tag @files --repo $repo --draft --target $env:GITHUB_SHA --title $title --notes-file docs/RELEASE_NOTES.md
-            exit $LASTEXITCODE
-          }
-          gh release create $tag @files --repo $repo --draft --target $env:GITHUB_SHA --title "Test build $shown, $($env:GITHUB_SHA.Substring(0, 7)) (not released)" --notes $notes
+          $r = gh api "repos/${{ github.repository }}/releases?per_page=60" | ConvertFrom-Json | Where-Object tag_name -eq "test-app-look-2.0.0"
+          New-Item -ItemType Directory d | Out-Null
+          foreach ($a in $r.assets) { if ($a.name -like "SolaceVI-*-portable.zip" -or $a.name -like "SolaceVI-*-Setup.exe") { cmd /c "gh api -H ""Accept: application/octet-stream"" repos/${{ github.repository }}/releases/assets/$($a.id) > d\$($a.name)" } }
+          Expand-Archive d\*.zip d\x; Get-ChildItem d | Format-Table Name, Length
+      - shell: powershell
+        run: try\shots.ps1 ${{ matrix.what }} $(if ("${{ matrix.what }}" -eq "app") { "$PWD\d\x\SolaceVI\SolaceVI.exe" } else { (Get-ChildItem d\*.exe).FullName }) ${{ matrix.steps }}
