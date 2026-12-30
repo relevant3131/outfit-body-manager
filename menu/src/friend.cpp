@@ -364,7 +364,7 @@ const char* cantCome(const Ped& p, const Ped& me) {
     if (PED::IS_PED_IN_COMBAT(p, Entity{})) return "in a fight";
     return "";
 }
-struct Near { Ped ped; float far = 0; std::string name, no; };  // no: the closest one who can't, and why
+struct Near { Ped ped; float away = 0; std::string name, no; };  // no: the closest one who can't, and why
 Near g_near;
 double g_nearAt = -1e9;
 constexpr float kReach = 12.f;
@@ -387,7 +387,7 @@ const Near& nearest(bool now = false) {
         const float dx = c.x - cam.x, dy = c.y - cam.y, dz = c.z - cam.z, l = std::sqrt(dx * dx + dy * dy + dz * dz);
         const bool ahead = l > 0.1f && (dx * fwd.x + dy * fwd.y + dz * fwd.z) / l > 0.82f;
         const float score = ahead ? d : d + kReach;
-        if (score < best) best = score, g_near.ped = p, g_near.far = d;
+        if (score < best) best = score, g_near.ped = p, g_near.away = d;
     }
     if (g_near.ped.valid()) g_near.name = nameOf(g_near.ped);
     return g_near;
@@ -646,7 +646,7 @@ void rows(ui::Menu& m) {
         m.items.back().icon = "undo";
     }
     m.action("Make Nearest Person a Friend", "The person next to you in the street, just as they are. Send them home and they walk off again.", [] { startNearest(); })
-        .val([] { const Near& n = nearest(); return n.ped.valid() ? util::fmt("%.0f m away", double(n.far)) : std::string("Nobody close"); });
+        .val([] { const Near& n = nearest(); return n.ped.valid() ? util::fmt("%.0f m away", double(n.away)) : std::string("Nobody close"); });
     m.items.back().icon = "near";
     m.section(any ? "Someone else you saved" : "Someone you saved");
     int n = 0;
