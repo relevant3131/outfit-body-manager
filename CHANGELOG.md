@@ -2,649 +2,108 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
-## 2.0.0 beta 39 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **The tile, row or tab you're on is see-through glass now**: its own look stays visible under the highlight. The emote wheel too.
-- **Menu Size goes from 10% to 150%** (it stopped at 70%). 10% is as small as the letters can get: about 40% of the normal size on a 1080p screen, less on
-  a bigger one. From 70% up every size is what it was.
-- **New: Menu Length**, right under Menu Size. A small menu showed more rows and got long; now you say how long. 100% is as before, 10% shows about five
-  rows. Pages with tiles don't change.
-- "EST 2026" and "Designed by HannaMalviaFX" on the banner are smaller, in the menu and in the app.
-- The credits, in the menu (Settings > About) and in the app, start with who made it: designed by HannaMalviaFX, founded by relevant3131. All the others are
-  still under it.
-
-## 2.0.0 beta 38 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **SolaceVI in your language: English, German, Spanish, Finnish, French and Russian.** Pick it in the menu under Settings > Language, or in the app under
-  Settings > Language. It changes at once, and the menu and the app always use the same one. The first time it's the language of your Windows.
-- **Your saves, share codes and names stay exactly as they are**, whatever language you pick. Friends with another language can use your codes.
-- Names of clothes, hairstyles, animations and people stay in English for now. Search finds them by their English names.
-- **The translations are new**, and people who speak the languages still have to look over them. A line that sounds wrong is quick to fix: how is in
-  languages/README.md. A new language is one new file.
-- Russian has its own lettering, Onest, because Sora has no Russian letters.
-- The help and the installer name the right place for the menu's button: Settings > Open (Controller) and Open (Keyboard).
-
-## 2.0.0 beta 37 (a very early test build, not a release)
-
-- **SolaceVI's desktop app has the menu's look.** The same purple glass, rounded corners, switches and lettering (Sora), with the banner on its first page.
-  One thing per page, in big plain words: My Looks, Add a Code, Updates & Fixes, Our Discord, Settings.
-- **Everything the old window did is still there.** Combine is My Looks > More > Put an Outfit on a Character. Bodies, poses, scenes and menu themes are under
-  More too, with one code or a folder of files for every look at once. Pin, rename, duplicate, Export File and Delete are on a look's own page.
-  Quick start is How It Works, in Settings.
-- **Add a Code tells you what's in a code before you add it**, and says so when it's broken or you have it already. Copy a code anywhere and the app offers to
-  add it when you come back (Settings turns that off).
-- Updates & Fixes says what's missing in the game, and one button puts it right.
-- The whole app works with the keyboard, fits small laptop screens, and stays sharp at Windows' 125 % and 150 %. Hundreds of saves scroll smoothly.
-- **Setup matches the app**: dark purple, white words, the same lettering. Its steps and what it installs are the same.
-
-## 2.0.0 beta 36 (a very early test build, not a release)
-
-- **It's SolaceVI everywhere now.** The mod's old name, Outfit & Body Manager, is gone from the menu, the app, the installer, the files and the help. In your
-  mods folder the menu is `SolaceVI.asi`, and your saves are in the `SolaceVI` folder.
-- **Your saves and settings come with you.** Outfits, bodies, characters, poses, scenes, themes and settings are copied from the old folder the first time you
-  start the menu, the app or the installer. The old folder stays as it is, as a backup. Codes you shared before still work.
-- **Never two menus at once.** The installer takes the old menu file out. If you put the new file in by hand and the old one is still there, the menu tells you
-  which one to delete and waits.
-- Updating from 1.4.3 works from its own Update button and update.bat, and with Setup.exe. The app moves to a folder with the new name the next time you run
-  Setup.exe. Uninstalling removes files of both names, and never your saves.
-- The install windows and Setup.exe have SolaceVI's look.
-- **SolaceVI's desktop app: Export File and Import File.** Save a look as a .json file anywhere you like, and add one a friend sent you. Hold Ctrl to pick
-  several and export them together. A file is checked before anything is added, a name you already have gets a number, and nothing is ever replaced. Files
-  straight from the menu's library folder work too, from every version. A file has the look and its name in it, not your own folders or pins.
-- Share codes keep which of someone's looks a swapped face or body was read in. Before, their first one came out.
-- Two outfits that differ only in hair or makeup aren't taken for the same one any more when you import.
-
-## 2.0.0 beta 35 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass. No feature is changed: everything is where it was in beta 34, and does the same.
-
-- **A new look: rounder, and like glass.** Every pane, tile, row, card and message, the search, the letters to type with, the emote wheel. Your
-  own theme's colors and see-through work as before.
-- **The new banner**, whole and not stretched, with "EST 2026" over it and "Designed by HannaMalviaFX" under it.
-- **Switches are round and slide** between off and on, Lock Controls too.
-- **Pages slide in**, from the right going deeper and from the left going back, and the menu slides in and out too. It takes about 0.15 seconds, and a
-  press in the middle of it counts at once.
-- **New lettering, Sora**, in the menu and the app. Long names get a bit smaller before anything is cut.
-- **The new icon** for the app, its windows and the installer.
-- The menu takes fewer drawing steps than before.
-
-## 2.0.0 beta 34 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Preview While Browsing works again.** It was switched off whenever you had somebody's look on, and forgotten at every start. Now it works as Lucia,
-  as Jason and as either one's ped, in the lists of clothes, hair, hair colors, makeup, nails and tattoos, in Extra Pieces and in the search. Rest on a
-  piece and it goes on, move on and it comes off, leave and you're exactly as you were. Nothing of it is saved, by you or by the game: an autosave
-  waits for it to be off. Stay on a piece a moment longer and the body under it, or the hair's color, is drawn right too.
-- The switch is on top of each list. It's still off until you turn it on, and now it's remembered after a restart.
-- Costumes aren't previewed, and neither is a piece another mod has to build you again for.
-- **Lock Controls stays on until you turn it off**, after closing the menu and after a restart too. With the menu closed the game has all of its controls.
-- **Hair & Makeup is shorter.** The sliders for a hair and beard color of your own are out, and so is the Beard and brows group. Eyebrows and Brow Gel are
-  under Hair now. Jason has Facial Hair and Facial Hair Color there too. A look you saved with a color of its own still loads in that color.
-- **The ZexM rows are out of story mode for now**: copying your looks to ZexM, and Looks for ZexM. The looks you saved for it are kept, and in ZexM itself the
-  menu is as it was.
-- Stand Straight has no beta mark anymore.
-
-## 2.0.0 beta 33 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Hold Hands: you lead.** In beta 32 your friend picked the way and the pace, and the hold slipped. Now they follow you, at your side: slow, normal or
-  fast, and they stop when you stop. When you run they let go and run with you, and take your hand again when you walk. It goes for any two adults.
-- **Hold Hands starts with one press** and stays on until you let go, get in a car, swim or get in a fight. When the hands slip apart they're asked to
-  join again. The two other ways beta 32 tried are gone.
-- The log says how long the hands were really together, and how well the two speeds matched.
-- **Sitting and lying animations no longer float.** They started at the middle of your body, about a metre up. Ground ones now start on the ground. The
-  ones for a chair, stool, bench, sofa, step, curb or ledge go on the one right next to you (behind, in front or beside), or on the edge you stand on,
-  and face the right way. The same for people in the scene, a friend, the emote wheel, and the ones that sit with a drink or a phone.
-- **Nothing to sit on?** Then it's the same kind of animation on the ground, and the menu says so.
-- To lie on a bed, a sofa or a lounger, get on it first. Else it's the ground.
-- **After sitting, the next animation starts where you stood**, not on the seat.
-- Play Where They Stand puts a chair animation at a chair's height right where they are, ready to be moved onto one. Moving people and saved scenes are as before.
-- **New, an early beta: Friend > Give.** Take out a drink, a snack or a cigarette, stand next to your friend and pick What You're Holding: it's handed over
-  with the game's own call, the one Jason and Lucia use for each other. The thing itself goes to them, so it's gone from your hand. The game's story only
-  ever does this between the two of them, so whether anybody else takes it is what this build is for. The log says what the game answered and who held it.
-- **Give, with nothing in your hand:** a drink, a sandwich or a cigarette they get out themselves. They come along again after a while. Nothing of yours is used up.
-
-## 2.0.0 beta 32 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Everything for a friend is on the Friend page** (Director, Friend): who comes along and going home on top, then what they wear and what they do.
-- **All your saved characters can come along**, not only the peds: Your Saved Looks has the same lists as My Looks, with Jason, Lucia, Peds and your
-  own folders, and LB and RB flip between Characters and Outfits. A saved Jason or Lucia comes as a separate person; the real ones aren't touched.
-- **New: a saved outfit on your friend.** Pick one in Outfits. Its hair, makeup and tattoos go on too when it has them, else theirs stay. They keep it on
-  after a mission. Their Own Clothes puts back what they came in. An outfit saved on a man goes on men and one saved on a woman on women; the
-  others say so.
-- **New: animations and poses on your friend**, or an animation on both of you at once. They stay put for it, and come along again when you stop it, walk
-  off, get in a car or get attacked. They're never part of a saved scene, and Remove Everyone leaves them alone.
-- **New, an early beta: Hold Hands.** It tries up to three ways while you walk slowly, stays with the one that works, and lets go by itself for cars,
-  fights, water and missions. Nothing of it runs until you pick it. (Beta 30 waited for the game to start it, which it never did; that's out.)
-- **Body Size starts at 100% for whoever you have on.** With a taller or shorter ped's body it started at 103% or 92%, because it counted from Jason's or
-  Lucia's own size. Every height stays what it was, and older saves are read the same.
-- **The menu's weather is as in beta 30.** Beta 31's change to it is out.
-- **Still not on a friend:** face sliders, Body Size, Clothes Fit and Bounce.
-
-## 2.0.0 beta 31 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **The switch between My Lucia and Lucia's Ped is off Home.** It's in Characters: My Lucia (or My Jason) is the first row in their folder and the
-  ped is the first row in Peds, with a check mark on the one that's on. Both still save by themselves.
-- The weather change this build came with is out again (beta 32).
-
-## 2.0.0 beta 30 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **A friend's hair is the hair you saved.** Some saves name a hairstyle and a color first and hold the ones that were really on after them, and a
-  friend got the first kind. They're dressed the same way as you are now, and built once as a whole, which is when the game chooses the color hair is
-  drawn in. Hair colors mixed with the sliders show on a friend too.
-- **New: Make Nearest Person a Friend.** The person next to you in the street, just as they are, no save needed. Send them home and they walk off,
-  back to their own day. Bring Back brings them back looking the same, also after a mission or a restart. It skips people in cars or in a fight,
-  police on duty, and anyone a mission or another mod needs.
-- **Friend is in Director now**, under Who's in the scene. It's off Home.
-
-## 2.0.0 beta 29 (a very early test build, not a release)
-
-Tried in the game: walking, riding and fists work. A friend's hair could have the wrong style and color (fixed in beta 30).
-
-- **New, an early beta: Friend.** One of your saved peds comes along in free roam. On Home, **Friend**, pick one: they come as you saved them, walk with
-  you, get in the car with you when there's a seat, and help when you're attacked, with fists against fists and a gun against guns. Men and women, in
-  any mix, whoever you play. One friend at a time.
-- **They step away by themselves** for missions, activities and cutscenes, and come back when you're on foot in peace. Left far behind, or without a
-  seat, they catch up when you get out. If they go down, Friend brings them back.
-- **Nothing of yours is touched by it:** not your look, your saves, your Undo steps or the game's save. After the game is started again nobody
-  comes by themselves; one press brings the last one back.
-- **Not in it yet:** holding hands, hugs and kisses. On a friend the face sliders, Body Size, Clothes Fit, Bounce and hair colors mixed with the
-  red, green and blue sliders don't show.
-
-## 2.0.0 beta 28 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **A saved outfit or character stays on your own Jason or Lucia when it shares a piece with their ped**, hair above all. The check that keeps a
-  ped's look from coming back by itself took it for the ped's and put back what was on before. It still catches the ped's look when that does come back.
-- **A hat or glasses that come off while an outfit's hair goes on are put on again.**
-- **Default Jason and Default Lucia, picked while you're the ped, count as your own pick**, so that hair is what's kept as theirs, and no color from
-  the look before goes on it.
-- **Quick presses of RB are no longer lost.** While this menu looked for RB + d-pad Down, a quick press never reached the game. The same went for
-  LB, R3, L3, View and the d-pad button of the emote wheel, whichever you picked. Each press now counts once, also two or more in a row. RB with
-  d-pad Right held, the game's character switch, isn't held back at all.
-- **Buttons this menu uses stay out of the game:** LB, RB and X while it's open, both buttons of a combo until you let go, and the B that closes the
-  menu or the wheel. Everything else is the game's again at once when the menu, the wheel or Lock Controls ends, not a moment later.
-- **The extra LB choice in the game's character switch is out**, with its picture and its setting. The switch is the game's own again. Home still
-  switches between your own look and your ped, and both stay saved.
-- **SP Outfits has Jason, Lucia and Peds too**, by who each outfit was saved on. An older one that doesn't say it was a ped is under who it's for.
-- **Your own folders are inside Jason, Lucia or Peds, not beside them.** A folder with a mix shows in each, with only that one's saves.
-- **Keep It Under**, on every saved outfit's and character's options, moves it to Jason, Lucia or Peds by hand. Only its place in your list changes.
-  No file is changed until you move something.
-
-## 2.0.0 beta 27 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Solace Clothing Studio, Solace Hair Salon and Solace Tattoo Parlor are out**, with everything that ran behind them in the game. This menu's own
-  lists of clothes, hair, makeup and tattoos stay as they are, with every piece. Beta 26 still has the three.
-- **What you pick in another mod's clothing menu goes on whoever you are** (Jason, Lucia, or the ped on either) and stays on through autosaves,
-  switching looks and switching between Jason and Lucia. **This menu doesn't keep it until you save an outfit or a character here.** Then it's yours,
-  as that exact piece. The two looks used to keep such picks by themselves.
-- **After a restart without saving here, a ped has the clothes, hair, makeup and tattoos from before.** Jason and Lucia as themselves have on what the
-  game's own save has, which can be a piece from a store or from another mod.
-- **Nothing you had is lost to such a pick:** the clothes and hair it took the place of are kept, so nobody comes back without pants.
-
-## 2.0.0 beta 26 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **The clothing studio, the hair salon and the tattoo parlor should open again where they never got past the wait.** In some starts of the game
-  its story runs in a different place in memory than in others, and this menu turned that away. It takes its turn there as well now. Where they
-  opened before, nothing about that changed.
-- **Something always opens, after about 3 seconds instead of 10.** If the game's store menu doesn't come, the clothes open the old way by
-  themselves, and for hair and tattoos this menu opens again on its own page for them. You don't have to start the game again for it.
-- **The styles only people in the game wear are on the salon's and the parlor's shelves.** They were all left out: the game was asked where they
-  go before it knew them.
-- **The chair is really gone after a visit**, also when the game takes a moment over it.
-- **If a menu still doesn't come, ViceHook.log says why** in enough detail to fix it.
-
-## 2.0.0 beta 25 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Switching to a ped no longer fights with another mod that watches Jason or Lucia for looks worn there.** Such a mod builds them as themselves again when it
-  sees one of those pieces. This menu now stays out of its way until it's done, and then puts the ped on once more, whole. If they're turned
-  back after that too, you get your own Jason or Lucia, all of them, with their own sliders, instead of something in between. The ped stays kept:
-  switch on Home to try again.
-- **The ped's own hair color, brows and lashes stay.** They were swapped for near ones when the other mod had really meant the body.
-- **A ped saved up to beta 22 gets their own body.** It was read off another look of the same person, who can be built differently. A ped that beta 23
-  or 24 had filled in that way is put right at the next switch. The file from before is kept as two_looks.beta24.json.
-- **One way the game could stand still while a ped's body went on is gone.** A log can't show where a game stops, so this may not be the one that
-  happened. If the game ever stands still for 5 seconds now, ViceHook.log says where.
-- **Characters saved with somebody's look now hold which face and body that was.** Until now such a save only had the number of the look, so on a
-  VI:MP server the game picked one of that person's faces at random. Save a character again to have it in there. Nothing in this menu changes.
-
-## 2.0.0 beta 24 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Solace Clothing Studio opens right where you stand, without the dark screen and without the waits.** The game's store menu comes up as soon as
-  the game has it, and you're back at once when you leave. The test piece that took a second of every first visit is asked for once now, and
-  again only after the game was updated. It still goes dark when you have to be moved a few steps, or to a room of the game.
-- **Solace Hair Salon and Solace Tattoo Parlor open the game's own barber and tattoo menus now**, with the real chair, where you stand. All our
-  hairstyles, colors, makeup and tattoos are on their shelves: hair people in the game wear on tabs of its own, each tattoo with the others for that
-  place on the body. The camera, the tiles and trying on are the game's own.
-- **Only what you pick goes on you, and nothing is bought.** The button never gets to the game while a piece is highlighted. If the game sells
-  one all the same, it's taken out of your save again before the game may save.
-- **When the game's own menu doesn't come, the salon and the parlor of before open instead**, in the same visit.
-- **With a ped's look on, the picture in all three menus is given that look**, and what you pick goes on the look.
-- **In the app: your saves show in the menu on your own VI:MP server.** That menu has a Story Mode folder. While the app is open it copies the saved outfits,
-  characters and bodies there, for the person who runs the server only. The saves themselves are only read.
-
-## 2.0.0 beta 23 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Jason and Lucia have two looks each: their own, and a ped's.** The first row on Home says which one is on and switches to the other: My
-  Lucia, or Lucia's Ped. Each saves by itself as you change it, so nothing you do to one shows on the other, and both are still there after a
-  restart and after switching between Jason and Lucia. With a controller: hold D-pad Right, then LB (Settings: Look Switch on D-pad Right).
-- **It replaces being a third person.** You're always Jason or Lucia to the game, so missions, the map, shops and saving work as they always do.
-  Take Everything from someone in Swap and that's the ped. Women go on Lucia, men on Jason, so the height can be a little off. The last person
-  you were in the betas before this one is there already as Jason's or Lucia's ped.
-- **My Characters is in three folders: Jason, Lucia and Peds.** The saves you have are sorted by themselves, and each ped says who it goes on.
-  One of Lucia's goes on as your own Lucia, a ped goes in the ped's place. Saved characters only change when you save or replace them.
-- **Undo works for each look by itself**, and switching looks takes no steps.
-- **Characters saved as a ped since beta 5 keep their shape** on Jason and Lucia: how that person is built is read off them where the save
-  doesn't say it.
-- **Undo after Face, Back to mine gives that person's face back.** With their body on, your own face stayed.
-- **Clothes of a saved look never go on the other one** when you switch between Jason and Lucia while they're going on.
-- Gone, since nothing needs them any more: Really Become Them, the third pick in the character switch, and Hide Mission Icons as a Ped.
-- **In the app: one code for every look you've saved**, to move them to and from the menu on a VI:MP server.
-
-## 2.0.0 beta 22 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Snow at Your Feet works on VISE before 1.1 too.** The ViceHook that comes with those versions turns down what it asks for, so the menu does
-  that part itself there. Nothing changes with ViceHook or a newer VISE, and it still turns itself off when the game closes while starting.
-
-## 2.0.0 beta 21 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **When the game's store menu breaks off as it opens, the game should go on.** On one PC the store of Solace Clothing Studio broke off while the
-  game was building it, and the game closed a moment later. The game's own script had been left in the middle of that call. It's put back as it
-  was now, and the visit ends like any other: you're where you stood, dressed as before, and the game may save again.
-- **After that the row opens The old way by itself, and says so.** Also after a new start, until All is picked again. Solace Hair Salon and
-  Solace Tattoo Parlor use the same store menu: they stay shut until the game is started again, and then ask once more before they open.
-- **The log names what broke off**: the error, where in the game, who called it, and the last piece or name that was asked for.
-- **The store menu asking who you are no longer lets other mods' scripts start in the middle of its turn.**
-
-## 2.0.0 beta 20 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Solace Hair Salon and Solace Tattoo Parlor are new, next to Solace Clothing Studio.** Each opens the game's own store menu right where you
-  stand, for Jason, Lucia or a ped of your own. The salon has every hairstyle, hair color, beard, brow, lash, makeup and nail piece of the
-  menu's own pages, the parlor every tattoo, piercing and grill, sorted by where on the body they go.
-- **You sit down for it.** A salon chair or a tattoo chair is put where you are and you sit in it; for your back and the back of your legs you
-  lie down on a table. The camera goes to the spot each piece is for; the right stick turns it and the triggers zoom. All of it is gone when you
-  leave. When there's no chair to be had, you stand.
-- **What you highlight shows on you, and only what you pick stays.** Pick a piece again to take it off. Hats, masks and glasses come off
-  meanwhile, and in the parlor your clothes do, with underwear on. You're dressed again after it. Nothing is bought, and it's kept once you save
-  it in this menu.
-
-## 2.0.0 beta 19 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Solace Clothing Studio opens right where you stand.** You're turned to the side with room for the camera, or taken a few steps aside when
-  there's none or you're on a road, and after it you're on the exact spot you came from. In the dark, two soft lights stand before you.
-- **When there's no room where you are, it goes to the white photo studio.** The room it used until now was never entered: the game called it
-  ready while you stood in the yard before its door. A room counts only when the game says you're inside it now, and when none works you stay
-  where you are and it says so.
-- **The arm comes up for watches, bracelets and the rest of the wrist with a ped of your own too.** The store raises the arm of its own copy of
-  Jason or Lucia, which is out of sight then. Your ped takes over that pose from the waist up while the arm is up.
-- **2,374 plain black pieces are out of the studio.** They were no clothes but the bare shapes the game makes its pieces from, without a fabric or
-  a color. Every one of them is there in its real colors. The 1,601 of them in Extra Pieces and Search are gone too. An outfit saved with
-  one keeps it.
-
-## 2.0.0 beta 18 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Every piece of clothing is in Solace Clothing Studio beside VISE too.** With VISE 0.9.10 it had 4,830 pieces instead of 33,032. For the
-  clothes no shop has, the menu answers three of the game's questions about a piece, and the ViceHook that comes with that VISE refuses every
-  such request (VISE allows them since 1.1.0). The menu's own way in, used wherever ViceHook can't help, only knew how the game's script
-  commands start; it knows these three as well now, and the game's texts. Nothing of VISE's is changed, and with ViceHook, or a VISE that can do it, everything goes as before.
-- **The studio's sections always have their names.** They only went in together with the clothes no shop has, so without those the store's
-  menus were blank.
-- **The installer doesn't talk you out of the real ViceHook.** With VISE and the real ViceHook both there, it asked "Set it aside?", also where
-  both ran fine, and the menu lost what only the real one can do. Now it asks whether the game crashes as it starts, and changes nothing if not.
-- **Body Part Sizes tells you the right thing on an older VISE:** it needs VISE 1.0.0 or newer. It said to run our update.bat, which can't help.
-- **When there are fewer clothes, the menu says so in plain words:** how many of how many, and why, after the visit and on the studio's row.
-
-## 2.0.0 beta 17 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Solace Clothing Studio no longer stops the menu as the store opens.** On one PC both of the menu's scripts were stopped the moment the
-  game's store menu came up, and the game stayed in the dark. The store menu had its turn before ViceHook had run the menu's scripts in that
-  frame, so they ran in the middle of it and got in each other's way. ViceHook has its turn first now, nothing is locked while the game
-  works, and should the menu's scripts still come by in the middle of a turn, they wait for the next frame. It's a matter of timing, so it
-  could have happened on any PC and with any ViceHook.
-- **Whatever goes wrong in the studio, the visit is ended properly:** its menu closed, you back where and how you were, borrowed pieces out of
-  your wardrobe, and the game free to save. Before, a fault in it left everything as it was at that moment.
-- **Leaving while the store is still opening** gives back what the game had loaded for it.
-
-## 2.0.0 beta 16 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Solace Clothing Studio no longer gets stuck on "One more try".** The game's store menu only gets its turn on the game's own thread, and
-  the menu looked for the mark of one in too small a place: Windows puts it further down in some starts of the game, and then every turn was
-  turned down. The whole first page is looked through now, a mod's own is still never used, and when one of the game's commands brings no
-  turn in 2 seconds a second one is asked as well.
-- **It never keeps you in the dark.** With no turn at all it gives up after 10 seconds, once, puts everything back and says so.
-- **Back or Escape leaves while it's still opening**, and the dark screen says so.
-- **Clothes come on faster on a ped of your own.** Most of the 0.7 seconds a piece took was the menu waiting after it was on already. That
-  wait is gone, the pieces in the rows next to yours load ahead, and one you've scrolled past is dropped for the one you're on.
-- **A piece shows every time you come back to it.** On your own ped it only went on the first time: looked at again, or picked again after
-  you had put it back, it didn't. A pick that isn't on your ped is never counted as picked.
-- **Sections have clearer names of their own**, such as Suit Jackets, Cat Eyes, Round Frames and Gym Shorts. Skirts are with the dresses.
-  Every piece is still there.
-- **The log says more** when the store menu gets no turn: which threads asked, and why each was turned down.
-
-## 2.0.0 beta 15 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Clothes load on a ped of your own in Solace Clothing Studio**, a woman or a man. In beta 14 your ped was given each piece the way the
-  menu's copy of Jason or Lucia wears it, without waiting for its files, so it counted as on and never showed. Your ped now gets what's
-  highlighted, and what you pick, the way the Wardrobe puts a piece on. Pick a piece again to take it off.
-- **Jason and Lucia are never left invisible.** After your own ped had used the studio, whoever was borrowed for it stayed hidden, and the
-  game could show them to you like that at the next switch, next to the studio. They're put back seen, and where they had been. Jason or
-  Lucia hidden for no reason is shown again after a few seconds, unless Invisible is on.
-- **All** is the first row wherever a list is split by color, with everything of that list in it.
-- **217 more pieces** of the game's own clothes: other versions of hats, glasses, tops and more that we have already. That's 33,207 in the
-  studio. They have names wherever a piece is named; the menu's own lists are as they were.
-- **A pick of Jason's or Lucia's is kept** even if the store menu itself noted none of what you picked.
-- **The log says more**: each piece tried on your ped and whether it went on, what's picked, what the store menu is busy with, where a
-  borrowed Jason or Lucia was, and which listed pieces this copy of the game doesn't have.
-
-## 2.0.0 beta 14 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Solace Clothing Studio lists its clothes.** In beta 13 the game's store menu came up with nothing in it, so nothing could be picked. The
-  menu begins at one main section, and our store had its 14 sections beside each other without that one. They're in it now, and our store
-  is in the game's list of stores too. The studio looks at its own store the way the menu does before it opens, and says so when it's empty.
-- **A section without a camera view of its own is fine.** The game's script counts on one, and none of ours has one.
-- **Leaving it is safer.** The game takes its copy of Jason or Lucia away as the menu closes, and the studio still looked at that copy for a
-  moment. It lets go of it first now, and the screen goes dark right then.
-- **The log says what the menu shows**: which section, what's highlighted, how long a slow frame took, and every step of closing.
-
-## 2.0.0 beta 13 (a very early test build, not a release)
-
-Solace Clothing Studio, rebuilt. Not tried in the game yet; the checks outside it pass.
-
-- **It opens the game's own store menu** now, with a store of ours in it, instead of the wardrobe screen. Every piece of clothing we know is
-  there for Jason, for Lucia and for a ped of your own: 32,990 of them, all free.
-- **14 sections** to begin with, from Tops to Loose Pieces, and one with the other gender's clothes. A long list is split by color, so none
-  is over 240 pieces. The names are the ones the rest of the menu uses, so search, saves and favorites are as they were.
-- **The old way** is still there: left or right on the row. The wardrobe screen opens as before, and so does Quick.
-- As before: only what you pick stays on, nothing is bought or kept in your save, and Jason and Lucia are left as they were when you're a
-  ped of your own.
-- **Your saves are safe with it.** Outfits, characters and bodies saved with 1.4.3 and betas 7 to 10 were loaded with this one and with the
-  version that made them: the same pieces on, and no file changed. The one difference is wanted: since beta 10 an outfit's tattoos and
-  makeup go on a ped of your own too.
-- Beta 12 is in, and the studio brings a piece's files in before it asks for the piece too.
-- Not in it yet: the salon and the tattoo parlor, and a room of its own.
-
-## 2.0.0 beta 12 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Hair and other pieces on a saved character load** when that character is the first thing you put on. The game only knows many pieces of its
-  own people once the kit they come from is in. The menu asked for them before that, and the game then refuses them until a restart. The kits
-  come first now, for every piece on a character, an outfit or Undo, not only hair.
-- **A piece that didn't load isn't given up on until a restart.** Pick it again after 20 seconds and it's waited for again. When something else
-  already spoiled it, the menu asks for it in a second way.
-- "The game didn't load" is said once, not at every pick.
-
-## 2.0.0 beta 11 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **Hair colors show at once**, on every hairstyle. As a ped of your own, colors from the shops' part of the list were worn but not drawn until
-  something else redrew the ped, like another hairstyle or Take Off Everything. The game only draws a hair color when it builds the ped as a
-  whole, so every hair color, hairstyle, beard and beard color you pick does that now, and so do a saved outfit's own hair and Undo. Beta 10
-  guessed the nearest color instead, which was often wrong. That's gone, and what it had written down isn't used.
-- Pick a few colors quickly and only the last one is built.
-- **Solace Clothing Studio as a ped of your own**: Lucia (or Jason) stood beside your ped, and the clothes went on her. The game's wardrobe
-  screen dresses a copy it makes of them. That copy is out of sight now, your ped stands in its place, and what you look at and pick goes on
-  your ped.
-- No more "removed from your inventory" messages for the clothes the studio borrows.
-- **Every piece is on the studio's shelves**, also when another mod lists it. About 11,700 of Lucia's were left out next to such a mod, so
-  sections like Bikini Tops looked short. The log counts each shelf.
-
-## 2.0.0 beta 10 (a very early test build, not a release)
-
-Hair, tattoos and the first walking styles. Not tried in the game yet; the checks outside it pass.
-
-- **Tattoos on a saved outfit** were gone when it went on a ped of your own. An outfit's tattoos, makeup, beard, nails and grillz go on them
-  with its clothes now, as they do on Jason and Lucia. Undo puts back the ones from before, and a piece the game refuses is said. Lipstick
-  on a saved ped stays on too.
-- **Hair colors on every hairstyle.** Hair of the game's own people, like Andy's pigtails, kept its own color whatever you picked from the
-  list, and the menu said it was on. The color is drawn on it now, and stays with that hair. Hairstyles from the shops are left as they were.
-- **Put Clothes Back** on a ped of your own is about clothes: it no longer brings back the hair, makeup and tattoos from before.
-- **Hair Color** is right under Hairstyles as a ped too.
-- **Walking Styles**, on Characters under Bodies: walk like one of 21 people from the story or 12 kinds of people, and More Walks has every
-  other one in the game. Jason, Lucia and each ped of your own keep their own pick. Your own walk comes back by itself with a weapon out, in
-  a fight, in water, in a car and on missions.
-- **Back to Lucia (or Jason)** is off Home and at the top of Characters. The character switch still has it.
-- Lucia's own hair color from the sliders was forgotten after a restart. It's kept now.
-- Betas 8 and 9 are in, and in the studio a piece you only look at shows on a ped of your own.
-
-## 2.0.0 beta 9 (a very early test build, not a release)
-
-Not tried in the game yet; the checks outside it pass.
-
-- **No mission icons as a ped**: while you're somebody else, the story's missions are off the map and the minimap. They're back the moment
-  you're Jason or Lucia. Only the icons: nothing of the story changes. Shops, safehouses, activities and your waypoint stay. Settings has a
-  switch for it.
-- It can't cost you a mission's icon: they're all back the moment a mission starts, objectives and drop-offs are never touched, and it tries
-  one icon first to see that it comes back.
-- **Restoring Jason leaves Lucia's look on, and the other way round.** It came off both, so the other was built again at the next switch.
-- The last person you were is in the switch after a restart too, as you left them (it was so before; now it's tested).
-- Beta 8 is in.
-
-## 2.0.0 beta 8 (a very early test build, not a release)
-
-Solace Clothing Studio opens as whoever you are, also as a ped of your own (the third pick in the character switch). Not tried in the game
-yet; the checks outside it pass.
-
-- **As a ped of your own**, man or woman: you stand in the studio as them, and what you put on in the game's screen goes on them at once. What
-  you select stays on them; what you only look at doesn't.
-- The game has a wardrobe for Jason and Lucia only. So one of the two opens it for you, out of sight, and gets everything back: the clothes
-  they had on, their wardrobe and where they stood. Nothing you pick for your ped lands on them, and nothing of theirs on your ped.
-- A piece you only look at shows on your ped while you look, then it's gone.
-- **Switching to Jason or Lucia** after it shows them with your last edits, and nobody is made or built again for it.
-- If something cuts the studio short (a death, another save), you're Jason or Lucia as they were, and your ped is in the character switch.
-- Beta 7 is in.
-
-## 2.0.0 beta 7 (a very early test build, not a release)
-
-The first fixes from beta 5 in the game. These are not tried in the game yet; the checks outside it pass.
-
-- **Chest and butt twice as big** on a saved character that makes you a ped: the save holds that person's shape as it was put on Jason or
-  Lucia, and it went on top of a ped who has it already. It's the same body as when you saved it now, also when it's put on again and again.
-  Saves made in beta 5 with the bigger body come out right by themselves.
-- **The minus side of the body sliders** on a ped takes from what they have before it goes below that. Where the game has no less for a part,
-  the slider stops at none and says so.
-- A person saved by their pieces, face and body, makes you a ped of theirs too, where Jason or Lucia could be refused some of them.
-- Loading a character whose body hadn't fully gone on no longer shows its shape on you for a moment.
-- Beta 6 is in: every piece of clothing in the studio, and leaving it changes only what you picked.
-
-## 2.0.0 beta 6 (a very early test build, not a release)
-
-Every piece of clothing in Solace Clothing Studio, and leaving it changes only what you picked. Not tried in the game yet; the checks
-outside it pass.
-
-- **All the clothes**: 16,747 pieces for Jason and 16,256 for Lucia, where beta 4 had about 2,500. The shops' clothes, 787 found ones (picked
-  up, rewards, story pieces and ones no shop sells), and some 28,000 only the game's people wear. Each is on the shelf of the shop piece it's
-  most like; belts, bags and badges are with the necklaces.
-- The row says how many there are: **All** is the default now, **Quick 600** opens fastest. The menu reads them from your own game files the
-  first time you open it, in the background. When it can't, the studio opens with the shops' clothes and says so.
-- It needs no other clothing mod, and works beside one.
-- **Leaving it** took off everything but the piece that was changed, on a ped you look like. Everything you came in with stays on now, but
-  for what a pick takes the place of; what a onesie covered comes back when it's swapped away.
-- **Looking at a piece** is only a look: one counts when you press the button for it.
-- **Leaving is faster**: you're back first, and what the studio borrowed is put away while you play. The game's saves wait until that's done.
-- While you're somebody else for real (beta 5) the studio stays shut and says why: it's Jason's and Lucia's own wardrobe.
-- Beta 5 and beta 4.1 are in.
-
-## 2.0.0 beta 5 (a very early test build, not a release)
-
-Be somebody else for real: neither Jason nor Lucia, and a man or a woman whoever you were before. Not tried in the game yet; the checks
-outside it pass.
-
-- **Everything** (Swap), the person near you and a saved character with somebody else's body now make you a ped of theirs in free roam.
-  Jason and Lucia wait untouched, with all their edits, and nothing you change on the ped lands on them.
-- **Back to Jason / Back to Lucia** is the first thing on Home while you're somebody else. Undo steps back there too.
-- Clothes, hair, makeup, tattoos, body and face sliders, longer or shorter parts, saved outfits and Save My Character work on the ped. The
-  nose, lips and brow sliders, a face or body by itself, the game's own wardrobe and Solace Clothing Studio stay Jason's and Lucia's.
-- **Missions** need Jason or Lucia, so you're them again by yourself when one starts, and after a death or a game load. Taking everything
-  from someone during a mission only changes how Jason or Lucia looks, as before. **Really Become Them** (Swap > On You) switched off makes
-  that story safe way the only one.
-- **Saving**: autosaves wait while you're somebody else, and with ViceHook 0.32 or newer the pause menu's Save too. With an older one, go back
-  to Jason or Lucia before you save.
-- **A third pick in the character switch**: hold D-pad Right, and the last person you were is beside Jason and Lucia, on LB. As them, RB
-  brings you back. The game's own switch between the two is untouched. Settings can switch it off.
-- **ZexM**: what the test build for ZexM had is in this menu too (your own server only; its looks are under My Looks there, and under My
-  Looks > Saving Options in story mode). Picking somebody of the other gender says what to do, and they go on by themselves once ZexM has
-  made you one. tools/zexm/obm_ped is a small script for your own server that does that with one command.
-- The installer sees VISE (from 1.4.4).
-- Beta 4.1's fix is in too: a saved piece comes back as exactly the piece it was.
-
-## 2.0.0 beta 4.1 (a very early test build, not a release)
-
-Beta 4 with one fix: a saved piece comes back as exactly the piece it was, whatever put it on. Not tried in the game yet; the checks
-outside it pass, with every version of every piece in our other lists and 3,000 in none of them.
-
-- A camo hat put on with another mod and saved here came back as another cap, then as no hat at all, by turns, with "the game has no
-  version of it for this body". The save had the right hat: the menu put on a stand-in, a similar piece that 30 hats share. 3,136
-  pieces have one.
-- **Saving** writes down the item and the version the game itself holds for each piece of clothing, also when our lists don't have that
-  piece or that version of it, and for a shop's piece worn in a version the shop doesn't sell.
-- **Loading** puts on that item in that version and nothing else. A similar piece never goes on in its place. The same item on in another
-  version is changed for the right one, and "is it on" goes by both.
-- **When one can't go on**, the notice says why: the game didn't load it, refused it, or has no version of it for this body.
-- **Picking one of those pieces in our own lists** puts on the piece itself. Only when the game can't, a similar one goes on, and the
-  menu says so.
-- A piece no list of ours has shows as "Hat (not in our lists)" instead of a number.
-- An older save that holds a piece without its version gets the piece back in the version our lists have. When there are several, the menu
-  says it may be another one: put the right one on and save again.
-
-## 2.0.0 beta 4 (a very early test build, not a release)
-
-An emote wheel, and a lock for the game's controls. Neither has been tried in the game yet; the checks outside it pass.
-
-- **Emote wheel**: hold D-pad Left (Y on a keyboard), point with the right stick or the mouse, let go to play it on yourself. The X in the
-  middle does nothing, Stop at the bottom ends an animation. Seven to a wheel so the names stay readable, and as many wheels as you fill:
-  LB and RB (Q and E) turn to the next.
-- **Favorites**: in Director > Animation, press Right on any animation (or click its star). They're kept in a file of their own,
-  emote_wheel.txt, and Director > Animation > Emote Wheel lists them.
-- With something on the wheel, holding D-pad Left on foot opens it in place of the game's radio menu. A tap still does what it did, and in
-  a car, while aiming or with the phone out the button is all the game's.
-- **Lock Controls**, always at the bottom of the menu: click the right stick, or press C. While it's on, only walking and looking around
-  reach the game; the menu's own buttons keep working. It switches only when that button is pressed by itself, and ends when the menu closes.
-- Settings has the buttons for both.
-
-## 2.0.0 beta 3 (a very early test build, not a release)
-
-The new menu looks like its drawings now. Not tried in the game yet; the checks outside it pass.
-
-- **Real glass**: every pane has a bright edge, a fine line inside it, a slanted shine and a fade from lighter plum to deep purple.
-- **My Looks** says what's on you: the outfit and the character by name, a tick and "On" beside them in the lists, and how many you have
-  on each tab and on Home. An outfit has the tick only while exactly its clothes are on you. A character has it while your face, body,
-  hair, makeup and tattoos are as they were when you put it on or saved it, whatever clothes you wear.
-- **Blur the Game** (Settings) makes the menu frosted glass. The blur is ViceHook's and is off in its settings, so the row asks first, then
-  switches it on for you (one line in ViceHook.ini, in_frame=1); start the game again to see it. Switching it off puts the line back.
-- Bigger names, arrows and numbers, and lighter lists: a line between groups where a title said nothing new.
-
-## 2.0.0 beta 2 (a very early test build, not a release)
-
-A whole new menu, designed by Hanna (malviafx). Nothing of the old one is gone, and saves are the same files. It hasn't been tried in the
-game yet; the checks outside it pass.
-
-- **The look**: squared panes of see-through purple over the live game, a picture on top, tiles on Home, plain lists everywhere else, one
-  short help line for each row, and lettering of its own.
-- **Home** has nine tiles: My Looks, Swap, Clothes, Hair & Makeup, Body & Face, Director, Weather, Undo & Fix, Settings. Everything is at
-  most four presses away, most things two.
-- **My Looks**: outfits and characters side by side, LB and RB (Tab on a keyboard) flip between them. How saving works, and saving to the
-  game's own wardrobe, are on one page, Saving Options.
-- **Swap** is one page for what used to be Face Swap, Body Swap, Full Swap, Makeup From Someone, Body Hair From Someone, Ready-Made
-  Outfits and Copy Someone's Outfit: pick a person (or whoever is near you), tick what you want from them, Put On. Several at once are one
-  step for Undo. LB and RB go to the next person with the same squares ticked. The other tab says what's on you and puts it back.
-- **Clothes** has every list on one page, jewelry with it. Solace Clothing Studio is the third row. **Hair & Makeup** and **Body & Face**
-  are one page each, tattoos and skin with the body. **Weather** has every kind on its page. **Undo & Fix** has Undo and every way back.
-- **Sounds**: soft keyboard clicks for moving, opening, selecting, going back, saving, and what can't be done, made for this menu.
-  Settings > Menu Sounds has how loud, and off.
-- **Settings** is one page: buttons, color, how see-through, side, size, sounds. A theme of your own can color this menu too.
-- Holding a direction down in a long list goes faster and faster.
-- **The old menu is still there**: Settings > Use the Old Menu, and back again with Use the New Menu in its Settings.
-
-## 2.0.0 beta 1 (a very early test build, not a release)
-
-Solace Clothing Studio didn't open in its first try in the game: something had already changed one of the game's own clothing commands,
-and 1.9.0 left a changed one alone. This one hasn't been tried in the game yet; the checks outside it pass.
-
-- The five commands it answers for are taken over at the very start, before you're moved and before anything is booked, on top of another
-  mod's change when there is one: both work, the studio first. When that can't be, it says so at once, and names the mod when that's known.
-  The log has what each of the five starts with, and whose jump is there.
-- It opens and closes faster. The room is asked for as soon as the row is chosen, the shelves are filled while it loads, the spot in it is
-  known instead of searched for, and you're on the way back while everything is put right. Short list has up to 600 pieces and only shelves
-  that show already, so nothing has to be booked for it and taken out again. The log has the time of each step.
-- The room stays in the game's memory once it was used: the second time in a row it didn't load again. After 8 seconds instead of 20 the
-  studio opens where you stand, and says so.
-- Your car comes along out of sight and is put back where it was: the game had taken it away meanwhile. If it's gone anyway, one of the
-  same model is put in its place, and you're told.
-- A piece put on from another mod's own shelf in there goes out of the wardrobe again with the rest.
-- Betas: called "2.0.0 beta 1" in the menu, the app and the log. The app and update.bat offer the real 2.0.0 to a beta, and never send it
-  back to an older version.
-
-## 1.9.0 (a very early test build for 2.0.0, not a release)
-
-On top of 1.4.3, one new row on Home. Untried in the game.
-
-- **Solace Clothing Studio**, in testing: the game's own wardrobe screen from anywhere on foot, in the game's own photo studio (Jet Set
-  Photography; its car showroom, then where you stand, when that can't be used), with the shops' clothes on its shelves. Short list opens
-  with up to 400 pieces, Everything with all of them (about 2,300 for Jason, 2,500 for Lucia).
-- What isn't owned is only shown as owned. It's booked, free and without a message, when it's put on; one piece for each shelf that would
-  be empty is booked to begin with, since the game leaves those out.
-- Nothing of it is meant to end up in a save. The game's saves wait from before the first piece until the wardrobe has been compared,
-  record by record, with how it was. The first piece of a session is taken out again before anything else is booked, and if the game doesn't
-  let go of it the studio doesn't open. When it can't be made as it was, the saves stay held until the last save is loaded.
-- What's on when you leave stays on the character you wear, as any pick of the Wardrobe, and is kept only once it's saved in this menu.
-- You're put back on the same spot, facing the same way. Not in a vehicle, on a mission, while wanted, or as a full-swap ped.
-- Everything it relies on in the game is checked first; when something differs the row says so and nothing else changes.
-## 1.4.4
-
-An installer fix. The in-game menu is the same as in 1.4.3. Not confirmed on a player's PC yet; the installer's checks on Windows pass.
-
-- **The installer sees VISE when the mods folder isn't beside the runner's program.** VISE brings its own ViceHook, and two in one game
-  can crash it, so no second one goes in (since 1.3.5). It only looked right above the mods folder. Vodka's can be in AppData, with VISE
-  beside vodka.exe somewhere else: there a second ViceHook was offered. Now it looks beside the program Vodka's launcher starts, or else
-  beside the runner's programs on the PC, and asks when some have VISE and some don't. With no VISE nothing changes.
-- **A ViceHook.dll that's there besides VISE's**: the installer asks, and on a yes sets it aside under another name in the same folder
-  (ViceHook.dll.off). Never deleted, never without the yes. Before, it only said to take one out by hand.
-- **Where VISE's installer moved the menu into VISE's plugins folder**, the new menu goes there, not into the mods folder as a second copy.
-- A VISE with no ViceHook of its own no longer counts as having one: ViceHook is offered then.
-- The app no longer says "ViceHook not installed" when VISE's is in use. The Linux installer leaves ViceHook out beside VISE as well.
+## 2.0.0
+
+Outfit & Body Manager is SolaceVI now, with a new menu designed by HannaMalviaFX. Saves and share codes from before still work.
+New here? Start with the [beginner guide](https://github.com/relevant3131/outfit-body-manager/blob/v2.0.0/docs/GUIDE.md).
+
+### The new menu
+
+- Rounded purple glass you can see your game through, with a new banner on top and big tiles on Home
+- Everything is in fewer pages: My Looks, Swap, Clothes, Hair & Makeup, Body & Face, Director, Weather, Undo & Fix and Settings
+- Every row has one short line that says what it does
+- Pages slide in and out, and switches slide when you flip them
+- Soft keyboard clicks when you move, select, go back and save. Turn them down or off in Settings > Menu Sounds
+- The tile or row you're on lights up like glass, so you still see its own look under the highlight
+- Pick your own color, how see-through it is and the side of the screen in Settings
+- **Menu Size** goes from 10% to 150%, and **Menu Length**, right under it, makes the lists shorter. Both are in Settings
+- Menu customization is minimal for now, but we're planning to make it much more customizable
+- **Blur the Game** in Settings turns the menu into frosted glass. It asks first, and you see it after a restart
+- Miss the old menu? It's still there, with the same saves: **Settings > Use the Old Menu**. Its own Settings bring the new one back
+
+### My Looks
+
+- Your saved outfits and characters are in one place now. **LB** and **RB** flip between them (**Tab** on keyboard)
+- They're sorted into **Jason**, **Lucia** and **Peds** by themselves, and your own folders go inside those
+- A check mark shows what you have on right now
+- Saved in the wrong place? Open its options and use **Keep It Under**
+
+### Two looks each
+
+- Jason and Lucia each have their own look and a ped's look, and both save by themselves
+- Take **Everything** from someone in Swap and you become them. Your own Jason or Lucia is kept just how you left them
+- Switch back any time in My Looks > Characters: **My Lucia** is in the Lucia folder and **Lucia's Ped** is in Peds. It's the same for Jason
+- Men go on Jason and women go on Lucia. The game still sees you as Jason or Lucia, so missions, shops and saving work like always
+
+### Swap
+
+- Face Swap, Body Swap, Full Swap and copying someone's outfit are one page now
+- Pick anyone in the game, or the person near you. Tick what you want from them, like face, body, skin tone, makeup, body hair or outfit, then press **Put On**
+- Took a few things at once? Undo takes them all back in one step
+- Trying a few people from a list? **LB** and **RB** (Tab on keyboard) go to the next person with the same things ticked
+
+### Friend (early beta)
+
+This one is really new, so expect some weirdness. It's in Director > Friend.
+
+- Bring one of your saved characters along, or make the person next to you in the street your friend
+- They walk with you, get in your car and help when someone attacks you
+- Put one of your saved outfits on them, or have them do an animation or a pose
+- **Hold Hands:** they walk next to you at your pace
+- **Give:** hand them the drink or snack you're holding, or have them get one out
+- One friend at a time, in story mode. They step away for missions and cutscenes, then come back
+
+### New Windows app
+
+- It looks like the in game menu now, with one thing per page: **My Looks**, **Add a Code**, **Updates & Fixes** and **Settings**
+- **Share** next to a look copies its code for a friend
+- **Add a Code** shows you what's in a code before you add it, and tells you if it's broken or if you already have it. Copy a code anywhere and the app offers to add it
+- **Export File** and **Import File:** save a look as a file to keep or send, and add one that someone sent you. Export File is on the look's own page, and Import File is in Add a Code
+- **Copy All My Looks:** one code with every outfit, character and body you've saved. It's in My Looks > More
+- **Updates & Fixes** checks if everything is working in your game. If something is missing, press the button next to it
+
+### Emotes, walks and controls
+
+- **Emote wheel:** hold **D-pad Left** (**Y** on keyboard), point with the right stick or the mouse and let go. Add emotes in Director > Animation by pressing Right on one. Seven fit on a wheel, and you get another wheel when it's full
+- **Walking Styles:** walk like 21 people from the story, 12 kinds of people like a cop or a dancer, or anyone else in the game. It's in My Looks > Characters
+- **Lock Controls:** press **R3** (**C** on keyboard) in the menu, and the game only gets walking and looking. It stays on until you turn it off, even after a restart. Close the menu and the game has all its buttons back
+- You can change all of these buttons in Settings
+
+### Your language
+
+- SolaceVI comes in **English**, **German**, **Finnish**, **Spanish**, **French** and **Russian**
+- Pick yours in **Settings > Language**, in the menu or in the app. It changes right away, and the other one changes with it
+- The first time, it uses the language of your Windows if we have it
+- The translations are new and still being checked, so some words may be off. Tell us if you spot one
+- Names of clothes, hairstyles, animations and places stay in English, so search for them in English
+- Your saves and codes stay the same in every language, so you can share with anyone
+
+### What changed
+
+- **Body Size** starts at 100% for whoever you have on. Before, a taller or shorter ped could start at 103% or 92%
+- Hair & Makeup is shorter. Eyebrows, brow gel and Jason's beard are in the Hair part now
+- The red, green and blue sliders for hair and beard color are gone. Pick from the color list instead. Looks you saved with your own mixed color still load in that color
+- About 1,600 plain black pieces are out of Extra Pieces and Search. They were empty shapes, not real clothes
+
+### Fixes
+
+- A saved piece of clothing comes back as the exact piece you saved, also when another mod put it on. Some used to come back as a similar one, like a different hat
+- Hair and clothes on a saved character could fail to load, and then you had to restart the game. They load in the right order now, and you can just try again
+- The hair color in a saved outfit shows right away, and so does the one Undo puts back
+- **Preview While Browsing** works with someone else's look on too, and it stays on after a restart. Turn it on at the top of a list, then stop on a piece to see it on you
+- Sitting and lying animations don't float anymore. They use the seat next to you, or the ground if there isn't one
+- Restoring Jason used to take Lucia's look off too, and the other way round. Now it only touches the one you pick
+- A quick press of R3 reaches the game again. The menu used to eat it
+- Snow at Your Feet works on older versions of VISE
+- The installer finds VISE in more places, so you don't end up with two ViceHooks
+
+### Good to know
+
+- Your saves and settings are copied over to the new name by themselves. The old folder stays as a backup
+- In your mods folder it's called **SolaceVI.asi** now, and your saves are in the **SolaceVI** folder. Setup takes the old menu file out for you. If you put files in by hand, delete **OutfitBodyManager.asi** yourself
+- Clothes from another mod's menu stay on for now. To keep them, save an outfit or a character in our menu
+- Face and Everything in Swap still say TESTING, so expect some weirdness there too
+- Keep a manual save before you go wild with swaps
 
 ## 1.4.3
 

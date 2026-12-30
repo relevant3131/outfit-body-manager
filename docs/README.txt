@@ -52,25 +52,21 @@ Two looks each: Jason and Lucia both have their own look and a ped's, and each s
 pick a person, Everything. That's Jason's Ped (or Lucia's Ped) then; men go on Jason, women on Lucia. To switch, each as you
 left it: My Looks > Characters, then My Jason in the Jason folder, or Jason's Ped in Peds. You're
 still Jason or Lucia to the game, so missions, shops and saving work as always.
-On your own ZexM server: ZexM decides if you're a man or a woman there. tools/zexm/solace_ped on the project's page is a small
-script that changes it with one command.
 
-  My Characters ...... in three folders, Jason, Lucia and Peds: a ped goes on without touching your own Jason or Lucia.
-                       Your whole look: face, body, hair and clothes, saved together and put on at once (an
-                       automatic name, or Save As... with a name you type), and with Right: rename, duplicate,
-                       pin to top, replace with what you have on, delete. For another outfit on someone you've
-                       saved: Put On and Change Clothes, then save. Default Lucia and Default Jason (can't be deleted)
-                       put a character's own face and body back
-  Bodies ............. a page in My Characters: just the face, body, skin and hair, without the clothes. Yours stay on
-                       when you put one on. Body types from older versions and from codes are here
-  My Outfits ......... just the clothes, the same way; they go on whichever character you have now
-  Wardrobe ........... every clothing piece, hairstyle, tattoo and accessory; Copy Someone's Outfit, Wearing Now,
-                       Take Off Everything, Character Looks, Restore Story Outfit (the rest under More Options)
-  Body Shape ......... Face Swap and Body Swap (another character's face or body on Jason or Lucia: anyone in the
-                       game or the person nearest you; Undo, Back to My Own), then fat and muscle per body part,
-                       chest, hips, size, face, clothes fit, bounce
-  Restore Character .. Jason or Lucia back to the restore point taken this session
-  Settings ........... keep your face and body swaps after loading, controls, accent colour, side, size, blur, warnings
+  My Looks ........... your saved outfits and characters, two pages (LB / RB, or Tab). Each is sorted into Jason, Lucia and
+                       Peds. An outfit is the clothes, hair, makeup and tattoos. A character is all of you: face, body,
+                       hair and clothes. Save under the name it gets by itself, or type one with Save With a Name. Right
+                       on one: rename, duplicate, pin to top, replace with what you have on, delete. Walking Styles and
+                       Bodies (face, body, skin and hair without the clothes) are on the Characters page
+  Swap ............... pick anyone in the game or the person nearest you, tick what you want from them (face, body, skin
+                       tone, makeup, body hair, outfit, or everything), then Put On. The On You page puts it back
+  Clothes ............ every clothing piece and accessory, Search All Clothing, Preview While Browsing, Wearing Now
+  Hair & Makeup ...... hairstyles, colors, brows, beards, makeup and nails
+  Body & Face ........ fat and muscle per body part, chest, hips, size, face shape, tattoos
+  Director ........... people, poses, animations, the emote wheel, scenes, and Friend (early beta)
+  Weather ............ any weather, rain, wind and snow
+  Undo & Fix ......... Undo Last Change, Fix Missing Body Parts, Reset to Original Lucia (or Jason)
+  Settings ........... buttons, language, color, see-through, side, size and length of the menu, blur, sounds, the old menu
 
 An outfit belongs to the character who wore it: play as Lucia to wear Lucia's. A saved body goes on whoever you play.
 

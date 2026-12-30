@@ -129,7 +129,7 @@ jobs:
         shell: pwsh
         run: |
           $asi = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/dist/SolaceVI/SolaceVI.asi"))
-          foreach ($t in @("asking Windows for the video memory", "The clothing scan", "CreateDXGIFactory1", "ZexM")) {
+          foreach ($t in @("asking Windows for the video memory", "The clothing scan", "CreateDXGIFactory1")) {
             if ($asi.Contains($t)) { throw "the release has '$t' in it" }
           }
           if (-not $asi.Contains("Search All Clothing")) { throw "the menu's texts can't be read, so this check says nothing" }

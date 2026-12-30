@@ -1,0 +1,46 @@
+diff --git a/tests/menu/newmenu_tests.inc b/tests/menu/newmenu_tests.inc
+index 948016a..8219b77 100644
+--- a/tests/menu/newmenu_tests.inc
++++ b/tests/menu/newmenu_tests.inc
+@@ -481,6 +481,18 @@ static void newMenuTests() {
+         pick("Story Characters"), pick("Alicia"), pick("Face"), pick("Makeup"), pad(0x0002), sel("Makeup"), capture("m-person"), home();
+         pick("Body & Face"), pad(0x0002), sel("Body Muscle"), capture("m-body"), home();
+         pick("Settings"), pad(0x0002), sel("Menu Side"), capture("m-settings"), home();
++        // pictures for the GitHub page and the mod sites (tools/promo/make_page.py)
++        pick("My Looks"), pad(0x0200), pick("Lucia"), pad(0x0002), sel("Neon Look"), capture("p-lucia"), home();
++        pick("My Looks"), pad(0x0200), pick("Walking Styles"), pad(0x0002), sel("Cop"), capture("p-walks"), sel("Valentina"), capture("p-walks-2"), home();
++        pick("Clothes"), pick("Hoodies"), pick("Preview While Browsing"), pad(0x0002), ui::select(6), frames(2), capture("p-hoodies"), pick("Preview While Browsing"), home();
++        pick("Clothes"), pick("Search All Clothing"), type("black jacket"), frames(6), capture("p-search"), key(VK_ESCAPE), home();
++        pick("Director"), pad(0x0002), sel("Animation"), capture("p-director"), pick("Animation"), pad(0x0002), sel("Dance"), capture("p-anims"), pick("Dance"), pad(0x0002), ui::select(48), frames(2), capture("p-dances"), key(VK_BACK), key(VK_BACK);
++        pick("Pose"), pad(0x0002), capture("p-pose"), home();
++        pick("Weather"), pad(0x0002), sel("Snow Day"), capture("p-weather"), home();
++        pick("Undo & Fix"), pad(0x0002), sel("Fix Missing Body Parts"), capture("p-undo"), home();
++        pick("Settings"), pad(0x0002), sel("Language"), capture("p-settings"), sel("Menu Length"), capture("p-settings-size"), sel("Menu Sounds"), capture("p-settings-sounds"), home();
++        pick("Body & Face"), pad(0x0002), sel("Chest"), capture("p-body"), home();
++        pick("My Looks"), pad(0x0100), pick("Saving Options"), pad(0x0002), capture("p-saving"), home();
+         skin::simStart(0, false), sel("Clothes"), pad(0x0002), sel("Clothes"), capture("m-home-strips"), skin::simStart(0, true);
+     }
+     key(VK_HOME);
+diff --git a/tests/menu/wheel_tests.inc b/tests/menu/wheel_tests.inc
+index 849ebe3..d066b8c 100644
+--- a/tests/menu/wheel_tests.inc
++++ b/tests/menu/wheel_tests.inc
+@@ -196,6 +196,18 @@ static void wheelTests() {
+         openPad(), capture("w1-wheel-open");
+         stick(0, 1), frames(1), capture("w2-wheel-pointed");
+         stick(-1, 0), frames(1), capture("w3-wheel-left");
++        {   // a tidy one for the GitHub page (tools/promo/make_page.py)
++            up(), frames(10);
++            const auto was = emotes::all();
++            for (const auto& f : was) emotes::toggle(f.hash, f.group, f.name);
++            for (uint32_t h : {0xA9227024u, 0x966B6182u, 0xEF7C9ECAu, 0x739EC644u, 0xD764A948u, 0x77B9DB1Cu, 0x7801796Bu}) { int g = 0; std::string n; if (director::animation(h, &g, &n)) emotes::toggle(h, g, n); }
++            for (int i = 0; i < 400; ++i) frames(1);
++            openPad(), stick(0, 1), frames(1), capture("p-wheel"), stick(1, 0.2f), frames(1), capture("p-wheel-right"), up(), frames(10);
++            home(), pick("Director"), pick("Animation"), pick("Emote Wheel"), capture("p-wheel-page"), shut();
++            for (uint32_t h : {0xA9227024u, 0x966B6182u, 0xEF7C9ECAu, 0x739EC644u, 0xD764A948u, 0x77B9DB1Cu, 0x7801796Bu}) emotes::toggle(h, 0, "x");
++            for (const auto& f : was) emotes::toggle(f.hash, f.group, f.name);
++            openPad();
++        }
+         up(), frames(10);
+         down('Y'), frames(4), key('4'), capture("w4-wheel-keyboard"), key(VK_ESCAPE), upKey('Y'), frames(10);
+         omui::useNewMenu(false), openPad(), stick(1, 0), frames(1);
