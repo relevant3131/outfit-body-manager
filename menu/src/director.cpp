@@ -13,10 +13,12 @@
 #include "friend.h"
 #include "library.h"
 #include "omui.h"
+#include "../engine/src/engine.h"
 #include "../engine/src/obm_engine.h"
 
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <map>
 
@@ -144,8 +146,10 @@ void inFront(float dist, Vector3* pos, float* heading) {
 // so a sitting or leaning person stays in their animation while you slide them into place. The flags follow GTA V's
 // (bKeepTasks, bKeepIK, bDoWarp): an inference for GTA VI. NO_OFFSET also takes the spot GET_ENTITY_COORDS gives, so they
 // no longer rise a metre and drop with each step.
+void satMoved(const Ped& p, const Vector3& to);  // sit.inc
 void place(const Ped& p, Vector3 c) {
     if (!game::exists(p)) return;
+    satMoved(p, c);
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p, c, TRUE, TRUE, FALSE, -1.0f);
 }
 void move(float fwd, float side, float up) {
@@ -213,26 +217,27 @@ char sexOf(const Ped& p) {
 // its "sitting scenario" flag (the same call in RAGE's other games: TASK_START_SCENARIO_AT_POSITION(ped, scenario, x, y, z,
 // heading, duration, sittingScenario, teleport, ...)). Off, a seated set looks for a seat where they stand and does
 // nothing without one; on, they sit right where they are. Sit and Lying Down sets go that way first.
-void startOn(const Ped& p, uint32_t hash, bool atPosition, bool enter, bool seated = false) {
+// 2.0.0 beta 33: at, head: where that is (sit.inc for the ones that sit or lie; else where they stand).
+void startOn(const Ped& p, uint32_t hash, bool atPosition, bool enter, bool seated, const Vector3& at, float head) {
     TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
     if (atPosition)
-        TASK::TASK_START_SCENARIO_AT_POSITION(p, hash, game::coords(p), game::heading(p), -1, seated ? TRUE : FALSE, TRUE, 0, -1.0f, FALSE);
+        TASK::TASK_START_SCENARIO_AT_POSITION(p, hash, at, head, -1, seated ? TRUE : FALSE, TRUE, 0, -1.0f, FALSE);
     else
         TASK::TASK_START_SCENARIO_IN_PLACE_HASH(p, hash, -1, enter ? TRUE : FALSE, 0, -1.0f, FALSE);
 }
 bool playing(const Ped& p, uint32_t hash) {
     return PED::IS_PED_USING_SCENARIO_HASH(p, hash) || TASK::IS_PED_ACTIVE_IN_SCENARIO(p, FALSE) || PED::IS_PED_USING_ANY_SCENARIO(p, FALSE);
 }
+#include "sit.inc"
 // 1.3.2 (Nate: "some animations dont work"): each animation is checked a moment after it starts; one that didn't start is
 // tried the other way (where they stand / in place, then with no walk-in), and when nothing works you're told why it
 // likely didn't (made for the other body, or it needs a seat, a wall or a prop where they stand), and the log says so.
-void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet, bool seated);
+void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet, bool seated, int group, bool exact = false);
 void play(uint32_t hash, const std::string& name, int group) {
-    const bool seated = group == 1 || group == 3;  // Sit, Lying Down
     if (friendGone()) return;
-    for (const Target& t : targets()) playOn(t.ped, t.name, hash, name, many(), seated);
+    for (const Target& t : targets()) playOn(t.ped, t.name, hash, name, many(), sitsOrLies(group, name), group);
 }
-void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet, bool seated) {
+void playOn(const Ped p, const std::string& who, uint32_t hash, const std::string& name, bool quiet, bool seated, int group, bool exact) {
     if (!game::exists(p)) return;
     const char sex = sexOf(p);
     const bool onlyF = name.find("(Female)") != std::string::npos, onlyM = name.find("(Male)") != std::string::npos;
@@ -243,23 +248,58 @@ void playOn(const Ped p, const std::string& who, uint32_t hash, const std::strin
         return util::notify("%s is only made for a %s. Pick one marked %s.", name.c_str(), onlyF ? "woman" : "man", sex == 'm' ? "(Male)" : "(Female)");
     }
     if (cantPose(p)) return;
-    jobs::post("Starting an animation", [p, hash, name, who, seated] {
+    jobs::post("Starting an animation", [p, hash = hash, name = name, who, seated, group, quiet, exact]() mutable {
         // {at position, walk in, sit where they are}; a seated set first sits where they stand
         const bool plain[4][3] = {{g_atPosition, true, false}, {!g_atPosition, true, false}, {false, false, false}, {true, true, true}};
         const bool sit[4][3] = {{true, true, true}, {true, false, true}, {g_atPosition, true, false}, {false, false, false}};
         const auto& tries = seated ? sit : plain;
         const int count = seated ? 4 : 3;
+        // 2.0.0 beta 33: where they are, or where they stood before the seat they're on now; and where this one goes (sit.inc). exact: a saved
+        // scene's people, exactly where it has them
+        if (!game::exists(p)) return;
+        const bool asIs = exact || PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) || PED::IS_PED_SWIMMING(p);
+        Sat was;
+        if (const Sat* s = satOf(p)) was = *s, g_sat.erase(g_sat.begin() + (s - g_sat.data()));
+        const bool up = was.sits && !asIs;
+        const Vector3 from = up ? backUp(was) : game::coords(p);
+        const float head = up && !was.moved ? was.stoodHead : game::heading(p);
+        const std::string asked = name;
+        const Kind& kind = kindOf(name, group == 3 || name.find("Lying ") != std::string::npos);
+        Seat seat;
+        seat.at = from, seat.head = head;
+        if (!asIs) {
+            seat = seatFor(p, from, head, seated ? kind : kindOf("Ground", false), seated && g_atPosition);
+            if (!seated) seat.at = from;
+            if (const AnimEntry* g = seat.nothing ? groundOne(name) : nullptr) hash = g->hash, name = g->name;
+        }
         for (int t = 0; t < count; ++t) {
             if (!game::exists(p)) return;
-            startOn(p, hash, tries[t][0], tries[t][1], tries[t][2]);
+            if (up && !tries[t][0]) TASK::CLEAR_PED_TASKS(p, TRUE, FALSE), put(p, from), ENTITY::SET_ENTITY_HEADING(p, head);  // off the seat first
+            startOn(p, hash, tries[t][0], tries[t][1], tries[t][2], seat.at, seat.head);
             for (int i = 0; i < 30 && !playing(p, hash); ++i) WAIT(50);
             if (playing(p, hash)) {
                 util::log("director: %s plays %s (%08X), try %d (%s%s%s)", who.c_str(), name.c_str(), hash, t + 1,
                           tries[t][0] ? "where they stand" : "in place", tries[t][1] ? "" : ", no walk-in", tries[t][2] ? ", seated" : "");
                 if (Actor* a = actorOf(p)) a->anim = hash, a->animName = name, a->animGroup = seated ? 1 : 0;
+                if (seated || (seat.known && group != 15 && group != 16 && group != 17)) {  // (cars, swimming, animals)
+                    Sat s;
+                    s.ped = p, s.hash = hash, s.who = who, s.sits = seated, s.since = util::now();
+                    s.stood = from, s.stoodHead = head, s.at = seat.at, s.moved = asIs, s.looks = asIs ? 2 : 0;
+                    s.leave = asked.find("Onbackrest") != std::string::npos || !seat.known;
+                    if (seated && !tries[t][0]) s.at.x = from.x, s.at.y = from.y, s.leave = s.leave || kind.on == On::Seat;  // the game chose the spot
+                    if (seat.known && from.z - seat.floor > 0.6f && from.z - seat.floor < 1.3f) s.tall = from.z - seat.floor;
+                    g_sat.push_back(s);
+                    if (seated && !asIs) util::log("director: %s is %s: %.2f, the floor %.2f, their middle was at %.2f%s", who.c_str(), seat.what, seat.at.z, seat.floor, from.z,
+                                                   seat.nothing ? (", instead of " + asked + ": nothing to sit on there").c_str() : "");
+                }
+                if (seat.nothing && !quiet)
+                    return util::notify("Nothing to sit on here, so it's %s. For %s, stand right at a chair, a bench or a ledge and play it again.", emotes::shortName(name).c_str(), emotes::shortName(asked).c_str());
+                if (seat.flat && !quiet && name.rfind("scenario", 0) != 0)
+                    return util::notify("%s is on the ground here. To lie on a bed, a sofa or a lounger, get on it first and play it again.", emotes::shortName(name).c_str());
                 return util::toast("%s: %s", who.c_str(), name.c_str());
             }
         }
+        if (up && game::exists(p)) put(p, from), ENTITY::SET_ENTITY_HEADING(p, head);
         const bool loaded = STREAMING::_HAS_SCENARIO_TYPE_LOADED(hash, FALSE) != FALSE;
         util::log("director: %s didn't start on %s (%08X) after every try; its files %s", name.c_str(), who.c_str(), hash,
                   loaded ? "are loaded (it most likely needs a seat, a wall, a counter or a prop right where they are)" : "aren't loaded");
@@ -1108,7 +1148,7 @@ void loadScene(const json::Value& d, const std::string& name, bool goThere) {
             const auto sizes = sizesOf(x.s("sizes"));
             if (!sizes.empty()) g_size[pk(p)] = sizes, applySizes(p);
             const uint32_t anim = uint32_t(std::strtoul(x.s("anim").c_str(), nullptr, 16));
-            if (anim) playOn(p, a.name, anim, x.s("anim_name", "the animation"), true, x.flag("seated"));
+            if (anim) playOn(p, a.name, anim, x.s("anim_name", "the animation"), true, x.flag("seated"), x.flag("seated") ? 1 : 0, true);
             if (x.flag("frozen")) {
                 ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
                 if (Actor* q = actorOf(p)) q->frozen = true;
@@ -1252,6 +1292,7 @@ void liveStart(bool move) {
 
 void tick(double now) {
     leadSizesTick(now);  // 1.3.4
+    satTick(now);        // 2.0.0 beta 33
     if (!g_live) return;
     float u0 = 0, u1 = 0;
     if (omui::screenUsed(&u0, &u1)) return liveStop(false);  // the menu opened (its key): live mode ends
@@ -1492,8 +1533,8 @@ void animsPage(ui::Menu& m) {
         m.items.back().icon = "person";
     }
     // 1.3.3: the animation's own options here, with the animations (the Director's first page stays short)
-    m.toggle("Play Where They Stand", &g_atPosition, "On: the animation plays exactly where they are. Off: the game may walk them a "
-             "step to fit it (to sit on a stool, lean on the bar).");
+    m.toggle("Play Where They Stand", &g_atPosition, "On: the animation plays exactly where they are, and one for a chair at a chair's height, ready "
+             "to be moved onto it. Off: they take the seat next to them, and may step to a bar to lean on it.");
     m.action("Stop Animation", onFriend() ? "They stop and come along again." : "They stop and stand.", [] { stopAnim(); });
     // 2.0.0 beta 4 (Nate: "an emote wheel, sort of like Fortnite")
     m.link("Emote Wheel", emotes::page(), "Your favorite animations, on a wheel you open while you play. Press Right on any animation to add it.")
@@ -1591,7 +1632,7 @@ void playOnMe(uint32_t hash) {
     int group = 0;
     std::string name;
     if (!animation(hash, &group, &name)) return util::notify("This version doesn't have that animation any more.");
-    playOn(game::me(), "You", hash, name, false, group == 1 || group == 3);
+    playOn(game::me(), "You", hash, name, false, sitsOrLies(group, name), group);
 }
 void stopMe() {
     const Ped p = game::me();
@@ -1613,6 +1654,7 @@ void dropPose(const Ped& p) { if (!(p == game::me()) && g_pose.count(pk(p))) cle
 void dropSizes(const Ped& p) { if (!(p == game::me())) g_size.erase(pk(p)); }
 
 void shutdown() {
+    g_sat.clear();
     // the scene's people are the game's mission entities: they're left to the game (it clears them when you leave)
     g_cast.clear();
 }

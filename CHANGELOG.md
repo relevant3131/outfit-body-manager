@@ -2,6 +2,18 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 33 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Sitting and lying animations no longer float.** They started at the middle of your body, about a metre up. Ground ones now start on the ground. The
+  ones for a chair, stool, bench, sofa, step, curb or ledge go on the one right next to you (behind, in front or beside), or on the edge you stand on,
+  and face the right way. The same for people in the scene, a friend, the emote wheel, and the ones that sit with a drink or a phone.
+- **Nothing to sit on?** Then it's the same kind of animation on the ground, and the menu says so.
+- To lie on a bed, a sofa or a lounger, get on it first. Else it's the ground.
+- **After sitting, the next animation starts where you stood**, not on the seat.
+- Play Where They Stand puts a chair animation at a chair's height right where they are, ready to be moved onto one. Moving people and saved scenes are as before.
+
 ## 2.0.0 beta 32 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.
