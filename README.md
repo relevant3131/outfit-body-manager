@@ -170,8 +170,9 @@ load Windows plugins, so use its run.sh way for mods.
 - **Updating:** press **Update now** in the app, or run **`update.bat`** (Start menu: *Update SolaceVI*).
   It downloads the newest release, checks its SHA-256, and updates the app and the in-game menu in every install.
 - **Uninstalling:** run **`uninstall.bat`**, or uninstall it from Windows Settings. Your library is left in place.
-- **Used an early test build?** Its installer moved other mods into an `OutfitBodyManager-backup` folder beside the
-  mods folder. Run `install.bat` again and it puts them back.
+- **Coming from 1.4.4 or older?** The mod had another name then. Update or install as usual: your saves and settings are copied
+  into the `SolaceVI` folder, the old folder stays in your mods folder as a backup, and the old menu file is taken out. If you copy
+  the `.asi` in by hand, delete the old one, so you don't have two menus.
 
 </details>
 
