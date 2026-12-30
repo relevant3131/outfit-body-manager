@@ -14,8 +14,10 @@ void drawBanner(float sx, float sy, float sw, float sh, float x, float y, float 
 // ---- Sounds: one for each press (when a press does two things, the one that says most) ----
 enum Sound { S_NONE, S_MOVE, S_BACK, S_CLICK, S_SELECT, S_OPEN, S_NOPE, S_SAVED };  // the later one wins a press
 void play(Sound s, int volume, bool held);  // volume 0..100 (50: as they were made); held: a direction held down
-// A fade from one see-through colour to another (ViceHook 0.24.0's drawGradient). false: this ViceHook has none.
-bool fade(float x, float y, float w, float h, uint32_t from, uint32_t to, bool across);
+// A fade from one see-through colour to another (ViceHook 0.24.0's drawGradient), its corners rounded by radius; line over 0: only
+// its outline, that wide (both in 0..1 of the window's height). fades(): this ViceHook has it.
+bool fades();
+void fade(float x, float y, float w, float h, uint32_t from, uint32_t to, bool across, float radius, float line);
 
 // The game blurred behind the panes. ViceHook can do it (drawBlur, 0.21.0) only while it draws in the game's own picture: a line in
 // its ViceHook.ini ([overlay] in_frame=1), off as it comes and read once, when the game starts. The menu changes that line only when

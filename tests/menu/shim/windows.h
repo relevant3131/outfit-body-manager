@@ -90,7 +90,7 @@ inline int& simOtherInFront() { static int v = 0; return v; }
 inline HWND GetForegroundWindow(){ return (HWND)(intptr_t)(simOtherInFront() ? 2 : 1); }
 inline DWORD GetCurrentProcessId(){ return 42; }
 inline DWORD GetWindowThreadProcessId(HWND h, DWORD* p){ if(p)*p = h == (HWND)2 ? 7 : 42; return 1; }
-inline BOOL GetClientRect(HWND, RECT* r){ r->left=0;r->top=0;r->right=1920;r->bottom=1080; return 1; }
+inline BOOL GetClientRect(HWND, RECT* r){ static const int h = getenv("OBM_TEST_HEIGHT") ? atoi(getenv("OBM_TEST_HEIGHT")) : 1080; r->left=0;r->top=0;r->right=h*16/9;r->bottom=h; return 1; }  // OBM_TEST_HEIGHT: another screen
 // Window checks of the full-screen watch (0.9.2): one game window, no ViceHook overlay window in the simulator.
 typedef intptr_t LPARAM; typedef void* HMONITOR;
 typedef BOOL (*WNDENUMPROC)(HWND, LPARAM);

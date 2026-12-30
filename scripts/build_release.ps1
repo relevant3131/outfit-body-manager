@@ -58,8 +58,12 @@ VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[S
 # 1.3.1: one folder (the exe beside its _internal folder), not one self-unpacking exe. Windows Defender took the 1.3.1
 # test build's Setup.exe for a trojan; a one-file app that unpacks itself to a temporary folder and runs from there is
 # what its guesses most often catch.
+# 2.0.0: the app's pictures and lettering (app\glass.py, app\stage.py) go beside it, in assets.
 Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed", "--name", "OutfitBodyManager",
-             "--icon", (Resolve-Path "assets\icon.ico").Path, "--version-file", $vfile, "--workpath", "$Work\pyi",
+             "--icon", (Resolve-Path "assets\icon.ico").Path, "--add-data", "$((Resolve-Path "app\assets").Path);assets",
+             "--add-data", "$((Resolve-Path "menu\assets\Sora-Medium.ttf").Path);assets", "--add-data", "$((Resolve-Path "menu\assets\Sora-Bold.ttf").Path);assets",
+             "--exclude-module", "PIL._avif", "--exclude-module", "PIL._webp",
+             "--version-file", $vfile, "--workpath", "$Work\pyi",
              "--specpath", "$Work\pyi", "--distpath", "$Work\pyidist", "app\outfit_manager.py")
 Copy-Item "$Work\pyidist\OutfitBodyManager\*" $Stage -Recurse -Force
 
@@ -77,7 +81,8 @@ Copy-Item menu\engine\LICENSE "$Stage\licenses\Engine-LICENSE.txt"
 Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Engine-THIRD-PARTY.txt"
 Copy-Item menu\sdk\vicehook\LICENSE "$Stage\licenses\ViceHook-LICENSE.txt"
 Copy-Item menu\sdk\vicehook\LICENSE-nativedb "$Stage\licenses\NativeDB-LICENSE.txt"
-Copy-Item menu\assets\FamiljenGrotesk-OFL.txt "$Stage\licenses\FamiljenGrotesk-OFL.txt"
+Copy-Item menu\assets\Sora-OFL.txt "$Stage\licenses\Sora-OFL.txt"
+Run python @("-c", "import importlib.metadata as m, shutil, sys; shutil.copy(next(f.locate() for f in m.files('pillow') if f.name == 'LICENSE'), sys.argv[1])", "$Stage\licenses\Pillow-LICENSE.txt")
 
 Step "ViceHook, in the download (1.3.3)"
 # Nate: "add an updated version of vicehook to our install/update". The newest official ViceHook, checked against its

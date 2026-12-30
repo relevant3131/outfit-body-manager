@@ -178,48 +178,58 @@ void wheelCorners(int i, float cx, float cy, float s, float grow, float out[8]) 
     const float at[4][2] = {{r0, -half(r0 + grow) + 0.f}, {r0, half(r0 + grow)}, {r1, half(r1 - grow)}, {r1, -half(r1 - grow)}};
     for (int k = 0; k < 4; ++k) out[k * 2] = cx + ux * at[k][0] + vx * at[k][1], out[k * 2 + 1] = cy + uy * at[k][0] + vy * at[k][1];
 }
-void wheelFrame(const float* in, const float* out, int n, uint32_t c) {  // a line all round, between two outlines: its corners are mitred
-    for (int k = 0; k < n; ++k) {
-        const int j = (k + 1) % n;
-        polyP({in[k * 2], in[k * 2 + 1], in[j * 2], in[j * 2 + 1], out[j * 2], out[j * 2 + 1], out[k * 2], out[k * 2 + 1]}, c);
-    }
+// The same, clockwise from the far left corner, so the lit side is found the same way on every pane.
+void wheelAround(int i, float cx, float cy, float s, float grow, float out[8]) {
+    float q[8];
+    wheelCorners(i, cx, cy, s, grow, q);
+    for (int k = 0; k < 4; ++k) out[k * 2] = q[6 - k * 2], out[k * 2 + 1] = q[7 - k * 2];
 }
-// What's left of a convex shape on one side of a line (a * x + b * y <= c): the light on a pane ends where the pane does.
-std::vector<float> wheelCut(const std::vector<float>& in, float a, float b, float c) {
+std::vector<float> wheelRound(const float* p, int n, float r) {  // that outline with round corners
     std::vector<float> out;
-    const size_t n = in.size() / 2;
-    for (size_t i = 0; i < n; ++i) {
-        const float x0 = in[i * 2], y0 = in[i * 2 + 1], x1 = in[(i + 1) % n * 2], y1 = in[(i + 1) % n * 2 + 1], d0 = a * x0 + b * y0 - c, d1 = a * x1 + b * y1 - c;
-        if (d0 <= 0) out.push_back(x0), out.push_back(y0);
-        if ((d0 < 0) != (d1 < 0) && d0 != d1) out.push_back(x0 + (x1 - x0) * d0 / (d0 - d1)), out.push_back(y0 + (y1 - y0) * d0 / (d0 - d1));
+    const int steps = n > 4 ? 2 : 4;
+    for (int k = 0; k < n; ++k) {
+        const float *at = p + k * 2, *was = p + (k + n - 1) % n * 2, *next = p + (k + 1) % n * 2;
+        auto toward = [&](const float* q, int i) { const float d = std::max(0.01f, std::hypot(q[0] - at[0], q[1] - at[1])); return at[i] + (q[i] - at[i]) * std::min(0.5f, r / d); };
+        for (int i = 0; i <= steps; ++i) {
+            const float t = float(i) / float(steps), u = 1 - t;
+            for (int c = 0; c < 2; ++c) out.push_back(u * u * toward(was, c) + 2 * u * t * at[c] + t * t * toward(next, c));
+        }
     }
     return out;
 }
-void wheelLight(const float* p, int n, float cx, float cy, float s, float alpha) {  // as on the menu's panes: light falling in from its top, and two slanted bands of shine, across the whole wheel
-    const std::vector<float> shape(p, p + 2 * n);
-    float top = shape[1];
-    for (int k = 1; k < n; ++k) top = std::min(top, shape[size_t(k) * 2 + 1]);
-    const float deep = 90.f * s;
-    for (int k = 0; k < 6; ++k) {
-        const float y0 = top + deep * float(k) / 6.f, y1 = top + deep * float(k + 1) / 6.f;
-        polyP(wheelCut(wheelCut(shape, 0, 1, y1), 0, -1, -y0), withAlpha(0xFFFFFF00u | uint32_t(33.f * (1.f - (float(k) + 0.5f) / 6.f)), alpha));
-    }
-    const float w = 2 * kWheelOut * s, left = cx - w / 2, up = cy - w / 2;  // a band's line: x + 0.55 * (y - up) = left + w * t
-    for (const auto& t : {std::pair<float, float>{0.42f, 0.74f}, {0.80f, 0.86f}})
-        polyP(wheelCut(wheelCut(shape, 1, 0.55f, left + w * t.second + 0.55f * up), -1, -0.55f, -(left + w * t.first + 0.55f * up)), withAlpha(0xFFFFFF0D, alpha));
+void wheelRing(const std::vector<float>& out, const std::vector<float>& in, uint32_t c) {  // the line between two outlines, in one shape
+    std::vector<float> p = out;
+    p.push_back(out[0]), p.push_back(out[1]), p.push_back(in[0]), p.push_back(in[1]);
+    for (size_t i = in.size(); i >= 2; i -= 2) p.push_back(in[i - 2]), p.push_back(in[i - 1]);
+    polyP(p, c);
 }
-void wheelPane(const float* p, const float* line, const float* fine, int n, float cx, float cy, float s, float alpha, bool dim) {
-    polyP(std::vector<float>(p, p + 2 * n), withAlpha((K.tint & 0xFFFFFF00u) | uint32_t(K.solid * (dim ? 0.62f : 1.f) * 255.f + 0.5f), alpha));
-    wheelLight(p, n, cx, cy, s, alpha * (dim ? 0.6f : 1.f));
-    // light from above: each side of the edge as bright as it faces up, as the menu's panes have it
-    for (int k = 0; k < n; ++k) {
-        const int j = (k + 1) % n;
-        const float dx = p[j * 2] - p[k * 2], dy = p[j * 2 + 1] - p[k * 2 + 1], q = std::max(0.01f, std::sqrt(dx * dx + dy * dy));
-        const float up = dx / q;  // clockwise outlines: a side that runs right faces up
-        const float lit = (0.44f + 0.30f * up) * (dim ? 0.5f : 1.f);
-        polyP({p[k * 2], p[k * 2 + 1], p[j * 2], p[j * 2 + 1], line[j * 2], line[j * 2 + 1], line[k * 2], line[k * 2 + 1]}, withAlpha(0xFFFFFF00u | uint32_t(lit * 255.f), alpha));
+void wheelLight(const std::vector<float>& shape, float cx, float cy, float s, float alpha) {  // as on the menu's panes: light falling in from its top, and two slanted bands of shine, across the whole wheel
+    float top = shape[1];
+    for (size_t k = 1; k < shape.size(); k += 2) top = std::min(top, shape[k]);
+    const float deep = 72.f * s;
+    for (int k = 0; k < 12; ++k) {  // on whole pixels, so no line shows between them
+        const float y0 = std::round(top + deep * float(k) / 12.f), y1 = std::round(top + deep * float(k + 1) / 12.f), q = 1.f - (float(k) + 0.5f) / 12.f;
+        polyP(solCut(solCut(shape, 0, 1, y1), 0, -1, -y0), withAlpha(solSee(K.light, 0.08f * q + 0.20f * q * q * q), alpha));
     }
-    if (fine) for (int k = 0; k < n; ++k) { const int j = (k + 1) % n; lineP(fine[k * 2], fine[k * 2 + 1], fine[j * 2], fine[j * 2 + 1], 1, withAlpha(0xFFFFFF1C, alpha)); }
+    const float w = 2 * kWheelOut * s, left = cx - w / 2, up = cy - w / 2;  // a band's line: x + lean * (y - up) = left + w * t
+    for (const auto& t : {std::pair<float, float>{0.42f, 0.74f}, {0.80f, 0.86f}})
+        polyP(solCut(solCut(shape, 1, kSolLean, left + w * t.second + kSolLean * up), -1, -kSolLean, -(left + w * t.first + kSolLean * up)), withAlpha(solSee(K.light, 0.055f), alpha));
+}
+// A pane's edge, each side as bright as it faces up: two outlines, the outer one clockwise.
+void wheelEdge(const std::vector<float>& out, const std::vector<float>& in, uint32_t low, uint32_t high, float alpha) {
+    wheelRing(out, in, withAlpha(low, alpha));
+    const size_t n = out.size() / 2;
+    for (size_t k = 0; k < n; ++k) {
+        const size_t j = (k + 1) % n;
+        const float dx = out[j * 2] - out[k * 2], dy = out[j * 2 + 1] - out[k * 2 + 1], up = dx / std::max(0.01f, std::hypot(dx, dy));
+        if (up > 0.3f) polyP({out[k * 2], out[k * 2 + 1], out[j * 2], out[j * 2 + 1], in[j * 2], in[j * 2 + 1], in[k * 2], in[k * 2 + 1]}, withAlpha(high, alpha * (up - 0.3f) / 0.7f));
+    }
+}
+void wheelPane(const float* p, const float* line, int n, float cx, float cy, float s, float alpha, bool dim, bool lit = false) {
+    const std::vector<float> out = wheelRound(p, n, 15 * s), in = wheelRound(line, n, 13 * s);
+    polyP(out, lit ? withAlpha(mixRgb(K.acc, K.tint, 0.12f), alpha) : withAlpha(solSee(K.tint, K.solid * (dim ? 0.62f : 1.f)), alpha));
+    wheelLight(out, cx, cy, s, alpha * (dim ? 0.6f : lit ? 1.4f : 1.f));
+    wheelEdge(out, in, solSee(lit ? mixRgb(K.acc, 0xFFFFFFFF, 0.72f) : K.rim, dim ? 0.4f : 0.8f), solSee(lit ? 0xFFFFFFFF : K.light, dim ? 0.5f : 0.94f), alpha);
 }
 const char* wheelIcon(int group) {
     static const char* const kOf[] = {"stand", "sit", "lean", "lie", "dance", "drink", "phone", "weights", "broom", "person", "person", "group", "kneel", "cower", "box", "car", "wave", "paw", "star"};
@@ -244,17 +254,14 @@ void wheelDraw() {
     const float alpha = W.show * W.show * (3.f - 2.f * W.show);
     if (!g_look.newMenu) {  // the old menu's colours
         K.tint = C_PANEL | 0xFF, K.ink = C_TEXT | 0xFF, K.soft = C_DIM | 0xFF, K.acc = accentColour() | 0xFF, K.solid = 0.86f;
-        K.on = solOn(K.acc), K.line = (K.ink & 0xFFFFFF00u) | 0x4C;
+        K.on = solOn(K.acc), solLines();
     }
     const bool many = wheelPages() > 1, none = emotes::all().empty();
     const float s = g_winH / 1080.f * (0.96f + 0.04f * alpha), cx = g_winW / 2, cy = g_winH / 2 - 14.f * g_winH / 1080.f;
     auto pane = [&](int i, bool dim) {
-        float p[8], line[8], fine[8];
-        wheelCorners(i, cx, cy, s, 0, p), wheelCorners(i, cx, cy, s, -2 * s, line), wheelCorners(i, cx, cy, s, -6 * s, fine);
-        // clockwise from the far left corner, so the lit side is found the same way on every pane
-        auto order = [](float* q) { const float c[8] = {q[6], q[7], q[4], q[5], q[2], q[3], q[0], q[1]}; std::copy(c, c + 8, q); };
-        order(p), order(line), order(fine);
-        wheelPane(p, line, fine, 4, cx, cy, s, alpha, dim);
+        float p[8], line[8];
+        wheelAround(i, cx, cy, s, 0, p), wheelAround(i, cx, cy, s, -2.2f * s, line);
+        wheelPane(p, line, 4, cx, cy, s, alpha, dim);
     };
     auto words = [&](int i) {
         const bool sel = i == W.sel, stop = i == kStopAt;
@@ -266,7 +273,7 @@ void wheelDraw() {
         float size = 24.f * s;
         std::vector<std::string> l = wheelWrap(stop ? "Stop" : emotes::shortName(f->name), wide, size);
         auto big = [&] { return l.size() > 3 || std::any_of(l.begin(), l.end(), [&](const std::string& t) { return textW(t, size, F_HEAD) > wide; }); };
-        while (big() && size > 17.f * s) size -= 1.f * s, l = wheelWrap(stop ? "Stop" : emotes::shortName(f->name), wide, size);
+        while (big() && size > 14.f * s) size -= 1.f * s, l = wheelWrap(stop ? "Stop" : emotes::shortName(f->name), wide, size);
         if (l.size() > 3) l.resize(3), l.back() = fit(l.back() + " ........", wide, size, F_HEAD);
         const std::string note = ok ? "" : emotes::madeFor(f->name) == 'f' ? "Women only" : "Men only";
         const float lh = size * 1.1f, icon = 40.f * s, tall = icon + 9 * s + lh * float(l.size()) + (note.empty() ? 0 : 20 * s);
@@ -285,24 +292,22 @@ void wheelDraw() {
     {
         const float r = kWheelHub * s;
         auto ring8 = [&](float d, float* o) { for (int k = 0; k < 8; ++k) { const float a = (float(k) - 0.5f) * 0.78539816f, q = (r + d) * 1.0823922f; o[k * 2] = cx + std::sin(a) * q, o[k * 2 + 1] = cy - std::cos(a) * q; } };
-        float p[16], line[16], fine[16], in[16], out[16];
-        ring8(0, p), ring8(-2 * s, line), ring8(-6 * s, fine), ring8(3 * s, in), ring8(7 * s, out);
+        float p[16], line[16];
+        ring8(0, p), ring8(-2.2f * s, line);
         const bool sel = W.sel < 0;
-        if (sel) polyP(std::vector<float>(p, p + 16), withAlpha(K.acc, alpha)), wheelFrame(in, out, 8, withAlpha(0xFFFFFFFF, alpha));
-        else wheelPane(p, line, fine, 8, cx, cy, s, alpha, false);
+        wheelPane(p, line, 8, cx, cy, s, alpha, false, sel);
         const uint32_t ink = sel ? K.on : K.soft;
         const float d = 24.f * s, up = 12.f * s;
         lineP(cx - d, cy - up - d, cx + d, cy - up + d, 6 * s, withAlpha(ink, alpha)), lineP(cx - d, cy - up + d, cx + d, cy - up - d, 6 * s, withAlpha(ink, alpha));
         text("Do nothing", cx, cy + 40 * s, 20.f * s, withAlpha(ink, alpha), 1, F_HEAD);
     }
     for (int i = 0; i < 8; ++i) if (i != W.sel) words(i);
-    if (W.sel >= 0) {  // last: its frame lies over its neighbours
-        float p[8], in[8], out[8];
-        wheelCorners(W.sel, cx, cy, s, 0, p), wheelCorners(W.sel, cx, cy, s, 0, in), wheelCorners(W.sel, cx, cy, s, 5 * s, out);
+    if (W.sel >= 0) {  // last: its glow lies over its neighbours
+        float p[8], line[8], glow[8];
+        wheelAround(W.sel, cx, cy, s, 0, p), wheelAround(W.sel, cx, cy, s, -2.2f * s, line);
         const bool any = W.sel == kStopAt || (wheelAt(W.sel) && wheelFits(*wheelAt(W.sel)));
-        if (any) polyP(std::vector<float>(p, p + 8), withAlpha(K.acc, alpha));
-        else pane(W.sel, true);
-        wheelFrame(in, out, 4, withAlpha(any ? 0xFFFFFFFF : 0xFFFFFF80, alpha));
+        for (int k = 3; k > 0 && any; --k) wheelAround(W.sel, cx, cy, s, float(k) * 1.6f * s, glow), wheelRing(wheelRound(glow, 4, 17 * s), wheelRound(p, 4, 15 * s), withAlpha(solSee(K.acc, 0.16f), alpha));
+        wheelPane(p, line, 4, cx, cy, s, alpha, !any, any);
         words(W.sel);
     }
     // under it: what to do, and which wheel this is
@@ -313,12 +318,7 @@ void wheelDraw() {
     const std::string b1 = W.byKey ? "Q" : ps ? "L1" : "LB", b2 = W.byKey ? "E" : ps ? "R1" : "RB", back = W.byKey ? "Esc" : ps ? "O" : "B", at = util::fmt("Wheel %d of %d", W.page + 1, wheelPages());
     float w = 40 * s + textW(say, k * s, F_HEAD) + 24 * s + keyW(back, "Close") - 22 * s + (many ? 22 * s + keyW(b1, "") + keyW(b2, at) - 22 * s : 0.f);
     float x = cx - w / 2;
-    const float solid = K.solid;
-    K.solid = std::max(K.solid, 0.8f);  // small words over a live game
-    const float ls = g_l.s;
-    g_l.s = s;                          // the glass is drawn at the wheel's size, not the last menu page's
-    solGlass(x, y, w, h, alpha);
-    g_l.s = ls, K.solid = solid;
+    solGlass(x, y, w, h, alpha, s, 0.8f);  // small words over a live game
     x += 20 * s;
     text(say, x, y + h / 2, k * s, withAlpha(K.ink, alpha), 0, F_HEAD), x += textW(say, k * s, F_HEAD) + 24 * s;
     x = solKey(x, y + h / 2, back, "Close", s, alpha, k);

@@ -52,22 +52,22 @@ static float ownWidth(int which, const char* s) {
 struct Played { std::string file; float volume; double at; };
 static std::vector<Played> g_played;
 static int g_pictures = 0;
-static int fakeFont(const char* path, int, BOOL) { const int k = std::string(path).find("Bold") != std::string::npos; readFont(assetsDir() + (k ? "FamiljenGrotesk-Bold.ttf" : "FamiljenGrotesk-Medium.ttf"), &g_own[k]); return 100 + k; }
+static int fakeFont(const char* path, int, BOOL) { const int k = std::string(path).find("Bold") != std::string::npos; readFont(assetsDir() + (k ? "Sora-Bold.ttf" : "Sora-Medium.ttf"), &g_own[k]); return 100 + k; }
 static int fakeTexture(const char* path) { return std::string(path).find("banner") != std::string::npos ? 7 : -1; }
-static BOOL fakeImageInfo(int, int* w, int* h, int*, int*) { *w = 1120, *h = 560; return TRUE; }
+static BOOL fakeImageInfo(int, int* w, int* h, int*, int*) { *w = 1120, *h = 630; return TRUE; }
 static void fakeImagePart(int, float sx, float sy, float sw, float sh, float x, float y, float w, float h, float a) {
     checkXY(x, y, w, h);
     ++g_pictures;
-    if (sx < -0.5f || sy < -0.5f || sx + sw > 1120.5f || sy + sh > 560.5f) ++g_bad;
+    if (sx < -0.5f || sy < -0.5f || sx + sw > 1120.5f || sy + sh > 630.5f) ++g_bad;
     if (g_capture) fprintf(g_capture, "{\"k\":\"img\",\"s\":[%g,%g,%g,%g],\"x\":%g,\"y\":%g,\"w\":%g,\"h\":%g,\"al\":%g}\n", sx, sy, sw, sh, x, y, w, h, a);
 }
 static int g_fades = 0, g_blurs = 0;
 static bool g_frames = false;  // the game's own picture is drawn in (in_frame=1)
-static void fakeGradient(float x, float y, float w, float h, uint32_t a, uint32_t b, int across, float, float) {
+static void fakeGradient(float x, float y, float w, float h, uint32_t a, uint32_t b, int across, float r, float line) {
     checkXY(x, y, w, h);
     ++g_fades;
-    if (w <= 0 || h <= 0) ++g_bad;
-    if (g_capture) fprintf(g_capture, "{\"k\":\"grad\",\"x\":%g,\"y\":%g,\"w\":%g,\"h\":%g,\"c\":%u,\"c2\":%u,\"across\":%d}\n", x, y, w, h, a, b, across);
+    if (w <= 0 || h <= 0 || r < 0 || line < 0) ++g_bad;
+    if (g_capture) fprintf(g_capture, "{\"k\":\"grad\",\"x\":%g,\"y\":%g,\"w\":%g,\"h\":%g,\"c\":%u,\"c2\":%u,\"across\":%d,\"r\":%g,\"line\":%g}\n", x, y, w, h, a, b, across, r, line);
 }
 static void fakeBlur(float x, float y, float w, float h, float st, uint32_t) {
     checkXY(x, y, w, h);

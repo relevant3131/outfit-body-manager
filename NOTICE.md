@@ -15,8 +15,10 @@ licence; the licence texts are in the `licenses\` folder of every release.
   `menu/sdk/vicehook/`) is compiled against; its licence is `licenses\ViceHook-LICENSE.txt`.
 - **GTA VI NativeDB** names in ViceHook's SDK (`natives.h`), Creative Commons Attribution 4.0 (CC BY 4.0,
   https://creativecommons.org/licenses/by/4.0/): `licenses\NativeDB-LICENSE.txt`.
-- **Familjen Grotesk** (the new menu's lettering, `menu/assets/`), Copyright 2021 The Familjen Grotesk Project Authors
-  (https://github.com/Familjen-Sthlm/Familjen-Grotesk), SIL Open Font License 1.1: `licenses\FamiljenGrotesk-OFL.txt`.
+- **Sora** (the lettering of the menu and the app, `menu/assets/`), Copyright 2019 The Sora Project Authors
+  (https://github.com/sora-xor/sora-font), SIL Open Font License 1.1: `licenses\Sora-OFL.txt`.
+- **Pillow** (draws the app's window), Copyright 1997-2011 Secret Labs AB, 1995-2011 Fredrik Lundh and contributors, 2010 Jeffrey A. Clark and
+  contributors (https://github.com/python-pillow/Pillow), MIT-CMU License: `licenses\Pillow-LICENSE.txt`.
 - **Python** and **Tcl/Tk** (in OutfitBodyManager.exe, made with PyInstaller): PSF License Agreement and the Tcl/Tk
   licence. PyInstaller's bootloader is GPL with an exception that allows shipping programs built with it under any
   licence.

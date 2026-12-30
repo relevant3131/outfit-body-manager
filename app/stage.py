@@ -34,7 +34,8 @@ def ease(t):
 
 def load_fonts():
     """Sora for this program only: nothing is installed on the PC. Call it before the window is made."""
-    files = sorted(ASSETS.glob("Sora-*.ttf"))
+    menus = ASSETS.parent.parent / "menu" / "assets"  # the menu's two weights; in the built app all three are in ASSETS
+    files = sorted(ASSETS.glob("Sora-*.ttf")) + sorted(menus.glob("Sora-*.ttf"))
     if sys.platform == "win32":
         import ctypes
         for f in files:
@@ -42,7 +43,7 @@ def load_fonts():
     elif "FONTCONFIG_FILE" not in os.environ:  # run from its source on Linux
         conf = os.path.join(tempfile.mkdtemp(), "fonts.conf")
         with open(conf, "w", encoding="utf-8") as f:
-            f.write(f'<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>{ASSETS}</dir>'
+            f.write(f'<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>{ASSETS}</dir><dir>{menus}</dir>'
                     "<include ignore_missing=\"yes\">/etc/fonts/fonts.conf</include></fontconfig>")
         os.environ["FONTCONFIG_FILE"] = conf
 
