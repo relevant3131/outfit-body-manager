@@ -63,6 +63,7 @@ Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windo
              "--add-data", "$Root\languages;languages",  # 2.0.0: the menu's language files
              "--specpath", "$Work\pyi", "--distpath", "$Work\pyidist", "app\outfit_manager.py")
 Copy-Item "$Work\pyidist\OutfitBodyManager\*" $Stage -Recurse -Force
+foreach ($f in Get-ChildItem "languages\*.po") { if (-not (Test-Path "$Stage\_internal\languages\$($f.Name)")) { throw "$($f.Name) isn't in the app" } }
 
 Step "Scripts, docs and licences"
 foreach ($f in @("install.bat", "update.bat", "uninstall.bat", "update.cfg", "choose_mods.ps1", "tidy_installs.ps1", "get_vicehook.ps1", "BEFORE-YOU-INSTALL.txt", "runners.json", "install.sh")) { Copy-Item "installer\$f" $Stage }
