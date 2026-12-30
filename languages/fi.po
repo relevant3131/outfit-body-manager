@@ -1,0 +1,107 @@
+# SolaceVI in Suomi. How a line is fixed: languages/README.md
+msgid ""
+msgstr ""
+"Language: fi\n"
+"X-Name: Suomi\n"
+"X-Checked: no\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "My Looks"
+msgstr "Omat lookit"
+
+msgid "Saved"
+msgstr "Tallennetut"
+
+msgid "Your look"
+msgstr "Ulkonäkösi"
+
+msgid "World"
+msgstr "Maailma"
+
+msgid "Help"
+msgstr "Apua"
+
+msgid "Swap"
+msgstr "Vaihda"
+
+msgid "Clothes"
+msgstr "Vaatteet"
+
+msgid "Hair & Makeup"
+msgstr "Hiukset ja meikki"
+
+msgid "Body & Face"
+msgstr "Vartalo ja kasvot"
+
+msgid "Director"
+msgstr "Ohjaaja"
+
+msgid "Weather"
+msgstr "Sää"
+
+msgid "Undo & Fix"
+msgstr "Kumoa ja korjaa"
+
+msgid "Settings"
+msgstr "Asetukset"
+
+msgid "outfit"
+msgstr "asu"
+
+msgid "outfits"
+msgstr "asua"
+
+msgid "character"
+msgstr "hahmo"
+
+msgid "characters"
+msgstr "hahmoa"
+
+msgid "Your saved outfits and characters."
+msgstr "Tallentamasi asut ja hahmot."
+
+msgid "Every piece of clothing in the game, for free."
+msgstr "Kaikki pelin vaatteet ilmaiseksi."
+
+msgid "Buttons, colors, size and sounds of this menu."
+msgstr "Tämän valikon painikkeet, värit, koko ja äänet."
+
+msgid "Lock Controls"
+msgstr "Lukitse ohjaimet"
+
+msgid "Only walk and look"
+msgstr "Vain kävely ja katselu"
+
+msgid "On"
+msgstr "Päällä"
+
+msgid "Off"
+msgstr "Pois"
+
+msgid "Select"
+msgstr "Valitse"
+
+msgid "Back"
+msgstr "Takaisin"
+
+msgid "Close"
+msgstr "Sulje"
+
+msgid "Undo"
+msgstr "Kumoa"
+
+msgid "Change"
+msgstr "Muuta"
+
+msgid "Done"
+msgstr "Valmis"
+
+msgid "Cancel"
+msgstr "Peruuta"
+
+msgid "Home"
+msgstr "Alku"
+
+msgid "Language"
+msgstr "Kieli"

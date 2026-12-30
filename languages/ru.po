@@ -1,0 +1,108 @@
+# SolaceVI in Русский. How a line is fixed: languages/README.md
+msgid ""
+msgstr ""
+"Language: ru\n"
+"X-Name: Русский\n"
+"X-Checked: no\n"
+"X-Font: Onest\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "My Looks"
+msgstr "Мои образы"
+
+msgid "Saved"
+msgstr "Сохранённое"
+
+msgid "Your look"
+msgstr "Твой образ"
+
+msgid "World"
+msgstr "Мир"
+
+msgid "Help"
+msgstr "Помощь"
+
+msgid "Swap"
+msgstr "Замена"
+
+msgid "Clothes"
+msgstr "Одежда"
+
+msgid "Hair & Makeup"
+msgstr "Волосы и макияж"
+
+msgid "Body & Face"
+msgstr "Тело и лицо"
+
+msgid "Director"
+msgstr "Режиссёр"
+
+msgid "Weather"
+msgstr "Погода"
+
+msgid "Undo & Fix"
+msgstr "Отмена и починка"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "outfit"
+msgstr "образ"
+
+msgid "outfits"
+msgstr "образов"
+
+msgid "character"
+msgstr "персонаж"
+
+msgid "characters"
+msgstr "персонажей"
+
+msgid "Your saved outfits and characters."
+msgstr "Твои сохранённые образы и персонажи."
+
+msgid "Every piece of clothing in the game, for free."
+msgstr "Вся одежда из игры, бесплатно."
+
+msgid "Buttons, colors, size and sounds of this menu."
+msgstr "Кнопки, цвета, размер и звуки этого меню."
+
+msgid "Lock Controls"
+msgstr "Блокировка управления"
+
+msgid "Only walk and look"
+msgstr "Только ходить и смотреть"
+
+msgid "On"
+msgstr "Вкл."
+
+msgid "Off"
+msgstr "Выкл."
+
+msgid "Select"
+msgstr "Выбрать"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Undo"
+msgstr "Отменить"
+
+msgid "Change"
+msgstr "Изменить"
+
+msgid "Done"
+msgstr "Готово"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Home"
+msgstr "Главная"
+
+msgid "Language"
+msgstr "Язык"
