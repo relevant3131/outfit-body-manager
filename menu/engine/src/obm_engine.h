@@ -822,10 +822,8 @@ double testSearchGap(int missed);
 #endif
 }  // namespace facemesh
 namespace haircolour {
-bool supported();
-void rows(ui::Menu& m);
 void tick(double now);  // UI fiber, every frame
-bool gameOwn(int lead);  // 1.3.3: Any Hair Colour back to the game's own for lead 0 Lucia / 1 Jason (true: one was on)
+bool gameOwn(int lead);  // 1.3.3: a colour of their own back to the game's own for lead 0 Lucia / 1 Jason (true: one was on)
 int placeKind(uint32_t place);  // 1.3.6: 0 the head's hair (and colour), 1 beard, brows, chest hair (and colour), -1 neither
 // 1.3.8: a colour from the Wardrobe's colour lists went on for lead (t 0 the head's hair, 1 facial hair and brows): the
 // sliders' colour for it is let go, so the last choice of the two is the one drawn (true: one was on)
@@ -843,6 +841,10 @@ void follow(const Ped& p, uint32_t set);
 uint32_t following(const Ped& p);
 bool gameSets(const Ped& p, std::vector<uint32_t>* out);
 double setsApart(uint32_t a, uint32_t b);
+// 2.0.0 beta 34, a colour on only for a look (Preview While Browsing): on the head (0) or the face (1), this set is drawn instead of any
+// other (0: the one the game gives it), until showEnd. Nothing that's kept changes.
+void show(const Ped& p, int place, uint32_t set);
+void showEnd();
 // 2.0.0 beta 30, a friend: the sets their head's hair is drawn in, and `write` (not 0) put on it. false: they can't be read. Its own fault switch.
 bool friendSets(const Ped& p, std::vector<uint32_t>* out, uint32_t write);
 }  // namespace haircolour
@@ -1073,6 +1075,7 @@ bool canDress(std::string* why = nullptr);
 bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why = nullptr);
 // 0.13.1: the look p wears now built again as a whole, so the game hides the body under the clothes it wears now; asynchronous.
 bool rebuild(const Ped& p, std::string* why = nullptr);
+unsigned rebuilds();  // 2.0.0 beta 34: how many of those there have been
 bool rebuildOther(const Ped& p, std::string* why = nullptr);  // 2.0.0 beta 30: the same for somebody who isn't the one you play; a fault switches only this off
 bool remove(const Ped& p, const std::vector<uint32_t>& categories, std::string* why = nullptr);
 StripResult plan(const std::vector<uint32_t>& categories, bool bodyKnown = false);  // what would come off (requested, base, leftOn): no game calls
@@ -1164,6 +1167,8 @@ bool* repairAuto();                       // 0.13.1: Repair Automatically (a lea
 bool savesHeld();                         // 0.13.1: the game's saves wait now (a lead isn't themselves)
 void holdPauseSaves(const char* why);     // 2.0.0, every frame: the pause menu's Save too, where ViceHook can
 bool pauseSavesHeld();                   // 2.0.0 beta 5: that works here, and saves are held while you're somebody else
+bool saveComing();                        // 2.0.0 beta 34: one waits, or is being written
+bool mayBuild(const Ped& p);              // 2.0.0 beta 34: on their feet and free: a whole build in a car can throw them out of it
 bool saveGoing();                         // 1.4.2: one was let go with a look on, and the check after it is still to come
 void testAuto(bool on);                   // the simulator: Repair Automatically on or off for a test
 void testHoldModel(bool on);              // the simulator: Hold Saves While a Model on or off (0.13.1)
@@ -1640,11 +1645,12 @@ int dressPed(const Ped& p, const std::string& list);  // 1.3.2, worker: a saved 
 int copyOutfitOf(const Ped& from, std::string* who);  // 1.1.0, worker: their clothes (not hair) on you; failed pieces, -1 look, -2 nothing
 std::vector<metaped::Worn> clothesOf(const Ped& from);  // 1.3.9: those clothes, read now
 int copyOutfit(const std::vector<metaped::Worn>& pieces, const std::string& whose);  // 1.3.9, worker: and put on you, as copyOutfitOf does
-// Outfit & Body Manager 1.2.0, for the clothing pictures: the piece Preview While Browsing has on now (its item), on
-// whom, the part its camera is on (0 whole body, 1 head, 2 top, 3 legs, 4 feet, 5 hands) and when it went on; false
-// when none is on, its camera isn't, or one is being changed. previewPause(true): no new piece goes on until false.
-bool previewNow(uint32_t* item, Ped* who, int* part, double* since);
-void previewPause(bool on);
+// Preview While Browsing: a piece is on only for a look (2.0.0 beta 34: jobs::busy() says so too); take it off now; the setting, kept
+// with the menu's own (setPreviewSaved: it was switched).
+bool previewing();
+void previewStop();
+bool* previewWanted();
+void setPreviewSaved(void (*saved)());
 }  // namespace wardrobe
 namespace bodyshape {
 bool serviceGet(const std::string& who, json::Value* out, std::string* why);   // who: "jason", "lucia", "" the played one

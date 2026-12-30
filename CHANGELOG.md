@@ -2,6 +2,23 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.0 beta 34 (a very early test build, not a release)
+
+Not tried in the game yet; the checks outside it pass.
+
+- **Preview While Browsing works again.** It was switched off whenever you had somebody's look on, and forgotten at every start. Now it works as Lucia,
+  as Jason and as either one's ped, in the lists of clothes, hair, hair colors, makeup, nails and tattoos, in Extra Pieces and in the search. Rest on a
+  piece and it goes on, move on and it comes off, leave and you're exactly as you were. Nothing of it is saved, by you or by the game: an autosave
+  waits for it to be off. Stay on a piece a moment longer and the body under it, or the hair's color, is drawn right too.
+- The switch is on top of each list. It's still off until you turn it on, and now it's remembered after a restart.
+- Costumes aren't previewed, and neither is a piece another mod has to build you again for.
+- **Lock Controls stays on until you turn it off**, after closing the menu and after a restart too. With the menu closed the game has all of its controls.
+- **Hair & Makeup is shorter.** The sliders for a hair and beard color of your own are out, and so is the Beard and brows group. Eyebrows and Brow Gel are
+  under Hair now. Jason has Facial Hair and Facial Hair Color there too. A look you saved with a color of its own still loads in that color.
+- **The ZexM rows are out of story mode for now**: copying your looks to ZexM, and Looks for ZexM. The looks you saved for it are kept, and in ZexM itself the
+  menu is as it was.
+- Stand Straight has no beta mark anymore.
+
 ## 2.0.0 beta 33 (a very early test build, not a release)
 
 Not tried in the game yet; the checks outside it pass.

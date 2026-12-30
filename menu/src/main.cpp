@@ -109,6 +109,7 @@ void onResetYes(void*) {
     omui::look() = omui::Look();
     omui::look().newMenu = newOne;
     omui::keys() = omui::Keys();
+    *wardrobe::previewWanted() = false;
     pullSettings();
     omui::applyTheme();
     omui::saveSettings();
@@ -353,13 +354,12 @@ void buildMenus() {
         m.link("SP Outfits", library::outfitsPage(), "What the Wardrobe has on you: clothes, hair, makeup, tattoos. They go on whichever character you have now, so you "
                "can change outfits once your character is done.")
             .val([] { return util::fmt("%d", library::count(true)); });
-        // 1.4.1 (Nate: "SP Characters, SP Outfits, MP Characters, MP Outfits"): ZexM's, with lists of their own
-        m.link("MP Characters", library::mpBothPage(), session::ownPed() ? "Become anyone in the game, save who you are, or be someone you saved: face, body, hair and clothes."
-                                                                       : "Characters for ZexM, the multiplayer. Convert them from SP Characters, or save who you are now. They go on in ZexM.")
-            .val([] { return util::fmt("%d", library::countMp(false)); });
-        m.link("MP Outfits", library::mpOutfitsPage(), session::ownPed() ? "Outfits saved for ZexM. They go on whoever you are there."
-                                                                    : "Outfits for ZexM, the multiplayer. Convert them from SP Outfits, or save what you wear. They go on in ZexM.")
-            .val([] { return util::fmt("%d", library::countMp(true)); });
+        if (session::on()) {  // 1.4.1: ZexM's, with lists of their own (2.0.0 beta 34: only there)
+            m.link("MP Characters", library::mpBothPage(), "Become anyone in the game, save who you are, or be someone you saved: face, body, hair and clothes.")
+                .val([] { return util::fmt("%d", library::countMp(false)); });
+            m.link("MP Outfits", library::mpOutfitsPage(), "Outfits saved for ZexM. They go on whoever you are there.")
+                .val([] { return util::fmt("%d", library::countMp(true)); });
+        }
         m.link("Wardrobe", wardrobeM, "Clothes, hairstyles, tattoos and accessories, owned or not. Copy what someone near "
                "you is wearing, take everything off, or put the story outfit back.");
         m.link("Face & Body", faceBody, "Someone else's face or body, the whole person near you, every Body Shape slider, Undo, "
@@ -395,6 +395,7 @@ void buildMenus() {
     bodyshape::setWornSize(faces::wornSize);
     failsafe::setHold([] { return faces::bodySwappedNow(); });
     wardrobe::setShownName([] { return faces::personNow(); });  // 1.3.9
+    wardrobe::setPreviewSaved(omui::saveSettings);
     wardrobe::setLiveWhen([] { return faces::swappedNow(); });  // 1.2.0: Wardrobe picks over a swap, with no build
     wearlook::setGuardHold([] { return faces::swappedNow(); });  // 1.2.0: the way-back guard doesn't fight a swap
     failsafe::setOnRestore(faces::forgetSwaps);             // 1.2.0: a restore forgets the swap (it isn't put back over it)
@@ -446,7 +447,7 @@ void tickAll(double now, float dt) {
     part("other", [&] { walkstyle::tick(now); });             // 2.0.0 beta 10: Characters > Walking Styles
     part("weather", [&] { weather::tick(now); });             // 1.3.3: Director > Weather kept
     part("hair colour", [&] { hairfollow::tick(now); });      // 2.0.0 beta 10: a colour of the list on hair that doesn't take it by itself
-    part("hair colour", [&] { haircolour::tick(now); });      // Any Hair Colour (1.3.2): the colour picked kept on the hair
+    part("hair colour", [&] { haircolour::tick(now); });      // 1.3.2: a saved look's own colour kept on the hair
 }
 
 void uiMain() {

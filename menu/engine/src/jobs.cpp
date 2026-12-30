@@ -16,6 +16,7 @@ struct Job {
 std::vector<Job> g_queue;
 std::string g_current;
 unsigned g_ran = 0;
+bool g_hold = false;
 }  // namespace
 
 bool post(const char* label, std::function<void()> fn) {
@@ -28,7 +29,9 @@ bool post(const char* label, std::function<void()> fn) {
 }
 
 size_t queued() { return g_queue.size(); }
-bool busy() { return !g_current.empty() || !g_queue.empty(); }
+bool working() { return !g_current.empty() || !g_queue.empty(); }
+bool busy() { return g_hold || working(); }
+void hold(bool on) { g_hold = on; }
 const char* current() { return g_current.c_str(); }
 unsigned ran() { return g_ran; }
 

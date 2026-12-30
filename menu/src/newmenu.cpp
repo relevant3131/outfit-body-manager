@@ -38,7 +38,7 @@ const Tile kHome[] = {  // width: in twelfths of the menu
     {"Saved", kMyLooks, LOOKS, "hanger", 12, 96, "Your saved outfits and characters."},
     {"Your look", "Swap", SWAP, "swap", 3, 0, "Take someone else's face, body, outfit, or all of them."},
     {"", "Clothes", CLOTHES, "shirt", 3, 0, "Every piece of clothing in the game, for free."},
-    {"", "Hair & Makeup", HAIR, "hair", 3, 0, "Hairstyles, hair color, beard, brows, makeup and nails."},
+    {"", "Hair & Makeup", HAIR, "hair", 3, 0, "Hairstyles, hair color, brows, makeup and nails."},
     {"", "Body & Face", BODY, "body", 3, 0, "Sliders for your body and face, tattoos, body hair and skin."},
     {"World", "Director", DIRECTOR, "clap", 3, 0, "Add people, pose them and play animations. Save the scene."},
     {"", "Weather", WEATHER, "sun", 3, 0, "Sun, rain, storms or snow, for as long as you like."},
@@ -64,7 +64,7 @@ const std::map<std::string, Page>& pages() {
                                                  {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
                       {"-yours", {{"@more"}}},
                       {"-bodies", {{"Bodies", nullptr, "Save or put on just a face and body. Your clothes stay on."}, {"Walking Styles"}}}}, {"Convert All to MP"}}},
-        // the same two for ZexM, the multiplayer: from Saving Options, and in ZexM behind the My Looks tile
+        // the same two for ZexM, the multiplayer: only there, behind the My Looks tile
         {"mp_outfits", {{{"-save", {{"They Go On in ZexM"}, {"Save My Outfit", nullptr, "Saves everything you have on. It gets a name by itself."},
                                     {"Save As...", "Save With a Name...", "The same, but you type the name."}}},
                          {"-yours", {{"@more"}}},
@@ -112,10 +112,8 @@ const std::map<std::string, Page>& pages() {
                              {"Clothing", "Hair & Body", "Wearing Now", "Take Off Everything", "Put Clothes Back", "Body Layers"}}},
         {"hair_new", {{{"Hair", {{"Wardrobe"}, {"Hairstyles"}, {"Hair Color"},  // (a ped's list of them: beta 10, it was at the bottom)
                                  {"Hair Color Picker", "Hair Color", "Every hair color in the game, one after the other."},
-                                 {"More Hair Colors"}, {"Any Hair Colour", "Your Own Hair Color", nullptr}, {"Hair Red"}, {"Hair Green"}, {"Hair Blue"}}},
-                       {"Beard and brows", {{"Facial Hair"}, {"Facial Hair Color"}, {"Facial Hair & Brow Color Picker", "Beard & Brow Color"},
-                                            {"Any Facial Hair & Brow Colour", "Your Own Beard & Brow Color"}, {"Facial Hair Red", "Beard Red"}, {"Facial Hair Green", "Beard Green"}, {"Facial Hair Blue", "Beard Blue"},
-                                            {"Eyebrows"}, {"Brow Gel"}}},
+                                 {"More Hair Colors"}, {"Eyebrows"}, {"Brow Gel"},
+                                 {"Facial Hair"}, {"Facial Hair Color", nullptr, "Every beard and mustache color in the game. Your brows take it too."}}},  // men's
                        {"Makeup and nails", {{"Makeup"}, {"Someone Else's Makeup"}, {"Lashes"}, {"Nails"}, {"Remove My Makeup", nullptr, "Takes all your makeup off."}, {"@more"}}}},
                       {"Tattoos", "Earrings*", "Piercings*", "Grillz", "Chest Hair", "Body Hair", "Skin Details", "Makeup From Someone"}}},
         {"body_shape", {{{"Body", {{"Not Available"}, {"Body Fat", nullptr, "Fat on every part at once."}, {"Body Muscle", nullptr, "Muscle on every part at once."},
@@ -265,6 +263,8 @@ void hairPage(ui::Menu& m) {
     m.items = rowsOf(linkTo(root, "Hair & Body"));
     std::vector<ui::Item> face = rowsOf(wardrobe::makeupPage());
     for (const ui::Item& it : face) addNamed(m, {it}, {it.key.c_str()});
+    // 2.0.0 beta 34: a beard and its color are Jason's; the row that goes through the colors isn't needed beside the list with all of them
+    m.items.erase(std::remove_if(m.items.begin(), m.items.end(), [](const ui::Item& x) { return isRow(x, "Facial Hair & Brow Color Picker") || (game::lead() == 0 && isRow(x, "Facial Hair*")); }), m.items.end());
     m.link("Someone Else's Makeup", faces::swapPage(), "Pick anyone in the game and wear their makeup.", [] { faces::swapFor("makeup"); });
     m.items.back().icon = "person";
 }
@@ -455,8 +455,10 @@ int build(const Old& old) {
         for (ui::Item x : m.items) if (x.key == "Convert All to MP") x.label = x.key = "Copy All Outfits to ZexM", x.desc = "A copy of each saved outfit for ZexM, the multiplayer. These stay.", only.items.push_back(x);
         for (ui::Item x : rowsOf(library::bothPage())) if (x.key == "Convert All to MP") x.label = x.key = "Copy All Characters to ZexM", x.desc = "A copy of each saved character for ZexM, the multiplayer. These stay.", only.items.push_back(x);
         m.items = std::move(only.items);
-        m.link("Looks for ZexM", library::mpOutfitsPage(), "Your outfits and characters for ZexM, the multiplayer.");
-        m.items.back().icon = "group";
+        if (session::on()) {  // 2.0.0 beta 34 (Nate: "remove copy to zexm and looks from zexm features from the menu for now"): only in ZexM itself
+            m.link("Looks for ZexM", library::mpOutfitsPage(), "Your outfits and characters for ZexM, the multiplayer.");
+            m.items.back().icon = "group";
+        }
         addRows(m, slots);
     };
     grow(library::outfitsPage(), nullptr, [](ui::Menu& m) {
