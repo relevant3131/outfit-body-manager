@@ -18,6 +18,8 @@ SDKI="$XWIN/sdk/include/$SDK_VER"; SDKL="$XWIN/sdk/lib/$SDK_VER"; [ -d "$SDKL" ]
 CL="clang-cl --target=x86_64-pc-windows-msvc -fms-compatibility-version=19.40 /nologo /std:c++17 /O2 /EHsc /MT /Brepro /utf-8 /D_CRT_SECURE_NO_WARNINGS -imsvc $XWIN/crt/include -imsvc $SDKI/ucrt -imsvc $SDKI/um -imsvc $SDKI/shared -Wno-microsoft-include -Wno-pragma-pack -Wno-nonportable-include-path -Wno-unknown-pragmas"
 M=$ROOT/menu
 llvm-lib /nologo /machine:x64 /def:"$M/sdk/vicehook/ViceHook.def" /out:"$W/ViceHook.lib"
+N=600; echo "// The languages, one line a file. Written by the build." > "$M/src/languages.rc"  # as menu/build.bat does it
+for f in "$ROOT"/languages/*.po; do echo "$N RCDATA \"../../languages/$(basename "$f")\"" >> "$M/src/languages.rc"; N=$((N + 1)); done
 llvm-rc /nologo /I "$SDKI/um" /I "$SDKI/shared" /I "$XWIN/crt/include" /I "$M/src" /FO "$W/OutfitBodyManager.res" "$M/src/OutfitBodyManager.rc"
 for f in "$M"/src/*.cpp "$M"/engine/src/*.cpp; do
   $CL -w /I"$M/sdk/vicehook/inc" /I"$M/engine/src" /I"$M/src" /c "$f" /Fo"$W/obj/$(basename "$(dirname "$(dirname "$f")")")_$(basename "$f" .cpp).obj"

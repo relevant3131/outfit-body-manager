@@ -159,7 +159,7 @@ void validateSome(int budget) {
 }
 
 std::string vehicleName(const Model& m) {
-    return i18n::name("vehicle", m.name, m.title.empty() ? prettyName(m.name) : m.title);
+    return std::string(m.title.empty() ? prettyName(m.name) : m.title);
 }
 std::string vehicleName(uint64_t key) {
     for (const Model& m : g_list[VEHICLES])

@@ -1,7 +1,7 @@
 // 2.0.0 beta 2: what ViceHook gives the new menu's look (skin.cpp): a lettering of its own (real widths, off the font file), a
 // picture and sounds. Part of menu_test.cpp.
 struct OwnFont { std::map<uint32_t, float> adv; float def = 0.5f; };
-static OwnFont g_own[2];
+static OwnFont g_own[4];  // the menu's two weights, and the two with the Russian letters
 static std::string assetsDir() { const std::string f = __FILE__; return f.substr(0, f.rfind('/')) + "/../../menu/assets/"; }
 static void readFont(const std::string& path, OwnFont* out) {
     FILE* f = fopen(path.c_str(), "rb");
@@ -44,15 +44,20 @@ static float ownWidth(int which, const char* s) {
     for (const uint8_t* p = reinterpret_cast<const uint8_t*>(s); p && *p;) {
         uint32_t c = *p++;
         if (c >= 0xC0) { const int n = c >= 0xE0 ? 2 : 1; c &= n == 2 ? 15 : 31; for (int i = 0; i < n && *p; ++i) c = c << 6 | (*p++ & 63); }
-        const auto it = g_own[which & 1].adv.find(c);
-        w += it == g_own[which & 1].adv.end() ? g_own[which & 1].def : it->second;
+        const auto it = g_own[which & 3].adv.find(c);
+        w += it == g_own[which & 3].adv.end() ? g_own[which & 3].def : it->second;
     }
     return w;
 }
 struct Played { std::string file; float volume; double at; };
 static std::vector<Played> g_played;
 static int g_pictures = 0;
-static int fakeFont(const char* path, int, BOOL) { const int k = std::string(path).find("Bold") != std::string::npos; readFont(assetsDir() + (k ? "FamiljenGrotesk-Bold.ttf" : "FamiljenGrotesk-Medium.ttf"), &g_own[k]); return 100 + k; }
+static int fakeFont(const char* path, int, BOOL) {
+    const std::string p = path;
+    const int k = (p.find("Bold") != std::string::npos ? 1 : 0) + (p.find("Onest") != std::string::npos ? 2 : 0);
+    readFont(assetsDir() + p.substr(p.find_last_of("\\/") + 1), &g_own[k]);
+    return 100 + k;
+}
 static int fakeTexture(const char* path) { return std::string(path).find("banner") != std::string::npos ? 7 : -1; }
 static BOOL fakeImageInfo(int, int* w, int* h, int*, int*) { *w = 1120, *h = 560; return TRUE; }
 static void fakeImagePart(int, float sx, float sy, float sw, float sh, float x, float y, float w, float h, float a) {
@@ -89,5 +94,6 @@ static void lookStandIns() {
     e["drawImagePart"] = reinterpret_cast<FARPROC>(&fakeImagePart), e["audioPlay"] = reinterpret_cast<FARPROC>(&fakeAudio), e["audioStop"] = reinterpret_cast<FARPROC>(&fakeAudioStop);
     e["drawGradient"] = reinterpret_cast<FARPROC>(&fakeGradient), e["drawBlur"] = reinterpret_cast<FARPROC>(&fakeBlur), e["presentSeen"] = reinterpret_cast<FARPROC>(&fakeSeen);
     skin::init();
+    skin::font(false, true);  // the Russian letters: else looked up when they are first drawn
     e.clear();
 }

@@ -856,7 +856,7 @@ void posesPage(ui::Menu& m) {
             util::toast("Pose \"%s\" deleted", name.c_str());
             ui::refresh();
         };
-        m.items.back().rightHint = "Delete";
+        m.items.back().rightHint = "Delete", m.written();
     }
 }
 void sizesPage(ui::Menu& m) {
@@ -1191,10 +1191,10 @@ void scenesPage(ui::Menu& m) {
     if (list.empty()) return void(m.info("No saved scenes", "Set a scene, then Save This Scene. Codes from friends go in with the desktop app."));
     for (const LibEntry& e : list)
         m.link(e.name, g_sceneMenu, util::fmt("%zu %s. Load it here or go where it was made.", e.data.list("people").size(),
-               e.data.list("people").size() == 1 ? "person" : "people"), [e] { g_scene = e; });
+               e.data.list("people").size() == 1 ? "person" : "people"), [e] { g_scene = e; }).written();
 }
 void scenePage(ui::Menu& m) {
-    m.title = g_scene.name.empty() ? "Scene" : g_scene.name;
+    m.title = g_scene.name.empty() ? "Scene" : g_scene.name, m.asWritten = !g_scene.name.empty();
     m.action("Load Here", "The scene in front of you, everyone placed around you as they were around whoever saved it. Your scene "
              "now is cleared first.", [] { loadScene(g_scene.data, g_scene.name, false); });
     m.action("Go There", "Takes you to where the scene was made and puts everyone exactly where they were. Your scene now is "

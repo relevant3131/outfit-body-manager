@@ -34,6 +34,10 @@ END
 401 RCDATA "../assets/FamiljenGrotesk-Medium.ttf"
 402 RCDATA "../assets/FamiljenGrotesk-Bold.ttf"
 403 RCDATA "../assets/banner.jpg"
+// 2.0.0: the lettering with the Russian letters, and the languages (languages.rc: written by the build, one line a file)
+404 RCDATA "../assets/Onest-Medium.ttf"
+405 RCDATA "../assets/Onest-Bold.ttf"
+#include "languages.rc"
 500 RCDATA "../assets/sounds/move1.wav"
 501 RCDATA "../assets/sounds/move2.wav"
 502 RCDATA "../assets/sounds/move3.wav"

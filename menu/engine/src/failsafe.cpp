@@ -343,15 +343,15 @@ void keep(int w, const Snap& s, bool user) {
     write();
 }
 std::string dateOf(const Snap& s) {
-    if (!s.at) return i18n::tr("Original Outfit");
+    if (!s.at) return std::string("Original Outfit");
     const time_t t = time_t(s.at);
     char b[32] = {};
     if (const struct tm* lt = localtime(&t)) strftime(b, sizeof b, "%Y-%m-%d %H:%M", lt);
     return b;
 }
 std::string when(const Snap& s) {
-    if (s.empty()) return i18n::tr("none yet");
-    return util::fmt(i18n::tr("%s, %d pieces").c_str(), dateOf(s).c_str(), int(s.pieces.size()));
+    if (s.empty()) return std::string("none yet");
+    return util::fmt("%s, %d pieces", dateOf(s).c_str(), int(s.pieces.size()));
 }
 
 // ---- restoring -------------------------------------------------------------------------------------------------
@@ -430,7 +430,7 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     const Snap s = sp ? *sp : Snap{};
     for (int i = 0; i < 100 && (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()); ++i) WAIT(100);
     if (game::exists(game::me()) && ENTITY::IS_ENTITY_DEAD(game::me())) {
-        util::notify("%s", i18n::tr("Restore Character: not while you're down. Try again once you're back on your feet").c_str());
+        util::notify("%s", "Restore Character: not while you're down. Try again once you're back on your feet");
         return false;
     }
     if (g_onRestore) g_onRestore(w);  // Outfit & Body Manager 1.2.0: a swap is forgotten, not put back over the restore
@@ -444,8 +444,8 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     if (game::transformed() || game::restorable()) game::restoreOriginal(&why);
     if (game::lead() != w) game::switchLead(w == 1, &why);
     if (game::lead() != w) {
-        util::notify(i18n::tr("Restore Character: couldn't get back to %s: %s").c_str(), i18n::tr(whoName(w)).c_str(),
-                     why.empty() ? i18n::tr("try again on foot, outside a mission").c_str() : why.c_str());
+        util::notify("Restore Character: couldn't get back to %s: %s", std::string(whoName(w)).c_str(),
+                     why.empty() ? "try again on foot, outside a mission" : why.c_str());
         return false;
     }
     // 2. their wardrobe as at the point, the held outfit cleared, one fresh build from their story record
@@ -461,7 +461,7 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     // 4. every saved piece, 1:1 (body parts are never taken off; hair only once the saved hair is on)
     std::vector<metaped::Worn> left;
     me = game::me();
-    if (!s.empty()) wardrobe::wearExactly(me, s.pieces, i18n::tr(whoName(w)), &left);
+    if (!s.empty()) wardrobe::wearExactly(me, s.pieces, std::string(whoName(w)), &left);
     // 5. checked: a second chance for the head and body if the 1:1 pass lost them, then kept as them
     Health h;
     healthNow(me, w, &h);
@@ -487,36 +487,36 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     }
     if (ok && automatic) {
         if (s.empty())
-            util::notify(i18n::tr("%s had no head or body (a save made in another look): Outfit & Body Manager put their own back.%s").c_str(), i18n::tr(whoName(w)).c_str(),
-                         (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
+            util::notify("%s had no head or body (a save made in another look): Outfit & Body Manager put their own back.%s", std::string(whoName(w)).c_str(),
+                         (" " + std::string(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         else
-            util::notify(i18n::tr("%s had no head or body (a save made in another look): Outfit & Body Manager put them back as at %s.%s").c_str(), i18n::tr(whoName(w)).c_str(),
-                         dateOf(s).c_str(), (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
+            util::notify("%s had no head or body (a save made in another look): Outfit & Body Manager put them back as at %s.%s", std::string(whoName(w)).c_str(),
+                         dateOf(s).c_str(), (" " + std::string(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         return true;
     }
     if (w == 0 || w == 1) g_restoreFailed[w] = !ok;
     if (!ok && whole(h, w)) {
         util::log("failsafe: %s's restore didn't fully work: %zu pieces refused; nothing written as their held outfit; the game's saves wait", whoName(w), left.size());
-        util::notify(i18n::tr("Restore Character didn't fully work: the game refused %d of %s's pieces. Don't save the game now: load an earlier save to get them back as they were").c_str(),
-                     int(left.size()), i18n::tr(whoName(w)).c_str());
+        util::notify("Restore Character didn't fully work: the game refused %d of %s's pieces. Don't save the game now: load an earlier save to get them back as they were",
+                     int(left.size()), std::string(whoName(w)).c_str());
         return false;
     }
     if (!ok) {
-        util::notify(i18n::tr("Restore Character: %s still has %s. Don't save the game now: load an earlier save (ViceHook.log, \"failsafe\")").c_str(),
-                     i18n::tr(whoName(w)).c_str(), i18n::tr(missingText(h, w, false)).c_str());
+        util::notify("Restore Character: %s still has %s. Don't save the game now: load an earlier save (ViceHook.log, \"failsafe\")",
+                     std::string(whoName(w)).c_str(), std::string(missingText(h, w, false)).c_str());
         return false;
     }
     if (s.empty())
-        util::notify(i18n::tr("%s's head and body are back (their own look). Save the game now so it stays in your save").c_str(), i18n::tr(whoName(w)).c_str());
+        util::notify("%s's head and body are back (their own look). Save the game now so it stays in your save", std::string(whoName(w)).c_str());
     else
-        util::notify(i18n::tr("%s is restored from the restore point of %s. Save the game now so it stays in your save").c_str(), i18n::tr(whoName(w)).c_str(),
+        util::notify("%s is restored from the restore point of %s. Save the game now so it stays in your save", std::string(whoName(w)).c_str(),
                      dateOf(s).c_str());
     return true;
 }
 void post(const char* label, std::function<void()> fn) {
-    if (g_restoring) return util::toast("%s", i18n::tr("Restoring your character...").c_str());
+    if (g_restoring) return util::toast("%s", "Restoring your character...");
     g_restoring = true;
-    util::toast("%s", i18n::tr("Restoring your character...").c_str());
+    util::toast("%s", "Restoring your character...");
     if (!jobs::post(label, [fn] {
             struct Done { ~Done() { g_restoring = false; } } done;
             fn();
@@ -531,11 +531,11 @@ std::string nowText() {
     if (t - at < 1.0 && at >= 0) return last;  // the page draws every frame: read at most once a second
     at = t;
     const int w = game::lead();
-    if (w < 0) return last = i18n::tr("not Jason or Lucia");
+    if (w < 0) return last = std::string("not Jason or Lucia");
     Health h;
     healthNow(game::me(), w, &h);
-    if (!h.read) return last = util::fmt("%s: -", i18n::tr(whoName(w)).c_str());
-    return last = util::fmt("%s: %s", i18n::tr(whoName(w)).c_str(), i18n::tr(missingText(h, w, false)).c_str());
+    if (!h.read) return last = util::fmt("%s: -", std::string(whoName(w)).c_str());
+    return last = util::fmt("%s: %s", std::string(whoName(w)).c_str(), std::string(missingText(h, w, false)).c_str());
 }
 
 // ---- 0.13.1: Repair Automatically ------------------------------------------------------------------------------
@@ -605,8 +605,8 @@ void autoTick(double now) {
             g_autoSaid[w] = true;
             util::log("failsafe: %s lost their head or body again after %d repairs in %.0f minutes: not repaired again for now", whoName(w), kAutoMost,
                       kAutoWindow / 60.0);
-            util::notify(i18n::tr("%s keeps losing their head or body: Outfit & Body Manager stopped repairing them for now. Restore Character (ViceHook.log, \"failsafe\")").c_str(),
-                         i18n::tr(whoName(w)).c_str());
+            util::notify("%s keeps losing their head or body: Outfit & Body Manager stopped repairing them for now. Restore Character (ViceHook.log, \"failsafe\")",
+                         std::string(whoName(w)).c_str());
         }
         return;
     }
@@ -895,7 +895,7 @@ void saveGuardTick(double now) {
                                             "the save once you're free to move again"
                                           : "The game's save waits a moment while your character is checked after a change";
         util::log("failsafe: a save has waited 60 s (%s%s)", reasonText(why), why == kLookOn && weatherfix::missionNow() == 1 ? ", in a mission" : "");
-        util::notify("%s", i18n::tr(text).c_str());
+        util::notify("%s", std::string(text).c_str());
     }
 }
 }  // namespace
@@ -1019,23 +1019,23 @@ void restoreBoth() {
     load();
     post("Restoring your character", [] {
         if (!restoreBothNow(false))
-            util::notify("%s", i18n::tr("Restore Character: no restore point kept yet. Play Jason or Lucia for a few seconds first").c_str());
+            util::notify("%s", "Restore Character: no restore point kept yet. Play Jason or Lucia for a few seconds first");
     });
 }
 void saveCurrent() {
     load();
     const int w = game::lead();
-    if (w < 0) return util::notify("%s", i18n::tr("Save Current As Restore Point works as Jason or Lucia in their own body").c_str());
+    if (w < 0) return util::notify("%s", "Save Current As Restore Point works as Jason or Lucia in their own body");
     const Ped me = game::me();
     std::string why;
     Snap s;
     if (!eligible(me, &why) || !readSnap(w, me, &s, &why) || wearlook::lookLeft(me) > 0) {
         if (why.empty()) why = "wearing a character's look";
-        return util::notify(i18n::tr("Not saved: %s's look has %s. Restore them first").c_str(), i18n::tr(whoName(w)).c_str(), i18n::tr(why).c_str());
+        return util::notify("Not saved: %s's look has %s. Restore them first", std::string(whoName(w)).c_str(), std::string(why).c_str());
     }
     complete(&s, me, "saved by you");
     keep(w, s, true);
-    util::notify(i18n::tr("%s's restore point saved: %d pieces").c_str(), i18n::tr(whoName(w)).c_str(), int(s.pieces.size()));
+    util::notify("%s's restore point saved: %d pieces", std::string(whoName(w)).c_str(), int(s.pieces.size()));
     ui::refresh();
 }
 

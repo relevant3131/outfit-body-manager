@@ -6,6 +6,7 @@
 // (R3 + d-pad Left), the text box, the yes / no card and the notifications. Drawn with ViceHook's overlay; no
 // OutfitBodyManager.asi involved.
 #include "obm_engine.h"
+#include "lang.h"
 #include "director.h"
 #include "emotes.h"
 #include "faces.h"
@@ -128,6 +129,7 @@ Menu& Menu::noWrap() { if (Item* it = last(*this)) it->wrap = false; return *thi
 Menu& Menu::onEnter(std::function<void()> fn) { if (Item* it = last(*this)) it->enter = std::move(fn); return *this; }
 Menu& Menu::noSave() { if (Item* it = last(*this)) it->remember = false; return *this; }
 Menu& Menu::quietRestore() { if (Item* it = last(*this)) it->quiet = true; return *this; }
+Menu& Menu::written() { if (Item* it = last(*this)) it->asWritten = true; return *this; }
 Menu& Menu::keyNames() { if (Item* it = last(*this)) it->rawOpts = true; return *this; }
 Menu& Menu::saveAs(std::string key) { if (Item* it = last(*this)) it->key = std::move(key); return *this; }
 Menu& Menu::markNew(const char* version) { if (Item* it = last(*this)) it->newIn = version; return *this; }
@@ -328,17 +330,31 @@ float g_glowK = 1.f, g_textScale = 1.f;
 enum Font { F_BODY = 0, F_HEAD = 3, F_LIGHT = 4 };
 std::unordered_map<std::string, float> g_widths;
 float g_widthsFor = 0.f;
+// 2.0.0, languages (lang.h): words as they're shown. text, textW, fit and wrap translate what they're given; words that are translated
+// already, or that stay as they were written (what the player typed, a name), are a Shown and aren't looked up again.
+struct Shown {
+    std::string s;
+    explicit Shown(std::string t = std::string()) : s(std::move(t)) {}
+    bool empty() const { return s.empty(); }
+};
+Shown say(const std::string& english) { return Shown(lang::shown(english)); }
+Shown sayValue(const std::string& english) {  // what a row is set to: that can be a name the player gave
+    std::string t = lang::shown(english);
+    return Shown(t != english && lang::ownName(english) ? english : std::move(t));
+}
+Shown labelOf(const ui::Item& it) { return it.asWritten ? Shown(it.label) : say(it.label); }
 // 1.3.3: a theme's lettering. 2.0.0: the new menu's own (skin.cpp), where this ViceHook can load it
-int bodyFont(int font) {
+int bodyFont(const std::string& s, int font) {
     if (g_look.newMenu && font <= F_LIGHT) {
-        const int f = skin::font(font == F_HEAD);
+        const int f = skin::font(font == F_HEAD, lang::otherLetters(s));
         if (f >= 0) return f;
     }
     return font == F_BODY ? g_bodyFont : font;
 }
-float textW(const std::string& s, float size, int font = F_BODY) {
+float textW(const Shown& words, float size, int font = F_BODY) {
+    const std::string& s = words.s;
     if (s.empty()) return 0.f;
-    size *= g_textScale, font = bodyFont(font);
+    size *= g_textScale, font = bodyFont(s, font);
     if (g_widthsFor != g_winW * 10000.f + g_winH) g_widths.clear(), g_widthsFor = g_winW * 10000.f + g_winH;
     std::string key = s;
     key += '\x01';
@@ -353,47 +369,53 @@ float textW(const std::string& s, float size, int font = F_BODY) {
     return w;
 }
 // Text with its capital letters centred on cy (as the overlay's Segoe UI sits: 0.74 of the size above the centre).
-void text(const std::string& s, float x, float cy, float size, uint32_t c, int align = 0, int font = F_BODY) {
+void text(const Shown& words, float x, float cy, float size, uint32_t c, int align = 0, int font = F_BODY) {
+    const std::string& s = words.s;
     if (s.empty() || !(c & 0xFF)) return;
-    size *= g_textScale, font = bodyFont(font);
+    size *= g_textScale, font = bodyFont(s, font);
     // 2.0.0: the new menu's lettering stands a little lower in its line than the standard one
     const float up = font > 5 ? size * 0.66f - g_winH * 0.00065f : size * 0.74f;
     drawTextFont(s.c_str(), x / g_winW, (cy - up) / g_winH, size / g_winH, c, align, font);
 }
-std::string fit(const std::string& s, float maxW, float size, int font = F_BODY) {
+Shown fit(const Shown& s, float maxW, float size, int font = F_BODY) {
     if (textW(s, size, font) <= maxW) return s;
-    std::string out = s;
+    std::string out = s.s;
     while (!out.empty()) {
-        do out.pop_back(); while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80);
+        while (out.size() > 1 && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) out.pop_back();
+        out.pop_back();  // a whole letter: some are more than one byte
         while (!out.empty() && out.back() == ' ') out.pop_back();
-        if (textW(out + "...", size, font) <= maxW) return out + "...";
+        if (textW(Shown(out + "..."), size, font) <= maxW) return Shown(out + "...");
     }
-    return "...";
+    return Shown("...");
 }
-std::vector<std::string> wrap(const std::string& s, float maxW, float size, int maxLines) {
-    std::vector<std::string> lines;
+std::vector<Shown> wrap(const Shown& s, float maxW, float size, int maxLines) {
+    std::vector<Shown> lines;
     std::string line, word;
     auto flush = [&] {
         if (word.empty()) return;
         const std::string tryLine = line.empty() ? word : line + " " + word;
-        if (textW(tryLine, size) <= maxW || line.empty()) line = tryLine;
-        else lines.push_back(line), line = word;
+        if (textW(Shown(tryLine), size) <= maxW || line.empty()) line = tryLine;
+        else lines.emplace_back(line), line = word;
         word.clear();
     };
-    for (char ch : s) {
+    for (char ch : s.s) {
         if (ch == ' ' || ch == '\n') {
             flush();
-            if (ch == '\n' && !line.empty()) lines.push_back(line), line.clear();
+            if (ch == '\n' && !line.empty()) lines.emplace_back(line), line.clear();
         } else word += ch;
     }
     flush();
-    if (!line.empty()) lines.push_back(line);
+    if (!line.empty()) lines.emplace_back(line);
     if (int(lines.size()) > maxLines) {
         lines.resize(size_t(maxLines));
-        lines.back() = fit(lines.back() + " ...........", maxW, size);
+        lines.back() = fit(Shown(lines.back().s + " ..........."), maxW, size);
     }
     return lines;
 }
+float textW(const std::string& english, float size, int font = F_BODY) { return textW(say(english), size, font); }
+void text(const std::string& english, float x, float cy, float size, uint32_t c, int align = 0, int font = F_BODY) { text(say(english), x, cy, size, c, align, font); }
+Shown fit(const std::string& english, float maxW, float size, int font = F_BODY) { return fit(say(english), maxW, size, font); }
+std::vector<Shown> wrap(const std::string& english, float maxW, float size, int maxLines) { return wrap(say(english), maxW, size, maxLines); }
 
 // ---- Colours ---------------------------------------------------------------------------------------------------------
 struct Accent { const char* name; uint32_t rgba; };
@@ -912,6 +934,7 @@ namespace ui {
 void open() {
     if (g_open) return;
     g_open = true;
+    lang::menuOpened();
     if (g_stack.empty()) push(omui::g_home);
     else refresh();
 }
@@ -1016,6 +1039,9 @@ std::string itemValue(const Item& it) {
         return it.value ? it.value() : std::string();
     }
 }
+
+Shown valueOf(const Item& it) { return it.type == Type::List && it.rawOpts ? Shown(itemValue(it)) : sayValue(itemValue(it)); }
+Shown titleOf(const ui::Menu& m) { return m.asWritten ? Shown(m.title) : say(m.title); }
 
 // Left / Right on an adjustable row (dir -1 / +1). True if the value changed.
 bool adjust(Item& it, int dir) {
@@ -1728,7 +1754,7 @@ void drawPanel(float alpha) {
     const int n = int(m.items.size());
     const std::string count = n ? util::fmt("%d / %d", fr.sel + 1, n) : std::string();
     const float cw = count.empty() ? 0.f : textW(count, 11.5f * s, F_HEAD) + 18 * s;
-    text(fit(title, x + l.w - 30 * s - cw - tx, 25.f * s, F_HEAD), tx, y + 66 * s, 25.f * s, withAlpha(C_TEXT, alpha), 0, F_HEAD);
+    text(fit(m.asWritten ? Shown(title) : say(title), x + l.w - 30 * s - cw - tx, 25.f * s, F_HEAD), tx, y + 66 * s, 25.f * s, withAlpha(C_TEXT, alpha), 0, F_HEAD);
     if (!count.empty()) {
         rrect(x + l.w - 20 * s - cw, y + 56 * s, cw, 20 * s, 10 * s, withAlpha(0xFFFFFF10, alpha));
         text(count, x + l.w - 20 * s - cw / 2, y + 66 * s, 11.5f * s, withAlpha(C_DIM, alpha), 1, F_HEAD);
@@ -1736,11 +1762,11 @@ void drawPanel(float alpha) {
     std::string crumb;
     for (size_t i = 0; i + 1 < ui::g_stack.size(); ++i) {
         if (!crumb.empty()) crumb += "  \xE2\x80\xBA  ";
-        crumb += ui::get(ui::g_stack[i].id).title;
+        crumb += titleOf(ui::get(ui::g_stack[i].id)).s;
     }
-    if (!m.filter.empty() && !m.search) crumb = "Search: \"" + m.filter + "\"";
+    if (!m.filter.empty() && !m.search) crumb = say("Search").s + ": \"" + m.filter + "\"";
     if (!crumb.empty())
-        text(fit(crumb, l.w - 40 * s, 12.f * s), x + 20 * s, y + 89 * s, 12.f * s, withAlpha(C_MUTED, alpha));
+        text(fit(Shown(crumb), l.w - 40 * s, 12.f * s), x + 20 * s, y + 89 * s, 12.f * s, withAlpha(C_MUTED, alpha));
     if (m.search) {  // 1.4.1: the search field
         const bool live = g_modal == Modal::Live;
         const float fx = x + 16 * s, fy = y + kFieldY * s, fw = l.w - 32 * s, fh = kFieldH * s, r = 9 * s * std::max(0.25f, g_round);
@@ -1750,12 +1776,12 @@ void drawPanel(float alpha) {
         const std::string t = live ? g_modalText : *m.search;
         // typed past the field's end: its end is what's in view
         std::string shown = t;
-        while (!shown.empty() && textW(shown, 14.5f * s) > fw - 50 * s) shown.erase(0, 1);
+        while (!shown.empty() && textW(Shown(shown), 14.5f * s) > fw - 50 * s) shown.erase(0, 1);
         while (!shown.empty() && (static_cast<unsigned char>(shown[0]) & 0xC0) == 0x80) shown.erase(0, 1);
         const float tx0 = fx + 32 * s;
         if (t.empty()) text(fit(m.searchHint, fw - 50 * s, 14.f * s), tx0 + (live ? 5 * s : 0.f), fy + fh / 2, 14.f * s, withAlpha(C_MUTED, alpha));
-        else text(shown, tx0, fy + fh / 2, 14.5f * s, withAlpha(C_TEXT, alpha));
-        if (live && std::fmod(g_now, 1.0) < 0.55) rect(tx0 + (t.empty() ? 0.f : textW(shown, 14.5f * s) + 2 * s), fy + 8 * s, 1.5f * s, fh - 16 * s, withAlpha(C_TEXT, alpha));
+        else text(Shown(shown), tx0, fy + fh / 2, 14.5f * s, withAlpha(C_TEXT, alpha));
+        if (live && std::fmod(g_now, 1.0) < 0.55) rect(tx0 + (t.empty() ? 0.f : textW(Shown(shown), 14.5f * s) + 2 * s), fy + 8 * s, 1.5f * s, fh - 16 * s, withAlpha(C_TEXT, alpha));
     }
     rect(x, y + l.headH - 1, l.w, 1, withAlpha(C_LINE, alpha));
 
@@ -1805,9 +1831,9 @@ void drawPanel(float alpha) {
         const uint32_t tc = na ? C_MUTED : it.type == Type::Info ? C_DIM : sel ? C_SELTEXT : C_TEXT;
         // right side first: what it leaves for the label
         float right = x + l.w - 26 * s;
-        const std::string v = itemValue(it);
-        auto pill = [&](const std::string& t, bool bright) {
-            const std::string vv = fit(t, 130 * s, 12.5f * s);
+        const Shown v = valueOf(it);
+        auto pill = [&](const Shown& t, bool bright) {
+            const Shown vv = fit(t, 130 * s, 12.5f * s);
             const float pw = textW(vv, 12.5f * s) + 16 * s;
             rrect(right - pw, cy - 10.5f * s, pw, 21 * s, 10.5f * s, withAlpha(bright ? ((accent & 0xFFFFFF00u) | 0x30) : 0xFFFFFF0D, alpha));
             text(vv, right - pw / 2, cy, 12.5f * s, withAlpha(bright ? C_SELTEXT : C_DIM, alpha), 1);
@@ -1833,7 +1859,7 @@ void drawPanel(float alpha) {
             drawSlider(right - 96 * s, cy, 96 * s, frac, s, accent, alpha, sel);
             right -= 108 * s;
         } else if (it.type == Type::List) {
-            const std::string vv = fit(v, 150 * s, 13.f * s);
+            const Shown vv = fit(v, 150 * s, 13.f * s);
             const float vw = textW(vv, 13.f * s);
             if (sel) drawChevron(right, cy, s, withAlpha(accent, alpha));
             text(vv, right - 14 * s, cy, 13.f * s, withAlpha(sel ? C_SELTEXT : C_DIM, alpha), 2);
@@ -1870,7 +1896,7 @@ void drawPanel(float alpha) {
             drawIcon(ic, lx + ts / 2, cy, 15 * s, withAlpha(sel ? C_SELTEXT : C_DIM, alpha), withAlpha(sel ? accent : 0x1A1F2BFF, alpha));
             lx += ts + 12 * s;
         }
-        text(fit(it.label, std::max(40 * s, right - lx), 15.f * s), lx, cy, 15.f * s, withAlpha(tc, alpha), 0, sel ? F_HEAD : F_BODY);
+        text(fit(labelOf(it), std::max(40 * s, right - lx), 15.f * s), lx, cy, 15.f * s, withAlpha(tc, alpha), 0, sel ? F_HEAD : F_BODY);
         if (it.newIn && !sel) circle(lx - 7 * s, cy - 6 * s, 2.5f * s, withAlpha(accent, alpha));
     }
     // scroll bar
@@ -1889,7 +1915,7 @@ void drawPanel(float alpha) {
         if (!d.empty()) {
             rrect(x + 12 * s, l.descY - 2 * s, l.w - 24 * s, l.descH - 6 * s, 12 * s, withAlpha(0xFFFFFF07, alpha));
             drawIcon(I_INFO, x + 28 * s, l.descY + 14 * s, 14 * s, withAlpha((accent & 0xFFFFFF00u) | 0xD0, alpha), withAlpha(C_PANEL_SOLID, alpha));
-            const std::vector<std::string> lines = wrap(d, l.w - 82 * s, 12.5f * s, 3);
+            const std::vector<Shown> lines = wrap(d, l.w - 82 * s, 12.5f * s, 3);
             for (size_t i = 0; i < lines.size(); ++i)
                 text(lines[i], x + 44 * s, l.descY + 14 * s + float(i) * 17 * s, 12.5f * s, withAlpha(C_DIM, alpha));
         }
@@ -1959,12 +1985,12 @@ void drawCard(float alpha) {
     if (c.tex >= 0 && drawImg) {
         drawImg(c.tex, (x + pad) / g_winW, (y + pad) / g_winH, side / g_winW, side / g_winH, alpha);
     } else {
-        const std::vector<std::string> lines = wrap(c.note, side - 24 * s, 13.f * s, 5);
+        const std::vector<Shown> lines = wrap(c.note, side - 24 * s, 13.f * s, 5);
         const float top = y + pad + side / 2 - float(lines.size()) * 9 * s;
         for (size_t i = 0; i < lines.size(); ++i)
             text(lines[i], x + w / 2, top + float(i) * 18 * s, 13.f * s, withAlpha(C_MUTED, alpha), 1);
     }
-    const std::string title = c.title.empty() ? it.label : c.title;
+    const Shown title = c.title.empty() ? labelOf(it) : say(c.title);
     text(fit(title, w - 28 * s, 14.f * s, F_HEAD), x + 14 * s, y + h - 23 * s, 14.f * s, withAlpha(C_TEXT, alpha), 0, F_HEAD);
 }
 
@@ -1984,12 +2010,12 @@ void drawModal(float alpha) {
         rrect(cx + 20 * s, cy + 54 * s, cw - 40 * s, 50 * s, 10 * s, withAlpha(C_FIELD, alpha));
         rrect(cx + 20 * s, cy + 102 * s, cw - 40 * s, 2 * s, 1 * s, withAlpha(accent, alpha));
         const bool caret = std::fmod(g_now, 1.0) < 0.55;
-        const std::string shown = fit(g_modalText, cw - 80 * s, 19.f * s);
-        text(shown + (caret ? "|" : " "), cx + 34 * s, cy + 79 * s, 19.f * s, withAlpha(C_TEXT, alpha));
+        const std::string shown = fit(Shown(g_modalText), cw - 80 * s, 19.f * s).s;
+        text(Shown(shown + (caret ? "|" : " ")), cx + 34 * s, cy + 79 * s, 19.f * s, withAlpha(C_TEXT, alpha));
         text(g_usingPad ? std::string("Pick the letters beside the menu, or use a keyboard.") : std::string("Enter Done    Esc Cancel"),
              cx + 20 * s, cy + 140 * s, 13.5f * s, withAlpha(C_MUTED, alpha));
     } else if (g_modal == Modal::Confirm) {
-        const std::vector<std::string> wrapped = wrap(g_modalPrompt, cw - 40 * s, 17.f * s, 3);
+        const std::vector<Shown> wrapped = wrap(g_modalPrompt, cw - 40 * s, 17.f * s, 3);
         const float ch = 70 * s + float(wrapped.size()) * 22 * s + 2 * 50 * s;
         rrect(cx, cy, cw, ch, 14 * s, withAlpha(C_CARD, alpha));
         for (size_t i = 0; i < wrapped.size(); ++i)
@@ -2094,9 +2120,9 @@ void drawToasts() {
         const double age = g_now - it->shown;
         if (age > it->life) { it = g_toasts.erase(it); continue; }
         const float a = float(std::min(1.0, std::min(age / 0.18, (it->life - age) / 0.4)));
-        std::string t = it->text + (it->count > 1 ? util::fmt("  (x%d)", it->count) : std::string());
+        const Shown t(lang::shown(it->text) + (it->count > 1 ? util::fmt("  (x%d)", it->count) : std::string()));
         const float size = g_look.newMenu ? 18.f : 15.f, step = size + 5.f;  // 2.0.0: easier to read from the couch
-        const std::vector<std::string> lines = wrap(t, w - 62 * s, size * s, 5);
+        const std::vector<Shown> lines = wrap(t, w - 62 * s, size * s, 5);
         const float h = 26 * s + float(lines.size()) * step * s;
         // 1.2.0: a card with an icon: a tick in the accent, or ! in amber for a warning
         const uint32_t ic = it->warn ? C_WARN : accent;

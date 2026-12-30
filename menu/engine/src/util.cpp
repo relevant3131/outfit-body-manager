@@ -1,7 +1,4 @@
 // Engine - utilities: strings, hashing, paths, ini files, logging.
-//
-// Translations (0.10.0): fmt / notify / toast translate their format text, by xuanwoa (github.com/xuanwoa, pull
-// request #15).
 #include "obm_engine.h"
 #include <xinput.h>
 
@@ -16,10 +13,9 @@ namespace util {
 
 std::string fmt(const char* f, ...) {
     char buf[1024];
-    const std::string translated = i18n::tr(f ? f : "");
     va_list ap;
     va_start(ap, f);
-    vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
+    vsnprintf(buf, sizeof(buf), f, ap);
     va_end(ap);
     return buf;
 }
@@ -35,10 +31,9 @@ void log(const char* f, ...) {
 
 void notify(const char* f, ...) {
     char buf[512];
-    const std::string translated = i18n::tr(f ? f : "");
     va_list ap;
     va_start(ap, f);
-    vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
+    vsnprintf(buf, sizeof(buf), f, ap);
     va_end(ap);
     logLine((std::string("[OutfitBodyManager] ") + buf).c_str());
     if (!ui::settings.cleanMode) {
@@ -52,16 +47,15 @@ void muteToasts(bool on) { g_noToasts = on; }  // 2.0.0 beta 23: several jobs th
 void toast(const char* f, ...) {
     if (ui::settings.cleanMode || g_noToasts) return;
     char buf[512];
-    const std::string translated = i18n::tr(f ? f : "");
     va_list ap;
     va_start(ap, f);
-    vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
+    vsnprintf(buf, sizeof(buf), f, ap);
     va_end(ap);
     ui::notice(buf, isWarning(f));
     wine::noteToast();
 }
 
-// 0.13.1: a warning or error, by the English wording the call was written with (the text shown may be a translation):
+// 0.13.1: a warning or error, by the English wording the call was written with:
 // a failure, a refusal or a reason why not. Shown only with Settings > Appearance > Warning & Error Notifications on;
 // ViceHook.log always has it. A confirmation ("Spawned", "press again to confirm") is never one.
 bool isWarning(const char* english) {
@@ -77,6 +71,7 @@ bool isWarning(const char* english) {
     return false;
 }
 
+const char* plural(long long n) { return n == 1 ? "" : "s"; }
 std::string upper(std::string s) {
     for (char& c : s)
         if (c >= 'a' && c <= 'z') c = char(c - 32);

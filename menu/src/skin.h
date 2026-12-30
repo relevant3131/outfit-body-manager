@@ -7,7 +7,8 @@ namespace skin {
 // Script thread, once: the files put where ViceHook reads them from (<mods>\OutfitBodyManager\look), and the lettering, the
 // picture and the sound calls looked up. Whatever this ViceHook hasn't got is left out: the menu works without all of it.
 void init();
-int font(bool bold);                       // a font number for drawTextFont, -1: none, the standard lettering then
+int font(bool bold, bool other);           // a font number for drawTextFont, -1: none, the standard lettering then. other: the one with the
+                                           // Russian letters, loaded when it's first needed
 bool bannerSize(float* w, float* h);       // false: no picture
 void drawBanner(float sx, float sy, float sw, float sh, float x, float y, float w, float h, float alpha);  // a part of it, in 0..1 of the window
 

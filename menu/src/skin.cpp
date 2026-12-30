@@ -12,7 +12,7 @@ namespace skin {
 namespace {
 const char* const kSounds[] = {"move1", "move2", "move3", "move4", "click", "select", "back", "saved", "nope", "open"};
 constexpr int kSoundCount = int(sizeof kSounds / sizeof kSounds[0]);
-constexpr int kResText = 401, kResBold = 402, kResBanner = 403, kResSounds = 500;  // OutfitBodyManager.rc
+constexpr int kResText = 401, kResBold = 402, kResBanner = 403, kResOther = 404, kResOtherBold = 405, kResSounds = 500;  // OutfitBodyManager.rc
 
 std::string asset(int res, const char* file) {
     std::string out;
@@ -73,6 +73,8 @@ template <typename F> F find(const char* name) {
 }
 bool g_done = false;
 int g_font[2] = {-1, -1}, g_banner = -1;
+int g_other[2] = {-1, -1};  // the lettering with the Russian letters
+bool g_otherTried = false;
 float g_bannerW = 0, g_bannerH = 0;
 DrawPartFn g_part = nullptr;
 GradientFn g_fade = nullptr;
@@ -183,15 +185,19 @@ bool fade(float x, float y, float w, float h, uint32_t from, uint32_t to, bool a
     return true;
 }
 
+// A lettering's two weights, both or neither.
+static void loadFonts(int* out, int res, int resBold, const char* file, const char* bold) {
+    const auto make = find<CreateFontFn>("createFont");
+    if (!make) return;
+    const std::wstring a = put(res, file, util::toWide(file)), b = put(resBold, bold, util::toWide(bold));
+    if (!a.empty()) out[0] = make(util::toUtf8(a).c_str(), 0, FALSE);
+    if (!b.empty()) out[1] = make(util::toUtf8(b).c_str(), 0, FALSE);
+    if (out[0] < 0 || out[1] < 0) out[0] = out[1] = -1;
+}
 void init() {
     if (g_done) return;
     g_done = true;
-    if (const auto make = find<CreateFontFn>("createFont")) {
-        const std::wstring a = put(kResText, "FamiljenGrotesk-Medium.ttf", L"FamiljenGrotesk-Medium.ttf"), b = put(kResBold, "FamiljenGrotesk-Bold.ttf", L"FamiljenGrotesk-Bold.ttf");
-        if (!a.empty()) g_font[0] = make(util::toUtf8(a).c_str(), 0, FALSE);
-        if (!b.empty()) g_font[1] = make(util::toUtf8(b).c_str(), 0, FALSE);
-        if (g_font[0] < 0 || g_font[1] < 0) g_font[0] = g_font[1] = -1;  // both or neither
-    }
+    loadFonts(g_font, kResText, kResBold, "FamiljenGrotesk-Medium.ttf", "FamiljenGrotesk-Bold.ttf");
     g_part = find<DrawPartFn>("drawImagePart");
     const auto tex = find<CreateTextureFn>("createTexture");
     const auto info = find<ImageInfoFn>("getImageInfo");
@@ -219,7 +225,15 @@ void init() {
     util::log("skin: lettering %s, banner %s, %d sounds%s", g_font[0] >= 0 ? "ok" : "standard", g_banner >= 0 ? "ok" : "none", sounds,
               g_play ? "" : " (this ViceHook can't play any)");
 }
-int font(bool bold) { return g_font[bold ? 1 : 0]; }
+int font(bool bold, bool other) {
+    if (!other || g_font[0] < 0) return g_font[bold];
+    if (!g_otherTried) {
+        g_otherTried = true;
+        loadFonts(g_other, kResOther, kResOtherBold, "Onest-Medium.ttf", "Onest-Bold.ttf");
+        util::log("skin: the Russian letters %s", g_other[0] >= 0 ? "ok" : "as the standard lettering has them");
+    }
+    return g_other[bold];  // -1: Windows' own, which has them
+}
 bool bannerSize(float* w, float* h) {
     if (g_banner < 0) return false;
     *w = g_bannerW, *h = g_bannerH;

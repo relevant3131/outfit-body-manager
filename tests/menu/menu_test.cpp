@@ -11,6 +11,8 @@
 #include "obm_engine.h"
 #include "cost.h"
 #include "library.h"
+#include "lang.h"
+#include "lang_text.h"
 #include "faces.h"
 #include "omui.h"
 #include "emotes.h"
@@ -83,11 +85,14 @@ static std::string jsonText(const char* s) {
     std::string o = "\"";
     for (; s && *s; ++s) {
         if (*s == '"' || *s == '\\') o += '\\';
-        o += *s;
+        if (*s == '\n') o += "\\n";
+        else o += *s;
     }
     return o + "\"";
 }
 static std::vector<std::string> g_texts;  // every text drawn this frame
+struct Drawn { std::string text; float x, y, w, size; };
+static std::vector<Drawn> g_drawn;        // ... and where: x, y its top left, all of the window
 static void checkXY(float x, float y, float w = 0, float h = 0) {
     ++g_draws;
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) || x < -0.05f || y < -0.05f ||
@@ -106,6 +111,8 @@ void drawTextFont(const char* s, float x, float y, float size, uint32_t c, int a
                 jsonText(s).c_str());
     if (!(size > 0.f && size < 0.2f)) ++g_bad;
     g_texts.push_back(s ? s : "");
+    const float w = getTextWidthFont(s, size, font);
+    g_drawn.push_back({s ? s : "", align == 1 ? x - w / 2 : align == 2 ? x - w : x, y, w, size});
 }
 void drawText(const char* s, float x, float y, float size, uint32_t c, int a) { drawTextFont(s, x, y, size, c, a, 0); }
 void drawPoly(const float* xy, int n, uint32_t c) {
@@ -408,7 +415,7 @@ static int g_pass = 0, g_fail = 0;
     } while (0)
 
 static void frame() {
-    g_texts.clear();
+    g_texts.clear(), g_drawn.clear();
     g_simTime += 1.0 / 30.0;
     omui::tick(g_simTime, 1.f / 30.f);
     library::tick(g_simTime);
@@ -3333,6 +3340,7 @@ static void scanTests() {
 
 #include "gatehook_tests.inc"
 #include "newmenu_tests.inc"
+#include "lang_tests.inc"
 #include "wheel_tests.inc"
 #include "sit_tests.inc"
 #include "pads_tests.inc"
@@ -3398,7 +3406,7 @@ int main() {
     CHECK(omui::newMenu(), "the new menu is the one that comes on");
     omui::look().newMenu = false;  // the tests from here on are the old menu's; the new one's are newMenuTests
     CHECK(!*faces::realOn(), "you're always Jason or Lucia (beta 23)");
-    i18n::load();
+    lang::init();
     models::load();
     library::init();
     obmTestBuildMenus();
@@ -3407,8 +3415,10 @@ int main() {
     CHECK(fileText(g_root + "mods/OutfitBodyManager/settings.ini").find("slots_moved=1") != std::string::npos,
           "the old Outfits slots were looked at once (the one that's already in SP Outfits not added twice)");
     CHECK(omui::look().side == 0, "the menu is on the left by default");
+    if (const char* file = getenv("OBM_LANG_FIT")) return langFit(file), 0;
     if (getenv("OBM_NEW_ONLY")) {
         newMenuTests();
+        langTests();
         printf("%d passed, %d failed\n", g_pass, g_fail);
         return g_fail ? 1 : 0;
     }
@@ -5353,7 +5363,13 @@ int main() {
     sitTests();
     padsTests();
     foldersTests();
+    langTests();
 
+    if (const char* out = getenv("OBM_TEST_TEXTS"))  // every English text the menu drew (scripts/languages.py)
+        if (FILE* f = fopen(out, "wb")) {
+            for (const std::string& t : lang::simAsked()) fprintf(f, "%s\n", jsonText(t.c_str()).c_str());
+            fclose(f);
+        }
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

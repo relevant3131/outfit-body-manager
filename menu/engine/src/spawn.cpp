@@ -581,12 +581,12 @@ std::string status() {
     std::string why;
     if (!ready(&why)) return why;
     const uint64_t prog = currentProgram();
-    if (!prog) return i18n::tr("ViceHook's own calls (no script program found)");
+    if (!prog) return std::string("ViceHook's own calls (no script program found)");
     std::string out;
     const std::pair<uint64_t, const char*> kinds[] = {{kVehicleTask, "vehicles"}, {kPedTask, "peds"}, {kObjectTask, "objects"}};
     for (const auto& k : kinds) {
         const char* how = tokenFor(prog, k.first) ? "yes" : lenderFor(prog, k.first) ? "lent" : "NO";
-        out += util::fmt("%s%s %s", out.empty() ? "" : ", ", i18n::tr(k.second).c_str(), i18n::tr(how).c_str());
+        out += util::fmt("%s%s %s", out.empty() ? "" : ", ", std::string(k.second).c_str(), std::string(how).c_str());
     }
     return out;
 }

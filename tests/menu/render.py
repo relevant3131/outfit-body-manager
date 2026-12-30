@@ -14,7 +14,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1920, 1080
 ASSETS = Path(__file__).resolve().parents[2] / "menu" / "assets"
-OWN = {100: ASSETS / "FamiljenGrotesk-Medium.ttf", 101: ASSETS / "FamiljenGrotesk-Bold.ttf"}  # the new menu's own lettering
+OWN = {100: ASSETS / "FamiljenGrotesk-Medium.ttf", 101: ASSETS / "FamiljenGrotesk-Bold.ttf",
+       102: ASSETS / "Onest-Medium.ttf", 103: ASSETS / "Onest-Bold.ttf"}  # the new menu's own lettering
 FONTS = {0: "DejaVuSans.ttf", 3: "DejaVuSansCondensed-Bold.ttf", 4: "DejaVuSans-ExtraLight.ttf"}
 
 

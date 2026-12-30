@@ -16,7 +16,7 @@ from the files in this folder. It is MIT licensed: `LICENSE` here (its copyright
 | `clothes_scan.cpp` | Settings > Clothing Scan, in test builds only (`/DOBM_CLOTHES_SCAN`): which clothes the game's people wear, into `clothes_scan.txt`; who wears each piece the menu looks for by itself; `tools/research/scan_rows.py` makes the menu's rows and wearers out of it. The rows marked `// kits` in `wardrobe_catalog.inc` are from `tools/research/kit_rows.py` |
 | `engine_vicehook.cpp`, `builds/` | The layer over ViceHook's natives for this game build |
 | `pads.cpp` | Reading Xbox, PlayStation and Switch pads, and keeping the menu's buttons and keys from the game while it's open |
-| `util.cpp`, `json.cpp`, `i18n.cpp`, `jobs.cpp`, `wine.cpp`, `weatherfix.cpp`, `spawn.cpp` | Files, logging, JSON, English text, slow work on a second fiber, Wine / Proton, "is a mission running", spawning |
+| `util.cpp`, `json.cpp`, `jobs.cpp`, `wine.cpp`, `weatherfix.cpp`, `spawn.cpp` | Files, logging, JSON, slow work on a second fiber, Wine / Proton, "is a mission running", spawning |
 | `obm_engine.h`, `core.h`, `engine.h`, `workshop.h`, `version.h`, `../include/obm_api.h` | Declarations |
 
 The menu itself is not here: `menu/src/omui.cpp` implements the page API in `core.h` (`ui::Menu`'s rows, `ui::push`,

@@ -17,6 +17,8 @@ licence; the licence texts are in the `licenses\` folder of every release.
   https://creativecommons.org/licenses/by/4.0/): `licenses\NativeDB-LICENSE.txt`.
 - **Familjen Grotesk** (the new menu's lettering, `menu/assets/`), Copyright 2021 The Familjen Grotesk Project Authors
   (https://github.com/Familjen-Sthlm/Familjen-Grotesk), SIL Open Font License 1.1: `licenses\FamiljenGrotesk-OFL.txt`.
+- **Onest** (the lettering in Russian, `menu/assets/`), Copyright 2021 The Onest Project Authors (https://github.com/googlefonts/onest), SIL Open Font License 1.1:
+  `licenses\Onest-OFL.txt`.
 - **Python** and **Tcl/Tk** (in OutfitBodyManager.exe, made with PyInstaller): PSF License Agreement and the Tcl/Tk
   licence. PyInstaller's bootloader is GPL with an exception that allows shipping programs built with it under any
   licence.

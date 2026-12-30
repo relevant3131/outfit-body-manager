@@ -2,9 +2,6 @@
 // fiber, the model lists, the menu engine), plus the public API of features moved onto the engine.
 //
 // A feature that includes only "core.h" and "engine.h" cannot call the hook's natives: that is the point.
-//
-// Translations (0.10.0): the i18n interface and the language setting, by xuanwoa (github.com/xuanwoa, pull request
-// #15).
 #pragma once
 
 #define WIN32_LEAN_AND_MEAN
@@ -60,6 +57,7 @@ void muteToasts(bool on);           // 2.0.0 beta 23
 void toast(const char* f, ...);   // corner notification only: for when the same event already has its own log line
 bool isWarning(const char* english);  // 0.13.1: a warning or error notice, by its English wording (Couldn't, can't, ...)
 void log(const char* f, ...);     // ViceHook.log, prefixed "[OutfitBodyManager]"
+const char* plural(long long n);  // "s" unless it's one: "%d piece%s"
 std::string upper(std::string s);
 std::string lower(std::string s);
 std::string trim(const std::string& s);
@@ -168,25 +166,6 @@ void shutdown();        // DllMain detach
 }  // namespace pads
 
 // ============================================================================================
-//  i18n
-// ============================================================================================
-// Locale files live under the engine\locales. English is the complete fallback locale; a selected
-// locale may override any fixed UI string or dynamic display name without changing game IDs.
-namespace i18n {
-bool load();
-bool setLanguage(const std::string& language);
-const std::string& language();
-std::vector<std::string> languages();             // the Language list: each language's own name
-int languageIndex(std::string_view code);         // its place in languages(); 0 (English) for an unknown code
-const char* languageCode(int index);              // "en-US", "zh-CN", "fr-FR"... (English for a bad index)
-std::string tr(std::string_view source);
-std::string heading(std::string_view source);     // tr(), in capitals the selected language's way (a page title)
-const char* plural(long long n);                  // "s" for an English plural of n, "" in other languages
-std::string name(const char* domain, std::string_view id, std::string_view fallback);
-std::string nameHash(const char* domain, uint32_t id, std::string_view fallback);
-}  // namespace i18n
-
-// ============================================================================================
 //  jobs: slow work runs on a second script fiber, so the menu keeps drawing while a spawn waits
 // ============================================================================================
 namespace jobs {
@@ -275,6 +254,7 @@ struct Item {
     std::string key;                     // the row's name in settings.ini (Remember Options): its English label (saveAs())
     bool remember = true;                // Remember Options keeps this row's value between sessions (noSave(): it doesn't)
     bool quiet = false;                  // Remember Options sets the value back without running fn (quietRestore())
+    bool asWritten = false;              // 2.0.0: its label is the player's own words or a name of the game: never translated (written())
     bool rawOpts = false;                // a List's options are shown as written, not translated (keyNames(): key names)
     const char* newIn = nullptr;         // NEW tag (markNew()): shown while the engine is this version, until you've seen it
     const char* rememberAs = nullptr;    // Remember Options keeps it under this page's name (rememberUnder(): a row moved off it)
@@ -324,6 +304,7 @@ struct Menu {
     std::string nextSection, nextNote;   // section(): waiting for the next row added
     // Outfit & Body Manager 2.0.0, the new menu: grid: its rows are tiles; hero: Home, with the tall banner and these words on it
     bool grid = false, hero = false;
+    bool asWritten = false;  // its title is the player's own words, as an Item's label
     std::string subtitle, credit;
 
     Menu& action(std::string label, std::string desc, std::function<void()> fn);
@@ -345,6 +326,7 @@ struct Menu {
     Menu& onEnter(std::function<void()> fn);     // the last item (a list): run fn on select, not on each change
     Menu& noSave();                              // the last item isn't remembered between sessions (Remember Options)
     Menu& quietRestore();                        // the last item comes back without its change code running (Remember Options)
+    Menu& written();                             // 2.0.0: the last item's label is shown as it's written in every language
     Menu& keyNames();                            // the last List's options are key names: shown as on the key ("None" translated)
     Menu& saveAs(std::string key);               // the last item's name in settings.ini, when its label is built or translated
     Menu& markNew(const char* version);          // the last item is new in `version` ("0.11.0"): a NEW tag until it's seen

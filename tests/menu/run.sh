@@ -14,6 +14,8 @@ for f in "$ROOT"/menu/src/*.cpp; do
   g++ $FLAGS -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wno-class-memaccess $INC -c "$f" -o "$WORK/obj/menu_$(basename "$f" .cpp).o"
 done
 g++ $FLAGS -Wall -Wno-class-memaccess $INC "$ROOT/tests/menu/menu_test.cpp" "$WORK"/obj/*.o -o "$WORK/menu_test" -lpthread
+OBM_LANGUAGES=$(ls "$ROOT"/languages/*.po)  # the ones built into the menu
+export OBM_LANGUAGES
 rm -rf "$WORK/run" && mkdir -p "$WORK/run/mods"
 OBM_TEST_ROOT="$WORK/run/" "$WORK/menu_test"
 # 2.0.0 beta 4: Lock Controls' few bytes of machine code, run with Windows' calling convention

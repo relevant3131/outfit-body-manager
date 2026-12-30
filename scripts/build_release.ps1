@@ -60,6 +60,7 @@ VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[S
 # what its guesses most often catch.
 Run python @("-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed", "--name", "OutfitBodyManager",
              "--icon", (Resolve-Path "assets\icon.ico").Path, "--version-file", $vfile, "--workpath", "$Work\pyi",
+             "--add-data", "$Root\languages;languages",  # 2.0.0: the menu's language files
              "--specpath", "$Work\pyi", "--distpath", "$Work\pyidist", "app\outfit_manager.py")
 Copy-Item "$Work\pyidist\OutfitBodyManager\*" $Stage -Recurse -Force
 
@@ -78,6 +79,7 @@ Copy-Item menu\engine\THIRD-PARTY.txt "$Stage\licenses\Engine-THIRD-PARTY.txt"
 Copy-Item menu\sdk\vicehook\LICENSE "$Stage\licenses\ViceHook-LICENSE.txt"
 Copy-Item menu\sdk\vicehook\LICENSE-nativedb "$Stage\licenses\NativeDB-LICENSE.txt"
 Copy-Item menu\assets\FamiljenGrotesk-OFL.txt "$Stage\licenses\FamiljenGrotesk-OFL.txt"
+Copy-Item menu\assets\Onest-OFL.txt "$Stage\licenses\Onest-OFL.txt"
 
 Step "ViceHook, in the download (1.3.3)"
 # Nate: "add an updated version of vicehook to our install/update". The newest official ViceHook, checked against its

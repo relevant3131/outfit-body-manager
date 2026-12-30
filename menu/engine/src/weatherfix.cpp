@@ -314,7 +314,7 @@ bool setSeason(int rank, const char* why, bool counted = true) {
     if (after != rank) return false;
     if (!counted) return true;
     ++g_seasons;
-    g_last = util::fmt(i18n::tr("Season set to %s").c_str(), i18n::tr(kRankNames[rank]).c_str());
+    g_last = util::fmt("Season set to %s", std::string(kRankNames[rank]).c_str());
     g_lastAt = util::now();
     return true;
 }
@@ -357,7 +357,7 @@ void letGo(const char* why) {
               forced0 >= 0 || override0 >= 0 || frozen0 ? "a stuck" : "no", why, forced0, forced1, override0,
               rd<int32_t>(kOverride), frozen0 ? 1 : 0, unsigned(rd<uint8_t>(kFrozen)), rd<int32_t>(kOver));
     ++g_releases;
-    g_last = i18n::tr("Let go of a stuck weather");
+    g_last = std::string("Let go of a stuck weather");
     g_lastAt = util::now();
     g_held = 0;
     g_heldKey = ~0ull;
@@ -365,28 +365,28 @@ void letGo(const char* why) {
 
 std::string ago(double t) {
     const int s = int(util::now() - t);
-    return s < 60 ? util::fmt(i18n::tr("%d s ago").c_str(), s) : util::fmt(i18n::tr("%d min ago").c_str(), s / 60);
+    return s < 60 ? util::fmt("%d s ago", s) : util::fmt("%d min ago", s / 60);
 }
 
 // ---- the menu's status rows ----
 std::string statusText() {
-    if (!g_on) return i18n::tr("Off");
-    if (!ready()) return i18n::tr("Not available");
-    if (busy()) return i18n::tr("Waiting: a mission or activity has the weather");
-    if (rd<int32_t>(kScripted) != -1) return i18n::tr("Waiting: a scripted weather change");
-    if (g_holdRank >= 0) return i18n::tr("Waiting: Snow on the Ground holds winter");
-    if (weather::owned()) return i18n::tr("Waiting: your Time & Weather settings are in force");
-    return i18n::tr("Working");
+    if (!g_on) return std::string("Off");
+    if (!ready()) return std::string("Not available");
+    if (busy()) return std::string("Waiting: a mission or activity has the weather");
+    if (rd<int32_t>(kScripted) != -1) return std::string("Waiting: a scripted weather change");
+    if (g_holdRank >= 0) return std::string("Waiting: Snow on the Ground holds winter");
+    if (weather::owned()) return std::string("Waiting: your Time & Weather settings are in force");
+    return std::string("Working");
 }
 
 std::string lockText() {
     if (!ready()) return "-";
     const int32_t forced = rd<int32_t>(kForced), over = rd<int32_t>(kOverride), timed = rd<int32_t>(kOver);
     const bool frozen = rd<uint8_t>(kFrozen) != 0;
-    if (weather::owned() && (forced >= 0 || frozen)) return i18n::tr("Outfit & Body Manager's weather");
-    if (forced < 0 && over < 0 && !frozen) return timed != -1 ? i18n::tr("Changing") : i18n::tr("None: following the season");
-    if (!g_on || !g_letGo || g_held <= 0) return i18n::tr("Held by a script");
-    return util::fmt(i18n::tr("Held by a script for %d s").c_str(), int(g_held));
+    if (weather::owned() && (forced >= 0 || frozen)) return std::string("Outfit & Body Manager's weather");
+    if (forced < 0 && over < 0 && !frozen) return timed != -1 ? std::string("Changing") : std::string("None: following the season");
+    if (!g_on || !g_letGo || g_held <= 0) return std::string("Held by a script");
+    return util::fmt("Held by a script for %d s", int(g_held));
 }
 }  // namespace
 
@@ -400,7 +400,7 @@ void addItems(int timeMenu) {
                 "moves the season with your story and frees stuck weather, in free roam only.",
                 [] {
                     if (g_on && !ready()) {
-                        util::notify("Fix Game Weather isn't available: %s", i18n::tr(g_why.c_str()).c_str());
+                        util::notify("Fix Game Weather isn't available: %s", g_why.c_str());
                         g_on = false;
                         return;
                     }
@@ -427,7 +427,7 @@ void addItems(int timeMenu) {
                 [] { g_patchFail = false; setPatch(g_on && g_timedFix); })
         .action("Let Go of Stuck Weather Now", "Hands a forced weather back to the weather cycle now (not during a mission).",
                 [] {
-                    if (!ready()) return util::notify("Fix Game Weather isn't available: %s", i18n::tr(g_why.c_str()).c_str());
+                    if (!ready()) return util::notify("Fix Game Weather isn't available: %s", g_why.c_str());
                     if (busy()) return util::notify("A mission or activity has the weather: try again in free roam");
                     if (weather::owned()) return util::notify("Your Time & Weather settings have the weather: use Back to Normal Weather there");
                     if (!lockKey()) return util::notify("The weather isn't stuck: it follows the season");
@@ -437,15 +437,15 @@ void addItems(int timeMenu) {
         .info("Status", "What the fix is doing now.", [] { return statusText(); })
         .info("Season Now", "The game's season now.", [] {
             const int r = ready() ? seasonRank() : -1;
-            return r >= 0 ? i18n::tr(kRankNames[r]) : std::string("-");
+            return r >= 0 ? std::string(kRankNames[r]) : std::string("-");
         })
         .info("Story Season", "Where your story is: the season it should be.", [] {
             const int r = ready() ? storyRank() : -1;
-            return r >= 0 ? i18n::tr(kRankNames[r]) : std::string("-");
+            return r >= 0 ? std::string(kRankNames[r]) : std::string("-");
         })
         .info("Weather Lock", "Whether a script holds the weather now.", [] { return lockText(); })
         .info("Fixed This Session", "What the fix has done since the game started, and the last thing.", [] {
-            std::string s = util::fmt(i18n::tr("%d season changes, %d weathers let go, %d holds cleared").c_str(), g_seasons, g_releases, g_holds);
+            std::string s = util::fmt("%d season changes, %d weathers let go, %d holds cleared", g_seasons, g_releases, g_holds);
             if (!g_last.empty()) s += " (" + g_last + ", " + ago(g_lastAt) + ")";
             return s;
         });
@@ -453,7 +453,7 @@ void addItems(int timeMenu) {
         .link("Fix Game Weather", id,
               "The game's weather is stuck on 1.0.2.1: always winter, and mission weather never leaves. Fix it, pick "
               "a season, see what it's doing.")
-        .val([] { return i18n::tr(g_on ? "On" : "Off"); })
+        .val([] { return std::string(g_on ? "On" : "Off"); })
         .exp()
         .markNew("0.13.0");
 }

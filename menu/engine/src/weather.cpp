@@ -21,8 +21,6 @@
 // so Rain applies those modules as the script timecycle modifier (SET_TRANSITION_TIMECYCLE_MODIFIER(hash, seconds)).
 // The same GPU drops can be hail (W_MOD_misc_Hail), white pellets: Snow is that on a precipitating weather, plus the
 // game's snow level (below). One script modifier at a time, so Rain and Snow take turns.
-//
-// Translations (0.10.0): weather names in the selected language, by xuanwoa (github.com/xuanwoa, pull request #15).
 #include "obm_engine.h"
 #include "gatehook.h"
 #include "version.h"
@@ -1173,8 +1171,8 @@ std::string displayNameOf(uint32_t h) {
     if (!h) return "-";
     for (const Type& t : kTypes)
         if (util::joaat(t.id) == h) {
-            std::string out = i18n::tr(t.label);
-            if (t.group >= 2) out += " (" + i18n::tr(kGroupNames[t.group]) + ")";
+            std::string out = std::string(t.label);
+            if (t.group >= 2) out += " (" + std::string(kGroupNames[t.group]) + ")";
             return out;
         }
     char buf[16];
@@ -1205,7 +1203,7 @@ void apply(int i) {
     util::log("weather: %s (%s 0x%08X): game now 0x%08X -> 0x%08X%s", kTypes[i].label, kTypes[i].id, g_hash, prev, next,
               next == g_hash ? "" : refused ? " (NOT TAKEN: not a loaded weather type)" : " (remapped)");
     if (refused) {
-        const std::string msg = util::fmt(i18n::tr("%s isn't a weather this game has loaded").c_str(), displayNameOf(g_hash).c_str());
+        const std::string msg = util::fmt("%s isn't a weather this game has loaded", displayNameOf(g_hash).c_str());
         util::notify("%s", msg.c_str());
     }
     for (size_t r = 0; r < g_main.size(); ++r)
@@ -1257,7 +1255,7 @@ void groundUpdate() {
         }
         if (cover && !g_cover.on && g_snowBuild == 0 && !g_buildSaid) {
             g_buildSaid = true;
-            util::toast("%s", i18n::tr("Snow is settling: it builds up over about a minute").c_str());
+            util::toast("%s", "Snow is settling: it builds up over about a minute");
         }
         if (!cover) g_buildSaid = false;
         // 1.3.3 (Nate's 09e752a log: the cover off and built again while he went through the rows): off only once it's
@@ -1524,10 +1522,10 @@ void addItems(int menu) {
         sub[g] = ui::create(kGroupNames[g]);
         for (int i = 0; i < kTypeCount; ++i) {
             if (kTypes[i].group != g) continue;
-            const std::string desc = util::fmt(i18n::tr("%s weather (%s).").c_str(), i18n::tr(kGroupNames[g]).c_str(), kTypes[i].id);
+            const std::string desc = util::fmt("%s weather (%s).", std::string(kGroupNames[g]).c_str(), kTypes[i].id);
             ui::get(sub[g]).action(kTypes[i].label, desc,
                                    [i] { apply(i); })
-                .val([i] { return g_cur == i ? i18n::tr("On") : std::string(); });
+                .val([i] { return g_cur == i ? std::string("On") : std::string(); });
         }
     }
     const int more = ui::create("More Weather Types");
@@ -1634,11 +1632,11 @@ void addItems(int menu) {
         .markNew("0.13.0")
         .info("Snow Cover Settings", "Whether the engine has found the game's snow cover settings (looked for the "
               "first time snow settles).", [] {
-            if (g_fallenState == 0 && g_groundNow <= 0) return i18n::tr("Not looked for yet");
+            if (g_fallenState == 0 && g_groundNow <= 0) return std::string("Not looked for yet");
             fallenReady();
-            if (g_fallenState == 1) return i18n::tr(g_fallenChanged ? "Found: snow cover on" : "Found");
-            if (g_fallenState < 0) return snowOk() ? i18n::tr("Not found: winter season used") : i18n::tr("1.0.2.1 only");
-            return i18n::tr("Not made yet");
+            if (g_fallenState == 1) return std::string(g_fallenChanged ? "Found: snow cover on" : "Found");
+            if (g_fallenState < 0) return snowOk() ? std::string("Not found: winter season used") : std::string("1.0.2.1 only");
+            return std::string("Not made yet");
         });
     }
     m.action("Lightning Strike", "A lightning flash and thunder, now.", [] { MISC::FORCE_LIGHTNING_FLASH(); })

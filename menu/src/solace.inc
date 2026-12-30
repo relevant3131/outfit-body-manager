@@ -160,7 +160,7 @@ std::vector<SolCell> g_cells;
 std::vector<SolStrip> g_strips;
 constexpr float kSolThin = 11.f;  // a group with no title: only its line
 bool solUntitled(const std::string& section) { return !section.empty() && section[0] == '-'; }
-struct SolPlace { float bannerH, stripY, tabsY, bodyY, bodyH, fieldY, footY, footH, helpH, lockY, lockH; bool panes, more; int shown; std::vector<std::string> help; } P;
+struct SolPlace { float bannerH, stripY, tabsY, bodyY, bodyH, fieldY, footY, footH, helpH, lockY, lockH; bool panes, more; int shown; std::vector<Shown> help; } P;
 constexpr float kSolX = 40.f, kSolW = 560.f, kSolGap = 8.f, kSolRow = 46.f, kSolRow2 = 58.f, kSolBar = 40.f, kSolTabs = 50.f, kSolStrip = 56.f, kSolTile = 134.f;
 
 const TabSet* solTabs(int page) {
@@ -177,8 +177,9 @@ bool solPieces(const ui::Menu& m) {
     static const char* const kPages[] = {"wardrobe_category", "wardrobe_live_category", "wardrobe_extra_group", "wardrobe_clothing_search", "wardrobe_wearing", "wardrobe_live_wearing", "wardrobe_more_group"};
     return std::any_of(std::begin(kPages), std::end(kPages), [&m](const char* p) { return m.image == p; });
 }
-void solName(const ui::Item& it, bool pieces, std::string* name, std::string* sub) {
-    *name = it.label, *sub = it.sub;
+void solName(const ui::Item& it, bool pieces, Shown* shownName, Shown* shownSub) {
+    *shownName = labelOf(it), *shownSub = say(it.sub);
+    std::string* name = &shownName->s; std::string* sub = &shownSub->s;
     if (!pieces || !sub->empty() || it.type != Type::Action || it.label.empty() || it.label.back() != ')') return;
     const size_t at = it.label.find(" (");
     if (at == std::string::npos || at < 3) return;
@@ -188,7 +189,7 @@ void solName(const ui::Item& it, bool pieces, std::string* name, std::string* su
 float solRowH(const ui::Item& it, bool pieces) {
     if (!it.sub.empty()) return kSolRow2;
     if (!pieces || it.type != Type::Action) return kSolRow;
-    std::string a, b;
+    Shown a, b;
     solName(it, pieces, &a, &b);
     return b.empty() ? kSolRow : kSolRow2;
 }
@@ -211,7 +212,7 @@ int solFill(const ui::Menu& m, int top, float maxH, float s, bool pieces, bool p
     return i;
 }
 // The help line: whole sentences, as many as fit on two lines (a row that only informs has them all).
-std::vector<std::string> solHelp(const ui::Item* it, float w, float size, bool* all) {
+std::vector<Shown> solHelp(const ui::Item* it, float w, float size, bool* all) {
     *all = false;
     if (!it) return {};
     std::string d = newmenu::said(it->desc);
@@ -223,12 +224,13 @@ std::vector<std::string> solHelp(const ui::Item* it, float w, float size, bool* 
     while (!d.empty() && d.back() == ' ') d.pop_back();
     if (it->badge == ui::Badge::NA && d.empty()) d = "This one can't be used right now.";
     if (d.empty()) return {};
-    if (it->type == Type::Info) return *all = true, wrap(d, w, size, 12);
-    if (int(wrap(d, w, size, 9).size()) <= 2) return wrap(d, w, size, 2);
+    d = lang::shown(d);
+    if (it->type == Type::Info) return *all = true, wrap(Shown(d), w, size, 12);
+    if (int(wrap(Shown(d), w, size, 9).size()) <= 2) return wrap(Shown(d), w, size, 2);
     std::string best;
     for (size_t i = 0; i + 1 < d.size(); ++i)
-        if ((d[i] == '.' || d[i] == '!' || d[i] == '?') && d[i + 1] == ' ' && wrap(d.substr(0, i + 1), w, size, 9).size() <= 2) best = d.substr(0, i + 1);
-    return wrap(best.empty() ? d : best, w, size, 2);
+        if ((d[i] == '.' || d[i] == '!' || d[i] == '?') && d[i + 1] == ' ' && wrap(Shown(d.substr(0, i + 1)), w, size, 9).size() <= 2) best = d.substr(0, i + 1);
+    return best.empty() ? wrap(Shown(d.substr(0, d.find(". ") == std::string::npos ? d.size() : d.find(". ") + 1)), w, size, 4) : wrap(Shown(best), w, size, 2);  // one long sentence: the pane grows
 }
 void solLayoutAt(const ui::Menu& m, ui::Frame& fr, float s) {
     Layout& l = g_l;
@@ -410,7 +412,7 @@ void solTick(float x, float cy, bool on, bool sel, float s, float alpha) {
         solIcon("check", x + d / 2, cy, 22 * s, withAlpha(sel ? K.acc : K.on, alpha), 2.6f);
     } else solBox(x, cy - d / 2, d, d, 2 * s, withAlpha(sel ? K.on : K.soft, alpha));
 }
-float solTag(const std::string& t, float x, float cy, uint32_t c, float s, float alpha) {
+float solTag(const Shown& t, float x, float cy, uint32_t c, float s, float alpha) {
     const float w = textW(t, 17.f * s, F_HEAD) + 16 * s;
     solBox(x, cy - 13 * s, w, 26 * s, 1.5f * s, withAlpha(c, alpha));
     text(t, x + w / 2, cy + 1 * s, 17.f * s, withAlpha(c, alpha), 1, F_HEAD);
@@ -433,7 +435,7 @@ void solTile(const ui::Menu& m, const SolCell& c, bool sel, float s, float alpha
         if (on || it.strong) solBox(c.x, c.y, c.w, c.h, 3 * s, withAlpha(K.acc, alpha));
     }
     const char* icon = solIconOf(it, false);
-    const std::string v = tick ? std::string() : itemValue(it), badge = solBadge(it), sub = it.sub;
+    const Shown v = tick ? Shown() : valueOf(it), badge = say(solBadge(it)), sub = say(it.sub);
     if (!it.counts.empty()) {  // My Looks: its icons, its name, and how many of each on the right
         solIcon(icon, c.x + 32 * s, c.y + 32 * s, 36 * s, withAlpha(ink, alpha), 1.4f);
         if (it.icon2) solIcon(it.icon2, c.x + 76 * s, c.y + 32 * s, 36 * s, withAlpha(ink, alpha), 1.4f);
@@ -455,11 +457,11 @@ void solTile(const ui::Menu& m, const SolCell& c, bool sel, float s, float alpha
         if (tick) solTick(right - 28 * s, cy, on, sel, s, alpha), right -= 42 * s;
         else if (it.type == Type::Link) solChev(right, cy, s, withAlpha(soft, alpha)), right -= 20 * s;
         if (!v.empty()) {
-            const std::string shown = fit(v, c.w * 0.5f, 19.f * s);
+            const Shown shown = fit(v, c.w * 0.5f, 19.f * s);
             text(shown, right, cy, 19.f * s, withAlpha(soft, alpha), 2), right -= textW(shown, 19.f * s) + 14 * s;
         }
         const float ny = sub.empty() ? cy : cy - 13 * s, size = (c.h > 70 * s ? 24.f : 23.f) * s;
-        const std::string name = fit(it.label, right - x, size, F_HEAD);
+        const Shown name = fit(labelOf(it), right - x, size, F_HEAD);
         text(name, x, ny, size, withAlpha(ink, alpha), 0, F_HEAD);
         if (!badge.empty()) solTag(badge, x + textW(name, size, F_HEAD) + 12 * s, ny, soft, s, alpha);
         if (!sub.empty()) text(fit(sub, right - x, 18.f * s), x, cy + 15 * s, 18.f * s, withAlpha(soft, alpha));
@@ -468,10 +470,15 @@ void solTile(const ui::Menu& m, const SolCell& c, bool sel, float s, float alpha
     solIcon(icon, c.x + 32 * s, c.y + 34 * s, 36 * s, withAlpha(ink, alpha), 1.4f);
     if (tick) solTick(c.x + c.w - 42 * s, c.y + 32 * s, on, sel, s, alpha);
     else if (!v.empty()) text(fit(v, c.w - 74 * s, 18.f * s), c.x + c.w - 14 * s, c.y + 34 * s, 18.f * s, withAlpha(soft, alpha), 2);
-    const std::string under = !badge.empty() ? badge : sub;
-    const std::vector<std::string> name = wrap(it.label, c.w - 22 * s, 22.f * s, 2);
+    const Shown under = !badge.empty() ? badge : sub;
+    // on two lines, smaller where its words are too long for that (another language's)
+    float size = 23.f * s;
+    std::vector<Shown> name;
+    do size -= 1.f * s, name = wrap(labelOf(it), c.w - 22 * s, size, 3);
+    while (size > 15.f * s && (name.size() > 2 || std::any_of(name.begin(), name.end(), [&](const Shown& l) { return textW(l, size, F_HEAD) > c.w - 22 * s; })));
+    if (name.size() > 2) name = wrap(labelOf(it), c.w - 22 * s, size, 2);
     float y = c.y + c.h - (under.empty() ? 22 * s : 46 * s) - float(name.size() - 1) * 24 * s;
-    for (const std::string& l : name) text(fit(l, c.w - 22 * s, 22.f * s, F_HEAD), c.x + 14 * s, y, 22.f * s, withAlpha(ink, alpha), 0, F_HEAD), y += 24 * s;
+    for (const Shown& l : name) text(fit(l, c.w - 22 * s, size, F_HEAD), c.x + 14 * s, y, size, withAlpha(ink, alpha), 0, F_HEAD), y += 24 * s;
     if (!under.empty()) text(fit(under, c.w - 22 * s, 17.5f * s), c.x + 14 * s, c.y + c.h - 21 * s, 17.5f * s, withAlpha(soft, alpha));
 }
 
@@ -494,7 +501,7 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
     else if (g_hoverRow == c.item) rect(c.x + 4 * s, c.y, c.w - 8 * s, c.h, withAlpha((K.ink & 0xFFFFFF00u) | 0x12, alpha));
     const bool field = !m.search && it.type == Type::Action && !it.onRight && it.label.compare(0, 6, "Search") == 0;  // a place to type
     const uint32_t ink = na ? mixRgb(K.soft, K.tint, 0.45f) : sel ? K.on : field ? K.soft : K.ink, soft = sel ? K.on : na ? ink : K.soft;
-    std::string name, sub;
+    Shown name, sub;
     solName(it, pieces, &name, &sub);
     float x = c.x + (own ? 14 : 20) * s, right = c.x + c.w - (own ? 14 : 20) * s;
     const char* icon = solIconOf(it, bulk);
@@ -502,7 +509,7 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
     if (on) solTick(ix - 14 * s, cy, true, sel, s, alpha);
     else if (*icon) solIcon(icon, ix, cy, (own ? 25 : 27) * s, withAlpha(own ? soft : ink, alpha), sel ? 1.8f : 1.5f);
     if (icons || on) x = c.x + (own ? 56 : 66) * s;
-    const std::string v = itemValue(it);
+    const Shown v = valueOf(it);
     const float vs = (own ? 19.f : 21.f) * s;
     if (it.type == Type::Toggle) {
         const bool on = it.b && *it.b;
@@ -516,7 +523,7 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
         }
         const std::string word = on ? "On" : "Off";
         text(word, bx - 10 * s, cy, 17.f * s, withAlpha(soft, alpha), 2);
-        right = bx - 46 * s;
+        right = bx - std::max(46 * s, textW(word, 17.f * s) + 18 * s);
     } else if (it.type == Type::Int || it.type == Type::Float) {
         const float vw = std::max(56 * s, textW(v, vs, F_HEAD)), L = 130 * s;
         text(v, right, cy, vs, withAlpha(ink, alpha), 2, F_HEAD);
@@ -528,7 +535,7 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
         rect(bx + L * t - 6 * s, cy - 11 * s, 12 * s, 22 * s, withAlpha(sel ? K.on : K.acc, alpha));
         right = bx - 16 * s;
     } else if (it.type == Type::List) {
-        const std::string shown = fit(v, c.w * 0.44f, vs, F_HEAD);
+        const Shown shown = fit(v, c.w * 0.44f, vs, F_HEAD);
         const float vw = textW(shown, vs, F_HEAD), d = 28 * s;
         solBox(right - d, cy - d / 2, d, d, 1.5f * s, withAlpha(soft, alpha));
         solChev(right - d / 2 + 3 * s, cy, s, withAlpha(ink, alpha));
@@ -545,7 +552,7 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
             solBox(right - bw, cy - 14 * s, bw, 28 * s, 2.5f * s, withAlpha(sel ? K.on : K.acc, alpha));
             text("On", right - bw / 2, cy, 18.f * s, withAlpha(ink, alpha), 1, F_HEAD), right -= bw + 10 * s;
         } else if (!v.empty()) {
-            const std::string shown = fit(v, c.w * 0.46f, vs);
+            const Shown shown = fit(v, c.w * 0.46f, vs);
             text(shown, right, cy, vs, withAlpha(soft, alpha), 2), right -= textW(shown, vs) + 14 * s;
         }
     }
@@ -553,11 +560,12 @@ void solRow(const ui::Menu& m, const SolCell& c, bool sel, bool pieces, bool bul
         rect(right - 24 * s, cy - 11 * s, 22 * s, 22 * s, withAlpha(it.swatch() | 0xFF, alpha));
         solBox(right - 24 * s, cy - 11 * s, 22 * s, 22 * s, 1.5f * s, withAlpha(soft, alpha)), right -= 34 * s;
     }
-    const std::string badge = solBadge(it);
+    const Shown badge = say(solBadge(it));
     const float bw = badge.empty() ? 0.f : textW(badge, 17.f * s, F_HEAD) + 32 * s, room = std::max(40 * s, right - x - bw);
     const int f = sel || on ? F_HEAD : F_BODY;
     float size = (!sub.empty() ? 23.f : own ? 24.f : 25.f) * s;
-    while (size > 21.f * s && textW(name, size, f) > room) size -= 1.f * s;  // a long name: a little smaller before it's cut
+    const float least = (name.s == it.label ? 21.f : 16.f) * s;              // (another language's: more so)
+    while (size > least && textW(name, size, f) > room) size -= 1.f * s;  // a long name: a little smaller before it's cut
     name = fit(name, room, size, f);
     const float ny = sub.empty() ? cy : cy - 11 * s;
     text(name, x, ny, size, withAlpha(ink, alpha), 0, f);
@@ -588,17 +596,17 @@ void solDraw(float alpha) {
         text(m.credit, x + 26 * s, l.y + P.bannerH - 22 * s, 18.f * s, withAlpha(K.soft, alpha));
     } else {
         solFade(x + in, l.y + in, w * (P.panes ? 0.8f : 0.9f), P.bannerH - in, K.scrim, 0.97f, 0.f, true, alpha);
-        const std::string title = tabs ? tabs->title : m.title.empty() ? std::string("Menu") : m.title;
+        const Shown title = tabs ? say(tabs->title) : m.title.empty() ? say("Menu") : titleOf(m);
         float size = 42.f * s;
         while (size > 26 * s && textW(title, size, F_HEAD) > w * 0.8f) size -= 2 * s;
         text(fit(title, w - 48 * s, size, F_HEAD), x + 24 * s, l.y + 44 * s, size, withAlpha(K.ink, alpha), 0, F_HEAD);
         std::string crumb;
         for (size_t i = ui::g_stack.size() > 2 ? 1 : 0; i + 1 < ui::g_stack.size(); ++i) {  // straight from Home: "Home"; further in, the pages between
             const TabSet* t = solTabs(ui::g_stack[i].id);
-            crumb += (crumb.empty() ? "" : "  /  ") + (i == 0 ? std::string("Home") : t ? t->title : ui::get(ui::g_stack[i].id).title);
+            crumb += (crumb.empty() ? "" : "  /  ") + (i == 0 ? say("Home") : t ? say(t->title) : titleOf(ui::get(ui::g_stack[i].id))).s;
         }
-        if (!m.filter.empty() && !m.search) crumb = "Search: \"" + m.filter + "\"";
-        text(fit(crumb, w - 52 * s, 19.f * s), x + 26 * s, l.y + 80 * s, 19.f * s, withAlpha(K.soft, alpha));
+        if (!m.filter.empty() && !m.search) crumb = say("Search").s + ": \"" + m.filter + "\"";
+        text(fit(Shown(crumb), w - 52 * s, 19.f * s), x + 26 * s, l.y + 80 * s, 19.f * s, withAlpha(K.soft, alpha));
         if (!P.panes) rect(x + in, l.y + P.bannerH, w - 2 * in, 2 * s, withAlpha(K.acc, alpha));
     }
     if (P.panes) solEdge(x, l.y, w, P.bannerH, s, alpha);
@@ -613,8 +621,8 @@ void solDraw(float alpha) {
         for (size_t i = 0; i < parts.size(); ++i) {  // each as wide as its words, the last with what's left; none more than its share when both are long
             const float left = x + w - 18 * s - px, share = left / float(parts.size() - i);
             float rest = 0;
-            for (size_t j = i + 1; j < parts.size(); ++j) rest += textW(parts[j].second, 22.f * s, F_HEAD) + 68 * s;
-            const std::string t = fit(parts[i].second, std::max(share, left - rest) - (i + 1 < parts.size() ? 68 : 34) * s, 22.f * s, F_HEAD);
+            for (size_t j = i + 1; j < parts.size(); ++j) rest += textW(sayValue(parts[j].second), 22.f * s, F_HEAD) + 68 * s;
+            const Shown t = fit(sayValue(parts[i].second), std::max(share, left - rest) - (i + 1 < parts.size() ? 68 : 34) * s, 22.f * s, F_HEAD);
             solIcon(parts[i].first, px + 14 * s, cy - 1 * s, 26 * s, withAlpha(K.ink, alpha), 1.7f);
             text(t, px + 34 * s, cy, 22.f * s, withAlpha(K.ink, alpha), 0, F_HEAD);
             px += 68 * s + textW(t, 22.f * s, F_HEAD);
@@ -657,8 +665,8 @@ void solDraw(float alpha) {
         if (typed.empty() && !live) text(fit(m.searchHint.empty() ? "Search" : m.searchHint, fw - 70 * s, 21.f * s), fx + 48 * s, cy, 21.f * s, withAlpha(K.soft, alpha));
         else {
             std::string shown = typed;
-            while (!shown.empty() && textW(shown, 21.f * s) > fw - 80 * s) shown.erase(0, 1);
-            text(shown + (live && std::fmod(g_now, 1.0) < 0.55 ? "|" : ""), fx + 48 * s, cy, 21.f * s, withAlpha(K.ink, alpha));
+            while (!shown.empty() && textW(Shown(shown), 21.f * s) > fw - 80 * s) shown.erase(0, 1);
+            text(Shown(shown + (live && std::fmod(g_now, 1.0) < 0.55 ? "|" : "")), fx + 48 * s, cy, 21.f * s, withAlpha(K.ink, alpha));
         }
     }
 
@@ -747,12 +755,12 @@ void solModal(float alpha) {
         text(fit(g_modalPrompt, w - 48 * s, 23.f * s, F_HEAD), x + 24 * s, y + 34 * s, 23.f * s, withAlpha(K.ink, alpha), 0, F_HEAD);
         solBox(x + 24 * s, y + 62 * s, w - 48 * s, 52 * s, 2 * s, withAlpha((K.ink & 0xFFFFFF00u) | 0x8C, alpha));
         std::string shown = g_modalText;
-        while (!shown.empty() && textW(shown, 23.f * s) > w - 92 * s) shown.erase(0, 1);
-        text(shown + (std::fmod(g_now, 1.0) < 0.55 ? "|" : ""), x + 40 * s, y + 88 * s, 23.f * s, withAlpha(K.ink, alpha));
+        while (!shown.empty() && textW(Shown(shown), 23.f * s) > w - 92 * s) shown.erase(0, 1);
+        text(Shown(shown + (std::fmod(g_now, 1.0) < 0.55 ? "|" : "")), x + 40 * s, y + 88 * s, 23.f * s, withAlpha(K.ink, alpha));
         if (g_usingPad) text("Pick the letters beside the menu, or use a keyboard.", x + 24 * s, y + 152 * s, 18.f * s, withAlpha(K.soft, alpha));
         else solKey(solKey(x + 24 * s, y + 152 * s, "Enter", "Done", s, alpha), y + 152 * s, "Esc", "Cancel", s, alpha);
     } else if (g_modal == Modal::Confirm) {
-        const std::vector<std::string> lines = wrap(newmenu::said(g_modalPrompt), w - 48 * s, 21.f * s, 5);
+        const std::vector<Shown> lines = wrap(newmenu::said(g_modalPrompt), w - 48 * s, 21.f * s, 5);
         const float body = 24 * s + float(lines.size()) * 28 * s;
         card(body + 12 * s + 2 * 58 * s + 14 * s);
         for (size_t i = 0; i < lines.size(); ++i) text(lines[i], x + 24 * s, y + 34 * s + float(i) * 28 * s, 21.f * s, withAlpha(K.ink, alpha));

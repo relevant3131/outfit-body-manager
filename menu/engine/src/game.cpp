@@ -526,7 +526,7 @@ bool rebuildStoryCharacter(uint32_t hash) {
         g_away = true;
         saveOriginal();
         util::log("wardrobe rebuild: %s: you're in a stand-in of 0x%08X; Restore Original Character brings them back", why, hash);
-        util::notify(i18n::tr("The game didn't hand the character back: press Model Changer > Restore Original Character").c_str());
+        util::notify("The game didn't hand the character back: press Model Changer > Restore Original Character");
     };
 
     vh::invoke<void>(0x093C2D7884DFB077ull, pc);  // _FORCE_DESPAWN_PERSCHAR
@@ -690,8 +690,8 @@ bool switchLead(bool toJason, std::string* why) {
     };
     const int now = lead();
     if (now == (toJason ? 1 : 0)) return true;
-    if (now < 0) return fail(i18n::tr("you aren't Jason or Lucia right now"));
-    if (const char* b = npcSwitchBlocked()) return fail(i18n::tr(b));  // a vehicle, a loading screen, a switch
+    if (now < 0) return fail(std::string("you aren't Jason or Lucia right now"));
+    if (const char* b = npcSwitchBlocked()) return fail(std::string(b));  // a vehicle, a loading screen, a switch
 
     Ped target = leadPed(pers);
     bool brought = false;
@@ -700,8 +700,8 @@ bool switchLead(bool toJason, std::string* why) {
         brought = exists(target);
         for (int i = 0; i < 40 && brought && !PED::IS_PED_READY_TO_RENDER(target); ++i) WAIT(50);
     }
-    if (!exists(target)) return fail(util::fmt(i18n::tr("the game wouldn't bring %s into the world right now").c_str(), i18n::tr(name).c_str()));
-    if (ENTITY::IS_ENTITY_DEAD(target)) return fail(util::fmt(i18n::tr("%s is down right now").c_str(), i18n::tr(name).c_str()));
+    if (!exists(target)) return fail(util::fmt("the game wouldn't bring %s into the world right now", std::string(name).c_str()));
+    if (ENTITY::IS_ENTITY_DEAD(target)) return fail(util::fmt("%s is down right now", std::string(name).c_str()));
     util::log("lead switch to %s: in the world %s, visible %d, in a vehicle %d, other-protagonist native %d", name.c_str(),
               brought ? "(brought in)" : "already", ENTITY::IS_ENTITY_VISIBLE(target) ? 1 : 0,
               PED::IS_PED_IN_ANY_VEHICLE(target, FALSE, FALSE, FALSE) ? 1 : 0, vh::invoke<BOOL>(kOtherAvailable) ? 1 : 0);
@@ -731,7 +731,7 @@ bool switchLead(bool toJason, std::string* why) {
         vh::invoke<uint64_t>(kChangePlayerPed, player(), target, TRUE, FALSE, FALSE);
         for (int i = 0; i < 40 && !(moved = me() == target); ++i) WAIT(50);
     }
-    if (!moved) return fail(util::fmt(i18n::tr("the game didn't switch to %s").c_str(), i18n::tr(name).c_str()));
+    if (!moved) return fail(util::fmt("the game didn't switch to %s", std::string(name).c_str()));
     WAIT(150);  // a few frames after the switch, then trade places
     if (exists(from)) teleport(from, offset(from, -3.0f, 0.f, 0.f));  // the one you left: a step to your other side
     teleport(target, spot);
@@ -742,8 +742,8 @@ bool switchLead(bool toJason, std::string* why) {
     util::log("lead switch: now %s (character 0x%08X)%s", name.c_str(), uint32_t(PLAYER::VI_GET_PLAYER_CHARACTER_HASH(0)),
               brought ? ", brought into the world for it" : "");
     if (brought)
-        util::notify(i18n::tr("%s wasn't out in the world, so Outfit & Body Manager brought them in for the swap. If this part of the story "
-                              "is the other one's, swap back before starting a mission or saving").c_str(), i18n::tr(name).c_str());
+        util::notify("%s wasn't out in the world, so Outfit & Body Manager brought them in for the swap. If this part of the story "
+                              "is the other one's, swap back before starting a mission or saving", std::string(name).c_str());
     return true;
 }
 
@@ -797,7 +797,7 @@ int swapBack(std::string* why) {
         return 0;
     }
     if (now < 0) {
-        if (why) *why = i18n::tr("you aren't Jason or Lucia right now");
+        if (why) *why = std::string("you aren't Jason or Lucia right now");
         return -1;
     }
     if (!switchLead(from == 1, why)) return -1;
@@ -1091,11 +1091,11 @@ static bool recoverStory(std::string* why) {
         else { teleport(target, wasBorrowed ? pos : coords(target)); ENTITY::SET_ENTITY_HEADING(target, h); }
         fixBody(hash);
         if (hash != tries.front())
-            util::notify(i18n::tr("Your own story character wouldn't come back, so you're %s").c_str(),
-                         i18n::tr(hash == kJason ? "Jason" : hash == kLucia ? "Lucia" : util::fmt("0x%08X", hash)).c_str());
+            util::notify("Your own story character wouldn't come back, so you're %s",
+                         std::string(hash == kJason ? "Jason" : hash == kLucia ? "Lucia" : util::fmt("0x%08X", hash)).c_str());
         return backHome(hash, "from the game's record");
     }
-    if (why) *why = i18n::tr("the game wouldn't hand out Jason or Lucia right now: try again outside a mission or loading screen");
+    if (why) *why = std::string("the game wouldn't hand out Jason or Lucia right now: try again outside a mission or loading screen");
     return false;
 }
 
@@ -1115,7 +1115,7 @@ static bool restoreOriginalImpl(std::string* why) {
     if (!settled(15000)) util::log("restore: still a loading screen or a switch after 15 s; trying anyway");
     Ped cur = me();
     if (!exists(cur)) {
-        if (why) *why = i18n::tr("there's no player in the world yet");
+        if (why) *why = std::string("there's no player in the world yet");
         return false;
     }
     if (g_original.valid() && cur == g_original) {
@@ -1149,7 +1149,7 @@ static bool restoreOriginalImpl(std::string* why) {
         util::log("restore: the game didn't switch to your story ped %llX:%llX right now", (unsigned long long)orig.a,
                   (unsigned long long)orig.b);
         hide(orig, true);
-        if (why) *why = i18n::tr("the game didn't hand control back");
+        if (why) *why = std::string("the game didn't hand control back");
         return false;
     } else if (g_original.valid()) {
         util::log("restore: the hidden story ped %llX:%llX is gone or isn't yours any more: asking the game's record",
