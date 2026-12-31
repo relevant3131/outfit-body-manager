@@ -197,15 +197,16 @@ class Installed:
     files: list = field(default_factory=list)  # what goes when it's taken out
 
 
-_seen = {}  # path: (size, time, SHA-256, its text if it's an add-on): a file is only read again when it changed
+_seen = {}  # path: ((size, time, which file on the disk), SHA-256, its text if it's an add-on): a file is only read again when it changed
 
 
 def _look(path):
     st = path.stat()
     was = _seen.get(str(path))
-    if not was or was[:2] != (st.st_size, st.st_mtime_ns):
+    now = (st.st_size, st.st_mtime_ns, st.st_ino)
+    if not was or was[0] != now:
         data = path.read_bytes()
-        was = _seen[str(path)] = (st.st_size, st.st_mtime_ns, hashlib.sha256(data).hexdigest(), data if MARK in data else b"")
+        was = _seen[str(path)] = (now, hashlib.sha256(data).hexdigest(), data if MARK in data else b"")
     return was
 
 
@@ -283,7 +284,7 @@ class Addons:
         texts = {}
         for name, p in there.items():
             try:
-                texts[name] = _look(p)[3] if name not in taken else b""
+                texts[name] = _look(p)[2] if name not in taken else b""
             except OSError:
                 texts[name] = b""  # Windows won't let it be read just now
         loose = [i for i in {**ini, **listed} if i not in file_of]
@@ -302,7 +303,7 @@ class Addons:
             if not p:
                 continue
             try:
-                now = _look(p)[2]
+                now = _look(p)[1]
             except OSError:
                 now = ""
             for know in (r, o and vars(o)):  # the file itself says which version it is

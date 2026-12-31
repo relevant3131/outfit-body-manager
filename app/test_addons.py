@@ -177,7 +177,7 @@ def main():
             shutil.copyfile(dll, mods / what)
             load = ctypes.WinDLL(str(mods / what))
             there = everything(mods)
-            check(f"the game has {what} open: update and uninstall wait", "running" in why(lambda: A.put(o2, z2)) and "running" in why(lambda: A.take_out(A.installed([o2])[0])) and everything(mods) == there)
+            check(f"the game has {what} open: update and uninstall wait", "running" in why(lambda: A.put(o2, z2)) and "running" in why(lambda: A.take_out(next(a for a in A.installed([o2]) if a.id == "skirts"))) and everything(mods) == there)
             if what == "SolaceVI.asi":
                 A.put(og, zg)
                 check("a new one can go in meanwhile", (mods / "Gen.asi").is_file())
