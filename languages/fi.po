@@ -772,6 +772,21 @@ msgstr "”%s” sisältää nyt nykyiset kasvosi ja vartalosi"
 msgid "\"%s\" now holds what you have on"
 msgstr "”%s” sisältää nyt sen, mitä sinulla on päällä"
 
+msgid "Saved %s \"%s\". It still has what's missing here: %d."
+msgstr "Tallennettu: %s ”%s”. Täältä puuttuvat osat ovat yhä mukana: %d."
+
+msgid "\"%s\" now holds what you have on, and still what's missing here: %d."
+msgstr "”%s” sisältää nyt sen, mitä sinulla on päällä, ja yhä täältä puuttuvat osat: %d."
+
+msgid "You don't have all assets for \"%s\". Missing here: %d (%s). The save keeps what's missing, so it's back once you have the mod it's from."
+msgstr "Sinulla ei ole kaikkia osia: ”%s”. Täältä puuttuu: %d (%s). Puuttuvat osat pysyvät tallessa ja palaavat, kun sinulla on modi, josta ne ovat."
+
+msgid "You Don't Have All Assets"
+msgstr "Kaikkia osia ei ole"
+
+msgid "Missing here: %d (%s). They're from a mod you don't have. Everything else goes on, and the save keeps them."
+msgstr "Täältä puuttuu: %d (%s). Ne ovat modista, jota sinulla ei ole. Kaikki muu puetaan, ja ne pysyvät tallessa."
+
 msgid "There's already a %s called \"%s\""
 msgstr "%s nimellä ”%s” on jo olemassa"
 

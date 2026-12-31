@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,9 @@ struct Marks {
     std::map<uint32_t, Worn> known;    // on, and yours
     std::map<uint32_t, Worn> loose;    // on, put on by somebody else and not saved
     std::map<uint32_t, Worn> away;     // yours, but not on: taken off, or another one in its place, by somebody else
+    std::map<uint32_t, Worn> missing;  // 2.0.1: the save's, from a mod this PC doesn't have: kept until you put something else in its place
+    std::set<uint32_t> instead;        // what was in those places once the save was on: not picked in place of them
+    bool landing = false;              // a look is going on: that isn't known yet
 };
 bool tracked(const Worn& x);           // clothes, accessories, hair and its color, makeup, tattoos, nails, brows: not the face and the body
 Marks& of(int w);                      // of the look that's on lead W (0 Lucia, 1 Jason)
@@ -34,7 +38,11 @@ void start(Marks* m, const std::vector<Worn>& pieces, bool fresh = false);  // t
 bool seen(Marks* m, const std::vector<Worn>& on, bool yours, const std::function<bool(const Worn&)>& known = nullptr);  // true: what's only for now changed
 void another(Marks* m, const std::vector<Worn>& on);  // the look is somebody new: all of it is yours but what was only for now and still is on
 void saved(Marks* m, bool clothes, bool hair, bool self);  // saved here: yours from now on, and what they replaced is gone
-void putOn(Marks* m, const std::vector<Worn>& pieces, bool clothes, bool hair, bool self);  // a save of yours is going on
+void putOn(Marks* m, const std::vector<Worn>& pieces, const std::vector<Worn>& missing, bool clothes, bool hair, bool self);  // a save of yours is going on (missing: of a mod that isn't here)
+// Of what's missing: what a save of what's ON holds all the same (nothing is in its place). OVER: the save that has it is written over:
+// also with something INSTEAD of it on. BY: what's in the place of those, which isn't part of the save then.
+std::vector<Worn> stillIn(const Marks& m, const std::vector<Worn>& on, const std::function<bool(const Worn&)>& over, std::set<uint32_t>* by);
+void savedWithout(Marks* m, const std::vector<Worn>& in, bool clothes, bool hair, bool self);  // the rest of what's missing isn't yours any more
 bool isLoose(const Marks& m, const Worn& x);
 bool isAway(const Marks& m, const Worn& x);
 bool colour(const Marks& m);           // the hair's color is one of those

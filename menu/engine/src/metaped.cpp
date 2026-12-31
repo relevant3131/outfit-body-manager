@@ -1047,7 +1047,8 @@ int bodyGender(const Ped&) { return simOn ? simGender : -1; }
 std::set<uint32_t> simUnregistered;  // items no registered kit defines (0.12.0): no key, never loaded, until the test registers them
 std::set<uint32_t> simOtherBody;  // 1.3.9: items with no key for this body (simNoKey) that have one for the other
 std::set<uint32_t> simStrict;  // 1.3.9: items the game only knows by a key for this body, as in the game (0 for every body read so far)
-int itemFits(uint32_t item, int gender) { if (simOn && gender >= 0 && gender != simGender && simStrict.count(item)) return 0; if (simOn && gender >= 0 && gender != simGender && simOtherBody.count(item)) return 1; return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
+std::set<uint32_t> simAbsent;  // 2.0.1: another mod's pieces, on a PC without it
+int itemFits(uint32_t item, int gender) { if (simAbsent.count(item)) return 0; if (simOn && gender >= 0 && gender != simGender && simStrict.count(item)) return 0; if (simOn && gender >= 0 && gender != simGender && simOtherBody.count(item)) return 1; return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
 std::function<bool(uint32_t)> simRemoveLate;  // 1.3.9: a test takes a piece off itself, a frame or two later, as in the game
 bool removeItem(const Ped& p, uint32_t item, std::string* why) {
     if (!supported(why)) return false;
@@ -1067,7 +1068,7 @@ bool pieceKey(const Ped&, uint32_t item, PieceKey* out, std::string* why, uint32
     *out = PieceKey{};
     if (!supported(why)) return false;
     allowPiece(item, pack ? pack : 0x44E21C90u);  // 1.3.8, as in the game build
-    if (!item || (simTagged.count(item) && !simTagsOn.count(item)) || simNoKey.count(item) || (pack && pack != 0x44E21C90u && simNoKey.count(pack)) ||
+    if (!item || simAbsent.count(item) || (simTagged.count(item) && !simTagsOn.count(item)) || simNoKey.count(item) || (pack && pack != 0x44E21C90u && simNoKey.count(pack)) ||
         ((!pack || pack == 0x44E21C90u) && simDefaultPackOnly.count(item))) { if (why) *why = "the game has no such piece for this body"; return false; }
     out->lo = item;
     out->hi = 0xFF0F0001u;
@@ -1078,7 +1079,7 @@ std::set<std::pair<uint64_t, uint32_t>> simFailed;  // 2.0.0 beta 12, as in game
 int pieceLoaded(const PieceKey& k) {
     if (simRequests.empty()) simFailed.clear();  // (a test starts over)
     if (simFailed.count({k.lo, k.hi})) return 0;
-    if (simNoLoad.count(uint32_t(k.lo))) return 0;
+    if (simNoLoad.count(uint32_t(k.lo)) || simAbsent.count(uint32_t(k.lo))) return 0;
     if (simStrict.count(uint32_t(k.lo)) && int((k.hi & 0xFFu) >> 4) != simGender) return 0;
     if (simUnregistered.count(uint32_t(k.lo))) return 0;  // as in game: the request is taken, the entry fails (state 7)
     if (const auto v = simVariants.find(uint32_t(k.lo)); v != simVariants.end() && v->second != uint32_t(k.lo >> 32)) return 0;
@@ -1141,6 +1142,13 @@ int guardedTag(uint32_t item, uint32_t variant, uint64_t* tagOut, bool* switched
         return -1;
     }
 }
+int guardedKnown(uint32_t item, uint32_t variant) {
+    __try {
+        return reinterpret_cast<TagPieceFn>(g_base + kTagPieceRva)(item, variant, 0) ? 1 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
 #endif
 }  // namespace
 void tagsOff();
@@ -1166,6 +1174,16 @@ bool tagsReady() {
 std::set<uint32_t> simTagged, simTagsOn;
 int simTagSwitches = 0;
 #endif
+// 2.0.1: whether the game has an entry for this piece in this version, whoever's it is: the look-up its content tag is read from.
+int pieceKnown(uint32_t item, uint32_t variant) {
+    if (!item || !canWear(nullptr) || !tagsReady()) return -1;
+#if defined(_WIN32) && defined(_MSC_VER)
+    return guardedKnown(item, variant ? variant : 0x44E21C90u);
+#else
+    (void)variant;
+    return simAbsent.count(item) ? 0 : 1;
+#endif
+}
 std::string rawDiff(const RawPiece& a, const RawPiece& b) {
     std::string s;
     int said = 0;

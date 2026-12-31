@@ -769,6 +769,21 @@ msgstr ""
 msgid "\"%s\" now holds what you have on"
 msgstr ""
 
+msgid "Saved %s \"%s\". It still has what's missing here: %d."
+msgstr ""
+
+msgid "\"%s\" now holds what you have on, and still what's missing here: %d."
+msgstr ""
+
+msgid "You don't have all assets for \"%s\". Missing here: %d (%s). The save keeps what's missing, so it's back once you have the mod it's from."
+msgstr ""
+
+msgid "You Don't Have All Assets"
+msgstr ""
+
+msgid "Missing here: %d (%s). They're from a mod you don't have. Everything else goes on, and the save keeps them."
+msgstr ""
+
 msgid "There's already a %s called \"%s\""
 msgstr ""
 

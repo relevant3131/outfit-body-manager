@@ -698,7 +698,8 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
     const Ped sp = persPed();
     // 0.12.1: a body layer kept off in Body Layers isn't part of the outfit: not built, not put back 1:1, and not a
     // difference that makes "already in it" build again
-    exact.erase(std::remove_if(exact.begin(), exact.end(), [&sp](const metaped::Worn& x) { return layerKeptOff(sp, x.item); }), exact.end());
+    // 2.0.1: nor is a piece of a mod that isn't here (the menu says so when the outfit is on, and the save keeps it)
+    exact.erase(std::remove_if(exact.begin(), exact.end(), [&sp](const metaped::Worn& x) { return layerKeptOff(sp, x.item) || notHere(x); }), exact.end());
     // 0.11.0: the whole outfit in one build of the game's (composeStory): the wardrobe's pieces, the ones it won't
     // hold, and every catalog piece of the 1:1 list (hair, colours, makeup). Already wearing it exactly: nothing to do.
     if (lookIdx < 0 && !wearModel && alive(sp) && metaped::canDress(nullptr)) {
@@ -9323,6 +9324,32 @@ bool detailKey(const Ped& p, const metaped::Worn& x, metaped::PieceKey* k) {
 bool garment(const metaped::Worn& x) { return ofDetail(x); }
 void keysAsHeld(const Ped& p, std::vector<metaped::Worn>* on) { keyFromGame(p, on, true); }
 bool isOnAsSaved(const Ped& p, const std::vector<metaped::Worn>& on, const metaped::Worn& x) { return wornNow(p, on, x); }
+// 2.0.1 (Hanna, 31 Dec: "it should save them even if someone doesnt have them. if they dont it will say you dont have all assets"): a piece
+// of a mod this PC doesn't have. Only when the game itself says that it has no such piece, for nobody and in no version of it: one that's
+// there and only won't go on, or doesn't load, is said as before. The look-up is trusted once it knows clothes that are on.
+bool notHere(const metaped::Worn& x) {
+    if (!x.item || catalog(x.item) || extra(x.item) || bodyPiece(x.item, x.cat)) return false;  // the lists are the game's own pieces
+    static bool trusted = false;
+    if (!trusted) {
+        const Ped p = game::me();
+        if (alive(p))
+            for (const metaped::Worn& y : everyPiece(p))
+                if (clothing(y.item, y.cat) && (catalog(y.item) || extra(y.item)) && metaped::pieceKnown(y.item, 0) == 1) { trusted = true; break; }
+        if (!trusted) return false;
+    }
+    if (metaped::itemFits(x.item, 0) != 0 || metaped::itemFits(x.item, 1) != 0) return false;
+    const uint32_t version = x.keyAt >= 0 && uint32_t(x.key.lo) == x.item ? uint32_t(x.key.lo >> 32) : 0;
+    if (metaped::pieceKnown(x.item, 0) != 0 || (version && metaped::pieceKnown(x.item, version) != 0)) return false;
+    static std::set<uint32_t> said;
+    if (said.insert(x.item).second) util::log("wardrobe: %08X (%s): the game has no such piece, for nobody: from a mod that isn't on this PC", x.item, metaped::name(x.cat).c_str());
+    return true;
+}
+std::string plainName(const metaped::Worn& x) {
+    std::string n = pieceName(x.item, x.cat);
+    if (const size_t at = n.find(" (not in our lists)"); at != std::string::npos) n.erase(at);
+    return n;
+}
+std::string pieceToken(const metaped::Worn& x) { return exactTokens({x}).substr(2); }
 bool versionUnknown(const metaped::Worn& x) {
     if (x.keyAt >= 0 || catalog(x.item) || !versioned(x.item, x.cat)) return false;
     std::set<uint32_t> packs;

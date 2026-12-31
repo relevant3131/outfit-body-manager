@@ -1105,6 +1105,7 @@ unsigned coverage(uint32_t category);      // 1.3.9: what a garment covers: 1 th
 bool covers(uint32_t category);            // clothing that covers the body (only taken off a ped with a body under it)
 int itemFits(uint32_t item, int gender);   // 1: the item has a version for that body (the game's key builder), 0 no, -1 unknown
 int pieceLoaded(const PieceKey& k);                                  // 1 loaded, 0 not yet, -1 unavailable
+int pieceKnown(uint32_t item, uint32_t variant);  // 2.0.1: 1 the game has this piece in this version, 0 no, -1 it can't be asked
 bool requestPiece(const PieceKey& k, std::string* why = nullptr);    // ask the game to load it (nothing waits in the game)
 // 1.3.2: the content tag a piece needs switched on (clothes made for another body); off again at unload.
 void allowPiece(uint32_t item, uint32_t variant = 0);
@@ -1493,6 +1494,9 @@ std::string displayName(uint32_t item, uint32_t cat);  // 2.0.0 beta 4.1: a plai
 enum class NotOn { Unknown, NotLoaded, Refused, NoVersion, Nothing, OtherVersion };
 void keysAsHeld(const Ped& p, std::vector<metaped::Worn>* on);  // the item and version the game itself holds, for pieces whose record has no key
 bool isOnAsSaved(const Ped& p, const std::vector<metaped::Worn>& on, const metaped::Worn& x);
+bool notHere(const metaped::Worn& x);  // 2.0.1: a piece of a mod this PC doesn't have: the game says it has no such piece
+std::string plainName(const metaped::Worn& x);  // what kind of piece it is: "Jacket"
+std::string pieceToken(const metaped::Worn& x);  // "item:place:key", as saves hold it
 bool versionUnknown(const metaped::Worn& x);  // saved without its version, and our lists have more than one
 NotOn whyNot(const Ped& p, const metaped::Worn& x);
 std::string whyNotText(NotOn why, bool many);

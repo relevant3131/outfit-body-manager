@@ -173,7 +173,10 @@ bool seeNow(int w, bool ours) {
     if (!metaped::worn(game::me(), &on, nullptr) || on.empty()) return false;
     const auto known = [w](const metaped::Worn& x) { return wearlook::keptWith(game::me(), x.item) || faces::dressedHas(w, x.item); };
     const std::map<uint32_t, metaped::Worn> away = fornow::of(w).away;
-    if (!fornow::seen(&fornow::of(w), on, ours, known)) return true;
+    const bool landing = fornow::of(w).landing && (jobs::busy() || omui::workingShown() || g_flip.on);  // (2.0.1: not all of it is on yet)
+    const bool changed = fornow::seen(&fornow::of(w), on, ours, known);
+    if (landing) fornow::of(w).landing = true;
+    if (!changed) return true;
     if (ours) gaveUp(w, away);
     marksMoved(w);
     return true;
@@ -202,7 +205,9 @@ void keptNowOn(int k, const std::string& data) {
     twoRead();
     seeNow(w, g_hand.ours);
     const std::map<uint32_t, metaped::Worn> loose = fornow::of(w).loose, away = fornow::of(w).away;
-    fornow::saved(&fornow::of(w), k != BODIES, !outfits(k) || wardrobe::outfitHasHair(data), !outfits(k) || wardrobe::outfitHasSelf(data));
+    const bool hair = !outfits(k) || wardrobe::outfitHasHair(data), self = !outfits(k) || wardrobe::outfitHasSelf(data);
+    fornow::saved(&fornow::of(w), k != BODIES, hair, self);
+    fornow::savedWithout(&fornow::of(w), g_stillIn, k != BODIES, hair, self);
     std::vector<metaped::Worn> kept;  // over somebody's look they go on again with it, hair, makeup and tattoos too
     for (const auto& x : loose) if (!fornow::of(w).loose.count(x.first)) kept.push_back(x.second);
     wardrobe::keyAll(game::me(), &kept);
@@ -216,7 +221,10 @@ void keptNowOn(int k, const std::string& data) {
 void goesOn(int k, const Entry& e) {
     const int w = game::lead();
     if (session::on() || w < 0) return;
-    fornow::putOn(&fornow::of(w), piecesOf(k == BODIES ? "" : e.data, k == BODIES ? e.data : e.shape), k != BODIES, !outfits(k) || wardrobe::outfitHasHair(e.data), !outfits(k) || wardrobe::outfitHasSelf(e.data));
+    const std::map<uint32_t, metaped::Worn> was = fornow::of(w).missing;
+    fornow::putOn(&fornow::of(w), piecesOf(k == BODIES ? "" : e.data, k == BODIES ? e.data : e.shape), notHereOf(k, e), k != BODIES, !outfits(k) || wardrobe::outfitHasHair(e.data), !outfits(k) || wardrobe::outfitHasSelf(e.data));
+    const auto same = [](const auto& x, const auto& y) { return x.first == y.first; };
+    if (const auto& is = fornow::of(w).missing; was.size() != is.size() || !std::equal(was.begin(), was.end(), is.begin(), same)) marksMoved(w);  // 2.0.1
 }
 const char* unreadable() {  // why what's on them can't be kept now (null: it can)
     const Ped me = game::me();
@@ -281,6 +289,7 @@ void goLook(int w, int to, const Entry* as, bool step, std::function<void()> the
     if (T.look[to].any()) {
         if (!T.look[to].marks.ready) fornow::start(&T.look[to].marks, piecesOf(T.look[to].data, T.look[to].shape));
         fornow::of(w) = T.look[to].marks;
+        fornow::of(w).landing = true;
     }  // (else their own face and body, and the clothes stay)
     T.look[to].read = false;
     T.on = to, T.half = true;

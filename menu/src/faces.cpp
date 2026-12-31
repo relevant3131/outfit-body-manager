@@ -3268,23 +3268,25 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 metaped::worn(me, &before, nullptr);
                 wardrobe::keysAsHeld(me, &before);  // 2.0.0 beta 4.1: what goes back is what was on, in its own version
                 const std::vector<uint32_t> forNow = wearlook::passingNow(me);  // 1.4.1: on, but not yours to keep (another mod's)
-                std::vector<Worn> pieces2 = pieces;
+                std::vector<Worn> here = pieces;  // 2.0.1: those of a mod that isn't on this PC aren't tried (the menu says so once it's on)
+                here.erase(std::remove_if(here.begin(), here.end(), wardrobe::notHere), here.end());
+                std::vector<Worn> pieces2 = here;
                 keysFromTheirLooks(w, me, &pieces2, name, false);
                 wardrobe::loadingSave(true);  // 1.3.9: together, and built once at the end (rebuildKeeping below)
                 struct Loaded { ~Loaded() { wardrobe::loadingSave(false); g_loading = Loading{}; } } loaded;
-                int left = wardrobe::copyOnto(me, pieces2, name);  // 1.3.1: refused pieces tried again in there
+                int left = pieces2.empty() && !pieces.empty() ? 0 : wardrobe::copyOnto(me, pieces2, name);  // 1.3.1: refused pieces tried again in there
                 Lead& L = g_lead[w];
                 if (left > 0 && !wardrobe::lastCopyRolledBack() && keysFromTheirLooks(w, me, &pieces2, name, true)) {
                     std::vector<Worn> now;  // one the game had a key for, but it wouldn't go on by it: by theirs
                     metaped::worn(me, &now, nullptr);
                     for (size_t i = 0; i < pieces2.size(); ++i)
-                        if (!keyed(pieces[i]) && keyed(pieces2[i]) && !hasItem(now, pieces2[i].item) && wardrobe::wearOwnKey(me, pieces2[i], name)) --left;
+                        if (!keyed(here[i]) && keyed(pieces2[i]) && !hasItem(now, pieces2[i].item) && wardrobe::wearOwnKey(me, pieces2[i], name)) --left;
                     left = std::max(left, 0);
                 }
                 // 1.3.3 (Hanna: "no pants on some saved peds"; her log never came, so this is the likely cause): a piece of
                 // the outfit the game refused on this body (pants saved on another body) left its place empty. Whatever
                 // was there before the outfit goes back in each place the outfit should have filled and didn't.
-                giveBack(me, name, pieces, before, left > 0);
+                giveBack(me, name, pieces, before, left > 0 || here.size() < pieces.size());
                 if (left >= 0) wardrobe::wearUnder(me, list, name);
                 if (left >= 0 && !hairSaved.empty()) giveHair(me, hairSaved, name);  // before the build below, which draws it
                 if (left >= 0 && self) giveSelf(me, selfSaved, name);
@@ -3363,7 +3365,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 if (cut) left = -2;
                 if (left >= 0) {
                     const std::vector<Worn> now = [] { std::vector<Worn> v; metaped::worn(game::me(), &v, nullptr); return v; }();
-                    for (const Worn& x : pieces)
+                    for (const Worn& x : here)
                         if (metaped::name(x.cat) != "haircolor" && !wardrobe::isOnAsSaved(game::me(), now, x)) {
                             ++notCount;
                             const wardrobe::NotOn why = wardrobe::whyNot(game::me(), x);
@@ -3373,7 +3375,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                             if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item, x.cat);
                         }
                     for (const Worn& x : hairSaved)  // 1.3.9: its hairstyle too
-                        if (metaped::hair(x.cat) && !wardrobe::hairColourPiece(x) && !hasItem(now, x.item) && !(keyed(x) && hasItem(now, uint32_t(x.key.lo)))) {
+                        if (metaped::hair(x.cat) && !wardrobe::hairColourPiece(x) && !wardrobe::notHere(x) && !hasItem(now, x.item) && !(keyed(x) && hasItem(now, uint32_t(x.key.lo)))) {
                             ++notCount, whys.insert(wardrobe::whyNot(game::me(), x));
                             if (notCount <= 3) notOn += (notOn.empty() ? "" : ", ") + wardrobe::displayName(x.item, x.cat);
                         }
