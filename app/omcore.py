@@ -1316,6 +1316,9 @@ if __name__ == "__main__":
         # 1.3.9: a swapped body's save holds the sliders as they are, and your own from before the swap apart from them
         edited = Item(kind=BODIES, name="Edited", who="lucia", shape={**b.shape, "own_body": "size=100;belly_fat=20"})
         assert decode(encode(edited)).shape.get("own_body") == "size=100;belly_fat=20"
+        # 2.0.1 (Hanna: "it should save them even if someone doesnt have them"): a piece of another mod, in no list of ours, goes through whole
+        theirs = Item(kind=OUTFITS, name="Theirs", who="lucia", outfit="only:clothes,self:worn,=E9100001:B82D0DBA:44E21C90E9100001:FF0F0411:1,hair:E9100004:864B03AE:0BADCAFEE9100004:FF0F0401:1,under:worn,under:all")
+        assert decode(encode(theirs)).outfit == theirs.outfit
         # 2.0.1: an outfit's clothes fit stays in its file and its code, whatever the app does with it; without one it says nothing of it
         fitted = lib.add(Item(kind=OUTFITS, name="Fitted", who="lucia", outfit=o.outfit, fit={"hips": 2.5, "waist": -1}))
         assert not lib.find_same(Item(kind=OUTFITS, name="x", who="lucia", outfit=o.outfit, fit={"hips": 1})) and "fit" not in json.loads(lib.to_json(o)) and "fit" not in o.payload()

@@ -261,7 +261,7 @@ void testForgetWorked();
 namespace metaped { extern std::set<uint32_t> simNoLoad; extern std::set<std::pair<uint64_t, uint32_t>> simFailed; }
 namespace outside { void testReset(); size_t testLearned(int w); }
 namespace looks { extern std::set<uint64_t> simPinned; extern std::function<void(uint64_t)> simPin; }
-namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild, simRebuildOther; }
+namespace metaped { extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf; extern std::set<uint32_t> simKeyless; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simOtherBody, simAbsent; extern int simRebuilds, simLoadRequests; extern std::set<uint32_t> simNoKey; extern std::vector<uint32_t> simLook; extern std::vector<uint64_t> simDefs; extern std::function<bool(const Ped&)> simRebuild, simRebuildOther; }
 namespace metaped { struct SimBody { std::vector<uint32_t> cats; std::vector<uint64_t> defs; }; extern std::map<uint64_t, SimBody> simBodies; }
 static uint64_t g_nid = 0;
 static std::vector<uint64_t> g_args;
@@ -355,7 +355,7 @@ uint64_t* nativeCall() {
         case 0x33E80177B03DA5B6ull: {                                                       // a piece on a ped (by key)
             const uint32_t item = uint32_t(arg(2));
             if (const auto v = metaped::simVariants.find(item); v != metaped::simVariants.end() && v->second != uint32_t(arg(2) >> 32)) break;  // no such variant
-            if (metaped::simNoLoad.count(item)) break;  // not in memory
+            if (metaped::simNoLoad.count(item) || metaped::simAbsent.count(item)) break;  // not in memory
             g_fakeLastHi = uint32_t(arg(3));
             if (const auto own = metaped::simBodies.find(arg(0)); own != metaped::simBodies.end()) {  // a ped with a body of its own
                 const auto c = g_fakeCat.find(item);

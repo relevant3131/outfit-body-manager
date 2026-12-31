@@ -318,6 +318,7 @@
 
 #include "size_tests.inc"
 #include "clothesfit_tests.inc"
+#include "missing_tests.inc"
             // ---- the ped you were up to beta 22
             {
                 

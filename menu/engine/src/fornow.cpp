@@ -14,6 +14,22 @@ bool samePlace(const Worn& a, const Worn& b) {
     if (hairKind(a) || hairKind(b) || selfKind(a) || selfKind(b)) return false;
     return (wardrobe::covers(a.item, a.cat) & wardrobe::covers(b.item, b.cat)) != 0;
 }
+// 2.0.1: closer than samePlace: a tank top on isn't in the place of a missing jacket, a skirt is in the place of missing pants.
+bool takesPlace(const Worn& a, const Worn& b) {
+    const auto place = [](const Worn& x) {
+        std::string n = metaped::name(x.cat);
+        for (const char* pre : {"proxy", "alt"}) if (n.rfind(pre, 0) == 0 && n.size() > strlen(pre)) n = n.substr(strlen(pre));
+        return n;
+    };
+    const auto part = [](const std::string& n) {  // 1 legs, 2 a top, 4 over it
+        static const std::map<std::string, int> kPart = {{"pants", 1}, {"shorts", 1}, {"skirts", 1}, {"dress", 3}, {"costume", 3}, {"cycling", 3},
+                                                         {"tshirts", 2}, {"shirts", 2}, {"tanktops", 2}, {"jackets", 4}, {"coats", 4}};
+        const auto it = kPart.find(n);
+        return it == kPart.end() ? 0 : it->second;
+    };
+    const std::string p = place(a), q = place(b);
+    return p == q || (part(p) & part(q)) != 0;
+}
 bool otherVersion(const Worn& a, const Worn& b) { return a.key.lo && b.key.lo && a.key.lo != b.key.lo; }
 bool in(const std::map<uint32_t, Worn>& v, const Worn& x) { return v.count(x.item) || (x.key.lo && v.count(uint32_t(x.key.lo))); }
 // What a token of an outfit is about: "=item:place:key", "under:item:place:key", "picked:item" or the item alone. 0: none of those.
@@ -42,8 +58,8 @@ Marks& of(int w) {
 }
 void start(Marks* m, const std::vector<Worn>& pieces, bool fresh) {
     *m = Marks{};
-    m->ready = true, m->fresh = fresh;
-    for (const Worn& x : pieces) if (tracked(x)) m->known.emplace(x.item, x);
+    m->ready = m->landing = true, m->fresh = fresh;
+    for (const Worn& x : pieces) if (tracked(x)) (wardrobe::notHere(x) ? m->missing : m->known).emplace(x.item, x);
 }
 bool seen(Marks* m, const std::vector<Worn>& all, bool yours, const std::function<bool(const Worn&)>& known) {
     std::map<uint32_t, Worn> on;
@@ -63,7 +79,8 @@ bool seen(Marks* m, const std::vector<Worn>& all, bool yours, const std::functio
     }
     for (auto it = m->known.begin(); it != m->known.end();) {
         if (on.count(it->first)) { ++it; continue; }
-        if (yours) moved.push_back(it->second);
+        if (wardrobe::notHere(it->second)) m->missing[it->first] = it->second, changed = true;  // (the game couldn't be asked when the session began)
+        else if (yours) moved.push_back(it->second);
         else m->away[it->first] = it->second, changed = true;
         it = m->known.erase(it);
     }
@@ -85,6 +102,21 @@ bool seen(Marks* m, const std::vector<Worn>& all, bool yours, const std::functio
     const auto drop = [&](const std::function<bool(const Worn&)>& is) {
         for (auto it = m->away.begin(); it != m->away.end();) if (is(it->second)) it = m->away.erase(it), changed = true; else ++it;
     };
+    for (auto it = m->missing.begin(); it != m->missing.end();) if (on.count(it->first)) it = m->missing.erase(it), changed = true; else ++it;
+    if (!m->missing.empty() && !m->landing) {
+        for (auto it = m->instead.begin(); it != m->instead.end();) if (on.count(*it)) ++it; else it = m->instead.erase(it);
+        const bool none = yours && std::none_of(on.begin(), on.end(), [](const auto& x) { return wardrobe::clothing(x.second.item, x.second.cat); }) &&
+                          std::any_of(moved.begin(), moved.end(), [](const Worn& x) { return wardrobe::clothing(x.item, x.cat); });  // everything taken off here
+        for (auto it = m->missing.begin(); it != m->missing.end();) {
+            const Worn& x = it->second;
+            const bool over = std::any_of(m->known.begin(), m->known.end(), [&](const auto& y) { return !m->instead.count(y.first) && takesPlace(x, y.second); });
+            if (over || (none && !hairKind(x) && !selfKind(x))) it = m->missing.erase(it), changed = true; else ++it;
+        }
+    }
+    if (m->landing) {
+        m->instead.clear(), m->landing = false;
+        for (const auto& x : m->missing) for (const auto& y : on) if (takesPlace(x.second, y.second)) m->instead.insert(y.first);
+    }
     if (!moved.empty() && !m->away.empty()) {
         drop([&](const Worn& x) { return std::any_of(moved.begin(), moved.end(), [&](const Worn& y) { return samePlace(x, y); }); });
         const auto cloth = [](const Worn& x) { return wardrobe::clothing(x.item, x.cat); };
@@ -111,12 +143,33 @@ void saved(Marks* m, bool clothes, bool hair, bool self) {
     for (auto it = m->loose.begin(); it != m->loose.end();) if (is(it->second)) m->known.insert(*it), it = m->loose.erase(it); else ++it;
     for (auto it = m->away.begin(); it != m->away.end();) if (is(it->second)) it = m->away.erase(it); else ++it;
 }
-void putOn(Marks* m, const std::vector<Worn>& pieces, bool clothes, bool hair, bool self) {
+void putOn(Marks* m, const std::vector<Worn>& pieces, const std::vector<Worn>& missing, bool clothes, bool hair, bool self) {
     for (const Worn& x : pieces) if (const auto it = m->loose.find(x.item); it != m->loose.end()) m->known.insert(*it), m->loose.erase(it);
     std::map<uint32_t, Worn> loose;
     loose.swap(m->loose);
     saved(m, clothes, hair, self);
     loose.swap(m->loose);
+    savedWithout(m, {}, clothes, hair, self);
+    for (const Worn& x : missing) if (tracked(x)) m->missing.emplace(x.item, x);
+    m->instead.clear(), m->landing = true;
+}
+std::vector<Worn> stillIn(const Marks& m, const std::vector<Worn>& on, const std::function<bool(const Worn&)>& over, std::set<uint32_t>* by) {
+    std::vector<Worn> v;
+    for (const auto& x : m.missing) {
+        std::vector<uint32_t> there;
+        for (const Worn& y : on) if (tracked(y) && takesPlace(x.second, y)) there.push_back(y.item);
+        if (!there.empty() && (!over(x.second) || !std::all_of(there.begin(), there.end(), [&m](uint32_t i) { return m.instead.count(i) != 0; }))) continue;
+        v.push_back(x.second);
+        by->insert(there.begin(), there.end());
+    }
+    return v;
+}
+void savedWithout(Marks* m, const std::vector<Worn>& in, bool clothes, bool hair, bool self) {
+    for (auto it = m->missing.begin(); it != m->missing.end();) {
+        const Worn& x = it->second;
+        const bool kind = hairKind(x) ? hair : selfKind(x) ? self : clothes;
+        if (kind && std::none_of(in.begin(), in.end(), [&x](const Worn& y) { return y.item == x.item; })) it = m->missing.erase(it); else ++it;
+    }
 }
 bool isLoose(const Marks& m, const Worn& x) { return in(m.loose, x); }
 bool isAway(const Marks& m, const Worn& x) { return in(m.away, x); }

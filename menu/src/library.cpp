@@ -267,7 +267,66 @@ void goesOn(int k, const Entry& e);
 bool zexmPed() { return session::on() && session::ownPed(); }  // the one a ZexM server gave you, not a ped of your own in story mode
 // What the character wears (or their body) now. false: said why.
 // BOTH: the outfit in data and the body shape in shapeOut, on the same character.
-bool capture(int k, std::string* who, std::string* data, std::string* shapeOut = nullptr, bool quiet = false) {  // quiet (beta 23): kept by itself, nothing said
+// 2.0.1 (Hanna, 31 Dec: "it should save them even if someone doesnt have them"): the pieces of the save that's on whose mod this PC doesn't
+// have. What's saved now still holds them, each as the piece it is, but where something else was put on in their place (fornow.h). OVER: the
+// save this one is written over; QUIET: a look kept by itself, which keeps them all.
+std::vector<metaped::Worn> piecesOf(const std::string& data, const std::string& shape);  // two_looks.inc
+std::vector<metaped::Worn> notHereOf(int k, const Entry& e);  // below
+std::vector<metaped::Worn> g_stillIn;
+void withMissing(int k, const Entry* over, bool quiet, std::string* data, json::Value* shape) {
+    g_stillIn.clear();
+    const int w = game::lead();
+    if (session::on() || w < 0 || fornow::of(w).missing.empty()) return;
+    const auto isHair = [](const metaped::Worn& x) { return wardrobe::headHair(x.item, x.cat) || metaped::name(x.cat) == "haircolor"; };
+    const auto isSelf = [&](const metaped::Worn& x) { return !isHair(x) && wardrobe::selfPiece(x.item, x.cat); };
+    fornow::Marks m = fornow::of(w);
+    for (auto it = m.missing.begin(); it != m.missing.end();) {
+        const metaped::Worn& x = it->second;
+        const bool in = k == BODIES ? isHair(x) || isSelf(x) : !outfits(k) || (isHair(x) ? wardrobe::outfitHasHair(*data) : !isSelf(x) || wardrobe::outfitHasSelf(*data));
+        if (in) ++it; else it = m.missing.erase(it);
+    }
+    std::set<uint32_t> by;
+    if (quiet) for (const auto& x : m.missing) g_stillIn.push_back(x.second);
+    else {
+        std::vector<metaped::Worn> on, old;
+        metaped::worn(game::me(), &on, nullptr);
+        if (over) old = notHereOf(k, *over);
+        g_stillIn = fornow::stillIn(m, on, [&old](const metaped::Worn& x) { return std::any_of(old.begin(), old.end(), [&x](const metaped::Worn& y) { return y.item == x.item; }); }, &by);
+    }
+    if (g_stillIn.empty()) return;
+    const auto itemOf = [](const std::string& t) {
+        const size_t colon = t.find(':'), at = t[0] == '=' ? 1 : colon != std::string::npos && colon < 8 ? colon + 1 : 0;
+        return uint32_t(strtoul(t.substr(at, 8).c_str(), nullptr, 16));
+    };
+    std::string names;
+    if (k != BODIES) {
+        std::vector<std::string> v;
+        for (const std::string& raw : util::split(*data, ',')) if (const std::string t = util::trim(raw); !t.empty() && !by.count(itemOf(t))) v.push_back(t);
+        for (const metaped::Worn& x : g_stillIn) {
+            if (!outfits(k) && (isHair(x) || isSelf(x)) && faces::swappedNow()) continue;  // with the face and body, below
+            const std::string t = (!outfits(k) || !(isHair(x) || isSelf(x)) ? "=" : isHair(x) ? "hair:" : "self:") + wardrobe::pieceToken(x);
+            v.insert(t[0] == '=' ? std::find(v.begin(), v.end(), "under:worn") : v.end(), t);
+        }
+        data->clear();
+        for (const std::string& t : v) *data += (data->empty() ? "" : ",") + t;
+    }
+    if (shape) {
+        json::Value style = json::Value::array();
+        for (const json::Value& t : shape->list("style")) if (!by.count(itemOf(t.str + ":"))) style.arr.push_back(t);
+        for (metaped::Worn x : g_stillIn) {
+            if (!isHair(x) && !isSelf(x)) continue;
+            if (!x.key.lo) {  // an outfit names hair by its number alone, a character's list wants a key: the plain one for this body
+                const int g = std::max(0, metaped::bodyGender(game::me()));
+                x.key.lo = 0x44E21C9000000000ull | x.item, x.key.hi = 0xFF0F0401u | uint32_t(g << 4), x.key.gender = g, x.keyAt = 0;
+            }
+            style.arr.push_back(json::Value::string(wardrobe::pieceToken(x)));
+        }
+        if (!style.arr.empty() || shape->get("style")) shape->set("style", std::move(style));
+    }
+    for (const metaped::Worn& x : g_stillIn) names += util::fmt(" %08X(%s)", x.item, metaped::name(x.cat).c_str());
+    if (!quiet) util::log("library: %s: in it, though the mod they're from isn't on this PC:%s", thing(k), names.c_str());
+}
+bool capture(int k, std::string* who, std::string* data, std::string* shapeOut = nullptr, bool quiet = false, const Entry* over = nullptr) {  // quiet (beta 23): kept by itself, nothing said
     std::string why;
     if (!mp(k) && zexmPed())  // 1.4.1
         return util::notify("What you have on in ZexM is saved in MP Characters and MP Outfits. The SP lists are for story mode."), false;
@@ -319,7 +378,7 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
         if (missed.size() > 3) names += util::fmt(" and %zu more", missed.size() - 3);
         util::notify("Saved without %s: the game gives no way to put %s back on.", names.c_str(), missed.size() == 1 ? "it" : "them");
     };
-    if (outfits(k)) return tellMissed(), true;
+    if (outfits(k)) return withMissing(k, over, quiet, data, nullptr), tellMissed(), true;
     json::Value shape;
     if (session::ownPed()) {  // 1.4.1: MP Characters: whose look, and every piece on them
         shape = json::Value::object();
@@ -382,6 +441,7 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
     // pass the key on as it is; a body type without it leaves the sizes you have)
     // 1.3.9: also when there are none, so that putting it on puts every size back to their own
     shape.set("sizes", json::Value::string(director::leadSizesText()));
+    withMissing(k, over, quiet, data, &shape);
     if (k == BODIES) {
         *who = shape.s("who");
         *data = json::write(shape, false);
@@ -433,7 +493,8 @@ bool saveNew(int k, const std::string& wanted) {
     if (k != BODIES) wearlook::savedNow(game::me());  // 1.4.1: what another mod put on is yours now
     keptNowOn(k, e.data);
     on_::now(k, e.file);
-    util::toast("Saved %s \"%s\"", thing(k), name.c_str());
+    if (const int n = int(g_stillIn.size())) util::toast("Saved %s \"%s\". It still has what's missing here: %d.", thing(k), name.c_str(), n);
+    else util::toast("Saved %s \"%s\"", thing(k), name.c_str());
     ui::refresh();
     return true;
 }
@@ -522,6 +583,7 @@ int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on, b
         metaped::Worn x;
         x.item = item, x.cat = cat;
         if (f.size() >= 5) x.key.lo = strtoull(f[2].c_str(), nullptr, 16), x.key.hi = uint32_t(strtoul(f[3].c_str(), nullptr, 16)), x.key.gender = atoi(f[4].c_str()), x.keyAt = x.key.lo ? 0 : -1;
+        if (wardrobe::notHere(x)) continue;  // 2.0.1: putting it on again won't help
         if (!std::any_of(on.begin(), on.end(), [item](const metaped::Worn& y) { return y.item == item; }) || (versions && !wardrobe::isOnAsSaved(game::me(), on, x))) ++missing;
     }
     return missing;
@@ -532,6 +594,34 @@ void undoFit();             // 2.0.1, below: an outfit with a fit of its own is 
 void undoHair(bool self);  // 1.3.9, below: the hair (self: and tattoos, makeup...) from before an outfit with its own, for Undo
 namespace {
 void putOnNow(int k, const Entry& e);
+// 2.0.1 (Hanna: "if they dont it will say you dont have all assets for this outift"): said once all that can go on is on. Which piece it is,
+// is known; which mod it's from isn't: a save holds the piece's own number, and only that mod knows it.
+std::vector<metaped::Worn> notHereOf(int k, const Entry& e) {
+    std::vector<metaped::Worn> v;
+    for (const metaped::Worn& x : piecesOf(k == BODIES ? "" : e.data, k == BODIES ? e.data : e.shape))
+        if (wardrobe::notHere(x) && std::none_of(v.begin(), v.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) v.push_back(x);
+    if (outfits(k))
+        for (const auto& more : {wardrobe::savedHair(e.data), wardrobe::savedSelf(e.data)}) for (const metaped::Worn& x : more) if (wardrobe::notHere(x)) v.push_back(x);
+    return v;
+}
+std::string missingNames(const std::vector<metaped::Worn>& gone) {
+    std::string names;
+    for (size_t i = 0; i < gone.size() && i < 3; ++i) names += (i ? ", " : "") + wardrobe::plainName(gone[i]);
+    if (gone.size() > 3) names += util::fmt(" and %d more", int(gone.size()) - 3);
+    return names;
+}
+std::string g_sayMissing;  // the save that was picked: said for it once, however often it's put on again to get it right
+void tellNotHere(int k, const Entry& e) {
+    if (g_sayMissing != e.file || e.file.empty()) return;
+    jobs::post("Your clothes", [k, e] {
+        if (g_sayMissing != e.file) return;
+        g_sayMissing.clear();
+        const std::vector<metaped::Worn> gone = notHereOf(k, e);
+        if (gone.empty()) return;
+        util::notify("You don't have all assets for \"%s\". Missing here: %d (%s). The save keeps what's missing, so it's back once you have the mod it's from.", e.name.c_str(), int(gone.size()),
+                     missingNames(gone).c_str());
+    });
+}
 // 2.0.1: the clothes fit an outfit was saved with, once its clothes are on.
 void fitAgain(int k, const Entry& e) {
     json::Value fit;
@@ -574,21 +664,25 @@ void putOnOwn(int k, const Entry& e) {
     }
     if (!session::on()) on_::now(k, e.file);
     if (outfits(k) && (wardrobe::outfitHasHair(list) || wardrobe::outfitHasSelf(list))) undoHair(wardrobe::outfitHasSelf(list));  // 2.0.0 beta 10: Undo puts these back too, as on Jason and Lucia
-    jobs::post("Your clothes", [k, name = e.name, data = list, who = whoName(e.who)] {
+    jobs::post("Your clothes", [k, name = e.name, data = list, who = whoName(e.who), lost = int(notHereOf(k, e).size())] {
         int asked = 0;
         const std::vector<uint32_t> hair = wardrobe::hairWorn(game::me());
-        const int left = wardrobe::dressMe(data, name, &asked);
+        int left = wardrobe::dressMe(data, name, &asked);
+        const int gone = lost;  // (2.0.1: not of the rest, they're said on their own)
+        if (left > 0) left = std::max(0, left - gone);
+        asked = std::max(0, asked - gone);
         // 2.0.0 beta 11: the outfit's hair and its colour are only drawn when the game builds them
         if (!session::on() && hair != wardrobe::hairWorn(game::me())) wardrobe::builtWhole(game::me(), name);
         util::log("%s: \"%s\": %d of %d pieces didn't go on", session::on() ? "zexm" : "real ped", name.c_str(), left, asked);
         if (left == -2) util::notify("\"%s\" has no clothes to put on.", name.c_str());
-        else if (left >= asked) util::notify("\"%s\" didn't go on: it was saved on %s, and the game has too few of its pieces for this body.", name.c_str(), who.c_str());
+        else if (left > 0 && left >= asked) util::notify("\"%s\" didn't go on: it was saved on %s, and the game has too few of its pieces for this body.", name.c_str(), who.c_str());
         else if (people(k)) util::notify("\"%s\": only the clothes and hair are on. It's an old save that doesn't say whose face and body it has: put it on in story mode and save it again there.", name.c_str());
         else if (left > 0) util::notify("\"%s\": %d of its %d pieces are on. The rest wouldn't go on this body.", name.c_str(), asked - left, asked);
         else util::toast("\"%s\" is on.", name.c_str());
         ui::refresh();
     });
     fitAgain(k, e);
+    tellNotHere(k, e);
 }
 // 1.4.1 (Nate: "see if we can spawn the ped from that character save as well so people can convert them to online peds", "or even if
 // they have to go into SP to make them MP compatible thats ok", "add an option to convert all to MP and in the other one do convert
@@ -665,6 +759,7 @@ void convertAll(int k) {
 #include "two_looks.inc"
 bool flipping() { return g_flip.on; }
 void putOn(int k, const Entry& e) {
+    if (!g_keepPutting) g_sayMissing = e.file;
     if (session::on() && session::ownPed()) return putOnOwn(k, e);
     if (wantsPed(k, e) || (session::story() && outfits(k))) return putOnOwn(k, e);  // 2.0.0 beta 5
     if (mp(k)) return util::notify("MP saves go on in ZexM, on a server you host yourself.");
@@ -757,6 +852,7 @@ void putOnNow(int k, const Entry& e) {
         undoLayers();
         faces::layersFrom(shape, e.name);
         on_::now(k, e.file);
+        tellNotHere(k, e);
         return util::toast("\"%s\" is on: face and body. Your clothes stay.", e.name.c_str());
     }
     if (!e.who.empty() && e.who != (game::lead() == 1 ? "jason" : game::lead() == 0 ? "lucia" : ""))
@@ -794,6 +890,7 @@ void putOnNow(int k, const Entry& e) {
         fitAgain(k, e);
         colourAgain();
         if (people(k)) faces::loadDone(), undoLayers(), faces::layersFrom(shape, e.name);
+        tellNotHere(k, e);
         return on_::now(k, e.file);
     }
     if (!wardrobe::serviceWear(e.who, list, e.name, &why)) return util::notify("Couldn't put it on: %s", why.c_str());
@@ -805,6 +902,7 @@ void putOnNow(int k, const Entry& e) {
     });
     fitAgain(k, e);
     if (people(k)) faces::loadDone(), undoLayers(), faces::layersFrom(shape, e.name);
+    tellNotHere(k, e);
     on_::now(k, e.file);
 }
 void openItem(int k, const std::string& file);
@@ -812,13 +910,14 @@ void replaceWithCurrent(int k, const std::string& file) {
     const Entry* old = byFile(k, file);
     if (!old) return;
     Entry e = *old;
-    if (!capture(k, &e.who, &e.data, &e.shape)) return;
+    if (!capture(k, &e.who, &e.data, &e.shape, false, old)) return;
     if (outfits(k)) faces::swapIds(&e.faceOf, &e.bodyOf), fitFrom(&e);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
     if (k != BODIES) wearlook::savedNow(game::me());  // 1.4.1
     keptNowOn(k, e.data);
     on_::now(k, file);
-    util::toast(k == BODIES ? "\"%s\" now holds the face and body you have on" : "\"%s\" now holds what you have on", e.name.c_str());
+    if (const int n = int(g_stillIn.size())) util::toast("\"%s\" now holds what you have on, and still what's missing here: %d.", e.name.c_str(), n);
+    else util::toast(k == BODIES ? "\"%s\" now holds the face and body you have on" : "\"%s\" now holds what you have on", e.name.c_str());
 }
 void renameTo(int k, const std::string& file, const std::string& wanted) {
     const Entry* old = byFile(k, file);
@@ -1357,6 +1456,8 @@ void itemPage(ui::Menu& m, int k) {
                      ui::refresh();
                  }).markNew("1.3.8");
     };
+    if (const std::vector<metaped::Worn> gone = notHereOf(k, *e); !gone.empty())  // 2.0.1
+        m.info("You Don't Have All Assets", util::fmt("Missing here: %d (%s). They're from a mod you don't have. Everything else goes on, and the save keeps them.", int(gone.size()), missingNames(gone).c_str()));
     m.section("Use it");
     m.action(o ? "Wear" : "Put On",
              o ? "Put this outfit on, every piece exactly as saved." : b ? "Put on this whole character: face, body, hair and clothes."

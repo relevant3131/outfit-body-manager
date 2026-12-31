@@ -774,6 +774,21 @@ msgstr "В «%s» теперь ваши нынешние лицо и тело"
 msgid "\"%s\" now holds what you have on"
 msgstr "В «%s» теперь то, что на вас надето"
 
+msgid "Saved %s \"%s\". It still has what's missing here: %d."
+msgstr "Сохранено: %s «%s». Чего здесь нет, всё ещё в сохранении: %d."
+
+msgid "\"%s\" now holds what you have on, and still what's missing here: %d."
+msgstr "В «%s» теперь то, что на вас надето, и всё ещё то, чего здесь нет: %d."
+
+msgid "You don't have all assets for \"%s\". Missing here: %d (%s). The save keeps what's missing, so it's back once you have the mod it's from."
+msgstr "У вас есть не все части для «%s». Здесь нет: %d (%s). Недостающее остаётся в сохранении и вернётся, когда у вас будет мод, из которого оно."
+
+msgid "You Don't Have All Assets"
+msgstr "У вас есть не все части"
+
+msgid "Missing here: %d (%s). They're from a mod you don't have. Everything else goes on, and the save keeps them."
+msgstr "Здесь нет: %d (%s). Это из мода, которого у вас нет. Всё остальное надевается, а они остаются в сохранении."
+
 msgid "There's already a %s called \"%s\""
 msgstr "Уже есть %s с названием «%s»"
 

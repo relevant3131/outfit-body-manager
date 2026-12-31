@@ -772,6 +772,21 @@ msgstr "In „%s“ steckt jetzt dein aktuelles Gesicht und dein Körper"
 msgid "\"%s\" now holds what you have on"
 msgstr "In „%s“ steckt jetzt, was du gerade anhast"
 
+msgid "Saved %s \"%s\". It still has what's missing here: %d."
+msgstr "%s „%s“ gespeichert. Was hier fehlt, ist weiter drin: %d."
+
+msgid "\"%s\" now holds what you have on, and still what's missing here: %d."
+msgstr "In „%s“ steckt jetzt, was du gerade anhast, und weiter, was hier fehlt: %d."
+
+msgid "You don't have all assets for \"%s\". Missing here: %d (%s). The save keeps what's missing, so it's back once you have the mod it's from."
+msgstr "Du hast nicht alle Teile für „%s“. Hier fehlen: %d (%s). Was fehlt, bleibt gespeichert und ist wieder da, sobald du den Mod hast, von dem es ist."
+
+msgid "You Don't Have All Assets"
+msgstr "Dir fehlen Teile davon"
+
+msgid "Missing here: %d (%s). They're from a mod you don't have. Everything else goes on, and the save keeps them."
+msgstr "Hier fehlen: %d (%s). Sie sind von einem Mod, den du nicht hast. Alles andere wird angezogen, und sie bleiben gespeichert."
+
 msgid "There's already a %s called \"%s\""
 msgstr "„%2$s“ gibt es schon (%1$s)"
 
