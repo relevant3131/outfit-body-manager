@@ -236,7 +236,7 @@ $vc = "$fake\Local\vodka-continued"; Put "$vc\vodka-continued.exe"; Put "$vc\vod
 $out = Run "install.bat /nopause" "q`r`n"
 Check "Vodka Continued with no mods folder: offered" (($out -match [regex]::Escape("$vc\mods")) -and ($out -match "Vodka Continued loads mods from here") -and -not (Test-Path "$vc\mods"))
 $n = if ($out -match "(\d+)\. [^\r\n]*vodka-continued\\mods") { $Matches[1] } else { "q" }
-$out = Run "install.bat /nopause" "$n`r`nN`r`nN`r`nN`r`n"
+$out = Run "install.bat /fromsetup /nopause" "$n`r`nN`r`nN`r`nN`r`n"  # (/fromsetup: no question about a shortcut)
 Check "Vodka Continued: its number picked: the folder is made and the menu goes in" ((Text "$vc\mods\SolaceVI.asi") -eq "ours-menu")
 $vo = "$drives\F\Launchers (x86)\vodka-continued-win64"; Put "$vo\vodka-continued.exe"; New-Item -ItemType Directory -Force -Path "$vo\mods" | Out-Null
 $out = Run "install.bat /nopause" "q`r`n"
