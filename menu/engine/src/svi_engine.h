@@ -1678,7 +1678,11 @@ struct BodyStand {
 void testBody(const std::function<void(BodyStand&)>& script, bool ped = false);
 #endif
 std::string poseThreads();  // 2.0.0 beta 25, any thread: what the game's pose threads are in of ours right now (stall.cpp)
-std::string bodyText(const std::string& who = "");
+std::string bodyText(const std::string& who = "", bool fit = true);  // 2.0.1: and the clothes fit (fit false: without)
+std::string shapeText(const std::string& who = "");  // 2.0.1: all of the Body Shape pages, to see whether anything changed
+bool clothesFit(json::Value* out);                   // 2.0.1: what an outfit holds of the fit, of who you are now
+bool setClothesFit(const json::Value& fit);
+void noFit(const std::string& who);
 void setBodyText(const std::string& text, const std::string& who = "");
 void newPed(bool same = false);  // 2.0.0 beta 5: you became somebody else: their sliders start at their own body (same: the ped you were already)
 bool playedBody(PedBody* out);  // beta 5.1: the body of who you are, without what the sliders do to it

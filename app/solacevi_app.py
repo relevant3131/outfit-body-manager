@@ -805,7 +805,7 @@ class App(tk.Tk):
             if it.kind != OUTFITS:
                 rows.append(("Size", None, f"{shown_size(it.shape, it.who):.0f}%"))
             for g, span in (("body", 100.0), ("face", 100.0), ("fit", 10.0)):
-                rows += [(self.slider_name(k, g), v / span, f"{v:+g}") for k, v in sorted(it.shape.get(g, {}).items())]
+                rows += [(self.slider_name(k, g), v / span, f"{v:+g}") for k, v in sorted(((it.fit or {}) if (g, it.kind) == ("fit", OUTFITS) else it.shape.get(g, {})).items())]
             rows += [(a, None, b) for a, b in map(piece_words, it.pieces())]
 
         def draw(i, y):
@@ -1032,7 +1032,10 @@ class App(tk.Tk):
                    "check", field=self.name)
 
     def save_combined(self, outfit, body, name):
-        item = Item(kind=BOTH, name=name, who=outfit.who, outfit=outfit.outfit, shape=dict(body.shape))
+        shape = dict(body.shape)
+        if outfit.fit is not None:  # 2.0.1: the clothes sit as they do in the outfit; the shoulders and arms are the body's
+            shape["fit"] = {**{k: v for k, v in shape.get("fit", {}).items() if k in ("shoulder_w", "arm_len")}, **outfit.fit}
+        item = Item(kind=BOTH, name=name, who=outfit.who, outfit=outfit.outfit, shape=shape)
         same = self.lib.find_same(item)
         if same:
             self.home_to(("looks", BOTH), ("look", (BOTH, same.file)))

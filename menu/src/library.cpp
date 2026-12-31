@@ -41,6 +41,7 @@ struct Entry {
     std::string who;   // "jason", "lucia" ("" for a body type made for anyone)
     std::string data;  // the outfit list (OUTFITS, BOTH), or the shape's JSON (BODIES)
     std::string shape; // BOTH: the shape's JSON
+    std::string fit;   // 2.0.1, OUTFITS: the clothes fit it was saved with, as JSON ("fit" in the file); "" saved before that: it's left as it is
     long long created = 0;
     bool pinned = false; // 1.1.0: shown at the top of its list ("pinned" in the file, the app's too)
     std::string faceOf, bodyOf;  // 1.1.0, OUTFITS: whose face and body the character had when it was saved ("" their own)
@@ -157,6 +158,7 @@ bool readEntry(int k, const std::wstring& file, Entry* e) {
     e->copyOf = v.s("copy_of");
     if (util::utf8Len(e->folder) > 32) e->folder = util::utf8Prefix(e->folder, 32);
     if (outfits(k)) e->faceOf = v.s("face_of"), e->bodyOf = v.s("body_of");
+    if (const json::Value* fit = v.get("fit"); outfits(k) && fit && fit->type == json::Value::Object) e->fit = json::write(*fit, false);
     if (k != BODIES) e->data = v.s("outfit");
     if (!outfits(k)) {
         const json::Value* shape = v.get("shape");
@@ -247,6 +249,7 @@ bool writeEntry(int k, const Entry& e) {
     if (!e.folder.empty()) v.set("folder", json::Value::string(e.folder));
     if (outfits(k) && !e.faceOf.empty()) v.set("face_of", json::Value::string(e.faceOf));
     if (outfits(k) && !e.bodyOf.empty()) v.set("body_of", json::Value::string(e.bodyOf));
+    if (json::Value fit; outfits(k) && !e.fit.empty() && json::parse(e.fit, &fit)) v.set("fit", std::move(fit));
     v.set("saved_by", json::Value::string("game"));
     if (!writeText(g_dir[k] + util::toWide(e.file), json::write(v, true) + "\n")) return false;
     rescan(k, true);
@@ -387,6 +390,9 @@ bool capture(int k, std::string* who, std::string* data, std::string* shapeOut =
     }
     return true;
 }
+void fitFrom(Entry* e) {  // the clothes fit that's on now, for an outfit (what it has stays where there are no sliders: ZexM)
+    if (json::Value fit; bodyshape::clothesFit(&fit)) e->fit = json::write(fit, false);
+}
 // 1.3.9 (Nate: "save what is currently being worn when the save button is clicked"): pressed while a change is still going on
 // (an outfit changing piece by piece, a colour picked a moment ago), the save waits for it, so it never holds half of it.
 std::function<void()> g_waiting;
@@ -417,7 +423,7 @@ bool saveNew(int k, const std::string& wanted) {
     }
     Entry e;
     e.name = name, e.who = who, e.data = data, e.shape = shape, e.created = (long long)time(nullptr);
-    if (outfits(k)) faces::swapIds(&e.faceOf, &e.bodyOf);
+    if (outfits(k)) faces::swapIds(&e.faceOf, &e.bodyOf), fitFrom(&e);
     e.file = newFile(k, name);
     if (!writeEntry(k, e)) {
         util::notify("Couldn't write to the library folder (see ViceHook.log)");
@@ -522,9 +528,19 @@ int keepMissing(const std::string& list, const std::vector<metaped::Worn>& on, b
 }
 void undoLayers();  // 1.3.9, below: Body Layers from before a character, for Undo
 void noteLook(std::function<void()> back);  // beta 23, below: an Undo step from one look to the other
+void undoFit();             // 2.0.1, below: an outfit with a fit of its own is one step for Undo
 void undoHair(bool self);  // 1.3.9, below: the hair (self: and tattoos, makeup...) from before an outfit with its own, for Undo
 namespace {
 void putOnNow(int k, const Entry& e);
+// 2.0.1: the clothes fit an outfit was saved with, once its clothes are on.
+void fitAgain(int k, const Entry& e) {
+    json::Value fit;
+    if (!outfits(k) || e.fit.empty() || !json::parse(e.fit, &fit)) return;
+    undoFit();
+    jobs::post("Your clothes", [fit, name = e.name, w = game::lead()] {
+        if (game::lead() == w && bodyshape::setClothesFit(fit)) util::log("library: \"%s\": the clothes fit it was saved with: %s", name.c_str(), fit.obj.empty() ? "none" : json::write(fit, false).c_str());
+    });
+}
 // 1.4.1: whether a saved character says whose face and body it has (SHAPE filled in from its clothes list or its name when it
 // was made before 1.1.0). Without that nothing but its clothes and hair can go on in ZexM; in story mode such a save leaves the
 // face and body as they are.
@@ -572,6 +588,7 @@ void putOnOwn(int k, const Entry& e) {
         else util::toast("\"%s\" is on.", name.c_str());
         ui::refresh();
     });
+    fitAgain(k, e);
 }
 // 1.4.1 (Nate: "see if we can spawn the ped from that character save as well so people can convert them to online peds", "or even if
 // they have to go into SP to make them MP compatible thats ok", "add an option to convert all to MP and in the other one do convert
@@ -774,6 +791,7 @@ void putOnNow(int k, const Entry& e) {
     if (outfits(k) && (wardrobe::outfitHasHair(e.data) || wardrobe::outfitHasSelf(e.data))) undoHair(wardrobe::outfitHasSelf(e.data));  // 1.3.9
     if (over && faces::wearOutfitOver(list, e.name, people(k))) {
         if (people(k)) shapeAgain();
+        fitAgain(k, e);
         colourAgain();
         if (people(k)) faces::loadDone(), undoLayers(), faces::layersFrom(shape, e.name);
         return on_::now(k, e.file);
@@ -785,6 +803,7 @@ void putOnNow(int k, const Entry& e) {
     jobs::post("Your clothes", [held, name = e.name, w = game::lead()] {  // 1.3.9: a person's own tight clothes, which the wardrobe can't hold
         if (game::lead() == w && wardrobe::wearUnder(game::me(), held, name) > 0) wardrobe::rebuildKeeping(game::me(), name.c_str());
     });
+    fitAgain(k, e);
     if (people(k)) faces::loadDone(), undoLayers(), faces::layersFrom(shape, e.name);
     on_::now(k, e.file);
 }
@@ -794,7 +813,7 @@ void replaceWithCurrent(int k, const std::string& file) {
     if (!old) return;
     Entry e = *old;
     if (!capture(k, &e.who, &e.data, &e.shape)) return;
-    if (outfits(k)) faces::swapIds(&e.faceOf, &e.bodyOf);
+    if (outfits(k)) faces::swapIds(&e.faceOf, &e.bodyOf), fitFrom(&e);
     if (!writeEntry(k, e)) return util::notify("Couldn't write to the library folder");
     if (k != BODIES) wearlook::savedNow(game::me());  // 1.4.1
     keptNowOn(k, e.data);
@@ -1672,9 +1691,9 @@ bool clothesNow(std::vector<metaped::Worn>* out, uint64_t* sig) {
     *sig = h ? h : 1;
     return true;
 }
-uint64_t shapeSigNow() {
+uint64_t shapeSigNow() {  // 2.0.1: all of it: an edit of only the fit or the face was no step, and undoing the next one took it along
     uint64_t h = 1469598103934665603ull;
-    for (char c : bodyshape::bodyText()) h = mix(h, uint8_t(c));
+    for (char c : bodyshape::shapeText()) h = mix(h, uint8_t(c));
     return h ? h : 1;
 }
 bool shapeNow(std::string* out) {
@@ -1693,6 +1712,7 @@ bool quiet() {  // not now: nothing to read, or something is still changing them
 }
 Step g_layersWas;  // 1.3.9: goes with the first step the character going on makes
 double g_layersUntil = 0;
+double g_fitUntil = 0;  // 2.0.1: an outfit with a clothes fit of its own is going on: that's part of its step
 std::function<void()> g_also;
 void push(int w, Step st) {
     st.also = std::move(g_also), g_also = nullptr;
@@ -1735,14 +1755,17 @@ void tick(double now) {
     std::string shape = g_shape;
     if ((!g_have || g_rebase || ss != g_shapeSig) && !shapeNow(&shape)) return;
     if (g_have && !g_rebase) {
+        const bool fit = now < g_fitUntil && ss != g_shapeSig && (cs != g_clothesSig || g_hairStep);
+        g_fitUntil = 0;
         if (cs != g_clothesSig || g_hairStep) {
             Step st;
             st.kind = CLOTHES, st.clothes = g_clothes;
             if (g_hairStep) st.withHair = true, st.self = g_selfStep, st.hair = g_hairWas, st.sets[0] = g_setsWas[0], st.sets[1] = g_setsWas[1];
+            if (fit) st.shape = g_shape;
             push(w, st);
             util::log("undo: clothes changed: step %zu for %s", g_stack[cell(w)].size(), named(w));
         }
-        if (ss != g_shapeSig && !g_shape.empty()) {
+        if (!fit && ss != g_shapeSig && !g_shape.empty()) {
             Step st;
             st.kind = SHAPE, st.shape = g_shape;
             push(w, st);
@@ -1767,6 +1790,7 @@ void undoHair(bool self) {
     if (w < 2) haircolour::chosen(w, &g_setsWas[0], &g_setsWas[1]);
     g_hairStep = self || !g_hairWas.empty(), g_selfStep = self;
 }
+void undoFit() { undo_::g_fitUntil = util::now() + 60.0; }
 void undoAlso(std::function<void()> worker) { undo_::g_also = std::move(worker); }
 void undoLayers() {
     using namespace undo_;
@@ -1841,6 +1865,8 @@ void undoLast() {
         return util::toast("Undone: the body shape before.");
     }
     const std::vector<metaped::Worn> was = st.clothes;
+    if (json::Value v; !st.shape.empty() && json::parse(st.shape, &v))
+        if (const json::Value* fit = v.get("fit")) bodyshape::setClothesFit(*fit);
     jobs::post("Undo", [was, all = st.hair, withHair = st.withHair, self = st.self, set = st.sets[0], facial = st.sets[1], w] {
         const Ped me = game::me();
         if (!game::exists(me)) return;
@@ -1915,7 +1941,7 @@ bool look(Seen* out) {
     std::string face, body;
     faces::swapIds(&face, &body);
     out->any = !clothes.empty();
-    out->clothes = of(clothes), out->self = of(self), out->look = mix(mix(of(self), undo_::shapeSigNow()), of(face + "|" + body));
+    out->clothes = of(clothes), out->self = of(self), out->look = mix(mix(of(self), of(bodyshape::bodyText("", false))), of(face + "|" + body));
     return true;
 }
 // What a saved outfit list has: its clothes, and what else has to be on. false: a list with pieces that can't be read

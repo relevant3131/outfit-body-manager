@@ -18,6 +18,7 @@
 #include "omui.h"
 #include "emotes.h"
 #include "newmenu.h"
+#include "clothesfit.h"
 #include "standing.h"
 #include "friend.h"
 namespace pal { extern std::function<std::vector<Ped>()> simNear; }
@@ -3876,6 +3877,57 @@ int main() {
     bodyshape::setBodyText(before);
     CHECK(bodyshape::bodyText() == before, "the sliders from before come back");
     bodyshape::testOwnSize(1, 0);
+    printf("== Clothes Fit: the bones of a garment, however the body is built again (2.0.1)\n");
+    {
+        // a stand-in for the skeleton: six bones, the places they have now and what's at each place. A piece of clothing going on gives the bones
+        // other places in the same skeleton, and puts their own resting places there
+        const float rest[6][3] = {{0.02f, 0.f, 0.10f}, {0.02f, 0.09f, 0.f}, {0.30f, 0.f, 0.f}, {0.05f, 0.f, -0.12f}, {0.05f, -0.11f, 0.f}, {0.f, 0.04f, 0.04f}};
+        short tab[6];
+        float at[6][3];
+        std::vector<int> order;
+        const auto build = [&](const std::vector<int>& bones) { for (short& t : tab) t = -1; order = bones; for (size_t i = 0; i < bones.size(); ++i) tab[bones[i]] = short(i), memcpy(at[i], rest[bones[i]], 12); };
+        clothesfit::Bone hips[2];  // bones 0 and 3, moved 2 cm out
+        const auto bind = [&] { clothesfit::Bone was[2] = {hips[0], hips[1]}; for (int k = 0; k < 2; ++k) hips[k] = clothesfit::Bone{}, hips[k].id = k, hips[k].bone = k * 3, hips[k].slot = tab[k * 3], was[k].id == k ? clothesfit::carry(hips[k], was[k]) : void(); };
+        const auto pose = [&](bool fromAnim) {
+            for (clothesfit::Bone& b : hips) {
+                const int slot = clothesfit::place(b, tab, 6, int(order.size()));
+                if (slot < 0) continue;
+                if (fromAnim) memcpy(at[slot], rest[order[size_t(slot)]], 12);
+                const float push[3] = {0, 0, 0};
+                float to[3];
+                clothesfit::base(b, at[slot]);
+                if (clothesfit::outward(b, 0.02f, push, to)) clothesfit::wrote(b, at[slot], to);
+            }
+        };
+        const auto right = [&](bool others = true) {  // both 2 cm further out, nothing else touched
+            bool ok = true;
+            for (size_t i = 0; i < order.size(); ++i) {
+                const float* r = rest[order[i]];
+                const bool ours = order[i] == 0 || order[i] == 3;
+                const float far_ = std::hypot(at[i][1], at[i][2]) - std::hypot(r[1], r[2]);
+                ok = ok && std::fabs(at[i][0] - r[0]) < 1e-4f && (ours ? std::fabs(far_ - 0.02f) < 1e-4f : !others || std::fabs(far_) < 1e-4f);
+            }
+            return ok;
+        };
+        build({0, 1, 3, 4}), bind(), pose(false);
+        CHECK(right(), "clothes on: 2 cm further out");
+        for (int i = 0; i < 200; ++i) pose(i % 3 == 0);
+        CHECK(right(), "and no more than that, frame after frame, whether the game writes them again or leaves ours");
+        build({1, 5, 4, 0, 2, 3}), pose(false);
+        CHECK(right(), "another piece goes on, the bones are at other places: the right ones move at once, and no other");
+        bind(), pose(false), pose(true), pose(false);
+        CHECK(right(), "bound again: the same");
+        for (const auto& b : std::vector<std::vector<int>>{{3, 0}, {4, 3, 1, 0}, {2, 1, 0, 5, 3, 4}, {0, 3, 1, 2, 4, 5}}) build(b), pose(false), pose(false), bind(), pose(false), pose(false);
+        CHECK(right(), "piece by piece, as a saved character goes on: right at the end");
+        {   // built again and the pose copied along: ours is known, not taken for the garment's own
+            float mine[2][3];
+            for (int k = 0; k < 2; ++k) memcpy(mine[k], at[hips[k].slot], 12);
+            build({5, 3, 0}), memcpy(at[tab[0]], mine[0], 12), memcpy(at[tab[3]], mine[1], 12), pose(false);
+            CHECK(right(), "a build that carries ours along: not twice of it");
+        }
+        build({1, 0}), pose(false), bind(), pose(false);
+        CHECK(right(), "a piece off: the bone that's left is right");
+    }
     bodyshape::simSet(false, 1);
     {   // 1.3.9: standing at another size than one's own, feet on the ground and knees straight. The stand-in keeps the hips at the
         // rig's height, as the game does, and its legs reach for the ground: bent when it's near, stretched all the way when it isn't

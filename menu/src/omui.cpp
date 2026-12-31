@@ -969,6 +969,8 @@ void toHome() {
 }
 void setUndo(void (*undo)()) { g_undo = undo; }
 void setOnAction(void (*onAction)()) { g_onAction = onAction; }
+double g_slidAt = -100;
+double slidAt() { return g_slidAt; }
 void setTitle(const std::string& brand) { g_brand = brand; }
 bool padInUse() { return g_usingPad; }
 void captureKey(void (*done)(int vk)) {
@@ -1126,6 +1128,7 @@ bool adjust(Item& it, int dir) {
         v = std::max(it.fmin, std::min(it.fmax, v));
         if (std::fabs(v - *it.f) < 1e-6f) return false;
         *it.f = v;
+        g_slidAt = util::now();
         return true;
     }
     case Type::List: {

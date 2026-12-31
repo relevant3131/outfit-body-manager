@@ -1078,7 +1078,10 @@ bool compose(int w, const State& s) {
     // 1.3.9: the same body put on again (a face change, a load, the game built them again) keeps the sliders as they are
     // now: matching it again undid every edit made since the swap
     if (body.on() && !body.shape.empty() && bodyIn) {
-        if (!keepsSliders(wasBody, body)) bodyshape::matchBody(bodyFrom(body.shape), whoKey(w));
+        if (!keepsSliders(wasBody, body)) {
+            bodyshape::matchBody(bodyFrom(body.shape), whoKey(w));
+            if (!g_loading.on) bodyshape::noFit(whoKey(w));  // 2.0.1: (a save brings its own)
+        }
         else util::log("swap: %s's body stays on: the Body Shape sliders are left as they are", body.name.c_str());
         if (!body.sliders.empty()) bodyshape::setBodyText(body.sliders, whoKey(w));  // an Undo step's own edits
     } else if (wasBody.on() && !wasBody.prev.empty()) bodyshape::setBodyText(wasBody.prev, whoKey(w));
@@ -2357,7 +2360,7 @@ void toShape(json::Value* shape) {
 }
 // 1.3.9: SHAPE with the sliders of TEXT (bodyText's) as its "body" and "size".
 void setSliders(json::Value* shape, const std::string& text) {
-    json::Value body = json::Value::object();
+    json::Value body = json::Value::object(), fit = json::Value::object();
     double size = 100;
     for (const std::string& kv : util::split(text, ';')) {
         const size_t eq = kv.find('=');
@@ -2365,9 +2368,11 @@ void setSliders(json::Value* shape, const std::string& text) {
         const std::string key = kv.substr(0, eq);
         const double v = strtod(kv.c_str() + eq + 1, nullptr);
         if (key == "size") size = v;
+        else if (key.rfind("fit_", 0) == 0) fit.set(key.substr(4), json::Value::number(v));
         else body.set(key, json::Value::number(v));
     }
     shape->set("body", std::move(body));
+    shape->set("fit", std::move(fit));
     shape->set("size", json::Value::number(size));
 }
 // 1.3.9: the sliders a save starts with, before its body goes on: your own from before the swap, so Back to My Own Body
