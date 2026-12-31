@@ -101,7 +101,7 @@ Bring someone along in free roam. They walk with you, get in your car when there
 
 **How to use it**
 1. Open **Director > Friend**.
-2. Pick **Your Saved Looks** to bring one of your characters, or stand next to someone and pick **Make Nearest Person a Friend**.
+2. Pick **Your Saved Looks** to bring one of your characters, **Anyone in the Game** to pick from the lists, or stand next to someone and pick **Make Nearest Person a Friend**.
 3. Then try what you can do together:
    - **Outfits:** put one of your saved outfits on them.
    - **Animation** and **Pose:** on them, or an animation on both of you.

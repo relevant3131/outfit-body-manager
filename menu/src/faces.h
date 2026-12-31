@@ -39,6 +39,8 @@ void keepAfterOutfit();      // an outfit went on from the library: the swapped 
 void backToDefault();        // Default Jason / Lucia: own face and body, Body Shape at its start
 int outfitPage();            // Wardrobe > Copy Someone's Outfit (made once)
 std::string personLabel(const std::string& model);  // 1.3.2: a model's name as people read it
+std::string groupLabel(const std::string& category);  // 2.0.1: and a group of them
+bool listedPerson(uint64_t model, std::string* who, std::string* shape);  // 2.0.1: a grown person of the lists as a save holds one: their model's first look
 int hairStylePeoplePage();  // 1.3.3: Face & Body > Hairstyle From Someone (made once)
 int bodyHairPeoplePage();   // 1.3.2: Body Shape > Body Hair From Someone (made once)
 int anatomyOn(const Ped& p, const std::string& who, std::string* why);  // 1.3.3: a try at a spawned man's anatomy (Director); layers put on, -1 none

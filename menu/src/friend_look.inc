@@ -163,6 +163,22 @@ int outfitFriend(const Ped& p, const json::Value& saved, const std::string& who,
     util::log("friend: %s has \"%s\" on: %d pieces not on, hair %s", name.c_str(), called.c_str(), left, hair ? built ? "changed, built with it" : "changed" : "as it was");
     return left;
 }
+json::Value personShape(uint64_t model, int look) {  // look: -1 not known
+    json::Value v = json::Value::object();
+    v.set("mp", json::Value::boolean(true));
+    v.set("who", json::Value::string(sexOf(model) == 0 ? "jason" : "lucia"));
+    v.set("look_of", json::Value::string(modelText(model)));
+    v.set("look", json::Value::number(std::max(0, look)));
+    v.set("look_known", json::Value::boolean(look >= 0));
+    v.set("look_name", json::Value::string(personLabel(models::find(models::PEDS, model) ? models::find(models::PEDS, model)->name : "")));
+    return v;
+}
+bool listedPerson(uint64_t model, std::string* who, std::string* shape) {
+    if (!wearlook::grownBody(model)) return false;
+    const json::Value v = personShape(model, 0);
+    *who = v.s("who"), *shape = json::write(v, false);
+    return true;
+}
 // Worker, beta 30: somebody in the street, read as they are, so they can come back as the same person: which of their model's looks
 // they're in, their face and body pieces when it's none of those, their hair, makeup and tattoos, and every piece of clothing by its key.
 // Nothing is changed on them.
@@ -179,13 +195,7 @@ bool readPerson(const Ped& p, std::string* who, std::string* list, std::string* 
     }
     const int look = lookOfLive(-1, p, model, live, FACE);
     if (look < 0 && directPart(FACE, live).empty()) return false;
-    json::Value v = json::Value::object();
-    v.set("mp", json::Value::boolean(true));
-    v.set("who", json::Value::string(sexOf(model) == 0 ? "jason" : "lucia"));
-    v.set("look_of", json::Value::string(modelText(model)));
-    v.set("look", json::Value::number(std::max(0, look)));
-    v.set("look_known", json::Value::boolean(look >= 0));
-    v.set("look_name", json::Value::string(personLabel(models::find(models::PEDS, model) ? models::find(models::PEDS, model)->name : "")));
+    json::Value v = personShape(model, look);
     partsText("parts", look < 0 ? live.pieces : std::vector<Worn>{}, &v);
     partsText("style", style, &v);
     v.set("whole", json::Value::boolean(true));

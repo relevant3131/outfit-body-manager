@@ -3310,6 +3310,7 @@ static void scanTests() {
     clothesscan::testOnly({kNight, kGolf, kPolice, util::modelKey("cs_rafanavarro"), util::modelKey("cs_kat_baby"), util::modelKey("crm_dog_boxer_m_00")});
     CHECK(clothesscan::testPeople() == 3, "grown people only: no child, no animal (%zu)", clothesscan::testPeople());
     CHECK(wearlook::grownBody(util::modelKey("player_story000_01")) == 'm' && !wearlook::grownBody(util::modelKey("cs_rafanavarro")), "by the game's own ped data");
+    CHECK(wearlook::grownBody(util::modelKey("cs_raina_koleva")) == 'F' && wearlook::grownBody(util::modelKey("css_ufoara_m_00")) == 'm', "the two adults the data left out (2.0.1)");
     run(3);
     CHECK(lines('C').empty() && !g_pedsMade, "nothing happens before it's started");
     clothesscan::set(true);

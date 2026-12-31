@@ -4550,6 +4550,7 @@ void ownRows(ui::Menu& m) {
 
 #include "friend_look.inc"
 #include "swap_new.inc"
+std::string groupLabel(const std::string& category) { return groupName(category); }
 #ifdef SVI_TEST
 void testWhole(uint64_t model) { chooseWhole(model); }  // Full Swap > Choose Someone
 void testAgain() { g_lead[0] = g_lead[1] = Lead{}, g_lastPed = Ped{}, load(); }  // the simulator: a new session, with what faces.ini has

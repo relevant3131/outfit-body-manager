@@ -1848,12 +1848,6 @@ msgstr "No durante una misión o actividad. Pídeselo cuando termine."
 msgid "Get out of the car first, then walk up to someone."
 msgstr "Sal primero del vehículo y luego acércate a alguien."
 
-msgid "%sWalk up to someone in the street and try again."
-msgstr "%sAcércate a alguien en la calle e inténtalo de nuevo."
-
-msgid "Nobody is close enough. "
-msgstr "No hay nadie lo bastante cerca. "
-
 msgid "No seat for %s. They'll catch up when you get out."
 msgstr "No hay asiento para %s. Te alcanzará cuando salgas."
 
@@ -1929,8 +1923,68 @@ msgstr "Tus conjuntos guardados: elige uno para quien va contigo."
 msgid "Make Nearest Person a Friend"
 msgstr "Invitar a quien está más cerca"
 
-msgid "The person next to you in the street, just as they are. Send them home and they walk off again."
-msgstr "La persona que tienes al lado en la calle, tal como es. Mándala a casa y seguirá su camino."
+msgid "Who the rows below work on, Friend too: you, someone in the scene, everyone in the scene, or everyone and you."
+msgstr "A quién afectan las filas de abajo, también Acompañante: a ti, a alguien de la escena, a todos los de la escena, o a todos y a ti."
+
+msgid "They come along with you."
+msgstr "Te acompaña."
+
+msgid "Looking at them"
+msgstr "Mirando cómo es"
+
+msgid "%s couldn't be copied. Pick them in Anyone in the Game instead."
+msgstr "No se pudo copiar a %s. Elige a esa persona en «Cualquiera del juego»."
+
+msgid "Nobody is close enough. Walk up to someone and try again."
+msgstr "No hay nadie lo bastante cerca. Acércate a alguien e inténtalo de nuevo."
+
+msgid "%s can't come along right now."
+msgstr "%s no puede acompañarte ahora mismo."
+
+msgid "%s can't come along."
+msgstr "%s no puede acompañarte."
+
+msgid "Anyone in the Game"
+msgstr "Cualquiera del juego"
+
+msgid "Everyone the game has, story characters too: search a name or pick a group. The real one stays where they are."
+msgstr "Todos los del juego, también los personajes de la historia: busca un nombre o elige un grupo. El original se queda donde está."
+
+msgid "Make "
+msgstr "Invita a "
+
+msgid " Your Friend"
+msgstr " como acompañante"
+
+msgid "Make %s Your Friend"
+msgstr "Invitar a %s"
+
+msgid "The one you picked in Director. To ask whoever is next to you instead, pick You there."
+msgstr "La persona que elegiste en Director. Para invitar a quien tienes al lado, elige «Tú» allí."
+
+msgid "The person you look at, or the one next to you, just as they look. Send them home and they walk off again."
+msgstr "La persona a la que miras, o la que tienes al lado, tal como se ve. Mándala a casa y seguirá su camino."
+
+msgid "%s is a child, and only grown-ups can come along. Look at someone else and try again."
+msgstr "%s es menor, y solo pueden acompañarte adultos. Mira a otra persona e inténtalo de nuevo."
+
+msgid "The menu doesn't know %s, so they can't come along. Look at someone else and try again."
+msgstr "El menú no conoce a %s, así que no puede acompañarte. Mira a otra persona e inténtalo de nuevo."
+
+msgid "%s is part of the story, so the real one stays. A copy of them comes along."
+msgstr "%s es parte de la historia, así que el original se queda. Te acompaña una copia."
+
+msgid "The game needs %s right where they are. A copy of them comes along."
+msgstr "El juego necesita a %s justo donde está. Te acompaña una copia."
+
+msgid "%s is on duty and stays. A copy of them comes along."
+msgstr "%s está de servicio y se queda. Te acompaña una copia."
+
+msgid "%s is in a car and stays in it. A copy of them comes along."
+msgstr "%s está en un coche y se queda en él. Te acompaña una copia."
+
+msgid "%s is in a fight. A copy of them comes along."
+msgstr "%s está en una pelea. Te acompaña una copia."
 
 msgid "What they do"
 msgstr "Qué hace"
@@ -3358,9 +3412,6 @@ msgstr "No hay límites: prueba lo que quieras. Si algo se rompe, pulsa Deshacer
 msgid "SolaceVI %s: %s opens the menu"
 msgstr "SolaceVI %s: %s abre el menú"
 
-msgid "SolaceVI is in the right mods folder now. An installer bug had put it somewhere the game didn't load it from: that's fixed. Sorry about that!"
-msgstr "SolaceVI ya está en la carpeta mods correcta. Un error del instalador lo había puesto donde el juego no lo cargaba: ya está arreglado. ¡Perdona las molestias!"
-
 msgid "Ctrl+"
 msgstr "Ctrl+"
 
@@ -3707,27 +3758,6 @@ msgstr "Creando a %s"
 
 msgid "Dress %s"
 msgstr "Vestir a %s"
-
-msgid "Nobody is close enough."
-msgstr "No hay nadie lo bastante cerca."
-
-msgid "Walk up to someone in the street and try again."
-msgstr "Acércate a alguien en la calle e inténtalo de nuevo."
-
-msgid "part of the story"
-msgstr "parte de la historia"
-
-msgid "busy with something else"
-msgstr "haciendo otra cosa"
-
-msgid "on duty"
-msgstr "de servicio"
-
-msgid "in a car"
-msgstr "en un vehículo"
-
-msgid "in a fight"
-msgstr "en una pelea"
 
 msgid "your clothes"
 msgstr "tu ropa"
@@ -6176,9 +6206,6 @@ msgstr "Añadir a alguien"
 
 msgid "Anyone in the game: pick a group, then a person. They appear in front of you, facing you."
 msgstr "Cualquiera del juego: elige un grupo y luego a una persona. Aparece delante de ti, mirándote."
-
-msgid "Who the rows below work on: you, someone in the scene, everyone in the scene, or everyone and you."
-msgstr "A quién afectan las filas de abajo: a ti, a alguien de la escena, a todos los de la escena, o a todos y a ti."
 
 msgid "Friend"
 msgstr "Acompañante"
@@ -10102,21 +10129,6 @@ msgstr "De Jason"
 
 msgid "Lucia's"
 msgstr "De Lucia"
-
-msgid "%s is part of the story"
-msgstr "%s es parte de la historia"
-
-msgid "%s is busy with something else"
-msgstr "%s tiene otra cosa que hacer"
-
-msgid "%s is on duty"
-msgstr "%s está de servicio"
-
-msgid "%s is in a car"
-msgstr "%s está en un auto"
-
-msgid "%s is in a fight"
-msgstr "%s está en una pelea"
 
 msgid "Nothing here yet"
 msgstr "Aún no hay nada aquí"

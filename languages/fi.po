@@ -1848,12 +1848,6 @@ msgstr "Ei kesken tehtävän tai aktiviteetin. Pyydä sen jälkeen."
 msgid "Get out of the car first, then walk up to someone."
 msgstr "Nouse ensin autosta ja kävele sitten jonkun luo."
 
-msgid "%sWalk up to someone in the street and try again."
-msgstr "%sKävele jonkun luo kadulla ja yritä uudelleen."
-
-msgid "Nobody is close enough. "
-msgstr "Kukaan ei ole tarpeeksi lähellä. "
-
 msgid "No seat for %s. They'll catch up when you get out."
 msgstr "%s ei mahdu kyytiin. Hän tulee perässä, kun nouset autosta."
 
@@ -1929,8 +1923,68 @@ msgstr "Tallennetut asusi: valitse yksi sille, joka on kanssasi."
 msgid "Make Nearest Person a Friend"
 msgstr "Tee lähimmästä kaveri"
 
-msgid "The person next to you in the street, just as they are. Send them home and they walk off again."
-msgstr "Kadulla vieressäsi oleva ihminen juuri sellaisenaan. Lähetä kotiin, niin hän kävelee taas pois."
+msgid "Who the rows below work on, Friend too: you, someone in the scene, everyone in the scene, or everyone and you."
+msgstr "Keneen alla olevat rivit vaikuttavat, myös Kaveri: sinuun, johonkuhun kohtauksessa, kaikkiin kohtauksessa tai kaikkiin ja sinuun."
+
+msgid "They come along with you."
+msgstr "Lähtee mukaasi."
+
+msgid "Looking at them"
+msgstr "Katsotaan, miltä hän näyttää"
+
+msgid "%s couldn't be copied. Pick them in Anyone in the Game instead."
+msgstr "Hahmoa %s ei voitu kopioida. Valitse hänet kohdasta Kuka tahansa pelistä."
+
+msgid "Nobody is close enough. Walk up to someone and try again."
+msgstr "Kukaan ei ole tarpeeksi lähellä. Kävele jonkun luo ja yritä uudelleen."
+
+msgid "%s can't come along right now."
+msgstr "%s ei pääse mukaan juuri nyt."
+
+msgid "%s can't come along."
+msgstr "%s ei pääse mukaan."
+
+msgid "Anyone in the Game"
+msgstr "Kuka tahansa pelistä"
+
+msgid "Everyone the game has, story characters too: search a name or pick a group. The real one stays where they are."
+msgstr "Kaikki pelin hahmot, myös tarinan hahmot: hae nimeä tai valitse ryhmä. Alkuperäinen pysyy paikallaan."
+
+msgid "Make "
+msgstr "Ota "
+
+msgid " Your Friend"
+msgstr " kaveriksi"
+
+msgid "Make %s Your Friend"
+msgstr "Ota %s kaveriksi"
+
+msgid "The one you picked in Director. To ask whoever is next to you instead, pick You there."
+msgstr "Se, jonka valitsit Ohjaajassa. Jos haluat pyytää lähintä, valitse siellä Sinä."
+
+msgid "The person you look at, or the one next to you, just as they look. Send them home and they walk off again."
+msgstr "Henkilö, jota katsot, tai se, joka on vieressäsi, juuri sellaisena kuin on. Lähetä kotiin, niin hän jatkaa matkaansa."
+
+msgid "%s is a child, and only grown-ups can come along. Look at someone else and try again."
+msgstr "%s on lapsi, ja vain aikuiset pääsevät mukaan. Katso jotakuta toista ja yritä uudelleen."
+
+msgid "The menu doesn't know %s, so they can't come along. Look at someone else and try again."
+msgstr "Valikko ei tunne hahmoa %s, joten hän ei pääse mukaan. Katso jotakuta toista ja yritä uudelleen."
+
+msgid "%s is part of the story, so the real one stays. A copy of them comes along."
+msgstr "%s kuuluu tarinaan, joten alkuperäinen jää. Kopio lähtee mukaan."
+
+msgid "The game needs %s right where they are. A copy of them comes along."
+msgstr "Peli tarvitsee hahmoa %s juuri siinä. Kopio lähtee mukaan."
+
+msgid "%s is on duty and stays. A copy of them comes along."
+msgstr "%s on työvuorossa ja jää. Kopio lähtee mukaan."
+
+msgid "%s is in a car and stays in it. A copy of them comes along."
+msgstr "%s on autossa ja jää sinne. Kopio lähtee mukaan."
+
+msgid "%s is in a fight. A copy of them comes along."
+msgstr "%s on kesken tappelun. Kopio lähtee mukaan."
 
 msgid "What they do"
 msgstr "Mitä hän tekee"
@@ -3358,9 +3412,6 @@ msgstr "Rajoja ei ole: kokeile mitä vain. Jos jokin hajoaa, paina ”Kumoa” (
 msgid "SolaceVI %s: %s opens the menu"
 msgstr "SolaceVI %s: valikko avataan näin: %s"
 
-msgid "SolaceVI is in the right mods folder now. An installer bug had put it somewhere the game didn't load it from: that's fixed. Sorry about that!"
-msgstr "SolaceVI on nyt oikeassa mods-kansiossa. Asennusohjelman virhe oli laittanut sen paikkaan, josta peli ei ladannut sitä: se on korjattu. Pahoittelut!"
-
 msgid "Ctrl+"
 msgstr "Ctrl+"
 
@@ -3707,27 +3758,6 @@ msgstr "Luodaan: %s"
 
 msgid "Dress %s"
 msgstr "Pue %s"
-
-msgid "Nobody is close enough."
-msgstr "Kukaan ei ole tarpeeksi lähellä."
-
-msgid "Walk up to someone in the street and try again."
-msgstr "Kävele jonkun luo kadulla ja yritä uudelleen."
-
-msgid "part of the story"
-msgstr "osa tarinaa"
-
-msgid "busy with something else"
-msgstr "muissa puuhissa"
-
-msgid "on duty"
-msgstr "työvuorossa"
-
-msgid "in a car"
-msgstr "autossa"
-
-msgid "in a fight"
-msgstr "tappelussa"
 
 msgid "your clothes"
 msgstr "vaatteesi"
@@ -6176,9 +6206,6 @@ msgstr "Lisää ihminen"
 
 msgid "Anyone in the game: pick a group, then a person. They appear in front of you, facing you."
 msgstr "Kuka tahansa pelistä: valitse ryhmä ja sitten ihminen. Hän ilmestyy eteesi katsomaan sinua."
-
-msgid "Who the rows below work on: you, someone in the scene, everyone in the scene, or everyone and you."
-msgstr "Keneen alla olevat rivit vaikuttavat: sinuun, johonkuhun kohtauksessa, kaikkiin kohtauksessa tai kaikkiin ja sinuun."
 
 msgid "Friend"
 msgstr "Kaveri"
@@ -10102,21 +10129,6 @@ msgstr "Hahmo: Jason"
 
 msgid "Lucia's"
 msgstr "Hahmo: Lucia"
-
-msgid "%s is part of the story"
-msgstr "%s kuuluu tarinaan"
-
-msgid "%s is busy with something else"
-msgstr "%s puuhaa jotain muuta"
-
-msgid "%s is on duty"
-msgstr "%s on työvuorossa"
-
-msgid "%s is in a car"
-msgstr "%s on autossa"
-
-msgid "%s is in a fight"
-msgstr "%s on tappelussa"
 
 msgid "Nothing here yet"
 msgstr "Täällä ei ole vielä mitään"

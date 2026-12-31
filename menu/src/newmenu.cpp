@@ -128,7 +128,7 @@ const std::map<std::string, Page>& pages() {
                          {"Start over", {{"Random Body", nullptr, "A surprise body. Again for another one."}, {"Reset Body", nullptr, "Every body slider back to your own."},
                                          {"Reset Everything", nullptr, "Body, face, clothes fit and bounce back to your own."}, {"@more"}, {"Character"}}}}, {}}},
         // ---- World
-        {"director", {{{"Who's in the scene", {{"Add a Person", nullptr, "Anyone in the game. They show up in front of you."}, {"Who", "Working On", "Who the rows below change.", "person"}, {"Scene", "People in It", "They stay until you remove them or leave the area."},
+        {"director", {{{"Who's in the scene", {{"Who", "Working On", "Who the rows below change.", "person"}, {"Add a Person", nullptr, "Anyone in the game. They show up in front of you."}, {"Scene", "People in It", "They stay until you remove them or leave the area."},
                                                {"Friend", nullptr, "Someone who walks, rides and fights with you.", "group"}}},
                        {"What they do", {{"Animation", nullptr, "Sit, lean, drink, smoke, dance, work and many more."}, {"Pose", nullptr, "Turn their head, back, arms, hands and legs."},
                                          {"Place Them", nullptr, "Walk them into place, turn them, or hold them still."}}},

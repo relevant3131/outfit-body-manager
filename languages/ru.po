@@ -1851,12 +1851,6 @@ msgstr "Не во время миссии или занятия. Позовит�
 msgid "Get out of the car first, then walk up to someone."
 msgstr "Сначала выйдите из машины, потом подойдите к кому-нибудь."
 
-msgid "%sWalk up to someone in the street and try again."
-msgstr "%sПодойдите к кому-нибудь на улице и попробуйте снова."
-
-msgid "Nobody is close enough. "
-msgstr "Рядом никого нет. "
-
 msgid "No seat for %s. They'll catch up when you get out."
 msgstr "Для %s нет места. Вы встретитесь, когда выйдете из машины."
 
@@ -1932,8 +1926,68 @@ msgstr "Ваши сохранённые наряды: выберите один 
 msgid "Make Nearest Person a Friend"
 msgstr "Позвать ближайшего"
 
-msgid "The person next to you in the street, just as they are. Send them home and they walk off again."
-msgstr "Тот, кто рядом с вами на улице, такой как есть. Отпустите домой, и человек уйдёт по своим делам."
+msgid "Who the rows below work on, Friend too: you, someone in the scene, everyone in the scene, or everyone and you."
+msgstr "К кому относятся строки ниже, и «Друг» тоже: вы, кто-то из сцены, все в сцене или все и вы."
+
+msgid "They come along with you."
+msgstr "Этот человек пойдёт с вами."
+
+msgid "Looking at them"
+msgstr "Смотрим, как выглядит"
+
+msgid "%s couldn't be copied. Pick them in Anyone in the Game instead."
+msgstr "Не удалось скопировать: %s. Выберите в разделе «Кто угодно из игры»."
+
+msgid "Nobody is close enough. Walk up to someone and try again."
+msgstr "Рядом никого нет. Подойдите к кому-нибудь и попробуйте снова."
+
+msgid "%s can't come along right now."
+msgstr "%s сейчас не может пойти с вами."
+
+msgid "%s can't come along."
+msgstr "%s не может пойти с вами."
+
+msgid "Anyone in the Game"
+msgstr "Кто угодно из игры"
+
+msgid "Everyone the game has, story characters too: search a name or pick a group. The real one stays where they are."
+msgstr "Все, кто есть в игре, и герои сюжета тоже: найдите по имени или выберите группу. Настоящий персонаж останется на месте."
+
+msgid "Make "
+msgstr "Позвать "
+
+msgid " Your Friend"
+msgstr " с собой"
+
+msgid "Make %s Your Friend"
+msgstr "Позвать: %s"
+
+msgid "The one you picked in Director. To ask whoever is next to you instead, pick You there."
+msgstr "Тот, кого вы выбрали в разделе «Режиссёр». Чтобы позвать того, кто рядом, выберите там «Вы»."
+
+msgid "The person you look at, or the one next to you, just as they look. Send them home and they walk off again."
+msgstr "Тот, на кого вы смотрите, или тот, кто рядом, как есть. Отправьте домой, и он пойдёт своей дорогой."
+
+msgid "%s is a child, and only grown-ups can come along. Look at someone else and try again."
+msgstr "%s — ребёнок, а с вами могут пойти только взрослые. Посмотрите на кого-нибудь другого и попробуйте снова."
+
+msgid "The menu doesn't know %s, so they can't come along. Look at someone else and try again."
+msgstr "Меню не знает, кто это (%s), поэтому позвать нельзя. Посмотрите на кого-нибудь другого и попробуйте снова."
+
+msgid "%s is part of the story, so the real one stays. A copy of them comes along."
+msgstr "%s — часть сюжета, поэтому настоящий персонаж останется. С вами пойдёт копия."
+
+msgid "The game needs %s right where they are. A copy of them comes along."
+msgstr "%s нужен игре на своём месте. С вами пойдёт копия."
+
+msgid "%s is on duty and stays. A copy of them comes along."
+msgstr "%s на службе и останется. С вами пойдёт копия."
+
+msgid "%s is in a car and stays in it. A copy of them comes along."
+msgstr "%s в машине и останется в ней. С вами пойдёт копия."
+
+msgid "%s is in a fight. A copy of them comes along."
+msgstr "%s сейчас дерётся. С вами пойдёт копия."
 
 msgid "What they do"
 msgstr "Чем заняться"
@@ -3361,9 +3415,6 @@ msgstr "Ограничений нет: пробуйте что угодно. Е�
 msgid "SolaceVI %s: %s opens the menu"
 msgstr "SolaceVI %s: меню открывается так: %s"
 
-msgid "SolaceVI is in the right mods folder now. An installer bug had put it somewhere the game didn't load it from: that's fixed. Sorry about that!"
-msgstr "SolaceVI теперь в правильной папке mods. Из-за ошибки установщика мод попал туда, откуда игра его не загружала. Это исправлено. Простите за это!"
-
 msgid "Ctrl+"
 msgstr "Ctrl+"
 
@@ -3710,27 +3761,6 @@ msgstr "Создаём: %s"
 
 msgid "Dress %s"
 msgstr "Одеть: %s"
-
-msgid "Nobody is close enough."
-msgstr "Рядом никого нет."
-
-msgid "Walk up to someone in the street and try again."
-msgstr "Подойдите к кому-нибудь на улице и попробуйте снова."
-
-msgid "part of the story"
-msgstr "участвует в сюжете"
-
-msgid "busy with something else"
-msgstr "занимается другим делом"
-
-msgid "on duty"
-msgstr "на службе"
-
-msgid "in a car"
-msgstr "в машине"
-
-msgid "in a fight"
-msgstr "в драке"
 
 msgid "your clothes"
 msgstr "ваша одежда"
@@ -6191,9 +6221,6 @@ msgstr "Добавить человека"
 
 msgid "Anyone in the game: pick a group, then a person. They appear in front of you, facing you."
 msgstr "Кто угодно из игры: выберите группу, потом человека. Он появится перед вами, лицом к вам."
-
-msgid "Who the rows below work on: you, someone in the scene, everyone in the scene, or everyone and you."
-msgstr "К кому относятся строки ниже: вы, кто-то из сцены, все в сцене или все и вы."
 
 msgid "Friend"
 msgstr "Друг"
@@ -10127,21 +10154,6 @@ msgstr "Для Jason"
 
 msgid "Lucia's"
 msgstr "Для Lucia"
-
-msgid "%s is part of the story"
-msgstr "%s — часть сюжета"
-
-msgid "%s is busy with something else"
-msgstr "%s: есть дела поважнее"
-
-msgid "%s is on duty"
-msgstr "%s: на службе"
-
-msgid "%s is in a car"
-msgstr "%s: в машине"
-
-msgid "%s is in a fight"
-msgstr "%s: идёт драка"
 
 msgid "Nothing here yet"
 msgstr "Здесь пока пусто"

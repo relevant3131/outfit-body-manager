@@ -11,6 +11,7 @@ void tick(double now);   // UI fiber, every frame
 void shutdown();         // the plugin is being unloaded: they leave with it
 // 2.0.0 beta 32: the friend's own pages of My Looks (library.cpp): who comes, and what they wear
 void pick(const library::PedSave& s);
+void pickPerson(uint64_t model, const std::string& called);  // 2.0.1: anyone in the lists
 bool isWith(const std::string& file);
 void wearOutfit(const std::string& file, const std::string& outfit, const std::string& who, const std::string& list);
 void ownClothes();                             // as they came

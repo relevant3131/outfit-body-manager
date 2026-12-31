@@ -489,7 +489,21 @@ static void newMenuTests() {
     }
     // pictures of every page (SVI_TEST_FRAMES)
     home(), key(VK_HOME), capture("n01-home");
-    pick("Director"), capture("n29-director"), pick("Friend"), capture("n29-friend"), home();
+    pick("Director"), capture("n29-director"), pick("Friend"), capture("n29-friend"), pick("Anyone in the Game"), capture("n30-anyone"), home();
+    {
+        const auto was = pal::simNear;
+        const auto answers = g_answer;
+        const uint64_t by = 0x7777;
+        g_peds[by] = util::modelKey("a_f_y_aa_nightlife_sexy_mixed_mid_00"), g_where[by] = Vector3{g_where[game::me().a].x + 2.f, g_where[game::me().a].y, 0, 0};
+        g_answer = [&](uint64_t n, const std::vector<uint64_t>& a, uint64_t* r) {
+            if (!a.empty() && a[0] == by && (n == 0x566D8862467FF9E2ull || n == 0x805BFB3500369134ull)) return r[0] = 1, true;
+            if (!a.empty() && a[0] == by && n == 0x492847A4521D779Dull) return r[0] = 4, true;
+            return answers ? answers(n, a, r) : false;
+        };
+        pal::simNear = [&] { return std::vector<Ped>{Ped{by, 0}}; };
+        pick("Director"), pick("Friend"), frames(60), ui::select(rowOf("Make Nearest Person a Friend")), capture("n31-near"), home();
+        pal::simNear = was, g_answer = answers, g_peds.erase(by);
+    }
     pick("My Looks"), capture("n02-outfits"), key(VK_TAB), capture("n03-characters"), key(VK_TAB);
     pick("Save With a Name..."), capture("n04-name"), key(VK_ESCAPE);
     pick("Saving Options"), capture("n05-saving"), pick("Save as a New Outfit"), capture("n06-question"), key(VK_ESCAPE), home();

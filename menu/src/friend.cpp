@@ -70,6 +70,7 @@ std::string g_last;                   // the save's file name, kept over a resta
 library::PedSave g_person;            // the last one from the street
 bool g_lastRead = false;
 Ped g_walked;                         // the one from the street who was let go last
+std::string g_walkedShape;            // and who that is
 std::vector<Ped> g_leaving;           // let go while in your car: they get out when it stops
 unsigned g_run = 0;                   // who was asked for: a job of an earlier ask stops
 int g_page = -1;
@@ -211,7 +212,7 @@ void letGo(Ped& p) {
         if (const Hash fists = WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH(p)) WEAPON::SET_CURRENT_PED_WEAPON(p, fists, TRUE, 0, FALSE, FALSE, 0);
         if (PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) && !g_gone) g_leaving.push_back(p);
         else walkOff(p);
-        g_walked = p;
+        g_walked = p, g_walkedShape = g_f.save.shape;
     }
     p = Ped{};
 }
@@ -356,11 +357,11 @@ void start(const library::PedSave save) {
     if (PED::IS_PED_IN_ANY_VEHICLE(game::me(), FALSE, FALSE, FALSE)) return util::notify("Get out of the car first, then pick them.");
     sendHome("someone else was picked");
     g_w = Watch{};
-    if (save.file == kStreet && alive(g_walked) && game::dist(game::coords(g_walked), game::coords(game::me())) < 80.f && !PED::IS_PED_IN_ANY_VEHICLE(g_walked, FALSE, FALSE, FALSE))
+    if (save.file == kStreet && save.shape == g_walkedShape && alive(g_walked) && game::dist(game::coords(g_walked), game::coords(game::me())) < 80.f && !PED::IS_PED_IN_ANY_VEHICLE(g_walked, FALSE, FALSE, FALSE))
         return ask(g_walked, save, "you asked them back");  // still around: the same person, never a second one of them
     g_f.save = save;
     g_f.street = save.file == kStreet;
-    keepLast(save.file);
+    save.file == kStreet ? keepPerson(save) : keepLast(save.file);
     come(true);
 }
 
@@ -406,65 +407,115 @@ std::vector<Ped> around(const Ped& me) {
 #endif
     return game::pedsNear(me, 24);
 }
-// Why this person can't be asked; "" when they can, nullptr when it isn't somebody to speak of at all.
-const char* cantCome(const Ped& p, const Ped& me) {
-    if (!alive(p) || p == me || p == g_f.ped || PED::IS_PED_A_PLAYER(p) || std::find(g_leaving.begin(), g_leaving.end(), p) != g_leaving.end()) return nullptr;
+// How somebody near you can come along. 2.0.1 (Jamie Cross: Vinny, made with the menu, was turned away and a stranger further off was taken; Hanna,
+// 31 Dec: "all story characters all peds period should be available at any point"): themselves, when they're from the street or were made with the
+// menu; else a copy of them, made as they look, and the real one stays where the game needs them (somebody of a scene the game runs, taken over,
+// crashed it: game.cpp, streetEntity). Children never.
+enum class Can { No, Themselves, Copy };
+struct Near {
+    Ped ped;
+    float away = 0;
+    std::string name;
+    Can can = Can::No;
+    const char* why = nullptr;  // Copy, No: what you're told
+};
+// false: nobody to speak of.
+bool howTheyCan(const Ped& p, const Ped& me, Near* n) {
+    if (!alive(p) || p == me || p == g_f.ped || PED::IS_PED_A_PLAYER(p) || std::find(g_leaving.begin(), g_leaving.end(), p) != g_leaving.end()) return false;
     const uint64_t model = game::modelOf(p);
-    if (!model || !wearlook::grownBody(model) || !PED::IS_PED_HUMAN(p)) return nullptr;  // grown men and women the game's own data lists
+    if (!model || !PED::IS_PED_HUMAN(p) || !ENTITY::IS_ENTITY_VISIBLE(p)) return false;  // (hidden: the lead you aren't, and helpers of ours)
+    const auto say = [n](Can can, const char* why) { return n->can = can, n->why = why, true; };
+    if (!wearlook::grownBody(model)) {  // by the game's own data
+        const char body = wearlook::bodyOf(model);
+        return say(Can::No, body == 'k' || body == 'i' ? "%s is a child, and only grown-ups can come along. Look at someone else and try again." : "The menu doesn't know %s, so they can't come along. Look at someone else and try again.");
+    }
+    const bool ours = game::spawnedByUs(p);
     const Entity story = PERSCHAR::_GET_PERSCHAR_INDEX_FROM_PED_INDEX(p);
-    if (game::leadOfModel(model) >= 0 || p == partner() || (story.valid() && PERSCHAR::VI_GET_PERSCHAR_CHARACTER_HASH(story))) return "part of the story";
-    if (ENTITY::GET_ENTITY_POPULATION_TYPE(p) >= 7 || game::spawnedByUs(p)) return "busy with something else";  // 7 and up: made by a script of the game's, or by a mod
+    if (!ours && (game::leadOfModel(model) >= 0 || p == partner() || (story.valid() && PERSCHAR::VI_GET_PERSCHAR_CHARACTER_HASH(story)))) return say(Can::Copy, "%s is part of the story, so the real one stays. A copy of them comes along.");
+    if (!ours && ENTITY::GET_ENTITY_POPULATION_TYPE(p) >= 7) return say(Can::Copy, "The game needs %s right where they are. A copy of them comes along.");  // 7 and up: made by a script of the game's, or by another mod
     const Hash side = PED::GET_PED_RELATIONSHIP_GROUP_HASH(p);
-    if (side && (side == util::joaat("COP") || side == util::joaat("ARMY"))) return "on duty";
-    if (PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) return "in a car";
-    if (PED::IS_PED_IN_COMBAT(p, Entity{})) return "in a fight";
-    return "";
+    if (!ours && side && (side == util::joaat("COP") || side == util::joaat("ARMY"))) return say(Can::Copy, "%s is on duty and stays. A copy of them comes along.");
+    if (PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) return say(Can::Copy, "%s is in a car and stays in it. A copy of them comes along.");
+    if (PED::IS_PED_IN_COMBAT(p, Entity{})) return say(Can::Copy, "%s is in a fight. A copy of them comes along.");
+    return say(Can::Themselves, nullptr);
 }
-struct Near { Ped ped; float away = 0; std::string name, no; };  // no: the closest one who can't, and why
 Near g_near;
 double g_nearAt = -1e9;
 constexpr float kReach = 12.f;
-// The one you look at, else the closest. Looked for twice a second at most.
+// The one you look at, else the closest, whoever that is. Looked for twice a second at most.
 const Near& nearest(bool now = false) {
     if (!now && util::now() - g_nearAt < 0.5) return g_near;
     g_nearAt = util::now(), g_near = Near{};
     const Ped me = game::me();
     if (!alive(me)) return g_near;
-    const auto nameOf = [](const Ped& p) { const models::Model* m = models::find(models::PEDS, game::modelOf(p)); return m ? faces::personLabel(m->name) : std::string("Someone"); };
     const Vector3 at = game::coords(me), cam = CAM::GET_GAMEPLAY_CAM_COORD(), fwd = game::rotToDir(CAM::GET_GAMEPLAY_CAM_ROT(2));
-    float best = 1e9f, bestNo = 1e9f;
+    float best = 1e9f;
     for (const Ped& p : around(me)) {
         const float d = game::exists(p) ? game::dist(at, game::coords(p)) : 1e9f;
-        if (d > kReach) continue;
-        const char* no = cantCome(p, me);
-        if (!no) continue;
-        if (*no) { if (d < bestNo) bestNo = d, g_near.no = nameOf(p) + " is " + no; continue; }
+        Near n;
+        if (d > kReach || !howTheyCan(p, me, &n)) continue;
         const Vector3 c = game::coords(p);
         const float dx = c.x - cam.x, dy = c.y - cam.y, dz = c.z - cam.z, l = std::sqrt(dx * dx + dy * dy + dz * dz);
         const bool ahead = l > 0.1f && (dx * fwd.x + dy * fwd.y + dz * fwd.z) / l > 0.82f;
         const float score = ahead ? d : d + kReach;
-        if (score < best) best = score, g_near.ped = p, g_near.away = d;
+        if (score < best) best = score, g_near = n, g_near.ped = p, g_near.away = d;
     }
-    if (g_near.ped.valid()) g_near.name = nameOf(g_near.ped);
+    if (g_near.ped.valid()) {
+        const models::Model* m = models::find(models::PEDS, game::modelOf(g_near.ped));
+        g_near.name = m ? faces::personLabel(m->name) : std::string("Someone");
+    }
     return g_near;
 }
-void startNearest() {
-    if (session::on()) return util::notify("Friends are for story mode. They don't work in ZexM yet.");
-    if (weatherfix::missionNow() == 1) return util::notify("Not on a mission or an activity. Ask them after it.");
+// Somebody who looks just like them, at your side; they stay where they are.
+void copyOf(const Near& n) {
+    omui::working("Getting " + n.name + " ready", "Looking at them");
+    if (!jobs::post("Looking at who's next to you", [n] {
+            library::PedSave s{kStreet, n.name, "", "", ""};
+            const bool ok = alive(n.ped) && faces::readPerson(n.ped, &s.who, &s.list, &s.shape);
+            omui::working("");
+            util::log("friend: %s (kind %u) %s", n.name.c_str(), alive(n.ped) ? unsigned(ENTITY::GET_ENTITY_POPULATION_TYPE(n.ped)) : 0u, ok ? "stays; a copy as they look is made" : "couldn't be read: no copy");
+            if (!ok) return util::notify("%s couldn't be copied. Pick them in Anyone in the Game instead.", n.name.c_str());
+            util::notify(n.why, n.name.c_str());
+            start(s);
+        }))
+        omui::working("");
+}
+void bringAlong(const Near& n) {
+    if (n.can == Can::No) return util::notify(n.why, n.name.c_str());
+    if (n.can == Can::Copy) return copyOf(n);
+    director::leaveScene(n.ped);
+    sendHome("someone else was picked");
+    g_w = Watch{};
+    ask(n.ped, {kStreet, n.name, "", "", ""}, "you asked them");
+}
+bool canAskNow() {
     const Ped me = game::me();
-    if (unsettled(me) || cutscene()) return util::notify("Not right now. Try again in a moment.");
-    if (g_f.stage == COMING) return util::toast("%s is on the way", name());
-    if (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE)) return util::notify("Get out of the car first, then walk up to someone.");
+    if (session::on()) return util::notify("Friends are for story mode. They don't work in ZexM yet."), false;
+    if (weatherfix::missionNow() == 1) return util::notify("Not on a mission or an activity. Ask them after it."), false;
+    if (unsettled(me) || cutscene()) return util::notify("Not right now. Try again in a moment."), false;
+    if (g_f.stage == COMING) return util::toast("%s is on the way", name()), false;
+    if (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE)) return util::notify("Get out of the car first, then walk up to someone."), false;
+    return true;
+}
+void startNearest() {
+    if (!canAskNow()) return;
+    const Ped me = game::me();
     const Near n = nearest(true);
     if (!n.ped.valid()) {
         std::string seen;
         for (const Ped& p : around(me)) if (game::exists(p) && seen.size() < 300) seen += util::fmt(" %.0fm/%u", game::dist(game::coords(me), game::coords(p)), unsigned(ENTITY::GET_ENTITY_POPULATION_TYPE(p)));
-        util::log("friend: nobody near to ask (%s); around, by distance and kind:%s", n.no.empty() ? "nobody" : n.no.c_str(), seen.empty() ? " nobody" : seen.c_str());
-        return util::notify("%sWalk up to someone in the street and try again.", n.no.empty() ? "Nobody is close enough. " : (n.no + ". ").c_str());
+        util::log("friend: nobody near to ask; around, by distance and kind:%s", seen.empty() ? " nobody" : seen.c_str());
+        return util::notify("Nobody is close enough. Walk up to someone and try again.");
     }
-    sendHome("someone else was picked");
-    g_w = Watch{};
-    ask(n.ped, {kStreet, n.name, "", "", ""}, "you asked them in the street");
+    bringAlong(n);
+}
+// 2.0.1 (Jamie Cross): whoever is picked in the Director, wherever they stand.
+void startPicked() {
+    if (!canAskNow()) return;
+    Near n;
+    if (!director::workingOn(&n.ped, &n.name)) return startNearest();
+    if (!howTheyCan(n.ped, game::me(), &n)) return util::notify("%s can't come along right now.", n.name.c_str());
+    bringAlong(n);
 }
 // A person who's standing there, at your side from now on.
 void ask(const Ped& p, const library::PedSave& save, const char* how) {
@@ -472,7 +523,7 @@ void ask(const Ped& p, const library::PedSave& save, const char* how) {
     g_f.save = save;
     g_f.street = true, g_f.ped = p, g_f.stage = WITH;
     g_leaving.erase(std::remove(g_leaving.begin(), g_leaving.end(), p), g_leaving.end());
-    util::log("friend: %s in the street is asked (model 0x%016llX, kind %u, %.1f m away%s)", name(), (unsigned long long)game::modelOf(p), unsigned(ENTITY::GET_ENTITY_POPULATION_TYPE(p)),
+    util::log("friend: %s, right there, is asked (model 0x%016llX, kind %u, %.1f m away%s)", name(), (unsigned long long)game::modelOf(p), unsigned(ENTITY::GET_ENTITY_POPULATION_TYPE(p)),
               game::dist(game::coords(me), game::coords(p)), PED::IS_PED_FLEEING(p) ? ", running away" : "");
     ENTITY::SET_ENTITY_AS_MISSION_ENTITY(p, TRUE, TRUE);  // the street doesn't clear them away
     strengthen(p, me);
@@ -718,8 +769,12 @@ void rows(ui::Menu& m) {
         m.link("SP Outfits", library::friendOutfits(), "Your saved outfits: pick one for whoever is with you.");
     }
     m.items.back().icon = "hanger";
-    m.action("Make Nearest Person a Friend", "The person next to you in the street, just as they are. Send them home and they walk off again.", [] { startNearest(); })
-        .val([] { const Near& n = nearest(); return n.ped.valid() ? util::fmt("%.0f m away", double(n.away)) : std::string("Nobody close"); });
+    m.link("Anyone in the Game", director::friendPeople(), "Everyone the game has, story characters too: search a name or pick a group. The real one stays where they are.", [] { director::pickPeople(); });
+    m.items.back().icon = "group";
+    std::string picked;
+    if (director::workingOn(nullptr, &picked)) m.action("Make " + picked + " Your Friend", "The one you picked in Director. To ask whoever is next to you instead, pick You there.", [] { startPicked(); }).saveAs("Make Nearest Person a Friend");
+    else m.action("Make Nearest Person a Friend", "The person you look at, or the one next to you, just as they look. Send them home and they walk off again.", [] { startNearest(); })
+        .val([] { const Near& n = nearest(); return !n.ped.valid() ? std::string("Nobody close") : n.name.size() <= 12 ? n.name : util::fmt("%.0f m away", double(n.away)); });  // (a long name leaves no room for the row's own)
     m.items.back().icon = "near";
     if (g_f.stage != WITH) return;
     m.section("What they do");
@@ -750,6 +805,11 @@ bool stay() {
 }
 void comeAlong() { endPose("the Director is done"); }
 void pick(const library::PedSave& s) { start(s); }
+void pickPerson(uint64_t model, const std::string& called) {  // 2.0.1: anyone in the lists, in the first of their own looks
+    library::PedSave s{kStreet, called, "", "", ""};
+    if (!faces::listedPerson(model, &s.who, &s.shape)) return util::notify("%s can't come along.", called.c_str());
+    start(s);
+}
 bool isWith(const std::string& file) { return g_f.stage != NONE && g_f.save.file == file; }
 const char* wontFit(const std::string& who) {
     if (!out().valid() || who.empty()) return "";

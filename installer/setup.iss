@@ -159,13 +159,21 @@ begin
   end;
 end;
 
+// 2.0.1: a runner's program in this folder (install.bat looks for more of them, see runners.json).
+function HasRunner(Dir: String): Boolean;
+begin
+  Dir := AddBackslash(Dir);
+  Result := FileExists(Dir + 'vodka-continued.exe') or FileExists(Dir + 'vodka.exe') or FileExists(Dir + 'larp-launcher.exe') or
+    FileExists(Dir + 'larp.exe') or FileExists(Dir + 'victory.exe') or FileExists(Dir + 'darner.exe');
+end;
+
 // The best guess: where the game loaded the menu from last time, else a runner's mods folder with ViceHook in it.
 function GuessMods(): String;
 var
   Lines: TArrayOfString;
   Line, Cand: String;
   P, I: Integer;
-  Runners: array[0..3] of String;
+  Runners: array[0..4] of String;
 begin
   Result := '';
   if (LoadStringsFromFile(ExpandConstant('{localappdata}\SolaceVI\loaded.txt'), Lines) or
@@ -179,21 +187,23 @@ begin
       exit;
     end;
   end;
-  Runners[0] := 'victory'; Runners[1] := 'darner'; Runners[2] := 'larp'; Runners[3] := 'VODKA';
-  for I := 0 to 3 do begin
+  Runners[0] := 'victory'; Runners[1] := 'darner'; Runners[2] := 'larp'; Runners[3] := 'VODKA'; Runners[4] := 'vodka-continued';
+  for I := 0 to 4 do begin
     Cand := ExpandConstant('{localappdata}\') + Runners[I] + '\mods';
     if FileExists(Cand + '\ViceHook.dll') then begin
       Result := Cand;
       exit;
     end;
   end;
-  for I := 0 to 3 do begin
+  for I := 0 to 4 do begin
     Cand := ExpandConstant('{localappdata}\') + Runners[I] + '\mods';
     if DirExists(Cand) then begin
       Result := Cand;
       exit;
     end;
   end;
+  Cand := ExpandConstant('{localappdata}\vodka-continued');  // 2.0.1: there with no mods folder yet: the next page offers to make it
+  if HasRunner(Cand) then Result := Cand;
 end;
 
 procedure InitializeWizard();
@@ -202,7 +212,7 @@ begin
   PaintBar(36, $F6C3D3);
   PaintBar(34, $9A4C6E);
   ModsPage := CreateInputDirPage(wpWelcome, 'Your mods folder', 'Where does your runner load mods from?',
-    'Pick the mods folder your runner (VIctory, Darner, LARP, VODKA...) loads your mods from: the one with ViceHook.dll ' +
+    'Pick the mods folder your runner (VIctory, Darner, LARP, VODKA, Vodka Continued...) loads your mods from: the one with ViceHook.dll ' +
     'and your other .asi mods in it.' + #13#10#13#10 +
     'The in-game menu goes in there, and nowhere else. If ViceHook isn''t in it yet, you''re offered ViceHook too, ' +
     'into the same folder.', False, '');
@@ -241,7 +251,15 @@ begin
     Result := False;
     exit;
   end;
-  if not LooksLikeMods(D) then
+  if not LooksLikeMods(D) and HasRunner(D) then begin
+    Result := MsgBox(D + #13#10#13#10 + 'That''s your runner''s folder, and it has no mods folder yet. Make one there?', mbConfirmation, MB_YESNO) = IDYES;
+    if Result then begin
+      Result := ForceDirectories(D + '\mods');
+      if Result then ModsPage.Values[0] := D + '\mods'
+      else MsgBox('The mods folder couldn''t be made there. Make a folder called mods in it yourself, then pick it.', mbError, MB_OK);
+    end;
+  end
+  else if not LooksLikeMods(D) then
     Result := MsgBox(D + #13#10#13#10 + 'This folder has no ViceHook.dll and no other mods (.asi) in it. The game only loads the ' +
       'menu from the mods folder your runner uses.' + #13#10#13#10 + 'Use this folder anyway?', mbConfirmation, MB_YESNO) = IDYES;
 end;

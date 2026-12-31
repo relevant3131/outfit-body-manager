@@ -74,7 +74,7 @@ const std::map<std::string, Page>& pages() {
                                {"Back to the first good look", "the oldest one kept", {"Restore Lucia (First Good Point)", "Restore Jason (First Good Point)"}},
                                {"Does it by itself", "", {"Repair Automatically", "Hold Saves While a Model"}}}, "Good to know"}},
         // ---- Director and Weather
-        {"director", {{{"Who's in the scene", "", {"Scene", "Add a Person", "Who", "Friend"}},
+        {"director", {{{"Who's in the scene", "", {"Who", "Add a Person", "Scene", "Friend"}},
                        {"What they do", "", {"Animation", "Pose", "Place Them"}},
                        {"How they look", "", {"Dress Them", "Body Part Sizes"}},
                        {"The scene", "", {"Weather", "My Scenes"}},

@@ -67,6 +67,7 @@ function AddRunner($dir, $name) { $f = Full $dir; if ($f -and -not $runners.Cont
 $own = @{}       # mods folder (lower case) -> the names of the runners that load it
 $programs = @()  # @(the runner's folder, its name)
 $walked = $false
+$toMake = @()    # 2.0.1: @(mods folder, its runner's name): a runner that's here with no mods folder yet (pasta's Vodka Continued)
 function AddOwn($dir, $name) { AddRunner $dir $name; $f = Full $dir; if ($f) { $k = $f.ToLowerInvariant(); $own[$k] = @($own[$k]) + $name } }
 function JsonKey($file, $keys) {
   $f = Expand-T $file
@@ -118,7 +119,13 @@ function FindRunners {
     try {
       foreach ($fi in [IO.Directory]::EnumerateFiles($dir, "*.exe")) {
         $r = RunnerOf ([IO.Path]::GetFileName($fi))
-        if ($r) { AddProgram $dir $r.name; foreach ($m in (Beside $dir)) { if (Test-Path -LiteralPath $m -PathType Container) { AddRunner $m (LabelFor $r $dir) } } }
+        if ($r) {
+          AddProgram $dir $r.name
+          $there = @(Beside $dir | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+          foreach ($m in $there) { AddRunner $m (LabelFor $r $dir) }
+          $first = Full (@(Beside $dir)[0])
+          if (-not $there.Count -and -not ($script:toMake | Where-Object { Same $_[0] $first })) { $script:toMake += ,@($first, (LabelFor $r $dir)) }
+        }
       }
       if ($depth -lt $lim) {
         foreach ($sub in [IO.Directory]::EnumerateDirectories($dir)) {
@@ -335,6 +342,9 @@ try {
 foreach ($k in $runners.Keys) { Add $k }
 $found = @($cands | ForEach-Object { Inspect $_ } | Where-Object { (Split-Path $_.Dir -Leaf) -eq "mods" -or $_.VH -or $_.Loaded -or $_.Ours } |
   Sort-Object -Property @{ Expression = { Score $_ }; Descending = $true })
+# A runner with a mods folder somewhere (in AppData, or another copy of it) isn't offered a new one.
+$haveOne = @($found | ForEach-Object { $_.Runner; $own[$_.Dir.ToLowerInvariant()] } | Where-Object { $_ })
+$toMake = @($toMake | Where-Object { $haveOne -notcontains $_[1] } | Select-Object -First 5)
 
 Write-Host ""
 Write-Host "$($env:CP)  Step 1 of 3: your mods folder$($env:CR)"  # (install.bat sets the colors, or none)
@@ -356,9 +366,17 @@ if ($found.Count) {
   }
   Write-Host ""
 }
+if ($toMake.Count) {
+  Write-Host "  A runner that's here with no mods folder yet. Pick it and the folder is made:"
+  for ($n = 0; $n -lt $toMake.Count; $n++) {
+    Write-Host ("   {2}{0}.{3} {1}" -f ($found.Count + $n + 1), $toMake[$n][0], $env:CP, $env:CR)
+    Write-Host ("      {0} loads mods from here" -f $toMake[$n][1])
+  }
+  Write-Host ""
+}
 
 while ($true) {
-  $ask = if ($found.Count) { "  Type a number from the list, paste a folder, or just press Enter to choose it in a window: " }
+  $ask = if ($found.Count + $toMake.Count) { "  Type a number from the list, paste a folder, or just press Enter to choose it in a window: " }
          else { "  Paste your mods folder, or just press Enter to choose it in a window: " }
   $raw = Read-Host $ask
   if ($raw -eq $null) { exit 1 }
@@ -380,6 +398,11 @@ while ($true) {
     }
   } elseif ($raw -match '^\d+$' -and [int]$raw -ge 1 -and [int]$raw -le $found.Count) {
     $pick = $found[[int]$raw - 1].Dir
+  } elseif ($raw -match '^\d+$' -and [int]$raw -gt $found.Count -and [int]$raw -le ($found.Count + $toMake.Count)) {
+    $m = $toMake[[int]$raw - $found.Count - 1]
+    New-Item -ItemType Directory -Force -Path $m[0] | Out-Null
+    AddRunner $m[0] $m[1]
+    $pick = $m[0]
   } elseif ($raw -match '^(q|quit|stop|exit)$') {
     exit 1
   } else {

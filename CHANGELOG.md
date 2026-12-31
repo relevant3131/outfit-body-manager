@@ -2,6 +2,22 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.1
+
+### Friend
+
+- Anyone you added to the game can be your friend now. Before, the menu said they were busy and took a stranger instead (thanks Jamie Cross)
+- **Anyone in the Game** on the Friend page: search a name or pick a group, story characters too. You get a copy, so the story keeps its own
+- People who can't leave where they are (story characters, police, someone in a car or a fight) stay there, and a copy of them comes along. The menu says why
+- Only grown-ups can come along, and if someone can't, it tells you who and why. It never takes someone else instead
+- **Working On** is at the top of Director now. Whoever you pick there is the one Friend asks: **Make Vinny Your Friend** (Jamie's idea)
+- Raina Koleva and one more person were missing from the lists for Swap and Friend. They're in
+
+### Setup
+
+- Setup finds **Vodka Continued** (thanks pasta). If a runner has no mods folder yet, Setup offers to make it
+- Playing with two runners? Setup leaves the menu in both, and no longer calls the other one a mistake
+
 ## 2.0.0
 
 Outfit & Body Manager is SolaceVI now, with a new menu designed by HannaMalviaFX. Saves and share codes from before still work.

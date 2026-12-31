@@ -51,6 +51,7 @@ Actor* actorOf(const Ped& p) {
 int g_sel = 0;                  // 0 you, 1.. the cast
 int g_weatherMenu = -1, g_dressMenu = -1;
 int g_root = -1, g_people = -1, g_peopleList = -1, g_anims = -1, g_animList = -1, g_outfits = -1;
+bool g_asFriend = false;  // the people lists are open for the Friend page: a pick comes along (friendPeople)
 std::string g_peopleCat, g_search;
 int g_animGroup = 0;
 bool g_atPosition = false;      // play the animation where they stand (off: the animation may move them into place)
@@ -125,8 +126,13 @@ void prune() {
     if (g_sel < 0 || g_sel > everyoneAndMeIdx()) g_sel = 0;
     if (withFriend) g_sel = int(g_cast.size()) + withFriend;
 }
+Ped g_before;                   // 2.0.1: who of the scene was picked when the Friend page took over
+int beforeIdx() {
+    for (size_t i = 0; g_before.valid() && i < g_cast.size(); ++i) if (g_cast[i].ped == g_before) return int(i) + 1;
+    return 0;
+}
 void sceneOnly() {  // a page or a row of the scene's
-    if (onFriend()) g_sel = 0;
+    if (onFriend()) g_sel = beforeIdx();
     prune();
 }
 // In front of you: `dist` metres ahead, facing you.
@@ -1397,10 +1403,11 @@ void rootPage(ui::Menu& m) {
     for (const Actor& a : g_cast) who.push_back(a.name);
     who.push_back("Everyone in the Scene");
     who.push_back("Everyone and Me");
+    // 2.0.1 (Jamie Cross): on top, and whoever is picked is the one Friend asks too
+    m.list("Who", &g_sel, who, "Who the rows below work on, Friend too: you, someone in the scene, everyone in the scene, or everyone and you.").noSave();
     m.info("Scene", "The people you added. Each stays where you put them until you remove them or leave the area.",
            [] { return util::fmt("%zu", g_cast.size()); });
-    m.link("Add a Person", g_people, "Anyone in the game: pick a group, then a person. They appear in front of you, facing you.");
-    m.list("Who", &g_sel, who, "Who the rows below work on: you, someone in the scene, everyone in the scene, or everyone and you.").noSave();
+    m.link("Add a Person", g_people, "Anyone in the game: pick a group, then a person. They appear in front of you, facing you.", [] { g_asFriend = false; });
     if (!session::on()) {  // 2.0.0 beta 30 (Hanna, 30 Dec: "move friend to whos in the scene"); it was on Home in beta 29
         m.link("Friend", pal::page(), "Someone at your side: one of your saved peds, or the person next to you. They follow you, ride with you and help in a fight.").val([] { return pal::who(); });
         m.items.back().badge = ui::Badge::Early;
@@ -1434,7 +1441,7 @@ void dressPage(ui::Menu& m) {
         who.push_back("Everyone and Me");
         m.list("Who", &g_sel, who, "Whose clothes the rows below change. You: your own character, in your own Wardrobe.").noSave();
         if (g_cast.empty())
-            m.link("Add a Person", g_people, "Nobody is in the scene yet: add someone to dress them. Until then, these rows dress you.");
+            m.link("Add a Person", g_people, "Nobody is in the scene yet: add someone to dress them. Until then, these rows dress you.", [] { g_asFriend = false; });
     }
     m.title = g_sel == 0 ? std::string("Dress Them: You") : many() ? std::string("Dress Them: Everyone") : "Dress " + selectedName();
     // 1.3.2 (Nate: "add clothing stuff in director aswell that applys to whoevers selected. but it cant be all"): the
@@ -1490,6 +1497,7 @@ void dressPage(ui::Menu& m) {
     });
 }
 void peoplePage(ui::Menu& m) {
+    m.title = g_asFriend ? "Anyone in the Game" : "Add a Person";
     m.action("Search by Name...", "Type part of a name: bartender, Cal, Boobie, police...", [] {
         ui::textInput("Search people:", g_search, [](const std::string& s) {
             g_search = util::trim(s);
@@ -1497,18 +1505,20 @@ void peoplePage(ui::Menu& m) {
             if (!g_search.empty()) ui::push(g_peopleList);
         });
     });
-    for (const models::Category& c : models::categories(models::PEDS))
-        m.link(c.name, g_peopleList, "Everyone in this group.", [n = c.name] { g_peopleCat = n, g_search.clear(); });
+    for (const models::Category& c : models::categories(models::PEDS)) {
+        if (g_asFriend && std::none_of(c.items.begin(), c.items.end(), [](int i) { return wearlook::grownBody(models::list(models::PEDS)[size_t(i)].key) != 0; })) continue;
+        m.link(g_asFriend ? faces::groupLabel(c.name) : c.name, g_peopleList, "Everyone in this group.", [n = c.name] { g_peopleCat = n, g_search.clear(); });
+    }
 }
 void peopleList(ui::Menu& m) {
-    m.title = g_search.empty() ? g_peopleCat : "\"" + g_search + "\"";
+    m.title = !g_search.empty() ? "\"" + g_search + "\"" : g_asFriend ? faces::groupLabel(g_peopleCat) : g_peopleCat;
     const std::string q = util::lower(g_search);
     std::vector<std::pair<std::string, uint64_t>> rows;
     for (const models::Category& c : models::categories(models::PEDS)) {
         if (q.empty() && c.name != g_peopleCat) continue;
         for (int i : c.items) {
             const models::Model& md = models::list(models::PEDS)[size_t(i)];
-            if (md.state < 0) continue;
+            if (md.state < 0 || (g_asFriend && !wearlook::grownBody(md.key))) continue;
             const std::string shown = faces::personLabel(md.name);
             if (!q.empty() && util::lower(shown).find(q) == std::string::npos && util::lower(md.name).find(q) == std::string::npos) continue;
             rows.emplace_back(shown, md.key);
@@ -1516,8 +1526,10 @@ void peopleList(ui::Menu& m) {
     }
     std::sort(rows.begin(), rows.end());
     rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
-    for (const auto& r : rows)
-        m.action(r.first, "Adds them to the scene, in front of you.", [key = r.second, name = r.first] { add(key, name); });
+    for (const auto& r : rows) {
+        if (g_asFriend) m.action(r.first, "They come along with you.", [key = r.second, name = r.first] { pal::pickPerson(key, name); });
+        else m.action(r.first, "Adds them to the scene, in front of you.", [key = r.second, name = r.first] { add(key, name); });
+    }
     if (rows.empty()) m.info("Nobody found", "Try part of the name.");
 }
 void animsPage(ui::Menu& m) {
@@ -1614,7 +1626,30 @@ int page() {
 
 int friendAnims() { return page(), g_anims; }
 int friendPose() { return page(), g_poseMenu; }
-void pickFriend() { g_sel = friendIdx(), loadPart(); }
+void pickFriend() {
+    if (!onFriend()) g_before = g_sel > 0 && !many() ? selected() : Ped{};
+    g_sel = friendIdx(), loadPart();
+}
+bool workingOn(Ped* ped, std::string* name) {
+    const int at = onFriend() ? beforeIdx() : g_sel;
+    if (at < 1 || at > int(g_cast.size()) || !game::exists(g_cast[size_t(at - 1)].ped)) return false;
+    if (ped) *ped = g_cast[size_t(at - 1)].ped;
+    if (name) *name = g_cast[size_t(at - 1)].name;
+    return true;
+}
+int friendPeople() { return page(), g_people; }
+void pickPeople() { g_asFriend = true; }
+void leaveScene(const Ped& p) {
+    for (size_t i = 0; i < g_cast.size(); ++i) {
+        if (!(g_cast[i].ped == p)) continue;
+        clearPose(p);
+        if (g_cast[i].frozen) ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
+        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE), PED::SET_PED_KEEP_TASK(p, FALSE);  // (add)
+        g_cast.erase(g_cast.begin() + long(i));
+        g_sel = 0;
+        return util::log("director: someone of the scene is your friend now: %zu left in it", g_cast.size());
+    }
+}
 int sizesPage() { return page(), g_sizeMenu; }
 int weatherPage() { return page(), g_weatherMenu; }
 void pickMe() { g_sel = 0, loadSize(); }

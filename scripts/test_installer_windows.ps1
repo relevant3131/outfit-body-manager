@@ -80,7 +80,7 @@ $installs = @((Text "$state\installs.txt") -split "`r?`n" | Where-Object { $_ })
 Check "installs.txt records the picked folder only" (($installs.Count -eq 1) -and ($installs[0] -eq $mods))
 $cfg = try { Text "$fake\Roaming\SolaceVI\config.json" | ConvertFrom-Json } catch { $null }
 Check "app config points at the picked folder" ($cfg.game_folder -eq $mods)
-Check "a first install isn't told about the bug" ((-not (Test-Path "$state\install_fixed.txt")) -and ($out -notmatch "That was a bug"))
+Check "a first install isn't told of another folder" ($out -notmatch "The menu is ")
 
 # 3b. 1.3.3: the ViceHook a package carries (its vicehook folder), put in with no download, over an old one, and over
 #     one the running game holds (moved aside). A Windows DLL with a version stands in for the new ViceHook.
@@ -106,23 +106,30 @@ Copy-Item -LiteralPath $sysDll -Destination "$mods\ViceHook.dll" -Force
 $out = Run "install.bat /fromsetup /nopause /mods `"$runner`"" ""
 Check "the runner's folder means its mods folder" ($out -match ("Your mods folder: " + [regex]::Escape($mods)))
 
-# 5. A player an earlier version installed into the wrong folder: the menu and a save there, the real folder without
-#    the menu. It's put right, the saves come over, the wrong copy is taken out on their yes, and they're told.
+# 5. 2.0.1: a player with a second runner (pasta: larp-more-better first, then Vodka Continued). The menu in the first one's
+#    mods folder is no mistake: it stays, nothing is asked, and the saves there are in the new folder's library too.
 Remove-Item -LiteralPath "$mods\SolaceVI.asi"
 [IO.File]::WriteAllText("$decoy\SolaceVI.asi", "ours-menu-old")
 New-Item -ItemType Directory -Force -Path "$decoy\SolaceVI\library\outfits" | Out-Null
 [IO.File]::WriteAllText("$decoy\SolaceVI\library\outfits\Saved There.json", "{}")
 [IO.File]::WriteAllLines("$state\installs.txt", [string[]]@($decoy))
-$out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" "Y`r`n"
-Check "victim: the menu is in the picked folder" ((Text "$mods\SolaceVI.asi") -eq "ours-menu")
-Check "victim: told it was a bug and it's fixed" ($out -match "That was a bug in the installer, and it's fixed")
-Check "victim: the wrong copy taken out" (-not (Test-Path "$decoy\SolaceVI.asi"))
-Check "victim: the save there came over" (Test-Path "$mods\SolaceVI\library\outfits\Saved There.json")
-Check "victim: the save there stays there too" (Test-Path "$decoy\SolaceVI\library\outfits\Saved There.json")
-Check "victim: the game and the app will say so once" ((Test-Path "$state\install_fixed.txt") -and (((Text "$fake\Roaming\SolaceVI\config.json") | ConvertFrom-Json).install_fixed_note -eq $true))
+$out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
+Check "second runner: the menu is in the picked folder" ((Text "$mods\SolaceVI.asi") -eq "ours-menu")
+Check "second runner: the first one keeps its menu" ((Text "$decoy\SolaceVI.asi") -eq "ours-menu-old")
+Check "second runner: said so, not called a mistake, and not offered for removal" (($out -match "your other runner's mods folder too, and it stays there") -and ($out -notmatch "bug") -and ($out -notmatch "Take the menu out"))
+Check "second runner: the save there came over" (Test-Path "$mods\SolaceVI\library\outfits\Saved There.json")
+Check "second runner: the save there stays there too" (Test-Path "$decoy\SolaceVI\library\outfits\Saved There.json")
 $installs = @((Text "$state\installs.txt") -split "`r?`n" | Where-Object { $_ })
-Check "victim: updates go to the picked folder only" (($installs.Count -eq 1) -and ($installs[0] -eq $mods))
-Remove-Item -LiteralPath "$state\install_fixed.txt"
+Check "second runner: both folders are written down, the picked one first" (($installs.Count -eq 2) -and ($installs[0] -eq $mods) -and ($installs[1] -eq $decoy))
+# a folder no runner loads (only tried): offered for removal, and taken out on their yes
+$tried = Join-Path $root "Tried It & Co"; New-Item -ItemType Directory -Force -Path $tried | Out-Null
+[IO.File]::WriteAllText("$tried\SolaceVI.asi", "ours-menu-old")
+Remove-Item -LiteralPath "$decoy\SolaceVI.asi"
+[IO.File]::WriteAllLines("$state\installs.txt", [string[]]@($tried))
+$out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" "Y`r`n"
+Check "a folder no runner loads: offered, and taken out on a yes" (($out -match "no runner I know loads mods from it") -and -not (Test-Path "$tried\SolaceVI.asi"))
+$installs = @((Text "$state\installs.txt") -split "`r?`n" | Where-Object { $_ })
+Check "then updates go to the picked folder only" (($installs.Count -eq 1) -and ($installs[0] -eq $mods))
 
 # 6. An old menu the running game still has open (it can be renamed, not overwritten): the new one still goes in.
 [IO.File]::WriteAllText("$mods\SolaceVI.asi", "old-menu-1.1.0")
@@ -131,7 +138,6 @@ $out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
 $lock.Close()
 Check "a running game's old menu is replaced (moved aside)" ((Text "$mods\SolaceVI.asi") -eq "ours-menu")
 Check "it says the new menu loads next time" ($out -match "loads the next time you start the game")
-Check "a reinstall over the menu isn't told about the bug" (-not (Test-Path "$state\install_fixed.txt"))
 $out = Run "install.bat /fromsetup /nopause /mods `"$mods`"" ""
 Check "the old menu moved aside is cleared by the next install" (-not (Test-Path "$mods\SolaceVI-old-*.bak"))
 $lock = [IO.File]::Open("$mods\SolaceVI.asi", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
@@ -225,6 +231,19 @@ foreach ($c in @(@($al, "VODKA"), @($vl, "VODKA"), @($fv, "VODKA"), @($lmb, "lar
 }
 Check "found: Kelvaroq's folder in AppData" ($out -match [regex]::Escape("$fake\Local\Kelvaroq\mods"))
 Check "found: ReVive's folder in AppData" ($out -match [regex]::Escape("$fake\Local\VictoryX\mods"))
+# 2.0.1: Vodka Continued (pasta): in its usual folder with no mods folder yet, it's offered, and made when it's picked
+$vc = "$fake\Local\vodka-continued"; Put "$vc\vodka-continued.exe"; Put "$vc\vodka-continued-launcher.exe"
+$out = Run "install.bat /nopause" "q`r`n"
+Check "Vodka Continued with no mods folder: offered" (($out -match [regex]::Escape("$vc\mods")) -and ($out -match "Vodka Continued loads mods from here") -and -not (Test-Path "$vc\mods"))
+$n = if ($out -match "(\d+)\. [^\r\n]*vodka-continued\\mods") { $Matches[1] } else { "q" }
+$out = Run "install.bat /nopause" "$n`r`nN`r`nN`r`nN`r`n"
+Check "Vodka Continued: its number picked: the folder is made and the menu goes in" ((Text "$vc\mods\SolaceVI.asi") -eq "ours-menu")
+$vo = "$drives\F\Launchers (x86)\vodka-continued-win64"; Put "$vo\vodka-continued.exe"; New-Item -ItemType Directory -Force -Path "$vo\mods" | Out-Null
+$out = Run "install.bat /nopause" "q`r`n"
+Check "Vodka Continued: both of its mods folders are found" (($out -match [regex]::Escape("$vo\mods")) -and ($out -match [regex]::Escape("$vc\mods")) -and ($out -match [regex]::Escape("it's Vodka Continued's mods folder")))
+Check "and no new one is offered then" ($out -notmatch "no mods folder yet")
+$out = Run "install.bat /fromsetup /nopause /mods `"$vo\mods`"" "N`r`n"
+Check "a second runner beside it: the first one's menu stays, no word of a mistake" ((Text "$vc\mods\SolaceVI.asi") -eq "ours-menu" -and ($out -notmatch "bug") -and ($out -notmatch "Take the menu out"))
 $fresh = "$drives\D\New Runner & Co\LarpMoreBetter-0.8.1"; Put "$fresh\larp-launcher.exe"; Put "$fresh\bin\larp.exe"; Put "$fresh\lmb.toml"
 $out = Run "install.bat /fromsetup /nopause /mods `"$fresh`"" ""
 Check "larp-more-better's own folder picked: its mods folder, made" (($out -match ("Your mods folder: " + [regex]::Escape("$fresh\mods"))) -and ((Text "$fresh\mods\SolaceVI.asi") -eq "ours-menu"))
@@ -343,7 +362,6 @@ Check "old name: the old folder is still there, whole" (((Text "$om\OutfitBodyMa
 $cfg = try { Text "$fake\Roaming\SolaceVI\config.json" | ConvertFrom-Json } catch { $null }
 Check "old name: the app's settings came over, and it points at the folder" (($cfg.tutorial_seen -eq $true) -and ($cfg.game_folder -eq $om))
 Check "old name: the tool's old app and menu files are gone" (-not (Test-Path "$tool\OutfitBodyManager.*"))
-Check "old name: it's not taken for the wrong-folder bug" (-not (Test-Path "$state\install_fixed.txt"))
 Remove-Item -LiteralPath "$om\SolaceVI\library\outfits\beach.json"; [IO.File]::WriteAllText("$om\SolaceVI\settings.ini", "menu_side=0")
 [IO.File]::WriteAllText("$om\OutfitBodyManager\library\outfits\later.json", "later")
 $out = Run "install.bat /update" ""

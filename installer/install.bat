@@ -11,8 +11,8 @@ rem   2. ViceHook is needed: it's the script hook that loads the in-game menu. I
 rem      download it (get_vicehook.ps1: ViceHook's newest official release, checked against its SHA-256) and puts
 rem      ViceHook.dll into that folder only;
 rem   3. copies SolaceVI.asi (the in-game menu) into that folder, with its own folder (SolaceVI\library).
-rem      Other mods stay where they are and keep working. A menu an earlier version put in another folder is offered
-rem      for removal, and the saves there are copied over (tidy_installs.ps1);
+rem      Other mods stay where they are and keep working. A menu in a second runner's mods folder stays; one in a
+rem      folder no runner loads is offered for removal; the saves in both are copied over (tidy_installs.ps1);
 rem   4. points the desktop app at that folder and puts its shortcut in the Start menu (it asks about the Desktop).
 rem  No admin rights. Nothing is downloaded unless you say yes to ViceHook. Run it again any time to repair an install.
 rem
@@ -101,9 +101,6 @@ if not defined M (
   echo  runner loads mods from.
   goto fail
 )
-set "HADMENU=0"
-if exist "%M%\SolaceVI.asi" set "HADMENU=1"
-if exist "%M%\OutfitBodyManager.asi" set "HADMENU=1"
 rem 1.3.5: VISE beside the runner brings its own ViceHook.dll, and two hooks in one runner crash the game: none of ours goes in
 rem 1.4.4: choose_mods.ps1 finds it beside the runner's program too, for a mods folder that's somewhere else (Vodka's in AppData)
 if defined VISE goto vise_note
@@ -168,7 +165,7 @@ echo %CP% Step 2 of 3: the in-game menu%CR%
 echo.
 call :install_into "%M%"
 if %N%==0 goto fail
-powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%tidy_installs.ps1" -Keep "%M%" -HadMenu %HADMENU%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%tidy_installs.ps1" -Keep "%M%"
 goto app
 
 :app

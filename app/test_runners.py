@@ -75,6 +75,12 @@ def main():
         env["LARP_MODS_DIR"] = str(lmd)
         # A copy of a runner with no mods folder (a backup): not offered
         touch(d / "Backups/old/vodka.exe")
+        # 2.0.1: Vodka Continued, in its usual folder and in one of its own
+        touch(local / "vodka-continued/vodka-continued.exe")
+        (local / "vodka-continued/mods").mkdir()
+        vc = f / "Launcher/vodka-continued-win64"
+        touch(vc / "vodka-continued.exe")
+        (vc / "mods").mkdir()
         got = runners.candidates(spec, env=env, drives=[d, f])
         where = {str(p): n for p, n in got}
 
@@ -87,6 +93,10 @@ def main():
         check("Vodka's folder in AppData", has(local / "VODKA/mods", "VODKA"))
         check("Vodka's launcher's extra mods folder", has(extra, "VODKA"))
         check("LARP_MODS_DIR", str(lmd) in where)
+        check("Vodka Continued's usual folder in AppData", has(local / "vodka-continued/mods", "Vodka Continued"))
+        check("Vodka Continued in its own folder on another drive", has(vc / "mods", "Vodka Continued"))
+        r = runners.mods_for_runner_folder(vc, spec)
+        check("Vodka Continued's own folder picked: its mods folder", r == (vc / "mods", "Vodka Continued"))
         check("larp-more-better: the mods folder beside its bin folder (D:\\GTA VI\\LarpMoreBetter-0.8.0\\mods)",
               has(lmb / "mods", "larp-more-better"))
         check("larp's folder in AppData (larp-more-better loads it too)", has(local / "larp/mods", "larp"))

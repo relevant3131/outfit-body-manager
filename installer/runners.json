@@ -19,6 +19,9 @@
     {"name": "VODKA", "appdata": ["VODKA\\mods"], "env": [["LARP_MODS_DIR", ""]], "exes": ["vodka.exe"],
      "config": [["%APPDATA%\\app.skuza.vodka\\launcher-config.json", "paths.modsDir"]],
      "program": [["%APPDATA%\\app.skuza.vodka\\launcher-config.json", "paths.larpExe"]]},
+    {"name": "Vodka Continued", "appdata": ["vodka-continued\\mods"], "exes": ["vodka-continued*.exe"],
+     "config": [["%APPDATA%\\app.skuza.vodka\\launcher-config.json", "paths.modsDir"]],
+     "program": [["%APPDATA%\\app.skuza.vodka\\launcher-config.json", "paths.larpExe"]]},
     {"name": "victory-bogdy", "exes": ["victory-amd*.exe"]},
     {"name": "VIctory", "appdata": ["victory\\mods"], "env": [["VICTORY_HOME", "mods"]], "exes": ["victory*.exe"]},
     {"name": "ReVive", "appdata": ["VictoryX\\mods"], "exes": ["revive-runtime*.exe", "revive.exe"]},
@@ -29,6 +32,7 @@
   "find_in": [
     {"dir": "%LOCALAPPDATA%\\AmericasLauncher\\sources", "depth": 4},
     {"dir": "%LOCALAPPDATA%\\VIctoryBogdy", "depth": 4},
+    {"dir": "%LOCALAPPDATA%\\vodka-continued", "depth": 3},
     {"dir": "%LOCALAPPDATA%\\Programs", "depth": 3},
     {"dir": "%USERPROFILE%", "depth": 4},
     {"dir": "drives", "depth": 4}

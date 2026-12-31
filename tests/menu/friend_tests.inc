@@ -684,7 +684,7 @@
             }
             // ---- beta 30 ("can we add make nearest person a friend?"): somebody in the street
             {
-                constexpr uint64_t kBy = 0x7010, kCop = 0x7011, kActor = 0x7012, kDriver = 0x7013;
+                constexpr uint64_t kBy = 0x7010, kCop = 0x7011, kActor = 0x7012, kDriver = 0x7013, kHidden = 0x7014;
                 std::map<uint64_t, uint32_t> kind = {{kBy, 4}, {kCop, 4}, {kActor, 7}, {kDriver, 4}};
                 std::vector<Ped> street;
                 const auto before = g_answer;
@@ -696,6 +696,7 @@
                     if (n == 0x492847A4521D779Dull) return r[0] = kind.count(who) ? kind[who] : 7, true;
                     if (n == 0x566D8862467FF9E2ull) return r[0] = 1, true;
                     if (n == 0xC2AFEF69CD5E1C47ull) return r[0] = 0, true;
+                    if (n == 0x805BFB3500369134ull) return r[0] = who != kHidden, true;  // IS_ENTITY_VISIBLE
                     if (n == 0x9D26A0FB82422FB7ull) return r[0] = who == kCop ? util::joaat("COP") : who == kMe ? util::joaat("PLAYER") : who == kBy ? side : util::joaat("CIVMALE"), true;
                     if (n == 0x7D62226D37F58B53ull && who == kBy) side = uint32_t(a[2]);
                     if (n == 0xE2DA35F466854298ull && who == kDriver) return r[0] = 1, true;
@@ -707,24 +708,99 @@
                 for (uint64_t k : {kBy, kCop, kActor, kDriver}) g_peds[k] = kWoman, g_where[k] = Vector3{g_where[kMe].x + 3.f, g_where[kMe].y, 0, 0};
                 const std::string kRow = "Make Nearest Person a Friend";
                 W = World{}, pal::testReset(), g_logged.clear();
-                const int made0 = g_pedsMade;
-                friendPage(), frames(40);
+                                friendPage(), frames(40);
                 CHECK(rowOf(kRow) > 0 && drawn("Nobody close"), "nobody there: the row says so");
                 pickRow(kRow), live(1);
                 CHECK(pal::who().empty() && logged("nobody near to ask") == 1, "and nothing happens");
-                for (uint64_t k : {kCop, kActor, kDriver}) {
-                    street = {Ped{k, 0}}, live(1), pickRow(kRow), live(1);
-                    CHECK(pal::who().empty(), "not a policeman on duty, not somebody a script needs, not a driver (%llX)", (unsigned long long)k);
-                }
-                street.push_back(Ped{kBy, 0}), g_where[kBy].x += 40.f, live(1), pickRow(kRow), live(1);
-                CHECK(pal::who().empty(), "nor somebody across the street");
-                g_where[kBy].x -= 38.f;
-                {
+                const auto dressed = [&](uint64_t k) {
                     metaped::SimBody b;
                     for (uint32_t i : lookOfAny(kWoman, 0)) b.cats.push_back(g_fakeCat[i]), b.defs.push_back(i);
                     b.cats.push_back(g_fakeCat[hat]), b.defs.push_back(hat);  // with a hat of her own on
-                    metaped::simBodies[kBy] = b;
+                    metaped::simBodies[k] = b;
+                };
+                g_peds[kHidden] = kWoman, g_where[kHidden] = Vector3{g_where[kMe].x + 1.f, g_where[kMe].y, 0, 0}, street = {Ped{kHidden, 0}}, friendPage(), live(1), frames(40);
+                CHECK(drawn("Nobody close"), "nor somebody who isn't to be seen (the lead you aren't, a helper of the menu's)");
+                g_peds.erase(kHidden);
+                // 2.0.1 ("all story characters all peds period should be available at any point"): the ones who can't leave where they are stay, and a copy comes
+                for (const auto& k : std::map<uint64_t, const char*>{{kCop, "is on duty and stays. A copy"}, {kActor, "The game needs "}, {kDriver, "is in a car and stays in it. A copy"}}) {
+                    g_logged.clear(), dressed(k.first), bodiesFor(kWoman), street = {Ped{k.first, 0}, Ped{kBy, 0}}, g_where[kBy].x += 5.f, live(1), pickRow(kRow), jobs::runPosted(), live(2);
+                    CHECK(pal::peek().out && pal_() != k.first && pal_() != kBy && g_peds.count(k.first) && g_peds[pal_()] == kWoman && his(aHead) && his(hat), "%llX, closest: a copy of them as they look, never a stranger further off", (unsigned long long)k.first);
+                    CHECK(logged(k.second) == 1 && !wander && !letgo, "you're told why, and the real one is left alone");
+                    pickRow("Send Them Home"), live(1), pal::testReset(), wander = letgo = 0, g_where[kBy].x -= 5.f;
                 }
+                for (const auto& k : std::map<const char*, const char*>{{"cs_rafanavarro", " is a child"}, {"zz_nobody_knows", "doesn't know Someone"}}) {
+                    const int made = g_pedsMade;
+                    g_logged.clear(), g_peds[kActor] = util::modelKey(k.first), street = {Ped{kActor, 0}, Ped{kBy, 0}}, g_where[kBy].x += 5.f, live(1), pickRow(kRow), jobs::runPosted(), live(1);
+                    CHECK(pal::who().empty() && logged(k.second) == 1 && g_pedsMade == made, "never a child, nor somebody who may be one: said so, and nobody else is taken instead (%s)", k.first);
+                    g_peds[kActor] = kWoman, g_where[kBy].x -= 5.f;
+                }
+                {
+                    // somebody added with the Director (Jamie Cross: Vinny), picked in Working On: the row has their name, and it's that very ped
+                    street = {Ped{kBy, 0}}, live(1), bodiesFor(kMan2), ui::push(director::page()), ui::refresh(), frames(2);
+                    CHECK(rowOf("Who") == rowOf("Add a Person") - 1, "Working On is above Add a Person (%d %d)", rowOf("Who"), rowOf("Add a Person"));
+                    const std::string him = faces::personLabel(models::find(models::PEDS, kMan2)->name), hisRow = "Make " + him + " Your Friend";
+                    ui::select(rowOf("Add a Person")), key(VK_RETURN), frames(2);
+                    CHECK(page().title == "Add a Person", "(\"%s\")", page().title.c_str());
+                    ui::select(rowOf("Story Characters")), key(VK_RETURN), frames(2);
+                    const uint64_t next = g_nextPed;
+                    ui::select(rowOf(him)), key(VK_RETURN), jobs::runPosted(), live(1);
+                    CHECK(g_peds.count(next) && g_peds[next] == kMan2, "he's added to the scene");
+                    kind[next] = 7, g_where[next] = Vector3{g_where[kMe].x + 30.f, g_where[kMe].y, 0, 0}, street.push_back(Ped{next, 0});
+                    friendPage();
+                    CHECK(rowOf(hisRow) > 0 && rowOf(kRow) < 0, "Friend asks him by name");
+                    const int made = g_pedsMade;
+                    pickRow(hisRow), live(1);
+                    CHECK(pal::peek().out && pal_() == next && pal::who() == him && g_pedsMade == made && W.buddy, "it's him, the very one you made, from 30 m away");
+                    friendPage();
+                    CHECK(rowOf(kRow) > 0 && rowOf(hisRow) < 0, "he's out of the scene, so the row is the nearest person's again");
+                    ui::push(director::page()), ui::refresh(), frames(2);
+                    CHECK(page().items[rowOf("Who")].opts.size() == 3, "nobody is left in it (%zu)", page().items[rowOf("Who")].opts.size());
+                    // the nearest one, made with the menu: himself too, not the stranger behind him
+                    pickRow("Send Them Home"), live(1), pal::testReset(), wander = letgo = 0;
+                    g_where[next] = Vector3{g_where[kMe].x + 2.f, g_where[kMe].y, 0, 0}, live(1), pickRow(kRow), live(1);
+                    CHECK(pal::peek().out && pal_() == next, "made with the menu, and the nearest: himself");
+                    pickRow("Send Them Home"), live(1), pal::testReset(), wander = letgo = 0, g_peds.erase(next), kind.erase(next);
+                }
+                {
+                    // Anyone in the Game: the same lists, grown people only, whoever you pick comes as a new ped
+                    street.clear(), g_logged.clear(), bodiesFor(kMan2);
+                    const std::string him = faces::personLabel(models::find(models::PEDS, kMan2)->name);
+                    const auto open = [&](const char* group) {
+                        friendPage(), ui::select(rowOf("Anyone in the Game")), key(VK_RETURN), frames(2);
+                        if (group) ui::select(rowOf(group)), key(VK_RETURN), frames(2);
+                    };
+                    open(nullptr);
+                    CHECK(page().title == "Anyone in the Game" && rowOf("Search by Name...") >= 0 && rowOf("Women in the Street") > 0 && rowOf("Animals") < 0, "the groups, with a search, no animals");
+                    open("Story Characters");
+                    CHECK(rowOf("Rafanavarro") < 0 && rowOf("Raina Koleva") >= 0 && rowOf(him) >= 0, "story characters, the grown ones");
+                    ui::select(rowOf(him)), key(VK_RETURN), jobs::runPosted(), live(2);
+                    CHECK(pal::peek().out && g_peds[pal_()] == kMan2 && pal::who() == him && W.buddy, "picked: he comes along (\"%s\")", pal::who().c_str());
+                    pickRow("Send Them Home"), live(1), friendPage();
+                    CHECK(rowOf("Bring " + him + " Back") > 0, "and can be brought back");
+                    // Lucia herself, while you're her: a copy, and nothing of yours changes
+                    herselfToo = true, bodiesFor(game::leadBody(0)), open("Player & Protagonists");
+                    const std::string lucia = faces::personLabel(models::find(models::PEDS, game::leadBody(0))->name);
+                    CHECK(rowOf(lucia) >= 0, "Lucia is in the list (\"%s\")", lucia.c_str());
+                    ui::select(rowOf(lucia)), key(VK_RETURN), jobs::runPosted(), live(2);
+                    CHECK(pal::peek().out && pal_() != kMe && g_peds[pal_()] == game::leadBody(0) && game::me().a == kMe && !W.onHer && sorted(now()) == sorted(herWas), "a second Lucia comes along; you're as you were");
+                    pickRow("Send Them Home"), live(1), herselfToo = false;
+                    // someone else after him isn't him again
+                    bodiesFor(kWoman), open("Story Characters");
+                    const std::string she = faces::personLabel(models::find(models::PEDS, kWoman)->name);
+                    ui::select(rowOf(she)), key(VK_RETURN), jobs::runPosted(), live(2);
+                    CHECK(pal::who() == she && g_peds[pal_()] == kWoman, "someone else picked right after: her, not him again");
+                    pickRow("Send Them Home"), live(1);
+                    ui::push(director::page()), ui::refresh(), frames(2), ui::select(rowOf("Add a Person")), key(VK_RETURN), frames(2);
+                    CHECK(page().title == "Add a Person" && rowOf("Ambient Female") > 0, "the Director's own list is as it was");
+                    pal::testReset(), wander = letgo = 0;
+                    remove((state + "friend_person.json").c_str()), remove((state + "friend.ini").c_str());
+                }
+                g_logged.clear(), street.clear();
+                const int made0 = g_pedsMade;
+                street.push_back(Ped{kBy, 0}), g_where[kBy].x += 40.f, live(1), pickRow(kRow), live(1);
+                CHECK(pal::who().empty(), "nor somebody across the street");
+                g_where[kBy].x -= 38.f;
+                dressed(kBy);
                 weatherfix::simMission = 1, pickRow(kRow), live(1);
                 CHECK(pal::who().empty(), "not on a mission");
                 weatherfix::simMission = 0, live(1), pickRow(kRow);
