@@ -479,21 +479,90 @@ def main():
     assert "Home" in words() and app.st.font(solacevi_app.BOLD, 20).actual("family") == "Sora"
     app.destroy()
 
-    # add-ons (2.0.1): what the menu saw the last time, switched on and off for it
+    # add-ons (2.0.1): the ones in the game, the ones to get, and getting, updating and taking them out for real (what's in addons.py itself: test_addons.py)
+    import test_addons
+    made = lambda id_, version, name, more: test_addons.made(Path(tmp), id_, version, {f"{name}.asi": test_addons.asi(id_, version), f"{name}/settings.ini": b"a = 1\n", **more}, name=name)
+    skirts, skirts_zip, _ = made("skirts", "1.1.0", "Short Skirts", {})
+    maker, maker_zip, _ = made("maker", "1.2.0", "Outfit Maker", {"Outfit Maker/names.txt": b"x"})
+    later, _, _ = made("later", "3.0.0", "From Tomorrow", {})
+    skirts.about = {"en": "Makes the Pleated Mini Skirt as short as you like, in small steps, and shows the size the game has right now, for all nine colors at once."}
+    maker.about, maker.page, later.needs = {"en": "Type a vibe or paste a page, and get a whole outfit."}, "", "99.0.0"
+    zips, online, calls = {"skirts": skirts_zip, "maker": maker_zip}, [], []
+
+    def listed(*_):
+        calls.append(1)
+        if online and online[0] is None:
+            raise OSError("offline")
+        return list(online)
+    solacevi_app.get_list, solacevi_app.download = listed, lambda o, _: zips[o.id]
+    solacevi_app.VERSION, was = "2.0.1", solacevi_app.VERSION
     ini = mods / "SolaceVI" / "addons.ini"
     app = solacevi_app.App(check_updates=False)
+    app.clipboard_clear(), app.clipboard_append("nothing of ours")
     app.geometry("1000x780+0+0")
-    app.go("settings"), app.go("addons")
+    app.look_for_addons(True)
+    assert pump(app, 3, lambda: app.market == "") and not calls, "no add-ons: nobody is asked when the app starts"
+    app.go("settings"), app.go("addons", "mine")
+    assert pump(app, 3, lambda: app.market == "ok")
     tidy(app, "add-ons-none")
+    press("none")
+    tidy(app, "add-ons-more-empty")
+    online[:], app.market_time = [None], 0
+    app.back(), app.go("addons", "more")
+    assert pump(app, 3, lambda: app.market == "failed")
+    tidy(app, "add-ons-more-offline")
+    online[:] = [later, maker, skirts]
+    press("retry")
+    assert pump(app, 3, lambda: app.market == "ok")
+    tidy(app, "add-ons-more")
+    press("page-skirts")
+    assert opened.pop() == "https://github.com/x/y"
+    app.get_addons([maker, skirts])
+    tidy(app, "add-ons-getting")
+    assert pump(app, 5, lambda: not app.getting and app.st.message) and said() == "2 add-ons are ready the next time you start the game." and (mods / "Outfit Maker.asi").is_file(), said()
+    app.st.message = None
+    press("get-later")
+    assert app.page == "fixes"
     app.back()
-    ini.write_text("# a line of words\nskirts=1|Short Skirts|1.1.0|Somebody|1\nold-one=0|Old One|1.0|Somebody|0\n", "utf-8")
-    app.go("addons")
-    tidy(app, "add-ons")
+    app.tab("mine", ("mine", "more"))
+    tidy(app, "add-ons-new")
+    # they've played: the menu knows them, one of them is an older one put in by hand, one is somebody else's, one has lost its file
+    old = test_addons.asi("skirts", "1.0.0")
+    (mods / "Short Skirts.asi").write_bytes(old), (mods / "Strange.asi").write_bytes(test_addons.asi("strange")), (mods / "Never Played.asi").write_bytes(test_addons.asi("never"))
+    ini.write_text("# a line of words\nskirts=1|Short Skirts|1.0.0|Somebody|1\nmaker=1|Outfit Maker|1.2.0|Somebody|1\nstrange=0|Strange One|1.0|Someone Else|1\nlost=1|Lost One|1.0|Somebody|1\nold-one=0|Old One|1.0|Somebody|0\n", "utf-8")
+    app.again()
+    tidy(app, "add-ons-mine")
     app.switch_addon("skirts")
-    assert ini.read_text("utf-8").splitlines()[1:] == ["skirts=0|Short Skirts|1.1.0|Somebody|1", "old-one=0|Old One|1.0|Somebody|0"], "only that one is changed"
+    assert ini.read_text("utf-8").splitlines()[1:3] == ["skirts=0|Short Skirts|1.0.0|Somebody|1", "maker=1|Outfit Maker|1.2.0|Somebody|1"], "only that one is changed"
     app.back()
-    tidy(app, "add-ons-one")
+    tidy(app, "settings-add-on-update")
+    app.back()
+    tidy(app, "home-add-on-update")
+    app.go("settings"), app.go("addons", "mine")
+    press("get-skirts")
+    assert pump(app, 5, lambda: not app.getting and app.st.message) and "Short Skirts" in said() and (mods / "Short Skirts.asi").read_bytes() == test_addons.asi("skirts", "1.1.0"), said()
+    press("out-strange")
+    tidy(app, "add-ons-ask-one-file")
+    press("sheet-no")
+    assert (mods / "Strange.asi").is_file()
+    press("out-maker")
+    tidy(app, "add-ons-ask")
+    press("sheet-yes")
+    assert not (mods / "Outfit Maker.asi").exists() and not (mods / "Outfit Maker").exists() and "is out of your game" in said() and "maker=" not in ini.read_text("utf-8"), said()
+    asked = len(calls)
+    app.market = app.market_time = 0
+    app.look_for_addons(True)
+    assert pump(app, 3, lambda: app.market == "ok") and len(calls) == asked + 1, "at the start of the app: there are add-ons, so it looks for updates"
+    zips["maker"] = skirts_zip  # not the file on the list
+    app.tab("more", ("mine", "more"))
+    press("get-maker")
+    assert pump(app, 5, lambda: not app.getting and "isn't the file" in said()) and not (mods / "Outfit Maker.asi").exists(), said()
+    (mods / "SolaceVI" / "addons-to-try").mkdir()
+    (mods / "SolaceVI" / "addons-to-try" / "list.json").write_text("{}", "utf-8")
+    app.again()
+    tidy(app, "add-ons-list-to-try")
     app.destroy()
+    solacevi_app.VERSION = was
 
     # 150 % scaling, and a screen too small for the window: smaller, never cut off
     for scale, most in ((1.5, 1.5), (4, 1.6)):

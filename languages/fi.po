@@ -4030,8 +4030,14 @@ msgstr "Tämä on SolaceVI:n tekemä vain, jos niin lukee. Hanki lisäosia vain 
 msgid "No Add-ons Yet"
 msgstr "Ei vielä lisäosia"
 
-msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
-msgstr "Lisäosat ovat modeja, jotka näkyvät täällä. Laita sellainen mods-kansioosi ja käynnistä peli uudelleen."
+msgid "Add-ons are mods that show up here. Get one in the SolaceVI app, or put one in your mods folder, and start the game again."
+msgstr "Lisäosat ovat modeja, jotka näkyvät täällä. Hae sellainen SolaceVI-sovelluksesta tai laita sellainen mods-kansioosi ja käynnistä peli uudelleen."
+
+msgid "In the SolaceVI App"
+msgstr "SolaceVI-sovelluksessa"
+
+msgid "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again."
+msgstr "Tietokoneellasi: Asetukset, Lisäosat, Hanki lisää. Se laittaa ne peliisi, päivittää ne ja ottaa ne taas pois."
 
 msgid "Get more"
 msgstr "Hanki lisää"
@@ -4046,26 +4052,175 @@ msgstr "discord.gg/kd5SGZCt8M. Hanki lisäosia vain luotettavilta tekijöiltä: 
 msgid "None in your game yet."
 msgstr "Pelissäsi ei ole vielä yhtään."
 
-msgid "Other mods that work in the menu."
-msgstr "Muita modeja, jotka toimivat valikossa."
-
-msgid "Put one in your mods folder and start the game. It shows up here."
-msgstr "Laita sellainen mods-kansioosi ja käynnistä peli. Se näkyy täällä."
-
 msgid "Version %s, by %s"
 msgstr "Versio %s, tekijä %s"
-
-msgid "Not there the last time you played"
-msgstr "Ei ollut mukana, kun viimeksi pelasit"
 
 msgid "Get More"
 msgstr "Hanki lisää"
 
-msgid "People share theirs on our Discord."
-msgstr "Muut jakavat omiaan Discordissamme."
+msgid "Get, update and take out mods that work in the menu."
+msgstr "Hae, päivitä ja poista modeja, jotka toimivat valikossa."
 
-msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
-msgstr "Jokainen lisäosa on modi, joka toimii pelissäsi, joten hanki niitä vain luotettavilta tekijöiltä. Tämä sovellus ei koskaan lataa eikä käynnistä niitä puolestasi. Poista lisäosa poistamalla sen tiedostot mods-kansiosta."
+msgid "Windows didn't let me change it. Try again."
+msgstr "Windows ei antanut muuttaa sitä. Yritä uudelleen."
+
+msgid "“%s” is ready the next time you start the game."
+msgstr "“%s” on valmis, kun käynnistät pelin seuraavan kerran."
+
+msgid "%d add-ons are ready the next time you start the game."
+msgstr "%d lisäosaa on valmiina, kun käynnistät pelin seuraavan kerran."
+
+msgid "It didn't work: %s."
+msgstr "Se ei onnistunut: %s."
+
+msgid "Its files and its settings are deleted. Your saved looks and your other mods stay."
+msgstr "Sen tiedostot ja asetukset poistetaan. Tallennetut tyylisi ja muut modisi säilyvät."
+
+msgid "This deletes %s from your mods folder. If it came with a folder, that one stays there."
+msgstr "Tämä poistaa tiedoston %s mods-kansiostasi. Jos mukana tuli kansio, se jää sinne."
+
+msgid "Uninstall “%s”?"
+msgstr "Poistetaanko “%s”?"
+
+msgid "Uninstall"
+msgstr "Poista"
+
+msgid "“%s” is out of your game."
+msgstr "“%s” ei ole enää pelissäsi."
+
+msgid "Files that aren't its own are still in its folder, %s."
+msgstr "Muut kuin sen omat tiedostot ovat yhä sen kansiossa %s."
+
+msgid "Update All"
+msgstr "Päivitä kaikki"
+
+msgid "Gets the newest version of each."
+msgstr "Hakee jokaisesta uusimman version."
+
+msgid "My Add-ons"
+msgstr "Omat lisäosat"
+
+msgid "The ones in your game."
+msgstr "Pelissäsi olevat."
+
+msgid "The ones you can get here."
+msgstr "Ne, jotka voit hakea täältä."
+
+msgid "Switch one off, update it, or take it out of your game."
+msgstr "Kytke jokin pois, päivitä se tai poista se pelistäsi."
+
+msgid "One press, and it's in your game the next time you start it."
+msgstr "Yksi painallus, ja se on pelissäsi, kun käynnistät sen seuraavan kerran."
+
+msgid "It's the one with the mods folder in it."
+msgstr "Se, jonka sisällä on mods-kansio."
+
+msgid "Getting it..."
+msgstr "Haetaan..."
+
+msgid "Waiting..."
+msgstr "Odottaa..."
+
+msgid "Update SolaceVI"
+msgstr "Päivitä SolaceVI"
+
+msgid "It needs SolaceVI %s or newer."
+msgstr "Se tarvitsee SolaceVI-version %s tai uudemman."
+
+msgid "Get"
+msgstr "Hae"
+
+msgid "Gets %s %s and puts it in your game."
+msgstr "Hakee: %s %s, ja laittaa sen peliisi."
+
+msgid "They add new things to the menu in the game. Get one here."
+msgstr "Ne lisäävät uutta pelin valikkoon. Hae sellainen täältä."
+
+msgid "Takes %s out of your game. It asks first."
+msgstr "Poistaa pelistäsi: %s. Se kysyy ensin."
+
+msgid "I can't find its file. It leaves this list the next time you play."
+msgstr "En löydä sen tiedostoa. Se poistuu listalta, kun pelaat seuraavan kerran."
+
+msgid "Its name and version show once you've played with it."
+msgstr "Sen nimi ja versio näkyvät, kun olet pelannut sillä."
+
+msgid "Version %s. %s is out."
+msgstr "Versio %s. %s on julkaistu."
+
+msgid "Version %s. A newer build of it is out."
+msgstr "Versio %s. Siitä on uudempi julkaisu."
+
+msgid "Version %s. It's ready the next time you start the game."
+msgstr "Versio %s. Se on valmis, kun käynnistät pelin seuraavan kerran."
+
+msgid "Couldn't get the list"
+msgstr "Listaa ei saatu"
+
+msgid "Are you online? The add-ons you have still work."
+msgstr "Oletko verkossa? Nykyiset lisäosasi toimivat yhä."
+
+msgid "New add-ons show up here when they come out."
+msgstr "Uudet lisäosat näkyvät täällä, kun ne julkaistaan."
+
+msgid "Looking for add-ons..."
+msgstr "Etsitään lisäosia..."
+
+msgid "One moment."
+msgstr "Hetkinen."
+
+msgid "Try Again"
+msgstr "Yritä taas"
+
+msgid "Opens the page of %s, with pictures and what's new."
+msgstr "Avaa sivun: %s, kuvia ja uutuuksia."
+
+msgid "Version %s, by %s, %s MB"
+msgstr "Versio %s, tekijä %s, %s Mt"
+
+msgid "You have it"
+msgstr "Sinulla on se"
+
+msgid "Ideas, help, and add-ons that people are working on."
+msgstr "Ideoita, apua ja lisäosia, joita ihmiset tekevät."
+
+msgid "This is a list of your own, from the folder addons-to-try in your mods folder. Delete that folder to see the real one again."
+msgstr "Tämä on oma listasi mods-kansiosi kansiosta addons-to-try. Poista se kansio, niin näet taas oikean listan."
+
+msgid "Only the SolaceVI team can put an add-on on this list, and the app checks that you get exactly that file. Get other ones only from people you trust: each add-on is a mod that runs in your game."
+msgstr "Vain SolaceVI-tiimi voi lisätä lisäosan tälle listalle, ja sovellus tarkistaa, että saat juuri sen tiedoston. Hae muita vain ihmisiltä, joihin luotat: jokainen lisäosa on modi, joka toimii pelissäsi."
+
+msgid "The download didn't work. Are you online? Nothing was changed."
+msgstr "Lataus ei onnistunut. Oletko verkossa? Mitään ei muutettu."
+
+msgid "The download isn't the file it should be, so I didn't use it. Nothing was changed."
+msgstr "Lataus ei ole se tiedosto, joka sen pitäisi olla, joten en käyttänyt sitä. Mitään ei muutettu."
+
+msgid "VI:MP has put your mods away while it runs. Close it first."
+msgstr "VI:MP on siirtänyt modisi syrjään, kun se on käynnissä. Sulje se ensin."
+
+msgid "Windows doesn't let me write in your mods folder. Nothing was changed."
+msgstr "Windows ei anna kirjoittaa mods-kansioosi. Mitään ei muutettu."
+
+msgid "Your game is running. Close it, then try again."
+msgstr "Pelisi on käynnissä. Sulje se ja yritä uudelleen."
+
+msgid "%s has a file of the same name. Take that one out first."
+msgstr "%s sisältää samannimisen tiedoston. Poista se ensin."
+
+msgid "Windows Security stopped it. Nothing was changed."
+msgstr "Windowsin suojaus pysäytti sen. Mitään ei muutettu."
+
+msgid "Windows didn't let me write a file. Nothing was changed."
+msgstr "Windows ei antanut kirjoittaa tiedostoa. Mitään ei muutettu."
+
+msgid "Windows didn't let me delete it. Nothing was changed."
+msgstr "Windows ei antanut poistaa sitä. Mitään ei muutettu."
+
+msgid "%d update"
+msgid_plural "%d updates"
+msgstr[0] "%d päivitys"
+msgstr[1] "%d päivitystä"
 
 msgid "%d add-on in your game"
 msgid_plural "%d add-ons in your game"

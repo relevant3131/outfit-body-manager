@@ -4027,7 +4027,13 @@ msgstr ""
 msgid "No Add-ons Yet"
 msgstr ""
 
-msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
+msgid "Add-ons are mods that show up here. Get one in the SolaceVI app, or put one in your mods folder, and start the game again."
+msgstr ""
+
+msgid "In the SolaceVI App"
+msgstr ""
+
+msgid "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again."
 msgstr ""
 
 msgid "Get more"
@@ -4043,26 +4049,175 @@ msgstr ""
 msgid "None in your game yet."
 msgstr ""
 
-msgid "Other mods that work in the menu."
-msgstr ""
-
-msgid "Put one in your mods folder and start the game. It shows up here."
-msgstr ""
-
 msgid "Version %s, by %s"
-msgstr ""
-
-msgid "Not there the last time you played"
 msgstr ""
 
 msgid "Get More"
 msgstr ""
 
-msgid "People share theirs on our Discord."
+msgid "Get, update and take out mods that work in the menu."
 msgstr ""
 
-msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
+msgid "Windows didn't let me change it. Try again."
 msgstr ""
+
+msgid "“%s” is ready the next time you start the game."
+msgstr ""
+
+msgid "%d add-ons are ready the next time you start the game."
+msgstr ""
+
+msgid "It didn't work: %s."
+msgstr ""
+
+msgid "Its files and its settings are deleted. Your saved looks and your other mods stay."
+msgstr ""
+
+msgid "This deletes %s from your mods folder. If it came with a folder, that one stays there."
+msgstr ""
+
+msgid "Uninstall “%s”?"
+msgstr ""
+
+msgid "Uninstall"
+msgstr ""
+
+msgid "“%s” is out of your game."
+msgstr ""
+
+msgid "Files that aren't its own are still in its folder, %s."
+msgstr ""
+
+msgid "Update All"
+msgstr ""
+
+msgid "Gets the newest version of each."
+msgstr ""
+
+msgid "My Add-ons"
+msgstr ""
+
+msgid "The ones in your game."
+msgstr ""
+
+msgid "The ones you can get here."
+msgstr ""
+
+msgid "Switch one off, update it, or take it out of your game."
+msgstr ""
+
+msgid "One press, and it's in your game the next time you start it."
+msgstr ""
+
+msgid "It's the one with the mods folder in it."
+msgstr ""
+
+msgid "Getting it..."
+msgstr ""
+
+msgid "Waiting..."
+msgstr ""
+
+msgid "Update SolaceVI"
+msgstr ""
+
+msgid "It needs SolaceVI %s or newer."
+msgstr ""
+
+msgid "Get"
+msgstr ""
+
+msgid "Gets %s %s and puts it in your game."
+msgstr ""
+
+msgid "They add new things to the menu in the game. Get one here."
+msgstr ""
+
+msgid "Takes %s out of your game. It asks first."
+msgstr ""
+
+msgid "I can't find its file. It leaves this list the next time you play."
+msgstr ""
+
+msgid "Its name and version show once you've played with it."
+msgstr ""
+
+msgid "Version %s. %s is out."
+msgstr ""
+
+msgid "Version %s. A newer build of it is out."
+msgstr ""
+
+msgid "Version %s. It's ready the next time you start the game."
+msgstr ""
+
+msgid "Couldn't get the list"
+msgstr ""
+
+msgid "Are you online? The add-ons you have still work."
+msgstr ""
+
+msgid "New add-ons show up here when they come out."
+msgstr ""
+
+msgid "Looking for add-ons..."
+msgstr ""
+
+msgid "One moment."
+msgstr ""
+
+msgid "Try Again"
+msgstr ""
+
+msgid "Opens the page of %s, with pictures and what's new."
+msgstr ""
+
+msgid "Version %s, by %s, %s MB"
+msgstr ""
+
+msgid "You have it"
+msgstr ""
+
+msgid "Ideas, help, and add-ons that people are working on."
+msgstr ""
+
+msgid "This is a list of your own, from the folder addons-to-try in your mods folder. Delete that folder to see the real one again."
+msgstr ""
+
+msgid "Only the SolaceVI team can put an add-on on this list, and the app checks that you get exactly that file. Get other ones only from people you trust: each add-on is a mod that runs in your game."
+msgstr ""
+
+msgid "The download didn't work. Are you online? Nothing was changed."
+msgstr ""
+
+msgid "The download isn't the file it should be, so I didn't use it. Nothing was changed."
+msgstr ""
+
+msgid "VI:MP has put your mods away while it runs. Close it first."
+msgstr ""
+
+msgid "Windows doesn't let me write in your mods folder. Nothing was changed."
+msgstr ""
+
+msgid "Your game is running. Close it, then try again."
+msgstr ""
+
+msgid "%s has a file of the same name. Take that one out first."
+msgstr ""
+
+msgid "Windows Security stopped it. Nothing was changed."
+msgstr ""
+
+msgid "Windows didn't let me write a file. Nothing was changed."
+msgstr ""
+
+msgid "Windows didn't let me delete it. Nothing was changed."
+msgstr ""
+
+msgid "%d update"
+msgid_plural "%d updates"
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "%d add-on in your game"
 msgid_plural "%d add-ons in your game"

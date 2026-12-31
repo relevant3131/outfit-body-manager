@@ -22,11 +22,12 @@ from tkinter import colorchooser, filedialog
 import carry
 import lang
 import stage as ui
+from addons import AddonError, Addons, download, get_list, try_folder
 from glass import ASSETS
 from omcore import (BODIES, BOTH, DISCORD_INVITE, EXTRAS, FONTS, HEADER_STYLES, ICON_STYLES, OUTFITS, POSES, READY_THEMES,
                     RELEASES_API, REPO, SCENES, SELECT_STYLES, STANDARD_THEME, THEME_NUMBERS, THEMES, CodeError, GameDir, Item,
                     Library, decode, decode_all, encode, encode_all, file_name, is_all_code, migrate_old_library, person_name, shown_size,
-                    story_to_vimp, theme_look, update_offer)
+                    story_to_vimp, theme_look, update_offer, _vtuple)
 from stage import BOLD, GOOD, INK, MEDIUM, SEMI, SUB, WARN, Field, Said, Stage
 
 try:
@@ -372,6 +373,9 @@ class App(tk.Tk):
         self.bind("<Control-f>", lambda e: self.go_find())
         self.bind("<Control-v>", self.paste_anywhere)
         self.names = set()       # of the saves: never translated
+        self.addon_names = set()  # neither are these
+        self.offers, self.market, self.market_time = [], "", 0  # the add-ons to get; "", "looking", "ok" or "failed"; when they were asked for
+        self.getting = []        # add-ons on their way into the game: the first one is being downloaded
         self.langs = None        # the languages there are, and the one picked (here or in the menu)
         self.open_library(first=True)
         if not self.cfg.get("tutorial_seen"):
@@ -385,6 +389,8 @@ class App(tk.Tk):
         self.after(1000, self.poll)
         if check_updates:
             self.after(1500, self.check_update)
+            if self.cfg.get("update_check") is not False:
+                self.after(1500, lambda: self.look_for_addons(True))
 
     def paint_frame(self):
         """The window's own title bar in the app's purple (Windows 11; older ones keep theirs, dark where they can)."""
@@ -513,7 +519,7 @@ class App(tk.Tk):
             c.subs.append(st.text(x + w - 134, at + 2, KIND_TITLE[kind].lower(), 16, SUB))
         y += lh + GAP
         tw = (w - 3 * GAP) / 4
-        news = 1 if self.trouble or self.update_info else 0
+        news = {"fixes": self.trouble or self.update_info, "settings": self.addon_updates()}
         for i, (key, name, icon, do, help_) in enumerate((
                 ("code", "Add a Code", "code", lambda: self.go("code"), "Paste a friend's code. It's in your game right away."),
                 ("fixes", "Updates & Fixes", "update", lambda: self.go("fixes"), "Get the newest version, and see that everything works."),
@@ -525,7 +531,7 @@ class App(tk.Tk):
             size, ls = st.block(name, 20, BOLD, tw - 40, 2)
             for n, line in enumerate(ls):
                 st.text(tx + 22, y + th - 30 - (len(ls) - 1 - n) * 26, line, size, INK, BOLD)
-            if key == "fixes" and news:
+            if news.get(key):
                 st.image(st.g.dot(14, ui.rgb(WARN)), tx + tw - 30, y + 24)
         self.bar(st, "Pick what you want to do.")
 
@@ -575,9 +581,9 @@ class App(tk.Tk):
         st.icon("search", x + w - fw + 14, EDGE + 31, 20, SUB)
         self.rows(st, kind, y)
 
-    def tab(self, kind):
+    def tab(self, kind, tabs=(OUTFITS, BOTH, "more")):
         if kind != self.about:
-            way = 1 if [OUTFITS, BOTH, "more"].index(kind) > [OUTFITS, BOTH, "more"].index(self.about) else -1
+            way = 1 if tabs.index(kind) > tabs.index(self.about) else -1
             self.trail[-1][1:] = [kind, "tab-" + kind, 0]
             self.st.show(self.draw_page, way, "tab-" + kind)
 
@@ -1422,11 +1428,14 @@ class App(tk.Tk):
         c.subs = [st.text(x + 78, y + 50, Said(self.langs.names[self.langs.now]), 14.5, SUB)]
         st.icon("right", x + w - 32, y + 37, 18)
         y += 74 + GAP
-        there = [a for a in self.addons() if a[4]]
-        c = st.control("addons", x, y, w, 74, lambda: self.go("addons"), "Other mods that work in the menu.")
+        there, new = self.addons(), len(self.addon_updates())
+        words = many(len(there), "add-on in your game", "add-ons in your game") if there else "None in your game yet."
+        c = st.control("addons", x, y, w, 74, lambda: self.go("addons", "mine"), "Get, update and take out mods that work in the menu.")
         st.icon("puzzle", x + 42, y + 37, 34)
         st.text(x + 78, y + 24, "Add-ons", 17, INK, SEMI, most=w - 140)
-        c.subs = [st.text(x + 78, y + 50, many(len(there), "add-on in your game", "add-ons in your game") if there else "None in your game yet.", 14.5, SUB)]
+        c.subs = [st.text(x + 78, y + 50, words, 14.5, SUB, most=w - 330)]
+        if new:
+            st.text(x + w - 56, y + 37, many(new, "update"), 15, WARN, SEMI, anchor="e")
         st.icon("right", x + w - 32, y + 37, 18)
         y += 74 + GAP
         for key, cfg, name, words, icon in (("news", "update_check", "Tell Me About Updates", "Looks for a new version when the app starts.", "update"),
@@ -1448,65 +1457,224 @@ class App(tk.Tk):
             y += 74 + GAP
         st.close_area(y - GAP + 10)
 
-    # ---- add-ons: what the menu saw the last time the game ran (its addons.ini). Nothing is downloaded or started from here ----
+    # ---- add-ons (addons.py) ----
     def addons(self):
-        """[id, on, name, version, author, here]: here is False for one that wasn't there the last time."""
-        out = []
-        try:
-            lines = (self.game.mods / "SolaceVI" / "addons.ini").read_text("utf-8").splitlines()
-        except (OSError, AttributeError, TypeError):
-            lines = []
-        for line in lines:
-            key, eq, rest = line.partition("=")
-            parts = rest.split("|")
-            if eq and len(parts) == 5 and not key.startswith("#"):
-                out.append([key, parts[0] != "0", parts[1], (parts[2], parts[3]), parts[4] == "1"])
-        return sorted(out, key=lambda a: (not a[4], a[2].lower()))
+        """The ones in the game."""
+        found = Addons(self.game.mods).installed(self.offers) if self.game.found() else []
+        self.addon_names = {a.name for a in found} | {o.name for o in self.offers}
+        return found
+
+    def addon_updates(self):
+        return [a.update for a in self.addons() if a.update] if self.offers else []
+
+    def show_addons(self):
+        """What's new on the pages that show it, once no question lies on top."""
+        if self.st.layer:
+            self.after(200, self.show_addons)
+        elif self.page in ("home", "settings", "addons"):
+            self.again()
+
+    def look_for_addons(self, first=False):
+        """The list of add-ons to get, on a worker thread. first: the app has just started, and only somebody who has add-ons wants to know."""
+        if self.market == "looking" or not self.game.found():
+            return
+        box, mods = {}, self.game.mods
+        self.market, self.market_time = "looking", time.time()
+
+        def work():
+            try:
+                box["v"] = "later" if first and not Addons(mods).installed() else get_list(release_repo(), mods)
+            except Exception:  # offline, or GitHub is busy: it asks again the next time the page is opened
+                box["v"] = None
+
+        def wait():
+            if "v" not in box:
+                return self.after(150, wait)
+            if box["v"] == "later":
+                self.market, self.market_time = "", 0
+                return
+            self.market = "failed" if box["v"] is None else "ok"
+            if box["v"] is not None:
+                self.offers = box["v"]
+            self.show_addons()
+        threading.Thread(target=work, daemon=True).start()
+        self.after(150, wait)
 
     def switch_addon(self, key):
-        path = self.game.mods / "SolaceVI" / "addons.ini"
-        on = None
-        lines = path.read_text("utf-8").splitlines()
-        for i, line in enumerate(lines):
-            if line.startswith(key + "="):
-                on = line[len(key) + 1:len(key) + 2] == "0"
-                lines[i] = f"{key}={int(on)}{line[len(key) + 2:]}"
-        if on is not None:
-            path.write_text("\n".join(lines) + "\n", "utf-8")
-            c = next((c for c in self.st.controls if c.key == "a-" + key), None)
-            if c:
-                self.st.flip(c, on)
+        try:
+            on = Addons(self.game.mods).switch(key)
+        except OSError:
+            return self.say("Windows didn't let me change it. Try again.", "err")
+        c = next((c for c in self.st.controls if c.key == "a-" + key), None)
+        if c and on is not None:
+            self.st.flip(c, on)
 
-    def p_addons(self, st, _):
+    def get_addons(self, offers):
+        """Downloads them one after the other and puts each into the game."""
+        start = not self.getting
+        self.getting += [o for o in offers if o.id not in [g.id for g in self.getting]]
+        self.next_addon([], []) if start else self.show_addons()
+
+    def next_addon(self, done, bad):
+        self.show_addons()
+        if not self.getting:
+            if bad:
+                return self.say(bad[0], "err")
+            return self.say((f"\u201c{done[0]}\u201d is" if len(done) == 1 else f"{len(done)} add-ons are") + " ready the next time you start the game.", "ok")
+        offer, mods, box = self.getting[0], self.game.mods, {}
+
+        def work():
+            try:
+                Addons(mods).put(offer, download(offer, mods))
+                box["why"] = ""
+            except AddonError as e:
+                box["why"] = str(e)
+            except Exception as e:  # anything else: said, and never a page that waits for ever
+                box["why"] = f"It didn't work: {e}."
+
+        def wait():
+            if "why" not in box:
+                return self.after(100, wait)
+            self.getting.pop(0)
+            (bad.append(box["why"]) if box["why"] else done.append(offer.name))
+            self.next_addon(done, bad)
+        threading.Thread(target=work, daemon=True).start()
+        self.after(100, wait)
+
+    def ask_take_out(self, a):
+        if len(a.files) > 1:
+            words = "Its files and its settings are deleted. Your saved looks and your other mods stay."
+        else:
+            words = f"This deletes {a.asi} from your mods folder. If it came with a folder, that one stays there."
+        self.sheet(f"Uninstall \u201c{a.name}\u201d?", words, "Uninstall", lambda: self.take_out(a), "trash", True, no="Keep It")
+
+    def take_out(self, a):
+        try:
+            left = Addons(self.game.mods).take_out(a)
+        except AddonError as e:
+            return self.say(str(e), "err")
+        self.again()
+        self.say(f"\u201c{a.name}\u201d is out of your game." + (f" Files that aren't its own are still in its folder, {left}." if left else ""), "ok")
+
+    def p_addons(self, st, tab):
+        """tab: "mine", the ones in the game, or "more", the ones to get."""
         x, w = self.x, self.w
-        self.head(st, "Add-ons", "Settings")
-        self.bar(st, "Other mods that work in the menu.")
-        top = EDGE + 62 + GAP
-        room = self.room(st, top)
-        st.open_area(top - 6, top + room + GAP - 4)
-        y = 6
-        all_ = self.addons()
-        if not all_:
-            self.titled(st, x, y, w, 74, "No Add-ons Yet", "Put one in your mods folder and start the game. It shows up here.", "puzzle")
-            y += 74 + GAP
-        for key, on, name, (version, author), here in all_:
-            c = st.control("a-" + key, x, y, w, 74, lambda k=key: self.switch_addon(k), "Off: it stays in your mods folder and does nothing.")
+        if self.market != "looking" and time.time() - self.market_time > 600:
+            self.look_for_addons()
+        mine = self.addons()
+        updates = [a.update for a in mine if a.update]
+        both = tab == "mine" and len(updates) > 1
+        self.head(st, "Add-ons", "Settings", 180 if both else 0)
+        if both and not self.getting:
+            st.button("all", x + w - 166, EDGE + 9, 157, 44, "Update All", lambda: self.get_addons(updates), "update", "go", 15, "Gets the newest version of each.")
+        y = EDGE + 62 + GAP
+        tw = (w - GAP) / 2
+        for i, (key, name, icon, n, words) in enumerate((("mine", "My Add-ons", "puzzle", len(mine), "The ones in your game."),
+                                                         ("more", "Get More", "plus", len(self.offers), "The ones you can get here."))):
+            bx = x + i * (tw + GAP)
+            st.control("tab-" + key, bx, y, tw, 54, lambda k=key: self.tab(k, ("mine", "more")), words, ("on", "lit") if key == tab else ("glass", "on"))
+            st.icon(icon, bx + 32, y + 27, 26)
+            st.text(bx + 54, y + 27, name, 18, INK, SEMI, most=tw - 120)
+            if n:
+                st.text(bx + tw - 22, y + 27, str(n), 18, INK, BOLD, anchor="e")
+        y += 54 + GAP
+        self.bar(st, "Switch one off, update it, or take it out of your game." if tab == "mine" else "One press, and it's in your game the next time you start it.")
+        if not self.game.found():
+            self.titled(st, x, y, w, 74, "Pick your game folder first", "It's the one with the mods folder in it.", "folder", w - 260)
+            return st.button("pick", x + w - 172, y + 14, 158, 46, "Pick Folder", self.pick_folder, None, "go", 15)
+        st.open_area(y - 6, y + self.room(st, y) + GAP - 4)
+        y = (self.my_addons if tab == "mine" else self.more_addons)(st, 6, mine)
+        st.close_area(y - GAP + 10)
+
+    def addon_button(self, st, x, y, w, offer, label, c=None):
+        """Gets it, or its newer version; or says that it's on its way, or what has to come first."""
+        if offer.id in [o.id for o in self.getting]:
+            return st.text(x + w / 2, y + 23, "Getting it..." if self.getting[0].id == offer.id else "Waiting...", 15, SUB, SEMI, anchor="center", most=w)
+        kw = {"also": c} if c else {}
+        if _vtuple(offer.needs) > (_vtuple(VERSION) or (0,)):
+            return st.button("get-" + offer.id, x, y, w, 46, "Update SolaceVI", lambda: self.go("fixes"), None, "quiet", 14, f"It needs SolaceVI {offer.needs} or newer.", **kw)
+        st.button("get-" + offer.id, x, y, w, 46, label, lambda: self.get_addons([offer]), "get" if label == "Get" else "update", "go", 15,
+                  f"Gets {offer.name} {offer.version} and puts it in your game.", **kw)
+
+    def my_addons(self, st, y, mine):
+        x, w = self.x, self.w
+        if not mine:
+            self.titled(st, x, y, w, 74, "No Add-ons Yet", "They add new things to the menu in the game. Get one here.", "puzzle", w - 260)
+            st.button("none", x + w - 172, y + 14, 158, 46, "Get More", lambda: self.tab("more", ("mine", "more")), "plus", "go", 15)
+            return y + 74 + GAP
+        for a in mine:
+            c, right = None, x + w - 14
+            if a.on is None:
+                st.pane(x, y, w, 74)
+            else:
+                c = st.control("a-" + a.id, x, y, w, 74, lambda k=a.id: self.switch_addon(k), "Off: it stays in your mods folder and does nothing.")
+                st.switch(c, x + w - 78, y + 22, a.on)
+                right = x + w - 94
+            kw = {"also": c} if c else {}
+            if a.asi:
+                right -= 136
+                st.button("out-" + (a.id or a.asi), right, y + 14, 136, 46, "Uninstall", lambda a=a: self.ask_take_out(a), "trash", "inrow", 15, f"Takes {a.name} out of your game. It asks first.", **kw)
+                if a.update:
+                    right -= 136 + 10
+                    self.addon_button(st, right, y + 14, 136, a.update, "Update", c)
             st.icon("puzzle", x + 42, y + 37, 34)
-            st.text(x + 78, y + 24, Said(name), 17, INK, SEMI, most=w - 230)
-            words = f"Version {version}, by {author}" if here else "Not there the last time you played"
-            c.subs = [st.text(x + 78, y + 50, words, 14.5, SUB, most=w - 230)]
-            st.switch(c, x + w - 78, y + 22, on)
+            most = right - x - 78 - 16
+            st.text(x + 78, y + 24, Said(a.name), 17, INK, SEMI, most=most)
+            if not a.asi:
+                words = "I can't find its file. It leaves this list the next time you play."
+            elif not a.version:
+                words = "Its name and version show once you've played with it."
+            elif a.update:
+                words = f"Version {a.version}. {a.update.version} is out." if a.version != a.update.version else f"Version {a.version}. A newer build of it is out."
+            elif a.on is None:
+                words = f"Version {a.version}. It's ready the next time you start the game."
+            else:
+                words = f"Version {a.version}, by {a.author}"
+            sub = st.text(x + 78, y + 50, words, 14.5, WARN if a.update else SUB, most=most)
+            if c and not a.update:
+                c.subs = [sub]
             y += 74 + GAP
-        self.titled(st, x, y, w, 74, "Get More", "People share theirs on our Discord.", "chat", w - 260)
-        st.button("more", x + w - 172, y + 14, 158, 46, "Our Discord", self.open_discord, None, "go", 15, "Opens our Discord.")
+        return y
+
+    def more_addons(self, st, y, mine):
+        x, w = self.x, self.w
+        have = {a.id: a for a in mine if a.asi}
+        if not self.offers:
+            say = {"failed": ("Couldn't get the list", "Are you online? The add-ons you have still work.", "warn"),
+                   "ok": ("Nothing here yet", "New add-ons show up here when they come out.", "puzzle")}.get(self.market, ("Looking for add-ons...", "One moment.", "update"))
+            self.titled(st, x, y, w, 74, *say, w - 260)
+            if self.market == "failed":
+                st.button("retry", x + w - 172, y + 14, 158, 46, "Try Again", lambda: (self.look_for_addons(), self.again()), None, "go", 15)
+            y += 74 + GAP
+        for o in self.offers:
+            about = Said(o.about.get(self.langs.now) or o.about["en"])
+            n = len(st.lines(about, 15, MEDIUM, w - 270, 2))
+            h = 82 + n * 21
+            if o.page:
+                st.control("page-" + o.id, x, y, w, h, lambda u=o.page: webbrowser.open(u), f"Opens the page of {o.name}, with pictures and what's new.")
+            else:
+                st.pane(x, y, w, h)
+            st.icon("puzzle", x + 42, y + h / 2, 34)
+            st.text(x + 78, y + 26, Said(o.name), 18, INK, SEMI, most=w - 270)
+            st.words(x + 78, y + 53, about, 15, "#d9cdf2", MEDIUM, w - 270, 21 / 15, 2)
+            st.text(x + 78, y + h - 24, f"Version {o.version}, by {o.author}, {o.size / 1048576:.1f} MB", 13.5, SUB, most=w - 270)
+            a = have.get(o.id)
+            if a and not a.update:
+                st.icon("check", x + w - 148, y + h / 2, 22, GOOD)
+                st.text(x + w - 128, y + h / 2, "You have it", 15, INK, SEMI, most=112)
+            else:
+                self.addon_button(st, x + w - 172, y + h / 2 - 23, 158, o, "Update" if a else "Get")
+            y += h + GAP
+        self.titled(st, x, y, w, 74, "On Our Discord", "Ideas, help, and add-ons that people are working on.", "chat", w - 260)
+        st.button("discord", x + w - 172, y + 14, 158, 46, "Our Discord", self.open_discord, None, "quiet", 15, "Opens our Discord.")
         y += 74 + GAP
-        words = "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
+        words = ("This is a list of your own, from the folder addons-to-try in your mods folder. Delete that folder to see the real one again." if try_folder(self.game.mods) else
+                 "Only the SolaceVI team can put an add-on on this list, and the app checks that you get exactly that file. Get other ones only from people you trust: each add-on is a mod that runs in your game.")
         n = len(st.lines(words, 15, MEDIUM, w - 100))
         st.pane(x, y, w, 40 + n * 22, r=18)
-        st.icon("warn", x + 42, y + 20 + n * 11, 28)
+        st.icon("info", x + 42, y + 20 + n * 11, 28)
         st.words(x + 78, y + 30, words, 15, SUB, MEDIUM, w - 100, 22 / 15)
-        y += 40 + n * 22 + GAP
-        st.close_area(y - GAP + 10)
+        return y + 40 + n * 22 + GAP
 
     def toggle(self, key, cfg):
         on = self.cfg.get(cfg) is False
@@ -1763,7 +1931,7 @@ class App(tk.Tk):
                 self.remember(migrated=True)
                 if n:
                     self.after(800, lambda: self.say(f"Brought {many(n, 'outfit')} over from the old app.", "ok"))
-        self.langs = lang.Languages(self.game.data, self.names.__contains__)
+        self.langs = lang.Languages(self.game.data, lambda t: t in self.names or t in self.addon_names)
         if self.cfg.get("language"):  # picked before the game folder was
             self.speak(self.cfg["language"])
         else:
@@ -1792,6 +1960,7 @@ class App(tk.Tk):
         if not g.found():
             return self.say("There's no mods folder in that one. Pick the folder your game runs from.", "warn")
         self.game = g
+        self.market_time = 0
         self.remember(game_folder=str(g.mods.parent))
         self.open_library()
         self.say("That's the one. Your looks are here now.", "ok")

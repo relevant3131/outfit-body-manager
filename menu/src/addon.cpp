@@ -205,7 +205,7 @@ void build(ui::Menu& m, const std::string& id, const std::string& page) {
 void list(ui::Menu& m) {
     ONE_AT_A_TIME;
     if (g_all.empty()) {
-        m.info("No Add-ons Yet", "Add-ons are mods that show up here. Put one in your mods folder and start the game again.");
+        m.info("No Add-ons Yet", "Add-ons are mods that show up here. Get one in the SolaceVI app, or put one in your mods folder, and start the game again.");
         m.items.back().icon = "puzzle";
     }
     for (const auto& a : g_all) {
@@ -218,6 +218,8 @@ void list(ui::Menu& m) {
         if (to < 0) m.na();
     }
     m.section("Get more");
+    m.info("In the SolaceVI App", "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again.");
+    m.items.back().icon = "plus";
     m.info("On Our Discord", "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one is a mod that runs in your game.");
     m.items.back().icon = "group";
 }

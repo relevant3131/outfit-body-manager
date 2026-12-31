@@ -4033,8 +4033,14 @@ msgstr "Это сделано SolaceVI, только если так указа�
 msgid "No Add-ons Yet"
 msgstr "Дополнений пока нет"
 
-msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
-msgstr "Дополнения — это моды, которые появляются здесь. Положите одно в папку mods и перезапустите игру."
+msgid "Add-ons are mods that show up here. Get one in the SolaceVI app, or put one in your mods folder, and start the game again."
+msgstr "Дополнения — это моды, которые появляются здесь. Скачай одно в приложении SolaceVI или положи его в папку mods и перезапусти игру."
+
+msgid "In the SolaceVI App"
+msgstr "В приложении SolaceVI"
+
+msgid "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again."
+msgstr "На компьютере: Настройки, Дополнения, Где взять ещё. Оно ставит их в игру, обновляет и убирает."
 
 msgid "Get more"
 msgstr "Где взять ещё"
@@ -4049,26 +4055,176 @@ msgstr "discord.gg/kd5SGZCt8M. Берите дополнения только у
 msgid "None in your game yet."
 msgstr "В вашей игре пока нет ни одного."
 
-msgid "Other mods that work in the menu."
-msgstr "Другие моды, которые работают в меню."
-
-msgid "Put one in your mods folder and start the game. It shows up here."
-msgstr "Положите одно в папку mods и запустите игру. Оно появится здесь."
-
 msgid "Version %s, by %s"
 msgstr "Версия %s, автор: %s"
-
-msgid "Not there the last time you played"
-msgstr "Не было при последнем запуске игры"
 
 msgid "Get More"
 msgstr "Где взять ещё"
 
-msgid "People share theirs on our Discord."
-msgstr "Ими делятся в нашем Discord."
+msgid "Get, update and take out mods that work in the menu."
+msgstr "Скачивай, обновляй и убирай моды, которые работают в меню."
 
-msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
-msgstr "Каждое дополнение — это мод, который работает в вашей игре, поэтому берите их только у тех, кому доверяете. Приложение само ничего не скачивает и не запускает. Чтобы убрать дополнение, удалите его файлы из папки mods."
+msgid "Windows didn't let me change it. Try again."
+msgstr "Windows не дал это изменить. Попробуй ещё раз."
+
+msgid "“%s” is ready the next time you start the game."
+msgstr "«%s» заработает при следующем запуске игры."
+
+msgid "%d add-ons are ready the next time you start the game."
+msgstr "Дополнения (%d) заработают при следующем запуске игры."
+
+msgid "It didn't work: %s."
+msgstr "Не получилось: %s."
+
+msgid "Its files and its settings are deleted. Your saved looks and your other mods stay."
+msgstr "Его файлы и настройки удалятся. Твои сохранённые образы и другие моды останутся."
+
+msgid "This deletes %s from your mods folder. If it came with a folder, that one stays there."
+msgstr "Это удалит %s из папки mods. Если с ним была папка, она останется."
+
+msgid "Uninstall “%s”?"
+msgstr "Удалить «%s»?"
+
+msgid "Uninstall"
+msgstr "Удалить"
+
+msgid "“%s” is out of your game."
+msgstr "«%s» больше нет в игре."
+
+msgid "Files that aren't its own are still in its folder, %s."
+msgstr "Чужие файлы остались в его папке %s."
+
+msgid "Update All"
+msgstr "Обновить все"
+
+msgid "Gets the newest version of each."
+msgstr "Скачивает новейшую версию каждого."
+
+msgid "My Add-ons"
+msgstr "Мои дополнения"
+
+msgid "The ones in your game."
+msgstr "Те, что уже в игре."
+
+msgid "The ones you can get here."
+msgstr "Те, что можно скачать здесь."
+
+msgid "Switch one off, update it, or take it out of your game."
+msgstr "Выключи дополнение, обнови его или убери из игры."
+
+msgid "One press, and it's in your game the next time you start it."
+msgstr "Одно нажатие, и при следующем запуске оно будет в игре."
+
+msgid "It's the one with the mods folder in it."
+msgstr "Это та, в которой лежит папка mods."
+
+msgid "Getting it..."
+msgstr "Скачиваю..."
+
+msgid "Waiting..."
+msgstr "Ждёт..."
+
+msgid "Update SolaceVI"
+msgstr "Обновить SolaceVI"
+
+msgid "It needs SolaceVI %s or newer."
+msgstr "Нужна SolaceVI %s или новее."
+
+msgid "Get"
+msgstr "Скачать"
+
+msgid "Gets %s %s and puts it in your game."
+msgstr "Скачивает %s %s и ставит в игру."
+
+msgid "They add new things to the menu in the game. Get one here."
+msgstr "Они добавляют новое в меню игры. Скачай одно здесь."
+
+msgid "Takes %s out of your game. It asks first."
+msgstr "Убирает %s из игры. Сначала спросит."
+
+msgid "I can't find its file. It leaves this list the next time you play."
+msgstr "Не могу найти его файл. Оно исчезнет из списка, когда ты снова поиграешь."
+
+msgid "Its name and version show once you've played with it."
+msgstr "Название и версия появятся, когда ты с ним поиграешь."
+
+msgid "Version %s. %s is out."
+msgstr "Версия %s. Вышла %s."
+
+msgid "Version %s. A newer build of it is out."
+msgstr "Версия %s. Вышла её новая сборка."
+
+msgid "Version %s. It's ready the next time you start the game."
+msgstr "Версия %s. Заработает при следующем запуске игры."
+
+msgid "Couldn't get the list"
+msgstr "Не удалось получить список"
+
+msgid "Are you online? The add-ons you have still work."
+msgstr "Есть интернет? Твои дополнения всё равно работают."
+
+msgid "New add-ons show up here when they come out."
+msgstr "Новые дополнения появятся здесь, когда выйдут."
+
+msgid "Looking for add-ons..."
+msgstr "Ищу дополнения..."
+
+msgid "One moment."
+msgstr "Секунду."
+
+msgid "Try Again"
+msgstr "Ещё раз"
+
+msgid "Opens the page of %s, with pictures and what's new."
+msgstr "Открывает страницу %s с картинками и новостями."
+
+msgid "Version %s, by %s, %s MB"
+msgstr "Версия %s, автор %s, %s МБ"
+
+msgid "You have it"
+msgstr "Уже есть"
+
+msgid "Ideas, help, and add-ons that people are working on."
+msgstr "Идеи, помощь и дополнения, над которыми люди работают."
+
+msgid "This is a list of your own, from the folder addons-to-try in your mods folder. Delete that folder to see the real one again."
+msgstr "Это твой собственный список из папки addons-to-try в папке mods. Удали её, чтобы снова видеть настоящий."
+
+msgid "Only the SolaceVI team can put an add-on on this list, and the app checks that you get exactly that file. Get other ones only from people you trust: each add-on is a mod that runs in your game."
+msgstr "Только команда SolaceVI может добавить дополнение в этот список, а приложение проверяет, что ты получаешь именно этот файл. Другие бери только у тех, кому доверяешь: каждое дополнение — это мод, который работает в твоей игре."
+
+msgid "The download didn't work. Are you online? Nothing was changed."
+msgstr "Скачать не получилось. Есть интернет? Ничего не изменилось."
+
+msgid "The download isn't the file it should be, so I didn't use it. Nothing was changed."
+msgstr "Скачался не тот файл, поэтому я его не использую. Ничего не изменилось."
+
+msgid "VI:MP has put your mods away while it runs. Close it first."
+msgstr "VI:MP убрал твои моды, пока он запущен. Сначала закрой его."
+
+msgid "Windows doesn't let me write in your mods folder. Nothing was changed."
+msgstr "Windows не даёт писать в папку mods. Ничего не изменилось."
+
+msgid "Your game is running. Close it, then try again."
+msgstr "Игра запущена. Закрой её и попробуй ещё раз."
+
+msgid "%s has a file of the same name. Take that one out first."
+msgstr "У %s есть файл с таким же именем. Сначала убери его."
+
+msgid "Windows Security stopped it. Nothing was changed."
+msgstr "Защита Windows это остановила. Ничего не изменилось."
+
+msgid "Windows didn't let me write a file. Nothing was changed."
+msgstr "Windows не дал записать файл. Ничего не изменилось."
+
+msgid "Windows didn't let me delete it. Nothing was changed."
+msgstr "Windows не дал это удалить. Ничего не изменилось."
+
+msgid "%d update"
+msgid_plural "%d updates"
+msgstr[0] "%d обновление"
+msgstr[1] "%d обновления"
+msgstr[2] "%d обновлений"
 
 msgid "%d add-on in your game"
 msgid_plural "%d add-ons in your game"

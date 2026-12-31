@@ -4030,8 +4030,14 @@ msgstr "Elle n'est de SolaceVI que si c'est écrit. Prenez vos extensions seulem
 msgid "No Add-ons Yet"
 msgstr "Pas encore d'extensions"
 
-msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
-msgstr "Les extensions sont des mods qui apparaissent ici. Mettez-en une dans votre dossier mods et relancez le jeu."
+msgid "Add-ons are mods that show up here. Get one in the SolaceVI app, or put one in your mods folder, and start the game again."
+msgstr "Les extensions sont des mods qui apparaissent ici. Prends-en une dans l'appli SolaceVI, ou mets-en une dans ton dossier mods, puis relance le jeu."
+
+msgid "In the SolaceVI App"
+msgstr "Dans l'appli SolaceVI"
+
+msgid "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again."
+msgstr "Sur ton PC : Paramètres, Extensions, En trouver d'autres. Elle les met dans ton jeu, les met à jour et les retire."
 
 msgid "Get more"
 msgstr "En trouver d'autres"
@@ -4046,26 +4052,175 @@ msgstr "discord.gg/kd5SGZCt8M. Prenez vos extensions seulement chez des gens de 
 msgid "None in your game yet."
 msgstr "Aucune dans votre jeu pour l'instant."
 
-msgid "Other mods that work in the menu."
-msgstr "D'autres mods qui marchent dans le menu."
-
-msgid "Put one in your mods folder and start the game. It shows up here."
-msgstr "Mettez-en une dans votre dossier mods et lancez le jeu. Elle apparaîtra ici."
-
 msgid "Version %s, by %s"
 msgstr "Version %s, par %s"
-
-msgid "Not there the last time you played"
-msgstr "Absente la dernière fois que vous avez joué"
 
 msgid "Get More"
 msgstr "En trouver d'autres"
 
-msgid "People share theirs on our Discord."
-msgstr "Les gens partagent les leurs sur notre Discord."
+msgid "Get, update and take out mods that work in the menu."
+msgstr "Obtiens, mets à jour et retire des mods qui marchent dans le menu."
 
-msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
-msgstr "Chaque extension est un mod qui tourne dans votre jeu : prenez-les seulement chez des gens de confiance. Cette appli n'en télécharge et n'en lance jamais. Pour en retirer une, supprimez ses fichiers du dossier mods."
+msgid "Windows didn't let me change it. Try again."
+msgstr "Windows ne m'a pas laissé le changer. Réessaie."
+
+msgid "“%s” is ready the next time you start the game."
+msgstr "« %s » sera là au prochain lancement du jeu."
+
+msgid "%d add-ons are ready the next time you start the game."
+msgstr "%d extensions seront prêtes au prochain lancement du jeu."
+
+msgid "It didn't work: %s."
+msgstr "Ça n'a pas marché : %s."
+
+msgid "Its files and its settings are deleted. Your saved looks and your other mods stay."
+msgstr "Ses fichiers et ses réglages sont supprimés. Tes looks enregistrés et tes autres mods restent."
+
+msgid "This deletes %s from your mods folder. If it came with a folder, that one stays there."
+msgstr "Cela supprime %s de ton dossier mods. Si un dossier est venu avec, celui-ci reste."
+
+msgid "Uninstall “%s”?"
+msgstr "Désinstaller « %s » ?"
+
+msgid "Uninstall"
+msgstr "Désinstaller"
+
+msgid "“%s” is out of your game."
+msgstr "« %s » n'est plus dans ton jeu."
+
+msgid "Files that aren't its own are still in its folder, %s."
+msgstr "Les fichiers d'une autre origine sont encore dans son dossier, %s."
+
+msgid "Update All"
+msgstr "Tout mettre à jour"
+
+msgid "Gets the newest version of each."
+msgstr "Prend la dernière version de chacune."
+
+msgid "My Add-ons"
+msgstr "Mes extensions"
+
+msgid "The ones in your game."
+msgstr "Celles de ton jeu."
+
+msgid "The ones you can get here."
+msgstr "Celles que tu peux prendre ici."
+
+msgid "Switch one off, update it, or take it out of your game."
+msgstr "Désactive-en une, mets-la à jour ou retire-la de ton jeu."
+
+msgid "One press, and it's in your game the next time you start it."
+msgstr "Un clic, et elle est dans ton jeu au prochain lancement."
+
+msgid "It's the one with the mods folder in it."
+msgstr "C'est celui qui contient le dossier mods."
+
+msgid "Getting it..."
+msgstr "Téléchargement..."
+
+msgid "Waiting..."
+msgstr "En attente..."
+
+msgid "Update SolaceVI"
+msgstr "Mets SolaceVI à jour"
+
+msgid "It needs SolaceVI %s or newer."
+msgstr "Il lui faut SolaceVI %s ou plus récent."
+
+msgid "Get"
+msgstr "Obtenir"
+
+msgid "Gets %s %s and puts it in your game."
+msgstr "Prend %s %s et l'ajoute à ton jeu."
+
+msgid "They add new things to the menu in the game. Get one here."
+msgstr "Elles ajoutent des nouveautés au menu du jeu. Prends-en une ici."
+
+msgid "Takes %s out of your game. It asks first."
+msgstr "Retire %s de ton jeu, après une question."
+
+msgid "I can't find its file. It leaves this list the next time you play."
+msgstr "Je ne trouve pas son fichier. Elle quittera cette liste la prochaine fois que tu joueras."
+
+msgid "Its name and version show once you've played with it."
+msgstr "Son nom et sa version s'affichent une fois que tu as joué avec."
+
+msgid "Version %s. %s is out."
+msgstr "Version %s. La %s est sortie."
+
+msgid "Version %s. A newer build of it is out."
+msgstr "Version %s. Une édition plus récente est sortie."
+
+msgid "Version %s. It's ready the next time you start the game."
+msgstr "Version %s. Elle sera prête au prochain lancement du jeu."
+
+msgid "Couldn't get the list"
+msgstr "Impossible d'obtenir la liste"
+
+msgid "Are you online? The add-ons you have still work."
+msgstr "Es-tu en ligne ? Les extensions que tu as marchent toujours."
+
+msgid "New add-ons show up here when they come out."
+msgstr "Les nouvelles extensions apparaissent ici à leur sortie."
+
+msgid "Looking for add-ons..."
+msgstr "Recherche d'extensions..."
+
+msgid "One moment."
+msgstr "Un instant."
+
+msgid "Try Again"
+msgstr "Réessayer"
+
+msgid "Opens the page of %s, with pictures and what's new."
+msgstr "Ouvre la page de %s, avec des images et les nouveautés."
+
+msgid "Version %s, by %s, %s MB"
+msgstr "Version %s, par %s, %s Mo"
+
+msgid "You have it"
+msgstr "Tu l'as"
+
+msgid "Ideas, help, and add-ons that people are working on."
+msgstr "Des idées, de l'aide et des extensions en préparation."
+
+msgid "This is a list of your own, from the folder addons-to-try in your mods folder. Delete that folder to see the real one again."
+msgstr "C'est ta propre liste, celle du dossier addons-to-try dans ton dossier mods. Supprime ce dossier pour revoir la vraie."
+
+msgid "Only the SolaceVI team can put an add-on on this list, and the app checks that you get exactly that file. Get other ones only from people you trust: each add-on is a mod that runs in your game."
+msgstr "Seule l'équipe SolaceVI peut mettre une extension dans cette liste, et l'appli vérifie que tu reçois exactement ce fichier. Prends les autres seulement chez des gens de confiance : chaque extension est un mod qui tourne dans ton jeu."
+
+msgid "The download didn't work. Are you online? Nothing was changed."
+msgstr "Le téléchargement n'a pas marché. Es-tu en ligne ? Rien n'a été changé."
+
+msgid "The download isn't the file it should be, so I didn't use it. Nothing was changed."
+msgstr "Le téléchargement n'est pas le bon fichier, donc je ne l'ai pas utilisé. Rien n'a été changé."
+
+msgid "VI:MP has put your mods away while it runs. Close it first."
+msgstr "VI:MP a mis tes mods de côté pendant qu'il tourne. Ferme-le d'abord."
+
+msgid "Windows doesn't let me write in your mods folder. Nothing was changed."
+msgstr "Windows ne me laisse pas écrire dans ton dossier mods. Rien n'a été changé."
+
+msgid "Your game is running. Close it, then try again."
+msgstr "Ton jeu est lancé. Ferme-le, puis réessaie."
+
+msgid "%s has a file of the same name. Take that one out first."
+msgstr "%s a un fichier du même nom. Retire-la d'abord."
+
+msgid "Windows Security stopped it. Nothing was changed."
+msgstr "Sécurité Windows l'a bloqué. Rien n'a été changé."
+
+msgid "Windows didn't let me write a file. Nothing was changed."
+msgstr "Windows ne m'a pas laissé écrire un fichier. Rien n'a été changé."
+
+msgid "Windows didn't let me delete it. Nothing was changed."
+msgstr "Windows ne m'a pas laissé le supprimer. Rien n'a été changé."
+
+msgid "%d update"
+msgid_plural "%d updates"
+msgstr[0] "%d mise à jour"
+msgstr[1] "%d mises à jour"
 
 msgid "%d add-on in your game"
 msgid_plural "%d add-ons in your game"
