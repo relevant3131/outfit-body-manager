@@ -45,6 +45,7 @@ New name, new menu, and a lot more to do in it. Your saves and share codes from 
 
 ### The new menu
 
+Firstly we highly reccomend to download Leonida Outfitters it works with our menu Peds or Story characters if you want a vanilla style experience for clothing. (https://gta6-mods.fr/en/wardrobe-studio-save-wear-own-npc-clothing/)
 Home has nine tiles, and everything is a few presses away. The line at the bottom always tells you what the thing you're on does.
 
 **How to use it**
