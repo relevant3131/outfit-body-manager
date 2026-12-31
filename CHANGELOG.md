@@ -16,6 +16,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - **Clothes Fit** is kept with each character, body and outfit, and never carries over to somebody else
 - Undo brings the earlier fit back
 
+### Saves
+
+- A save keeps pieces from mods you don't have, also when you save over it
+- The menu tells you when you don't have all assets for a save, and how many are missing
+
 ### Friend
 
 - Anyone you added to the game can be your friend now. Before, the menu said they were busy and took a stranger instead (thanks Jamie Cross)
