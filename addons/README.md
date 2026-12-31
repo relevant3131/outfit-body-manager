@@ -1,6 +1,6 @@
 # The list of add-ons
 
-`list.json` is what the SolaceVI app shows under **Settings > Add-ons > Get More**. The app reads it from the `main` branch, so a change here reaches every player's app within a few minutes, with no new version of SolaceVI. Only people who can write to this repository can change it.
+`list.json` is what the SolaceVI app shows under **Add-ons > Get More**. The app reads it from the `main` branch, so a change here reaches every player's app within a few minutes, with no new version of SolaceVI. Only people who can write to this repository can change it.
 
 ## Put an add-on on it
 

@@ -47,6 +47,7 @@ static void addonTests() {
     const std::string ini = g_root + "mods/SolaceVI/addons.ini";
     if (!ui::isOpen()) press(VK_F3);
     addonFrames(8), home();
+    CHECK(fileText(ini).find("last-time=1|Last Time|2.0|Somebody|0\n") != std::string::npos, "one that ran in the last game: not running in this one, for the desktop app");
     CHECK(page().items.size() == 9 && rowOf("Add-ons") < 0, "no add-on: the front page is as it was, 9 tiles");
     capture("addons-0-none");
     pick("Settings"); CHECK(rowOf("Add-ons") < 0, "and nothing of it in Settings"); home();
@@ -62,6 +63,7 @@ static void addonTests() {
     CHECK(g_bad == bad, "the front page with it fits at every size, left and right");
     pick("Add-ons"); CHECK(rowOf("Another Mod") == 0 && rowOf("Test Mod") == 1, "both are on its page"); capture("addons-2-list");
     g_mods = {&a}, b.link.leave(), addonFrames(2); CHECK(addon::count() == 1 && rowOf("Another Mod") < 0, "one that is unloaded goes from it");
+    usleep(200000); CHECK(fileText(ini).find("other-mod=1|Another Mod|1.0.0|Somebody|0\n") != std::string::npos, "and isn't running for the desktop app");
     pick("Test Mod"), addonFrames(2); CHECK(page().title == "Test Mod" && item("Shorter By").type == ui::Type::Float && item("Not Now").badge == ui::Badge::NA, "its page opens"); capture("addons-3-page");
     ui::select(rowOf("Shorter By")), press(VK_RIGHT), press(VK_RIGHT); CHECK(a.size == 45 && drawn("4.5 cm"), "a slider: 3.5 cm to 4.5 cm, and the mod knows");
     pick("Press Me"); CHECK(a.presses == 1 && item("Press Me").value() == "1" && ui::selected() == rowOf("Press Me"), "a button: the mod changes its page, still on the same row");
@@ -93,8 +95,10 @@ static void addonTests() {
     // it stops, is only slow, or is there twice
     const size_t undo = library::undoSteps();
     a.stopped = true, addonFrames(320);
-    CHECK(rowOf("Not Answering") == 0 && item("Press Me").badge == ui::Badge::NA, "a mod that hangs: its rows are grey and the page says so"); capture("addons-4-stopped");
+    CHECK(rowOf("Not Answering") == 0 && item("Press Me").badge == ui::Badge::NA, "a mod that hangs: its rows are grey and the page says so");
+    usleep(200000); CHECK(fileText(ini).find("test-mod=1|Test Mod|1.0.0|Somebody|0\n") != std::string::npos, "and the desktop app hears that it isn't running"); capture("addons-4-stopped");
     a.stopped = false, addonFrames(3); CHECK(rowOf("Not Answering") < 0 && item("Press Me").badge != ui::Badge::NA && a.joins == 1, "it was only slow: as before");
+    usleep(200000); CHECK(fileText(ini).find("test-mod=1|Test Mod|1.0.0|Somebody|1\n") != std::string::npos, "running again there too");
     TestMod twin;
     g_logged.clear(), g_mods = {&a, &twin}, addonFrames(300);
     CHECK(addon::count() == 1 && twin.link.refused() == SOLACE_SAME_ID && logged("another one with this id") == 1, "a second one with the same ID is turned away, with one line in the log");

@@ -168,6 +168,12 @@ def main():
     away.mkdir()
     check("while VI:MP has the mods put away", "VI:MP" in why(lambda: A.put(og, zg)) and "VI:MP" in why(lambda: A.take_out(A.installed()[0])) and everything(mods) == was)
     away.rmdir()
+    check("the game isn't running", not A.running())
+    stamp = A.stamp()
+    check("the same until something changes", A.stamp() == stamp)
+    (mods / "By Hand.asi").write_bytes(asi("hand"))
+    check("one put in by hand", A.stamp() != stamp)
+    (mods / "By Hand.asi").unlink()
     if sys.platform == "win32":
         import ctypes
         import shutil
@@ -177,6 +183,7 @@ def main():
             shutil.copyfile(dll, mods / what)
             load = ctypes.WinDLL(str(mods / what))
             there = everything(mods)
+            check(f"{what} loaded: the game is " + ("running" if what == "SolaceVI.asi" else "not known to run by that"), A.running() == (what == "SolaceVI.asi"))
             check(f"the game has {what} open: update and uninstall wait", "running" in why(lambda: A.put(o2, z2)) and "running" in why(lambda: A.take_out(next(a for a in A.installed([o2]) if a.id == "skirts"))) and everything(mods) == there)
             if what == "SolaceVI.asi":
                 A.put(og, zg)

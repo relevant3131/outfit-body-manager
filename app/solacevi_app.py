@@ -375,6 +375,7 @@ class App(tk.Tk):
         self.names = set()       # of the saves: never translated
         self.addon_names = set()  # neither are these
         self.offers, self.market, self.market_time = [], "", 0  # the add-ons to get; "", "looking", "ok" or "failed"; when they were asked for
+        self.addon_stamp = None  # what the page of them was drawn from
         self.getting = []        # add-ons on their way into the game: the first one is being downloaded
         self.langs = None        # the languages there are, and the one picked (here or in the menu)
         self.open_library(first=True)
@@ -518,19 +519,21 @@ class App(tk.Tk):
             st.text(x + w - 146, at, str(len(self.saves[kind])), 30, INK, BOLD, anchor="e")
             c.subs.append(st.text(x + w - 134, at + 2, KIND_TITLE[kind].lower(), 16, SUB))
         y += lh + GAP
-        tw = (w - 3 * GAP) / 4
-        news = {"fixes": self.trouble or self.update_info, "settings": self.addon_updates()}
+        tw = (w - 4 * GAP) / 5
+        news = {"fixes": self.trouble or self.update_info, "addons": self.addon_updates()}
         for i, (key, name, icon, do, help_) in enumerate((
                 ("code", "Add a Code", "code", lambda: self.go("code"), "Paste a friend's code. It's in your game right away."),
+                ("addons", "Add-ons", "puzzle", lambda: self.go("addons", "mine"), "More for your menu: get new ones, and see which ones are running."),
                 ("fixes", "Updates & Fixes", "update", lambda: self.go("fixes"), "Get the newest version, and see that everything works."),
                 ("discord", "Our Discord", "chat", self.open_discord, "Looks from other players, help, and news first."),
                 ("settings", "Settings", "gear", lambda: self.go("settings"), "Your game folder, how it works, and credits."))):
             tx = x + i * (tw + GAP)
             st.control(key, tx, y, tw, th, do, help_, r=18)
-            st.icon(icon, tx + 40, y + 42, 36)
-            size, ls = st.block(name, 20, BOLD, tw - 40, 2)
+            low = th < 150  # a small window: all of it smaller, so two lines stay clear of the icon
+            st.icon(icon, tx + 40, y + (28 if low else 42), 27 if low else 36)
+            size, ls = st.block(name, 17 if low else 20, BOLD, tw - 40, 2)
             for n, line in enumerate(ls):
-                st.text(tx + 22, y + th - 30 - (len(ls) - 1 - n) * 26, line, size, INK, BOLD)
+                st.text(tx + 22, y + th - (22 if low else 30) - (len(ls) - 1 - n) * (21 if low else 26), line, size, INK, BOLD)
             if news.get(key):
                 st.image(st.g.dot(14, ui.rgb(WARN)), tx + tw - 30, y + 24)
         self.bar(st, "Pick what you want to do.")
@@ -1428,16 +1431,6 @@ class App(tk.Tk):
         c.subs = [st.text(x + 78, y + 50, Said(self.langs.names[self.langs.now]), 14.5, SUB)]
         st.icon("right", x + w - 32, y + 37, 18)
         y += 74 + GAP
-        there, new = self.addons(), len(self.addon_updates())
-        words = many(len(there), "add-on in your game", "add-ons in your game") if there else "None in your game yet."
-        c = st.control("addons", x, y, w, 74, lambda: self.go("addons", "mine"), "Get, update and take out mods that work in the menu.")
-        st.icon("puzzle", x + 42, y + 37, 34)
-        st.text(x + 78, y + 24, "Add-ons", 17, INK, SEMI, most=w - 140)
-        c.subs = [st.text(x + 78, y + 50, words, 14.5, SUB, most=w - 330)]
-        if new:
-            st.text(x + w - 56, y + 37, many(new, "update"), 15, WARN, SEMI, anchor="e")
-        st.icon("right", x + w - 32, y + 37, 18)
-        y += 74 + GAP
         for key, cfg, name, words, icon in (("news", "update_check", "Tell Me About Updates", "Looks for a new version when the app starts.", "update"),
                                             ("notice", "notice_codes", "Notice Codes I Copy", "Copy a code anywhere, and the app offers to add it.", "paste")):
             on = self.cfg.get(cfg) is not False
@@ -1471,7 +1464,7 @@ class App(tk.Tk):
         """What's new on the pages that show it, once no question lies on top."""
         if self.st.layer:
             self.after(200, self.show_addons)
-        elif self.page in ("home", "settings", "addons"):
+        elif self.page in ("home", "addons"):
             self.again()
 
     def look_for_addons(self, first=False):
@@ -1562,15 +1555,17 @@ class App(tk.Tk):
         if self.market != "looking" and time.time() - self.market_time > 600:
             self.look_for_addons()
         mine = self.addons()
+        have = {a.id for a in mine if a.asi}
+        to_get = [o for o in self.offers if o.id not in have or o.id in [g.id for g in self.getting]]
         updates = [a.update for a in mine if a.update]
         both = tab == "mine" and len(updates) > 1
-        self.head(st, "Add-ons", "Settings", 180 if both else 0)
+        self.head(st, "Add-ons", "Home", 180 if both else 0)
         if both and not self.getting:
             st.button("all", x + w - 166, EDGE + 9, 157, 44, "Update All", lambda: self.get_addons(updates), "update", "go", 15, "Gets the newest version of each.")
         y = EDGE + 62 + GAP
         tw = (w - GAP) / 2
         for i, (key, name, icon, n, words) in enumerate((("mine", "My Add-ons", "puzzle", len(mine), "The ones in your game."),
-                                                         ("more", "Get More", "plus", len(self.offers), "The ones you can get here."))):
+                                                         ("more", "Get More", "plus", len(to_get), "The ones you don't have yet."))):
             bx = x + i * (tw + GAP)
             st.control("tab-" + key, bx, y, tw, 54, lambda k=key: self.tab(k, ("mine", "more")), words, ("on", "lit") if key == tab else ("glass", "on"))
             st.icon(icon, bx + 32, y + 27, 26)
@@ -1583,7 +1578,7 @@ class App(tk.Tk):
             self.titled(st, x, y, w, 74, "Pick your game folder first", "It's the one with the mods folder in it.", "folder", w - 260)
             return st.button("pick", x + w - 172, y + 14, 158, 46, "Pick Folder", self.pick_folder, None, "go", 15)
         st.open_area(y - 6, y + self.room(st, y) + GAP - 4)
-        y = (self.my_addons if tab == "mine" else self.more_addons)(st, 6, mine)
+        y = self.my_addons(st, 6, mine) if tab == "mine" else self.more_addons(st, 6, to_get)
         st.close_area(y - GAP + 10)
 
     def addon_button(self, st, x, y, w, offer, label, c=None):
@@ -1602,6 +1597,13 @@ class App(tk.Tk):
             self.titled(st, x, y, w, 74, "No Add-ons Yet", "They add new things to the menu in the game. Get one here.", "puzzle", w - 260)
             st.button("none", x + w - 172, y + 14, 158, 46, "Get More", lambda: self.tab("more", ("mine", "more")), "plus", "go", 15)
             return y + 74 + GAP
+        play = Addons(self.game.mods).running()
+        n = sum(bool(a.asi and (a.on and a.ran if play else a.on is not False)) for a in mine)
+        st.pane(x, y, w, 56)
+        st.image(st.g.dot(11, ui.rgb(GOOD if play and n else SUB)), x + 28, y + 28, "center")
+        st.text(x + 46, y + 28, (many(n, "add-on is running in your game.", "add-ons are running in your game.") if play else
+                                 "Your game isn't open. " + many(n, "add-on starts with it.", "add-ons start with it.")), 16, INK, SEMI, most=w - 66)
+        y += 56 + GAP
         for a in mine:
             c, right = None, x + w - 14
             if a.on is None:
@@ -1622,31 +1624,36 @@ class App(tk.Tk):
             st.text(x + 78, y + 24, Said(a.name), 17, INK, SEMI, most=most)
             if not a.asi:
                 words = "I can't find its file. It leaves this list the next time you play."
+            elif a.update:
+                words = ("An older version." if not a.version else f"Version {a.version}.") + (f" {a.update.version} is out." if a.version != a.update.version else " A newer build of it is out.")
             elif not a.version:
                 words = "Its name and version show once you've played with it."
-            elif a.update:
-                words = f"Version {a.version}. {a.update.version} is out." if a.version != a.update.version else f"Version {a.version}. A newer build of it is out."
             elif a.on is None:
                 words = f"Version {a.version}. It's ready the next time you start the game."
             else:
-                words = f"Version {a.version}, by {a.author}"
+                words = f"Version {a.version}, by {a.author}."
+                if not a.on:
+                    words += " Switched off."
+                elif play:
+                    words += " Running now." if a.ran else " Not running. Start the game again to load it."
+                elif not a.ran:
+                    words += " It wasn't running the last time you played."
             sub = st.text(x + 78, y + 50, words, 14.5, WARN if a.update else SUB, most=most)
             if c and not a.update:
                 c.subs = [sub]
             y += 74 + GAP
         return y
 
-    def more_addons(self, st, y, mine):
+    def more_addons(self, st, y, to_get):
         x, w = self.x, self.w
-        have = {a.id: a for a in mine if a.asi}
-        if not self.offers:
+        if not to_get:
             say = {"failed": ("Couldn't get the list", "Are you online? The add-ons you have still work.", "warn"),
-                   "ok": ("Nothing here yet", "New add-ons show up here when they come out.", "puzzle")}.get(self.market, ("Looking for add-ons...", "One moment.", "update"))
+                   "ok": ("You have them all" if self.offers else "Nothing here yet", "New add-ons show up here when they come out.", "check" if self.offers else "puzzle")}.get(self.market, ("Looking for add-ons...", "One moment.", "update"))
             self.titled(st, x, y, w, 74, *say, w - 260)
             if self.market == "failed":
                 st.button("retry", x + w - 172, y + 14, 158, 46, "Try Again", lambda: (self.look_for_addons(), self.again()), None, "go", 15)
             y += 74 + GAP
-        for o in self.offers:
+        for o in to_get:
             about = Said(o.about.get(self.langs.now) or o.about["en"])
             n = len(st.lines(about, 15, MEDIUM, w - 270, 2))
             h = 82 + n * 21
@@ -1658,12 +1665,7 @@ class App(tk.Tk):
             st.text(x + 78, y + 26, Said(o.name), 18, INK, SEMI, most=w - 270)
             st.words(x + 78, y + 53, about, 15, "#d9cdf2", MEDIUM, w - 270, 21 / 15, 2)
             st.text(x + 78, y + h - 24, f"Version {o.version}, by {o.author}, {o.size / 1048576:.1f} MB", 13.5, SUB, most=w - 270)
-            a = have.get(o.id)
-            if a and not a.update:
-                st.icon("check", x + w - 148, y + h / 2, 22, GOOD)
-                st.text(x + w - 128, y + h / 2, "You have it", 15, INK, SEMI, most=112)
-            else:
-                self.addon_button(st, x + w - 172, y + h / 2 - 23, 158, o, "Update" if a else "Get")
+            self.addon_button(st, x + w - 172, y + h / 2 - 23, 158, o, "Get")
             y += h + GAP
         self.titled(st, x, y, w, 74, "On Our Discord", "Ideas, help, and add-ons that people are working on.", "chat", w - 260)
         st.button("discord", x + w - 172, y + 14, 158, 46, "Our Discord", self.open_discord, None, "quiet", 15, "Opens our Discord.")
@@ -1990,6 +1992,10 @@ class App(tk.Tk):
         if self.langs.refresh():  # picked in the menu
             self.speak()
             changed = True
+        if self.page == "addons" and self.game.found() and not self.st.layer:  # one put in or taken out by hand, the game started or closed
+            now = Addons(self.game.mods).stamp()
+            changed = changed or now != self.addon_stamp
+            self.addon_stamp = now
         if changed:
             self.again()
         self.after(1000, self.poll)

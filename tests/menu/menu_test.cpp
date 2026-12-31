@@ -3400,6 +3400,8 @@ int main() {
           "\"shape\":{\"body\":{\"belly\":20},\"size\":100,\"stand\":true},\"created\":1766000000}\n", f);
     fclose(f);
     // 1.1.0: the Wardrobe's old Outfits slots move into SP Outfits once; one already there isn't added twice
+    f = fopen((g_root + "mods/SolaceVI/addons.ini").c_str(), "wb");  // an add-on that ran in the last game
+    fputs("last-time=1|Last Time|2.0|Somebody|1\n", f), fclose(f);
     f = fopen((g_root + "mods/SolaceVI/outfits.ini").c_str(), "wb");
     fputs("lucia_2=12510F45,EB888E63\n", f);
     fclose(f);

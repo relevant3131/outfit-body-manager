@@ -49,7 +49,7 @@ struct Addon {
 std::vector<std::unique_ptr<Addon>> g_all, g_gone;  // g_gone: left, but the page on screen may still show it until the next frame
 std::map<std::pair<std::string, std::string>, int> g_menus;  // an add-on's page -> its page in the menu: the same one again when it comes back
 std::vector<std::pair<std::string, std::string>> g_wanted;    // pages to make, outside of any drawing
-std::map<std::string, std::string> g_file;                    // addons.ini: id = 1 or 0 | name | version | author | 1: here in this game (0: only once). The desktop app shows it
+std::map<std::string, std::string> g_file;                    // addons.ini: id = 1 or 0 | name | version | author | 1: running in this game, or in the last one (0: not). The desktop app shows it
 int g_page = -1, g_number = 0;
 std::recursive_mutex g_lock;  // held for a copy, never while anything waits: a loader may run each mod's script on a thread of its own
 #define ONE_AT_A_TIME std::lock_guard<std::recursive_mutex> one(g_lock)
@@ -101,11 +101,11 @@ std::wstring file() { return util::dataDir() + L"addons.ini"; }
 void write() {
     util::Ini ini;
     for (const auto& f : g_file) ini.set(f.first, f.second);
-    ini.saveSoon(file(), "# SolaceVI: the add-ons seen, 1 on or 0 off (Add-ons in the menu, and in the desktop app's Settings)\n");
+    ini.saveSoon(file(), "# SolaceVI: the add-ons seen, 1 on or 0 off (Add-ons in the menu and in the desktop app)\n");
 }
-void note(const Addon& a) {
+void note(const Addon& a, bool runs = true) {
     auto plain = [](std::string s) { std::replace(s.begin(), s.end(), '|', '/'); return s; };
-    const std::string line = std::string(a.on ? "1" : "0") + "|" + plain(a.name) + "|" + plain(a.version) + "|" + plain(a.author) + "|1";
+    const std::string line = std::string(a.on ? "1" : "0") + "|" + plain(a.name) + "|" + plain(a.version) + "|" + plain(a.author) + (runs ? "|1" : "|0");
     std::string& was = g_file[a.id];
     if (was != line) was = line, write();
 }
@@ -218,7 +218,7 @@ void list(ui::Menu& m) {
         if (to < 0) m.na();
     }
     m.section("Get more");
-    m.info("In the SolaceVI App", "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again.");
+    m.info("In the SolaceVI App", "On your PC: open it and press Add-ons. It puts them in your game, updates them and takes them out again.");
     m.items.back().icon = "plus";
     m.info("On Our Discord", "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one is a mod that runs in your game.");
     m.items.back().icon = "group";
@@ -240,7 +240,7 @@ template <class T> bool take(const T* from, T* to, size_t least) {  // a struct 
 void SOLACE_CALL leave(int32_t me) {
     ONE_AT_A_TIME;
     for (size_t i = 0; i < g_all.size(); ++i)
-        if (g_all[i]->number == me) return g_gone.push_back(std::move(g_all[i])), void(g_all.erase(g_all.begin() + long(i)));
+        if (g_all[i]->number == me) return note(*g_all[i], false), g_gone.push_back(std::move(g_all[i])), void(g_all.erase(g_all.begin() + long(i)));
 }
 int32_t SOLACE_CALL join(const SolaceAddon* given) {
     ONE_AT_A_TIME;
@@ -322,7 +322,10 @@ int32_t SOLACE_CALL event(int32_t me, SolaceEvent* out) {
     ONE_AT_A_TIME;
     Addon* a = of(me);
     if (!a) return SOLACE_NOT_YOURS;
-    if (a->quiet > kQuiet) for (auto& p : a->pages) p->fresh = true;  // it was only slow: its rows can be used again
+    if (a->quiet > kQuiet) {  // it was only slow: its rows can be used again
+        for (auto& p : a->pages) p->fresh = true;
+        note(*a);
+    }
     a->quiet = 0;
     if (!out || out->size < sizeof(SolaceEvent)) return SOLACE_BAD;
     if (a->events.empty()) return 0;
@@ -381,9 +384,10 @@ void switches() {
     util::Ini ini;
     ini.load(file());
     for (const auto& kv : ini.kv) {
-        g_file[kv.first] = kv.second;
         Addon* a = named(kv.first);
         const bool on = kv.second.compare(0, 1, "0") != 0;
+        std::string& f = g_file[kv.first];
+        f.empty() ? f = kv.second : f.replace(0, 1, on ? "1" : "0");  // whether it's running, we know better than the file
         if (a && a->on != on) a->on = on, send(a->id, "", "", on ? SOLACE_ON : SOLACE_OFF);
     }
 }
@@ -396,6 +400,7 @@ void tick(double) {
     if (!up) {
         up = true;
         switches();
+        for (auto& f : g_file) if (f.second.size() > 2 && f.second.compare(f.second.size() - 2, 2, "|1") == 0) f.second.back() = '0', write();  // the last game's: nothing has joined this one yet
         if (SolaceBoard* b = solace_board()) b->api = &kApi;  // from here on add-ons find us, whichever was loaded first
         else util::log("add-ons: no shared memory to be had, so none can join");
     }
@@ -411,7 +416,7 @@ void tick(double) {
     for (auto& a : g_all) {
         if (++a->quiet != kQuiet + 1) continue;
         util::log("add-on %s: no word from it for %d frames, its rows are grey now", a->id.c_str(), kQuiet);
-        a->events.clear();
+        a->events.clear(), note(*a, false);
         if (shownNow().first == a->id) refreshKeeping();
     }
     for (size_t i = 0; i < g_pastes.size();) {

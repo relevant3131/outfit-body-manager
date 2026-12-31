@@ -1,6 +1,6 @@
 """
 addons.py - the add-ons of the in-game menu: which ones are in a mods folder, the list of the ones to get, and putting one
-in, bringing it up to date and taking it out (Settings > Add-ons; 2.0.1).
+in, bringing it up to date and taking it out (Add-ons; 2.0.1).
 
 The list is addons/list.json on the project's GitHub page (addons/README.md says how one gets on it). It names every file of
 an add-on with its SHA-256, so what's put into the game is what was on the list, or nothing. What was put in is written down
@@ -192,6 +192,7 @@ class Installed:
     author: str = ""
     version: str = ""
     on: object = None      # its switch; None until the menu has seen it
+    ran: bool = False      # the menu heard from it: in the game that's running, or else in the last one
     asi: str = ""          # "": the menu saw it the last time, but its file isn't there
     update: object = None  # the Offer to bring it up to date with
     files: list = field(default_factory=list)  # what goes when it's taken out
@@ -218,7 +219,7 @@ class Addons:
 
     # ---- what the menu saw the last time the game ran, and the switches ----
     def seen(self):
-        """{id: (on, name, version, author, here)}: here is False for one that wasn't there the last time."""
+        """{id: (on, name, version, author, ran)}. ran: it's running; with the game closed, it was the last time."""
         out = {}
         try:
             lines = self.ini.read_text("utf-8").splitlines()
@@ -298,7 +299,7 @@ class Addons:
             if not p and not (seen and seen[4]):
                 continue
             name = seen[1] if seen else r["name"] if r and p else o.name
-            a = Installed(id_, name, *((seen[3], seen[2]) if seen else ("", "")), seen[0] if seen else None, p.name if p else "")
+            a = Installed(id_, name, *((seen[3], seen[2]) if seen else ("", "")), seen[0] if seen else None, bool(seen and seen[4]), p.name if p else "")
             out.append(a)
             if not p:
                 continue
@@ -318,26 +319,54 @@ class Addons:
         out += [Installed("", there[n].stem, asi=there[n].name, files=[there[n].name]) for n, t in texts.items() if t and n not in taken]
         return sorted(out, key=lambda a: a.name.lower())
 
+    def running(self):
+        """The game is running with the menu in it."""
+        return self._open("SolaceVI.asi") and self._writable()
+
+    def stamp(self):
+        """Changes when anything installed() looks at does, or the game starts or stops."""
+        def of(p):
+            try:
+                st = p.stat()
+                return p.name, st.st_size, st.st_mtime_ns
+            except OSError:
+                return p.name, None
+        try:
+            there = sorted(of(p) for p in self.mods.iterdir() if p.suffix.lower() == ".asi")
+        except OSError:
+            there = []
+        return self.running(), of(self.ini), of(self.book), there
+
     # ---- changing something ----
+    def _open(self, name):
+        """The game has this file loaded: Windows keeps it from being written."""
+        p = self.mods / name
+        if not p.is_file():
+            return False
+        try:
+            with open(p, "r+b"):
+                return False
+        except OSError:
+            return True
+
+    def _writable(self):
+        probe = self.mods / "solacevi-can-i-write.tmp"
+        try:
+            probe.write_bytes(b"")
+            probe.unlink()
+            return True
+        except OSError:
+            return False
+
     def _ready(self, *asis):
         """AddonError when nothing should be changed now: the game has these files open, or the folder can't be written."""
         if Path(str(self.mods) + ".vimp-saved").is_dir():
             raise AddonError("VI:MP has put your mods away while it runs. Close it first.")
-        try:
-            (self.mods / DATA_DIR).mkdir(exist_ok=True)
-            probe = self.mods / "solacevi-can-i-write.tmp"
-            probe.write_bytes(b"")
-            probe.unlink()
-        except OSError:
-            raise AddonError("Windows doesn't let me write in your mods folder. Nothing was changed.") from None
-        for name in asis:
-            p = self.mods / name
-            if p.is_file():
-                try:
-                    with open(p, "r+b"):
-                        pass
-                except OSError:  # Windows keeps a loaded file from being written
-                    raise AddonError("Your game is running. Close it, then try again.") from None
+        if not self._writable():
+            raise AddonError("Windows doesn't let me write in your mods folder. Nothing was changed.")
+        (self.mods / DATA_DIR).mkdir(exist_ok=True)
+        if any(self._open(name) for name in asis):
+            raise AddonError("Your game is running. Close it, then try again.")
 
     def put(self, offer, data):
         """The add-on into the mods folder, new or over the one that's there. All of it, or nothing."""

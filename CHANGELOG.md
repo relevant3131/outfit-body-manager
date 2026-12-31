@@ -8,10 +8,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 - Other mods can have their pages in this menu now, with no key of their own to remember. Put one in your mods folder, and an **Add-ons** tile comes up at the bottom of the front page
 - No add-ons? Then the front page is the same as before
-- Each add-on has a switch, here and in the desktop app (**Settings > Add-ons**). Off means it stays in your folder and does nothing
-- **Get More** in the desktop app lists add-ons to get. One press puts one in your game, and the app checks that it's exactly the file it should be
-- **My Add-ons** next to it shows the ones you have, also those you put in by hand, with **Update** and **Uninstall**. Your saved looks and other mods stay
-- A dot on Settings tells you when one of them has an update
+- Each add-on has a switch, here and in the desktop app. Off means it stays in your folder and does nothing
+- The desktop app has an **Add-ons** tile on its front page, with everything about them
+- **My Add-ons** shows the ones in your game and which are running, also those you put in by hand, with **Update** and **Uninstall**. Your saved looks and other mods stay
+- **Get More** lists the ones you don't have yet. One press puts one in your game, and the app checks that it's exactly the file it should be
+- A dot on the tile tells you when one of them has an update
 - If an add-on stops working, its page says so and the menu goes on. An add-on is still a mod of its own, so get them only from people you trust
 
 ### Clothes Fit

@@ -4036,11 +4036,11 @@ msgstr "Los complementos son mods que aparecen aquí. Consigue uno en la app de 
 msgid "In the SolaceVI App"
 msgstr "En la app de SolaceVI"
 
-msgid "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again."
-msgstr "En tu PC: Ajustes, Complementos, Consigue más. Los pone en tu juego, los actualiza y los vuelve a quitar."
-
 msgid "Get more"
 msgstr "Consigue más"
+
+msgid "On your PC: open it and press Add-ons. It puts them in your game, updates them and takes them out again."
+msgstr "En tu PC: ábrela y pulsa Complementos. Los pone en tu juego, los actualiza y los vuelve a quitar."
 
 msgid "On Our Discord"
 msgstr "En nuestro Discord"
@@ -4049,17 +4049,11 @@ msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one i
 msgstr "discord.gg/kd5SGZCt8M. Consigue complementos solo de gente en la que confíes: cada uno es un mod que se ejecuta en tu juego."
 
 #. app
-msgid "None in your game yet."
-msgstr "Aún no hay ninguno en tu juego."
-
 msgid "Version %s, by %s"
 msgstr "Versión %s, de %s"
 
 msgid "Get More"
 msgstr "Consigue más"
-
-msgid "Get, update and take out mods that work in the menu."
-msgstr "Consigue, actualiza y quita mods que funcionan en el menú."
 
 msgid "Windows didn't let me change it. Try again."
 msgstr "Windows no me dejó cambiarlo. Inténtalo otra vez."
@@ -4097,14 +4091,51 @@ msgstr "Actualizar todos"
 msgid "Gets the newest version of each."
 msgstr "Consigue la versión más nueva de cada uno."
 
+msgid "More for your menu: get new ones, and see which ones are running."
+msgstr "Más para tu menú: consigue nuevos y mira cuáles están funcionando."
+
+msgid "The ones you don't have yet."
+msgstr "Los que aún no tienes."
+
+msgid "You have them all"
+msgstr "Los tienes todos"
+
+msgid "Your game isn't open."
+msgstr "Tu juego no está abierto."
+
+msgid "An older version. %s is out."
+msgstr "Una versión anterior. Ya salió la %s."
+
+msgid "Version %s, by %s."
+msgstr "Versión %s, de %s."
+
+msgid "Version %s, by %s. Switched off."
+msgstr "Versión %s, de %s. Apagado."
+
+msgid "Version %s, by %s. Running now."
+msgstr "Versión %s, de %s. Funcionando ahora."
+
+msgid "Version %s, by %s. Not running. Start the game again to load it."
+msgstr "Versión %s, de %s. No está funcionando. Reinicia el juego para cargarlo."
+
+msgid "Version %s, by %s. It wasn't running the last time you played."
+msgstr "Versión %s, de %s. No funcionó la última vez que jugaste."
+
+msgid "%d add-on is running in your game."
+msgid_plural "%d add-ons are running in your game."
+msgstr[0] "%d complemento funciona en tu juego."
+msgstr[1] "%d complementos funcionan en tu juego."
+
+msgid "%d add-on starts with it."
+msgid_plural "%d add-ons start with it."
+msgstr[0] "%d complemento se inicia con él."
+msgstr[1] "%d complementos se inician con él."
+
 msgid "My Add-ons"
 msgstr "Mis complementos"
 
 msgid "The ones in your game."
 msgstr "Los que están en tu juego."
-
-msgid "The ones you can get here."
-msgstr "Los que puedes conseguir aquí."
 
 msgid "Switch one off, update it, or take it out of your game."
 msgstr "Apaga uno, actualízalo o quítalo de tu juego."
@@ -4178,9 +4209,6 @@ msgstr "Abre la página de %s, con imágenes y novedades."
 msgid "Version %s, by %s, %s MB"
 msgstr "Versión %s, de %s, %s MB"
 
-msgid "You have it"
-msgstr "Lo tienes"
-
 msgid "Ideas, help, and add-ons that people are working on."
 msgstr "Ideas, ayuda y complementos en los que la gente está trabajando."
 
@@ -4216,16 +4244,6 @@ msgstr "Windows no me dejó escribir un archivo. No se cambió nada."
 
 msgid "Windows didn't let me delete it. Nothing was changed."
 msgstr "Windows no me dejó borrarlo. No se cambió nada."
-
-msgid "%d update"
-msgid_plural "%d updates"
-msgstr[0] "%d actualización"
-msgstr[1] "%d actualizaciones"
-
-msgid "%d add-on in your game"
-msgid_plural "%d add-ons in your game"
-msgstr[0] "%d complemento en tu juego"
-msgstr[1] "%d complementos en tu juego"
 
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr "La carpeta desde la que corre tu emulador (la que tiene dentro la carpeta mods)"

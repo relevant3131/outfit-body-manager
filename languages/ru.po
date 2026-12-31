@@ -4039,11 +4039,11 @@ msgstr "Дополнения — это моды, которые появляю�
 msgid "In the SolaceVI App"
 msgstr "В приложении SolaceVI"
 
-msgid "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again."
-msgstr "На компьютере: Настройки, Дополнения, Где взять ещё. Оно ставит их в игру, обновляет и убирает."
-
 msgid "Get more"
 msgstr "Где взять ещё"
+
+msgid "On your PC: open it and press Add-ons. It puts them in your game, updates them and takes them out again."
+msgstr "На компьютере: открой его и нажми «Дополнения». Оно ставит их в игру, обновляет и убирает."
 
 msgid "On Our Discord"
 msgstr "В нашем Discord"
@@ -4052,17 +4052,11 @@ msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one i
 msgstr "discord.gg/kd5SGZCt8M. Берите дополнения только у тех, кому доверяете: каждое — это мод, который работает в вашей игре."
 
 #. app
-msgid "None in your game yet."
-msgstr "В вашей игре пока нет ни одного."
-
 msgid "Version %s, by %s"
 msgstr "Версия %s, автор: %s"
 
 msgid "Get More"
 msgstr "Где взять ещё"
-
-msgid "Get, update and take out mods that work in the menu."
-msgstr "Скачивай, обновляй и убирай моды, которые работают в меню."
 
 msgid "Windows didn't let me change it. Try again."
 msgstr "Windows не дал это изменить. Попробуй ещё раз."
@@ -4100,14 +4094,53 @@ msgstr "Обновить все"
 msgid "Gets the newest version of each."
 msgstr "Скачивает новейшую версию каждого."
 
+msgid "More for your menu: get new ones, and see which ones are running."
+msgstr "Больше для твоего меню: скачивай новые и смотри, какие работают."
+
+msgid "The ones you don't have yet."
+msgstr "Те, которых у тебя ещё нет."
+
+msgid "You have them all"
+msgstr "У тебя есть все"
+
+msgid "Your game isn't open."
+msgstr "Игра не запущена."
+
+msgid "An older version. %s is out."
+msgstr "Старая версия. Вышла %s."
+
+msgid "Version %s, by %s."
+msgstr "Версия %s, автор %s."
+
+msgid "Version %s, by %s. Switched off."
+msgstr "Версия %s, автор %s. Выключено."
+
+msgid "Version %s, by %s. Running now."
+msgstr "Версия %s, автор %s. Сейчас работает."
+
+msgid "Version %s, by %s. Not running. Start the game again to load it."
+msgstr "Версия %s, автор %s. Не работает. Перезапусти игру, чтобы загрузить."
+
+msgid "Version %s, by %s. It wasn't running the last time you played."
+msgstr "Версия %s, автор %s. В прошлый раз оно не работало."
+
+msgid "%d add-on is running in your game."
+msgid_plural "%d add-ons are running in your game."
+msgstr[0] "В игре работает %d дополнение."
+msgstr[1] "В игре работают %d дополнения."
+msgstr[2] "В игре работают %d дополнений."
+
+msgid "%d add-on starts with it."
+msgid_plural "%d add-ons start with it."
+msgstr[0] "Вместе с ней запустится %d дополнение."
+msgstr[1] "Вместе с ней запустятся %d дополнения."
+msgstr[2] "Вместе с ней запустятся %d дополнений."
+
 msgid "My Add-ons"
 msgstr "Мои дополнения"
 
 msgid "The ones in your game."
 msgstr "Те, что уже в игре."
-
-msgid "The ones you can get here."
-msgstr "Те, что можно скачать здесь."
 
 msgid "Switch one off, update it, or take it out of your game."
 msgstr "Выключи дополнение, обнови его или убери из игры."
@@ -4181,9 +4214,6 @@ msgstr "Открывает страницу %s с картинками и нов
 msgid "Version %s, by %s, %s MB"
 msgstr "Версия %s, автор %s, %s МБ"
 
-msgid "You have it"
-msgstr "Уже есть"
-
 msgid "Ideas, help, and add-ons that people are working on."
 msgstr "Идеи, помощь и дополнения, над которыми люди работают."
 
@@ -4219,18 +4249,6 @@ msgstr "Windows не дал записать файл. Ничего не изм�
 
 msgid "Windows didn't let me delete it. Nothing was changed."
 msgstr "Windows не дал это удалить. Ничего не изменилось."
-
-msgid "%d update"
-msgid_plural "%d updates"
-msgstr[0] "%d обновление"
-msgstr[1] "%d обновления"
-msgstr[2] "%d обновлений"
-
-msgid "%d add-on in your game"
-msgid_plural "%d add-ons in your game"
-msgstr[0] "%d дополнение в вашей игре"
-msgstr[1] "%d дополнения в вашей игре"
-msgstr[2] "%d дополнений в вашей игре"
 
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr "Папка, из которой запускается ваш эмулятор (та, где лежит папка mods)"

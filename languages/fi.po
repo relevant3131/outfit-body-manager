@@ -4036,11 +4036,11 @@ msgstr "Lisäosat ovat modeja, jotka näkyvät täällä. Hae sellainen SolaceVI
 msgid "In the SolaceVI App"
 msgstr "SolaceVI-sovelluksessa"
 
-msgid "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again."
-msgstr "Tietokoneellasi: Asetukset, Lisäosat, Hanki lisää. Se laittaa ne peliisi, päivittää ne ja ottaa ne taas pois."
-
 msgid "Get more"
 msgstr "Hanki lisää"
+
+msgid "On your PC: open it and press Add-ons. It puts them in your game, updates them and takes them out again."
+msgstr "Tietokoneellasi: avaa se ja paina Lisäosat. Se laittaa ne peliisi, päivittää ne ja ottaa ne taas pois."
 
 msgid "On Our Discord"
 msgstr "Discordissamme"
@@ -4049,17 +4049,11 @@ msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one i
 msgstr "discord.gg/kd5SGZCt8M. Hanki lisäosia vain luotettavilta tekijöiltä: jokainen on modi, joka toimii pelissäsi."
 
 #. app
-msgid "None in your game yet."
-msgstr "Pelissäsi ei ole vielä yhtään."
-
 msgid "Version %s, by %s"
 msgstr "Versio %s, tekijä %s"
 
 msgid "Get More"
 msgstr "Hanki lisää"
-
-msgid "Get, update and take out mods that work in the menu."
-msgstr "Hae, päivitä ja poista modeja, jotka toimivat valikossa."
 
 msgid "Windows didn't let me change it. Try again."
 msgstr "Windows ei antanut muuttaa sitä. Yritä uudelleen."
@@ -4097,14 +4091,51 @@ msgstr "Päivitä kaikki"
 msgid "Gets the newest version of each."
 msgstr "Hakee jokaisesta uusimman version."
 
+msgid "More for your menu: get new ones, and see which ones are running."
+msgstr "Lisää valikkoosi: hae uusia ja katso, mitkä ovat käynnissä."
+
+msgid "The ones you don't have yet."
+msgstr "Ne, joita sinulla ei vielä ole."
+
+msgid "You have them all"
+msgstr "Sinulla on kaikki"
+
+msgid "Your game isn't open."
+msgstr "Pelisi ei ole auki."
+
+msgid "An older version. %s is out."
+msgstr "Vanhempi versio. %s on julkaistu."
+
+msgid "Version %s, by %s."
+msgstr "Versio %s, tekijä %s."
+
+msgid "Version %s, by %s. Switched off."
+msgstr "Versio %s, tekijä %s. Pois päältä."
+
+msgid "Version %s, by %s. Running now."
+msgstr "Versio %s, tekijä %s. Käynnissä nyt."
+
+msgid "Version %s, by %s. Not running. Start the game again to load it."
+msgstr "Versio %s, tekijä %s. Ei käynnissä. Lataa se käynnistämällä peli uudelleen."
+
+msgid "Version %s, by %s. It wasn't running the last time you played."
+msgstr "Versio %s, tekijä %s. Se ei ollut käynnissä, kun viimeksi pelasit."
+
+msgid "%d add-on is running in your game."
+msgid_plural "%d add-ons are running in your game."
+msgstr[0] "%d lisäosa on käynnissä pelissäsi."
+msgstr[1] "%d lisäosaa on käynnissä pelissäsi."
+
+msgid "%d add-on starts with it."
+msgid_plural "%d add-ons start with it."
+msgstr[0] "%d lisäosa käynnistyy sen mukana."
+msgstr[1] "%d lisäosaa käynnistyy sen mukana."
+
 msgid "My Add-ons"
 msgstr "Omat lisäosat"
 
 msgid "The ones in your game."
 msgstr "Pelissäsi olevat."
-
-msgid "The ones you can get here."
-msgstr "Ne, jotka voit hakea täältä."
 
 msgid "Switch one off, update it, or take it out of your game."
 msgstr "Kytke jokin pois, päivitä se tai poista se pelistäsi."
@@ -4178,9 +4209,6 @@ msgstr "Avaa sivun: %s, kuvia ja uutuuksia."
 msgid "Version %s, by %s, %s MB"
 msgstr "Versio %s, tekijä %s, %s Mt"
 
-msgid "You have it"
-msgstr "Sinulla on se"
-
 msgid "Ideas, help, and add-ons that people are working on."
 msgstr "Ideoita, apua ja lisäosia, joita ihmiset tekevät."
 
@@ -4216,16 +4244,6 @@ msgstr "Windows ei antanut kirjoittaa tiedostoa. Mitään ei muutettu."
 
 msgid "Windows didn't let me delete it. Nothing was changed."
 msgstr "Windows ei antanut poistaa sitä. Mitään ei muutettu."
-
-msgid "%d update"
-msgid_plural "%d updates"
-msgstr[0] "%d päivitys"
-msgstr[1] "%d päivitystä"
-
-msgid "%d add-on in your game"
-msgid_plural "%d add-ons in your game"
-msgstr[0] "%d lisäosa pelissäsi"
-msgstr[1] "%d lisäosaa pelissäsi"
 
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr "Kansio, josta emulaattorisi toimii (se, jossa on mods-kansio)"

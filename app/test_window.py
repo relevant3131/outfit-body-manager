@@ -497,13 +497,15 @@ def main():
     solacevi_app.get_list, solacevi_app.download = listed, lambda o, _: zips[o.id]
     solacevi_app.VERSION, was = "2.0.1", solacevi_app.VERSION
     ini = mods / "SolaceVI" / "addons.ini"
+    choice.write_text((LANGUAGE or "en") + "\n", "utf-8")
     app = solacevi_app.App(check_updates=False)
     app.clipboard_clear(), app.clipboard_append("nothing of ours")
     app.geometry("1000x780+0+0")
     app.look_for_addons(True)
     assert pump(app, 3, lambda: app.market == "") and not calls, "no add-ons: nobody is asked when the app starts"
-    app.go("settings"), app.go("addons", "mine")
-    assert pump(app, 3, lambda: app.market == "ok")
+    app.home_to()
+    press("addons")
+    assert app.page == "addons" and pump(app, 3, lambda: app.market == "ok")
     tidy(app, "add-ons-none")
     press("none")
     tidy(app, "add-ons-more-empty")
@@ -521,6 +523,17 @@ def main():
     tidy(app, "add-ons-getting")
     assert pump(app, 5, lambda: not app.getting and app.st.message) and said() == "2 add-ons are ready the next time you start the game." and (mods / "Outfit Maker.asi").is_file(), said()
     app.st.message = None
+    pump(app, 1.3)
+    assert not [c for c in app.st.controls if c.key in ("get-skirts", "get-maker", "page-skirts")], "what's in the game isn't offered any more"
+    tidy(app, "add-ons-more-one-left")
+    online[:] = [maker, skirts]
+    app.market_time = 0
+    app.again()
+    assert pump(app, 3, lambda: len(app.offers) == 2)
+    tidy(app, "add-ons-more-have-all")
+    online[:], app.market_time = [later, maker, skirts], 0
+    app.again()
+    assert pump(app, 3, lambda: len(app.offers) == 3)
     press("get-later")
     assert app.page == "fixes"
     app.back()
@@ -530,15 +543,32 @@ def main():
     old = test_addons.asi("skirts", "1.0.0")
     (mods / "Short Skirts.asi").write_bytes(old), (mods / "Strange.asi").write_bytes(test_addons.asi("strange")), (mods / "Never Played.asi").write_bytes(test_addons.asi("never"))
     ini.write_text("# a line of words\nskirts=1|Short Skirts|1.0.0|Somebody|1\nmaker=1|Outfit Maker|1.2.0|Somebody|1\nstrange=0|Strange One|1.0|Someone Else|1\nlost=1|Lost One|1.0|Somebody|1\nold-one=0|Old One|1.0|Somebody|0\n", "utf-8")
-    app.again()
+    assert pump(app, 3, lambda: any(c.key == "a-strange" for c in app.st.controls)), "put in by hand while the page was open: it's there within a second"
     tidy(app, "add-ons-mine")
+    running = solacevi_app.Addons.running
+    solacevi_app.Addons.running = lambda _: True
+    lines = ini.read_text("utf-8")
+    ini.write_text(lines.replace("strange=0|Strange One|1.0|Someone Else|1", "strange=1|Strange One|1.0|Someone Else|0"), "utf-8")
+    pump(app, 1.3)
+    tidy(app, "add-ons-game-open")
+    solacevi_app.Addons.running = running
+    pump(app, 1.3)
+    tidy(app, "add-ons-game-closed")
+    ini.write_text(lines, "utf-8")
+    pump(app, 1.3)
     app.switch_addon("skirts")
     assert ini.read_text("utf-8").splitlines()[1:3] == ["skirts=0|Short Skirts|1.0.0|Somebody|1", "maker=1|Outfit Maker|1.2.0|Somebody|1"], "only that one is changed"
-    app.back()
-    tidy(app, "settings-add-on-update")
-    app.back()
+    app.go("settings")
+    assert not [c for c in app.st.controls if c.key == "addons"], "nothing of it in Settings"
+    app.home_to()
     tidy(app, "home-add-on-update")
-    app.go("settings"), app.go("addons", "mine")
+    for size in ("860x560", "1240x900"):
+        app.geometry(size + "+0+0")
+        pump(app, 0.3)
+        tidy(app, "home-add-ons-" + size)
+    app.geometry("1000x780+0+0")
+    pump(app, 0.3)
+    app.go("addons", "mine")
     press("get-skirts")
     assert pump(app, 5, lambda: not app.getting and app.st.message) and "Short Skirts" in said() and (mods / "Short Skirts.asi").read_bytes() == test_addons.asi("skirts", "1.1.0"), said()
     press("out-strange")

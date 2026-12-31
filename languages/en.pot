@@ -4033,10 +4033,10 @@ msgstr ""
 msgid "In the SolaceVI App"
 msgstr ""
 
-msgid "On your PC: Settings, Add-ons, Get More. It puts them in your game, updates them and takes them out again."
+msgid "Get more"
 msgstr ""
 
-msgid "Get more"
+msgid "On your PC: open it and press Add-ons. It puts them in your game, updates them and takes them out again."
 msgstr ""
 
 msgid "On Our Discord"
@@ -4046,16 +4046,10 @@ msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one i
 msgstr ""
 
 #. app
-msgid "None in your game yet."
-msgstr ""
-
 msgid "Version %s, by %s"
 msgstr ""
 
 msgid "Get More"
-msgstr ""
-
-msgid "Get, update and take out mods that work in the menu."
 msgstr ""
 
 msgid "Windows didn't let me change it. Try again."
@@ -4094,13 +4088,50 @@ msgstr ""
 msgid "Gets the newest version of each."
 msgstr ""
 
+msgid "More for your menu: get new ones, and see which ones are running."
+msgstr ""
+
+msgid "The ones you don't have yet."
+msgstr ""
+
+msgid "You have them all"
+msgstr ""
+
+msgid "Your game isn't open."
+msgstr ""
+
+msgid "An older version. %s is out."
+msgstr ""
+
+msgid "Version %s, by %s."
+msgstr ""
+
+msgid "Version %s, by %s. Switched off."
+msgstr ""
+
+msgid "Version %s, by %s. Running now."
+msgstr ""
+
+msgid "Version %s, by %s. Not running. Start the game again to load it."
+msgstr ""
+
+msgid "Version %s, by %s. It wasn't running the last time you played."
+msgstr ""
+
+msgid "%d add-on is running in your game."
+msgid_plural "%d add-ons are running in your game."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%d add-on starts with it."
+msgid_plural "%d add-ons start with it."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "My Add-ons"
 msgstr ""
 
 msgid "The ones in your game."
-msgstr ""
-
-msgid "The ones you can get here."
 msgstr ""
 
 msgid "Switch one off, update it, or take it out of your game."
@@ -4175,9 +4206,6 @@ msgstr ""
 msgid "Version %s, by %s, %s MB"
 msgstr ""
 
-msgid "You have it"
-msgstr ""
-
 msgid "Ideas, help, and add-ons that people are working on."
 msgstr ""
 
@@ -4213,16 +4241,6 @@ msgstr ""
 
 msgid "Windows didn't let me delete it. Nothing was changed."
 msgstr ""
-
-msgid "%d update"
-msgid_plural "%d updates"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "%d add-on in your game"
-msgid_plural "%d add-ons in your game"
-msgstr[0] ""
-msgstr[1] ""
 
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr ""
