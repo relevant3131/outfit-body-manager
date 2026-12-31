@@ -12,7 +12,7 @@
   <a href="../../releases/latest">Download</a> &nbsp;·&nbsp;
   <a href="#install">Install</a> &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">Beginner guide</a> &nbsp;·&nbsp;
-  <a href="#new-in-200">What's new</a> &nbsp;·&nbsp;
+  <a href="#new-in-201">What's new</a> &nbsp;·&nbsp;
   <a href="https://discord.gg/kd5SGZCt8M">Discord</a>
 </h3>
 
@@ -23,6 +23,27 @@
 </p>
 
 <p align="center"><img src="media/page/01-menu.jpg" width="100%" alt="The new SolaceVI menu: Home, Clothes and Settings"></p>
+
+## New in 2.0.1
+
+- **[Add-ons](#add-ons):** other mods get a page of their own in the menu, and the Windows app gets, updates and removes them.
+- **[Friend](#friend-early-beta):** anyone in the game can come along now, story characters too.
+- **Clothes Fit** stays with each character, body and outfit.
+- A save keeps clothes from mods you don't have, and the menu tells you when some are missing.
+
+### Add-ons
+
+An add-on is another mod that shows up inside this menu, so there's no extra key to remember.
+
+**How to use it**
+1. Open the Windows app and press **Add-ons**.
+2. **Get More** lists the ones you don't have yet. Press **Get**, then start the game.
+3. In the game, open the menu and pick **Add-ons** at the bottom of the front page. The tile is there once you have one.
+4. **My Add-ons** in the app shows which ones are running. Update, switch off or uninstall them there. Your saved looks and other mods stay.
+
+The first add-ons aren't out yet. They show up in **Get More** by themselves.
+
+<p align="center"><img src="media/page/16-app-home.jpg" width="70%" alt="The front page of the Windows app, with the Add-ons tile"></p>
 
 ## New in 2.0.0
 

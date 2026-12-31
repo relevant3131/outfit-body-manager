@@ -65,6 +65,7 @@ still Jason or Lucia to the game, so missions, shops and saving work as always.
   Body & Face ........ fat and muscle per body part, chest, hips, size, face shape, tattoos
   Director ........... people, poses, animations, the emote wheel, scenes, and Friend (early beta)
   Weather ............ any weather, rain, wind and snow
+  Add-ons ............ the pages of other mods made for this menu. It's there once you have one
   Undo & Fix ......... Undo Last Change, Fix Missing Body Parts, Reset to Original Lucia (or Jason)
   Settings ........... buttons, language, color, see-through, side, size and length of the menu, blur, sounds, the old menu
 
@@ -82,6 +83,8 @@ second when you save something in game. When a new version is out, a bar on its 
   Add a Code ......... press Paste and it says what's in the code, then Add It. It's in the game's menu straight away. Import
                        File is here too
   On a look's page ... Pin, Change the Name, Duplicate, Export File, What's in It, Delete: here or in game, both see it
+  Add-ons ............ other mods that have a page in the menu: which ones are in your game and running, with Update and
+                       Uninstall, and the ones you can get
   Updates & Fixes .... what's installed, what's missing, and a button that puts it right
   Settings ........... the game folder, update notices, How It Works, credits
 
