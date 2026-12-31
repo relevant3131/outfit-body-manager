@@ -52,7 +52,7 @@ $vfile = Join-Path $Work "version_info.txt"
 VSVersionInfo(ffi=FixedFileInfo(filevers=($verBin), prodvers=($verBin)), kids=[StringFileInfo([StringTable('040904B0', [
   StringStruct('CompanyName', 'SolaceVI'), StringStruct('FileDescription', 'SolaceVI'),
   StringStruct('FileVersion', '$Shown'), StringStruct('InternalName', 'SolaceVI'),
-  StringStruct('LegalCopyright', 'MIT License'), StringStruct('OriginalFilename', 'SolaceVI.exe'),
+  StringStruct('LegalCopyright', 'SolaceVI License, all rights reserved'), StringStruct('OriginalFilename', 'SolaceVI.exe'),
   StringStruct('ProductName', 'SolaceVI'), StringStruct('ProductVersion', '$Shown')])]),
   VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 "@ | Set-Content -Encoding utf8 $vfile

@@ -3963,7 +3963,100 @@ msgstr "tatuoinnit"
 msgid "jewelry"
 msgstr "korut"
 
+#. addon.cpp
+msgid "Add-ons"
+msgstr "Lisäosat"
+
+msgid "Other mods that work in this menu."
+msgstr "Muita modeja, jotka toimivat tässä valikossa."
+
+msgid "add-on"
+msgstr "lisäosa"
+
+msgid "add-ons"
+msgstr "lisäosaa"
+
+msgid "Not Running"
+msgstr "Ei käynnissä"
+
+msgid "This add-on isn't there any more. Start the game again to bring it back."
+msgstr "Tämä lisäosa ei ole enää täällä. Käynnistä peli uudelleen, niin se palaa."
+
+msgid "Not Answering"
+msgstr "Ei vastaa"
+
+msgid "Not answering"
+msgstr "Ei vastaa"
+
+msgid "This add-on stopped. The menu is fine. Start the game again, and tell whoever made the add-on."
+msgstr "Tämä lisäosa pysähtyi. Valikko on kunnossa. Käynnistä peli uudelleen ja kerro lisäosan tekijälle."
+
+msgid "Switched Off"
+msgstr "Pois päältä"
+
+msgid "Switch it on below to use it."
+msgstr "Ota se käyttöön alempaa."
+
+msgid "This add-on"
+msgstr "Tämä lisäosa"
+
+msgid "Use This Add-on"
+msgstr "Käytä tätä lisäosaa"
+
+msgid "Off: it stays in your mods folder and does nothing."
+msgstr "Pois: se pysyy mods-kansiossa eikä tee mitään."
+
+msgid "Made By"
+msgstr "Tekijä"
+
+msgid "SolaceVI didn't make this one unless it says so. Get add-ons only from people you trust."
+msgstr "Tämä on SolaceVI:n tekemä vain, jos niin lukee. Hanki lisäosia vain luotettavilta tekijöiltä."
+
+msgid "No Add-ons Yet"
+msgstr "Ei vielä lisäosia"
+
+msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
+msgstr "Lisäosat ovat modeja, jotka näkyvät täällä. Laita sellainen mods-kansioosi ja käynnistä peli uudelleen."
+
+msgid "Get more"
+msgstr "Hanki lisää"
+
+msgid "On Our Discord"
+msgstr "Discordissamme"
+
+msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one is a mod that runs in your game."
+msgstr "discord.gg/kd5SGZCt8M. Hanki lisäosia vain luotettavilta tekijöiltä: jokainen on modi, joka toimii pelissäsi."
+
 #. app
+msgid "None in your game yet."
+msgstr "Pelissäsi ei ole vielä yhtään."
+
+msgid "Other mods that work in the menu."
+msgstr "Muita modeja, jotka toimivat valikossa."
+
+msgid "Put one in your mods folder and start the game. It shows up here."
+msgstr "Laita sellainen mods-kansioosi ja käynnistä peli. Se näkyy täällä."
+
+msgid "Version %s, by %s"
+msgstr "Versio %s, tekijä %s"
+
+msgid "Not there the last time you played"
+msgstr "Ei ollut mukana, kun viimeksi pelasit"
+
+msgid "Get More"
+msgstr "Hanki lisää"
+
+msgid "People share theirs on our Discord."
+msgstr "Muut jakavat omiaan Discordissamme."
+
+msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
+msgstr "Jokainen lisäosa on modi, joka toimii pelissäsi, joten hanki niitä vain luotettavilta tekijöiltä. Tämä sovellus ei koskaan lataa eikä käynnistä niitä puolestasi. Poista lisäosa poistamalla sen tiedostot mods-kansiosta."
+
+msgid "%d add-on in your game"
+msgid_plural "%d add-ons in your game"
+msgstr[0] "%d lisäosa pelissäsi"
+msgstr[1] "%d lisäosaa pelissäsi"
+
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr "Kansio, josta emulaattorisi toimii (se, jossa on mods-kansio)"
 

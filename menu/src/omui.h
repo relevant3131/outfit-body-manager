@@ -126,12 +126,15 @@ void sfx(skin::Sound s, bool held = false);  // this frame's press did this (one
 
 // ---- The menu --------------------------------------------------------------------------------------------------------
 void setHome(int menuId);
+bool backTo(int page);                    // to that page, when it's one you came through (an add-on's own pages); false: it isn't
 void toHome();                            // 1.4.1: from whatever page back to Home, open or not                  // the page the menu opens on
 void setTitle(const std::string& brand);   // the brand line at the top of the panel
 void captureKey(void (*done)(int vk));     // the next key pressed goes to done (Esc: 0), not to the menu
 bool padInUse();                           // the last input was on a pad (for the prompts)
 // Typing a name: a text box over the menu. Enter (A) gives the text to done; Esc (B) cancels.
 void askText(const std::string& prompt, const std::string& initial, void (*done)(const std::string&, void*), void* ctx);
+// The same for an add-on (addon.cpp): up to `most` letters, and text pasted into it that has several lines or doesn't fit goes to done whole.
+void askLong(const std::string& prompt, const std::string& initial, int most, std::function<void(const std::string& text, bool whole)> done);
 // A yes / no card over the menu (the dangerous answer last, the safe one selected first).
 void confirm(const std::string& question, const std::string& yes, void (*done)(void*), void* ctx);
 

@@ -18,7 +18,7 @@ BEGIN
             VALUE "FileDescription", "SolaceVI (ViceHook plugin)"
             VALUE "FileVersion", OM_VER_STR
             VALUE "InternalName", "SolaceVI"
-            VALUE "LegalCopyright", "MIT License"
+            VALUE "LegalCopyright", "SolaceVI License, all rights reserved"
             VALUE "OriginalFilename", "SolaceVI.asi"
             VALUE "ProductName", "SolaceVI"
             VALUE "ProductVersion", OM_VER_STR

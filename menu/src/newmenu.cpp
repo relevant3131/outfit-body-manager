@@ -8,6 +8,7 @@
 #include "newmenu.h"
 
 #include "svi_engine.h"
+#include "addon.h"
 #include "director.h"
 #include "faces.h"
 #include "friend.h"
@@ -245,6 +246,10 @@ void homePage(ui::Menu& m) {
             m.items.back().counts = {{util::fmt("%d", o), o == 1 ? "outfit" : "outfits"}, {util::fmt("%d", c), c == 1 ? "character" : "characters"}};
         }
         if (t.to == UNDO) m.val([] { const size_t n = library::undoSteps(); return n ? util::fmt("%zu step%s", n, n == 1 ? "" : "s") : std::string(); });
+    }
+    if (const int n = addon::count()) {  // 2.0.1 (Hanna: "same sizing as my looks but at the bottom"), only once there is one
+        m.link("Add-ons", addon::page(), "Other mods that work in this menu.").tile(12, 96, "puzzle");
+        m.items.back().counts = {{util::fmt("%d", n), n == 1 ? "add-on" : "add-ons"}};
     }
 }
 void clothesPage(ui::Menu& m) {

@@ -499,6 +499,8 @@ bool padHeld(int bits) { return g_havePad && (g_pad.buttons & bits) == bits; }
 // Live (1.4.1): typing in the page's own search field, the page in view and kept up with every letter.
 enum class Modal { None, Text, Live, Confirm, Key };
 Modal g_modal = Modal::None;
+size_t g_modalMost = 60;  // letters the box takes
+std::function<void(const std::string&, bool)> g_pasteWhole;  // an add-on's box: what to do with text that doesn't fit in it
 bool typing() { return g_modal == Modal::Text || g_modal == Modal::Live; }
 std::string g_modalPrompt, g_modalText, g_modalYes;
 int g_modalSel = 1;  // Confirm: 0 the action, 1 cancel (selected first: a stray press does nothing)
@@ -962,6 +964,11 @@ void saveSettings() {
 }
 
 void setHome(int menuId) { g_home = menuId; }
+bool backTo(int page) {
+    if (std::none_of(ui::g_stack.begin(), ui::g_stack.end(), [page](const ui::Frame& f) { return f.id == page; })) return false;
+    while (ui::g_stack.back().id != page) ui::g_stack.pop_back();
+    return ui::refresh(), true;
+}
 void toHome() {
     g_modal = Modal::None;
     ui::g_stack.clear();
@@ -979,6 +986,10 @@ void captureKey(void (*done)(int vk)) {
 }
 void askText(const std::string& prompt, const std::string& initial, void (*done)(const std::string&, void*), void* ctx) {
     ui::textInput(prompt, initial, [done, ctx](const std::string& s) { if (done) done(s, ctx); });
+}
+void askLong(const std::string& prompt, const std::string& initial, int most, std::function<void(const std::string&, bool)> done) {
+    ui::textInput(prompt, initial, [done](const std::string& s) { if (done) done(s, false); });
+    g_modalMost = size_t(std::max(1, most)), g_pasteWhole = std::move(done);
 }
 void confirm(const std::string& question, const std::string& yes, void (*done)(void*), void* ctx) {
     g_modal = Modal::Confirm;
@@ -1007,6 +1018,7 @@ void close() {
 }
 void textInput(const std::string& prompt, const std::string& initial, std::function<void(const std::string&)> done) {
     omui::g_modal = omui::Modal::Text;
+    omui::g_modalMost = 60, omui::g_pasteWhole = nullptr;
     omui::g_modalPrompt = prompt;
     omui::g_modalText = initial;
     omui::g_typed.clear();
@@ -1016,6 +1028,7 @@ void textInput(const std::string& prompt, const std::string& initial, std::funct
 }
 void textInputLive(const std::string& initial, std::function<void(const std::string&)> onChange, std::function<void()> onEnter, std::function<void()> onEnd) {
     omui::g_modal = omui::Modal::Live;
+    omui::g_modalMost = 60, omui::g_pasteWhole = nullptr;
     omui::g_modalText = initial;
     omui::g_typed.clear();
     omui::g_liveChange = std::move(onChange), omui::g_liveEnter = std::move(onEnter), omui::g_liveEnd = std::move(onEnd);
@@ -2244,16 +2257,16 @@ bool lettersPicked(float dt) {
     if (go[2]) g_kbCol = (g_kbCol + cols - 1) % cols;
     if (go[3]) g_kbCol = (g_kbCol + 1) % cols;
     if (repeatNav(4, padHeld(XINPUT_GAMEPAD_X), padPressed(XINPUT_GAMEPAD_X), dt)) eraseLast(&g_modalText);
-    if (padPressed(XINPUT_GAMEPAD_Y) && g_modalText.size() < 60) g_modalText += ' ';
+    if (padPressed(XINPUT_GAMEPAD_Y) && g_modalText.size() < g_modalMost) g_modalText += ' ';
     if (!padPressed(XINPUT_GAMEPAD_A)) return false;
     if (g_kbRow < kLetterRows) {
         char ch = kLetters[g_kbRow][g_kbCol];
         if (g_kbCaps && ch >= 'a' && ch <= 'z') ch = char(ch - 'a' + 'A');
-        if (g_modalText.size() < 60) g_modalText += ch;
+        if (g_modalText.size() < g_modalMost) g_modalText += ch;
         return false;
     }
     if (g_kbCol == 0) g_kbCaps = !g_kbCaps;
-    if (g_kbCol == 1 && g_modalText.size() < 60) g_modalText += ' ';
+    if (g_kbCol == 1 && g_modalText.size() < g_modalMost) g_modalText += ' ';
     if (g_kbCol == 2) eraseLast(&g_modalText);
     return g_kbCol == 3;
 }
@@ -2269,7 +2282,7 @@ void handleModal(float dt) {
         enter = lettersPicked(dt) || enter;
         if (!g_typed.empty()) {
             for (char ch : g_typed)
-                if (static_cast<unsigned char>(ch) >= 0x20 && ch != 0x7F && g_modalText.size() < 60) g_modalText += ch;
+                if (static_cast<unsigned char>(ch) >= 0x20 && ch != 0x7F && g_modalText.size() < g_modalMost) g_modalText += ch;
             g_typed.clear();
         }
         for (const KeyEvent& e : g_keyEvents)
@@ -2280,8 +2293,15 @@ void handleModal(float dt) {
                     if (const wchar_t* w = static_cast<const wchar_t*>(GlobalLock(h))) {
                         std::string add = util::toUtf8(w);
                         GlobalUnlock(h);
+                        if (g_pasteWhole && (add.find('\n') != std::string::npos || g_modalText.size() + add.size() > g_modalMost)) {
+                            CloseClipboard();
+                            g_modal = Modal::None, g_textDone = nullptr;
+                            auto done = std::move(g_pasteWhole);
+                            g_pasteWhole = nullptr;
+                            return done(add, true);
+                        }
                         for (char ch : add)
-                            if (static_cast<unsigned char>(ch) >= 0x20 && g_modalText.size() < 60) g_modalText += ch;
+                            if (static_cast<unsigned char>(ch) >= 0x20 && g_modalText.size() < g_modalMost) g_modalText += ch;
                     }
                 CloseClipboard();
             }

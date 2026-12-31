@@ -4,6 +4,18 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 2.0.1
 
+### Add-ons
+
+- Other mods can have their pages in this menu now, with no key of their own to remember. Put one in your mods folder, and an **Add-ons** tile comes up at the bottom of the front page
+- No add-ons? Then the front page is the same as before
+- Each add-on has a switch, here and in the desktop app (**Settings > Add-ons**). Off means it stays in your folder and does nothing
+- If an add-on stops working, its page says so and the menu goes on. An add-on is still a mod of its own, so get them only from people you trust
+
+### Clothes Fit
+
+- **Clothes Fit** is kept with each character, body and outfit, and never carries over to somebody else
+- Undo brings the earlier fit back
+
 ### Friend
 
 - Anyone you added to the game can be your friend now. Before, the menu said they were busy and took a stranger instead (thanks Jamie Cross)

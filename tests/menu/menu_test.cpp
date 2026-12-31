@@ -3381,6 +3381,7 @@ static void scanTests() {
 #include "pads_tests.inc"
 #include "folders_tests.inc"
 #include "carry_tests.inc"
+#include "addon_tests.inc"
 int main() {
     const char* r = getenv("SVI_TEST_ROOT");
     g_root = r ? r : "run/";
@@ -3455,6 +3456,7 @@ int main() {
     if (const char* file = getenv("SVI_LANG_FIT")) return langFit(file), 0;
     if (getenv("SVI_NEW_ONLY")) {
         newMenuTests();
+        addonTests();
         langTests();
         printf("%d passed, %d failed\n", g_pass, g_fail);
         return g_fail ? 1 : 0;
@@ -5452,6 +5454,7 @@ int main() {
     sitTests();
     padsTests();
     foldersTests();
+    addonTests();
     langTests();
 
     if (const char* out = getenv("SVI_TEST_TEXTS"))  // every English text the menu drew (scripts/languages.py)

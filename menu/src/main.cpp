@@ -13,6 +13,7 @@
 // The wardrobe, Body Shape and Restore Character are the engine in engine/ (MIT: engine/LICENSE). The menu they appear
 // in is ours (omui.cpp).
 #include "svi_engine.h"
+#include "addon.h"
 #include "carry.h"
 #include "cost.h"
 #include "director.h"
@@ -388,6 +389,8 @@ void buildMenus() {
                "storms, falling snow and lightning.").markNew("1.3.3");
         faces::undoRow(m);  // 1.2.0: Undo everywhere
         restoreRow(m);
+        if (const int n = addon::count())  // 2.0.1: here too, as an add-on has no other way to be used
+            m.link("Add-ons", addon::page(), "Other mods that work in this menu.").val([n] { return util::fmt("%d", n); });
         m.link("Settings", settingsM, "Open key and pad combo, the menu's theme, colour, side and size.");
     };
     for (int page : {library::bothPage(), library::bodiesPage(), library::outfitsPage(), wardrobeM, shapeM}) withRestoreRow(page);
@@ -427,6 +430,7 @@ void tickAll(double now, float dt) {
         if (!may) bodyshape::standAside();
     }
     part("pad", [] { pads::tick(); });                        // the pad readers; keeping the menu's buttons from the game
+    part("add-ons", [&] { addon::tick(now); });               // other mods' pages in the menu
     part("menu", [&] { omui::tick(now, dt); });               // input, the menu, notifications
     if (!may) return;
     part("library", [&] { library::tick(now); });
@@ -511,6 +515,7 @@ void uiMain() {
         const double now = util::now();
         if (!instance::heartbeat(now)) {  // 1.3.9: another copy took over while this one stood still: hands off
             util::log("another copy of SolaceVI runs now: this one stops");
+            addon::shutdown();
             pads::shutdown();
             bodyshape::shutdown(false);
             pal::shutdown();
@@ -568,6 +573,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         keyboardHandlerRegister(onKey);
         break;
     case DLL_PROCESS_DETACH:
+        addon::shutdown();
         stall::shutdown();
         pads::shutdown();                           // the game gets every pad button back (no natives)
         bodyshape::shutdown(reserved != nullptr);   // the pose callbacks off, once no game thread is inside them

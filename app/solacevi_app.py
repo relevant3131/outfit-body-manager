@@ -1422,6 +1422,13 @@ class App(tk.Tk):
         c.subs = [st.text(x + 78, y + 50, Said(self.langs.names[self.langs.now]), 14.5, SUB)]
         st.icon("right", x + w - 32, y + 37, 18)
         y += 74 + GAP
+        there = [a for a in self.addons() if a[4]]
+        c = st.control("addons", x, y, w, 74, lambda: self.go("addons"), "Other mods that work in the menu.")
+        st.icon("puzzle", x + 42, y + 37, 34)
+        st.text(x + 78, y + 24, "Add-ons", 17, INK, SEMI, most=w - 140)
+        c.subs = [st.text(x + 78, y + 50, many(len(there), "add-on in your game", "add-ons in your game") if there else "None in your game yet.", 14.5, SUB)]
+        st.icon("right", x + w - 32, y + 37, 18)
+        y += 74 + GAP
         for key, cfg, name, words, icon in (("news", "update_check", "Tell Me About Updates", "Looks for a new version when the app starts.", "update"),
                                             ("notice", "notice_codes", "Notice Codes I Copy", "Copy a code anywhere, and the app offers to add it.", "paste")):
             on = self.cfg.get(cfg) is not False
@@ -1439,6 +1446,66 @@ class App(tk.Tk):
             c.subs = [st.text(x + 78, y + 50, words, 14.5, SUB, most=w - 140)]
             st.icon("right", x + w - 32, y + 37, 18)
             y += 74 + GAP
+        st.close_area(y - GAP + 10)
+
+    # ---- add-ons: what the menu saw the last time the game ran (its addons.ini). Nothing is downloaded or started from here ----
+    def addons(self):
+        """[id, on, name, version, author, here]: here is False for one that wasn't there the last time."""
+        out = []
+        try:
+            lines = (self.game.mods / "SolaceVI" / "addons.ini").read_text("utf-8").splitlines()
+        except (OSError, AttributeError, TypeError):
+            lines = []
+        for line in lines:
+            key, eq, rest = line.partition("=")
+            parts = rest.split("|")
+            if eq and len(parts) == 5 and not key.startswith("#"):
+                out.append([key, parts[0] != "0", parts[1], (parts[2], parts[3]), parts[4] == "1"])
+        return sorted(out, key=lambda a: (not a[4], a[2].lower()))
+
+    def switch_addon(self, key):
+        path = self.game.mods / "SolaceVI" / "addons.ini"
+        on = None
+        lines = path.read_text("utf-8").splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith(key + "="):
+                on = line[len(key) + 1:len(key) + 2] == "0"
+                lines[i] = f"{key}={int(on)}{line[len(key) + 2:]}"
+        if on is not None:
+            path.write_text("\n".join(lines) + "\n", "utf-8")
+            c = next((c for c in self.st.controls if c.key == "a-" + key), None)
+            if c:
+                self.st.flip(c, on)
+
+    def p_addons(self, st, _):
+        x, w = self.x, self.w
+        self.head(st, "Add-ons", "Settings")
+        self.bar(st, "Other mods that work in the menu.")
+        top = EDGE + 62 + GAP
+        room = self.room(st, top)
+        st.open_area(top - 6, top + room + GAP - 4)
+        y = 6
+        all_ = self.addons()
+        if not all_:
+            self.titled(st, x, y, w, 74, "No Add-ons Yet", "Put one in your mods folder and start the game. It shows up here.", "puzzle")
+            y += 74 + GAP
+        for key, on, name, (version, author), here in all_:
+            c = st.control("a-" + key, x, y, w, 74, lambda k=key: self.switch_addon(k), "Off: it stays in your mods folder and does nothing.")
+            st.icon("puzzle", x + 42, y + 37, 34)
+            st.text(x + 78, y + 24, Said(name), 17, INK, SEMI, most=w - 230)
+            words = f"Version {version}, by {author}" if here else "Not there the last time you played"
+            c.subs = [st.text(x + 78, y + 50, words, 14.5, SUB, most=w - 230)]
+            st.switch(c, x + w - 78, y + 22, on)
+            y += 74 + GAP
+        self.titled(st, x, y, w, 74, "Get More", "People share theirs on our Discord.", "chat", w - 260)
+        st.button("more", x + w - 172, y + 14, 158, 46, "Our Discord", self.open_discord, None, "go", 15, "Opens our Discord.")
+        y += 74 + GAP
+        words = "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
+        n = len(st.lines(words, 15, MEDIUM, w - 100))
+        st.pane(x, y, w, 40 + n * 22, r=18)
+        st.icon("warn", x + 42, y + 20 + n * 11, 28)
+        st.words(x + 78, y + 30, words, 15, SUB, MEDIUM, w - 100, 22 / 15)
+        y += 40 + n * 22 + GAP
         st.close_area(y - GAP + 10)
 
     def toggle(self, key, cfg):

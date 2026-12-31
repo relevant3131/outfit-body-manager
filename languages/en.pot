@@ -3960,7 +3960,100 @@ msgstr ""
 msgid "jewelry"
 msgstr ""
 
+#. addon.cpp
+msgid "Add-ons"
+msgstr ""
+
+msgid "Other mods that work in this menu."
+msgstr ""
+
+msgid "add-on"
+msgstr ""
+
+msgid "add-ons"
+msgstr ""
+
+msgid "Not Running"
+msgstr ""
+
+msgid "This add-on isn't there any more. Start the game again to bring it back."
+msgstr ""
+
+msgid "Not Answering"
+msgstr ""
+
+msgid "Not answering"
+msgstr ""
+
+msgid "This add-on stopped. The menu is fine. Start the game again, and tell whoever made the add-on."
+msgstr ""
+
+msgid "Switched Off"
+msgstr ""
+
+msgid "Switch it on below to use it."
+msgstr ""
+
+msgid "This add-on"
+msgstr ""
+
+msgid "Use This Add-on"
+msgstr ""
+
+msgid "Off: it stays in your mods folder and does nothing."
+msgstr ""
+
+msgid "Made By"
+msgstr ""
+
+msgid "SolaceVI didn't make this one unless it says so. Get add-ons only from people you trust."
+msgstr ""
+
+msgid "No Add-ons Yet"
+msgstr ""
+
+msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
+msgstr ""
+
+msgid "Get more"
+msgstr ""
+
+msgid "On Our Discord"
+msgstr ""
+
+msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one is a mod that runs in your game."
+msgstr ""
+
 #. app
+msgid "None in your game yet."
+msgstr ""
+
+msgid "Other mods that work in the menu."
+msgstr ""
+
+msgid "Put one in your mods folder and start the game. It shows up here."
+msgstr ""
+
+msgid "Version %s, by %s"
+msgstr ""
+
+msgid "Not there the last time you played"
+msgstr ""
+
+msgid "Get More"
+msgstr ""
+
+msgid "People share theirs on our Discord."
+msgstr ""
+
+msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
+msgstr ""
+
+msgid "%d add-on in your game"
+msgid_plural "%d add-ons in your game"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr ""
 

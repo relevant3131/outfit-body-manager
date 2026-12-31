@@ -3963,7 +3963,100 @@ msgstr "tatouages"
 msgid "jewelry"
 msgstr "bijoux"
 
+#. addon.cpp
+msgid "Add-ons"
+msgstr "Extensions"
+
+msgid "Other mods that work in this menu."
+msgstr "D'autres mods qui marchent dans ce menu."
+
+msgid "add-on"
+msgstr "extension"
+
+msgid "add-ons"
+msgstr "extensions"
+
+msgid "Not Running"
+msgstr "Pas en marche"
+
+msgid "This add-on isn't there any more. Start the game again to bring it back."
+msgstr "Cette extension n'est plus là. Relancez le jeu pour la retrouver."
+
+msgid "Not Answering"
+msgstr "Ne répond pas"
+
+msgid "Not answering"
+msgstr "Ne répond pas"
+
+msgid "This add-on stopped. The menu is fine. Start the game again, and tell whoever made the add-on."
+msgstr "Cette extension s'est arrêtée. Le menu va bien. Relancez le jeu et prévenez la personne qui l'a faite."
+
+msgid "Switched Off"
+msgstr "Désactivée"
+
+msgid "Switch it on below to use it."
+msgstr "Activez-la plus bas pour l'utiliser."
+
+msgid "This add-on"
+msgstr "Cette extension"
+
+msgid "Use This Add-on"
+msgstr "Utiliser cette extension"
+
+msgid "Off: it stays in your mods folder and does nothing."
+msgstr "Non : elle reste dans le dossier mods et ne fait rien."
+
+msgid "Made By"
+msgstr "Créée par"
+
+msgid "SolaceVI didn't make this one unless it says so. Get add-ons only from people you trust."
+msgstr "Elle n'est de SolaceVI que si c'est écrit. Prenez vos extensions seulement chez des gens de confiance."
+
+msgid "No Add-ons Yet"
+msgstr "Pas encore d'extensions"
+
+msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
+msgstr "Les extensions sont des mods qui apparaissent ici. Mettez-en une dans votre dossier mods et relancez le jeu."
+
+msgid "Get more"
+msgstr "En trouver d'autres"
+
+msgid "On Our Discord"
+msgstr "Sur notre Discord"
+
+msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one is a mod that runs in your game."
+msgstr "discord.gg/kd5SGZCt8M. Prenez vos extensions seulement chez des gens de confiance : chacune est un mod qui tourne dans votre jeu."
+
 #. app
+msgid "None in your game yet."
+msgstr "Aucune dans votre jeu pour l'instant."
+
+msgid "Other mods that work in the menu."
+msgstr "D'autres mods qui marchent dans le menu."
+
+msgid "Put one in your mods folder and start the game. It shows up here."
+msgstr "Mettez-en une dans votre dossier mods et lancez le jeu. Elle apparaîtra ici."
+
+msgid "Version %s, by %s"
+msgstr "Version %s, par %s"
+
+msgid "Not there the last time you played"
+msgstr "Absente la dernière fois que vous avez joué"
+
+msgid "Get More"
+msgstr "En trouver d'autres"
+
+msgid "People share theirs on our Discord."
+msgstr "Les gens partagent les leurs sur notre Discord."
+
+msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
+msgstr "Chaque extension est un mod qui tourne dans votre jeu : prenez-les seulement chez des gens de confiance. Cette appli n'en télécharge et n'en lance jamais. Pour en retirer une, supprimez ses fichiers du dossier mods."
+
+msgid "%d add-on in your game"
+msgid_plural "%d add-ons in your game"
+msgstr[0] "%d extension dans votre jeu"
+msgstr[1] "%d extensions dans votre jeu"
+
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr "Le dossier d'où tourne votre émulateur (celui qui contient le dossier mods)"
 

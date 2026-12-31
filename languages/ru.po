@@ -3966,7 +3966,101 @@ msgstr "татуировки"
 msgid "jewelry"
 msgstr "украшения"
 
+#. addon.cpp
+msgid "Add-ons"
+msgstr "Дополнения"
+
+msgid "Other mods that work in this menu."
+msgstr "Другие моды, которые работают в этом меню."
+
+msgid "add-on"
+msgstr "дополнение"
+
+msgid "add-ons"
+msgstr "дополнения"
+
+msgid "Not Running"
+msgstr "Не работает"
+
+msgid "This add-on isn't there any more. Start the game again to bring it back."
+msgstr "Этого дополнения больше нет. Перезапустите игру, чтобы вернуть его."
+
+msgid "Not Answering"
+msgstr "Не отвечает"
+
+msgid "Not answering"
+msgstr "Не отвечает"
+
+msgid "This add-on stopped. The menu is fine. Start the game again, and tell whoever made the add-on."
+msgstr "Это дополнение зависло. С меню всё в порядке. Перезапустите игру и сообщите автору дополнения."
+
+msgid "Switched Off"
+msgstr "Выключено"
+
+msgid "Switch it on below to use it."
+msgstr "Включите его ниже, чтобы пользоваться."
+
+msgid "This add-on"
+msgstr "Это дополнение"
+
+msgid "Use This Add-on"
+msgstr "Использовать дополнение"
+
+msgid "Off: it stays in your mods folder and does nothing."
+msgstr "Выкл.: остаётся в папке mods и ничего не делает."
+
+msgid "Made By"
+msgstr "Автор"
+
+msgid "SolaceVI didn't make this one unless it says so. Get add-ons only from people you trust."
+msgstr "Это сделано SolaceVI, только если так указано. Берите дополнения только у тех, кому доверяете."
+
+msgid "No Add-ons Yet"
+msgstr "Дополнений пока нет"
+
+msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
+msgstr "Дополнения — это моды, которые появляются здесь. Положите одно в папку mods и перезапустите игру."
+
+msgid "Get more"
+msgstr "Где взять ещё"
+
+msgid "On Our Discord"
+msgstr "В нашем Discord"
+
+msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one is a mod that runs in your game."
+msgstr "discord.gg/kd5SGZCt8M. Берите дополнения только у тех, кому доверяете: каждое — это мод, который работает в вашей игре."
+
 #. app
+msgid "None in your game yet."
+msgstr "В вашей игре пока нет ни одного."
+
+msgid "Other mods that work in the menu."
+msgstr "Другие моды, которые работают в меню."
+
+msgid "Put one in your mods folder and start the game. It shows up here."
+msgstr "Положите одно в папку mods и запустите игру. Оно появится здесь."
+
+msgid "Version %s, by %s"
+msgstr "Версия %s, автор: %s"
+
+msgid "Not there the last time you played"
+msgstr "Не было при последнем запуске игры"
+
+msgid "Get More"
+msgstr "Где взять ещё"
+
+msgid "People share theirs on our Discord."
+msgstr "Ими делятся в нашем Discord."
+
+msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
+msgstr "Каждое дополнение — это мод, который работает в вашей игре, поэтому берите их только у тех, кому доверяете. Приложение само ничего не скачивает и не запускает. Чтобы убрать дополнение, удалите его файлы из папки mods."
+
+msgid "%d add-on in your game"
+msgid_plural "%d add-ons in your game"
+msgstr[0] "%d дополнение в вашей игре"
+msgstr[1] "%d дополнения в вашей игре"
+msgstr[2] "%d дополнений в вашей игре"
+
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr "Папка, из которой запускается ваш эмулятор (та, где лежит папка mods)"
 

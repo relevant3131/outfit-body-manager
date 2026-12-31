@@ -3963,7 +3963,100 @@ msgstr "Tattoos"
 msgid "jewelry"
 msgstr "Schmuck"
 
+#. addon.cpp
+msgid "Add-ons"
+msgstr "Add-ons"
+
+msgid "Other mods that work in this menu."
+msgstr "Andere Mods, die in diesem Menü laufen."
+
+msgid "add-on"
+msgstr "Add-on"
+
+msgid "add-ons"
+msgstr "Add-ons"
+
+msgid "Not Running"
+msgstr "Läuft nicht"
+
+msgid "This add-on isn't there any more. Start the game again to bring it back."
+msgstr "Dieses Add-on ist nicht mehr da. Starte das Spiel neu, um es zurückzuholen."
+
+msgid "Not Answering"
+msgstr "Antwortet nicht"
+
+msgid "Not answering"
+msgstr "Antwortet nicht"
+
+msgid "This add-on stopped. The menu is fine. Start the game again, and tell whoever made the add-on."
+msgstr "Dieses Add-on hängt. Dem Menü geht es gut. Starte das Spiel neu und sag dem Ersteller Bescheid."
+
+msgid "Switched Off"
+msgstr "Ausgeschaltet"
+
+msgid "Switch it on below to use it."
+msgstr "Schalte es unten ein, um es zu benutzen."
+
+msgid "This add-on"
+msgstr "Dieses Add-on"
+
+msgid "Use This Add-on"
+msgstr "Dieses Add-on benutzen"
+
+msgid "Off: it stays in your mods folder and does nothing."
+msgstr "Aus: Es bleibt im mods-Ordner und tut nichts."
+
+msgid "Made By"
+msgstr "Von"
+
+msgid "SolaceVI didn't make this one unless it says so. Get add-ons only from people you trust."
+msgstr "Das hier ist nur von SolaceVI, wenn es dasteht. Hol dir Add-ons nur von Leuten, denen du vertraust."
+
+msgid "No Add-ons Yet"
+msgstr "Noch keine Add-ons"
+
+msgid "Add-ons are mods that show up here. Put one in your mods folder and start the game again."
+msgstr "Add-ons sind Mods, die hier auftauchen. Leg einen in deinen mods-Ordner und starte das Spiel neu."
+
+msgid "Get more"
+msgstr "Mehr holen"
+
+msgid "On Our Discord"
+msgstr "In unserem Discord"
+
+msgid "discord.gg/kd5SGZCt8M. Get add-ons only from people you trust: each one is a mod that runs in your game."
+msgstr "discord.gg/kd5SGZCt8M. Hol dir Add-ons nur von Leuten, denen du vertraust: Jedes ist ein Mod, der in deinem Spiel läuft."
+
 #. app
+msgid "None in your game yet."
+msgstr "Noch keine in deinem Spiel."
+
+msgid "Other mods that work in the menu."
+msgstr "Andere Mods, die im Menü laufen."
+
+msgid "Put one in your mods folder and start the game. It shows up here."
+msgstr "Leg eins in deinen mods-Ordner und starte das Spiel. Dann taucht es hier auf."
+
+msgid "Version %s, by %s"
+msgstr "Version %s, von %s"
+
+msgid "Not there the last time you played"
+msgstr "War beim letzten Spielen nicht da"
+
+msgid "Get More"
+msgstr "Mehr holen"
+
+msgid "People share theirs on our Discord."
+msgstr "In unserem Discord teilen Leute ihre."
+
+msgid "Each add-on is a mod that runs in your game, so get them only from people you trust. This app never downloads one or starts one for you. To take one out, delete its files from your mods folder."
+msgstr "Jedes Add-on ist ein Mod, der in deinem Spiel läuft. Hol sie dir also nur von Leuten, denen du vertraust. Diese App lädt nie eins herunter und startet keins für dich. Um eins zu entfernen, lösch seine Dateien aus dem mods-Ordner."
+
+msgid "%d add-on in your game"
+msgid_plural "%d add-ons in your game"
+msgstr[0] "%d Add-on in deinem Spiel"
+msgstr[1] "%d Add-ons in deinem Spiel"
+
 msgid "The folder your emulator runs from (the one with the mods folder in it)"
 msgstr "Der Ordner, aus dem dein Emulator läuft (der mit dem mods-Ordner drin)"
 

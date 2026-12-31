@@ -479,6 +479,22 @@ def main():
     assert "Home" in words() and app.st.font(solacevi_app.BOLD, 20).actual("family") == "Sora"
     app.destroy()
 
+    # add-ons (2.0.1): what the menu saw the last time, switched on and off for it
+    ini = mods / "SolaceVI" / "addons.ini"
+    app = solacevi_app.App(check_updates=False)
+    app.geometry("1000x780+0+0")
+    app.go("settings"), app.go("addons")
+    tidy(app, "add-ons-none")
+    app.back()
+    ini.write_text("# a line of words\nskirts=1|Short Skirts|1.1.0|Somebody|1\nold-one=0|Old One|1.0|Somebody|0\n", "utf-8")
+    app.go("addons")
+    tidy(app, "add-ons")
+    app.switch_addon("skirts")
+    assert ini.read_text("utf-8").splitlines()[1:] == ["skirts=0|Short Skirts|1.1.0|Somebody|1", "old-one=0|Old One|1.0|Somebody|0"], "only that one is changed"
+    app.back()
+    tidy(app, "add-ons-one")
+    app.destroy()
+
     # 150 % scaling, and a screen too small for the window: smaller, never cut off
     for scale, most in ((1.5, 1.5), (4, 1.6)):
         app = solacevi_app.App(check_updates=False, scale=scale)
