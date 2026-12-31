@@ -298,7 +298,7 @@ Get outfits and characters from other players, show off yours, get help with set
 
 - Wardrobe, Body Shape, Restore Character and Weather engine by ACDevkit and contributors (MIT). Body Shape and Face Shape research by Modmee, KLVS and Z-ROX. Snow on the Ground research from Dynamic Weather & Seasons by lagman-kgierek. [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT).
 - Lettering: Sora by The Sora Project Authors and Onest by The Onest Project Authors (SIL Open Font License).
-- SolaceVI is MIT licensed: see [LICENSE](LICENSE). All licences and full credits are in [NOTICE.md](NOTICE.md) and in the `licenses` folder of the release.
+- SolaceVI is under the SolaceVI License, all rights reserved: see [LICENSE](LICENSE). All licences and full credits are in [NOTICE.md](NOTICE.md) and in the `licenses` folder of the release.
 
 <details>
 <summary><b>For developers</b></summary>

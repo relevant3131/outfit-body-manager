@@ -1,7 +1,7 @@
 # Credits and licences
 
-SolaceVI is MIT licensed ([LICENSE](LICENSE)). It builds on the projects below, each under its own
-licence; the licence texts are in the `licenses\` folder of every release.
+SolaceVI is under the SolaceVI License, all rights reserved ([LICENSE](LICENSE)). It builds on the projects below, each
+under its own licence; the licence texts are in the `licenses\` folder of every release.
 
 - **Wardrobe, body and weather engine** (`menu/engine/`, built into `SolaceVI.asi`): based on Kerosene by ACDevkit and
   contributors (https://github.com/ACDevkit/Kerosene), MIT License: `menu/engine/LICENSE`, shipped as
