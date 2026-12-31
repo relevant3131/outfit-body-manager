@@ -1,27 +1,3 @@
 {
-  "addons": [
-    {
-      "id": "shorter-skirts",
-      "name": "Shorter Skirts",
-      "author": "relevant3131",
-      "version": "1.0.1",
-      "about": {
-        "en": "A test entry."
-      },
-      "needs": "2.0.0",
-      "page": "https://github.com/relevant3131/shorter-skirts",
-      "download": "https://github.com/relevant3131/shorter-skirts/releases/download/release/ShorterSkirts-1.0.1.zip",
-      "size": 397909,
-      "sha256": "44c18cd36b52557059140a01555d4b10155c5af206949e3b0564c08f23b7660b",
-      "files": {
-        "Shorter Skirts/Pleated Mini/settings.ini": "2467c87bd70aa0ba3dcaae2b9ffab1d505a09ce8e2698872029cd2277f3aa181",
-        "Shorter Skirts/Pleated Mini/shape.bin": "e1bc53f35445a3bcd6c2d9ccdca66efc90c0bad347962d50f597f7217318bd4f",
-        "ShorterSkirts.asi": "82f862c34d2f97234fc9a6afd7924d0baa83ac91dfb0887f9c9753b65c6efed6",
-        "Shorter Skirts/INSTALL.txt": "c0075991ce6a4d42b2a50536cdbbdadb696d19fe3f9a0051de7ac464a912b429",
-        "Shorter Skirts/LICENSE.txt": "ce12dc9b6ee7119730dda704b21019cbf28e76a5bca9b0de5a2b5848daf13e04",
-        "Shorter Skirts/NOTICE.txt": "61f4b6ba26a4fd476c4bf5efa0300aa4b9e9a1542654ed98ccf18527d4c440dc"
-      },
-      "makes": []
-    }
-  ]
+  "addons": []
 }
