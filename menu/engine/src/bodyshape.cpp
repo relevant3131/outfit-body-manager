@@ -48,6 +48,7 @@
 //     session and says so;
 //   - nothing is written while every slider is at its start; Unload the engine puts the character's own body back.
 #include "svi_engine.h"
+#include "clothesfit.h"
 #include "standing.h"
 
 #include <atomic>
@@ -1041,22 +1042,8 @@ template <class T> struct Ring {
     T* fresh() { T* s = &sets[next]; next = (next + 1) % 3; *s = T{}; return s; }
 };
 
-// SolaceVI 1.1.4: is the bone's value still the one we wrote? Within a hair, not to the last bit: the game
-// can hand back what we wrote rounded (or nudged by its own pass over the pose), and an exact compare then took our
-// value for the game's own and added the offset on top of it again, frame after frame. Walking, a player's thighs (the
-// clothes fit around them) kept growing. A value the game really wrote anew is far from ours.
-inline bool stillOurs(const float* d, const float* last, float tol) {
-    return std::fabs(d[0] - last[0]) <= tol && std::fabs(d[1] - last[1]) <= tol && std::fabs(d[2] - last[2]) <= tol;
-}
-// The game's own value taken as the base, kept near the bone's rest (the value first seen, before anything of ours): a
-// base that has wandered further than any pose moves the bone is ours coming back, and goes back to the rest.
-inline void takeBase(float* bt, const float* d, float* rest, bool& restSeen, float spread) {
-    bt[0] = d[0], bt[1] = d[1], bt[2] = d[2];
-    if (!restSeen) { memcpy(rest, bt, 12); restSeen = true; return; }
-    const float dx = bt[0] - rest[0], dy = bt[1] - rest[1], dz = bt[2] - rest[2];
-    const float r = std::sqrt(rest[0] * rest[0] + rest[1] * rest[1] + rest[2] * rest[2]);
-    if (std::sqrt(dx * dx + dy * dy + dz * dz) > spread + r * 0.25f) memcpy(bt, rest, 12);
-}
+using clothesfit::stillOurs;
+using clothesfit::takeBase;
 
 // ---- face shape -----------------------------------------------------------------------------
 struct FaceEnt { int slot = -1, bone = -1; float t[3] = {0, 0, 0}, s[3] = {1, 1, 1}, lt[3] = {}, bt[3] = {}, ls[3] = {}, bs[3] = {1, 1, 1}, rt[3] = {}, rs[3] = {1, 1, 1}; bool seen = false, rtSeen = false, rsSeen = false; };
@@ -1128,7 +1115,7 @@ bool faceBind(uintptr_t ped, const Shape& sh) {
         e.slot = slot, e.bone = b;
         if (live && live->skel == S->skel)  // what is known of the game's own values carries over
             for (int i = 0; i < live->n; ++i)
-                if (live->e[i].slot == slot && live->e[i].seen) {
+                if (live->e[i].bone == b && live->e[i].slot == slot && live->e[i].seen) {  // (2.0.1: the same bone, not another one's at its place)
                     memcpy(e.lt, live->e[i].lt, 12), memcpy(e.bt, live->e[i].bt, 12), memcpy(e.ls, live->e[i].ls, 12), memcpy(e.bs, live->e[i].bs, 12);
                     memcpy(e.rt, live->e[i].rt, 12), memcpy(e.rs, live->e[i].rs, 12);
                     e.rtSeen = live->e[i].rtSeen, e.rsSeen = live->e[i].rsSeen;
@@ -1177,7 +1164,7 @@ bool faceBind(uintptr_t ped, const Shape& sh) {
 }
 
 // ---- bounce -----------------------------------------------------------------------------------
-struct BounceEnt { int slot = -1, pslot = -1, grp = 0, side = 0; float bt[3] = {}, lt[3] = {}, rt[3] = {}, x[3] = {}, v[3] = {}; bool seen = false, init = false, rtSeen = false; };
+struct BounceEnt { int bone = -1, slot = -1, pslot = -1, grp = 0, side = 0; float bt[3] = {}, lt[3] = {}, rt[3] = {}, x[3] = {}, v[3] = {}; bool seen = false, init = false, rtSeen = false; };
 struct BounceSet { uintptr_t skel = 0; int n = 0, slots = 0; float amt[2] = {}, k = 0, c = 0; int64_t last = 0; BounceEnt e[4]; };
 Ring<BounceSet> g_bounce;
 constexpr float kBounceMax = 0.05f;  // metres a bone may leave its place
@@ -1271,17 +1258,17 @@ bool bounceBind(uintptr_t ped, const Shape& sh) {
             const int sl = slotOf(s, b), ps = b >= 0 ? slotOf(s, parentOf(s, b)) : -1;
             if (sl < 0 || ps < 0) continue;
             BounceEnt& e = S->e[S->n++];
-            e.slot = sl, e.pslot = ps, e.grp = g, e.side = k;
+            e.bone = b, e.slot = sl, e.pslot = ps, e.grp = g, e.side = k;
             if (live && live->skel == S->skel)  // the swing carries over
                 for (int i = 0; i < live->n; ++i)
-                    if (live->e[i].slot == sl) e = live->e[i], e.grp = g, e.side = k, e.pslot = ps;
+                    if (live->e[i].bone == b && live->e[i].slot == sl) e = live->e[i], e.grp = g, e.side = k, e.pslot = ps;
         }
     g_bounce.live.store(S, std::memory_order_release);
     return true;
 }
 
 // ---- clothes fit ------------------------------------------------------------------------------
-struct FitEnt { int slot = -1, grp = 0, pslot = -1, follow = -1; float fw = 0, bt[3] = {}, lt[3] = {}, rt[3] = {}; bool seen = false, rtSeen = false; };
+struct FitEnt { clothesfit::Bone b; int grp = 0, parent = -1, follow = -1; float fw = 0; };
 struct FitSet { uintptr_t skel = 0; int n = 0, slots = 0; float off[NFIT] = {}; FitEnt e[NFB]; };
 Ring<FitSet> g_fit;
 // Which bounce spring a garment bone lies over (0/1 breasts, 2/3 butt; -1 none), and how much of its swing it takes.
@@ -1306,44 +1293,50 @@ void fitPose(uintptr_t skel) {
     const int n = *reinterpret_cast<int32_t*>(skel + 0x1D8);
     if (!buf || n != S->slots) return;
     const bool swing = g_swingSkel.load(std::memory_order_relaxed) == skel;  // g_swing is of this pass
+    const unsigned count = *reinterpret_cast<uint32_t*>(skel + 0x1D4);
+    const short* tab = reinterpret_cast<const short*>(buf + size_t(2 * n + 1) * 48);
     bool wrote = false;
     for (int i = 0; i < S->n; ++i) {
         FitEnt& e = S->e[i];
-        if (e.slot < 0 || e.slot >= n) continue;
+        const int slot = clothesfit::place(e.b, tab, count, n);
+        if (slot < 0) continue;
         float jl[3] = {0, 0, 0};  // the swing of the body under this bone, in its parent's space
-        if (swing && e.follow >= 0 && e.pslot >= 0 && e.pslot < n) {
-            const float* P = reinterpret_cast<const float*>(buf + size_t(n + 1 + e.pslot) * 48);
+        const int pslot = e.parent >= 0 && unsigned(e.parent) < count ? tab[e.parent] : -1;
+        if (swing && e.follow >= 0 && pslot >= 0 && pslot < n) {
+            const float* P = reinterpret_cast<const float*>(buf + size_t(n + 1 + pslot) * 48);
             const float qc[4] = {-P[0], -P[1], -P[2], P[3]};
             const float wo[3] = {g_swing[e.follow][0] * e.fw, g_swing[e.follow][1] * e.fw, g_swing[e.follow][2] * e.fw};
             qrot(qc, wo, jl);
             for (int a = 0; a < 3; ++a) jl[a] = std::fabs(P[8 + a]) > 1e-3f ? jl[a] / P[8 + a] : 0.f;
             if (!std::isfinite(jl[0] + jl[1] + jl[2])) jl[0] = jl[1] = jl[2] = 0;
         }
-        float* d = reinterpret_cast<float*>(buf + size_t(e.slot) * 48);
-        if (!e.seen || !stillOurs(d + 4, e.lt, 2e-4f)) takeBase(e.bt, d + 4, e.rt, e.rtSeen, 0.03f);
-        if (e.grp >= kFitAxial) {  // longer along its own line; the arm length is shared by upper arm and forearm
-            const float al = vlen(e.bt);
-            const float ao = std::max(0.f, S->off[e.grp]) * (e.grp == 7 ? 0.5f : 1.f);
-            if (!std::isfinite(al) || al < 0.01f) continue;
-            const float k = 1.f + ao / al;
-            const float at[3] = {e.bt[0] * k, e.bt[1] * k, e.bt[2] * k};
-            d[4] = at[0], d[5] = at[1], d[6] = at[2];
-            memcpy(e.lt, at, 12);
-            e.seen = wrote = true;
-            continue;
-        }
-        // outward: away from the body bone's own line (its x axis runs along the bone)
-        const float len = std::sqrt(e.bt[1] * e.bt[1] + e.bt[2] * e.bt[2]);
-        if (!std::isfinite(len)) continue;
-        float o = len < 0.01f ? 0.f : S->off[e.grp];
-        if (o < -len * 0.8f) o = -len * 0.8f;  // never through the bone
-        const float ul = len < 0.01f ? 1.f : len;
-        const float nt[3] = {e.bt[0] + jl[0], e.bt[1] + e.bt[1] / ul * o + jl[1], e.bt[2] + e.bt[2] / ul * o + jl[2]};
-        d[4] = nt[0], d[5] = nt[1], d[6] = nt[2];
-        memcpy(e.lt, nt, 12);
-        e.seen = wrote = true;
+        float* d = reinterpret_cast<float*>(buf + size_t(slot) * 48);
+        clothesfit::base(e.b, d + 4);
+        float to[3];
+        // (the arm length is shared by upper arm and forearm)
+        if (!(e.grp >= kFitAxial ? clothesfit::longer(e.b, S->off[e.grp] * (e.grp == 7 ? 0.5f : 1.f), to) : clothesfit::outward(e.b, S->off[e.grp], jl, to))) continue;
+        clothesfit::wrote(e.b, d + 4, to);
+        wrote = true;
     }
     if (wrote) reinterpret_cast<UpdateFn>(g_base + kSkelUpdate)(skel);
+}
+// For the log, a second after the last change: the fit that's on, and the parts of it that nothing they wear can follow.
+std::string g_fitSay = "none";
+double g_fitSayAt = 0;
+void sayFit(const Shape& sh, const std::set<int>& has) {
+    std::string on, still;
+    for (int i = 0; i < NFIT; ++i) {
+        if (sh.fit[i] == 0) continue;
+        on += util::fmt("%s%s %+.1f cm", on.empty() ? "" : ", ", kFit[i].key, double(sh.fit[i]));
+        if (!has.count(i)) still += (still.empty() ? "" : ", ") + std::string(kFit[i].key);
+    }
+    std::string is = on.empty() ? "none" : still.empty() ? on : on + "; nothing they have on can move at: " + still;
+    if (is != g_fitSay) g_fitSay = std::move(is), g_fitSayAt = util::now() + 1.0;
+}
+void fitSaid(double now) {
+    static std::string last = "none";
+    if (now < g_fitSayAt || g_fitSay == last) return;
+    util::log("bodyshape: clothes fit on: %s", (last = g_fitSay).c_str());
 }
 bool fitBind(uintptr_t ped, const Shape& sh) {
     if (!anyFit(sh) && !anyBounce(sh)) { g_fit.live.store(nullptr, std::memory_order_release); return true; }
@@ -1353,22 +1346,26 @@ bool fitBind(uintptr_t ped, const Shape& sh) {
     FitSet* S = g_fit.fresh();
     S->skel = s.obj, S->slots = s.n;
     for (int c = 0; c < NFIT; ++c) S->off[c] = std::min(kFitHi, std::max(kFit[c].lo, sh.fit[c])) * 0.01f;
-    for (const FitBone& b : kFitBones) {
+    std::set<int> has;
+    for (int id = 0; id < NFB; ++id) {
+        const FitBone& b = kFitBones[id];
         float fw = 0;
         int follow = followOf(b.name, fw);
         if (follow >= 0 && sh.bounce[follow / 2] <= 0) follow = -1;
         if (S->off[b.grp] == 0 && follow < 0) continue;
         const int bi = boneIndex(s.obj, b.name), slot = slotOf(s, bi);
         if (slot < 0) continue;
-        int pslot = -1;
-        if (follow >= 0 && (pslot = slotOf(s, parentOf(s, bi))) < 0) follow = -1;
+        has.insert(b.grp);
+        const int parent = follow >= 0 ? parentOf(s, bi) : -1;
+        if (parent < 0) follow = -1;
         if (S->off[b.grp] == 0 && follow < 0) continue;
         FitEnt& e = S->e[S->n++];
+        e.b.id = id, e.b.bone = bi, e.b.slot = slot, e.grp = b.grp, e.parent = parent, e.follow = follow, e.fw = fw;
         if (live && live->skel == S->skel)
             for (int i = 0; i < live->n; ++i)
-                if (live->e[i].slot == slot) e = live->e[i];
-        e.slot = slot, e.grp = b.grp, e.pslot = pslot, e.follow = follow, e.fw = fw;
+                if (live->e[i].b.id == id) clothesfit::carry(e.b, live->e[i].b);
     }
+    sayFit(sh, has);
     g_fit.live.store(S, std::memory_order_release);
     return true;
 }
@@ -2527,6 +2524,7 @@ void tick(double now) {
             g_fit.live.store(nullptr);
         }
         g_hlOff.store(0);
+        g_boundSkel = 0;  // 2.0.1: back on the same body, face, fit and bounce are bound again
         return;
     }
     Shape& sh = g_s[who];
@@ -2601,6 +2599,8 @@ void tick(double now) {
     const bool changed = g_bodyDirty || g_faceDirty || g_fitDirty || g_bounceDirty;
     g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = false;
     applyPose(ped, sh, now, changed);
+    if (!anyFit(sh)) sayFit(sh, {});
+    fitSaid(now);
 #else
     (void)now;
 #endif
@@ -3161,7 +3161,10 @@ float testOldSize(float was, float theirs) {  // the tests: Jason's size after s
     g_s[JASON] = keep;
     return is;
 }
-std::string bodyText(const std::string& whoName_) {
+// 2.0.1 (Hanna on Clothes Fit, 31 Dec: "it is not saving"): with the clothes fit in it, as "fit_hips=2" (fit false: without; older
+// versions pass those over). Without it a change of only the fit was no change: the look you switched away from kept the fit from
+// before it, and Undo brought an older one back. And a swap left the fit of the one before on the next one.
+std::string bodyText(const std::string& whoName_, bool fit) {
     load();
     const int who = serviceWho(whoName_);
     if (who < 0) return "";
@@ -3169,7 +3172,53 @@ std::string bodyText(const std::string& whoName_) {
     std::string out = util::fmt("size=%g", double(s.size));
     for (int i = 0; i < NC; ++i)
         if (s.body[i] != 0) out += util::fmt(";%s=%g", kControls[i].key, double(s.body[i]));
+    for (int i = 0; i < NFIT && fit; ++i)
+        if (s.fit[i] != 0) out += util::fmt(";fit_%s=%g", kFit[i].key, double(s.fit[i]));
     return out;
+}
+// Everything the Body Shape pages set, to see whether anything of it changed: a look with only Face Shape or Bounce changed has to be kept too.
+std::string shapeText(const std::string& whoName_) {
+    std::string out = bodyText(whoName_);
+    const int who = serviceWho(whoName_);
+    if (who < 0) return out;
+    const Shape& s = g_s[who];
+    for (int i = 0; i < NF; ++i)
+        if (s.face[i] != 0) out += util::fmt(";face_%s=%g", kFace[i].key, double(s.face[i]));
+    for (int i = 0; i < 4; ++i)
+        if (s.bounce[i] != kBounce[i].def) out += util::fmt(";bounce_%s=%g", kBounce[i].key, double(s.bounce[i]));
+    return s.stand ? out : out + ";bend";
+}
+// 2.0.1 (Hanna: "this should save per body and outfit saves"): what an outfit holds of the fit: the rows that move clothes. Shoulder Width and
+// Arm Length move the body, so they stay with bodies and characters. False: no sliders on who you are now.
+bool clothesFit(json::Value* out) {
+    load();
+    const int who = serviceWho("");
+    *out = json::Value::object();
+    for (int i = 0; i < kFitAxial && who >= 0; ++i)
+        if (g_s[who].fit[i] != 0) out->set(kFit[i].key, json::Value::number(g_s[who].fit[i]));
+    return who >= 0;
+}
+bool setClothesFit(const json::Value& in) {
+    load();
+    const int who = serviceWho("");
+    if (who < 0 || in.type != json::Value::Object) return false;
+    for (int i = 0; i < kFitAxial; ++i) {
+        const double v = in.n(kFit[i].key, 0);
+        g_s[who].fit[i] = std::isfinite(v) ? std::min(kFitHi, std::max(kFit[i].lo, float(v))) : 0.f;
+    }
+    g_fitDirty = true;
+    touch();
+    ui::refresh();
+    return true;
+}
+void noFit(const std::string& whoName_) {  // somebody else's body went on: the fit was for the one before
+    load();
+    const int who = serviceWho(whoName_);
+    if (who < 0 || !anyFit(g_s[who])) return;
+    for (float& v : g_s[who].fit) v = 0.f;
+    g_fitDirty = true;
+    touch();
+    ui::refresh();
 }
 // 2.0.0 beta 5: you became somebody else: their sliders start at their own body, and what was set on the one before is forgotten.
 // same (beta 5.1): they're put on again over the very ped you are. Then what's known of that ped's own body, and what of ours is on
@@ -3335,6 +3384,7 @@ void setBodyText(const std::string& text, const std::string& whoName_) {
     if (who < 0 || text.empty()) return;
     Shape& s = g_s[who];
     for (float& v : s.body) v = 0.f;
+    for (float& v : s.fit) v = 0.f;
     s.size = 100.f;
     for (const std::string& kv : util::split(text, ';')) {
         const size_t eq = kv.find('=');
@@ -3345,8 +3395,10 @@ void setBodyText(const std::string& text, const std::string& whoName_) {
         if (k == "size") s.size = std::min(200.f, std::max(kLeastPct, v));
         for (int i = 0; i < NC; ++i)
             if (k == kControls[i].key) s.body[i] = std::min(150.f, std::max(-100.f, v));
+        for (int i = 0; i < NFIT; ++i)
+            if (k == std::string("fit_") + kFit[i].key) s.fit[i] = std::min(kFitHi, std::max(kFit[i].lo, v));
     }
-    g_bodyDirty = true;
+    g_bodyDirty = g_fitDirty = true;
     touch();
     ui::refresh();
 }

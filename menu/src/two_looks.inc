@@ -145,7 +145,7 @@ uint64_t lookSig() {
     for (const auto& x : v) mix(x.first), mix(x.second);
     std::string face, body;
     faces::swapIds(&face, &body);
-    for (char c : bodyshape::bodyText() + "|" + face + "|" + body + "|" + director::leadSizesText()) mix(uint8_t(c));
+    for (char c : bodyshape::shapeText() + "|" + face + "|" + body + "|" + director::leadSizesText()) mix(uint8_t(c));
     uint32_t set = 0, facial = 0;
     haircolour::chosen(game::lead(), &set, &facial);
     mix(set), mix(facial);
@@ -228,7 +228,8 @@ const char* unreadable() {  // why what's on them can't be kept now (null: it ca
     if (failsafe::broken()) return "the game took them apart";
     return faces::lookHolds(game::lead()) ? nullptr : "their swap isn't on whole";
 }
-bool settled(double now) { return now - g_watch.arrived > kSettle || faces::pressedAt() > g_watch.arrived; }
+// (2.0.1: a slider too: moved in the first 45 s after a look went on, it was taken for what the look had brought, and never kept)
+bool settled(double now) { return now - g_watch.arrived > kSettle || std::max(faces::pressedAt(), omui::slidAt()) > g_watch.arrived; }
 bool notKept(int w, const char* why, const char* no) {  // the same answer over and over is said once
     static std::string last;
     const std::string is = util::fmt("%s not kept (%s): %s", leadIs(w), why, no);

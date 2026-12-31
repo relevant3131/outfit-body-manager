@@ -88,6 +88,14 @@ def clean_outfit(outfit):
     return ",".join(tokens)
 
 
+def clean_fit(fit):
+    """2.0.1: an outfit's clothes fit (centimetres by row), or None: saved before it was kept, or not one (the outfit goes without it)."""
+    try:
+        return clean_shape({"fit": fit})["fit"]
+    except CodeError:
+        return None
+
+
 SWAP_KEYS = ("face_of", "body_of")
 MODEL_RE = re.compile(r"^[a-z0-9_]{0,64}$")
 STYLE_RE = re.compile(r"^[0-9A-F]{8}:[0-9A-F]{8}:[0-9A-F]{16}:[0-9A-F]{8}:-?[0-9]$")  # item:category:key:gender (1.1.0)
@@ -261,6 +269,7 @@ class Item:
     folder: str = ""          # 1.3.3 (Hanna: "have folders we can put them in"): the folder it's in, "" none
     face_of: str = ""         # OUTFITS: whose face the character had when it was saved (a model name, "" their own)
     body_of: str = ""         # OUTFITS: whose body
+    fit: dict = None          # OUTFITS: the clothes fit it was saved with; None: saved before 2.0.1, the menu leaves it as it is
     data: dict = field(default_factory=dict)  # POSES, SCENES, THEMES: what the game saved, as it saved it
 
     def payload(self):
@@ -275,6 +284,8 @@ class Item:
             d["face_of"] = self.face_of
         if self.kind == OUTFITS and self.body_of:
             d["body_of"] = self.body_of
+        if self.kind == OUTFITS and self.fit is not None:
+            d["fit"] = self.fit  # (older versions pass it over)
         return d
 
     def pieces(self):
@@ -287,7 +298,7 @@ class Item:
             return self.kind, json.dumps(self.data, sort_keys=True)
         shape = json.dumps({k: v for k, v in self.shape.items() if k != "who"}, sort_keys=True)
         if self.kind == OUTFITS:
-            return OUTFITS, self.who, tuple(sorted(self.outfit.split(",")))  # hair and makeup too, not only pieces()
+            return OUTFITS, self.who, tuple(sorted(self.outfit.split(","))), tuple(sorted((k, v) for k, v in (self.fit or {}).items() if v))  # hair and makeup too, not only pieces()
         if self.kind == BOTH:
             return BOTH, self.who, tuple(sorted(self.outfit.split(","))), shape
         return BODIES, shape
@@ -460,6 +471,7 @@ def validate(item: Item) -> Item:
     for attr in ("face_of", "body_of"):
         v = getattr(item, attr)
         setattr(item, attr, v if item.kind == OUTFITS and isinstance(v, str) and MODEL_RE.match(v) else "")
+    item.fit = clean_fit(item.fit) if item.kind == OUTFITS and item.fit is not None else None
     if isinstance(item.created, bool) or not isinstance(item.created, int) or not 0 <= item.created <= 4_102_444_800:
         raise CodeError("bad date")
     return item
@@ -538,7 +550,7 @@ class Library:
                     file=file, saved_by=str(d.get("saved_by", ""))[:16], pinned=d.get("pinned") is True,
                     folder=clean_folder(d.get("folder", "")),
                     face_of=d.get("face_of", "") if isinstance(d.get("face_of", ""), str) else "",
-                    body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "")
+                    body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "", fit=d.get("fit"))
         return validate(item)
 
     def items(self, kind):
@@ -607,6 +619,8 @@ class Library:
             d["face_of"] = item.face_of
         if item.body_of:
             d["body_of"] = item.body_of
+        if item.kind == OUTFITS and item.fit is not None:
+            d["fit"] = item.fit
         return json.dumps(d, indent=2) + "\n"
 
     def add(self, item: Item) -> Item:
@@ -625,7 +639,7 @@ class Library:
     def duplicate(self, item: Item) -> Item:
         """A copy under the next free name: "Beach Day (2)"."""
         copy = Item(kind=item.kind, name=item.name, who=item.who, outfit=item.outfit, shape=json.loads(json.dumps(item.shape)),
-                    face_of=item.face_of, body_of=item.body_of, data=json.loads(json.dumps(item.data)))
+                    face_of=item.face_of, body_of=item.body_of, fit=json.loads(json.dumps(item.fit)), data=json.loads(json.dumps(item.data)))
         base, n = item.name, 2
         taken = self.names(item.kind)
         while True:
@@ -930,7 +944,7 @@ def decode(code: str) -> Item:
                 outfit=d.get("outfit", "") if kind != BODIES else "",
                 shape=d.get("shape", {}) if kind != OUTFITS else {},
                 face_of=d.get("face_of", "") if isinstance(d.get("face_of", ""), str) else "",
-                body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "")
+                body_of=d.get("body_of", "") if isinstance(d.get("body_of", ""), str) else "", fit=d.get("fit"))
     if kind == BODIES and not item.who and isinstance(item.shape, dict) and item.shape.get("who") in ("jason", "lucia"):
         item.who = item.shape["who"]
     return validate(item)
@@ -999,7 +1013,7 @@ def decode_all(code: str):
                         shape=x.get("shape", {}) if kind != OUTFITS else {}, created=created if isinstance(created, int) and not isinstance(created, bool) else 0,
                         pinned=x.get("pinned") is True, folder=clean_folder(x.get("folder", "")),
                         face_of=x.get("face_of", "") if isinstance(x.get("face_of", ""), str) else "",
-                        body_of=x.get("body_of", "") if isinstance(x.get("body_of", ""), str) else "")
+                        body_of=x.get("body_of", "") if isinstance(x.get("body_of", ""), str) else "", fit=x.get("fit"))
             items.append(validate(item))
         except (CodeError, KeyError, TypeError, AttributeError):
             bad += 1
@@ -1302,6 +1316,19 @@ if __name__ == "__main__":
         # 1.3.9: a swapped body's save holds the sliders as they are, and your own from before the swap apart from them
         edited = Item(kind=BODIES, name="Edited", who="lucia", shape={**b.shape, "own_body": "size=100;belly_fat=20"})
         assert decode(encode(edited)).shape.get("own_body") == "size=100;belly_fat=20"
+        # 2.0.1: an outfit's clothes fit stays in its file and its code, whatever the app does with it; without one it says nothing of it
+        fitted = lib.add(Item(kind=OUTFITS, name="Fitted", who="lucia", outfit=o.outfit, fit={"hips": 2.5, "waist": -1}))
+        assert not lib.find_same(Item(kind=OUTFITS, name="x", who="lucia", outfit=o.outfit, fit={"hips": 1})) and "fit" not in json.loads(lib.to_json(o)) and "fit" not in o.payload()
+        for again in (lib.read(OUTFITS, fitted.file), decode(encode(fitted)), decode_all(encode_all([fitted]))[0][0], lib.duplicate(fitted), lib.rename(fitted, "Fitted Too"), lib.set_pinned(fitted, True)):
+            assert again.fit == {"hips": 2.5, "waist": -1.0}, again
+        lib.export_file(fitted, Path(tmp) / "fitted.json")
+        assert read_file(Path(tmp) / "fitted.json").fit == fitted.fit and decode(encode(o)).fit is None
+        for bad in ("x", {"hips": "2"}, {"hips": 1e9}, {"Hips!": 1}, [1]):
+            assert validate(Item(kind=OUTFITS, name="x", who="lucia", outfit=o.outfit, fit=bad)).fit is None
+        assert decode(encode(Item(kind=OUTFITS, name="x", who="lucia", outfit=o.outfit, fit={}))).fit == {}  # saved with none on: that puts it to none
+        for x in lib.items(OUTFITS):
+            if x.name.startswith("Fitted"):
+                lib.delete(x)
         # an outfit and a body together: who is required, both parts kept, its own folder
         bo = lib.add(Item(kind=BOTH, name="Beach Look", who="lucia", outfit=o.outfit, shape=b.shape))
         assert (Path(tmp) / "library" / "both" / "beach-look.json").is_file() and lib.items(BOTH)[0].shape["size"] == 105.0

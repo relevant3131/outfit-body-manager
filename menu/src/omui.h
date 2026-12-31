@@ -101,6 +101,7 @@ const std::vector<PadCombo>& lockButtons();  // Lock Controls' (lock.inc); press
 int lockButtonIndex();
 bool controlsLocked();
 void setUndo(void (*undo)());              // what the Undo key and combo do
+double slidAt();  // 2.0.1: when a slider was moved last
 void setOnAction(void (*onAction)());      // 1.2.0: called whenever a row is selected or Undo pressed (the player acts)
 
 void loadSettings();

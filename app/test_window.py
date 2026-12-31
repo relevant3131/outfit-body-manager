@@ -451,6 +451,11 @@ def main():
     app.st.settle(4)
     assert rows < 25 and took < 1.5 and app.st.area.off == round(app.st.area.most() * app.s), (rows, took)
     tidy(app, "many-end")
+    # 2.0.1: an outfit's clothes fit goes along when it's put together with somebody's body, whose shoulders stay
+    fitted = lib.add(Item(kind=OUTFITS, name="Fitted", who="lucia", outfit="12510F45,8806044F", fit={"hips": 2}))
+    wide = lib.add(Item(kind=BODIES, name="Wide", who="lucia", shape={"fit": {"hips": 5, "waist": 1, "shoulder_w": 3}, "size": 100}))
+    app.save_combined(fitted, wide, "Fitted And Wide")
+    assert next(i for i in lib.items(BOTH) if i.name == "Fitted And Wide").shape["fit"] == {"shoulder_w": 3.0, "hips": 2.0}
     app.destroy()
 
     # another language: at once, in Russian letters too, shared with the menu in the game, and what's saved stays as it was
