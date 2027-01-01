@@ -1585,7 +1585,7 @@ bool naturalPiece(uint32_t item, uint32_t cat);  // a model's own brows or nails
 std::vector<metaped::Worn> selfFor(const std::vector<metaped::Worn>& on, const std::vector<metaped::Worn>& saved);  // `saved` for who's there: their own brows and nails count as the saved ones
 bool loosePiece(uint32_t item, uint32_t cat);  // clothes and accessories in a place metaped::listable doesn't know (grillz, anklets, towels, some glasses)
 std::vector<metaped::Worn> savedSelf(const std::string& list);  // its self pieces, and its loose ones
-int selfOff(const Ped& p, const std::vector<metaped::Worn>& saved, const std::string& what);  // worker: the self and loose pieces on p that aren't in `saved` off
+int selfOff(const Ped& p, const std::vector<metaped::Worn>& saved, const std::string& what, bool looseOnly = false);  // worker: the self and loose pieces on p that aren't in `saved` off
 void layersWanted(const Ped& p, const std::vector<metaped::Worn>& saved);  // Body Layers: one of these taken off there may go on again
 bool pickPending();  // a hair colour picked and not on yet
 // 1.3.9 (Nate: "hair color and style should be tied to outfit saves"): the hair in an outfit's list. "hairset:<hair>:<facial
@@ -1626,6 +1626,7 @@ bool baseClothes(uint32_t item, uint32_t cat);  // one of those
 bool bodyPiece(uint32_t item, uint32_t cat);    // metaped::bodyPart, without those: a part of the person
 bool clothing(uint32_t item, uint32_t cat);     // isClothingCat, with those
 unsigned covers(uint32_t item, uint32_t cat);   // metaped::coverage, with those (a person's own layers cover nothing)
+unsigned covering(const metaped::Worn& x);      // the same, and a loose piece (a bra) by the list it's in
 // 1.3.9 (Nate: "the ONLY thing the saved outifts and character saves should know is what is visually being worn when saved"):
 // a list about to be saved, held against what's on them: a piece the game's wardrobe or the menu's own list says is worn and
 // that isn't on them goes out of it, and it's marked as one that holds every kind of clothes (UNDER below). MISSED: what's

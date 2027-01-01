@@ -2,6 +2,14 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.2
+
+### Clothes from the ped staying on
+
+- With **Wear anything together** switched on in Leonida Outfitters, the ped's own trousers or top no longer stay on under the clothes you saved. Mixes you choose yourself stay on
+- Loading a character takes off the ped's own bra, glasses and bracelets when they aren't part of the save
+- Going back to Jason or Lucia leaves none of the ped's glasses, bracelets or tops on them
+
 ## 2.0.1
 
 ### Add-ons

@@ -754,6 +754,7 @@ bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d, c
 // off by item, missing ones back on by their own key (loaded first). True when only the head or body (if anything)
 // still differs; *d says what's left.
 bool g_saidKept = false;  // said once per way back (each dressing checks again)
+bool hasItem(const std::vector<metaped::Worn>& v, uint32_t item);
 bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d) {
     // A piece that didn't go on isn't tried again (each try waits for its files). One that went on and was then replaced
     // is: 0.13.1, in game, Jason's T-shirt went back on, the game put the one of the outfit it keeps for him in its place,
@@ -764,6 +765,15 @@ bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d)
         v.erase(std::remove_if(v.begin(), v.end(), [&tried](const metaped::Worn& x) { return std::find(tried.begin(), tried.end(), x.item) != tried.end(); }),
                 v.end());
     };
+    // 2.0.2: and what the look brought in a place metaped::listable doesn't know (a bra, glasses, a bracelet on the left wrist):
+    // it isn't counted with the rest (the game's dressing brings some of those by itself), so it stayed on them. Off once.
+    std::vector<metaped::Worn> on;
+    if (piecesOn(p, &on)) {
+        std::vector<metaped::Worn> loose;
+        for (const metaped::Worn& x : on)
+            if (wardrobe::loosePiece(x.item, x.cat) && !hasItem(want, x.item) && metaped::removeItem(p, x.item, nullptr)) loose.push_back(x);
+        if (!loose.empty()) g_byPiece = true, util::log("way back: %s: not theirs, off: %s", whoName(w), named(loose).c_str());
+    }
     std::vector<uint32_t> offLast;  // what the last pass took off
     bool keptHere = false;
     for (int pass = 1; pass <= 3; ++pass) {
@@ -1576,6 +1586,25 @@ bool holdInRecord(int w, const Ped& p, const State& st, const OwnLook& o, int ro
     return false;
 }
 
+// 2.0.2 (Hanna's log, 31 Dec 17:41:01: a ped's own trousers under the skirt she had saved over them): putting one on, the game itself
+// takes off what it goes in place of, unless another mod has switched that rule off ("Wear anything together"), and then the look
+// brought its own back with it each time it went on. So: the look's own garments that weren't worn with it when it was last seen and
+// that something of yours covers the place of, off it. What was worn together then, by whoever's choice, stays together.
+void underYours(int w) {
+    const fornow::Marks& m = fornow::of(w);
+    const auto its = g_seenLooks.find({g_st[w].model, g_st[w].look});
+    if (!m.ready || m.known.empty() || its == g_seenLooks.end()) return;
+    Custom& c = g_custom[w];
+    std::string list;
+    for (const metaped::Worn& x : its->second) {
+        const unsigned part = x.item ? wardrobe::covering(x) : 0u;
+        if (!part || has(c.off, x.item) || hasItem(c.add, x.item) || m.known.count(x.item) || m.away.count(x.item) || m.loose.count(x.item)) continue;
+        if (std::none_of(c.add.begin(), c.add.end(), [&](const metaped::Worn& y) { return (wardrobe::covering(y) & part) != 0 && (m.known.count(y.item) || m.away.count(y.item)); })) continue;
+        c.off.push_back(x.item), list += util::fmt(" %08X", x.item);
+    }
+    if (!list.empty()) util::log("wear look: %s: the look's own clothes that yours are worn in place of, off it:%s", whoName(w), list.c_str());
+}
+
 bool apply(int w, const Ped& p, bool quiet) {
     g_applying = true;
     std::string why;
@@ -1604,6 +1633,7 @@ bool apply(int w, const Ped& p, bool quiet) {
         g_instead[w] = outside::instead(w, p, its->second);
         for (const outside::Instead& i : g_instead[w]) if (!has(g_custom[w].off, i.item)) g_custom[w].off.push_back(i.item);
     }
+    underYours(w);
     ++g_changes;
     const looks::Result r = lookCall(w, p, st, &why);
     g_lastApply = util::now();

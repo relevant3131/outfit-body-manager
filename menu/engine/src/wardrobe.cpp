@@ -10085,14 +10085,16 @@ void layersWanted(const Ped& p, const std::vector<metaped::Worn>& saved) {
     saveLayers();
     util::log("wardrobe: %d body layers kept off are part of the save going on: not kept off any more", n);
 }
-int selfOff(const Ped& p, const std::vector<metaped::Worn>& saved0, const std::string& what) {
+int selfOff(const Ped& p, const std::vector<metaped::Worn>& saved0, const std::string& what, bool looseOnly) {
     int n = 0;
     std::string off, stays;
     const std::vector<metaped::Worn> on = everyPiece(p);
     const std::vector<metaped::Worn> saved = selfFor(on, saved0);
     for (const metaped::Worn& x : on) {
         if (!alive(p)) break;
-        if (!(selfPiece(x.item, x.cat) || loosePiece(x.item, x.cat)) || naturalPiece(x.item, x.cat) || wearsPiece(saved, x.item)) continue;
+        if (!((!looseOnly && selfPiece(x.item, x.cat)) || loosePiece(x.item, x.cat)) || naturalPiece(x.item, x.cat) || wearsPiece(saved, x.item)) continue;
+        // one that covers the body stays while the save's own for that part isn't on: nobody is left bare
+        if (looseOnly && std::any_of(saved.begin(), saved.end(), [&](const metaped::Worn& y) { return (covering(x) & covering(y)) && !wornNow(p, on, y); })) continue;
         // the save's own piece for that place was refused: what was there stays
         if (std::any_of(saved.begin(), saved.end(), [&](const metaped::Worn& y) { return y.cat == x.cat && !wearsPiece(on, y.item) && !wearsPiece(on, uint32_t(y.key.lo)); })) continue;
         if (std::any_of(saved.begin(), saved.end(), [&x](const metaped::Worn& y) { return y.keyAt >= 0 && uint32_t(y.key.lo) == x.item; })) continue;  // it went on as this
@@ -10213,10 +10215,12 @@ bool bodyPiece(uint32_t item, uint32_t cat) { return metaped::bodyPart(cat) && !
 bool clothing(uint32_t item, uint32_t cat) { return isClothingCat(cat) || baseClothes(item, cat); }
 namespace {
 // What a Wardrobe piece covers by its own list there: 1 the top, 2 the legs.
+unsigned coversAs(const std::string& n);
 unsigned coversByList(uint32_t item) {
     const CatItem* c = catalog(item);
-    if (!c) return 0;
-    const std::string n = kCats[c->cat].name;
+    return c ? coversAs(kCats[c->cat].name) : 0u;
+}
+unsigned coversAs(const std::string& n) {
     if (n == "Pants" || n == "Shorts" || n == "Skirts" || n == "Leggings" || n == "Bikini Bottoms & Leggings") return 2;
     if (n == "Dresses & Jumpsuits" || n == "Coveralls & Unitards" || n == "Bodysuits & Swimsuits") return 3;
     if (n == "T-Shirts & Tops" || n == "Shirts" || n == "Sweatshirts" || n == "Hoodies" || n == "Bras & Bikini Tops") return 1;
@@ -10256,6 +10260,10 @@ uint32_t namedItem(const std::string& t) {
 unsigned covers(uint32_t item, uint32_t cat) {
     if (!metaped::bodyPart(cat)) return metaped::coverage(cat);
     return baseClothes(item, cat) ? coversByList(item) : 0u;
+}
+unsigned covering(const metaped::Worn& x) {
+    const ExtraItem* e = loosePiece(x.item, x.cat) ? extra(x.item) : nullptr;
+    return e ? coversAs(kCats[e->cat].name) : covers(x.item, x.cat);
 }
 bool overBody(const std::vector<metaped::Worn>& on, const metaped::Worn& x) {
     const std::string n = bareCategory(x.cat);

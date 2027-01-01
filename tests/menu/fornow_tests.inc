@@ -138,4 +138,57 @@
                     CHECK(none(picks) && has(cutoffs) && (!ped || g_fakeCat[cutoffs] == kPants || ofCat(kPants).empty()), "%s: others picked here in place of theirs: those stay, after a restart too (%s)", who.c_str(), missing({cutoffs}).c_str());
                 }
                 g_leadHash = hash, g_leadModel = model, metaped::simMark = 0, g_fakeHeld.clear(), wardrobe::simWardrobe = nullptr, wardrobe::simKeeps = false;
+
+                // ---- 2.0.2 (Hanna, 31 Dec, with another mod's "Wear anything together" on: "things i didnt have originally were on my ped"): the game
+                // takes nothing off for a new piece then, as this stand-in doesn't. Her log: a ped's own trousers under the skirt and a bra
+                // under the T-shirt of the character she had saved.
+                printf("-- nothing comes off for a new piece by itself (2.0.2)\n");
+                const uint32_t skirt = 0xD9500011u, bra = 0x5D7F39CEu, specs = 0xD9500012u, theirSpecs = 0xD0478975u;
+                g_fakeCat[skirt] = 0xA0E3AB7Fu, g_fakeCat[bra] = 0x96B79275u, g_fakeCat[theirSpecs] = util::joaat("specs"), g_fakeCat[specs] = util::joaat("specs");
+                const auto pedOn = [&] {
+                    faces::forgetSwaps(0), remove((state + "wear_look.ini").c_str()), wearlook::testReset(), dressLucia(hers), run(2);
+                    library::testTwo(true), run(30), faces::testWhole(kWoman), jobs::runPosted(), run(30);
+                };
+                const auto pick = [&](uint32_t it) {  // as a Wardrobe pick leaves it
+                    faces::stopHairWatch(), come(it);
+                    metaped::Worn x;
+                    x.item = it, x.cat = g_fakeCat[it], x.key.lo = 0x44E21C9000000000ull | it, x.key.hi = 0xFF0F0011u, x.key.gender = 1, x.keyAt = 0;
+                    wearlook::pieceOn(game::me(), x), run(12);
+                };
+                pedOn();
+                CHECK(has(cutoffs) && has(aTee), "a ped with trousers and a top of her own");
+                go(cutoffs), pick(skirt);
+                CHECK(has(skirt) && !has(cutoffs), "a skirt in place of the trousers: the game took them off");
+                restart(hers);
+                CHECK(has(skirt) && !has(cutoffs) && has(aTee), "started again: the skirt, and not the look's trousers under it (%s)", missing({skirt}).c_str());
+                restart(hers);
+                CHECK(has(skirt) && !has(cutoffs), "and the next time");
+                pedOn(), pick(skirt);
+                CHECK(has(skirt) && has(cutoffs), "a skirt over the trousers, both kept on by the player's choice");
+                restart(hers);
+                CHECK(has(skirt) && has(cutoffs), "started again: still both");
+
+                // a saved character over the ped
+                const auto character = [&](const std::vector<uint32_t>& items) {
+                    std::string l;
+                    for (uint32_t i : items) { char b[90]; snprintf(b, sizeof b, "%s=%08X:%08X:44E21C90%08X:FF0F0411:1", l.empty() ? "" : ",", i, g_fakeCat[i], i); l += b; }
+                    return l;
+                };
+                const auto putOn = [&](const std::vector<uint32_t>& items) { faces::stopHairWatch(), faces::wearOutfitOver(character(items), "Saved One", true), jobs::runPosted(), run(6); };
+                pedOn(), come(bra), come(theirSpecs), run(3);
+                putOn({theirPants, lTee, specs});
+                CHECK(has(theirPants) && has(lTee) && has(specs) && none({bra, theirSpecs, cutoffs, aTee}), "a saved character: the ped's bra, glasses, trousers and top aren't under it (%s)", missing({theirPants, lTee, specs}).c_str());
+                restart(hers);
+                CHECK(has(theirPants) && has(lTee) && none({bra, theirSpecs, cutoffs, aTee}), "nor after a restart");
+                pedOn(), come(theirSpecs), run(3);
+                putOn({theirPants, lTee, bra, theirSpecs});
+                CHECK(all({theirPants, lTee, bra, theirSpecs}), "one saved with both has both (%s)", missing({theirPants, lTee, bra, theirSpecs}).c_str());
+                pedOn(), go(aTee), come(bra), run(3);
+                putOn({theirPants});
+                CHECK(has(theirPants) && none({bra, aTee}), "one saved without a top: as it was saved");
+
+                // and back to her own
+                pedOn(), come(bra), come(theirSpecs), run(3);
+                wearlook::takeOff(nullptr), jobs::runPosted(), run(6);
+                CHECK(none({bra, theirSpecs, cutoffs}) && all(hers), "Lucia herself: nothing of the ped's stays on her (%s)", missing(hers).c_str());
             }
