@@ -610,6 +610,14 @@ void applyList(const std::string& list, std::string what) {
     util::toast("Changing into %s...", what.c_str());
     jobs::post(util::fmt("Changing into %s", what.c_str()).c_str(), [list, what, press] { wearOutfit(list, what, press); });
 }
+// Worker: EXACT, every piece of the save LIST, 1:1, and nothing else: what it holds besides clothes and hair, and (2.0.2) no piece left in a
+// place outside the game's lists of clothes. True: as saved. DIFFER: what isn't.
+bool asSaved(const Ped& p, const std::vector<metaped::Worn>& exact, const std::string& list, const std::string& what, const std::vector<metaped::Worn>& wasOn, std::vector<metaped::Worn>* differ) {
+    const bool same = exact.empty() || exactly(p, exact, whoLabel(), differ);
+    if (outfitHasSelf(list)) selfOff(p, savedSelf(list), what), picksAs(p, wasOn, savedSelf(list), false, what);
+    else if (!exact.empty()) selfOff(p, exact, what, true);
+    return same;
+}
 // Worker fiber: the outfit job (applyList's, and Put Clothes Back's after Take Off Everything, 0.14.0). press: skipped
 // when another outfit was picked after it.
 void wearOutfit(const std::string& list0, const std::string& what, int press) {
@@ -737,8 +745,7 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
         const Composed c = composeStory(sp, items, byBuild, true);
         if (c.built) {
             std::vector<metaped::Worn> differ;
-            const bool same = exact.empty() || exactly(sp, exact, whoLabel(), &differ);
-            if (outfitHasSelf(list0)) selfOff(sp, savedSelf(list0), what), picksAs(sp, wasOn, savedSelf(list0), false, what);
+            const bool same = asSaved(sp, exact, list0, what, wasOn, &differ);
             if (outfitHasHair(list0)) hairChangedNow();
             redrawHairColour(sp);  // 1.3.9: on after the hair, as after a Wardrobe pick (1.3.2): else it's worn but not drawn
             // 0.12.1: the engine's live pieces are the outfit's live ones that are on now (after the 1:1 pass too), so a
@@ -812,8 +819,7 @@ void wearOutfit(const std::string& list0, const std::string& what, int press) {
             if (wearlook::start(wearModel, wearIdx, &why) == 0) util::log("wardrobe: %s's look from the outfit didn't go on: %s", whoName(), why.c_str());
         }
         std::vector<metaped::Worn> differ;
-        const bool same = exact.empty() || exactly(persPed(), exact, whoLabel(), &differ);
-        if (outfitHasSelf(list0)) selfOff(persPed(), savedSelf(list0), what), picksAs(persPed(), wasOn, savedSelf(list0), false, what);
+        const bool same = asSaved(persPed(), exact, list0, what, wasOn, &differ);
         if (!exact.empty()) redrawHairColour(persPed());  // 1.3.9
         if (outfitHasHair(list0)) hairChangedNow();
         if (persPed() == game::me()) wearlook::chose(game::me());  // the guard never takes these off as a look's
@@ -4767,6 +4773,14 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
         if (x.item && std::find(had.begin(), had.end(), x.item) == had.end()) bare &= ~covers(x.item, x.cat);
     for (const metaped::Worn& x : everyPiece(me))
         if (x.item && wearsPiece(theirs, x.item)) bare &= ~covers(x.item, x.cat);
+    // What came on just now and isn't one of theirs: one of theirs goes on as it (another item, a set's parts), or it came along with them
+    const auto cameAlong = [&](const metaped::Worn& x) {  // 2.0.2
+        const std::vector<metaped::Worn> now = everyPiece(me);
+        return std::all_of(theirs.begin(), theirs.end(), [&](const metaped::Worn& y) {
+            const std::vector<uint32_t> parts = kitParts(y.item);
+            return metaped::name(y.cat) == "haircolor" || (wearsPiece(now, y.item) && std::find(parts.begin(), parts.end(), x.item) == parts.end());
+        });
+    };
     for (const metaped::Worn& x : everyPiece(me)) {  // what they don't have, off
         if (!alive(me)) break;
         if (x.item && ((covers(x.item, x.cat) & bare) ||
@@ -4777,7 +4791,7 @@ int copyClothes(const Ped& me, const std::vector<metaped::Worn>& theirs, const s
         }
         if (bodyPiece(x.item, x.cat) || !(metaped::listable(x.cat) || catalog(x.item)) || metaped::hair(x.cat) || wearsPiece(theirs, x.item)) continue;
         if (personGroup(x.item, x.cat) >= 0) continue;  // 1.3.9: tattoos, nails and the like aren't clothes: an outfit doesn't take them off
-        if (std::find(had.begin(), had.end(), x.item) == had.end()) continue;  // put on just now, for one of theirs
+        if (std::find(had.begin(), had.end(), x.item) == had.end() && !cameAlong(x)) continue;
         if (takeOffPed(me, who, x.item, x.cat, pieceName(x.item, x.cat), true)) ++off;
     }
     g_bakeHold = false;
@@ -10517,6 +10531,12 @@ int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was) {
     ui::refresh();
     return failed;
 }
+#ifdef SVI_TEST
+bool testAsSaved(const std::string& list, const std::string& what) {  // the end of wearOutfit: the stand-in game has no wardrobe to build from
+    std::vector<metaped::Worn> differ;
+    return asSaved(game::me(), exactPieces(list), list, what, everyPiece(game::me()), &differ);
+}
+#endif
 bool serviceWear(const std::string& who, const std::string& outfit, const std::string& name, std::string* why) {
     if (session::ownPed() && !outfit.empty()) return applyList(outfit, name.empty() ? std::string("an outfit") : name), true;  // 1.4.1
     if (outfit.empty() || outfit.size() > 64 * 1024 || outfit.find_first_of("\r\n") != std::string::npos) {

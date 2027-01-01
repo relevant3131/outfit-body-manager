@@ -47,6 +47,13 @@ std::vector<std::string> tokens(const std::string& outfit) {
     for (const std::string& raw : util::split(outfit, ',')) if (std::string t = util::trim(raw); !t.empty()) v.push_back(t);
     return v;
 }
+// 2.0.2 (Hanna, 1 Jan: "make sure the outfit we have saved already only remembers what was on that outfit"): clothes that came on while a save
+// went on and aren't in it. Not what the game files with the body, which older saves say nothing of, and not where a piece of the save is
+// missing: it can have gone on as another item.
+bool cameAlong(const Marks& m, const std::map<uint32_t, Worn>& on, const Worn& x) {
+    if (m.save.empty() || hairKind(x) || selfKind(x) || wardrobe::baseClothes(x.item, x.cat) || wardrobe::putOnLately(x.item, 60.0)) return false;
+    return std::none_of(m.save.begin(), m.save.end(), [&](const Worn& y) { return y.item == x.item || uint32_t(y.key.lo) == x.item || (!on.count(y.item) && samePlace(x, y)); });
+}
 }  // namespace
 
 bool tracked(const Worn& x) {
@@ -93,7 +100,7 @@ bool seen(Marks* m, const std::vector<Worn>& all, bool yours, const std::functio
             m->away[item] = k->second, m->loose[item] = x, m->known.erase(k), changed = true;  // the same piece in another version
             continue;
         }
-        if (yours) { m->known[item] = x, moved.push_back(x); continue; }
+        if (yours && !(m->landing && cameAlong(*m, on, x))) { m->known[item] = x, moved.push_back(x); continue; }
         const auto a = m->away.find(item);
         if (a != m->away.end() && !otherVersion(a->second, x)) { m->known[item] = x, m->away.erase(a), changed = true; continue; }  // back again
         if ((wardrobe::putOnLately(item, 60.0) && !wardrobe::followed(item)) || (fresh && known && known(x))) { m->known[item] = x; continue; }
@@ -114,7 +121,7 @@ bool seen(Marks* m, const std::vector<Worn>& all, bool yours, const std::functio
         }
     }
     if (m->landing) {
-        m->instead.clear(), m->landing = false;
+        m->instead.clear(), m->landing = false, m->save.clear();
         for (const auto& x : m->missing) for (const auto& y : on) if (takesPlace(x.second, y.second)) m->instead.insert(y.first);
     }
     if (!moved.empty() && !m->away.empty()) {
@@ -132,6 +139,7 @@ bool seen(Marks* m, const std::vector<Worn>& all, bool yours, const std::functio
     }
     return changed;
 }
+void onlyThese(Marks* m, const std::vector<Worn>& pieces) { m->save = pieces; }
 void another(Marks* m, const std::vector<Worn>& all) {
     std::map<uint32_t, Worn> loose;
     loose.swap(m->loose);
@@ -152,6 +160,7 @@ void putOn(Marks* m, const std::vector<Worn>& pieces, const std::vector<Worn>& m
     savedWithout(m, {}, clothes, hair, self);
     for (const Worn& x : missing) if (tracked(x)) m->missing.emplace(x.item, x);
     m->instead.clear(), m->landing = true;
+    if (clothes) onlyThese(m, pieces); else m->save.clear();
 }
 std::vector<Worn> stillIn(const Marks& m, const std::vector<Worn>& on, const std::function<bool(const Worn&)>& over, std::set<uint32_t>* by) {
     std::vector<Worn> v;

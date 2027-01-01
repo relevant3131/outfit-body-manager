@@ -174,8 +174,9 @@ bool seeNow(int w, bool ours) {
     const auto known = [w](const metaped::Worn& x) { return wearlook::keptWith(game::me(), x.item) || faces::dressedHas(w, x.item); };
     const std::map<uint32_t, metaped::Worn> away = fornow::of(w).away;
     const bool landing = fornow::of(w).landing && (jobs::busy() || omui::workingShown() || g_flip.on);  // (2.0.1: not all of it is on yet)
+    const std::vector<metaped::Worn> save = fornow::of(w).save;
     const bool changed = fornow::seen(&fornow::of(w), on, ours, known);
-    if (landing) fornow::of(w).landing = true;
+    if (landing) fornow::of(w).landing = true, fornow::of(w).save = save;
     if (!changed) return true;
     if (ours) gaveUp(w, away);
     marksMoved(w);
@@ -290,6 +291,7 @@ void goLook(int w, int to, const Entry* as, bool step, std::function<void()> the
         if (!T.look[to].marks.ready) fornow::start(&T.look[to].marks, piecesOf(T.look[to].data, T.look[to].shape));
         fornow::of(w) = T.look[to].marks;
         fornow::of(w).landing = true;
+        fornow::onlyThese(&fornow::of(w), piecesOf(T.look[to].data, T.look[to].shape));
     }  // (else their own face and body, and the clothes stay)
     T.look[to].read = false;
     T.on = to, T.half = true;

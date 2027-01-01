@@ -9,6 +9,7 @@
 //
 // Build and run: tests/menu/run.sh
 #include "svi_engine.h"
+#include "fornow.h"
 #include "cost.h"
 #include "library.h"
 #include "carry.h"
@@ -85,6 +86,8 @@ static const float g_screenH = getenv("SVI_TEST_HEIGHT") ? float(atoi(getenv("SV
 static float g_smallest = 1e9f;  // the smallest letters, in pixels
 
 static bool g_oneEach = false;  // a piece put on takes the place of the one of its kind
+static bool g_gameRule = false;  // and of the ones that cover the same part of the body
+static std::map<uint32_t, uint32_t> g_brings;  // a piece that comes on with another one
 static FILE* g_capture = nullptr;  // SVI_TEST_FRAMES: this frame's drawing, one JSON line a call (tests/menu/render.py)
 static std::string jsonText(const char* s) {
     std::string o = "\"";
@@ -381,9 +384,15 @@ uint64_t* nativeCall() {
                 if (g_oneEach && c->second != 0x0D1F1B4Du)  // as the game has it: one piece of a kind (preview_tests.inc)
                     for (size_t i = metaped::simLook.size(); i-- > 0;)
                         if (metaped::simLook[i] == c->second && metaped::simDefs[i] != item) metaped::simLook.erase(metaped::simLook.begin() + i), metaped::simDefs.erase(metaped::simDefs.begin() + i);
+                if (g_gameRule) {  // what covers the same part of the body comes off for it, unless another mod has switched that off (fornow_tests.inc)
+                    const auto part = [](uint32_t it, uint32_t cat) { metaped::Worn w; w.item = it, w.cat = cat; return wardrobe::covering(w); };
+                    for (size_t i = metaped::simLook.size(); i-- > 0;)
+                        if (uint32_t(metaped::simDefs[i]) != item && (part(uint32_t(metaped::simDefs[i]), metaped::simLook[i]) & part(item, c->second))) metaped::simLook.erase(metaped::simLook.begin() + i), metaped::simDefs.erase(metaped::simDefs.begin() + i);
+                }
                 bool there = false;
                 for (uint64_t d : metaped::simDefs) there |= uint32_t(d) == item;
                 if (!there) metaped::simLook.push_back(c->second), metaped::simDefs.push_back(item);
+                if (const auto with = g_brings.find(item); with != g_brings.end() && !there) metaped::simLook.push_back(g_fakeCat[with->second]), metaped::simDefs.push_back(with->second);
             }
             g_ret[0] = 1;
             break;

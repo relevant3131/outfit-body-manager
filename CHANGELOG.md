@@ -7,7 +7,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 ### Clothes from the ped staying on
 
 - With **Wear anything together** switched on in Leonida Outfitters, the ped's own trousers or top no longer stay on under the clothes you saved. Mixes you choose yourself stay on
-- Loading a character takes off the ped's own bra, glasses and bracelets when they aren't part of the save
+- A saved outfit or character puts on what was saved in it and nothing else. A bra, glasses or a bracelet from before comes off too, also with an outfit saved as clothes only, and so does a piece the game adds on its own
+- What you wear is kept between sessions without clothes that came on by themselves with a save
 - Going back to Jason or Lucia leaves none of the ped's glasses, bracelets or tops on them
 
 ## 2.0.1

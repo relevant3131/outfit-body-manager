@@ -169,12 +169,12 @@
                 CHECK(has(skirt) && has(cutoffs), "started again: still both");
 
                 // a saved character over the ped
-                const auto character = [&](const std::vector<uint32_t>& items) {
+                const auto asCharacter = [&](const std::vector<uint32_t>& items) {
                     std::string l;
                     for (uint32_t i : items) { char b[90]; snprintf(b, sizeof b, "%s=%08X:%08X:44E21C90%08X:FF0F0411:1", l.empty() ? "" : ",", i, g_fakeCat[i], i); l += b; }
                     return l;
                 };
-                const auto putOn = [&](const std::vector<uint32_t>& items) { faces::stopHairWatch(), faces::wearOutfitOver(character(items), "Saved One", true), jobs::runPosted(), run(6); };
+                const auto putOn = [&](const std::vector<uint32_t>& items) { faces::stopHairWatch(), faces::wearOutfitOver(asCharacter(items), "Saved One", true), jobs::runPosted(), run(6); };
                 pedOn(), come(bra), come(theirSpecs), run(3);
                 putOn({theirPants, lTee, specs});
                 CHECK(has(theirPants) && has(lTee) && has(specs) && none({bra, theirSpecs, cutoffs, aTee}), "a saved character: the ped's bra, glasses, trousers and top aren't under it (%s)", missing({theirPants, lTee, specs}).c_str());
@@ -191,4 +191,82 @@
                 pedOn(), come(bra), come(theirSpecs), run(3);
                 wearlook::takeOff(nullptr), jobs::runPosted(), run(6);
                 CHECK(none({bra, theirSpecs, cutoffs}) && all(hers), "Lucia herself: nothing of the ped's stays on her (%s)", missing(hers).c_str());
+
+                // ---- Hanna, 1 Jan: "make sure the outfit we have saved already only remembers what was on that outfit bc it was adding new stuff".
+                // What a save puts on is what's in it, with the game's own rule on and off, over a ped and over her own look, and its file stays as it is.
+                printf("-- a save puts on what's in it and nothing else (2.0.2)\n");
+                const uint32_t chain = dNecklace, lace = 0x259C5079u, skirt2 = 0xD9500021u;
+                g_fakeCat[lace] = 0x259C50u, g_fakeCat[skirt2] = 0xA0E3AB7Fu;
+                const auto cloth = [&] {
+                    std::vector<uint32_t> v;
+                    for (uint32_t i : now()) if (metaped::Worn x; x.item = i, x.cat = g_fakeCat[i], wardrobe::clothing(i, x.cat) || wardrobe::loosePiece(i, x.cat)) v.push_back(i);
+                    return sorted(v);
+                };
+                const auto differs = [&](const std::vector<uint32_t>& want) {
+                    std::string t;
+                    const std::vector<uint32_t> v = cloth();
+                    for (uint32_t i : want) if (!std::count(v.begin(), v.end(), i)) t += " -" + hexed(i);
+                    for (uint32_t i : v) if (!std::count(want.begin(), want.end(), i)) t += " +" + hexed(i);
+                    return t;
+                };
+                for (const bool rule : {false, true}) for (const bool person : {false, true}) {
+                    const std::string who = std::string(person ? "a character" : "an outfit") + (rule ? "" : ", with the game's rule off");
+                    const std::vector<uint32_t> leftovers = {bra, theirSpecs, chain, coat, skirt2, hat};
+                    const auto start = [&] {
+                        g_gameRule = g_oneEach = false;
+                        pedOn();
+                        pick(skirt2), pick(hat), pick(chain);                // picked here before
+                        for (uint32_t i : {bra, theirSpecs, coat}) come(i);  // the ped's own, and another mod's
+                        run(150), g_gameRule = g_oneEach = rule;
+                    };
+                    const auto saved = [&](const char* name, const std::vector<uint32_t>& items, bool self) {
+                        if (person) character((std::string(name) + ".json").c_str(), name, tokens(items), shapeOf(kWoman, 0, "", false)), made.push_back(both + name + ".json");
+                        else outfitFile((std::string(name) + ".json").c_str(), name, (self ? "only:clothes,self:worn,under:worn," : "only:clothes,under:worn,") + tokens(items));
+                        return (person ? both : outfits) + name + ".json";
+                    };
+                    const std::string tag = util::fmt("x%d%d", rule, person);
+                    const std::vector<uint32_t> plain = {theirPants, lTee, specs}, mix = {skirt, theirPants, lTee, bra};
+                    const std::string a = saved((tag + "a").c_str(), plain, true), b = saved((tag + "b").c_str(), mix, true), aWas = file(a), bWas = file(b);
+                    const char* list = person ? "SP Characters" : "SP Outfits";
+                    start(), frames(40);
+                    top(), load(list, tag + "a"), run(6);
+                    CHECK(differs(plain).empty(), "%s: what's in it, none of what was on before (%s)", who.c_str(), differs(plain).c_str());
+                    live(60), autosave();
+                    CHECK(differs(plain).empty() && written(leftovers).empty(), "%s: nor later, nor in what the menu keeps by itself (%s;%s)", who.c_str(), differs(plain).c_str(), written(leftovers).c_str());
+                    restart(hers);
+                    CHECK(differs(plain).empty(), "%s: nor after a restart (%s)", who.c_str(), differs(plain).c_str());
+                    start(), g_brings = {{theirPants, bra}, {lTee, coat}};  // something comes on with its pieces, while it goes on
+                    for (uint32_t i : {bra, coat}) go(i);
+                    run(60), top(), load(list, tag + "a"), run(6), g_brings.clear();
+                    CHECK(differs(plain).empty(), "%s: a piece that came on with one of its own isn't left on either (%s)", who.c_str(), differs(plain).c_str());
+                    start(), go(coat), run(60), top(), press(list, tag + "a");  // and one just as the last of it is on: another mod's or the game's, so it's only for now
+                    if (!jobs::runPosted() && !person) key(VK_RETURN);
+                    jobs::runPosted(), come(coat), live(60);
+                    CHECK(has(coat) && written({coat}).empty(), "%s: nor is one that came as it landed taken for a piece of the save (%s)", who.c_str(), written({coat}).c_str());
+                    if (!rule) {
+                        start(), top(), load(list, tag + "b"), run(6);
+                        CHECK(differs(mix).empty(), "%s: a skirt over trousers and a bra under a top, saved together, come back together (%s)", who.c_str(), differs(mix).c_str());
+                        restart(hers);
+                        CHECK(differs(mix).empty(), "%s: after a restart too (%s)", who.c_str(), differs(mix).c_str());
+                    }
+                    CHECK(file(a) == aWas && file(b) == bWas, "%s: its file is as it was", who.c_str());
+                }
+                g_gameRule = g_oneEach = false;
+                {   // saved as clothes only, with no word of makeup and tattoos: those stay, the rest is as saved
+                    outfitFile("xonly.json", "xonly", "only:clothes,under:worn," + tokens({theirPants, lTee}));
+                    pedOn();
+                    for (uint32_t i : {bra, theirSpecs, ink}) come(i);
+                    run(150), frames(40), top(), load("SP Outfits", "xonly"), run(6);
+                    CHECK(differs({theirPants, lTee}).empty() && has(ink), "one saved as clothes only: its clothes and no others, and the tattoo stays (%s)", differs({theirPants, lTee}).c_str());
+                }
+                // over her own look the game's wardrobe does the dressing, which the stand-in hasn't: the last step of it, every piece as saved
+                for (const bool person : {false, true}) {
+                    faces::forgetSwaps(0), remove((state + "wear_look.ini").c_str()), wearlook::testReset(), dressLucia(hers), run(2), library::testTwo(true), run(30);
+                    for (uint32_t i : {bra, theirSpecs, coat}) come(i);
+                    std::vector<uint32_t> want = {theirPants, lTee, specs}, all = hers;
+                    all.erase(std::remove_if(all.begin(), all.end(), [&](uint32_t i) { const auto c = cloth(); return std::count(c.begin(), c.end(), i) != 0; }), all.end());
+                    all.insert(all.end(), want.begin(), want.end());
+                    wardrobe::testAsSaved((person ? "" : "only:clothes,") + tokens(all), "Saved One"), run(6);
+                    CHECK(differs(want).empty(), "%s over her own look: what's in it and nothing else (%s)", person ? "a character" : "clothes only", differs(want).c_str());
+                }
             }

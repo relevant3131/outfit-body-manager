@@ -3320,8 +3320,8 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                     // by key (tattoos, makeup): they go back on after it
                     // 2.0.2 (Hanna, 31 Dec: "things i didnt have originally were on my ped"; her log: a bra of the ped she wears under the
                     // saved T-shirt, which only the game's own rule had taken off so far, and another mod can switch that rule off):
-                    // a whole character's pieces in places outside those lists too. An outfit's are seen to with its own (giveSelf).
-                    if (withHair) off += wardrobe::selfOff(me, pieces, name, true);
+                    // the pieces in places outside those lists too. Every save since 0.11.0 has them, one saved as clothes only as well.
+                    if (!pieces.empty()) off += wardrobe::selfOff(me, pieces, name, true);
                     if (off) settleOff();
                     wardrobe::onceMore(me, pieces2, name, "before the build");  // beta 28
                     if (wearlook::lookOn(me) && metaped::worn(me, &on, nullptr)) {  // 1.3.9: all of it kept with the look

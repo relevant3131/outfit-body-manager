@@ -31,11 +31,13 @@ struct Marks {
     std::map<uint32_t, Worn> missing;  // 2.0.1: the save's, from a mod this PC doesn't have: kept until you put something else in its place
     std::set<uint32_t> instead;        // what was in those places once the save was on: not picked in place of them
     bool landing = false;              // a look is going on: that isn't known yet
+    std::vector<Worn> save;            // 2.0.2: that's a save of yours, with these: other clothes that came on with it aren't yours
 };
 bool tracked(const Worn& x);           // clothes, accessories, hair and its color, makeup, tattoos, nails, brows: not the face and the body
 Marks& of(int w);                      // of the look that's on lead W (0 Lucia, 1 Jason)
 void start(Marks* m, const std::vector<Worn>& pieces, bool fresh = false);  // these are what's kept of it
 bool seen(Marks* m, const std::vector<Worn>& on, bool yours, const std::function<bool(const Worn&)>& known = nullptr);  // true: what's only for now changed
+void onlyThese(Marks* m, const std::vector<Worn>& pieces);  // the look going on is a save with these
 void another(Marks* m, const std::vector<Worn>& on);  // the look is somebody new: all of it is yours but what was only for now and still is on
 void saved(Marks* m, bool clothes, bool hair, bool self);  // saved here: yours from now on, and what they replaced is gone
 void putOn(Marks* m, const std::vector<Worn>& pieces, const std::vector<Worn>& missing, bool clothes, bool hair, bool self);  // a save of yours is going on (missing: of a mod that isn't here)
