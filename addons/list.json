@@ -1,3 +1,64 @@
 {
-  "addons": []
+  "addons": [
+    {
+      "id": "shorter-skirts",
+      "name": "Shorter Skirts",
+      "author": "SolaceVI",
+      "version": "1.1.0",
+      "about": {
+        "en": "Makes Lucia's Pleated Mini Skirt as short and as close as you like, in all nine colors.",
+        "de": "Macht Lucias Minifaltenrock so kurz und so eng, wie du willst, in allen neun Farben.",
+        "es": "Deja la minifalda plisada de Lucia tan corta y ceñida como quieras, en sus nueve colores.",
+        "fi": "Tekee Lucian vekkiminihameesta niin lyhyen ja istuvan kuin haluat, kaikissa yhdeksässä värissä.",
+        "fr": "Rend la mini-jupe plissée de Lucia aussi courte et moulante que vous voulez, dans ses neuf couleurs.",
+        "ru": "Делает плиссированную мини-юбку Lucia такой короткой и облегающей, как захотите, во всех девяти цветах."
+      },
+      "needs": "2.0.1",
+      "page": "https://github.com/relevant3131/shorter-skirts",
+      "download": "https://github.com/relevant3131/shorter-skirts/releases/download/v1.1.0/ShorterSkirts-1.1.0.zip",
+      "size": 458001,
+      "sha256": "2e0720c7be2054925582b637eb00f3a3c9eb0ae4c3a44d0eab7625b468237967",
+      "files": {
+        "Shorter Skirts/Pleated Mini/settings.ini": "1d4b1f9d5c0491f269c3083aa84e952990a41df91a1c00e4ccaf43f9cddd4755",
+        "Shorter Skirts/Pleated Mini/shape.bin": "e1bc53f35445a3bcd6c2d9ccdca66efc90c0bad347962d50f597f7217318bd4f",
+        "ShorterSkirts.asi": "f3d5105319993499ae019aaf0fc6b9b2cc3008ffe32ee8ed7e379ee8e1511064",
+        "Shorter Skirts/INSTALL.txt": "c4ffc6358e8685e2031321a7bf2c4c37866a2a80d04622bea3355b9cb1a49dc3",
+        "Shorter Skirts/LICENSE.txt": "0399d7e1f0b9ab90b95f395e0bed87ac4be77bd5c46795afa5bf825632f2ac6f",
+        "Shorter Skirts/NOTICE.txt": "4f4f5a122d1653df705e2e48035e188fa16abe1c5a0d14d91ab7ffa25e24c1f7"
+      },
+      "makes": [
+        "Shorter Skirts/log.txt",
+        "Shorter Skirts/options.ini"
+      ]
+    },
+    {
+      "id": "outfit-generator",
+      "name": "Outfit Generator",
+      "author": "SolaceVI",
+      "version": "1.2.0",
+      "about": {
+        "en": "Type a vibe or paste a list of clothes, and get a full outfit for Lucia or Jason.",
+        "de": "Tippe einen Stil ein oder füge eine Kleiderliste ein, und du bekommst ein ganzes Outfit für Lucia oder Jason.",
+        "es": "Escribe un estilo o pega una lista de ropa y obtén un conjunto completo para Lucia o Jason.",
+        "fi": "Kirjoita tyyli tai liitä vaatelista, niin saat kokonaisen asun Lucialle tai Jasonille.",
+        "fr": "Écrivez un style ou collez une liste de vêtements, et obtenez une tenue complète pour Lucia ou Jason.",
+        "ru": "Напишите стиль или вставьте список одежды и получите целый образ для Lucia или Jason."
+      },
+      "needs": "2.0.1",
+      "page": "https://github.com/relevant3131/solacevi-outfit-generator",
+      "download": "https://github.com/relevant3131/solacevi-outfit-generator/releases/download/v1.2.0/SolaceVI-OutfitGenerator-1.2.0.zip",
+      "size": 382940,
+      "sha256": "909e48159880e32b7a6efbdcfb1c266401ededc7112cf311b96e133db4b3df4d",
+      "files": {
+        "SolaceVI-OutfitGenerator.asi": "3a3bd27980e180e9315d7c6730c41663df42f795936075ab53fdaa335716b120",
+        "SolaceVI Outfit Generator/INSTALL.txt": "fb495b911fcf4e87afccdbb0bb8a793bf0c4e5ccbc6b30905cc81b638f3e9fb5",
+        "SolaceVI Outfit Generator/LICENSE.txt": "0399d7e1f0b9ab90b95f395e0bed87ac4be77bd5c46795afa5bf825632f2ac6f",
+        "SolaceVI Outfit Generator/NOTICE.txt": "9cb70b008a611a3550e2ca3f2f276dfcf53c87d441e96e6b68ba277f34144fcc"
+      },
+      "makes": [
+        "SolaceVI Outfit Generator/log.txt",
+        "SolaceVI Outfit Generator/switches.ini"
+      ]
+    }
+  ]
 }
