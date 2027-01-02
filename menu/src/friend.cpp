@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace pal {
 #ifdef SVI_TEST
@@ -55,6 +56,7 @@ enum Stage { NONE, COMING, WITH, AWAY, DOWN };
 struct Friend {
     library::PedSave save;            // file kStreet: somebody from the street; shape "" while they haven't been read
     faces::FriendLook look;
+    std::string hairWas;              // (see kPicked)
     std::string outfit, outfitFile, outfitList;  // the saved outfit they were put in: its name, its file and what's in it ("" as they came)
     bool picking = false;             // 2.0.2: their Clothing page was opened: what's picked there is kept like an outfit
     std::vector<uint32_t> wore;       // and what they had on when that was last looked at
@@ -69,6 +71,8 @@ struct Friend {
 };
 Friend g_f;
 constexpr const char* kStreet = "*street";
+// 2.0.3 (Hanna: "i want to be able to choose if it does including hair or not"): outfitList also holds the hair they have on over their own, whatever
+// outfit it came with, so they come back in it. hairWas: the one from before the outfit they wear now, for when it's put on again without its hair.
 constexpr const char* kPicked = "*picked";  // outfitFile: single clothes, or a look of the game's
 std::string g_last;                   // the save's file name, kept over a restart
 library::PedSave g_person;            // the last one from the street
@@ -107,11 +111,15 @@ bool has(uint64_t native) { return game::nativeOk(native); }
 bool alive(const Ped& p) { return game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p); }
 const char* name() { return g_f.save.name.c_str(); }
 
+void keepIni(const char* key, const std::string& value) {
+    util::Ini ini;
+    ini.load(util::stateDir() + L"friend.ini");
+    ini.set(key, value);
+    ini.save(util::stateDir() + L"friend.ini", "# SolaceVI: who came along last (Friend > Bring Back), and the saved outfits that go on a friend without their hair\n");
+}
 void keepLast(const std::string& file) {
     g_last = file, g_lastRead = true;
-    util::Ini ini;
-    ini.set("last", file);
-    ini.save(util::stateDir() + L"friend.ini", "# SolaceVI: who came along last (Friend > Bring Back)\n");
+    keepIni("last", file);
 }
 std::wstring personPath() { return util::stateDir() + L"friend_person.json"; }
 void keepPerson(const library::PedSave& s) {
@@ -376,17 +384,29 @@ bool canDress() {
     if (jobs::busy()) return util::toast("Still changing: try again in a moment."), false;
     return true;
 }
+// A list with the hair that another one has, if it has any.
+std::string withHairOf(const std::string& from, const std::string& list) {
+    const std::string hair = wardrobe::headHairOf(from);
+    return hair.empty() ? list : hair + "," + list;
+}
 // A saved outfit on them; an empty list: as they came.
-void wear(const std::string& file, const std::string& outfit, const std::string& list) {
+void wear(const std::string& file, const std::string& outfit, const std::string& saved, bool hair) {
     if (!canDress()) return;
     g_f.picking = false;
     const unsigned run = g_run;
-    const std::string wasOn = g_f.outfit, wasFile = g_f.outfitFile, wasList = g_f.outfitList;
-    const auto put = [](const std::string& n, const std::string& f, const std::string& l) { g_f.outfit = n, g_f.outfitFile = f, g_f.outfitList = l; };
+    const std::string wasOn = g_f.outfit, wasFile = g_f.outfitFile, wasList = g_f.outfitList, hairWas = g_f.hairWas;
+    const auto put = [](const std::string& n, const std::string& f, const std::string& l, const std::string& h) { g_f.outfit = n, g_f.outfitFile = f, g_f.outfitList = l, g_f.hairWas = h; };
+    // what goes on now, and what they come back in. Without its hair, theirs isn't touched; only when it's this outfit's own, from before, does the
+    // one they had come back: their own (back), or another outfit's
+    std::string list = saved, kept = saved;
+    const std::string its = wardrobe::headHairOf(saved, hair ? nullptr : &list), now = wardrobe::headHairOf(wasList), old = saved.empty() ? "" : wasFile == file ? hairWas : now;
+    const bool stays = !saved.empty() && (!hair || its.empty()), back = stays && now != old && old.empty();
+    if (stays) kept = old.empty() ? list : old + "," + list;
+    if (stays && now != old) list = kept;
     const std::string title = "Dressing " + g_f.save.name;
     const auto say = [title](const char* step) { omui::working(title, step); };
     say("Getting the clothes ready");
-    if (!jobs::post("Dressing your friend", [run, p = g_f.ped, file, outfit, list, wasOn, wasFile, wasList, put, say] {
+    if (!jobs::post("Dressing your friend", [run, p = g_f.ped, file, outfit, list, kept, old, back, wasOn, wasFile, wasList, hairWas, put, say] {
             const auto theirs = [&] { return run == g_run && alive(p) && g_f.ped == p; };
             if (theirs() && g_f.street && g_f.save.shape.empty()) read(p);  // who they are, before their clothes change
             const library::PedSave save = g_f.save;
@@ -394,13 +414,14 @@ void wear(const std::string& file, const std::string& outfit, const std::string&
             json::Value shape;
             int left = -1;
             const bool known = json::parse(save.shape, &shape) && faces::friendModel(shape, save.who);
-            if (theirs()) put(outfit, file, list);  // from now on, also when the game takes them away meanwhile
+            if (theirs()) put(outfit, file, kept, old);  // from now on, also when the game takes them away meanwhile
+            if (theirs() && back && known) faces::dressFriend(p, shape, save.who, save.name, save.list, &look, say);
             if (theirs() && !list.empty()) left = faces::outfitFriend(p, shape, save.who, save.name, save.list, list, outfit, &look, say);
             else if (theirs() && known) left = faces::dressFriend(p, shape, save.who, save.name, save.list, &look, say);
             omui::working("");
             if (!theirs()) return;
             g_f.look = look, g_w.bodyTries = 0;
-            if (left == -2) put(wasOn, wasFile, wasList), util::notify("\"%s\" has no clothes to put on.", outfit.c_str());
+            if (left == -2) back ? put("", "", "", "") : put(wasOn, wasFile, wasList, hairWas), util::notify("\"%s\" has no clothes to put on.", outfit.c_str());
             else if (left < 0) util::notify("%s couldn't change just now. Try again in a moment.", save.name.c_str());
             else if (left > 0) util::notify("%s changed. %d of the pieces didn't go on.", save.name.c_str(), left);
             else util::toast(list.empty() ? "%s has their own clothes on" : "%s has \"%s\" on", save.name.c_str(), outfit.c_str());
@@ -431,7 +452,7 @@ void seePicks() {
         if (run != g_run || !alive(p) || !g_f.picking) return;
         const std::string list = faces::clothesList(p);
         if (list.empty()) return;
-        g_f.outfit = "Clothes you picked", g_f.outfitFile = kPicked, g_f.outfitList = list;
+        g_f.outfit = "Clothes you picked", g_f.outfitFile = kPicked, g_f.outfitList = withHairOf(g_f.outfitList, list);
     });
 }
 void nextLook() {
@@ -459,7 +480,7 @@ void nextLook() {
             if (!other) return util::notify("They have no other looks.");
             if (left < 0) return util::notify("%s couldn't change just now. Try again in a moment.", save.name.c_str());
             g_f.look = look, g_w.bodyTries = 0, g_f.picking = false;
-            g_f.outfit = util::fmt("Look %d", g_f.lookAt + 1), g_f.outfitFile = kPicked, g_f.outfitList = list;
+            g_f.outfit = util::fmt("Look %d", g_f.lookAt + 1), g_f.outfitFile = kPicked, g_f.outfitList = withHairOf(g_f.outfitList, list);
             if (left > 0) util::notify("%s changed. %d of the pieces didn't go on.", save.name.c_str(), left);
             else util::toast("%s has \"%s\" on", save.name.c_str(), g_f.outfit.c_str());
             ui::refresh();
@@ -889,11 +910,26 @@ const char* wontFit(const std::string& who) {
     const bool hers = woman(g_f.ped);
     return hers == (who == "lucia") ? "" : hers ? "Made for a man" : "Made for a woman";
 }
-void wearOutfit(const std::string& file, const std::string& outfit, const std::string& who, const std::string& list) {
+void wearOutfit(const std::string& file, const std::string& outfit, const std::string& who, const std::string& list, bool hair) {
     if (*wontFit(who)) return util::notify("\"%s\" was saved on a %s, and the game's clothes for one don't fit the other. %s needs one saved on a %s.", outfit.c_str(), who == "lucia" ? "woman" : "man", name(), who == "lucia" ? "man" : "woman");
-    wear(file, outfit, list);
+    wear(file, outfit, list, hair);
 }
-void ownClothes() { wear("", "", ""); }
+void ownClothes() { wear("", "", "", true); }
+std::set<std::string>& noHair() {
+    static std::set<std::string> v;
+    static bool read = false;
+    util::Ini ini;
+    if (!std::exchange(read, true) && ini.load(util::stateDir() + L"friend.ini"))
+        for (const std::string& s : util::split(ini.get("no_hair"), '|')) if (!s.empty()) v.insert(s);
+    return v;
+}
+bool withHair(const std::string& save) { return !noHair().count(save); }
+void setWithHair(const std::string& save, bool on) {
+    std::string all;
+    if (on) noHair().erase(save); else noHair().insert(save);
+    for (const std::string& s : noHair()) all += (all.empty() ? "" : "|") + s;
+    keepIni("no_hair", all);
+}
 bool wears(const std::string& file) { return g_f.stage != NONE && g_f.outfitFile == file; }
 std::vector<std::pair<const char*, std::string>> strip() {
     if (g_f.stage == NONE) return {{"person", "Nobody yet"}};

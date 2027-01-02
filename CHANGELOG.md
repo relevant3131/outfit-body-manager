@@ -14,6 +14,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - A hat, glasses, earbuds or a mask put on or taken off in the game's own wheel changes only that piece. Before, a saved outfit on a ped could lose its pants, shoes, gloves and socks with it at times
 - Other clothes you change in the game leave the pieces of **Extra Pieces** you're wearing alone, when the game still lists them as worn
 
+### Friend
+
+- Choose whether a saved outfit brings its hair along. Press Right on it in your friend's saved outfits and turn **Include Hair** off, and they keep the hair they have. It's on by default, and your choice is kept for each outfit
+- Your friend comes back after a mission with the hair they had on, also when you changed their clothes after it
+
 ## 2.0.2
 
 When this went out, Hold Hands had been tried in the game and seemed fixed. The rest had passed all our checks, but nobody had confirmed it in the game yet. If something's off, send us your **ViceHook.log** (or **vise.log** with VISE) in our Discord

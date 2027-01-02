@@ -706,6 +706,41 @@
                     friendPage(), ui::push(library::friendOutfits()), ui::refresh(), frames(2);
                     ui::select(rowOf("Their Own Clothes")), key(VK_RETURN), jobs::runPosted();
                     CHECK(his(pigtails) && his(pink) && !his(shop) && !his(green) && !his(cTat) && his(cTee) && shown == pinkSet, "Their Own Clothes: the hair, its color and no tattoo, as saved (%d %d %d %d %d %d)", int(his(pigtails)), int(his(pink)), int(his(shop)), int(his(green)), int(his(cTat)), int(his(cTee)));
+                    // 2.0.3 (Hanna: "right on the d pad in my saved outfits should show more options like a check that says include hair. it should be
+                    // ticked by default but an option to turn it off")
+                    const auto options = [&](const std::string& l) { const bool there = savedRow(true, l) >= 0; if (there) key(VK_RIGHT), frames(2); return there; };
+                    const auto tick = [&] { ui::select(rowOf("Include Hair")), key(VK_RETURN), frames(1); };
+                    const auto put = [&] { ui::select(rowOf("Put It On Them")), key(VK_RETURN), jobs::runPosted(); };
+                    const auto own = [&] { friendPage(), ui::push(library::friendOutfits()), ui::refresh(), frames(2), ui::select(rowOf("Their Own Clothes")), key(VK_RETURN), jobs::runPosted(); };
+                    const auto mission = [&] { bodiesFor(kMan2), weatherfix::simMission = 1, live(1), weatherfix::simMission = 0, live(8); return pal::peek().out; };
+                    const auto ownHair = [&] { return his(pigtails) && his(pink) && !his(shop) && !his(green); };
+                    const auto itsHair = [&] { return his(shop) && his(green) && !his(pigtails) && !his(pink); };
+                    builds = 0;
+                    CHECK(options("Pal Hair") && page().title == "Pal Hair" && rowOf("Include Hair") == 0 && *page().items[0].b && rowOf("Put It On Them") == 1 && !his(hat), "Right on a saved outfit: its options, Include Hair ticked, and nothing goes on yet");
+                    if (!omui::newMenu()) omui::useNewMenu(true), options("Pal Hair"), frames(3), capture("f9-outfit-options"), omui::useNewMenu(false), options("Pal Hair");
+                    tick();
+                    CHECK(!*page().items[0].b, "unticked");
+                    put();
+                    CHECK(his(hat) && his(cTat) && ownHair() && shown == pinkSet && !builds && pal::wears("pal-hair.json"), "without its hair: the clothes and the tattoo are on, and his hair and its color stay (%d %d %d %d)", int(his(hat)), int(his(cTat)), int(ownHair()), builds);
+                    CHECK(mission() && his(hat) && ownHair() && shown == pinkSet, "back after a mission: still in it, with his own hair (%d %d)", int(his(hat)), int(ownHair()));
+                    own();
+                    const bool row = wearSaved("Pal Hair");
+                    CHECK(row && his(hat) && his(pigtails) && his(pink) && !his(shop) && shown == pinkSet, "its row, without the options: as it was ticked");  // (two colors at once: only here, the game has one place for it)
+                    pal::testReset(), pickSaved("Hair Friend"), jobs::runPosted(), live(3);
+                    CHECK(options("Pal Hair") && !*page().items[0].b, "another session: still unticked");
+                    CHECK(options("Pal Plain") && rowOf("Include Hair") < 0 && rowOf("No Hair in It") == 0 && rowOf("Put It On Them") == 1, "one saved without hair has no tick, and says why");
+                    options("Pal Hair"), tick(), put();
+                    CHECK(itsHair() && his(hat), "ticked again: its hair goes on");
+                    CHECK(wearSaved("Pal Plain") && itsHair() && mission() && his(mPants) && !his(hat) && itsHair(), "one without hair over it leaves that hair, also after a mission (%d %d)", int(his(mPants)), int(itsHair()));
+                    CHECK(wearSaved("Pal Hair") && itsHair(), "back in the one with hair");
+                    friendPage(), ui::select(rowOf("Clothing")), key(VK_RETURN), frames(2), jobs::runPosted(), live(2);
+                    wardrobe::testPedWear(Ped{pal_(), 0}, mPants), jobs::runPosted(), live(2);
+                    CHECK(pal::strip()[0].second == "Clothes you picked" && itsHair() && mission() && his(mPants) && his(hat) && itsHair(), "a piece picked over it: he comes back in both, and with that hair (%d %d)", int(his(mPants)), int(itsHair()));
+                    own(), wearSaved("Pal Hair"), options("Pal Hair"), tick(), put();
+                    CHECK(his(hat) && ownHair() && shown == pinkSet && his(cHead), "it was on him with its hair, and goes on again without: he has his own back (%d %d %08X)", int(his(hat)), int(ownHair()), shown);
+                    CHECK(mission() && his(hat) && ownHair(), "and keeps it");
+                    options("Pal Hair"), tick(), own();
+                    CHECK(his(pigtails) && his(pink) && !his(shop) && his(cTee) && !W.onHer, "his own clothes again");
                     remove((outs + "pal-hair.json").c_str()), remove((outs + "pal-plain.json").c_str());
                 }
                 pickRow("Send Them Home"), live(1);

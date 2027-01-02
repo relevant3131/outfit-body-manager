@@ -904,6 +904,24 @@ msgstr "Welche Outfit-Slots im Spiel belegt sind. Hier gibst du auch die frei, d
 msgid "The game holds ten saved outfits for each character. Only the character's own clothes can go in one: someone else's pieces make the game drop the outfit. Hair and makeup aren't part of a saved outfit in the game."
 msgstr "Das Spiel merkt sich pro Charakter zehn Outfits. Es geht nur eigene Kleidung des Charakters: Bei fremden Teilen verwirft das Spiel das Outfit. Haare und Make-up gehören im Spiel nicht dazu."
 
+msgid "Include Hair"
+msgstr "Mit Haaren"
+
+msgid "On: this outfit's hairstyle and hair color go on them too. Off: they keep their hair."
+msgstr "An: Frisur und Haarfarbe dieses Outfits kommen mit. Aus: Die Haare der Begleitung bleiben, wie sie sind."
+
+msgid "No Hair in It"
+msgstr "Ohne Haare gespeichert"
+
+msgid "It was saved without hair, so theirs stays as it is."
+msgstr "Es wurde ohne Haare gespeichert, also bleiben die Haare der Begleitung, wie sie sind."
+
+msgid "Put It On Them"
+msgstr "Anziehen lassen"
+
+msgid "Puts it on your friend. How you look doesn't change."
+msgstr "Deine Begleitung zieht es an. Du selbst siehst aus wie vorher."
+
 msgid "Select to put it on them. How you look doesn't change."
 msgstr "Auswählen, um es ihnen anzuziehen. Du selbst siehst aus wie vorher."
 

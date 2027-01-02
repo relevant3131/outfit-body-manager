@@ -904,6 +904,24 @@ msgstr "Qué espacios de conjuntos guardados del juego están ocupados, y cómo 
 msgid "The game holds ten saved outfits for each character. Only the character's own clothes can go in one: someone else's pieces make the game drop the outfit. Hair and makeup aren't part of a saved outfit in the game."
 msgstr "El juego guarda diez conjuntos por personaje. Solo cabe la ropa propia del personaje: con prendas de otra persona, el juego descarta el conjunto. El pelo y el maquillaje no forman parte de un conjunto guardado del juego."
 
+msgid "Include Hair"
+msgstr "Incluir el pelo"
+
+msgid "On: this outfit's hairstyle and hair color go on them too. Off: they keep their hair."
+msgstr "Sí: también lleva el peinado y el color de pelo de este conjunto. No: su pelo se queda como está."
+
+msgid "No Hair in It"
+msgstr "Guardado sin pelo"
+
+msgid "It was saved without hair, so theirs stays as it is."
+msgstr "Se guardó sin pelo, así que el suyo se queda como está."
+
+msgid "Put It On Them"
+msgstr "Ponérselo"
+
+msgid "Puts it on your friend. How you look doesn't change."
+msgstr "Se lo pone a tu acompañante. Tu aspecto no cambia."
+
 msgid "Select to put it on them. How you look doesn't change."
 msgstr "Elígelo para que se lo ponga. Tu aspecto no cambia."
 

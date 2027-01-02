@@ -10167,6 +10167,31 @@ std::string clothesOnly(const std::string& list, bool withHair, bool withSelf) {
     }
     return out;
 }
+// 2.0.3 (Hanna, 2 Jan 2027, a saved outfit on a friend: "i want to be able to choose if it does including hair or not"): both lists are ones an
+// outfit can be worn from. A beard's or brows' colour isn't the hair's: it stays with the rest.
+std::string headHairOf(const std::string& list, std::string* rest) {
+    if (rest) *rest = list;
+    if (isClothesOnly(list) && !outfitHasHair(list)) return "";
+    std::string hair, sets, left;
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.empty()) continue;
+        if (t.rfind("hairdrawn:", 0) == 0) { sets += "," + t; continue; }
+        if (t.rfind("hairset:", 0) == 0) {
+            uint32_t head = 0, facial = 0;
+            savedSets(t, &head, &facial);
+            sets += util::fmt(",hairset:%08X:00000000", head), left += util::fmt(",hairset:00000000:%08X", facial);
+            continue;
+        }
+        const size_t at = t[0] == '=' ? 1 : t.rfind("hair:", 0) == 0 || t.rfind("live:", 0) == 0 ? 5 : 0;
+        const std::vector<std::string> f = util::split(t.substr(at), ':');
+        const bool piece = at || f.size() == 1;  // (self:, under:, look: and the like aren't hair)
+        (piece && headHair(uint32_t(strtoul(f[0].c_str(), nullptr, 16)), f.size() > 1 ? uint32_t(strtoul(f[1].c_str(), nullptr, 16)) : 0) ? hair : left) += "," + t;
+    }
+    if (hair.empty()) return "";
+    if (rest) *rest = left.empty() ? left : left.substr(1);
+    return (outfitHasHair(list) ? sets : ",hairset:00000000:00000000" + sets).substr(1) + hair;
+}
 int addToGameWardrobe(const std::string& list, int* notAdded) {
     int added = 0, refused = 0;
     if (!reload()) { if (notAdded) *notAdded = 0; return 0; }

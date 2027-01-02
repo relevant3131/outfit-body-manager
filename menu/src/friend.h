@@ -13,7 +13,9 @@ void shutdown();         // the plugin is being unloaded: they leave with it
 void pick(const library::PedSave& s);
 void pickPerson(uint64_t model, const std::string& called);  // 2.0.1: anyone in the lists
 bool isWith(const std::string& file);
-void wearOutfit(const std::string& file, const std::string& outfit, const std::string& who, const std::string& list);
+void wearOutfit(const std::string& file, const std::string& outfit, const std::string& who, const std::string& list, bool hair);  // hair: its own goes on too
+bool withHair(const std::string& save);            // 2.0.3: whether that saved outfit goes on a friend with its hair (yes until you say no)
+void setWithHair(const std::string& save, bool on);
 void ownClothes();                             // as they came
 bool wears(const std::string& file);           // "": their own clothes
 const char* wontFit(const std::string& who);   // an outfit saved as "jason" or "lucia": "" it fits whoever is with you, else why not

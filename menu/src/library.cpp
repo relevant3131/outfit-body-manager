@@ -83,6 +83,8 @@ std::string g_open[KINDS];  // the file the item page shows
 std::string g_openFolder[KINDS];  // 1.3.3: the folder the folder page shows
 int g_folderPage[KINDS] = {-1, -1, -1, -1, -1};
 int g_palPage[KINDS] = {-1, -1, -1, -1, -1}, g_palFolder[KINDS] = {-1, -1, -1, -1, -1}, g_palSub[KINDS] = {-1, -1, -1, -1, -1};  // beta 32: the friend's (SP Outfits, SP Characters)
+int g_palOutfit = -1;         // 2.0.3: one of those outfits, and how it goes on them
+bool g_palHair = true;
 const char* const kSorted[3] = {"Jason", "Lucia", "Peds"};  // beta 23, SP Characters; beta 28, SP Outfits too: see shelfOf
 struct Shelf { int at = 1; std::string folder; bool byHand = false; };  // which of them, the player's own folder in it, and whether they chose it
 bool sorts(int k) { return k == BOTH || k == OUTFITS; }
@@ -1186,18 +1188,37 @@ void entryRow(ui::Menu& m, int k, const Entry& e) {
     m.items.back().icon = e.pinned ? "pin" : o ? "hanger" : b ? "person" : "body";  // 2.0.0, the new menu: who it's for, or that it's on you
     m.items.back().worn = [k, file] { return on_::is(k, file); };
 }
+std::string palKey(const Entry& e) { return util::fmt("%s@%lld", e.file.c_str(), e.created); }  // (a save made later can get a deleted one's file name)
+void palWear(const Entry& e) { pal::wearOutfit(e.file, e.name, e.who, e.data, pal::withHair(palKey(e))); }
+// 2.0.3 (Hanna, 2 Jan 2027: "right on the d pad in my saved outfits should show more options like a check that says include hair. it should be
+// ticked by default but an option to turn it off", "the saved outfits in friend category that is"). Kept for each outfit by itself.
+void palOutfitPage(ui::Menu& m) {
+    const Entry* e = byFile(OUTFITS, g_open[OUTFITS]);
+    m.title = e ? e->name : "Outfit", m.asWritten = e;
+    if (!e) return void(m.info("It's gone", "Deleted or renamed outside the game."));
+    if (wardrobe::headHairOf(e->data).empty()) m.info("No Hair in It", "It was saved without hair, so theirs stays as it is.");
+    else {
+        g_palHair = pal::withHair(palKey(*e));
+        m.toggle("Include Hair", &g_palHair, "On: this outfit's hairstyle and hair color go on them too. Off: they keep their hair.", [key = palKey(*e)] { pal::setWithHair(key, g_palHair); }).noSave();
+    }
+    m.action("Put It On Them", "Puts it on your friend. How you look doesn't change.", [file = e->file] { if (const Entry* x = byFile(OUTFITS, file)) palWear(*x); })
+        .val([who = e->who] { return std::string(pal::wontFit(who)); });
+    m.items.back().icon = "hanger";
+    m.items.back().worn = [file = e->file] { return pal::wears(file); };
+}
 // 2.0.0 beta 32: the same row for the friend (friend.cpp): the character comes along, the outfit goes on them.
 void friendRow(ui::Menu& m, int k, const Entry& e) {
     const bool o = outfits(k);
     m.action(e.name, o ? "Select to put it on them. How you look doesn't change." : "Select and they come along, as you saved them. One friend at a time.", [k, o, file = e.file] {
          const Entry* x = byFile(k, file);
          if (!x) return;
-         if (o) return pal::wearOutfit(x->file, x->name, x->who, x->data);
+         if (o) return palWear(*x);
          PedSave s;
          if (!friendSave(x->file, &s)) return util::notify("\"%s\" doesn't say whose face and body it is, so nobody can be made from it. Put it on yourself once and save it again.", x->name.c_str());
          pal::pick(s);
      })
         .val([who = e.who, o] { return std::string(o ? pal::wontFit(who) : ""); }).written();
+    if (o) m.right([file = e.file] { g_open[OUTFITS] = file, ui::push(g_palOutfit); }, "Options");
     m.items.back().icon = e.pinned ? "pin" : o ? "hanger" : "person";
     m.items.back().worn = [o, file = e.file] { return o ? pal::wears(file) : pal::isWith(file); };
 }
@@ -1657,6 +1678,9 @@ void buildPages() {
         g_palSub[k] = ui::create("Folder", "folder");
         ui::get(g_palSub[k]).rebuild = [k](ui::Menu& m) { subPage(m, k, true); };
     }
+    g_palOutfit = ui::create("Outfit", "friend_outfits");
+    ui::get(g_palOutfit).remember = false;
+    ui::get(g_palOutfit).rebuild = [](ui::Menu& m) { palOutfitPage(m); };
     g_gameSlotsPage = ui::create("Wardrobe Slots", "game_slots");
     ui::get(g_gameSlotsPage).remember = false;
     ui::get(g_gameSlotsPage).rebuild = [](ui::Menu& m) { gameSlotsPage(m); };

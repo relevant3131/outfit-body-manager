@@ -1597,6 +1597,7 @@ bool pickPending();  // a hair colour picked and not on yet
 // (neither is a piece to them), and a list without a hairset leaves the hair as it is, unless it's a whole 1:1 list on your own.
 bool outfitHasHair(const std::string& list);
 bool hairColourPiece(const metaped::Worn& x);  // a piece of the colour lists (not a hairstyle's)
+std::string headHairOf(const std::string& list, std::string* rest = nullptr);  // 2.0.3: the hairstyle and hair colour that go on with it ("" none), and the list without them
 std::vector<metaped::Worn> savedHair(const std::string& list);  // the hair's pieces and colours, when it has them
 int wearColours(const Ped& p, const std::vector<metaped::Worn>& colours, const std::string& what);  // worker: those on, in place of the ones there; how many are on
 // the hair, makeup... on them now as a list (`person`), with the hair saved in `list` in place of the hair on: style, headband
