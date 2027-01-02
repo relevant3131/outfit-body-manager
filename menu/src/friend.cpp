@@ -993,7 +993,6 @@ void tick(double now) {
 void shutdown() {
     g_gone = true;
     ++g_run;
-    paceOff();
     for (const Ped& p : g_leaving) if (alive(p)) walkOff(p);
     g_leaving.clear();
     g_f.street && g_f.stage == WITH ? letGo(g_f.ped) : removePed(g_f.ped);

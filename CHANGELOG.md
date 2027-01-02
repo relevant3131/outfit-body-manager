@@ -15,6 +15,7 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 - Dress your friend piece by piece with **Clothing** on the Friend page, or give them another outfit of their own with **Next Look**. Before, nobody could change a friend's clothes one at a time (thanks Jamie Cross)
 - They keep it on through missions and cutscenes. **Their Own Clothes** brings back what they came in
+- **Hold Hands**: your friend no longer rushes ahead of you and lets go every few seconds. The walk is all the game's own now, at your pace. If your hands come apart, they come up to you and take your hand again
 
 ### Controller
 

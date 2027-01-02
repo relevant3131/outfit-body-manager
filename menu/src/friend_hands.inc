@@ -3,14 +3,12 @@
 // follow and converse) in the style it has for holding hands, and keeps it until you let go. Beta 32 asked for the same task through the game's
 // "wander and converse", where the friend is the one who picks the way and the pace: "too fast for walking and too slow for speed walking" (Hanna,
 // 30 Dec 2026), and the hands slipped apart.
-// If the friend still doesn't keep your pace by then, their speed over the ground is held to yours: the gait that gives it for their legs (the game
-// works that out per ped), then the rate of their steps for what's left. It's measured, never a table, so it goes for any two adults.
+// Nothing of ours touches their speed (2.0.2 beta 4). Until then a friend whose speed stayed off yours for 3 s had their gait and their steps held to it,
+// and that was what made them rush: on 1 Jan 2027 (Hanna: "the friend keeps going faster still this should never happen") the game's own walk kept to her
+// speed to the centimetre, with the hands together all the time, until the friend was once a metre behind and catching up set ours off. From then on they went up to 0.5 m/s
+// faster than her and the hands came apart every 2 or 3 s. The pace is the game's: it takes it from you once they're beside you.
 constexpr uint64_t kFollowWith = 0x18C6D4AAB7600333ull; // TASK_FOLLOW_AND_CONVERSE_WITH_PED (ped, whom, bool, bool, float, float, flags, float x4, style, entity)
 constexpr uint64_t kWalkStyle = 0xEA9D86AA43C6E811ull;  // (ped, number of the style): on a ped who has that task
-constexpr uint64_t kGaitFor = 0xF9862919B940D57Eull;    // (ped, metres a second) -> the gait: 1 walks, 2 runs, 3 sprints
-constexpr uint64_t kGaitMin = 0x966C42A658E1B4E8ull, kGaitMax = 0xBD882D146BFE0D2Dull;          // (ped, gait)
-constexpr uint64_t kGaitMinOff = 0xE15FC0E50D632A34ull, kGaitMaxOff = 0x213B0A1D34B279B2ull;    // (ped)
-constexpr uint64_t kStepRate = 0x5AF5C62EF7A407F0ull, kStepRateOff = 0xA61F8F084BE6748Aull;     // (ped, rate) and (ped): it stays until taken off
 constexpr int kWalkTask = 60;                           // the task's number for GET_SCRIPT_TASK_STATUS
 constexpr int kHandStyle = 4, kBuddyStyle = 1;          // among that task's styles: holding hands, and two friends side by side
 constexpr int kLeftHand = 34606, kRightHand = 22798;    // SKEL_L_Hand and SKEL_R_Hand, numbered GTA VI's way (director.cpp, boneTag)
@@ -18,15 +16,16 @@ constexpr float kTouch = 0.2f, kApart = 0.35f;          // wrists this close can
 constexpr float kRunning = 3.3f, kWalking = 2.9f;       // metres a second: above the first you run, below the second you walk again
 
 struct Hands {
-    bool on = false, styled = false, held = false, runs = false, paced = false, ours = false;  // ours: the friend didn't keep your pace by themselves
+    bool on = false, styled = false, held = false, runs = false;
     Ped who{}, with{};                                  // the friend, and your ped when it was asked for
     int asks = 0;                                       // in a row, without the game keeping to it
     double askedAt = 0, styledAt = 0, last = 0;
     double same = 0, gait = 0;                          // how long the hands, and your gait, have been the other way than held and runs say
-    float mine = 0, theirs = 0, rate = 1;               // both speeds, smoothed, and the rate of their steps
-    double off = 0;                                     // how long the two speeds have been apart
+    float mine = 0, theirs = 0;                         // both speeds, smoothed
+    float facing = 0, turned = 0;                       // where you look, and how far you turned in the last few seconds, in degrees
+    double walksAt = 0;                                 // since when you walk; 0: you stand
     double bands[3][2] = {};                            // seconds walked under 1.2 m/s, under 1.9 and faster, and those with the hands together
-    double saidAt = 0, sumMine = 0, sumTheirs = 0, sumOff = 0, sumGap = 0, sumJoined = 0, n = 0;  // for the log
+    double saidAt = 0, sumMine = 0, sumTheirs = 0, sumOff = 0, sumGap = 0, sumJoined = 0, sumCatching = 0, sumAhead = 0, n = 0;  // for the log
 } g_hands;
 
 // How far your hand is from theirs, the closer pair of the two. 99: a hand that can't be found.
@@ -37,27 +36,8 @@ float handGap(const Ped& me) {
     };
     return std::min(gap(kLeftHand, kRightHand), gap(kRightHand, kLeftHand));
 }
-// Their own pace again.
-void paceOff() {
-    if (!g_hands.paced) return;
-    g_hands.paced = false, g_hands.rate = 1;
-    if (!alive(g_hands.who)) return;
-    vh::invoke<void>(kGaitMinOff, g_hands.who), vh::invoke<void>(kGaitMaxOff, g_hands.who), vh::invoke<void>(kStepRateOff, g_hands.who);
-}
-// Your pace, for a friend who doesn't keep it. ahead: how far they are in front of you, behind is less than 0.
-void pace(float ahead, double dt) {
-    Hands& h = g_hands;
-    const float off = std::fabs(ahead) < 0.35f ? 0.f : ahead > 0 ? ahead - 0.35f : ahead + 0.35f;  // a little either way is how people walk
-    const float want = h.mine - std::min(std::max(0.7f * off, -0.8f), 0.5f);
-    if (h.mine < 0.4f || want < 0.3f) return paceOff();  // you stand: they stop the game's own way
-    const float gait = vh::invoke<float>(kGaitFor, g_f.ped, want);
-    if (gait > 0.f && gait <= 3.f) vh::invoke<void>(kGaitMin, g_f.ped, gait), vh::invoke<void>(kGaitMax, g_f.ped, gait);
-    if (h.theirs > 0.2f) h.rate = std::min(std::max(h.rate + float((want - h.theirs) / want * 1.5 * dt), 0.6f), 1.35f);
-    vh::invoke<void>(kStepRate, g_f.ped, h.rate);
-    h.paced = true;
-}
+float lookAt(const Vector3& front) { return std::atan2(front.y, front.x) * 57.2958f; }  // in degrees
 void askHands(double now, const char* why) {
-    paceOff();
     g_hands.styled = false, g_hands.askedAt = now, g_hands.with = game::me(), ++g_hands.asks;
     util::log("friend: %s is told to walk with you hand in hand (%s)", name(), why);
     // -1: as far as the style says. 1.5 and 2 are what the game's scripts give this task in the game before this one
@@ -69,7 +49,6 @@ void letGoHands(const char* why) {
     const char* names[] = {"a slow walk", "a walk", "a fast walk"};
     for (int i = 0; i < 3; ++i) if (const auto& b = g_hands.bands[i]; b[0] > 1) how += util::fmt("; %s: %.0f s, hands together %.0f%% of it", names[i], b[0], 100 * b[1] / b[0]);
     util::log("friend: hands let go (%s)%s", why, how.empty() ? "; hardly walked" : how.c_str());
-    paceOff();
     g_hands = Hands{};
     if (g_f.stage == WITH && alive(g_f.ped)) TASK::CLEAR_PED_TASKS(g_f.ped, FALSE, FALSE), walkAgain(util::now());
     ui::refresh();
@@ -82,7 +61,7 @@ void holdHands() {
     if (game::dist(game::coords(me), game::coords(g_f.ped)) > 12.f) return util::toast("%s is too far away", name());
     endPose("hand in hand");
     g_hands = Hands{};
-    g_hands.on = true, g_hands.who = g_f.ped, g_hands.last = g_hands.saidAt = util::now();
+    g_hands.on = true, g_hands.who = g_f.ped, g_hands.last = g_hands.saidAt = util::now(), g_hands.facing = lookAt(ENTITY::GET_ENTITY_FORWARD_VECTOR(me));
     const auto who = [](const Ped& p) { return PED::IS_PED_MALE(p) ? "a man" : "a woman"; };
     util::log("friend: hand in hand: you are %s, %.2f m tall, %s is %s, %.2f m tall", who(me), PED::_GET_PED_HEIGHT(me), name(), who(g_f.ped), PED::_GET_PED_HEIGHT(g_f.ped));
     askHands(g_hands.last, "you asked");
@@ -92,7 +71,7 @@ void holdHands() {
 // Every frame while it's on.
 void handsTick(double now) {
     Hands& h = g_hands;
-    if (g_f.stage != WITH || !(h.who == g_f.ped)) return paceOff(), void(h = Hands{});  // gone, down or away
+    if (g_f.stage != WITH || !(h.who == g_f.ped)) return void(h = Hands{});  // gone, down or away
     const Ped me = game::me();
     if (!alive(me) || !alive(g_f.ped) || unsettled(me) || stepAside()) return letGoHands("not now");
     if (g_w.fighting) return letGoHands("a fight");
@@ -124,27 +103,25 @@ void handsTick(double now) {
         h.styled = true, h.styledAt = now;
     }
     const float ahead = (b.x - a.x) * front.x + (b.y - a.y) * front.y, right = (b.x - a.x) * front.y - (b.y - a.y) * front.x;
-    // the game's own following comes first. Ours starts when their speed stays off yours beside you; further off they come up to you by themselves
-    if (h.styled && !h.runs && !h.ours && d < 3.f && h.mine > 0.4f) {
-        h.off = std::fabs(h.mine - h.theirs) > 0.2f ? h.off + dt : std::max(0.0, h.off - dt);
-        if (h.off > 3.0) h.ours = true, util::log("friend: %s doesn't keep your pace by themselves (you %.2f m/s, they %.2f): held to it from here", name(), h.mine, h.theirs);
-    }
-    if (h.ours && h.styled && !h.runs && d < 3.f) pace(ahead, dt);
-    else paceOff();
+    const float facing = lookAt(front);
+    h.turned = h.turned * float(1 - dt / 3) + std::fabs(std::remainder(facing - h.facing, 360.f)), h.facing = facing;
+    h.walksAt = h.mine < 0.4f ? 0 : h.walksAt ? h.walksAt : now;
     // Whether they hold is measured. It counts while you walk: two people standing close can look the same.
     h.same = (h.held ? gap > kApart : gap < kTouch && h.mine > 0.4f) ? h.same + dt : 0;
     if (h.same > 1.2) {
         h.held = !h.held, h.same = 0;
-        if (g_said["hands"]++ < 30) util::log("friend: %s %s (%.2f m between the hands, %.1f m apart, %s)", name(), h.held ? "holds your hand" : "doesn't hold your hand any more", gap, d, h.runs ? "you run" : "you walk");
+        if (g_said["hands"]++ < 30) util::log("friend: %s %s (%.2f m between the hands, %.1f m apart, %s for %.1f s, you %.2f m/s, they %.2f, %.0f degrees turned just now)", name(), h.held ? "holds your hand" : "doesn't hold your hand any more", gap, d, h.runs ? "you run" : "you walk",
+                                                 h.walksAt ? now - h.walksAt : 0.0, h.mine, h.theirs, h.turned);
     }
     if (h.runs || h.mine < 0.4f) return;
     h.sumMine += h.mine * dt, h.sumTheirs += h.theirs * dt, h.sumOff += std::fabs(h.mine - h.theirs) * dt, h.sumGap += std::min(gap, 2.f) * dt, h.n += dt;
+    if (h.theirs > h.mine + 0.2f) (ahead < -0.35f ? h.sumCatching : h.sumAhead) += dt;
     double* band = h.bands[h.mine < 1.2f ? 0 : h.mine < 1.9f ? 1 : 2];
     band[0] += dt;
     if (gap < kTouch) h.sumJoined += dt, band[1] += dt;
     if (h.n < 4.0 || now - h.saidAt < 6.0) return;
     if (g_said["pace"]++ < 40)
-        util::log("friend: pace: you %.2f m/s, %s %.2f, %.2f off on average, %s; hands together %.0f%% of the time, %.2f m between them, %s %.1f m %s and %.1f m %s you", h.sumMine / h.n, name(), h.sumTheirs / h.n, h.sumOff / h.n,
-                  h.ours ? util::fmt("held to it, steps at %.2f", h.rate).c_str() : "by themselves", 100 * h.sumJoined / h.n, h.sumGap / h.n, name(), std::fabs(right), right < 0 ? "left" : "right", std::fabs(ahead), ahead < 0 ? "behind" : "ahead of");
-    h.saidAt = now, h.sumMine = h.sumTheirs = h.sumOff = h.sumGap = h.sumJoined = h.n = 0;
+        util::log("friend: pace: you %.2f m/s, %s %.2f, %.2f off on average, faster than you %.0f%% of the time to catch up and %.0f%% beside you; hands together %.0f%% of the time, %.2f m between them, %s %.1f m %s and %.1f m %s you", h.sumMine / h.n, name(), h.sumTheirs / h.n, h.sumOff / h.n,
+                  100 * h.sumCatching / h.n, 100 * h.sumAhead / h.n, 100 * h.sumJoined / h.n, h.sumGap / h.n, name(), std::fabs(right), right < 0 ? "left" : "right", std::fabs(ahead), ahead < 0 ? "behind" : "ahead of");
+    h.saidAt = now, h.sumMine = h.sumTheirs = h.sumOff = h.sumGap = h.sumJoined = h.sumCatching = h.sumAhead = h.n = 0;
 }
