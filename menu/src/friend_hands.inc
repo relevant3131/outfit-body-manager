@@ -24,6 +24,8 @@ struct Hands {
     float mine = 0, theirs = 0;                         // both speeds, smoothed
     float facing = 0, turned = 0;                       // where you look, and how far you turned in the last few seconds, in degrees
     double walksAt = 0;                                 // since when you walk; 0: you stand
+    double offFor = 0;                                  // how long their speed has been another than yours, and then: both where they were furthest apart,
+    float offMine = 0, offTheirs = 0, offAhead = 0;     // and how far ahead of you they were when it began
     double bands[3][2] = {};                            // seconds walked under 1.2 m/s, under 1.9 and faster, and those with the hands together
     double saidAt = 0, sumMine = 0, sumTheirs = 0, sumOff = 0, sumGap = 0, sumJoined = 0, sumCatching = 0, sumAhead = 0, n = 0;  // for the log
 } g_hands;
@@ -106,6 +108,17 @@ void handsTick(double now) {
     const float facing = lookAt(front);
     h.turned = h.turned * float(1 - dt / 3) + std::fabs(std::remainder(facing - h.facing, 360.f)), h.facing = facing;
     h.walksAt = h.mine < 0.4f ? 0 : h.walksAt ? h.walksAt : now;
+    // every time their speed isn't yours, the log says so once it is again (Hanna, 2 Jan 2027: "friend should match exact walking speed always")
+    if (!h.runs && std::fabs(h.theirs - h.mine) > 0.2f) {
+        if (h.offFor == 0) h.offMine = h.offTheirs = 0, h.offAhead = ahead;
+        if (std::fabs(h.theirs - h.mine) > std::fabs(h.offTheirs - h.offMine)) h.offMine = h.mine, h.offTheirs = h.theirs;
+        h.offFor += dt;
+    } else {
+        if (h.offFor > 0.3 && !h.runs && g_said["speeds"]++ < 60)
+            util::log("friend: %s wasn't at your speed for %.1f s: you %.2f m/s, they %.2f at the most, %.1f m %s you when it began, hands %s, you %s", name(), h.offFor, h.offMine, h.offTheirs, std::fabs(h.offAhead), h.offAhead < 0 ? "behind" : "ahead of",
+                      h.held ? "together" : "apart", h.walksAt ? util::fmt("had walked for %.1f s", now - h.walksAt).c_str() : "stood still");
+        h.offFor = 0;
+    }
     // Whether they hold is measured. It counts while you walk: two people standing close can look the same.
     h.same = (h.held ? gap > kApart : gap < kTouch && h.mine > 0.4f) ? h.same + dt : 0;
     if (h.same > 1.2) {

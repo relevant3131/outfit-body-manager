@@ -205,12 +205,13 @@
                 W.speed = 0, walk(2), g_where[pal_()].y -= 1.2f, W.handsJoin = false, W.speed = 0.83f, walk(3.5), W.handsJoin = true, walk(2);
                 CHECK(logged("doesn't hold your hand any more") == 1 && logged("holds your hand (") == 2 && logged("degrees turned just now") == 3, "left behind: the hands come apart, and join again once he's there (%d %d)", logged("any more"), logged("holds your hand ("));
                 CHECK(!W.speedAsks, "nothing of ours touches his speed for it");
+                CHECK(logged("wasn't at your speed for") >= 1 && logged("m behind you when it began, hands apart, you had walked for") == 1, "and the log has both speeds of it (%d)", logged("wasn't at your speed for"));
                 walk(13);
                 CHECK(logged("faster than you 0% of the time to catch up") < logged("friend: pace: you"), "the log says he was faster, and that it was to catch up");
                 g_logged.clear();
                 for (const float v : {0.8f, 1.2f, 1.65f, 2.1f, 2.4f, 1.3f}) {
                     W.speed = v, walk(8);
-                    CHECK(std::fabs(W.hisSpeed - v) < 0.01f && std::fabs(lag()) < 0.1f && !W.speedAsks, "you go %.1f m/s: he goes %.2f, and ours stays out of it", v, W.hisSpeed);
+                    CHECK(std::fabs(W.hisSpeed - v) < 0.01f && std::fabs(lag()) < 0.1f && !W.speedAsks && !logged("wasn't at your speed for"), "you go %.1f m/s: he goes %.2f, and ours stays out of it", v, W.hisSpeed);
                 }
                 CHECK(logged("friend: pace: you") >= 5 && logged("0% beside you") == logged("friend: pace: you") && !logged("any more") && W.asked[kWalk] == 1, "the log has both speeds, never faster beside you, and the hands held all along (%d %d)", logged("friend: pace: you"), logged("0% beside you"));
                 W.speed = 0, walk(3);
