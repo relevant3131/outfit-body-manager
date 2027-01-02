@@ -1615,6 +1615,7 @@ void wearHairColour(uint32_t item, const std::string& name);
 // isn't in `was` only comes off once every piece of it is back on (so a piece that won't go back never leaves them bare);
 // never the person, hair or beards. Worker. How many pieces didn't go back on.
 int clothesBack(const Ped& me, const std::vector<metaped::Worn>& was);
+bool smallChange(const Ped& p, const std::vector<uint32_t>& on);  // 2.0.3: one piece of clothing, or only hats, glasses, earbuds, jewellery and bags
 // SolaceVI 1.2.1: the game's own wardrobe (at a safehouse) changed what the lead wears while they wear a look
 // (a face or body swap that comes with someone's whole look): `on` goes onto the look, `off` comes off it, both kept with
 // the look, and the look built again once, so the outfit the game holds for them is the new one. Worker.

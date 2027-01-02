@@ -10446,6 +10446,22 @@ std::string olderList(const std::string& list, const std::vector<metaped::Worn>&
     }
     return list + exactTokens(add);
 }
+// 2.0.3: hats, glasses, masks, earbuds, jewellery, bags and armor, by the list a piece is in (Extra Pieces too), or by its place on p.
+static bool accessory(const Ped& p, uint32_t item) {
+    const CatItem* c = catalog(item);
+    const ExtraItem* x = c ? nullptr : extra(item);
+    if (const int list = c ? c->cat : x ? x->cat : -1; list >= 0 && list < kCatCount) {
+        static const char* const kLists[] = {"Hats & Caps", "Helmets", "Masks", "Glasses", "Headphones & Earbuds", "Necklaces & Chains", "Watches", "Bracelets", "Rings", "Bags", "Body Armor",
+                                             "Piercings & Earrings"};
+        return std::any_of(std::begin(kLists), std::end(kLists), [list](const char* n) { return !strcmp(n, kCats[list].name); });
+    }
+    for (const metaped::Worn& w : everyPiece(p))
+        if (w.item == item) return metaped::listable(w.cat) && !metaped::covers(w.cat) && !metaped::hair(w.cat);
+    return false;
+}
+bool smallChange(const Ped& p, const std::vector<uint32_t>& on) {
+    return std::all_of(on.begin(), on.end(), [&](uint32_t it) { return accessory(p, it) || (on.size() == 1 && personGroup(it, 0) < 0); });
+}
 void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const std::vector<uint32_t>& off, const std::vector<uint32_t>& all) {
     if (!alive(me)) return;
     const std::string who = pedLabel(me);
@@ -10453,10 +10469,13 @@ void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const s
     // 1.4.2 (Nate's log, 26 Dec 17:54:18: a tattoo bought, and her shades, top, shoes and shorts came off as "the wardrobe's outfit"):
     // hair, makeup, nails or a tattoo bought there says nothing about the clothes
     const bool outfit = std::any_of(on.begin(), on.end(), [](uint32_t it) { return personGroup(it, 0) < 0; });
+    // 2.0.3 (Hanna, 2 Jan: "when headphone are removed pants disappear"): nor do a hat, glasses or earbuds
+    const bool small = !on.empty() && std::all_of(on.begin(), on.end(), [&me](uint32_t it) { return accessory(me, it); });
     g_bakeHold = g_following = true;
     g_followed.insert(on.begin(), on.end());
     for (uint32_t it : off) {
         if (!outfit && personGroup(it, 0) < 0) continue;
+        if (small && wearsPiece(everyPiece(me), it) && !accessory(me, it)) continue;
         if (isTattoo(it) && wearsPiece(everyPiece(me), it)) continue;  // still on them: nobody took it off (tattoosFollow)
         uint32_t cat = 0;
         for (const metaped::Worn& x : everyPiece(me))
@@ -10475,7 +10494,7 @@ void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const s
     }
     // 1.3.1 (Twizz, still on 1.3.0: "when u swap u cant change in ur warehouse"): the wardrobe's whole outfit is what they
     // wear, the look's own clothes and any earlier ones gone. `all`: every item the wardrobe says they wear now.
-    if (!all.empty() && outfit) {
+    if (!all.empty() && outfit && !small) {
         std::vector<uint32_t> want;
         for (uint32_t it : all) {
             const CatItem* c = catalog(it);
@@ -10488,6 +10507,16 @@ void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const s
                 x.item = it;
                 pieces.push_back(x);
             }
+            // 2.0.3 (her log, 23:08:51 to :54): what's on them and listed there stays, also when it's in none of the shops' lists:
+            // pants, gloves, boots, socks and a piercing of Extra Pieces came off one by one as "not in the wardrobe's outfit"
+            for (const metaped::Worn& x : everyPiece(me)) {
+                const auto its = [&x](uint32_t it) {
+                    const std::vector<uint32_t> parts = kitParts(it);
+                    return it == x.item || std::find(parts.begin(), parts.end(), x.item) != parts.end();
+                };
+                if (!clothing(x.item, x.cat) || std::find(want.begin(), want.end(), x.item) != want.end() || std::none_of(all.begin(), all.end(), its)) continue;
+                want.push_back(x.item), pieces.push_back(x);
+            }
             g_bakeHold = false;
             const int left = copyOnto(me, pieces, "the wardrobe's outfit");  // 1.3.1: also under a look the game refuses pieces over
             failed += std::max(left, 0), put += int(pieces.size()) - std::max(left, 0);
@@ -10497,7 +10526,7 @@ void lookFollowsWardrobe(const Ped& me, const std::vector<uint32_t>& on, const s
     }
     g_bakeHold = g_following = false;
     for (uint32_t it : on) g_putOnAt.erase(it);  // 1.3.9: the game's wardrobe put these on, not a pick here (putOnLately)
-    for (uint32_t it : all) g_putOnAt.erase(it);
+    if (!small) for (uint32_t it : all) g_putOnAt.erase(it);
     if (const Ped now = game::me(); (put || gone || kept) && alive(now) && wearlook::lookOn(now)) wearlook::bake(now);
     util::log("wardrobe: the game's own wardrobe changed %s's clothes over their look: %d on, %d on already, %d off, %d didn't go on", who.c_str(), put, kept, gone, failed);
     ui::refresh();

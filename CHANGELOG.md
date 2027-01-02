@@ -2,6 +2,13 @@
 
 Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry here, push to main (the release workflow builds and publishes `v<version>`).
 
+## 2.0.3
+
+### Clothes
+
+- A hat, glasses, earbuds or a mask put on or taken off in the game's own wheel changes only that piece. Before, a saved outfit on a ped could lose its pants, shoes, gloves and socks with it at times
+- Other clothes you change in the game leave the pieces of **Extra Pieces** you're wearing alone, when the game still lists them as worn
+
 ## 2.0.2
 
 When this went out, Hold Hands had been tried in the game and seemed fixed. The rest had passed all our checks, but nobody had confirmed it in the game yet. If something's off, send us your **ViceHook.log** (or **vise.log** with VISE) in our Discord

@@ -2573,6 +2573,9 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
     if (!ok) return;
     std::sort(items.begin(), items.end());
     wardrobe::listedSeen(now, items);
+    static double waiting[2] = {-1, -1};  // 2.0.3: since when a piece is listed and not on them yet (below)
+    const double since = waiting[w & 1];
+    waiting[w & 1] = -1;
     const uint64_t look = wearlook::lookModel(me);
     if (look != L.wardLook || L.wardBase.empty()) {  // the first look at this look: what it holds now is the start
         L.wardBase = items, L.wardLook = look;
@@ -2584,6 +2587,7 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
     std::vector<uint32_t> on, off;
     std::set_difference(items.begin(), items.end(), L.wardBase.begin(), L.wardBase.end(), std::back_inserter(on));
     std::set_difference(L.wardBase.begin(), L.wardBase.end(), items.begin(), items.end(), std::back_inserter(off));
+    const std::vector<uint32_t> before = L.wardBase;
     L.wardBase = items;
     {   // 1.4.2 (Nate's log, 26 Dec, 17:54:18 and :26: a tattoo bought, the one before it and four clothes taken off with it): tattoos by
         // themselves. The game marks only what it knows of, so what else changed in its list with them isn't a choice of clothes
@@ -2630,7 +2634,19 @@ void followWardrobe(int w, const Ped& me, double now, const std::function<void(c
         util::log("swap: %s's wardrobe shows %zu pieces on that were picked here a moment ago (it caught up late): left alone", whoName(w), on.size());
         return;
     }
-    util::log("swap: %s's own wardrobe changed over the look: %zu on, %zu off: put on the look", whoName(w), on.size(), off.size());
+    // 2.0.3 (Hanna's log, 2 Jan 23:08:49.750: Clef Earbuds put on in the game's wheel, listed as worn, and on her 0.35 s later: looked at in
+    // between, they were taken for a whole new outfit): one piece, or only hats, glasses and the like, gets a moment to land by itself
+    if (wardrobe::smallChange(me, on)) {
+        const double from = since < 0 ? now : since;
+        if (now - from < 1.5) {
+            waiting[w & 1] = from, L.wardBase = before, next[w & 1] = now + 0.5;
+            return;
+        }
+    }
+    std::string what;
+    for (uint32_t it : on) what += util::fmt(" +%08X", it);
+    for (uint32_t it : off) what += util::fmt(" -%08X", it);
+    util::log("swap: %s's own wardrobe changed over the look: %zu on, %zu off: put on the look:%s", whoName(w), on.size(), off.size(), what.c_str());
     post("Your wardrobe's outfit", util::fmt("Putting %s's new outfit on", whoName(w)), [on, off, items] { wardrobe::lookFollowsWardrobe(game::me(), on, off, items); });
 }
 // 1.3.2: what lead w wears that a load can lose (clothes, hair and its colour, makeup), or a swap's face parts aside.
