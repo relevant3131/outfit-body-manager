@@ -4,7 +4,7 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 2.0.2
 
-When this went out, it had passed all our checks but nobody had tried it in the game yet. If something's off, send us your **ViceHook.log** (or **vise.log** with VISE) in our Discord
+When this went out, Hold Hands had been tried in the game and seemed fixed. The rest had passed all our checks, but nobody had confirmed it in the game yet. If something's off, send us your **ViceHook.log** (or **vise.log** with VISE) in our Discord
 
 ### Clothes from the ped staying on
 
@@ -17,6 +17,7 @@ When this went out, it had passed all our checks but nobody had tried it in the 
 
 - Dress your friend piece by piece with **Clothing** on the Friend page, or give them another outfit of their own with **Next Look**. Before, nobody could change a friend's clothes one at a time
 - They keep it on through missions and cutscenes. **Their Own Clothes** brings back what they came in
+- **Hold Hands**: your friend no longer rushes ahead of you and lets go every few seconds. The walk is all the game's own now, at your pace. If your hands come apart, they come up to you and take your hand again
 
 ### Controller
 

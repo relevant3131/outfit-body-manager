@@ -7,9 +7,9 @@ Already have an older version? Press **Update Now** in the Windows app, or run t
 
 ## New in 2.0.2: fixes
 
-Saved looks put on exactly what you saved, Focus mode works on the first try, and you can dress a friend piece by piece. Your saves and share codes still work.
+Saved looks put on exactly what you saved, your friend keeps your pace when you hold hands, Focus mode works on the first try, and you can dress a friend piece by piece. Your saves and share codes still work.
 
-**Nobody has tried this version in the game yet.** It passed all our checks, but those don't run the real game. If something's off, please send us your **ViceHook.log**.
+**Heads up:** we tried Hold Hands in the game and it seems fixed. The rest passed all our checks, but those don't run the real game, and nobody has confirmed it there yet. If something's off, please send us your **ViceHook.log**.
 
 New to it? The [beginner guide](https://github.com/relevant3131/outfit-body-manager/blob/v2.0.2/docs/GUIDE.md) takes you from the download to your first saved look. What came in 2.0.1 and 2.0.0 is on the [main page](https://github.com/relevant3131/outfit-body-manager#new-in-201).
 
@@ -24,6 +24,7 @@ New to it? The [beginner guide](https://github.com/relevant3131/outfit-body-mana
 
 - Dress your friend piece by piece with **Clothing** on the Friend page, or give them another outfit of their own with **Next Look**. Before, nobody could change a friend's clothes one at a time
 - They keep it on through missions and cutscenes. **Their Own Clothes** brings back what they came in
+- **Hold Hands**: your friend no longer rushes ahead of you and lets go every few seconds. The walk is all the game's own now, at your pace. If your hands come apart, they come up to you and take your hand again
 
 ### Controller
 

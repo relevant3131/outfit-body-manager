@@ -29,6 +29,7 @@
 - A saved outfit or character puts on what you saved in it and nothing else.
 - With **Wear anything together** on in Leonida Outfitters, the ped's own clothes no longer stay on under yours.
 - **[Friend](#friend-early-beta):** dress them piece by piece, or try their next look.
+- **Hold Hands:** your friend walks at your pace and no longer rushes ahead.
 - **Focus mode** works on the first try again with a controller.
 
 ## New in 2.0.1
