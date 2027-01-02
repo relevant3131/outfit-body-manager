@@ -4,6 +4,8 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 2.0.2
 
+When this went out, it had passed all our checks but nobody had tried it in the game yet. If something's off, send us your **ViceHook.log** (or **vise.log** with VISE) in our Discord
+
 ### Clothes from the ped staying on
 
 - With **Wear anything together** switched on in Leonida Outfitters, the ped's own trousers or top no longer stay on under the clothes you saved. Mixes you choose yourself stay on
@@ -13,12 +15,12 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ### Friend
 
-- Dress your friend piece by piece with **Clothing** on the Friend page, or give them another outfit of their own with **Next Look**. Before, nobody could change a friend's clothes one at a time (thanks Jamie Cross)
+- Dress your friend piece by piece with **Clothing** on the Friend page, or give them another outfit of their own with **Next Look**. Before, nobody could change a friend's clothes one at a time
 - They keep it on through missions and cutscenes. **Their Own Clothes** brings back what they came in
 
 ### Controller
 
-- Focus mode works on the first try again: push both sticks in together and the game gets both at once (thanks ZetrocAD). R3 with the D-pad still opens the menu and undoes
+- Focus mode works on the first try again: push both sticks in together and the game gets both at once. R3 with the D-pad still opens the menu and undoes
 
 ## 2.0.1
 

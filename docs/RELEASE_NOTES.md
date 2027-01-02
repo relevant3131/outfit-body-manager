@@ -1,58 +1,37 @@
-<img src="https://github.com/relevant3131/outfit-body-manager/raw/v2.0.1/media/page/banner.jpg" width="100%" alt="SolaceVI">
+<img src="https://github.com/relevant3131/outfit-body-manager/raw/v2.0.2/media/page/banner.jpg" width="100%" alt="SolaceVI">
 
-**Download `SolaceVI-2.0.1-Setup.exe`** below, close the game and run it. Pick the mods folder your runner loads mods from. No ViceHook yet? Setup offers to put it in for you. In game, hold **R3** and press **D-pad Left**, or press **F3**.
+**Download `SolaceVI-2.0.2-Setup.exe`** below, close the game and run it. Pick the mods folder your runner loads mods from. No ViceHook yet? Setup offers to put it in for you. In game, hold **R3** and press **D-pad Left**, or press **F3**.
 
 Already have an older version? Press **Update Now** in the Windows app, or run the new Setup.
 (Portable: the `-portable.zip`, then `install.bat`. Linux and Steam Deck: the `-portable.zip`, then `bash install.sh`.)
 
-## New in 2.0.1: add-ons
+## New in 2.0.2: fixes
 
-Other mods can have their own page inside the menu now, and the Windows app gets, updates and removes them. Your saves and share codes still work.
+Saved looks put on exactly what you saved, Focus mode works on the first try, and you can dress a friend piece by piece. Your saves and share codes still work.
 
-New to it? The [beginner guide](https://github.com/relevant3131/outfit-body-manager/blob/v2.0.1/docs/GUIDE.md) takes you from the download to your first saved look. What came in 2.0.0 is on the [main page](https://github.com/relevant3131/outfit-body-manager#new-in-200).
+**Nobody has tried this version in the game yet.** It passed all our checks, but those don't run the real game. If something's off, please send us your **ViceHook.log**.
 
-### Add-ons
+New to it? The [beginner guide](https://github.com/relevant3131/outfit-body-manager/blob/v2.0.2/docs/GUIDE.md) takes you from the download to your first saved look. What came in 2.0.1 and 2.0.0 is on the [main page](https://github.com/relevant3131/outfit-body-manager#new-in-201).
 
-- Other mods can have their pages in this menu now, with no key of their own to remember. Put one in your mods folder, and an **Add-ons** tile comes up at the bottom of the front page
-- No add-ons? Then the front page is the same as before
-- Each add-on has a switch, here and in the desktop app. Off means it stays in your folder and does nothing
-- The desktop app has an **Add-ons** tile on its front page, with everything about them
-- **My Add-ons** shows the ones in your game and which are running, also those you put in by hand, with **Update** and **Uninstall**. Your saved looks and other mods stay
-- **Get More** lists the ones you don't have yet. One press puts one in your game, and the app checks that it's exactly the file it should be
-- A dot on the tile tells you when one of them has an update
-- If an add-on stops working, its page says so and the menu goes on. An add-on is still a mod of its own, so get them only from people you trust
+### Clothes from the ped staying on
 
-<img src="https://github.com/relevant3131/outfit-body-manager/raw/v2.0.1/media/page/16-app-home.jpg" width="70%" alt="The front page of the Windows app, with the new Add-ons tile">
-
-The first add-ons aren't out yet. When one is, it shows up in **Get More** by itself, so you don't need a new version of SolaceVI for it.
-
-### Clothes Fit
-
-- **Clothes Fit** is kept with each character, body and outfit, and never carries over to somebody else
-- Undo brings the earlier fit back
-
-### Saves
-
-- A save keeps pieces from mods you don't have, also when you save over it
-- The menu tells you when you don't have all assets for a save, and how many are missing
+- With **Wear anything together** switched on in Leonida Outfitters, the ped's own trousers or top no longer stay on under the clothes you saved. Mixes you choose yourself stay on
+- A saved outfit or character puts on what was saved in it and nothing else. A bra, glasses or a bracelet from before comes off too, also with an outfit saved as clothes only, and so does a piece the game adds on its own
+- What you wear is kept between sessions without clothes that came on by themselves with a save
+- Going back to Jason or Lucia leaves none of the ped's glasses, bracelets or tops on them
 
 ### Friend
 
-- Anyone you added to the game can be your friend now. Before, the menu said they were busy and took a stranger instead (thanks Jamie Cross)
-- **Anyone in the Game** on the Friend page: search a name or pick a group, story characters too. You get a copy, so the story keeps its own
-- People who can't leave where they are (story characters, police, someone in a car or a fight) stay there, and a copy of them comes along. The menu says why
-- Only grown-ups can come along, and if someone can't, it tells you who and why. It never takes someone else instead
-- **Working On** is at the top of Director now. Whoever you pick there is the one Friend asks: **Make Vinny Your Friend** (Jamie's idea)
-- Raina Koleva and one more person were missing from the lists for Swap and Friend. They're in
+- Dress your friend piece by piece with **Clothing** on the Friend page, or give them another outfit of their own with **Next Look**. Before, nobody could change a friend's clothes one at a time
+- They keep it on through missions and cutscenes. **Their Own Clothes** brings back what they came in
 
-### Setup
+### Controller
 
-- Setup finds **Vodka Continued** (thanks pasta). If a runner has no mods folder yet, Setup offers to make it
-- Playing with two runners? Setup leaves the menu in both, and no longer calls the other one a mistake
+- Focus mode works on the first try again: push both sticks in together and the game gets both at once. R3 with the D-pad still opens the menu and undoes
 
 ### Good to know
 
-- Add-ons and the new Friend picks are fresh, so tell us when something acts up
+- Want to go back? 2.0.1 stays on the [releases page](https://github.com/relevant3131/outfit-body-manager/releases/tag/v2.0.1), and your saved looks work in both
 - Friend is still an early beta
 - Keep a manual save before you go wild with swaps
 
@@ -63,4 +42,4 @@ If something breaks, send us your **ViceHook.log** in our Discord (it's in your 
 **Designed By** - HannaMalviaFX<br>
 **Founded by** - relevant3131
 
-Older versions are in the [changelog](https://github.com/relevant3131/outfit-body-manager/blob/main/CHANGELOG.md). Check a download: its SHA-256 is in `SolaceVI-2.0.1-SHA256SUMS.txt`.
+Older versions are in the [changelog](https://github.com/relevant3131/outfit-body-manager/blob/main/CHANGELOG.md). Check a download: its SHA-256 is in `SolaceVI-2.0.2-SHA256SUMS.txt`.

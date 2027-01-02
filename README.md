@@ -12,7 +12,7 @@
   <a href="../../releases/latest">Download</a> &nbsp;·&nbsp;
   <a href="#install">Install</a> &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">Beginner guide</a> &nbsp;·&nbsp;
-  <a href="#new-in-201">What's new</a> &nbsp;·&nbsp;
+  <a href="#new-in-202">What's new</a> &nbsp;·&nbsp;
   <a href="https://discord.gg/kd5SGZCt8M">Discord</a>
 </h3>
 
@@ -23,6 +23,13 @@
 </p>
 
 <p align="center"><img src="media/page/01-menu.jpg" width="100%" alt="The new SolaceVI menu: Home, Clothes and Settings"></p>
+
+## New in 2.0.2
+
+- A saved outfit or character puts on what you saved in it and nothing else.
+- With **Wear anything together** on in Leonida Outfitters, the ped's own clothes no longer stay on under yours.
+- **[Friend](#friend-early-beta):** dress them piece by piece, or try their next look.
+- **Focus mode** works on the first try again with a controller.
 
 ## New in 2.0.1
 
