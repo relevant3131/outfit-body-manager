@@ -8,6 +8,7 @@ struct Game {  // what it got: the presses of each button, and how long after th
     WORD was = 0;
     std::map<WORD, int> presses;
     std::map<WORD, double> down;
+    int sticks = 0;  // times it saw both sticks in
 } g;
 double lastGuard = 0, guardMs = 0;
 void gameReads() {
@@ -18,6 +19,7 @@ void gameReads() {
         const WORD bit = WORD(1u << i);
         if ((b & bit) && !(g.was & bit)) ++g.presses[bit], g.down[bit] = g_simTime;
     }
+    if ((b & (L3 | R3)) == (L3 | R3) && (g.was & (L3 | R3)) != (L3 | R3)) ++g.sticks;
     g.was = WORD(b);
 }
 double g_step = 1.0 / 30;
@@ -97,6 +99,43 @@ static void padsTests() {
     const double t0 = g_simTime;
     hold(Right | RB, 0.1), hold(Right, 0.2), hold(0, 0.3);
     CHECK(got(Right) == 1 && got(RB) == 1 && g.down[RB] - t0 < 0.04, "RB with D-pad Right held (the game's character switch): the game's at once");
+
+    // 2.0.2 (ZetrocAD: Focus mode needed a quick second try): both sticks pushed in reach the game together, and everything else of the combos is as it was
+    omui::keys().padHold = R3, omui::keys().padPress = Left;
+    for (double step : {1.0 / 60, 1.0 / 30, 1.0 / 12}) for (double at : {0.1, 0.5, 0.9}) {
+        g_step = step;
+        const auto apart = [] { return std::fabs(g.down[L3] - g.down[R3]); };
+        const double frame1 = step + 0.01;
+        clean(), hold(L3 | R3, 0.4, at);
+        const bool same = g.sticks == 1 && got(L3) == 1 && got(R3) == 1 && apart() < frame1;
+        hold(0, 0.5, at);
+        CHECK(same && got(R3) == 1 && !g.was, "both sticks at once, %.0f frames a second, %.1f into one: together in the game (%.3f s apart), once", 1 / step, at, apart());
+        clean(), hold(L3 | R3, 0.09, at), hold(0, 0.5, at);
+        CHECK(g.sticks == 1 && got(L3) == 1 && got(R3) == 1, "a quick push of both: together, once (%d, %d %d)", g.sticks, got(L3), got(R3));
+        for (WORD one : {L3, R3}) {
+            clean(), hold(one, 0.06, at);
+            const double t1 = g_simTime;
+            hold(L3 | R3, 0.4, at);
+            const double late = std::max(g.down[L3], g.down[R3]) - t1;
+            hold(0, 0.5, at);
+            CHECK(g.sticks == 1 && late < 2 * step + 0.01 && got(L3) == 1 && got(R3) == 1, "%s a little before the other: both in %.3f s after the second", one == L3 ? "L3" : "R3", late);
+        }
+        clean(), hold(L3, 0.6, at), hold(L3 | R3, 0.1, at), hold(L3 | R3 | Left, 0.1, at);
+        CHECK(ui::isOpen() && !got(R3) && !got(Left), "L3 held for a while (running), then R3 with D-pad Left: the menu opens, and the game gets neither");
+        hold(0, 0.3, at);
+        while (ui::isOpen()) key(VK_F3);
+        undone = 0, clean(), hold(L3, 0.6, at), hold(L3 | R3, 0.1, at), hold(L3 | R3 | Down, 0.1, at), hold(0, 0.3, at);
+        CHECK(undone == 1 && !got(R3) && !got(Down), "and Undo the same");
+    }
+    g_step = 1.0 / 30;
+    {   // the other stick as a combo's own second button
+        const int was = omui::keys().undoPadPress;
+        omui::keys().undoPadPress = L3, undone = 0;
+        clean(), hold(R3, 0.1), hold(R3 | L3, 0.1), hold(0, 0.4);
+        CHECK(undone == 1 && !got(R3) && !got(L3), "R3 with L3 set as Undo: Undo, and the game gets neither");
+        omui::keys().undoPadPress = was;
+    }
+    omui::keys().padHold = RB, omui::keys().padPress = Down;
 
     for (WORD b : {LB, Right}) {  // neither is ours by itself: straight through, however quick
         for (double step : {1.0 / 60, 1.0 / 30, 1.0 / 12}) {

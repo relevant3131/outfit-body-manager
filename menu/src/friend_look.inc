@@ -179,6 +179,16 @@ bool listedPerson(uint64_t model, std::string* who, std::string* shape) {
     *who = v.s("who"), *shape = json::write(v, false);
     return true;
 }
+// Their clothes as a save has them, every piece by its key. Nothing on: "". Worker.
+std::string clothesList(const Ped& p) {
+    std::string clothes;
+    for (Worn x : wardrobe::clothesOf(p)) {
+        metaped::PieceKey k;
+        if (!keyed(x) && metaped::pieceKey(p, x.item, &k, nullptr)) x.key = k, x.keyAt = 0;
+        clothes += util::fmt(",=%08X:%08X", x.item, x.cat) + (keyed(x) ? util::fmt(":%016llX:%08X:%d", (unsigned long long)x.key.lo, x.key.hi, x.key.gender) : std::string());
+    }
+    return clothes.empty() ? clothes : "only:clothes" + clothes;
+}
 // Worker, beta 30: somebody in the street, read as they are, so they can come back as the same person: which of their model's looks
 // they're in, their face and body pieces when it's none of those, their hair, makeup and tattoos, and every piece of clothing by its key.
 // Nothing is changed on them.
@@ -187,18 +197,13 @@ bool readPerson(const Ped& p, std::string* who, std::string* list, std::string* 
     Donor live;
     std::vector<Worn> style;
     if (!model || !wearlook::grownBody(model) || !liveDonor(p, &live, &style)) return false;
-    std::string clothes = "only:clothes";
-    for (Worn x : wardrobe::clothesOf(p)) {
-        metaped::PieceKey k;
-        if (!keyed(x) && metaped::pieceKey(p, x.item, &k, nullptr)) x.key = k, x.keyAt = 0;
-        clothes += util::fmt(",=%08X:%08X", x.item, x.cat) + (keyed(x) ? util::fmt(":%016llX:%08X:%d", (unsigned long long)x.key.lo, x.key.hi, x.key.gender) : std::string());
-    }
+    const std::string clothes = clothesList(p);
     const int look = lookOfLive(-1, p, model, live, FACE);
     if (look < 0 && directPart(FACE, live).empty()) return false;
     json::Value v = personShape(model, look);
     partsText("parts", look < 0 ? live.pieces : std::vector<Worn>{}, &v);
     partsText("style", style, &v);
     v.set("whole", json::Value::boolean(true));
-    *who = v.s("who"), *list = clothes, *shape = json::write(v, false);
+    *who = v.s("who"), *list = clothes.empty() ? "only:clothes" : clothes, *shape = json::write(v, false);
     return true;
 }

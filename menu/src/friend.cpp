@@ -56,6 +56,9 @@ struct Friend {
     library::PedSave save;            // file kStreet: somebody from the street; shape "" while they haven't been read
     faces::FriendLook look;
     std::string outfit, outfitFile, outfitList;  // the saved outfit they were put in: its name, its file and what's in it ("" as they came)
+    bool picking = false;             // 2.0.2: their Clothing page was opened: what's picked there is kept like an outfit
+    std::vector<uint32_t> wore;       // and what they had on when that was last looked at
+    int lookAt = -1;                  // Next Look: the last one
     bool street = false;
     Hash side = 0;                    // whose side they were on before yours
     int full = 0;                     // and their own full health
@@ -66,6 +69,7 @@ struct Friend {
 };
 Friend g_f;
 constexpr const char* kStreet = "*street";
+constexpr const char* kPicked = "*picked";  // outfitFile: single clothes, or a look of the game's
 std::string g_last;                   // the save's file name, kept over a restart
 library::PedSave g_person;            // the last one from the street
 bool g_lastRead = false;
@@ -78,7 +82,7 @@ bool g_gone = false;                  // unloading
 
 struct Watch {                        // what's been seen since they joined
     double next = 0, calmAt = 0, joinAt = 0, bodyAt = 0, hairAt = 0;
-    double readAt = 0;
+    double readAt = 0, woreAt = 0;
     int bodyTries = 0, joins = 0, losses = 0, reads = 0;
     double lossAt = -1e9;
     // walking
@@ -327,7 +331,7 @@ void come(bool asked) {
             const Ped me = game::me();
             PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE);
             TASK::CLEAR_PED_TASKS(p, FALSE, FALSE);
-            g_f.ped = p, g_f.look = look, g_f.stage = WITH;
+            g_f.ped = p, g_f.look = look, g_f.stage = WITH, g_f.picking = false;
             const double lossAt = g_w.lossAt;
             const int losses = g_w.losses;
             g_w = Watch{};
@@ -367,10 +371,15 @@ void start(const library::PedSave save) {
 
 // ---- what they wear --------------------------------------------------------------------------------------------------------------------
 bool woman(const Ped& p) { const char b = wearlook::grownBody(game::modelOf(p)); return b == 'f' || b == 'F'; }
+bool canDress() {
+    if (g_f.stage != WITH || !alive(g_f.ped)) return util::notify(g_f.stage == NONE ? "Nobody is with you yet. Pick someone first." : "%s isn't here right now.", name()), false;
+    if (jobs::busy()) return util::toast("Still changing: try again in a moment."), false;
+    return true;
+}
 // A saved outfit on them; an empty list: as they came.
 void wear(const std::string& file, const std::string& outfit, const std::string& list) {
-    if (g_f.stage != WITH || !alive(g_f.ped)) return util::notify(g_f.stage == NONE ? "Nobody is with you yet. Pick someone first." : "%s isn't here right now.", name());
-    if (jobs::busy()) return util::toast("Still changing: try again in a moment.");
+    if (!canDress()) return;
+    g_f.picking = false;
     const unsigned run = g_run;
     const std::string wasOn = g_f.outfit, wasFile = g_f.outfitFile, wasList = g_f.outfitList;
     const auto put = [](const std::string& n, const std::string& f, const std::string& l) { g_f.outfit = n, g_f.outfitFile = f, g_f.outfitList = l; };
@@ -395,6 +404,64 @@ void wear(const std::string& file, const std::string& outfit, const std::string&
             else if (left < 0) util::notify("%s couldn't change just now. Try again in a moment.", save.name.c_str());
             else if (left > 0) util::notify("%s changed. %d of the pieces didn't go on.", save.name.c_str(), left);
             else util::toast(list.empty() ? "%s has their own clothes on" : "%s has \"%s\" on", save.name.c_str(), outfit.c_str());
+            ui::refresh();
+        }))
+        omui::working("");
+}
+// 2.0.2 (Jamie Cross: whoever is a friend isn't in the Director's scene any more, so they couldn't be dressed there): the Wardrobe's clothing
+// lists on them, and their next look. Kept with them as a saved outfit is: they come back in it, and Their Own Clothes takes it off again.
+std::vector<uint32_t> itemsOn(const Ped& p) {
+    std::vector<metaped::Worn> on;
+    std::vector<uint32_t> v;
+    metaped::worn(p, &on, nullptr);
+    for (const metaped::Worn& x : on) v.push_back(x.item);
+    std::sort(v.begin(), v.end());
+    return v;
+}
+void pickClothes() {
+    if (!out().valid()) return;
+    wardrobe::pedClothingFor(g_f.ped, g_f.save.name);
+    if (!g_f.picking) g_f.picking = true, g_f.wore = itemsOn(g_f.ped);
+}
+void seePicks() {
+    std::vector<uint32_t> on = itemsOn(g_f.ped);
+    if (on.empty() || on == g_f.wore) return;
+    g_f.wore = std::move(on);
+    jobs::post("Remembering their clothes", [run = g_run, p = g_f.ped] {
+        if (run != g_run || !alive(p) || !g_f.picking) return;
+        const std::string list = faces::clothesList(p);
+        if (list.empty()) return;
+        g_f.outfit = "Clothes you picked", g_f.outfitFile = kPicked, g_f.outfitList = list;
+    });
+}
+void nextLook() {
+    if (!canDress()) return;
+    const std::string title = "Dressing " + g_f.save.name;
+    omui::working(title, "Getting the clothes ready");
+    if (!jobs::post("Dressing your friend", [run = g_run, p = g_f.ped, title] {
+            const auto theirs = [&] { return run == g_run && alive(p) && g_f.ped == p; };
+            if (theirs() && g_f.street && g_f.save.shape.empty()) read(p);  // who they are, before their clothes change
+            const int n = theirs() ? looks::count(p, nullptr) : 0;
+            const std::string now = theirs() ? faces::clothesList(p) : std::string();
+            std::string list;
+            for (int i = 0; i < std::min(n, 4) && theirs() && (list.empty() || list == now); ++i) {  // one that isn't what they have on already
+                std::vector<metaped::Worn> pieces;
+                g_f.lookAt = (g_f.lookAt + 1) % n, list.clear();
+                wearlook::piecesOfModel(game::modelOf(p), g_f.lookAt, &pieces, [&list](const Ped& h) { list = faces::clothesList(h); });
+            }
+            json::Value shape;
+            const library::PedSave save = g_f.save;
+            faces::FriendLook look = g_f.look;
+            const bool other = theirs() && !list.empty() && list != now && json::parse(save.shape, &shape);
+            const int left = other ? faces::outfitFriend(p, shape, save.who, save.name, save.list, list, util::fmt("Look %d", g_f.lookAt + 1), &look, [title](const char* step) { omui::working(title, step); }) : -1;
+            omui::working("");
+            if (!theirs()) return;
+            if (!other) return util::notify("They have no other looks.");
+            if (left < 0) return util::notify("%s couldn't change just now. Try again in a moment.", save.name.c_str());
+            g_f.look = look, g_w.bodyTries = 0, g_f.picking = false;
+            g_f.outfit = util::fmt("Look %d", g_f.lookAt + 1), g_f.outfitFile = kPicked, g_f.outfitList = list;
+            if (left > 0) util::notify("%s changed. %d of the pieces didn't go on.", save.name.c_str(), left);
+            else util::toast("%s has \"%s\" on", save.name.c_str(), g_f.outfit.c_str());
             ui::refresh();
         }))
         omui::working("");
@@ -769,6 +836,12 @@ void rows(ui::Menu& m) {
         m.link("SP Outfits", library::friendOutfits(), "Your saved outfits: pick one for whoever is with you.");
     }
     m.items.back().icon = "hanger";
+    if (g_f.stage == WITH && wardrobe::pedClothesPage() >= 0) {
+        m.link("Clothing", wardrobe::pedClothesPage(), "Dress them piece by piece. Select something they have on to take it off.", [] { pickClothes(); });
+        m.items.back().icon = "shirt";
+        m.action("Next Look", "Another outfit the game has for them. Their face and hair stay.", [] { nextLook(); });
+        m.items.back().icon = "star";
+    }
     m.link("Anyone in the Game", director::friendPeople(), "Everyone the game has, story characters too: search a name or pick a group. The real one stays where they are.", [] { director::pickPeople(); });
     m.items.back().icon = "group";
     std::string picked;
@@ -906,6 +979,7 @@ void tick(double now) {
         if (put > 0 && g_w.bodyTries == 9) util::log("friend: the game keeps putting %s's own body back (%d again)", name(), put);
         if (put < 0 && g_w.bodyTries > 5) g_f.look.body.clear();
     }
+    if (g_f.picking && now > g_w.woreAt && !jobs::busy()) g_w.woreAt = now + 1.0, seePicks();
     if (!g_w.fighting && now - g_w.attackSeen > 15.0 && health < full && health > 10 && now > g_w.hurtAt) {  // catches their breath
         g_w.hurtAt = now + 2.0;
         ENTITY::SET_ENTITY_HEALTH(g_f.ped, std::min(full, health + std::max(1, full / 10)), Entity{}, FALSE, FALSE);

@@ -1932,6 +1932,12 @@ msgstr ""
 msgid "Your saved outfits: pick one for whoever is with you."
 msgstr ""
 
+msgid "Dress them piece by piece. Select something they have on to take it off."
+msgstr ""
+
+msgid "Another outfit the game has for them. Their face and hair stay."
+msgstr ""
+
 msgid "Make Nearest Person a Friend"
 msgstr ""
 
@@ -2059,6 +2065,9 @@ msgid "Made for a man"
 msgstr ""
 
 msgid "Their own clothes"
+msgstr ""
+
+msgid "Clothes you picked"
 msgstr ""
 
 msgid "Remembering your friend"

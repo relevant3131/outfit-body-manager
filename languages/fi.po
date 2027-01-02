@@ -1935,6 +1935,12 @@ msgstr "SP-asut"
 msgid "Your saved outfits: pick one for whoever is with you."
 msgstr "Tallennetut asusi: valitse yksi sille, joka on kanssasi."
 
+msgid "Dress them piece by piece. Select something they have on to take it off."
+msgstr "Pue hänet vaate kerrallaan. Valitse jotain, mitä hänellä on päällä, ja se lähtee pois."
+
+msgid "Another outfit the game has for them. Their face and hair stay."
+msgstr "Toinen asu, joka pelissä on hänelle. Kasvot ja hiukset pysyvät."
+
 msgid "Make Nearest Person a Friend"
 msgstr "Tee lähimmästä kaveri"
 
@@ -2063,6 +2069,9 @@ msgstr "Tehty miehelle"
 
 msgid "Their own clothes"
 msgstr "Omat vaatteet"
+
+msgid "Clothes you picked"
+msgstr "Valitsemasi vaatteet"
 
 msgid "Remembering your friend"
 msgstr "Muistellaan kaveriasi"

@@ -1011,11 +1011,13 @@ void testRemove(uint32_t id);  // the menu's take-off path (simulator)
 bool testAsSaved(const std::string& list, const std::string& what);  // the last step of a save going on over their own look (simulator)
 // Clothing for any ped (0.10.0, GitHub issue #1): the Ped Clothing page, and whose clothes it changes.
 int pedClothingMenu();
+int pedClothesPage();  // 2.0.2: its page of clothes alone (-1 before it's made)
 int menuId();  // 1.3.2: the Wardrobe page buildMenu made (-1 before)
 void pedClothingFor(const Ped& p, const std::string& who);  // who: shown name ("" = the model's name)
 // The live pages' jobs on a given ped (lab, simulator): each posts a job, like the rows.
 void testPedWear(const Ped& p, uint32_t id);
 void testPedTakeOff(const Ped& p, uint32_t id);
+uint64_t testPedTarget();
 void testPedStrip(const Ped& p);
 void testWearTheirs(const Ped& p);
 void testPedRestore(const Ped& p);

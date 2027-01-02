@@ -486,6 +486,62 @@
                 CHECK(!W.onHer && sorted(now()) == sorted(herWas) && library::undoSteps() == stepsWas && files3() == filesWas, "Lucia, her clothes, her Undo and the saved ped are as they were (%d %d %zu %zu %d)", W.onHer, int(sorted(now()) == sorted(herWas)), library::undoSteps(), stepsWas, int(files3() == filesWas));
                 remove((outs + "pal-his.json").c_str()), remove((outs + "pal-hers.json").c_str());
             }
+            // ---- single clothes, and his next look (2.0.2, Jamie Cross: a friend is out of the Director's scene, so nothing there dressed them)
+            {
+                const uint64_t p = pal_();
+                auto dressRow = [&](const std::string& l) { friendPage(); const int r = rowOf(l); if (r >= 0) ui::select(r), key(VK_RETURN), frames(2), jobs::runPosted(); return r >= 0; };
+                const auto own = [&] { friendPage(), ui::push(library::friendOutfits()), ui::refresh(), frames(2), ui::select(rowOf("Their Own Clothes")), key(VK_RETURN), jobs::runPosted(); };
+                CHECK(pal::strip()[0].second == "Their own clothes" && dressRow("Clothing") && ui::currentMenu() == wardrobe::pedClothesPage(), "Clothing is on his page, and opens the clothing lists");
+                CHECK(wardrobe::testPedTarget() == p, "for him");
+                live(3);
+                CHECK(pal::strip()[0].second == "Their own clothes" && pal::wears(""), "only looked at: still his own clothes");
+                wardrobe::testPedWear(Ped{p, 0}, hat), jobs::runPosted(), live(2);
+                CHECK(his(hat) && his(cTee) && his(cPants) && his(cHead) && his(cHair), "a hat picked there: on him, and the rest stays (%d %d %d %d %d)", int(his(hat)), int(his(cTee)), int(his(cPants)), int(his(cHead)), int(his(cHair)));
+                CHECK(pal::strip()[0].second == "Clothes you picked" && !pal::wears(""), "and his page says so (%s)", pal::strip()[0].second.c_str());
+                wardrobe::testPedTakeOff(Ped{p, 0}, shades), jobs::runPosted(), live(2);
+                CHECK(!his(shades) && his(hat), "his shades off");
+                {
+                    const bool old = !omui::newMenu();
+                    if (old) omui::useNewMenu(true), frames(2);
+                    friendPage(), capture("f10-friend-clothing"), dressRow("Clothing"), frames(4), capture("f11-friend-clothing-lists");
+                    if (old) omui::useNewMenu(false), frames(2);
+                }
+                bodiesFor(kMan2), weatherfix::simMission = 1, live(1), weatherfix::simMission = 0, live(8);
+                CHECK(pal::peek().out && pal_() != p && his(hat) && his(cTee) && !his(shades) && his(cHead), "after a mission he's back in them (%d %d %d %d)", int(his(hat)), int(his(cTee)), int(his(shades)), int(his(cHead)));
+                own();
+                CHECK(!his(hat) && his(shades) && his(cTee) && pal::wears(""), "Their Own Clothes: as he was saved");
+                live(3);
+                CHECK(pal::wears(""), "and that isn't taken for a pick of yours");
+                // his model's other look has the hat and other pants
+                const auto was = looks::simDress;
+                const int made = g_pedsMade;
+                looks::simDress = [&](const Ped& q, int look) {
+                    const auto b = metaped::simBodies.find(q.a);
+                    if (b == metaped::simBodies.end()) return was(q, look);
+                    b->second.cats.clear(), b->second.defs.clear();
+                    for (uint32_t i : look == 1 ? std::vector<uint32_t>{cHead, cEyes, cUp, cLow, hat, mPants} : lookOfAny(kMan2, 0)) b->second.cats.push_back(g_fakeCat[i]), b->second.defs.push_back(i);
+                };
+                const uint64_t q = pal_();
+                bodiesFor(kMan2);
+                CHECK(dressRow("Next Look"), "Next Look is there");
+                live(2);
+                CHECK(pal_() == q && pal::strip()[0].second == "Look 1" && his(cTee) && his(cPants) && !his(shades), "first the one he was made in, without the shades he was saved with");
+                bodiesFor(kMan2), dressRow("Next Look"), live(2);
+                CHECK(pal_() == q && his(hat) && his(mPants) && !his(cTee) && !his(cPants) && his(cHead) && his(cHair), "his next look's clothes on him, his own face and hair (%d %d %d %d %d %d)", int(his(hat)), int(his(mPants)), int(his(cTee)), int(his(cPants)), int(his(cHead)), int(his(cHair)));
+                CHECK(pal::strip()[0].second == "Look 2" && g_pedsMade > made, "and his page says which (%s)", pal::strip()[0].second.c_str());
+                bodiesFor(kMan2), weatherfix::simMission = 1, live(1), weatherfix::simMission = 0, live(8);
+                CHECK(pal::peek().out && his(hat) && his(mPants) && !his(cTee), "after a mission he's back in it");
+                looks::simLooks[kMan2] = 1;
+                bodiesFor(kMan2), dressRow("Next Look"), live(1), dressRow("Next Look"), live(1);
+                CHECK(his(cHead) && pal::peek().out, "somebody with one look: nothing goes wrong");
+                looks::simLooks[kMan2] = 2, looks::simDress = was, own();
+                CHECK(his(cTee) && his(shades) && pal::wears(""), "and his own clothes again");
+                CHECK(!W.onHer && sorted(now()) == sorted(herWas) && library::undoSteps() == stepsWas && files3() == filesWas, "Lucia, her Undo and every save are as they were (%d %d %d %d)", W.onHer, int(sorted(now()) == sorted(herWas)), int(library::undoSteps() == stepsWas), int(files3() == filesWas));
+                pickRow("Send Them Home"), live(1);
+                friendPage();
+                CHECK(rowOf("Clothing") < 0 && rowOf("Next Look") < 0, "nobody with you: neither row is there");
+                bodiesFor(kMan2), pickSaved(title), jobs::runPosted(), live(4), W.asked.clear();
+            }
             W.ownWay = false, g_where[kMe] = Vector3{60, 0, 0, 0}, live(3.5);
             CHECK(W.asked[0xCA847381CFB51BD1ull] >= 1, "the game doesn't move him: he's told to follow");
             live(12);

@@ -11,6 +11,15 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 - What you wear is kept between sessions without clothes that came on by themselves with a save
 - Going back to Jason or Lucia leaves none of the ped's glasses, bracelets or tops on them
 
+### Friend
+
+- Dress your friend piece by piece with **Clothing** on the Friend page, or give them another outfit of their own with **Next Look**. Before, nobody could change a friend's clothes one at a time (thanks Jamie Cross)
+- They keep it on through missions and cutscenes. **Their Own Clothes** brings back what they came in
+
+### Controller
+
+- Focus mode works on the first try again: push both sticks in together and the game gets both at once (thanks ZetrocAD). R3 with the D-pad still opens the menu and undoes
+
 ## 2.0.1
 
 ### Add-ons

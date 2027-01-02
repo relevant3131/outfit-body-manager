@@ -7,6 +7,7 @@
 //   - let go and nothing of ours: the game gets a press of its own for it, long enough to be read, and one for each tap
 //   - used by us: the game doesn't get it until it's up again
 //   - nothing kept this frame: the game gets the pad as it is, at once
+//   - both sticks pushed in together are never ours: the game gets them together (2.0.2, bothSticks)
 //   - our frames stood still (a pause, a load, a page of the game's own): what's down by now is the game's
 // The keys: those that were down as the menu closed stay ours until they're up; all others are the game's again at once.
 
@@ -46,6 +47,17 @@ uint32_t tapsNow(uint32_t add) {
     return on;
 }
 
+// 2.0.2 (ZetrocAD: Focus mode, which is both sticks pushed in, came on only after a quick second try). R3 is the hold button of both combos
+// as they come, so the game got it a moment after L3. True when `hold` is one of the sticks and the other one went in with it.
+constexpr double kSticksApart = 0.25;
+constexpr uint32_t kSticks = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+double g_leftIn = -1, g_rightIn = -1;  // when each went in
+bool bothSticks(uint32_t hold) {
+    if (ui::g_open || !(hold & kSticks) || (g_pad.buttons & kSticks) != kSticks || (g_pad.buttons & kDpad)) return false;
+    if (kSticks & ~hold & uint32_t(g_keys.padPress | g_keys.undoPadPress)) return false;  // the other one is the second button of a combo
+    return std::fabs(g_leftIn - g_rightIn) <= kSticksApart;
+}
+
 // One pad combo's state (1.2.0: the menu's and Undo's; they can share the hold button).
 struct Combo { double start = -1; bool used = false, given = false, before = false; };
 Combo g_openCombo, g_undoCombo;
@@ -64,6 +76,7 @@ bool comboCheck(Combo& c, int hold, int press) {
         c.start = g_now, c.given = (was & b & kDpad) || (G.left & h), c.before = (was & b & p) != 0;
     }
     if (!(b & p)) c.before = false;
+    if (!c.used && !c.given && bothSticks(h)) c.given = true, G.tap |= kSticks;  // (handed on as well: a quick push is over before the game looks)
     if (!c.used && !c.given) {
         if ((c.start >= 0 && g_now - c.start < kComboWait) || tapBusy(h)) G.hide |= h;
         else c.given = true;
@@ -81,6 +94,8 @@ void padBegin() {  // each frame, before the combos
     }
     G.last = g_now;
     G.hide = G.tap = 0;
+    if (g_pad.buttons & ~g_padPrev.buttons & XINPUT_GAMEPAD_LEFT_THUMB) g_leftIn = g_now;
+    if (g_pad.buttons & ~g_padPrev.buttons & XINPUT_GAMEPAD_RIGHT_THUMB) g_rightIn = g_now;
     G.ours &= g_pad.buttons, G.left &= g_pad.buttons;
     G.layerWas = G.layer;
     if (!pads::layerButtons(&G.layer)) G.layer = 0;

@@ -8182,6 +8182,7 @@ int pedClothingMenu() {
     if (id < 0) id = ui::create("Clothing", "wardrobe_ped");
     return id;
 }
+int pedClothesPage() { return g_liveClothing; }
 void pedClothingFor(const Ped& p, const std::string&) {
     g_liveMode = Live::Npc;
     g_npc = p;
@@ -8205,6 +8206,7 @@ void testPedWear(const Ped& p, uint32_t id) {
     const CatItem* c = catalog(id);
     livePut(id, c ? label(*c) : util::fmt("%08X", id));
 }
+uint64_t testPedTarget() { return g_liveMode == Live::Npc ? g_npc.a : 0; }
 void testPedTakeOff(const Ped& p, uint32_t id) {
     pedClothingFor(p, "");
     uint32_t cat = 0;

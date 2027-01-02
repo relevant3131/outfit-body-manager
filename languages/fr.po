@@ -1935,6 +1935,12 @@ msgstr "Tenues SP"
 msgid "Your saved outfits: pick one for whoever is with you."
 msgstr "Vos tenues sauvegardées : choisissez-en une pour la personne avec vous."
 
+msgid "Dress them piece by piece. Select something they have on to take it off."
+msgstr "Habillez cette personne pièce par pièce. Sélectionnez ce qu'elle porte pour l'enlever."
+
+msgid "Another outfit the game has for them. Their face and hair stay."
+msgstr "Une autre tenue que le jeu a pour elle. Son visage et ses cheveux restent."
+
 msgid "Make Nearest Person a Friend"
 msgstr "Faire de la personne proche un ami"
 
@@ -2063,6 +2069,9 @@ msgstr "Fait pour un homme"
 
 msgid "Their own clothes"
 msgstr "Ses propres vêtements"
+
+msgid "Clothes you picked"
+msgstr "Vêtements choisis"
 
 msgid "Remembering your friend"
 msgstr "Mémorisation de votre ami"

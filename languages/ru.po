@@ -1938,6 +1938,12 @@ msgstr "Наряды SP"
 msgid "Your saved outfits: pick one for whoever is with you."
 msgstr "Ваши сохранённые наряды: выберите один для того, кто с вами."
 
+msgid "Dress them piece by piece. Select something they have on to take it off."
+msgstr "Одевайте по одной вещи. Выберите то, что уже надето, чтобы снять."
+
+msgid "Another outfit the game has for them. Their face and hair stay."
+msgstr "Другой наряд этого персонажа из игры. Лицо и волосы останутся."
+
 msgid "Make Nearest Person a Friend"
 msgstr "Позвать ближайшего"
 
@@ -2066,6 +2072,9 @@ msgstr "Для мужчины"
 
 msgid "Their own clothes"
 msgstr "Своя одежда"
+
+msgid "Clothes you picked"
+msgstr "Выбранная одежда"
 
 msgid "Remembering your friend"
 msgstr "Запоминаем вашего друга"

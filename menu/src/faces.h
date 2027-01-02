@@ -109,5 +109,6 @@ int dressFriend(const Ped& p, const json::Value& saved, const std::string& who, 
 int outfitFriend(const Ped& p, const json::Value& saved, const std::string& who, const std::string& name, const std::string& savedList, const std::string& outfit, const std::string& called, FriendLook* out,
                  const std::function<void(const char*)>& say);
 // beta 30: somebody in the street as they are, in a save's own words (worker; false: they can't be read)
+std::string clothesList(const Ped& p);  // 2.0.2: what they wear, as a save has it ("" nothing)
 bool readPerson(const Ped& p, std::string* who, std::string* list, std::string* shape);
 }  // namespace faces
