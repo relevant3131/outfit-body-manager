@@ -59,6 +59,34 @@
         "SolaceVI Outfit Generator/log.txt",
         "SolaceVI Outfit Generator/switches.ini"
       ]
+    },
+    {
+      "id": "weapon-editor",
+      "name": "Weapon Editor",
+      "author": "SolaceVI",
+      "version": "0.2.0",
+      "about": {
+        "en": "Change what your guns do, get ammo, and make loadouts.",
+        "de": "Ändere, was deine Waffen können, hol dir Munition und stell dir Ausrüstungen zusammen.",
+        "es": "Cambia lo que hacen tus armas, consigue munición y crea equipamientos.",
+        "fi": "Muuta aseidesi ominaisuuksia, hanki ammuksia ja tee varustuksia.",
+        "fr": "Changez ce que font vos armes, obtenez des munitions et créez des équipements.",
+        "ru": "Меняйте свойства оружия, получайте патроны и собирайте наборы снаряжения."
+      },
+      "needs": "2.0.2",
+      "page": "https://github.com/relevant3131/solacevi-weapon-editor",
+      "download": "https://github.com/relevant3131/solacevi-weapon-editor/releases/download/v0.2.0/SolaceVI-WeaponEditor-0.2.0.zip",
+      "size": 183437,
+      "sha256": "11600ac5ed3e220e5a6f41894189d83975cba066385dcce332d73790b49c6861",
+      "files": {
+        "SolaceVI-WeaponEditor.asi": "262971d7262466f19fa6f5608ff2cda9d7bf2dcf24d3e57e80a64bbe20241a20",
+        "SolaceVI Weapon Editor/INSTALL.txt": "c1ecff5705685604ce380ed1c9a9b84b672d2df68b2ec4c0382d7439d92728b8",
+        "SolaceVI Weapon Editor/LICENSE.txt": "515e38d28bacb6e5fb9404000943e23dacbf32b3d1d7c26e95cb414584ec9997",
+        "SolaceVI Weapon Editor/NOTICE.txt": "9554817349059be3687a8be3f2de3913f7d2db16c191d3ee0c218cdf7d77b971"
+      },
+      "makes": [
+        "SolaceVI Weapon Editor/log.txt"
+      ]
     }
   ]
 }
