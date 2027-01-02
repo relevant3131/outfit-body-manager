@@ -87,6 +87,34 @@
       "makes": [
         "SolaceVI Weapon Editor/log.txt"
       ]
+    },
+    {
+      "id": "controller-remapper",
+      "name": "Controller Remapper",
+      "author": "SolaceVI",
+      "version": "0.1.0",
+      "about": {
+        "en": "Pick what each button on your controller does.",
+        "de": "Such dir aus, was jede Taste auf deinem Controller macht.",
+        "es": "Elige qué hace cada botón de tu mando.",
+        "fi": "Valitse, mitä ohjaimesi jokainen painike tekee.",
+        "fr": "Choisissez ce que fait chaque bouton de votre manette.",
+        "ru": "Выберите, что делает каждая кнопка вашего геймпада."
+      },
+      "needs": "2.0.2",
+      "page": "https://github.com/relevant3131/solacevi-controller-remapper",
+      "download": "https://github.com/relevant3131/solacevi-controller-remapper/releases/download/v0.1.0/SolaceVI-ControllerRemapper-0.1.0.zip",
+      "size": 136329,
+      "sha256": "240aaebe3c716d684da4500be29075943e334067d4c27bea83d18546cfd1679e",
+      "files": {
+        "SolaceVI-ControllerRemapper.asi": "3a3d9c8d094c97820e75245c94fc634731a5923e992d097b0b29e0d2040f9cf8",
+        "SolaceVI Controller Remapper/INSTALL.txt": "f9490e8739f9bb0f543bb598e5f6da3221b52d2e5b454224c34cd8f6b6aa43d7",
+        "SolaceVI Controller Remapper/LICENSE.txt": "515e38d28bacb6e5fb9404000943e23dacbf32b3d1d7c26e95cb414584ec9997",
+        "SolaceVI Controller Remapper/NOTICE.txt": "a36f62a3b2513cd00815dcef1916be015672d6fc8c4bc297fe9652353dac619d"
+      },
+      "makes": [
+        "SolaceVI Controller Remapper/log.txt"
+      ]
     }
   ]
 }
