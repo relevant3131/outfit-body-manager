@@ -403,7 +403,8 @@ void twoTick(double now) {
         W = Watch{}, W.ped = me, W.lead = w, W.arrived = W.calm = W.since = now;
         return;
     }
-    if (w < 0 || g_flip.on) { W.calm = now, g_hand = Hand{}; return; }
+    // (2.0.3: while they're built afresh here somebody hidden stands in for them: what goes on after that is still what you pressed)
+    if (w < 0 || g_flip.on) { W.calm = now; if (g_flip.on || !game::changing()) g_hand = Hand{}; return; }
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() || ENTITY::IS_ENTITY_DEAD(me)) { W.arrived = W.calm = now, W.sig = W.base = 0, g_hand = Hand{}; return; }
     if (weatherfix::missionNow() == 1) { W.mission = W.calm = now, W.sig = 0, g_hand = Hand{}; return; }
     handTick(w, now);

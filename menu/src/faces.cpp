@@ -1245,7 +1245,13 @@ int applyStyle(int w, std::vector<Worn> style, bool whole = false) {
     L.hairFixes = 0;
     if ((L.now.part[FACE].byLook || L.now.part[BODY].byLook) && wearlook::lookOn(me)) {  // kept with the look
         L.mine = on;
+        for (Worn& x : L.mine)  // 2.0.3: by the save's own key: what's worn often says none, and one in no list of ours had no way back on
+            if (const auto k = std::find_if(want.begin(), want.end(), [&x](const Worn& y) { return y.item == x.item; }); !keyed(x) && k != want.end()) x.key = k->key, x.keyAt = k->keyAt;
         compose(w, L.now);
+        std::vector<Worn> face;  // 2.0.3: the save's own lipstick, eyeshadow and lashes too: compose leaves a face's to the look, and after a restart they were gone
+        metaped::worn(me, &on, nullptr);
+        for (const Worn& x : want) if (isFace(x.cat) && hasItem(on, x.item)) face.push_back(x);
+        wearlook::keepWorn(me, face);
     }
     util::log("swap: the body type's hair, make-up and the rest on %s: %zu pieces, %d didn't go on", whoName(w), want.size(), failed);
     return int(want.size()) - failed;
@@ -3263,7 +3269,7 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
     ++g_clothesNow;
     if (!jobs::post("Putting on an outfit", [pieces, list, name, withHair, hairSaved, self, selfSaved, w0, pick = g_clothesNow] {
             const int w = game::lead();
-            const Ped me = game::me();
+            Ped me = game::me();
             const double t0 = util::now();
             if (pick != g_clothesNow) {  // 1.3.9: only the save picked last
                 util::log("swap: %s left out: another save was picked after it", name.c_str());
@@ -3291,6 +3297,10 @@ bool wearOutfitOver(const std::string& list, const std::string& name, bool withH
                 wardrobe::loadingSave(true);  // 1.3.9: together, and built once at the end (rebuildKeeping below)
                 struct Loaded { ~Loaded() { wardrobe::loadingSave(false); g_loading = Loading{}; } } loaded;
                 int left = pieces2.empty() && !pieces.empty() ? 0 : wardrobe::copyOnto(me, pieces2, name);  // 1.3.1: refused pieces tried again in there
+                // 2.0.3 (Hanna's log, 2 Jan 02:39:26: a saved character refused halfway, built afresh in there, then "something else built Lucia
+                // again meanwhile"): the one built afresh is who the rest of this is about. The one before is gone, so the ped's own top stayed
+                // on under the save, and nothing below was done.
+                if (!game::exists(me) && game::lead() == w && outside::struck(w) < t0) me = game::me();
                 Lead& L = g_lead[w];
                 if (left > 0 && !wardrobe::lastCopyRolledBack() && keysFromTheirLooks(w, me, &pieces2, name, true)) {
                     std::vector<Worn> now;  // one the game had a key for, but it wouldn't go on by it: by theirs

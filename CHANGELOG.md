@@ -4,6 +4,11 @@ Versions follow MAJOR.MINOR.PATCH. To release: change `VERSION`, add an entry he
 
 ## 2.0.3
 
+### Saved characters
+
+- A saved character goes on whole when the game stops taking clothes halfway. Before, some of the ped's own clothes could stay on under it, its makeup, nails, lashes and brows could be missing, and saving again or going into another clothes mod like Leonida Outfitters went on from that mix
+- Its lipstick, eyeshadow and lashes are still on after you restart the game
+
 ### Clothes
 
 - A hat, glasses, earbuds or a mask put on or taken off in the game's own wheel changes only that piece. Before, a saved outfit on a ped could lose its pants, shoes, gloves and socks with it at times

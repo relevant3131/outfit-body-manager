@@ -202,6 +202,8 @@ static std::map<uint64_t, uint64_t> g_peds;  // ped -> model
 static int g_pedsMade = 0, g_respawns = 0;
 static uint64_t g_street = 0;  // 1.3.9: someone in the street, next to you
 static std::function<void()> g_onRespawn;
+static bool g_newEach = false;      // 2.0.3: built afresh she's another ped to the game, and the one before is gone
+static uint64_t g_herTurn = 0;     // which of them she is now
 static uint64_t g_otherHash = 0, g_otherModel = 0;  // 2.0.0 beta 8: the other lead, ped 0x1235 (0: the game has none, as before)
 static bool g_otherIn = false;                      // in the world, not parked
 static std::map<uint64_t, int> g_alpha;              // peds made see-through
@@ -322,9 +324,9 @@ uint64_t* nativeCall() {
         }
     }
     if (g_crowd) switch (g_nid) {
-        case 0x6471F11FF69D8A77ull: g_ret[0] = g_playerNow; return g_ret;                                            // PLAYER_PED_ID
+        case 0x6471F11FF69D8A77ull: g_ret[0] = g_playerNow, g_ret[1] = g_playerNow == kPed ? g_herTurn : 0; return g_ret;                                            // PLAYER_PED_ID
         case 0x6DEF2C9A2589560Cull: g_ret[0] = arg(0) == kPed ? g_leadModel : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0; return g_ret;
-        case 0xD1F0E9882BD42914ull: g_ret[0] = (arg(0) == kPed && g_luciaIn) || g_peds.count(arg(0)); return g_ret;  // DOES_ENTITY_EXIST
+        case 0xD1F0E9882BD42914ull: g_ret[0] = (arg(0) == kPed && arg(1) == g_herTurn && g_luciaIn) || g_peds.count(arg(0)); return g_ret;  // DOES_ENTITY_EXIST
         case 0x58807E9B3CC54789ull:                                                                                   // GET_CLOSEST_PED
             if (g_street) *reinterpret_cast<uint64_t*>(g_args[g_args.size() - 5]) = g_street, g_ret[0] = 1;
             return g_ret;
@@ -336,12 +338,12 @@ uint64_t* nativeCall() {
         case 0xB7CB1BED799F158Eull: return g_ret[0] = 1, g_ret;  // IS_GAMEPLAY_CAM_RENDERING
         case 0x6C660BB25792A0F9ull: memcpy(g_ret, &g_where[arg(0)], sizeof(Vector3)); return g_ret;                  // GET_ENTITY_COORDS
         case 0xF9F5FD94F97BC258ull: ++g_put; memcpy(&g_where[arg(0)], &g_args[2], sizeof(Vector3)); return g_ret;     // SET_ENTITY_COORDS
-        case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash && g_luciaIn ? kPed : 0; return g_ret;            // _GET_PERSCHAR_PED_INDEX
+        case 0x9351E011CE38F58Eull: g_ret[0] = arg(0) == kLuciaHash && g_luciaIn ? kPed : 0, g_ret[1] = g_ret[0] ? g_herTurn : 0; return g_ret;            // _GET_PERSCHAR_PED_INDEX
         case 0x8B7745B99260A055ull: g_ret[0] = g_men.count(arg(0) == kPed ? g_leadModel : g_peds.count(arg(0)) ? g_peds[arg(0)] : 0); return g_ret;  // IS_PED_MALE
         case 0x0AB768C90340657Cull: { const uint64_t was = g_playerNow; g_playerNow = arg(1); if (g_onSwitch) g_onSwitch(was, arg(1)); g_ret[0] = 1; return g_ret; }                                 // CHANGE_PLAYER_PED
         case 0x093C2D7884DFB077ull: g_luciaIn = false; return g_ret;                                                  // _FORCE_DESPAWN_PERSCHAR
         case 0x88668B8DF3523C56ull:                                                                                   // _FORCE_SPAWN_PERSCHAR
-            if (!g_luciaIn) { g_luciaIn = true, g_fakeStuck = false, ++g_respawns; if (g_onRespawn) g_onRespawn(); }
+            if (!g_luciaIn) { g_luciaIn = true, g_fakeStuck = false, ++g_respawns, g_herTurn += g_newEach; if (g_onRespawn) g_onRespawn(); }
             return g_ret;
         case 0x9A7C26AEB0891C98ull: g_ret[0] = arg(0); return g_ret;                                                  // _CREATE_PERSISTENT_CHARACTER
         case 0x6ECCAA0C7FF20C03ull: g_ret[0] = 1; return g_ret;                                                       // _IS_PERSISTENT_CHARACTER_VALID

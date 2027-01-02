@@ -9043,8 +9043,8 @@ bool afreshInLook(const std::string& what, const std::vector<metaped::Worn>& was
     const Ped who = game::me();
     std::vector<metaped::PieceKey> back, colours;
     const std::vector<metaped::Worn> now = everyPiece(who);
-    for (const metaped::Worn& x : was) {
-        if (!x.item || bodyPiece(x.item, x.cat) || wearsPiece(now, x.item) || x.keyAt < 0 || !x.key.lo) continue;
+    for (const metaped::Worn& x : was) {  // (2.0.3: makeup, nails, brows and lashes too: that build has the look's own, not the save's)
+        if (!x.item || (metaped::buildPart(x.cat) && !baseClothes(x.item, x.cat)) || wearsPiece(now, x.item) || x.keyAt < 0 || !x.key.lo) continue;
         (metaped::name(x.cat) == "haircolor" ? colours : back).push_back(x.key);
     }
     int put = back.empty() ? 0 : wearKeys(who, back, nullptr);
@@ -9053,8 +9053,14 @@ bool afreshInLook(const std::string& what, const std::vector<metaped::Worn>& was
             if (metaped::name(y.cat) == "haircolor") metaped::removeItem(who, y.item, nullptr);
         put += wearKeys(who, {k}, nullptr);
     }
-    util::log("wardrobe: %s: built afresh in the look, then %d of %zu pieces it dropped put back as they were", what.c_str(), put,
-              back.size() + colours.size());
+    const std::vector<metaped::Worn> on = everyPiece(who);
+    int off = 0;
+    for (const metaped::Worn& y : on)  // 2.0.3: the look's own in a place where theirs is on again (two kinds of brows)
+        if (y.item && !metaped::buildPart(y.cat) && !metaped::hair(y.cat) && metaped::name(y.cat) != "haircolor" && !wearsPiece(was, y.item) &&
+            std::any_of(was.begin(), was.end(), [&](const metaped::Worn& x) { return x.cat == y.cat && wearsPiece(on, x.item); }))
+            off += metaped::removeItem(who, y.item, nullptr) ? 1 : 0;
+    util::log("wardrobe: %s: built afresh in the look, then %d of %zu pieces it dropped put back as they were, %d of its own off for them", what.c_str(), put,
+              back.size() + colours.size(), off);
     return true;
 }
 // 1.4.1 (Nate's log, 25 Dec 03:35 to 03:37: over one saved character's look the game refused all 11 tops picked, and the clothes she
@@ -9124,7 +9130,9 @@ int copyOnto(const Ped& me, const std::vector<metaped::Worn>& pieces0, const std
         std::string why;
         // 1.3.8 (Nate on 5df2d13: "it reset everything to the girl i copied and put the clothes on after"; the hair colour
         // D04280BC became the look's 213712D7): what's on now is kept, and what the fresh build drops goes back on after it
-        if (afreshInLook(what, everyPiece(me), &why)) {
+        std::vector<metaped::Worn> was = everyPiece(me);
+        keyAll(me, &was);  // 2.0.3: with the keys they went on by. What's worn often says none, and the save's makeup, nails and brows were lost here
+        if (afreshInLook(what, was, &why)) {
             who0 = game::me();
             g_unjamFailed = true;  // no 2 s waits on this pass
             left = copyClothes(who0, pieces, what);

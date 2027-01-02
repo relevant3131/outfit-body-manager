@@ -270,4 +270,5 @@
                     CHECK(differs(want).empty(), "%s over her own look: what's in it and nothing else (%s)", person ? "a character" : "clothes only", differs(want).c_str());
                 }
 #include "wheelclothes_tests.inc"
+#include "afresh_tests.inc"
             }
